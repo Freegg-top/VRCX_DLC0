@@ -462,6 +462,14 @@ impl RuntimeHostStateBuilder {
             friend_projection_observer,
             profile_extension,
         } = composition;
+        // 第二通道的群组实例投影需要「每个账号自己的分组顺序」：宿主在这里
+        // 注入与主通道同一个来源，按 payload 的 user id 读取。缺失时投影的
+        // groupOrder 为 None，前端回退默认排序。
+        if let Some(secondary_realtime) = self.runtime_context.secondary_realtime.as_ref() {
+            secondary_realtime.set_group_order_source(Arc::new(
+                crate::SharedSecondaryGroupOrderSource::new(Arc::clone(&group_order_source)),
+            ));
+        }
         let authenticated_session_projection =
             Arc::new(Mutex::new(AuthenticatedSessionProjection::default()));
         let current_user_snapshot_sink: Option<RealtimeCurrentUserSnapshotSink> = {

@@ -8248,6 +8248,7 @@
             "restore_merged": "Obnovit sloučené zobrazení"
         },
         "aggregate": {
+            "actions_locked": "Zaměřte se na účet, abyste mohli tuto akci použít",
             "label": "Online účty",
             "focus_account": "Zaměřit na {name}",
             "all_accounts": "Všechny účty",

@@ -2,6 +2,10 @@ import { PlusIcon, StarIcon } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import { useLocalWorldFavorites } from '@/components/favorites/useLocalWorldFavorites';
 import type {
     FavoriteGroup as FavoriteStoreGroup,
@@ -180,6 +184,9 @@ function useFavoriteMenu({
     localOnly = false
 }: Omit<FavoriteActionMenuProps, 'iconOnly'>) {
     const { t } = useTranslation();
+    // 聚合态只读：收藏 / 取消收藏（远端 + 本地分组）必须绑定账号身份。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
 
     const normalizedEntityId = entityId.trim();
     const prompt = useModalStore((state) => state.prompt);
@@ -483,6 +490,14 @@ function useFavoriteMenu({
     const showRemoteGroups = !localOnly || Boolean(remoteFavorite);
     const items = (
         <>
+            {accountActionsLocked ? (
+                <div
+                    data-account-bound-actions-hint=""
+                    className="text-muted-foreground px-1.5 py-1 text-xs"
+                >
+                    {lockHint}
+                </div>
+            ) : null}
             {showRemoteGroups ? (
                 <>
                     <DropdownMenuGroup>
@@ -492,6 +507,7 @@ function useFavoriteMenu({
                         {remoteFavorite && !remoteFavoriteGroup ? (
                             <DropdownMenuCheckboxItem
                                 checked
+                                disabled={accountActionsLocked}
                                 onClick={(event) => event.preventDefault()}
                                 onCheckedChange={() =>
                                     void setRemoteFavoriteGroup(null)
@@ -514,7 +530,10 @@ function useFavoriteMenu({
                                     <DropdownMenuCheckboxItem
                                         key={String(group.key ?? '')}
                                         checked={isCurrent}
-                                        disabled={isFull && !isCurrent}
+                                        disabled={
+                                            accountActionsLocked ||
+                                            (isFull && !isCurrent)
+                                        }
                                         onClick={(event) =>
                                             event.preventDefault()
                                         }
@@ -552,6 +571,7 @@ function useFavoriteMenu({
                             <DropdownMenuCheckboxItem
                                 key={group.id}
                                 checked={isLocalFavorite}
+                                disabled={accountActionsLocked}
                                 onClick={(event) => event.preventDefault()}
                                 onCheckedChange={() => {
                                     if (isLocalFavorite) {
@@ -568,6 +588,7 @@ function useFavoriteMenu({
                 ) : localGroupsLoaded ? (
                     <DropdownMenuCheckboxItem
                         checked={false}
+                        disabled={accountActionsLocked}
                         onClick={(event) => event.preventDefault()}
                         onCheckedChange={() =>
                             void createLocalFavoriteGroupWithEntity(
@@ -588,6 +609,8 @@ function useFavoriteMenu({
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
                 <DropdownMenuItem
+                    title={lockHint || undefined}
+                    disabled={accountActionsLocked}
                     onClick={() => void createLocalFavoriteGroupAndAdd()}
                 >
                     <PlusIcon data-icon="inline-start" />
@@ -600,6 +623,8 @@ function useFavoriteMenu({
     return {
         hasEntity: Boolean(normalizedEntityId),
         busy: actionStatus !== 'idle',
+        locked: accountActionsLocked,
+        lockHint,
         favorited,
         remoteFavorited: Boolean(remoteFavorite),
         triggerLabel,
@@ -619,34 +644,40 @@ export function FavoriteActionMenu({
 
     return (
         <DropdownMenu>
-            <DropdownMenuTrigger
-                render={
-                    <Button
-                        type="button"
-                        size={iconOnly ? 'icon-lg' : 'sm'}
-                        variant={
-                            iconOnly
-                                ? 'outline'
-                                : menu.remoteFavorited
-                                  ? 'default'
-                                  : 'outline'
-                        }
-                        disabled={menu.busy}
-                        aria-label={menu.triggerLabel}
-                        title={menu.triggerLabel}
-                    >
-                        {menu.busy ? (
-                            <Spinner data-icon="inline-start" />
-                        ) : (
-                            <StarIcon
-                                data-icon="inline-start"
-                                className={menu.favorited ? 'fill-current' : ''}
-                            />
-                        )}
-                        {iconOnly ? null : menu.triggerLabel}
-                    </Button>
-                }
-            />
+            <AccountBoundActionTooltip locked={menu.locked}>
+                <DropdownMenuTrigger
+                    render={
+                        <Button
+                            type="button"
+                            size={iconOnly ? 'icon-lg' : 'sm'}
+                            variant={
+                                iconOnly
+                                    ? 'outline'
+                                    : menu.remoteFavorited
+                                      ? 'default'
+                                      : 'outline'
+                            }
+                            disabled={menu.busy || menu.locked}
+                            aria-label={menu.triggerLabel}
+                            title={
+                                menu.locked ? menu.lockHint : menu.triggerLabel
+                            }
+                        >
+                            {menu.busy ? (
+                                <Spinner data-icon="inline-start" />
+                            ) : (
+                                <StarIcon
+                                    data-icon="inline-start"
+                                    className={
+                                        menu.favorited ? 'fill-current' : ''
+                                    }
+                                />
+                            )}
+                            {iconOnly ? null : menu.triggerLabel}
+                        </Button>
+                    }
+                />
+            </AccountBoundActionTooltip>
             <DropdownMenuContent align="start" className="w-64">
                 {menu.items}
             </DropdownMenuContent>
@@ -665,8 +696,12 @@ export function FavoriteBadgeMenu(
     return (
         <DropdownMenu>
             <DropdownMenuTrigger
-                disabled={menu.busy}
-                title={menu.favoriteGroupNames.join(', ')}
+                disabled={menu.busy || menu.locked}
+                title={
+                    menu.locked
+                        ? menu.lockHint
+                        : menu.favoriteGroupNames.join(', ')
+                }
                 className={cn(
                     badgeVariants({ variant: 'ghost' }),
                     'text-muted-foreground hover:text-foreground cursor-pointer gap-2 px-0 font-normal hover:bg-transparent has-data-[icon=inline-start]:pl-0 [&>svg]:size-3.5! [&>svg]:opacity-70'
@@ -699,7 +734,10 @@ export function FavoriteActionSub(
 
     return (
         <DropdownMenuSub>
-            <DropdownMenuSubTrigger disabled={menu.busy}>
+            <DropdownMenuSubTrigger
+                disabled={menu.busy || menu.locked}
+                title={menu.locked ? menu.lockHint : undefined}
+            >
                 <StarIcon className={menu.favorited ? 'fill-current' : ''} />
                 <span className="min-w-0 flex-1">{menu.triggerLabel}</span>
             </DropdownMenuSubTrigger>

@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
 import { openUserDialog } from '@/services/dialogService';
 import {
     refreshModerationSync,
@@ -39,7 +40,12 @@ export function useModerationRowActions({
         { skipConfirm = false }: DeleteModerationOptions = {}
     ) => {
         const ownerUserId = currentUserId;
-        if (!ownerUserId || row.sourceUserId !== ownerUserId) {
+        // 聚合态只读：服务层兜底，UI 已禁用删除按钮。
+        if (
+            !ownerUserId ||
+            row.sourceUserId !== ownerUserId ||
+            blockAccountBoundAction()
+        ) {
             return;
         }
         const result = skipConfirm

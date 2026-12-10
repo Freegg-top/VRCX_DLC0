@@ -134,7 +134,7 @@ type UpdateLoopRelease = AppUpdateReleaseSnapshot & {
     title: string;
 };
 
-type GroupInstancesState = {
+export type GroupInstancesState = {
     status: RuntimeGroupInstancesStatus;
     userId: string;
     endpoint: string;
@@ -208,6 +208,13 @@ type RuntimeStore = {
     instanceQueue: InstanceQueueState;
     vrcStatus: VrcStatusState;
     groupInstances: GroupInstancesState;
+    /**
+     * 各账号自己的群组房间投影（ownerUserId → 状态）。
+     *
+     * 活跃账号的投影照旧写主 slot `groupInstances`（单账号用户零回归）；
+     * 其它在线账号的投影写这里，聚合态由侧栏合并、聚焦态按账号取用。
+     */
+    groupInstancesByOwner: Record<string, GroupInstancesState>;
     systemHosts: Record<string, boolean>;
     changelogTargetVersion: string;
     databaseUpgrade: {
@@ -272,6 +279,10 @@ type RuntimeStore = {
     setVrcStatusState(patch: Partial<VrcStatusState>): void;
     setGroupInstancesState(
         patch: Partial<RuntimeStore['groupInstances']>
+    ): void;
+    setGroupInstancesStateForOwner(
+        ownerUserId: string,
+        patch: Partial<GroupInstancesState>
     ): void;
     setChangelogTargetVersion(version: string): void;
     setSystemHostOpen(name: string, value: boolean): void;
@@ -523,6 +534,7 @@ type RuntimeStoreState = Omit<
     | 'clearInstanceQueueState'
     | 'setVrcStatusState'
     | 'setGroupInstancesState'
+    | 'setGroupInstancesStateForOwner'
     | 'setChangelogTargetVersion'
     | 'setSystemHostOpen'
     | 'setDatabaseUpgradeState'
@@ -603,6 +615,7 @@ const initialState: RuntimeStoreState = {
         error: ''
     },
     groupInstances: createGroupInstancesState(),
+    groupInstancesByOwner: {},
     systemHosts: {
         databaseUpgradeOpen: false,
         updaterOpen: false,
@@ -726,14 +739,32 @@ export const useRuntimeStore = create<RuntimeStore>((set, get) => ({
                     String(auth.currentUserId || '') ||
                 String(state.auth.currentUserEndpoint || '') !==
                     String(auth.currentUserEndpoint || '');
+            if (!scopeChanged) {
+                return {
+                    auth,
+                    groupInstances: state.groupInstances,
+                    friendProfileLoad: state.friendProfileLoad
+                };
+            }
+            // 会话轮换：主 slot 属于旧活跃账号，退场前先按 owner 归档，
+            // 否则它变成非活跃账号后聚合态就再也看不到它的群组房间
+            // （要等下一次投影）。单账号用户不会读 byOwner，行为不变。
+            const previousOwnerUserId = String(
+                state.auth.currentUserId || ''
+            ).trim();
+            const groupInstancesByOwner = { ...state.groupInstancesByOwner };
+            if (
+                previousOwnerUserId &&
+                state.groupInstances.userId.trim() === previousOwnerUserId
+            ) {
+                groupInstancesByOwner[previousOwnerUserId] =
+                    state.groupInstances;
+            }
             return {
                 auth,
-                groupInstances: scopeChanged
-                    ? createGroupInstancesState()
-                    : state.groupInstances,
-                friendProfileLoad: scopeChanged
-                    ? createFriendProfileLoadState()
-                    : state.friendProfileLoad
+                groupInstances: createGroupInstancesState(),
+                groupInstancesByOwner,
+                friendProfileLoad: createFriendProfileLoadState()
             };
         });
     },
@@ -897,6 +928,25 @@ export const useRuntimeStore = create<RuntimeStore>((set, get) => ({
             groupInstances: {
                 ...state.groupInstances,
                 ...patch
+            }
+        }));
+    },
+    setGroupInstancesStateForOwner(
+        ownerUserId: string,
+        patch: Partial<GroupInstancesState>
+    ) {
+        const normalizedOwnerUserId = ownerUserId.trim();
+        if (!normalizedOwnerUserId) {
+            return;
+        }
+        set((state) => ({
+            groupInstancesByOwner: {
+                ...state.groupInstancesByOwner,
+                [normalizedOwnerUserId]: {
+                    ...(state.groupInstancesByOwner[normalizedOwnerUserId] ??
+                        createGroupInstancesState()),
+                    ...patch
+                }
             }
         }));
     },

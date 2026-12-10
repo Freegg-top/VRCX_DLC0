@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 
 import memoPersistenceRepository from '@/repositories/memoPersistenceRepository';
 import vrchatToolsRepository from '@/repositories/vrchatToolsRepository';
+import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
 import { toast } from '@/services/toastService';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 
@@ -84,7 +85,8 @@ export function useUserDialogMemoState({
     async function editMemo() {
         const targetProfile = profile;
         const targetUserId = normalizeUserId(targetProfile?.id);
-        if (!targetUserId) {
+        // 聚合态只读：VRChat 备注与本地 memo 都按账号存，聚合时没有写入身份。
+        if (!targetUserId || blockAccountBoundAction()) {
             return;
         }
 

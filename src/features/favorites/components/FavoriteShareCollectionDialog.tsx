@@ -15,6 +15,7 @@ import {
     commands,
     type ShareCollectionCreateResult
 } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
 import { copyTextToClipboard } from '@/services/clipboardService';
 import { openExternalLink } from '@/services/entityMediaService';
 import { toast } from '@/services/toastService';
@@ -373,6 +374,7 @@ export function FavoriteShareCollectionDialog({
         const submittedWorldCount = shareWorlds.worldIds.length;
         setSharing(true);
         try {
+            throwIfAccountBoundActionLocked();
             const nextResult = await commands.appShareCollectionCreate({
                 title,
                 listed,

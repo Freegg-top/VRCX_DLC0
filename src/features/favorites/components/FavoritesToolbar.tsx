@@ -8,6 +8,7 @@ import {
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import { PageToolbar, PageToolbarRow } from '@/components/layout/PageScaffold';
 import {
     ToolbarActions,
@@ -97,6 +98,10 @@ function FavoritesToolbar({
     onManageShares
 }: FavoritesToolbarProps) {
     const { t } = useTranslation();
+    // 聚合态只读：调整顺序 / 导入都是写操作；导出是只读，保留。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
+    const lockedTitle = lockHint || undefined;
     const sortItems: Array<{ value: FavoriteSortValue; label: string }> = [
         { value: 'name', label: t('view.search.avatar.sort_name') },
         { value: 'date', label: t('view.favorite.label.sort_by_date') },
@@ -210,6 +215,8 @@ function FavoritesToolbar({
                             type="button"
                             size="sm"
                             variant="outline"
+                            title={lockedTitle}
+                            disabled={accountActionsLocked}
                             onClick={onToggleOrderEditing}
                         >
                             {orderEditing
@@ -274,7 +281,11 @@ function FavoritesToolbar({
                     </ToolbarViewMenu>
                     <ToolbarOverflowMenu>
                         <DropdownMenuGroup>
-                            <DropdownMenuItem onClick={onImport}>
+                            <DropdownMenuItem
+                                title={lockedTitle}
+                                disabled={accountActionsLocked}
+                                onClick={onImport}
+                            >
                                 <UploadIcon data-icon="inline-start" />
                                 {t('view.favorite.import')}
                             </DropdownMenuItem>

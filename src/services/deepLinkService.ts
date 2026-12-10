@@ -250,7 +250,7 @@ async function importSharedCollectionFlow(collectionId: string): Promise<void> {
         let existingGroups: string[];
         try {
             existingGroups = (
-                await commands.appFavoriteLocalSnapshot('world')
+                await commands.appFavoriteLocalSnapshot('world', null)
             ).groups.map((group) => group.name);
         } catch (error) {
             toast.add({

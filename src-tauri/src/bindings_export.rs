@@ -87,6 +87,7 @@ struct BackendRuntimeEventPayloadMap {
     realtime_entry_correction: RealtimeEntryCorrection,
     realtime_notification_projection: RealtimeNotificationProjection,
     realtime_ws_status: RealtimeWsStatusPayload,
+    secondary_self_update: vrcx_0_application::accounts::SecondarySelfUpdateProjection,
     realtime_current_user_projection: RealtimeCurrentUserProjection,
     realtime_instance_closed_projection: RealtimeInstanceClosedProjection,
     realtime_instance_queue_projection: RealtimeInstanceQueueProjection,

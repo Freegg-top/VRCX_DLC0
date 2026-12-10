@@ -1,6 +1,7 @@
 import { commands } from '@/platform/tauri/bindings';
 import configRepository from '@/repositories/configRepository';
 import vrchatInstanceRepository from '@/repositories/vrchatInstanceRepository';
+import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
 import { resolveVrcLaunchUrl } from '@/services/directAccessService';
 import { requireHostCapabilitySupported } from '@/services/hostCapabilityService';
 import i18n from '@/services/i18nService';
@@ -138,6 +139,10 @@ export async function selfInviteToInstance(
     location: string,
     shortName: string = ''
 ): Promise<void> {
+    // 聚合态只读：自我邀请要落到某个账号头上，聚合时没有答案。
+    if (blockAccountBoundAction()) {
+        return;
+    }
     const parsed = parseLocation(location);
     if (!parsed.worldId || !parsed.instanceId) {
         throw new Error(

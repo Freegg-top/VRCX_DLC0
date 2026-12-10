@@ -24,7 +24,13 @@
 //!   可见」，不做重富化 / 桌面通知 / 自动化；
 //! - 同一通道的自身用户事件（user-update / user-location）归约为该账号的
 //!   在场快照（[`Self::presence_snapshot`]），供 `app__account_presence_list`
-//!   聚合；通道停止时快照清空；
+//!   聚合；快照**变化时**同时 emit `secondarySelfUpdate`
+//!   （[`SecondarySelfUpdateProjection`]），前端自卡不用再等 30 秒轮询；
+//!   通道停止时快照清空；
+//! - 通道存活期间每 300 秒用该账号隔离客户端刷新一次群组实例
+//!   （[`SecondaryRealtimeRemote::group_instances`]），投影的 `userId` 是
+//!   本通道账号；前端按 payload 的 userId 分流各账号的群组实例列表。
+//!   通道停止 / 换代后轮询循环自灭（`is_current_generation` 检查）；
 //! - 通道**首次**启动时触发一次该账号的单账号温备同步（补齐本地落后的
 //!   全量名册；5 分钟护栏 + 在途防重），同一通道内的重连不重复触发；
 //! - WS 事件里的「档案有变化但字段不全」信号（`profile_refetch_user_ids`，
@@ -72,6 +78,7 @@ use vrcx_0_core::OwnerId;
 
 use super::MULTI_ACCOUNT_ENABLED_CONFIG_KEY;
 use crate::auth::{saved_credential_session_data, saved_snapshot, AuthCredentialStore};
+use crate::game::{BackgroundGroupInstancesRefresh, RuntimeGroupInstancesProjection};
 
 /// 单账号「在线」开关的 configs 键前缀（`accountRealtime_<userId>`，键缺失 = 默认在线）。
 pub const ACCOUNT_REALTIME_CONFIG_KEY_PREFIX: &str = "accountRealtime_";
@@ -81,6 +88,8 @@ pub const REALTIME_CHANNEL_STATE_KEY_SUFFIX: &str = "_realtimeChannelState";
 pub const SECONDARY_REALTIME_RECONNECT_INITIAL: Duration = Duration::from_secs(2);
 /// 断线重连的退避上限。
 pub const SECONDARY_REALTIME_RECONNECT_MAX: Duration = Duration::from_secs(120);
+/// 群组实例 per-account 轮询间隔（与主通道后台 tick 的 300 秒一致）。
+pub const SECONDARY_GROUP_INSTANCE_CADENCE: Duration = Duration::from_secs(300);
 /// 通道首次启动触发即时同步的防重间隔（温备刚同步过就跳过，避免重复请求）。
 ///
 /// 覆盖三条启动路径：启动恢复 / 手动「设为在线」/ 添加账号（添加路径本身
@@ -176,6 +185,19 @@ pub type SecondaryRealtimeFuture = BoxFuture<'static, RealtimeTransportTerminati
 /// 单次档案补拉的结果：完整用户对象（`GET /users/{id}` 的原样 JSON）。
 pub type SecondaryRealtimeProfileFuture = BoxFuture<'static, Result<Value>>;
 
+/// 单次群组实例刷新的结果（实例行 + 抓取时间）。
+pub type SecondaryGroupInstancesFuture =
+    BoxFuture<'static, Result<BackgroundGroupInstancesRefresh>>;
+
+/// 单账号群组实例顺序来源（与主通道同一个 `GroupOrderSource`，按账号读取）。
+///
+/// 定义在应用层而不是直接用 composition 的 trait：应用层不依赖宿主；
+/// 宿主在装配完成后通过 [`SecondaryRealtimeRuntime::set_group_order_source`]
+/// 注入。缺失时投影的 `groupOrder = None`，前端按默认顺序渲染。
+pub trait SecondaryGroupOrderSource: Send + Sync {
+    fn group_order(&self, user_id: &str) -> Vec<String>;
+}
+
 /// 打开一条第二通道 WS 连接的端口。
 ///
 /// 生产实现（`VrchatSecondaryRealtimeRemote`）在每次 `run` 时现开一个隔离
@@ -202,6 +224,14 @@ pub trait SecondaryRealtimeRemote: Send + Sync {
         account: SecondaryRealtimeAccount,
         user_id: String,
     ) -> SecondaryRealtimeProfileFuture;
+
+    /// 以该账号身份刷新「当前用户可见的群组实例」（`GET users/{id}/instances/groups`
+    /// + 缺失组信息富化）。
+    ///
+    /// 与主通道后台 tick 完全同一份 REST 形态与富化逻辑，只是客户端来自
+    /// **该账号自己的隔离会话**（saved cookies 快照）。第二通道据此按账号
+    /// 产出 `RuntimeGroupInstancesProjection`，前端按 payload 的 `userId` 分流。
+    fn group_instances(&self, account: SecondaryRealtimeAccount) -> SecondaryGroupInstancesFuture;
 }
 
 /// 第二通道落库端口（owner 分表由实现保证）。
@@ -298,6 +328,32 @@ pub struct SecondaryRealtimeAccountStatus {
     pub last_connected_at: Option<String>,
 }
 
+/// 第二通道自身状态变化的轻量投影（事件名见 [`RuntimeEventPayload::EVENT_NAME`]）。
+///
+/// 每个账号一条 WS，自身的 user-update / user-location 过去只落在内存快照里，
+/// 前端要等 30 秒轮询 `accountPresenceList` 才能看到变化。这个投影在快照
+/// **变化时**立刻推送，payload 与主通道 currentUser 投影的字段语义一致，
+/// `ownerUserId` 让前端把更新落到对应账号的自卡上。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SecondarySelfUpdateProjection {
+    pub owner_user_id: OwnerId,
+    /// pipeline 的 `user.state` 原值（online / active / idle / offline）。
+    pub state: String,
+    /// 自定义状态（active / join me / ask me / busy）。
+    pub status: String,
+    pub status_description: String,
+    pub location: String,
+    pub world_id: String,
+    pub world_name: String,
+    /// 产生本投影的时间（RFC3339）。
+    pub updated_at: String,
+}
+
+impl vrcx_0_contracts::RuntimeEventPayload for SecondarySelfUpdateProjection {
+    const EVENT_NAME: &'static str = "secondarySelfUpdate";
+}
+
 pub struct SecondaryRealtimeRuntimeDeps {
     pub config: Arc<dyn ConfigStore>,
     pub accounts: Arc<dyn SecondaryRealtimeAccountSource>,
@@ -308,6 +364,10 @@ pub struct SecondaryRealtimeRuntimeDeps {
     pub tasks: TaskSupervisor,
     reconnect_initial: Duration,
     reconnect_max: Duration,
+    /// 群组实例轮询间隔（生产 300s；测试注入更短的节奏）。
+    group_instance_interval: Duration,
+    /// 群组顺序来源（宿主注入；缺失 = 投影带 None）。
+    group_order: Option<Arc<dyn SecondaryGroupOrderSource>>,
     /// 通道首次启动时的即时同步（None = 不触发，测试 / 精简宿主）。
     sync_trigger: Option<Arc<dyn SecondaryRealtimeSyncTrigger>>,
 }
@@ -332,6 +392,8 @@ impl SecondaryRealtimeRuntimeDeps {
             tasks,
             reconnect_initial: SECONDARY_REALTIME_RECONNECT_INITIAL,
             reconnect_max: SECONDARY_REALTIME_RECONNECT_MAX,
+            group_instance_interval: SECONDARY_GROUP_INSTANCE_CADENCE,
+            group_order: None,
             sync_trigger: None,
         }
     }
@@ -343,9 +405,21 @@ impl SecondaryRealtimeRuntimeDeps {
         self
     }
 
+    /// 测试用：覆盖群组实例轮询节奏。
+    pub fn with_group_instance_interval(mut self, interval: Duration) -> Self {
+        self.group_instance_interval = interval;
+        self
+    }
+
     /// 注入「通道首次启动即同步」的端口（生产实现 = [`WarmSyncStartTrigger`]）。
     pub fn with_sync_trigger(mut self, trigger: Arc<dyn SecondaryRealtimeSyncTrigger>) -> Self {
         self.sync_trigger = Some(trigger);
+        self
+    }
+
+    /// 注入群组顺序来源（宿主装配阶段用；生产实现转发主通道同一个源）。
+    pub fn with_group_order_source(mut self, source: Arc<dyn SecondaryGroupOrderSource>) -> Self {
+        self.group_order = Some(source);
         self
     }
 }
@@ -408,6 +482,9 @@ pub struct SecondaryRealtimeRuntime {
     tasks: TaskSupervisor,
     reconnect_initial: Duration,
     reconnect_max: Duration,
+    group_instance_interval: Duration,
+    /// 可后置注入（组装时拿不到宿主的分组顺序源）。
+    group_order: Mutex<Option<Arc<dyn SecondaryGroupOrderSource>>>,
     sync_trigger: Option<Arc<dyn SecondaryRealtimeSyncTrigger>>,
     live: Mutex<SecondaryRealtimeLiveState>,
 }
@@ -424,8 +501,17 @@ impl SecondaryRealtimeRuntime {
             tasks: deps.tasks,
             reconnect_initial: deps.reconnect_initial,
             reconnect_max: deps.reconnect_max,
+            group_instance_interval: deps.group_instance_interval,
+            group_order: Mutex::new(deps.group_order),
             sync_trigger: deps.sync_trigger,
             live: Mutex::new(SecondaryRealtimeLiveState::default()),
+        }
+    }
+
+    /// 装配完成后的分组顺序注入（宿主在此之后才会拿到分组排序源）。
+    pub fn set_group_order_source(&self, source: Arc<dyn SecondaryGroupOrderSource>) {
+        if let Ok(mut slot) = self.group_order.lock() {
+            *slot = Some(source);
         }
     }
 
@@ -730,6 +816,11 @@ impl SecondaryRealtimeRuntime {
         }
         tracing::info!(user_id, generation, "secondary realtime channel started");
         let runtime = Arc::clone(self);
+        // 群组实例轮询与 WS supervisor 同生共死：独立的 watch 接收者，
+        // 停通道时由 stop_account / finish_channel 递增取消值，循环自灭。
+        let group_cancel_rx = cancel_rx.clone();
+        let group_account = account.clone();
+        let group_context = Arc::clone(&context);
         let outcome = self.tasks.spawn(async move {
             runtime.run_channel(account, context, cancel_rx).await;
         });
@@ -741,6 +832,19 @@ impl SecondaryRealtimeRuntime {
             );
             self.finish_channel(user_id, generation);
             return false;
+        }
+        let runtime = Arc::clone(self);
+        let outcome = self.tasks.spawn(async move {
+            runtime
+                .run_group_instance_loop(group_account, group_context, group_cancel_rx)
+                .await;
+        });
+        if outcome != TaskSpawnOutcome::Scheduled {
+            tracing::warn!(
+                user_id,
+                generation,
+                "secondary realtime group instance loop could not be scheduled"
+            );
         }
         // 首次启动（同一通道内的重连不会再次走到这里）触发一次单账号温备
         // 同步：本地名册可能落后于服务端，WS 只补增量。5 分钟护栏在
@@ -915,6 +1019,82 @@ impl SecondaryRealtimeRuntime {
         self.finish_channel(&owner_user_id, context.generation);
     }
 
+    /// 群组实例 per-account 轮询循环（通道存活期间）。
+    ///
+    /// 节奏与主通道后台 tick 一致（300s），但作用域是该账号自己的隔离
+    /// 客户端：拉到的实例投影 `userId` 就是本通道账号，前端据此分流。
+    /// 通道停止 / 换代后循环在下一个检查点退出，不做任何写入或投影。
+    async fn run_group_instance_loop(
+        self: Arc<Self>,
+        account: SecondaryRealtimeAccount,
+        context: Arc<ChannelContext>,
+        mut cancel_rx: watch::Receiver<u64>,
+    ) {
+        let interval = self.group_instance_interval;
+        loop {
+            if !self.is_current_generation(&context.owner_user_id, context.generation) {
+                break;
+            }
+            self.refresh_group_instances_for_account(&account, &context)
+                .await;
+            tokio::select! {
+                _ = tokio::time::sleep(interval) => {}
+                _ = wait_cancelled(&mut cancel_rx, context.generation) => break,
+            }
+        }
+    }
+
+    /// 拉一次该账号的群组实例并按 running → ready / failed 三轮投影发射。
+    async fn refresh_group_instances_for_account(
+        &self,
+        account: &SecondaryRealtimeAccount,
+        context: &ChannelContext,
+    ) {
+        let user_id = context.owner_user_id.as_str().to_string();
+        let endpoint = context.endpoint.clone();
+        if !self.is_current_generation(&context.owner_user_id, context.generation) {
+            return;
+        }
+        self.event_bus
+            .emit(RuntimeGroupInstancesProjection::running(
+                user_id.clone(),
+                endpoint.clone(),
+            ));
+        let result = self.remote.group_instances(account.clone()).await;
+        // 请求期间通道可能已停止 / 换代：结果一律丢弃（与档案补拉同策略）。
+        if !self.is_current_generation(&context.owner_user_id, context.generation) {
+            return;
+        }
+        match result {
+            Ok(refresh) => {
+                let group_order =
+                    self.group_order.lock().ok().and_then(|source| {
+                        source.as_ref().map(|source| source.group_order(&user_id))
+                    });
+                self.event_bus
+                    .emit(RuntimeGroupInstancesProjection::ready_with_group_order(
+                        user_id,
+                        endpoint,
+                        refresh.fetched_at,
+                        refresh.instances,
+                        group_order,
+                    ));
+            }
+            Err(error) => {
+                tracing::warn!(
+                    user_id = %user_id,
+                    error = %error,
+                    "secondary realtime group instance refresh failed"
+                );
+                self.event_bus.emit(RuntimeGroupInstancesProjection::failed(
+                    user_id,
+                    endpoint,
+                    error.to_string(),
+                ));
+            }
+        }
+    }
+
     fn finish_channel(&self, owner_user_id: &str, generation: u64) {
         let mut cleared_presence = false;
         let removed = self
@@ -971,16 +1151,43 @@ impl SecondaryRealtimeRuntime {
             self.apply_notification_output(owner_user_id, generation, output);
             return;
         }
-        let output = {
+        let (output, presence) = {
             let channel = context
                 .channel
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            channel.apply_message(payload)
+            channel.apply_message_tracking_presence(payload)
         };
+        // 自身状态变化：立即投影（前端自卡秒级响应，不再等 30 秒轮询）。
+        // 通道已停止 / 换代时不推，避免停通道后仍出现滞后事件。
+        if let Some(snapshot) = presence {
+            self.emit_self_update(owner_user_id, generation, &snapshot);
+        }
         if let Some(output) = output {
             self.apply_friend_output(owner_user_id, generation, context, output);
         }
+    }
+
+    /// 发射该账号自身状态投影（调用方负责确认通道代仍是当前代）。
+    fn emit_self_update(
+        &self,
+        owner_user_id: &OwnerId,
+        generation: u64,
+        snapshot: &vrcx_0_application_realtime::SecondaryPresenceSnapshot,
+    ) {
+        if !self.is_current_generation(owner_user_id, generation) {
+            return;
+        }
+        self.event_bus.emit(SecondarySelfUpdateProjection {
+            owner_user_id: owner_user_id.clone(),
+            state: snapshot.state.clone(),
+            status: snapshot.status.clone(),
+            status_description: snapshot.status_description.clone(),
+            location: snapshot.location.clone(),
+            world_id: snapshot.world_id.clone(),
+            world_name: snapshot.world_name.clone(),
+            updated_at: Utc::now().to_rfc3339(),
+        });
     }
 
     /// 第二通道通知落库 + 投影发射。
@@ -1464,13 +1671,28 @@ impl RealtimeMessageSink for SecondaryRealtimeMessageSink {
             RealtimeWsStatus::Connected => {
                 self.context.connected.store(true, Ordering::Release);
                 // 连接即在线证据：无明确 state 时给在场快照一个 online 兜底。
-                self.context
-                    .channel
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner())
-                    .mark_connected();
+                // 兜底改变了快照（空 → online）时同样投影，前端自卡在连上的
+                // 瞬间就能亮起来，不必等第一条 user-update。
+                let snapshot = {
+                    let mut channel = self
+                        .context
+                        .channel
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner());
+                    let before = channel.presence_snapshot();
+                    channel.mark_connected();
+                    let after = channel.presence_snapshot();
+                    (after != before).then_some(after)
+                };
                 if let Some(runtime) = self.runtime.upgrade() {
                     runtime.mark_connected(&self.context.owner_user_id, generation);
+                    if let Some(snapshot) = snapshot {
+                        runtime.emit_self_update(
+                            &self.context.owner_user_id,
+                            generation,
+                            &snapshot,
+                        );
+                    }
                 }
             }
             RealtimeWsStatus::Idle

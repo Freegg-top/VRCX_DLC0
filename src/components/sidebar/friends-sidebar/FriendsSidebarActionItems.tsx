@@ -8,6 +8,7 @@ import {
 import type { ComponentType, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import type { SocialStatusPreset } from '@/components/dialogs/user-dialog/userProfileFields';
 import type { SidebarFriendRecord } from '@/components/friends/friendStatusModel';
 import { LaunchModeContextMenuGroup } from '@/components/launch/LaunchModeContextMenuGroup';
@@ -36,6 +37,8 @@ type ContextMenuItemComponent = ComponentType<{
     checked?: boolean;
     closeOnClick?: boolean;
     disabled?: boolean;
+    /** 禁用原因（聚合态锁定提示）；菜单项禁用时不接收指针事件，另由提示行承担。 */
+    title?: string;
     onClick?: () => void;
 }>;
 
@@ -45,6 +48,8 @@ type ContextMenuContainerComponent = ComponentType<{
 
 type ContextMenuSubTriggerComponent = ComponentType<{
     children?: ReactNode;
+    /** 禁用原因提示（聚合态锁定）。 */
+    title?: string;
 }>;
 
 type ContextMenuSeparatorComponent = ComponentType;
@@ -86,7 +91,9 @@ export function CurrentUserActionItems({
     SubTrigger,
     SubContent,
     statusPresets = [],
-    showOpen = true
+    showOpen = true,
+    locked = false,
+    lockHint = ''
 }: {
     friend: SidebarFriendRecord & { statusHistory?: unknown };
     onOpen?: () => void;
@@ -103,14 +110,29 @@ export function CurrentUserActionItems({
     SubContent: ContextMenuContainerComponent;
     statusPresets?: StatusPreset[];
     showOpen?: boolean;
+    /**
+     * 聚合态锁定：改状态 / 改签名 / 状态预设都必须绑定账号身份。
+     * （聚合态自卡通常不出这张菜单；在线账号 < 2 时会退到这条路径，所以仍要锁。）
+     */
+    locked?: boolean;
+    lockHint?: string;
 }) {
     const { t } = useTranslation();
     const statusHistory = Array.isArray(friend?.statusHistory)
         ? friend.statusHistory.slice(0, 10)
         : [];
+    const lockedTitle = lockHint || undefined;
 
     return (
         <>
+            {locked ? (
+                <div
+                    data-account-bound-actions-hint=""
+                    className="text-muted-foreground px-1.5 py-1 text-xs"
+                >
+                    {lockHint}
+                </div>
+            ) : null}
             {showOpen ? (
                 <>
                     <Group>
@@ -127,6 +149,8 @@ export function CurrentUserActionItems({
                         key={option.value}
                         checked={friend?.status === option.value}
                         closeOnClick
+                        disabled={locked}
+                        title={lockedTitle}
                         onClick={() => {
                             onChangeStatus?.(option.value);
                         }}
@@ -138,12 +162,18 @@ export function CurrentUserActionItems({
             </Group>
             <Separator />
             <Group>
-                <MenuItem onClick={onEditSocialStatus}>
+                <MenuItem
+                    disabled={locked}
+                    title={lockedTitle}
+                    onClick={onEditSocialStatus}
+                >
                     <SquarePenIcon className="mr-2 opacity-70" />
                     {t('dialog.user.action.edit_social_status')}
                 </MenuItem>
                 {friend?.statusDescription ? (
                     <MenuItem
+                        disabled={locked}
+                        title={lockedTitle}
                         onClick={() => {
                             onSetStatusDescription?.('');
                         }}
@@ -154,7 +184,7 @@ export function CurrentUserActionItems({
                 ) : null}
                 {statusHistory.length ? (
                     <Sub>
-                        <SubTrigger>
+                        <SubTrigger title={lockedTitle}>
                             <HistoryIcon className="mr-2 opacity-70" />
                             {t('side_panel.status_menu.recently_used')}
                         </SubTrigger>
@@ -164,6 +194,8 @@ export function CurrentUserActionItems({
                                     key={`${item}:${index}`}
                                     checked={friend?.statusDescription === item}
                                     closeOnClick
+                                    disabled={locked}
+                                    title={lockedTitle}
                                     onClick={() => {
                                         onSetStatusDescription?.(String(item));
                                     }}
@@ -178,7 +210,7 @@ export function CurrentUserActionItems({
                 ) : null}
                 {statusPresets.length ? (
                     <Sub>
-                        <SubTrigger>
+                        <SubTrigger title={lockedTitle}>
                             <BookmarkIcon className="mr-2 opacity-70" />
                             {t('side_panel.status_menu.presets')}
                         </SubTrigger>
@@ -186,6 +218,8 @@ export function CurrentUserActionItems({
                             {statusPresets.map((preset, index) => (
                                 <MenuItem
                                     key={`${preset?.status || 'status'}:${preset?.statusDescription || ''}:${index}`}
+                                    disabled={locked}
+                                    title={lockedTitle}
                                     onClick={() => {
                                         onApplyStatusPreset?.(preset);
                                     }}
@@ -240,6 +274,9 @@ export function FriendActionItems({
     recentActionVersion?: number;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：邀请 / 请求邀请 / Boop / 自我邀请都必须绑定账号身份。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const recentInvite =
         recentActionVersion >= 0 && isActionRecent(friend?.id, 'Invite');
     const recentRequestInvite =
@@ -263,7 +300,8 @@ export function FriendActionItems({
             <Separator />
             <Group>
                 <MenuItem
-                    disabled={!canUseFriendLocation}
+                    title={lockHint || undefined}
+                    disabled={!canUseFriendLocation || accountActionsLocked}
                     onClick={() => {
                         onSelfInvite?.(friendLocation);
                     }}
@@ -273,8 +311,17 @@ export function FriendActionItems({
             </Group>
             <Separator />
             <Group>
+                {accountActionsLocked ? (
+                    <div
+                        data-account-bound-actions-hint=""
+                        className="text-muted-foreground px-1.5 py-1 text-xs"
+                    >
+                        {lockHint}
+                    </div>
+                ) : null}
                 <MenuItem
-                    disabled={!canSendInvite}
+                    title={lockHint || undefined}
+                    disabled={!canSendInvite || accountActionsLocked}
                     onClick={() => {
                         onInvite?.(friend);
                     }}
@@ -287,7 +334,8 @@ export function FriendActionItems({
                     ) : null}
                 </MenuItem>
                 <MenuItem
-                    disabled={!canRequestInvite}
+                    title={lockHint || undefined}
+                    disabled={!canRequestInvite || accountActionsLocked}
                     onClick={() => {
                         onRequestInvite?.(friend);
                     }}
@@ -300,7 +348,8 @@ export function FriendActionItems({
                     ) : null}
                 </MenuItem>
                 <MenuItem
-                    disabled={!canBoop}
+                    title={lockHint || undefined}
+                    disabled={!canBoop || accountActionsLocked}
                     onClick={() => {
                         onBoop?.(friend);
                     }}

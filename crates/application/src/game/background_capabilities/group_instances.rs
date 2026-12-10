@@ -75,6 +75,18 @@ impl RuntimeGroupInstancesProjection {
         instances: Vec<RawJson>,
         group_order: Vec<String>,
     ) -> Self {
+        Self::ready_with_group_order(user_id, endpoint, fetched_at, instances, Some(group_order))
+    }
+
+    /// 就绪投影（分组顺序可选）：第二通道等拿不到该账号分组排序的宿主
+    /// 传 `None`，前端按默认排序渲染；主通道仍然带显式顺序。
+    pub fn ready_with_group_order(
+        user_id: String,
+        endpoint: String,
+        fetched_at: String,
+        instances: Vec<RawJson>,
+        group_order: Option<Vec<String>>,
+    ) -> Self {
         Self {
             status: RuntimeGroupInstancesStatus::Ready,
             user_id,
@@ -82,7 +94,7 @@ impl RuntimeGroupInstancesProjection {
             fetched_at: Some(fetched_at),
             error: None,
             instances: Some(instances),
-            group_order: Some(group_order),
+            group_order,
         }
     }
 
@@ -156,6 +168,25 @@ pub async fn refresh_background_group_instances_for_group(
         instances: instances.into_iter().map(RawJson::from).collect(),
         fetched_at: Utc::now().to_rfc3339(),
     })
+}
+
+/// 以显式账号作用域刷新群组实例（第二通道 / 非活跃账号路径）。
+///
+/// 与主通道走同一份 REST 形态与富化逻辑（实例列表 + 缺组信息的补齐），
+/// 区别只在于会话身份来自该账号自己的 saved credentials，而不是活跃会话：
+/// 这里不需要 auth_scope generation（调用方用通道代判断结果是否过期）。
+pub async fn refresh_group_instances_for_scope(
+    remote: &dyn BackgroundGroupRemote,
+    endpoint: &str,
+    user_id: &str,
+) -> Result<BackgroundGroupInstancesRefresh> {
+    let session = BackgroundCapabilitySessionIdentity {
+        auth_scope_generation: 0,
+        current_user_id: user_id.trim().to_string(),
+        endpoint: endpoint.trim().to_string(),
+        websocket: String::new(),
+    };
+    refresh_background_group_instances(remote, &session).await
 }
 
 async fn hydrate_background_group_instances(

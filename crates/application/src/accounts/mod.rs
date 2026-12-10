@@ -23,14 +23,15 @@ pub use acting::{
     ACTING_ACCOUNT_CREDENTIALS_EXPIRED,
 };
 pub use secondary_realtime::{
-    account_realtime_enabled, SavedCredentialRealtimeAccountSource, SecondaryRealtimeAccount,
-    SecondaryRealtimeAccountSource, SecondaryRealtimeAccountStatus, SecondaryRealtimeChannelState,
-    SecondaryRealtimeFuture, SecondaryRealtimeProfileFuture, SecondaryRealtimeRemote,
-    SecondaryRealtimeRosterRow, SecondaryRealtimeRuntime, SecondaryRealtimeRuntimeDeps,
-    SecondaryRealtimeStore, SecondaryRealtimeSyncTrigger, WarmSyncStartTrigger,
+    account_realtime_enabled, SavedCredentialRealtimeAccountSource, SecondaryGroupInstancesFuture,
+    SecondaryGroupOrderSource, SecondaryRealtimeAccount, SecondaryRealtimeAccountSource,
+    SecondaryRealtimeAccountStatus, SecondaryRealtimeChannelState, SecondaryRealtimeFuture,
+    SecondaryRealtimeProfileFuture, SecondaryRealtimeRemote, SecondaryRealtimeRosterRow,
+    SecondaryRealtimeRuntime, SecondaryRealtimeRuntimeDeps, SecondaryRealtimeStore,
+    SecondaryRealtimeSyncTrigger, SecondarySelfUpdateProjection, WarmSyncStartTrigger,
     ACCOUNT_REALTIME_CONFIG_KEY_PREFIX, REALTIME_CHANNEL_STATE_KEY_SUFFIX,
-    SECONDARY_REALTIME_RECONNECT_INITIAL, SECONDARY_REALTIME_RECONNECT_MAX,
-    SECONDARY_REALTIME_START_SYNC_MIN_INTERVAL,
+    SECONDARY_GROUP_INSTANCE_CADENCE, SECONDARY_REALTIME_RECONNECT_INITIAL,
+    SECONDARY_REALTIME_RECONNECT_MAX, SECONDARY_REALTIME_START_SYNC_MIN_INTERVAL,
 };
 pub use vrcx_0_contracts::account::{
     AccountMultiAccountSettings, AccountPresence, AccountPresenceState, AccountRealtimeSettings,

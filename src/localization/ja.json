@@ -8257,6 +8257,7 @@
             "restore_merged": "統合表示に戻す"
         },
         "aggregate": {
+            "actions_locked": "アカウントにフォーカスすると利用できます",
             "label": "オンラインのアカウント",
             "focus_account": "{name} にフォーカス",
             "all_accounts": "すべてのアカウント",

@@ -3,8 +3,18 @@ import { useTranslation } from 'react-i18next';
 
 import type { FavoriteGroupMap, FavoriteKind } from '@/domain/favorites/types';
 import { commands, type FavoriteRow } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { toast } from '@/services/toastService';
+import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { useFavoriteRevisionStore } from '@/state/favoriteRevisionStore';
+import {
+    getOwnerDataScope,
+    useOwnerDataScopeKey
+} from '@/state/ownerDataScope';
 
 type CustomOrderState = {
     kind: FavoriteKind;
@@ -60,6 +70,8 @@ export function useLocalFavoriteCustomOrder({
 }) {
     const { t } = useTranslation();
     const revision = useFavoriteRevisionStore((state) => state.revision);
+    // 范围键进依赖：聚焦切换 / 账号增减时按新范围重查顺序。
+    const ownerScopeKey = useOwnerDataScopeKey();
     const [state, setState] = useState<CustomOrderState | null>(null);
     const [reloadToken, setReloadToken] = useState(0);
     const sequenceRef = useRef(0);
@@ -71,8 +83,11 @@ export function useLocalFavoriteCustomOrder({
             return;
         }
         const sequence = ++sequenceRef.current;
-        commands
-            .appFavoriteLocalCustomOrder(kind)
+        callWithOptionalOwnerScope(
+            commands.appFavoriteLocalCustomOrder,
+            getOwnerDataScope(),
+            kind
+        )
             .then((rows) => {
                 if (sequence === sequenceRef.current) {
                     setState({
@@ -84,7 +99,7 @@ export function useLocalFavoriteCustomOrder({
             .catch((error: unknown) => {
                 console.warn('Failed to load local favorite order:', error);
             });
-    }, [currentUserId, enabled, kind, reloadToken, revision]);
+    }, [currentUserId, enabled, kind, ownerScopeKey, reloadToken, revision]);
 
     const reorderGroup = useCallback(
         async (groupKey: string, entityIds: string[]) => {
@@ -97,10 +112,12 @@ export function useLocalFavoriteCustomOrder({
                 }
             }));
             try {
+                throwIfAccountBoundActionLocked();
                 await commands.appLocalFavoriteReorder({
                     kind,
                     groupId: Number(groupKey),
-                    entityIds
+                    entityIds,
+                    ...actingUserIdFields(resolveActingUserId())
                 });
             } catch (error) {
                 toast.add({

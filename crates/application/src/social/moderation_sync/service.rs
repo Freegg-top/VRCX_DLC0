@@ -338,6 +338,17 @@ fn normalize_remote_moderation_rows(json: &Value) -> Vec<RemoteModerationRow> {
         .unwrap_or_default()
 }
 
+/// 把 `GET auth/user/playermoderations` 的原始数组归一化为本地快照写入行。
+///
+/// 温备 worker 用该账号的隔离客户端拉同一份列表后，走与主通道完全相同的
+/// `local_moderation_sync_snapshot` 语义（未知类型 / 空行被丢弃）。
+pub fn remote_moderation_inputs(json: &Value) -> Vec<RemoteModerationInput> {
+    normalize_remote_moderation_rows(json)
+        .iter()
+        .map(RemoteModerationRow::to_local_input)
+        .collect()
+}
+
 async fn fetch_remote_moderations(
     deps: &ModerationSyncDeps<'_>,
     endpoint: &str,

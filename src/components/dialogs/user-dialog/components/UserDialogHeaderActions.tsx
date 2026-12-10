@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import { FavoriteActionSub } from '@/components/favorites/FavoriteActionMenu';
 
 import {
@@ -151,7 +152,14 @@ export function UserDialogHeaderActions({
         isCurrentUser &&
         Boolean(currentUserAccountStanding) &&
         currentUserAccountStanding !== 'good';
-    const actionsDisabled = actionStatus !== 'idle';
+    // 聚合态只读（用户定案）：资料卡动作区里所有必须绑定账号身份的动作
+    // （好友请求 / 邀请 / Boop / 群组 / 屏蔽 / 关注 / 收藏 / 删好友 / 举报 /
+    //  改自己的状态与资料 / 备注）全部禁用 + 提示「聚焦账号后可用」。
+    // 纯导航 / 只读项（刷新、看作者、看模型、看历史实例、看账号页）不受影响。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
+    const actionsDisabled = actionStatus !== 'idle' || accountActionsLocked;
+    const lockedTitle = lockHint || undefined;
     const hasAvatarOverride =
         avatarOverrideState.hideAvatar || avatarOverrideState.showAvatar;
 
@@ -166,6 +174,14 @@ export function UserDialogHeaderActions({
                     accountStandingAlert
                 }
             >
+                {accountActionsLocked ? (
+                    <div
+                        data-account-bound-actions-hint=""
+                        className="text-muted-foreground px-1.5 py-1 text-xs"
+                    >
+                        {lockHint}
+                    </div>
+                ) : null}
                 {!isCurrentUser ? (
                     <>
                         <FavoriteActionSub
@@ -178,6 +194,7 @@ export function UserDialogHeaderActions({
                             位于收藏子菜单正下方（用户定案 2026-12-08）。 */}
                         {!isFriend ? (
                             <EntityActionItem
+                                title={lockedTitle}
                                 icon={ScanEyeIcon}
                                 // 关注列表未就绪（加载中/加载失败回到 idle）时禁用，防止把关注点反。
                                 disabled={
@@ -202,7 +219,12 @@ export function UserDialogHeaderActions({
                 >
                     {t('common.actions.refresh')}
                 </EntityActionItem>
-                <EntityActionItem icon={NotebookPenIcon} onClick={onEditMemo}>
+                <EntityActionItem
+                    icon={NotebookPenIcon}
+                    title={lockedTitle}
+                    disabled={accountActionsLocked}
+                    onClick={onEditMemo}
+                >
                     {t('dialog.user.actions.edit_note_memo')}
                 </EntityActionItem>
                 {currentAvatarTarget ? (
@@ -235,6 +257,7 @@ export function UserDialogHeaderActions({
                     <>
                         <EntityActionSeparator />
                         <EntityActionItem
+                            title={lockedTitle}
                             icon={PencilIcon}
                             disabled={actionsDisabled}
                             onClick={onEditSelfStatus}
@@ -242,6 +265,7 @@ export function UserDialogHeaderActions({
                             {t('dialog.user.action.edit_social_status')}
                         </EntityActionItem>
                         <EntityActionItem
+                            title={lockedTitle}
                             icon={PencilIcon}
                             disabled={actionsDisabled}
                             onClick={onEditSelfProfile}
@@ -266,6 +290,7 @@ export function UserDialogHeaderActions({
                         {!isFriend && friendRequestState.incoming ? (
                             <>
                                 <EntityActionItem
+                                    title={lockedTitle}
                                     icon={UserCheckIcon}
                                     disabled={actionsDisabled}
                                     onClick={() => onFriendRequest('accept')}
@@ -275,6 +300,7 @@ export function UserDialogHeaderActions({
                                     )}
                                 </EntityActionItem>
                                 <EntityActionItem
+                                    title={lockedTitle}
                                     icon={UserXIcon}
                                     destructive
                                     disabled={actionsDisabled}
@@ -287,6 +313,7 @@ export function UserDialogHeaderActions({
                             </>
                         ) : !isFriend && friendRequestState.outgoing ? (
                             <EntityActionItem
+                                title={lockedTitle}
                                 icon={XIcon}
                                 disabled={actionsDisabled}
                                 onClick={() => onFriendRequest('cancel')}
@@ -295,6 +322,7 @@ export function UserDialogHeaderActions({
                             </EntityActionItem>
                         ) : !isFriend ? (
                             <EntityActionItem
+                                title={lockedTitle}
                                 icon={UserPlusIcon}
                                 shortcut={recentDialogShortcut(
                                     'Send Friend Request'
@@ -308,6 +336,7 @@ export function UserDialogHeaderActions({
                         {isFriend ? (
                             <>
                                 <EntityActionItem
+                                    title={lockedTitle}
                                     icon={MailPlusIcon}
                                     shortcut={recentDialogShortcut('Invite')}
                                     disabled={
@@ -319,6 +348,7 @@ export function UserDialogHeaderActions({
                                     {t('dialog.user.actions.invite')}
                                 </EntityActionItem>
                                 <EntityActionItem
+                                    title={lockedTitle}
                                     icon={MessageSquarePlusIcon}
                                     shortcut={recentDialogShortcut(
                                         'Invite Message'
@@ -332,6 +362,7 @@ export function UserDialogHeaderActions({
                                     {t('dialog.invite_message.header')}
                                 </EntityActionItem>
                                 <EntityActionItem
+                                    title={lockedTitle}
                                     icon={MailQuestionIcon}
                                     shortcut={recentDialogShortcut(
                                         'Request Invite'
@@ -342,6 +373,7 @@ export function UserDialogHeaderActions({
                                     {t('dialog.user.actions.request_invite')}
                                 </EntityActionItem>
                                 <EntityActionItem
+                                    title={lockedTitle}
                                     icon={MessageSquareTextIcon}
                                     shortcut={recentDialogShortcut(
                                         'Request Invite Message'
@@ -352,6 +384,7 @@ export function UserDialogHeaderActions({
                                     {t('dialog.invite_request_message.header')}
                                 </EntityActionItem>
                                 <EntityActionItem
+                                    title={lockedTitle}
                                     icon={MousePointerClickIcon}
                                     disabled={
                                         actionsDisabled ||
@@ -370,6 +403,7 @@ export function UserDialogHeaderActions({
                             disabled={actionsDisabled}
                         >
                             <EntityActionItem
+                                title={lockedTitle}
                                 icon={UsersRoundIcon}
                                 disabled={actionsDisabled}
                                 onClick={() => {
@@ -379,6 +413,7 @@ export function UserDialogHeaderActions({
                                 {t('dialog.user.actions.invite_to_group')}
                             </EntityActionItem>
                             <EntityActionItem
+                                title={lockedTitle}
                                 icon={SettingsIcon}
                                 disabled={actionsDisabled}
                                 onClick={onGroupModeration}
@@ -392,6 +427,7 @@ export function UserDialogHeaderActions({
                             disabled={actionsDisabled}
                         >
                             <EntityActionItem
+                                title={lockedTitle}
                                 icon={BanIcon}
                                 destructive={!moderationState.block}
                                 disabled={
@@ -413,6 +449,7 @@ export function UserDialogHeaderActions({
                                 )}
                             </EntityActionItem>
                             <EntityActionItem
+                                title={lockedTitle}
                                 icon={VolumeXIcon}
                                 disabled={
                                     actionsDisabled ||
@@ -431,6 +468,7 @@ export function UserDialogHeaderActions({
                             </EntityActionItem>
                             {hasAvatarOverride ? (
                                 <EntityActionItem
+                                    title={lockedTitle}
                                     icon={RotateCcwIcon}
                                     disabled={actionsDisabled}
                                     onClick={() =>
@@ -448,6 +486,7 @@ export function UserDialogHeaderActions({
                             ) : (
                                 <>
                                     <EntityActionItem
+                                        title={lockedTitle}
                                         icon={EyeOffIcon}
                                         disabled={actionsDisabled}
                                         onClick={() =>
@@ -459,6 +498,7 @@ export function UserDialogHeaderActions({
                                         )}
                                     </EntityActionItem>
                                     <EntityActionItem
+                                        title={lockedTitle}
                                         icon={EyeIcon}
                                         disabled={actionsDisabled}
                                         onClick={() =>
@@ -472,6 +512,7 @@ export function UserDialogHeaderActions({
                                 </>
                             )}
                             <EntityActionItem
+                                title={lockedTitle}
                                 icon={HandIcon}
                                 disabled={actionsDisabled}
                                 onClick={() =>
@@ -488,6 +529,7 @@ export function UserDialogHeaderActions({
                                 )}
                             </EntityActionItem>
                             <EntityActionItem
+                                title={lockedTitle}
                                 icon={MessageSquareXIcon}
                                 disabled={actionsDisabled}
                                 onClick={() =>
@@ -507,6 +549,7 @@ export function UserDialogHeaderActions({
                         <EntityActionSeparator />
                         {isFriend ? (
                             <EntityActionItem
+                                title={lockedTitle}
                                 icon={UserRoundMinusIcon}
                                 destructive
                                 disabled={actionsDisabled}
@@ -516,6 +559,7 @@ export function UserDialogHeaderActions({
                             </EntityActionItem>
                         ) : null}
                         <EntityActionItem
+                            title={lockedTitle}
                             icon={FlagIcon}
                             destructive
                             disabled={actionsDisabled}

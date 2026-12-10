@@ -10,6 +10,11 @@ import type {
     FavoriteTransferSelectionResult
 } from '@/platform/tauri/bindings';
 import { commands } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { toast } from '@/services/toastService';
 import { useModalStore } from '@/state/modalStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -117,13 +122,15 @@ export function useFavoritesBulkActions({
             return;
         }
         try {
+            throwIfAccountBoundActionLocked();
             const batchResult: FavoriteBulkRemoveResult =
-                await commands.appFavoritesRemoveSelection(
-                    buildFavoriteBulkRemoveInput({
+                await commands.appFavoritesRemoveSelection({
+                    ...buildFavoriteBulkRemoveInput({
                         items: selectedContentItems,
                         kind
-                    })
-                );
+                    }),
+                    ...actingUserIdFields(resolveActingUserId())
+                });
             const removedKeys = favoriteBulkRemoveSuccessfulKeys(batchResult);
             const currentAuth = useRuntimeStore.getState().auth;
             if (
@@ -240,8 +247,10 @@ export function useFavoritesBulkActions({
         });
         let result: FavoriteTransferSelectionResult;
         try {
+            throwIfAccountBoundActionLocked();
             result = await commands.appFavoritesTransferSelection({
-                batches: transferBatches
+                batches: transferBatches,
+                ...actingUserIdFields(resolveActingUserId())
             });
         } catch (error) {
             result = {

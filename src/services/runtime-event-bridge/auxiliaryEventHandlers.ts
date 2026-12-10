@@ -259,6 +259,17 @@ export function handleFavoritesChangedEvent(
 useFavoriteStore.subscribe(flushPendingFavoritesChangedEvents);
 useRuntimeStore.subscribe(flushPendingFavoritesChangedEvents);
 
+/**
+ * 群组房间投影（per-account）。
+ *
+ * 后端对每个在线账号各发一份投影（payload 带 `userId`）：
+ * - 活跃账号 → 照旧写主 slot（`groupInstances`），单账号用户逐字节零回归；
+ * - 其它账号 → 写 `groupInstancesByOwner[userId]`，聚合态由侧栏合并、
+ *   聚焦态按账号取用。
+ *
+ * 过去这里有一道「userId ≠ 当前账号就丢弃」的单账号门，聚合态因此看不到
+ * 副号的群组房间；现在只保留「无 owner 的脏载荷 / 未登录」两条老语义。
+ */
 export function handleRuntimeGroupInstancesProjection(
     record: RuntimeGroupInstancesProjection
 ): void {
@@ -275,19 +286,18 @@ export function handleRuntimeGroupInstancesProjection(
         }
         return;
     }
-    if (
-        userId !== currentUserId ||
-        normalizeVrchatEndpointDomain(endpoint) !==
-            normalizeVrchatEndpointDomain(currentEndpoint)
-    ) {
-        return;
-    }
+    const isActiveAccount =
+        userId === currentUserId &&
+        normalizeVrchatEndpointDomain(endpoint) ===
+            normalizeVrchatEndpointDomain(currentEndpoint);
     const instances = record.instances ?? undefined;
     const groupOrder = record.groupOrder ?? undefined;
     const patch: Partial<ReturnType<typeof createGroupInstancesState>> = {
         status,
-        userId: currentUserId,
-        endpoint: currentEndpoint,
+        // 主 slot 沿用「活跃账号自己的 id / endpoint」，与今天完全一致；
+        // 副号 slot 记它自己的，避免聚合时把行归错账号。
+        userId: isActiveAccount ? currentUserId : userId,
+        endpoint: isActiveAccount ? currentEndpoint : endpoint,
         lastLoadedAt: new Date().toISOString(),
         error: (record.error ?? '').trim()
     };
@@ -300,7 +310,11 @@ export function handleRuntimeGroupInstancesProjection(
     if (record.fetchedAt) {
         patch.fetchedAt = record.fetchedAt;
     }
-    runtimeStore.setGroupInstancesState(patch);
+    if (isActiveAccount) {
+        runtimeStore.setGroupInstancesState(patch);
+        return;
+    }
+    runtimeStore.setGroupInstancesStateForOwner(userId, patch);
 }
 
 let inFlightGroupInstancesRefresh: Promise<void> | null = null;

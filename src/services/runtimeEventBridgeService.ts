@@ -10,6 +10,7 @@ import { useProfileBackupStore } from '@/state/profileBackupStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSessionStore } from '@/state/sessionStore';
 
+import { applyAccountSelfProjection } from './accountPresenceService';
 import { handleAppLauncherSnapshotEvent } from './appLauncherSnapshotService';
 import {
     applyAuthenticatedRuntimePhaseSnapshot,
@@ -216,6 +217,13 @@ function handleRuntimeEvent(event: RuntimeEvent): void {
 
     if (event.name === 'desktopWidgetState') {
         runtimeStore.setDesktopWidget(event.payload);
+        return;
+    }
+
+    // 每个在线账号各自的自身实时投影（多账号并行在线）：按 ownerUserId
+    // 直接并入在场快照，自卡秒级跟随，不走会话门卫（事件本身自带账号归属）。
+    if (event.name === 'secondarySelfUpdate') {
+        applyAccountSelfProjection(event.payload);
         return;
     }
 
@@ -543,6 +551,7 @@ export async function bindRuntimeEvents(): Promise<() => void> {
         'gameClientEvent',
         'runtimeWorkerError',
         'runtimeVrchatAuthFailure',
+        'secondarySelfUpdate',
         'vrcStatus',
         'realtimeFriendProjection',
         'realtimeFeedProjection',

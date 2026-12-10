@@ -14,6 +14,7 @@ import { useRuntimeStore } from '@/state/runtimeStore';
 
 import {
     handleFavoritesChangedEvent,
+    handleRuntimeGroupInstancesProjection,
     resetFavoritesChangedEventDelivery
 } from './auxiliaryEventHandlers';
 import type { FavoritesChangedEventPayload } from './types';
@@ -228,6 +229,108 @@ describe('handleFavoritesChangedEvent', () => {
         expect(useFavoriteRevisionStore.getState()).toMatchObject({
             revision: 1,
             pendingRemote: true
+        });
+    });
+});
+
+describe('handleRuntimeGroupInstancesProjection', () => {
+    beforeEach(() => {
+        useRuntimeStore.getState().resetRuntimeState();
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_self',
+            currentUserEndpoint: scope.endpoint
+        });
+    });
+
+    it('writes the active account projection into the main slot', () => {
+        handleRuntimeGroupInstancesProjection({
+            status: 'ready',
+            userId: 'usr_self',
+            endpoint: scope.endpoint,
+            instances: [{ id: 'instance-1', location: 'wrld_1:1' }],
+            groupOrder: ['grp_1']
+        });
+
+        expect(useRuntimeStore.getState().groupInstances).toMatchObject({
+            status: 'ready',
+            userId: 'usr_self',
+            endpoint: scope.endpoint,
+            instances: [{ id: 'instance-1', location: 'wrld_1:1' }],
+            groupOrder: ['grp_1']
+        });
+        expect(useRuntimeStore.getState().groupInstancesByOwner).toEqual({});
+    });
+
+    it('routes another account projection into its own slot instead of dropping it', () => {
+        handleRuntimeGroupInstancesProjection({
+            status: 'ready',
+            userId: 'usr_other',
+            endpoint: scope.endpoint,
+            instances: [{ id: 'instance-2', location: 'wrld_2:2' }],
+            groupOrder: ['grp_2']
+        });
+
+        expect(useRuntimeStore.getState().groupInstances.instances).toEqual([]);
+        expect(
+            useRuntimeStore.getState().groupInstancesByOwner.usr_other
+        ).toMatchObject({
+            status: 'ready',
+            userId: 'usr_other',
+            instances: [{ id: 'instance-2', location: 'wrld_2:2' }],
+            groupOrder: ['grp_2']
+        });
+    });
+
+    it('keeps the active account projection out of the per-owner slots', () => {
+        handleRuntimeGroupInstancesProjection({
+            status: 'ready',
+            userId: 'usr_self',
+            endpoint: scope.endpoint,
+            instances: [{ id: 'instance-1' }]
+        });
+
+        expect(useRuntimeStore.getState().groupInstancesByOwner).toEqual({});
+    });
+
+    it('resets the main slot on an owner-less idle projection', () => {
+        useRuntimeStore.getState().setGroupInstancesState({
+            status: 'ready',
+            userId: 'usr_self',
+            endpoint: scope.endpoint,
+            instances: [{ id: 'instance-1' }]
+        });
+
+        handleRuntimeGroupInstancesProjection({
+            status: 'idle',
+            userId: '',
+            endpoint: ''
+        });
+
+        expect(useRuntimeStore.getState().groupInstances).toMatchObject({
+            status: 'idle',
+            userId: '',
+            instances: []
+        });
+    });
+
+    it('archives the previous active slot by owner when the session rotates', () => {
+        useRuntimeStore.getState().setGroupInstancesState({
+            status: 'ready',
+            userId: 'usr_self',
+            endpoint: scope.endpoint,
+            instances: [{ id: 'instance-1' }]
+        });
+
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_other'
+        });
+
+        expect(useRuntimeStore.getState().groupInstances.instances).toEqual([]);
+        expect(
+            useRuntimeStore.getState().groupInstancesByOwner.usr_self
+        ).toMatchObject({
+            status: 'ready',
+            instances: [{ id: 'instance-1' }]
         });
     });
 });

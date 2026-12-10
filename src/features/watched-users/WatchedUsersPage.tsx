@@ -22,6 +22,7 @@ import {
     ToolbarSearch
 } from '@/components/layout/ToolbarControls';
 import { commands, type WatchedUser } from '@/platform/tauri/bindings';
+import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
 import { toast } from '@/services/toastService';
 import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import {
@@ -92,7 +93,8 @@ export function WatchedUsersPage() {
 
     const removeWatchedUser = useCallback(
         async (user: WatchedUser) => {
-            if (!ownerUserId) {
+            // 聚合态只读：服务层兜底，UI 已禁用按钮。
+            if (!ownerUserId || blockAccountBoundAction()) {
                 return;
             }
             const removalKey = `${ownerUserId}:${user.userId}`;

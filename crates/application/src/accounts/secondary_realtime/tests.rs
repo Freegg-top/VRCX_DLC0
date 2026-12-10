@@ -18,12 +18,15 @@ use vrcx_0_contracts::realtime::RealtimePersistenceBatch;
 use vrcx_0_core::OwnerId;
 
 use super::{
-    reconnect_delay, SecondaryRealtimeAccount, SecondaryRealtimeAccountSource,
-    SecondaryRealtimeFuture, SecondaryRealtimeProfileFuture, SecondaryRealtimeRemote,
-    SecondaryRealtimeRosterRow, SecondaryRealtimeRuntime, SecondaryRealtimeRuntimeDeps,
-    SecondaryRealtimeStore, SecondaryRealtimeSyncTrigger, ACCOUNT_REALTIME_CONFIG_KEY_PREFIX,
-    SECONDARY_REALTIME_RECONNECT_INITIAL, SECONDARY_REALTIME_RECONNECT_MAX,
+    reconnect_delay, SecondaryGroupOrderSource, SecondaryRealtimeAccount,
+    SecondaryRealtimeAccountSource, SecondaryRealtimeFuture, SecondaryRealtimeProfileFuture,
+    SecondaryRealtimeRemote, SecondaryRealtimeRosterRow, SecondaryRealtimeRuntime,
+    SecondaryRealtimeRuntimeDeps, SecondaryRealtimeStore, SecondaryRealtimeSyncTrigger,
+    ACCOUNT_REALTIME_CONFIG_KEY_PREFIX, SECONDARY_REALTIME_RECONNECT_INITIAL,
+    SECONDARY_REALTIME_RECONNECT_MAX,
 };
+use crate::game::BackgroundGroupInstancesRefresh;
+use vrcx_0_core::json::RawJson;
 
 const OWNER: &str = "usr_other";
 const ENABLED_KEY: &str = "accountRealtime_usr_other";
@@ -160,6 +163,9 @@ struct TestRemote {
     profile_fetches: Arc<Mutex<Vec<String>>>,
     /// 下一次补拉在返回前等待的闸门（测通道停止竞态用）。
     profile_gate: Arc<Mutex<Option<tokio::sync::oneshot::Receiver<()>>>>,
+    /// 群组实例轮询返回的行 + 调用次数。
+    group_instances: Mutex<Vec<Value>>,
+    group_instance_fetches: AtomicUsize,
 }
 
 impl TestRemote {
@@ -170,7 +176,20 @@ impl TestRemote {
             profiles: Arc::new(Mutex::new(HashMap::new())),
             profile_fetches: Arc::new(Mutex::new(Vec::new())),
             profile_gate: Arc::new(Mutex::new(None)),
+            group_instances: Mutex::new(Vec::new()),
+            group_instance_fetches: AtomicUsize::new(0),
         }
+    }
+
+    fn set_group_instances(&self, rows: Vec<Value>) {
+        *self
+            .group_instances
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = rows;
+    }
+
+    fn group_instance_fetches(&self) -> usize {
+        self.group_instance_fetches.load(Ordering::SeqCst)
     }
 
     fn runs(&self) -> usize {
@@ -297,6 +316,24 @@ impl SecondaryRealtimeRemote for TestRemote {
                 })
         })
     }
+
+    fn group_instances(
+        &self,
+        _account: SecondaryRealtimeAccount,
+    ) -> super::SecondaryGroupInstancesFuture {
+        self.group_instance_fetches.fetch_add(1, Ordering::SeqCst);
+        let rows = self
+            .group_instances
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        Box::pin(async move {
+            Ok(BackgroundGroupInstancesRefresh {
+                instances: rows.into_iter().map(RawJson::from).collect(),
+                fetched_at: "2026-12-10T00:00:00Z".into(),
+            })
+        })
+    }
 }
 
 fn emit(
@@ -355,7 +392,10 @@ fn harness_with_trigger(
         event_bus.clone(),
         TaskSupervisor::new(),
     )
-    .with_reconnect_backoff(Duration::from_millis(5), Duration::from_millis(20));
+    .with_reconnect_backoff(Duration::from_millis(5), Duration::from_millis(20))
+    // 群组实例轮询在测试里用 50ms 节奏：真实 300s 节奏下测试无法观察
+    // 「停通道后循环自灭」。
+    .with_group_instance_interval(Duration::from_millis(50));
     if let Some(sync_trigger) = sync_trigger {
         deps = deps.with_sync_trigger(sync_trigger);
     }
@@ -1142,4 +1182,138 @@ async fn stopping_the_channel_discards_an_in_flight_profile_refetch() {
             .all(|profile| profile["statusDescription"] != json!("fresh signature")),
         "a stale refetch must not leak into the roster"
     );
+}
+
+/// 分组顺序来源的测试实现：按账号返回一条可预测的顺序。
+struct TestGroupOrderSource;
+
+impl SecondaryGroupOrderSource for TestGroupOrderSource {
+    fn group_order(&self, user_id: &str) -> Vec<String> {
+        vec![format!("grp_for_{user_id}")]
+    }
+}
+
+#[tokio::test]
+async fn group_instances_are_polled_per_account_and_projected_with_the_owner() {
+    let harness = harness([ScriptStep::Wait]);
+    harness.remote.set_group_instances(vec![json!({
+        "id": "inst_1",
+        "location": "wrld_1:1~group(grp_a)",
+        "world": { "name": "World One" },
+        "group": { "id": "grp_a", "name": "Group A" },
+    })]);
+    harness
+        .runtime
+        .set_group_order_source(Arc::new(TestGroupOrderSource));
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(
+        || {
+            harness
+                .event_bus
+                .take_events_for_test()
+                .iter()
+                .any(|event| {
+                    event.name == "runtimeGroupInstancesProjection"
+                        && event.payload["status"] == "ready"
+                        && event.payload["userId"] == OWNER
+                        && event.payload["instances"][0]["id"] == "inst_1"
+                        && event.payload["groupOrder"][0] == "grp_for_usr_other"
+                })
+        },
+        "owner-scoped group instance projection",
+    )
+    .await;
+    wait_until(
+        || harness.remote.group_instance_fetches() >= 2,
+        "second group instance poll",
+    )
+    .await;
+    assert!(
+        harness.remote.group_instance_fetches() >= 2,
+        "轮询在首轮之后继续按间隔重复"
+    );
+
+    // 停通道后循环自灭：允许一个在途请求，但之后不再增长。
+    harness.runtime.stop_all();
+    wait_until(
+        || !channel_running(&harness.runtime, OWNER),
+        "channel stopped",
+    )
+    .await;
+    let after_stop = harness.remote.group_instance_fetches();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(
+        harness.remote.group_instance_fetches() <= after_stop + 1,
+        "channel stop must end the group instance loop"
+    );
+}
+
+#[tokio::test]
+async fn self_update_emits_an_owner_scoped_projection_only_when_the_snapshot_changes() {
+    let event = json!({
+        "type": "user-update",
+        "content": {
+            "userId": OWNER,
+            "user": {
+                "id": OWNER,
+                "state": "active",
+                "status": "join me",
+                "statusDescription": "hello",
+                "location": "wrld_2:2",
+                "worldId": "wrld_2",
+                "worldName": "World Two"
+            }
+        }
+    });
+    // 同一条事件投递两次：第二次快照没有变化，不应再产生投影。
+    let harness = harness([ScriptStep::EmitManyAndWait(vec![event.clone(), event])]);
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    // 自己累计事件（wait_until 会反复调用，不能把 drain 掉的事件丢掉）。
+    let mut seen = Vec::new();
+    wait_until(
+        || {
+            seen.extend(harness.event_bus.take_events_for_test());
+            seen.iter().any(|event| {
+                event.name == "secondarySelfUpdate"
+                    && event.payload["ownerUserId"] == OWNER
+                    && event.payload["state"] == "active"
+                    && event.payload["status"] == "join me"
+                    && event.payload["statusDescription"] == "hello"
+                    && event.payload["worldId"] == "wrld_2"
+                    && event.payload["worldName"] == "World Two"
+            })
+        },
+        "secondary self update projection",
+    )
+    .await;
+
+    // 给第二批投递留出时间后统计：重复事件不应产生第二条投影。
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    seen.extend(harness.event_bus.take_events_for_test());
+    let count = seen
+        .iter()
+        .filter(|event| event.name == "secondarySelfUpdate" && event.payload["worldId"] == "wrld_2")
+        .count();
+    assert_eq!(count, 1, "同一快照的重复事件不再产生投影");
+    // 连接成功本身也会投一次（空快照 → online），与主通道「连接即在线」一致。
+    assert!(
+        seen.iter().any(|event| {
+            event.name == "secondarySelfUpdate"
+                && event.payload["ownerUserId"] == OWNER
+                && event.payload["state"] == "online"
+                && event.payload["worldId"] == ""
+        }),
+        "连接成功即在线证据也要投影"
+    );
+    harness.runtime.stop_all();
 }

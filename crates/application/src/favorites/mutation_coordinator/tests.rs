@@ -648,3 +648,185 @@ async fn remote_listing_counts_every_group_and_names_uncached_worlds() {
     assert_eq!(only.favorites[0].entity_id, "wrld_b");
     assert_eq!(only.favorites[0].name.as_deref(), Some("Night Lake"));
 }
+
+/// 动作身份端口：记录请求并为远程收藏写返回一个成功响应。
+#[derive(Default)]
+struct TestActing {
+    calls: std::sync::Mutex<Vec<(String, String)>>,
+}
+
+impl TestActing {
+    fn calls(&self) -> Vec<(String, String)> {
+        self.calls
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+}
+
+impl crate::accounts::ActingAccountClient for TestActing {
+    fn send<'a>(
+        &'a self,
+        acting_user_id: &'a OwnerId,
+        request: vrcx_0_contracts::vrchat_api::VrchatRequest,
+        _scope: vrcx_0_contracts::vrchat_api::VrchatScope,
+    ) -> crate::accounts::ActingAccountFuture<'a> {
+        self.calls
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push((
+                acting_user_id.as_str().to_string(),
+                request.path.clone().unwrap_or_default(),
+            ));
+        Box::pin(async {
+            Ok(vrcx_0_contracts::vrchat_api::VrchatResponse {
+                status: 200,
+                data: r#"{"id":"fvrt_test","favoriteId":"wrld_1"}"#.into(),
+            })
+        })
+    }
+
+    fn endpoint(&self, _acting_user_id: &OwnerId) -> vrcx_0_application_core::Result<String> {
+        Ok("https://api.vrchat.cloud/api/1".into())
+    }
+}
+
+fn harness_with_acting(acting: Arc<TestActing>, remote: Arc<TestFavoriteRemote>) -> Harness {
+    let store = Arc::new(TestFavoriteStore::default());
+    let auth_scope = RuntimeAuthScope::new();
+    auth_scope.set("usr_self", "https://api.vrchat.cloud/api/1");
+    let event_bus = RuntimeEventBus::new();
+    let world_cache = Arc::new(WorldCache::new(MemoryWorldCachePort::default()));
+    let coordinator = FavoriteMutationCoordinator::new(
+        Arc::clone(&store) as Arc<dyn FavoriteStore>,
+        remote,
+        FavoriteMutationRuntimeDeps::new(
+            RuntimeDiagnostics::new(),
+            RuntimeSyncEngine::new(),
+            event_bus.clone(),
+            auth_scope,
+            Arc::new(RemoteMutationGate::default()),
+            Arc::clone(&world_cache),
+        )
+        .with_acting(acting),
+    );
+    Harness {
+        coordinator,
+        store,
+        event_bus,
+        world_cache,
+    }
+}
+
+#[tokio::test]
+async fn remote_favorite_writes_can_act_as_another_saved_account() {
+    let acting = Arc::new(TestActing::default());
+    let remote = Arc::new(TestFavoriteRemote::default());
+    let harness = harness_with_acting(Arc::clone(&acting), Arc::clone(&remote));
+
+    let response = harness
+        .coordinator
+        .add_remote_as(
+            "Remote favorite mutation",
+            FavoriteRemoteAddInput {
+                kind: vrcx_0_contracts::VrchatFavoriteType::World,
+                entity_id: "wrld_1".into(),
+                tags: "worlds1".into(),
+            },
+            Some(&OwnerId::new("usr_other")),
+        )
+        .await
+        .expect("acting favorite add");
+    assert_eq!(response.status, 200);
+    let calls = acting.calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "usr_other");
+    assert_eq!(calls[0].1, "favorites");
+    assert!(
+        remote.remote_writes().is_empty(),
+        "动作身份写不能走共享主会话客户端"
+    );
+
+    let events = harness.event_bus.take_events_for_test();
+    assert!(
+        events.iter().any(|event| {
+            event.name == "favoritesChanged"
+                && event.payload["ownerUserId"] == "usr_other"
+                && event.payload["remote"] == json!(true)
+                && event.payload["changes"][0]["type"] == json!("remoteAdded")
+        }),
+        "变更投影必须归到动作账号名下"
+    );
+}
+
+#[tokio::test]
+async fn acting_identity_equal_to_the_active_account_keeps_the_main_session_path() {
+    let acting = Arc::new(TestActing::default());
+    let remote = Arc::new(TestFavoriteRemote::default());
+    let harness = harness_with_acting(Arc::clone(&acting), Arc::clone(&remote));
+
+    harness
+        .coordinator
+        .add_remote_as(
+            "Remote favorite mutation",
+            FavoriteRemoteAddInput {
+                kind: vrcx_0_contracts::VrchatFavoriteType::World,
+                entity_id: "wrld_1".into(),
+                tags: "worlds1".into(),
+            },
+            Some(&OwnerId::new("usr_self")),
+        )
+        .await
+        .expect("main session favorite add");
+    assert!(acting.calls().is_empty(), "与活跃账号相同必须零回归");
+    assert_eq!(remote.remote_writes().len(), 1);
+}
+
+#[test]
+fn local_favorite_writes_can_target_another_account_owner_scope() {
+    let harness = harness("local-owner-scope");
+    let owner_other = OwnerId::new("usr_other");
+    let group_other = harness
+        .store
+        .create_group(Some(&owner_other), FavoriteEntityKind::Friend, "Other")
+        .unwrap()
+        .id;
+    // 活跃账号自己的同名分组不应被使用。
+    let group_self = local_group(&harness, FavoriteEntityKind::Friend, "Self");
+
+    harness
+        .coordinator
+        .add_local_for_owner(
+            FavoriteEntityKind::Friend,
+            "usr_friend".into(),
+            group_other,
+            Some(&owner_other),
+        )
+        .expect("local add under another owner");
+    assert_eq!(
+        harness
+            .store
+            .list(Some(&owner_other), FavoriteEntityKind::Friend)
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(harness
+        .store
+        .list(Some(&OwnerId::new("usr_self")), FavoriteEntityKind::Friend)
+        .unwrap()
+        .is_empty());
+    assert!(harness
+        .store
+        .list_custom_order(Some(&owner_other), FavoriteEntityKind::Friend)
+        .unwrap()
+        .iter()
+        .all(|row| row.group_id != group_self));
+
+    let events = harness.event_bus.take_events_for_test();
+    assert!(events.iter().any(|event| {
+        event.name == "favoritesChanged"
+            && event.payload["ownerUserId"] == "usr_other"
+            && event.payload["local"] == json!(true)
+    }));
+}

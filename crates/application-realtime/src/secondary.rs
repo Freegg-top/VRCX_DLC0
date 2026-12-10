@@ -273,7 +273,24 @@ impl SecondaryRealtimeChannel {
         &self,
         payload: &RealtimeWsMessagePayload,
     ) -> Option<RealtimeFriendOutput> {
-        let event_kind = RealtimeWsEventKind::from_payload(payload)?;
+        self.apply_message_tracking_presence(payload).0
+    }
+
+    /// 与 [`Self::apply_message`] 相同，但额外返回「自身在场快照变化后的新值」。
+    ///
+    /// 应用层据此发 `secondarySelfUpdate` 投影，让该账号的自卡不必等
+    /// 30 秒轮询。只有快照真正变化时才返回 `Some`：重复的 user-update
+    /// （字段没变）不产生事件，避免前端被无意义的投影刷屏。
+    pub fn apply_message_tracking_presence(
+        &self,
+        payload: &RealtimeWsMessagePayload,
+    ) -> (
+        Option<RealtimeFriendOutput>,
+        Option<SecondaryPresenceSnapshot>,
+    ) {
+        let Some(event_kind) = RealtimeWsEventKind::from_payload(payload) else {
+            return (None, None);
+        };
         if matches!(
             event_kind,
             RealtimeWsEventKind::UserUpdate | RealtimeWsEventKind::UserLocation
@@ -281,12 +298,19 @@ impl SecondaryRealtimeChannel {
             let content = payload.json.get("content").unwrap_or(&Value::Null);
             let owner_user_id = self.owner_user_id.as_str().to_string();
             let mut presence = self.lock_presence();
-            presence.apply_own_event(&owner_user_id, &event_kind, content);
-            return None;
+            let before = presence.clone();
+            if !presence.apply_own_event(&owner_user_id, &event_kind, content) {
+                // 不是本账号的自身事件：快照不变。
+                return (None, None);
+            }
+            let snapshot = (*presence != before).then(|| presence.clone());
+            return (None, snapshot);
         }
         match self.friends.apply_ws_event(&event_kind, payload) {
-            RealtimeFriendApplyResult::Output(output) => Some(*output),
-            RealtimeFriendApplyResult::MissingBaseline | RealtimeFriendApplyResult::Ignored => None,
+            RealtimeFriendApplyResult::Output(output) => (Some(*output), None),
+            RealtimeFriendApplyResult::MissingBaseline | RealtimeFriendApplyResult::Ignored => {
+                (None, None)
+            }
         }
     }
 

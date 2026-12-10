@@ -7,6 +7,7 @@ use crate::commands::blocking::run_blocking;
 use crate::error::AppError;
 use crate::state::AppState;
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
+use vrcx_0_core::OwnerId;
 
 use super::types::{
     LocalFavoriteGroupCreateInput, LocalFavoriteGroupInput, LocalFavoriteGroupRenameInput,
@@ -49,41 +50,56 @@ pub async fn app__vrchat_favorite_groups_get(
         .map_err(AppError::from)
 }
 
+/// 远程收藏添加。
+///
+/// `actingUserId` 为 Some(其他已保存账号) 时用该账号的隔离客户端执行；
+/// 缺省 / 与活跃账号相同 = 主会话（与改造前完全一致）。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__vrchat_favorite_add(
     state: State<'_, AppState>,
     input: VrchatFavoriteAddInput,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<VrchatResponse, AppError> {
     Ok(state
         .runtime_host()
-        .favorite_add_remote(vrcx_0_application::favorites::FavoriteRemoteAddInput {
-            kind: input.type_name,
-            entity_id: input.favorite_id,
-            tags: input.tags,
-        })
+        .favorite_add_remote(
+            vrcx_0_application::favorites::FavoriteRemoteAddInput {
+                kind: input.type_name,
+                entity_id: input.favorite_id,
+                tags: input.tags,
+            },
+            acting_user_id,
+        )
         .await?)
 }
 
+/// 远程收藏删除；`actingUserId` 语义同 [`app__vrchat_favorite_add`]。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__vrchat_favorite_delete(
     state: State<'_, AppState>,
     input: VrchatFavoriteDeleteInput,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<VrchatResponse, AppError> {
     Ok(state
         .runtime_host()
-        .favorite_delete_remote(vrcx_0_application::favorites::FavoriteRemoteDeleteInput {
-            object_id: input.object_id,
-        })
+        .favorite_delete_remote(
+            vrcx_0_application::favorites::FavoriteRemoteDeleteInput {
+                object_id: input.object_id,
+            },
+            acting_user_id,
+        )
         .await?)
 }
 
+/// 远程收藏分组保存；`actingUserId` 语义同上。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__vrchat_favorite_group_save(
     state: State<'_, AppState>,
     input: VrchatFavoriteGroupSaveInput,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<VrchatResponse, AppError> {
     Ok(state
         .runtime_host()
@@ -94,15 +110,18 @@ pub async fn app__vrchat_favorite_group_save(
                 display_name: input.display_name,
                 visibility: input.visibility,
             },
+            acting_user_id,
         )
         .await?)
 }
 
+/// 远程收藏分组清空；`actingUserId` 语义同上。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__vrchat_favorite_group_clear(
     state: State<'_, AppState>,
     input: VrchatFavoriteGroupClearInput,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<VrchatResponse, AppError> {
     Ok(state
         .runtime_host()
@@ -111,30 +130,48 @@ pub async fn app__vrchat_favorite_group_clear(
                 kind: input.type_name,
                 group: input.group,
             },
+            acting_user_id,
         )
         .await?)
 }
 
+/// 本地收藏添加；`ownerUserId` 指定写到哪个账号的 owner 范围
+/// （缺省 = 当前活跃会话）。
 #[tauri::command(async)]
 #[specta::specta]
 pub fn app__local_favorite_add(
     state: State<'_, AppState>,
     input: LocalFavoriteInput,
+    owner_user_id: Option<OwnerId>,
 ) -> Result<i64, AppError> {
     let kind = input.kind;
     let entity_id = require_text(input.entity_id, "LocalFavoriteAdd requires entityId.")?;
-    crate::commands::local::favorites::favorite_add(state, kind, entity_id, input.group_id)
+    crate::commands::local::favorites::favorite_add(
+        state,
+        kind,
+        entity_id,
+        input.group_id,
+        owner_user_id,
+    )
 }
 
+/// 本地收藏移除；`ownerUserId` 语义同 [`app__local_favorite_add`]。
 #[tauri::command(async)]
 #[specta::specta]
 pub fn app__local_favorite_remove(
     state: State<'_, AppState>,
     input: LocalFavoriteInput,
+    owner_user_id: Option<OwnerId>,
 ) -> Result<i64, AppError> {
     let kind = input.kind;
     let entity_id = require_text(input.entity_id, "LocalFavoriteRemove requires entityId.")?;
-    crate::commands::local::favorites::favorite_remove(state, kind, entity_id, input.group_id)
+    crate::commands::local::favorites::favorite_remove(
+        state,
+        kind,
+        entity_id,
+        input.group_id,
+        owner_user_id,
+    )
 }
 
 #[tauri::command(async)]

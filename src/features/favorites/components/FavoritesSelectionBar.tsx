@@ -8,6 +8,7 @@ import {
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import { SelectionActionBar } from '@/components/layout/SelectionActionBar';
 import { Button } from '@/ui/shadcn/button';
 import {
@@ -135,6 +136,11 @@ function FavoritesSelectionBar({
     onMoveToBottom
 }: FavoritesSelectionBarProps) {
     const { t } = useTranslation();
+    // 聚合态只读：移动 / 复制到分组 / 批量取消收藏 / 调整顺序都是写操作。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
+    const lockedTitle = lockHint || undefined;
+    const writeActionsDisabled = actionsDisabled || accountActionsLocked;
 
     if (selectedCount === 0) {
         return null;
@@ -154,11 +160,21 @@ function FavoritesSelectionBar({
             onSelectAll={onSelectAll}
             onClearSelection={onClearSelection}
         >
+            {accountActionsLocked ? (
+                <span
+                    data-account-bound-actions-hint=""
+                    className="text-muted-foreground px-1.5 text-xs"
+                >
+                    {lockHint}
+                </span>
+            ) : null}
             {onMoveToTop ? (
                 <Button
                     type="button"
                     size="sm"
                     variant="ghost"
+                    title={lockedTitle}
+                    disabled={writeActionsDisabled}
                     onClick={onMoveToTop}
                 >
                     <ArrowUpToLineIcon data-icon="inline-start" />
@@ -170,6 +186,8 @@ function FavoritesSelectionBar({
                     type="button"
                     size="sm"
                     variant="ghost"
+                    title={lockedTitle}
+                    disabled={writeActionsDisabled}
                     onClick={onMoveToBottom}
                 >
                     <ArrowDownToLineIcon data-icon="inline-start" />
@@ -191,29 +209,29 @@ function FavoritesSelectionBar({
             <FavoriteTransferTargetsMenu
                 icon={<CopyIcon data-icon="inline-start" />}
                 triggerLabel={t('view.favorite.action.copy_to')}
-                triggerTitle={t(
-                    'view.favorite.label.online_favorites_copy_hint'
-                )}
+                triggerTitle={lockedTitle}
                 listLabel={t('view.favorite.action.copy_to')}
                 targets={copyTargets}
                 selectedCount={selectedCount}
-                actionsDisabled={actionsDisabled}
+                actionsDisabled={writeActionsDisabled}
                 onSelect={onCopySelection}
             />
             <FavoriteTransferTargetsMenu
                 icon={<MoveRightIcon data-icon="inline-start" />}
                 triggerLabel={t('view.favorite.action.move')}
+                triggerTitle={lockedTitle}
                 listLabel={t('view.favorite.action.move_to')}
                 targets={moveTargets}
                 selectedCount={selectedCount}
-                actionsDisabled={actionsDisabled}
+                actionsDisabled={writeActionsDisabled}
                 onSelect={onMoveSelection}
             />
             <Button
                 type="button"
                 size="sm"
                 variant="ghost"
-                disabled={actionsDisabled}
+                title={lockedTitle}
+                disabled={writeActionsDisabled}
                 onClick={onBulkRemove}
             >
                 <Trash2Icon data-icon="inline-start" />

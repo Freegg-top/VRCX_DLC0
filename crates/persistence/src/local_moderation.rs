@@ -40,6 +40,58 @@ pub fn local_moderation_list(
     .collect()
 }
 
+/// 跨账号屏蔽 / 静音列表：各账号分表逐表读取后按目标用户合并。
+///
+/// 合并语义（多账号聚合视图）：
+/// - 同一玩家只出一行；
+/// - `block` / `mute` 取并集——任一账号屏蔽 / 静音即视为生效，
+///   聚合视图不会因为「先读到没屏蔽的账号」而漏报；
+/// - `display_name` / `updated_at` 取时间较新的那条（时间为空时保留已有值）。
+///
+/// 输出按展示名、目标用户 id 排序，保证跨账号读取顺序稳定。
+pub fn local_moderation_list_for_owners(
+    db: &DatabaseService,
+    owner_user_ids: &[OwnerId],
+) -> Result<Vec<LocalModerationOutput>, Error> {
+    let owners = crate::ownership::normalized_owner_user_ids(owner_user_ids);
+    let mut merged = std::collections::HashMap::<String, LocalModerationOutput>::new();
+    for owner_user_id in owners {
+        for row in local_moderation_list(db, OwnerId::new(owner_user_id))? {
+            match merged.get_mut(&row.user_id) {
+                Some(existing) => {
+                    existing.block |= row.block;
+                    existing.mute |= row.mute;
+                    // 较新的 row 覆盖展示名与时间；空时间不覆盖已有值。
+                    let row_is_newer = !row.updated_at.trim().is_empty()
+                        && (existing.updated_at.trim().is_empty()
+                            || row.updated_at > existing.updated_at);
+                    if row_is_newer {
+                        existing.updated_at = row.updated_at.clone();
+                        if !row.display_name.trim().is_empty() {
+                            existing.display_name = row.display_name.clone();
+                        }
+                    } else if existing.display_name.trim().is_empty()
+                        && !row.display_name.trim().is_empty()
+                    {
+                        existing.display_name = row.display_name.clone();
+                    }
+                }
+                None => {
+                    merged.insert(row.user_id.clone(), row);
+                }
+            }
+        }
+    }
+    let mut rows = merged.into_values().collect::<Vec<_>>();
+    rows.sort_by(|left, right| {
+        left.display_name
+            .to_lowercase()
+            .cmp(&right.display_name.to_lowercase())
+            .then_with(|| left.user_id.cmp(&right.user_id))
+    });
+    Ok(rows)
+}
+
 fn local_moderation_from_row(row: &[Value]) -> Result<LocalModerationOutput, Error> {
     Ok(LocalModerationOutput {
         user_id: strict_row_string(row, 0)?,

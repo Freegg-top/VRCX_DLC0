@@ -1204,15 +1204,37 @@ export const commands = {
             userId,
             sort
         }),
-    appFavoriteList: (kind: FavoriteEntityKind) =>
-        __TAURI_INVOKE<FavoriteRow[]>('app__favorite_list', { kind }),
-    appFavoriteLocalCustomOrder: (kind: FavoriteEntityKind) =>
-        __TAURI_INVOKE<FavoriteRow[]>('app__favorite_local_custom_order', {
-            kind
+    /**
+     *  本地收藏列表。
+     *
+     *  `ownerUserIds` 显式给出时跨账号合并（同一实体只保留先见条目）；
+     *  None / 空 = 当前活跃会话（与改造前完全一致）。
+     */
+    appFavoriteList: (
+        kind: FavoriteEntityKind,
+        ownerUserIds: OwnerId[] | null
+    ) =>
+        __TAURI_INVOKE<FavoriteRow[]>('app__favorite_list', {
+            kind,
+            ownerUserIds
         }),
-    appFavoriteLocalSnapshot: (kind: FavoriteEntityKind) =>
+    /**  本地收藏自定义排序列表（`ownerUserIds` 语义同上）。 */
+    appFavoriteLocalCustomOrder: (
+        kind: FavoriteEntityKind,
+        ownerUserIds: OwnerId[] | null
+    ) =>
+        __TAURI_INVOKE<FavoriteRow[]>('app__favorite_local_custom_order', {
+            kind,
+            ownerUserIds
+        }),
+    /**  本地收藏快照（收藏行 + 分组；`ownerUserIds` 语义同上）。 */
+    appFavoriteLocalSnapshot: (
+        kind: FavoriteEntityKind,
+        ownerUserIds: OwnerId[] | null
+    ) =>
         __TAURI_INVOKE<LocalFavoriteSnapshot>('app__favorite_local_snapshot', {
-            kind
+            kind,
+            ownerUserIds
         }),
     appFavoriteLocalWorldDetailsRefresh: () =>
         __TAURI_INVOKE<LocalWorldDetailsRefreshOutput>(
@@ -1308,9 +1330,19 @@ export const commands = {
         __TAURI_INVOKE<null>('app__notification_delete', { userId, id }),
     appNotificationExpire: (userId: string, id: string) =>
         __TAURI_INVOKE<null>('app__notification_expire', { userId, id }),
-    appLocalModerationList: (ownerUserId: OwnerId) =>
+    /**
+     *  屏蔽 / 静音列表。
+     *
+     *  `ownerUserIds` 显式给出时跨账号合并（同一目标用户只出一行，标志取并集）；
+     *  None / 空 = 命令传入的 `ownerUserId`（与改造前完全一致）。
+     */
+    appLocalModerationList: (
+        ownerUserId: OwnerId,
+        ownerUserIds: OwnerId[] | null
+    ) =>
         __TAURI_INVOKE<LocalModerationOutput[]>('app__local_moderation_list', {
-            ownerUserId
+            ownerUserId,
+            ownerUserIds
         }),
     appLocalModerationGet: (ownerUserId: OwnerId, userId: string) =>
         __TAURI_INVOKE<LocalModerationOutput | null>(
@@ -1524,36 +1556,69 @@ export const commands = {
         ),
     appVrchatAvatarStylesGet: () =>
         __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_avatar_styles_get'),
-    appVrchatFavoriteAdd: (input: VrchatFavoriteAddInput) =>
+    /**
+     *  远程收藏添加。
+     *
+     *  `actingUserId` 为 Some(其他已保存账号) 时用该账号的隔离客户端执行；
+     *  缺省 / 与活跃账号相同 = 主会话（与改造前完全一致）。
+     */
+    appVrchatFavoriteAdd: (
+        input: VrchatFavoriteAddInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_favorite_add', {
-            input
+            input,
+            actingUserId
         }),
-    appVrchatFavoriteDelete: (input: VrchatFavoriteDeleteInput) =>
+    /**  远程收藏删除；`actingUserId` 语义同 [`app__vrchat_favorite_add`]。 */
+    appVrchatFavoriteDelete: (
+        input: VrchatFavoriteDeleteInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_favorite_delete', {
-            input
+            input,
+            actingUserId
         }),
     appVrchatFavoriteGroupsGet: (input: VrchatFavoriteGroupsInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_favorite_groups_get',
             { input }
         ),
-    appVrchatFavoriteGroupClear: (input: VrchatFavoriteGroupClearInput) =>
+    /**  远程收藏分组清空；`actingUserId` 语义同上。 */
+    appVrchatFavoriteGroupClear: (
+        input: VrchatFavoriteGroupClearInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_favorite_group_clear',
-            { input }
+            { input, actingUserId }
         ),
-    appVrchatFavoriteGroupSave: (input: VrchatFavoriteGroupSaveInput) =>
+    /**  远程收藏分组保存；`actingUserId` 语义同上。 */
+    appVrchatFavoriteGroupSave: (
+        input: VrchatFavoriteGroupSaveInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_favorite_group_save',
-            { input }
+            { input, actingUserId }
         ),
     appVrchatFavoriteWorldsGet: (input: VrchatFavoriteWorldsInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_favorite_worlds_get',
             { input }
         ),
-    appLocalFavoriteAdd: (input: LocalFavoriteInput) =>
-        __TAURI_INVOKE<number>('app__local_favorite_add', { input }),
+    /**
+     *  本地收藏添加；`ownerUserId` 指定写到哪个账号的 owner 范围
+     *  （缺省 = 当前活跃会话）。
+     */
+    appLocalFavoriteAdd: (
+        input: LocalFavoriteInput,
+        ownerUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<number>('app__local_favorite_add', {
+            input,
+            ownerUserId
+        }),
     appLocalFavoriteGroupCreate: (input: LocalFavoriteGroupCreateInput) =>
         __TAURI_INVOKE<LocalFavoriteGroup>('app__local_favorite_group_create', {
             input
@@ -1567,8 +1632,15 @@ export const commands = {
             'app__local_favorite_group_reorder',
             { input }
         ),
-    appLocalFavoriteRemove: (input: LocalFavoriteInput) =>
-        __TAURI_INVOKE<number>('app__local_favorite_remove', { input }),
+    /**  本地收藏移除；`ownerUserId` 语义同 [`app__local_favorite_add`]。 */
+    appLocalFavoriteRemove: (
+        input: LocalFavoriteInput,
+        ownerUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<number>('app__local_favorite_remove', {
+            input,
+            ownerUserId
+        }),
     appLocalFavoriteReorder: (input: LocalFavoriteReorderInput) =>
         __TAURI_INVOKE<number>('app__local_favorite_reorder', { input }),
     appVrchatFriendStatusGet: (input: VrchatFriendUserInput) =>
@@ -4228,6 +4300,7 @@ export type BackendRuntimeEventPayloadMap = {
     realtimeEntryCorrection: RealtimeEntryCorrection;
     realtimeNotificationProjection: RealtimeNotificationProjection;
     realtimeWsStatus: RealtimeWsStatusPayload;
+    secondarySelfUpdate: SecondarySelfUpdateProjection;
     realtimeCurrentUserProjection: RealtimeCurrentUserProjection;
     realtimeInstanceClosedProjection: RealtimeInstanceClosedProjection;
     realtimeInstanceQueueProjection: RealtimeInstanceQueueProjection;
@@ -8645,6 +8718,28 @@ export type ScreenshotTimeWindow = {
 export type ScreenshotWindowImages = {
     total: number;
     images: ScreenshotLibraryImage[];
+};
+
+/**
+ *  第二通道自身状态变化的轻量投影（事件名见 [`RuntimeEventPayload::EVENT_NAME`]）。
+ *
+ *  每个账号一条 WS，自身的 user-update / user-location 过去只落在内存快照里，
+ *  前端要等 30 秒轮询 `accountPresenceList` 才能看到变化。这个投影在快照
+ *  **变化时**立刻推送，payload 与主通道 currentUser 投影的字段语义一致，
+ *  `ownerUserId` 让前端把更新落到对应账号的自卡上。
+ */
+export type SecondarySelfUpdateProjection = {
+    ownerUserId: OwnerId;
+    /**  pipeline 的 `user.state` 原值（online / active / idle / offline）。 */
+    state: string;
+    /**  自定义状态（active / join me / ask me / busy）。 */
+    status: string;
+    statusDescription: string;
+    location: string;
+    worldId: string;
+    worldName: string;
+    /**  产生本投影的时间（RFC3339）。 */
+    updatedAt: string;
 };
 
 export type SendResult = {

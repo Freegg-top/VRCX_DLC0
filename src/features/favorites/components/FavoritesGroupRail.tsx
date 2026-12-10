@@ -35,6 +35,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import { EmptyState } from '@/components/layout/PageScaffold';
 import { cn } from '@/lib/utils';
 import type { FavoriteGroupVisibility } from '@/platform/tauri/bindings';
@@ -140,6 +141,18 @@ function GroupMenu({
     onShareCollection
 }: GroupMenuProps) {
     const { t } = useTranslation();
+    // 聚合态只读：分组的新建 / 重命名 / 可见性 / 清空 / 删除 / 分享都是写操作。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
+    const lockedTitle = lockHint || undefined;
+    const lockedHintRow = accountActionsLocked ? (
+        <div
+            data-account-bound-actions-hint=""
+            className="text-muted-foreground px-1.5 py-1 text-xs"
+        >
+            {lockHint}
+        </div>
+    ) : null;
 
     if (group.source === 'history') {
         return (
@@ -164,9 +177,12 @@ function GroupMenu({
                     align="start"
                     className="w-44"
                 >
+                    {lockedHintRow}
                     <DropdownMenuGroup>
                         <DropdownMenuItem
                             variant="destructive"
+                            title={lockedTitle}
+                            disabled={accountActionsLocked}
                             onClick={() => onHistoryClear?.(group)}
                         >
                             {t('common.actions.clear')}
@@ -200,9 +216,12 @@ function GroupMenu({
                     align="start"
                     className="w-52"
                 >
+                    {lockedHintRow}
                     <DropdownMenuGroup>
                         {onShareCollection ? (
                             <DropdownMenuItem
+                                title={lockedTitle}
+                                disabled={accountActionsLocked}
                                 onClick={() => onShareCollection(group)}
                             >
                                 <Share2Icon data-icon="inline-start" />
@@ -213,6 +232,8 @@ function GroupMenu({
                         ) : null}
                         {onRemoteRename ? (
                             <DropdownMenuItem
+                                title={lockedTitle}
+                                disabled={accountActionsLocked}
                                 onClick={() => onRemoteRename(group)}
                             >
                                 {t('view.favorite.rename_tooltip')}
@@ -221,7 +242,10 @@ function GroupMenu({
                     </DropdownMenuGroup>
                     {onRemoteVisibility ? (
                         <DropdownMenuSub>
-                            <DropdownMenuSubTrigger>
+                            <DropdownMenuSubTrigger
+                                disabled={accountActionsLocked}
+                                title={lockedTitle}
+                            >
                                 {t('view.favorite.label.visibility')}
                             </DropdownMenuSubTrigger>
                             <DropdownMenuSubContent className="w-40">
@@ -229,6 +253,8 @@ function GroupMenu({
                                     {VISIBILITY_OPTIONS.map((visibility) => (
                                         <DropdownMenuCheckboxItem
                                             key={visibility}
+                                            disabled={accountActionsLocked}
+                                            title={lockedTitle}
                                             checked={
                                                 group.visibility === visibility
                                             }
@@ -252,6 +278,8 @@ function GroupMenu({
                             <DropdownMenuGroup>
                                 <DropdownMenuItem
                                     variant="destructive"
+                                    title={lockedTitle}
+                                    disabled={accountActionsLocked}
                                     onClick={() => onRemoteClear(group)}
                                 >
                                     {t('common.actions.clear')}
@@ -282,9 +310,12 @@ function GroupMenu({
                 />
             </HintTooltip>
             <DropdownMenuContent side="right" align="start" className="w-48">
+                {lockedHintRow}
                 <DropdownMenuGroup>
                     {onShareCollection ? (
                         <DropdownMenuItem
+                            title={lockedTitle}
+                            disabled={accountActionsLocked}
                             onClick={() => onShareCollection(group)}
                         >
                             <Share2Icon data-icon="inline-start" />
@@ -292,13 +323,19 @@ function GroupMenu({
                         </DropdownMenuItem>
                     ) : null}
                     {onLocalRename ? (
-                        <DropdownMenuItem onClick={() => onLocalRename(group)}>
+                        <DropdownMenuItem
+                            title={lockedTitle}
+                            disabled={accountActionsLocked}
+                            onClick={() => onLocalRename(group)}
+                        >
                             {t('view.favorite.rename_tooltip')}
                         </DropdownMenuItem>
                     ) : null}
                     {onLocalDelete ? (
                         <DropdownMenuItem
                             variant="destructive"
+                            title={lockedTitle}
+                            disabled={accountActionsLocked}
                             onClick={() => onLocalDelete(group)}
                         >
                             {t('common.actions.delete')}
@@ -430,6 +467,9 @@ const GroupRailSection = memo(function GroupRailSection({
     onReorder
 }: GroupRailSectionProps) {
     const { t } = useTranslation();
+    // 聚合态只读：新建分组是写操作（分组菜单里的写操作同样禁用）。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const resolvedNewGroupLabel =
         newGroupLabel || t('view.favorite.worlds.new_group');
     const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
@@ -464,6 +504,10 @@ const GroupRailSection = memo(function GroupRailSection({
 
     function handleDragEnd({ active, over }: DragEndEvent) {
         releaseDragClickSuppression();
+        // 聚合态只读：分组排序是写操作（命令层另有兜底拦截）。
+        if (accountActionsLocked) {
+            return;
+        }
         if (!onReorder || !over || active.id === over.id) {
             return;
         }
@@ -660,14 +704,15 @@ const GroupRailSection = memo(function GroupRailSection({
                         type="button"
                         variant="outline"
                         className="w-full border-dashed"
-                        disabled={loading}
+                        title={lockHint || undefined}
+                        disabled={loading || accountActionsLocked}
                         onClick={onStartCreate}
                     >
                         <PlusIcon data-icon="inline-start" />
                         <span>{resolvedNewGroupLabel}</span>
                     </Button>
                 ) : null}
-                {showNewGroup && creating ? (
+                {showNewGroup && creating && !accountActionsLocked ? (
                     <Input
                         value={newGroupName}
                         autoFocus

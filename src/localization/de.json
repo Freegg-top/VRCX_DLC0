@@ -8208,6 +8208,7 @@
             "restore_merged": "Zusammengeführte Ansicht wiederherstellen"
         },
         "aggregate": {
+            "actions_locked": "Fokussiere ein Konto, um diese Aktion zu nutzen",
             "label": "Online-Konten",
             "focus_account": "Auf {name} fokussieren",
             "all_accounts": "Alle Konten",

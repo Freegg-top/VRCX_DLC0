@@ -10,6 +10,11 @@ import {
 import avatarLocalRepository from '@/repositories/avatarLocalRepository';
 import favoritePersistenceRepository from '@/repositories/favoritePersistenceRepository';
 import vrchatFavoriteRepository from '@/repositories/vrchatFavoriteRepository';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { bootstrapFavorites } from '@/services/favoriteBootstrapService';
 import { toast } from '@/services/toastService';
 import { useFavoriteRevisionStore } from '@/state/favoriteRevisionStore';
@@ -451,9 +456,11 @@ export function useFavoritesCollectionActions({
             return;
         }
         try {
+            throwIfAccountBoundActionLocked();
             await commands.appLocalFavoriteGroupDelete({
                 kind,
-                groupId: Number(group.key)
+                groupId: Number(group.key),
+                ...actingUserIdFields(resolveActingUserId())
             });
             if (selectedSource === 'local' && selectedGroupKey === group.key) {
                 setSelectedGroupKey('');
@@ -479,9 +486,11 @@ export function useFavoritesCollectionActions({
         groupKeys: string[]
     ): Promise<boolean> {
         try {
+            throwIfAccountBoundActionLocked();
             await commands.appLocalFavoriteGroupReorder({
                 kind,
-                groupIds: groupKeys.map(Number)
+                groupIds: groupKeys.map(Number),
+                ...actingUserIdFields(resolveActingUserId())
             });
             return true;
         } catch (error) {

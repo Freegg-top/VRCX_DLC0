@@ -10,6 +10,7 @@ import {
     type LocalInstanceActionGateTarget
 } from '@/shared/utils/invite';
 import { useFavoriteRevisionStore } from '@/state/favoriteRevisionStore';
+import { useOwnerDataScopeKey } from '@/state/ownerDataScope';
 
 import { normalizeFavoriteSearchValue } from './favoritesItems';
 import type { FavoriteSeedData } from './favoritesTypes';
@@ -171,6 +172,17 @@ export function useFavoritesPageController({ kind }: { kind: FavoriteKind }) {
     useLayoutEffect(() => {
         refreshFavoritesRef.current = actions.refreshFavorites;
     });
+    // 多账号（第二波）：聚焦切换 / 账号增减会改变数据范围，范围键一变就按新范围
+    // 静默重拉一次（单账号用户范围恒为 ''，不会触发额外请求）。
+    const ownerScopeKey = useOwnerDataScopeKey();
+    const previousOwnerScopeKeyRef = useRef(ownerScopeKey);
+    useEffect(() => {
+        if (previousOwnerScopeKeyRef.current === ownerScopeKey) {
+            return;
+        }
+        previousOwnerScopeKeyRef.current = ownerScopeKey;
+        void refreshFavoritesRef.current({ silent: true });
+    }, [ownerScopeKey]);
     useEffect(() => {
         if (actions.refreshing) {
             return;

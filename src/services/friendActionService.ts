@@ -1,4 +1,5 @@
 import type { BoopEmojiChoice } from '@/domain/entities/boopEmoji';
+import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
 import {
     actionErrorTitle,
     resolveActingUserId
@@ -47,7 +48,7 @@ export async function requestInviteFromFriend({
     label
 }: FriendActionTarget): Promise<void> {
     const friendId = otherUserId(id);
-    if (!friendId) {
+    if (!friendId || blockAccountBoundAction()) {
         return;
     }
     const result = await useModalStore.getState().confirm({
@@ -87,6 +88,9 @@ export async function deliverFriendBoop(
     userId: string,
     emoji: BoopEmojiChoice | null
 ): Promise<void> {
+    if (blockAccountBoundAction()) {
+        return;
+    }
     await dismissBoopNotifications({
         currentUserId: useRuntimeStore.getState().auth.currentUserId || '',
         senderUserId: userId
@@ -105,7 +109,7 @@ export async function boopFriend({
     label
 }: FriendActionTarget): Promise<void> {
     const friendId = otherUserId(id);
-    if (!friendId) {
+    if (!friendId || blockAccountBoundAction()) {
         return;
     }
     const actingUserId = resolveActingUserId();

@@ -8269,6 +8269,7 @@
             "restore_merged": "Restaurar vista combinada"
         },
         "aggregate": {
+            "actions_locked": "Enfoca una cuenta para usar esta acción",
             "label": "Cuentas en línea",
             "focus_account": "Enfocar {name}",
             "all_accounts": "Todas las cuentas",

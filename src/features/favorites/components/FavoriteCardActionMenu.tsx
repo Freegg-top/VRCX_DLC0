@@ -2,6 +2,7 @@ import { ExternalLinkIcon, MoreHorizontalIcon, Share2Icon } from 'lucide-react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import worldProfileRepository from '@/repositories/worldProfileRepository';
 import { copyTextToClipboard } from '@/services/clipboardService';
 import { openExternalLink } from '@/services/entityMediaService';
@@ -70,6 +71,10 @@ export function FavoriteCardActionMenu({
 }) {
     const { t } = useTranslation();
     const { item } = model;
+    // 聚合态只读：换模型 / 邀请 / Boop / 自我邀请 / 新建实例 / 取消收藏都必须绑定账号身份。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
+    const lockedTitle = lockHint || undefined;
     const userPageUrl = item.kind === 'friend' ? vrchatUserUrl(item.id) : '';
     const worldId = item.kind === 'world' ? item.id : '';
     const worldPageUrl = worldId ? vrchatWorldUrl(worldId) : '';
@@ -143,6 +148,14 @@ export function FavoriteCardActionMenu({
                 onKeyDown={actions.stopInteraction}
                 onPointerDown={actions.stopInteraction}
             >
+                {accountActionsLocked ? (
+                    <div
+                        data-account-bound-actions-hint=""
+                        className="text-muted-foreground px-1.5 py-1 text-xs"
+                    >
+                        {lockHint}
+                    </div>
+                ) : null}
                 <DropdownMenuGroup>
                     <DropdownMenuItem onClick={() => actions.openDetails?.()}>
                         {t('common.actions.view_details')}
@@ -208,7 +221,11 @@ export function FavoriteCardActionMenu({
                         <DropdownMenuSeparator />
                         <DropdownMenuGroup>
                             <DropdownMenuItem
-                                disabled={!model.canSelectAvatar}
+                                title={lockedTitle}
+                                disabled={
+                                    !model.canSelectAvatar ||
+                                    accountActionsLocked
+                                }
                                 onClick={() => actions.avatarSelect?.(item)}
                             >
                                 {t('dialog.avatar.actions.select')}
@@ -221,7 +238,9 @@ export function FavoriteCardActionMenu({
                         <DropdownMenuSeparator />
                         <DropdownMenuGroup>
                             <DropdownMenuItem
+                                title={lockedTitle}
                                 disabled={
+                                    accountActionsLocked ||
                                     model.isCurrentUser ||
                                     !actions.friendRequestInvite
                                 }
@@ -232,7 +251,9 @@ export function FavoriteCardActionMenu({
                                 {t('dialog.user.actions.request_invite')}
                             </DropdownMenuItem>
                             <DropdownMenuItem
+                                title={lockedTitle}
                                 disabled={
+                                    accountActionsLocked ||
                                     model.isCurrentUser ||
                                     !model.canSendInvite ||
                                     !actions.friendInvite
@@ -242,7 +263,9 @@ export function FavoriteCardActionMenu({
                                 {t('dialog.user.actions.invite')}
                             </DropdownMenuItem>
                             <DropdownMenuItem
+                                title={lockedTitle}
                                 disabled={
+                                    accountActionsLocked ||
                                     model.isCurrentUser ||
                                     !model.canBoop ||
                                     !actions.friendBoop
@@ -264,7 +287,9 @@ export function FavoriteCardActionMenu({
                                 {t('dialog.launch.open_ingame')}
                             </DropdownMenuItem>
                             <DropdownMenuItem
+                                title={lockedTitle}
                                 disabled={
+                                    accountActionsLocked ||
                                     !model.canUseFriendLocation ||
                                     !actions.friendSelfInvite
                                 }
@@ -280,13 +305,21 @@ export function FavoriteCardActionMenu({
                         <DropdownMenuSeparator />
                         <DropdownMenuGroup>
                             <DropdownMenuItem
-                                disabled={!actions.worldNewInstance}
+                                title={lockedTitle}
+                                disabled={
+                                    accountActionsLocked ||
+                                    !actions.worldNewInstance
+                                }
                                 onClick={() => actions.worldNewInstance?.(item)}
                             >
                                 {t('dialog.world.actions.new_instance')}
                             </DropdownMenuItem>
                             <DropdownMenuItem
-                                disabled={!actions.worldSelfInvite}
+                                title={lockedTitle}
+                                disabled={
+                                    accountActionsLocked ||
+                                    !actions.worldSelfInvite
+                                }
                                 onClick={() => actions.worldSelfInvite?.(item)}
                             >
                                 {t(model.worldFollowUpActionLabelKey)}
@@ -300,6 +333,8 @@ export function FavoriteCardActionMenu({
                         <DropdownMenuGroup>
                             <DropdownMenuItem
                                 variant="destructive"
+                                title={lockedTitle}
+                                disabled={accountActionsLocked}
                                 onClick={() => {
                                     if (model.canRemoveLocal) {
                                         actions.removeLocal?.(item);

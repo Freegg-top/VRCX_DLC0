@@ -123,6 +123,19 @@ impl LocalDataStore {
         )?)
     }
 
+    /// 跨账号屏蔽 / 静音聚合：各账号分表读取后按目标用户合并（标志取并集）。
+    pub fn local_moderation_list_for_owners(
+        &self,
+        owner_user_ids: &[OwnerId],
+    ) -> Result<Vec<LocalModerationOutput>> {
+        Ok(
+            vrcx_0_persistence::local_moderation::local_moderation_list_for_owners(
+                self.db.as_ref(),
+                owner_user_ids,
+            )?,
+        )
+    }
+
     pub fn profile_bio_list(&self, owner_user_id: OwnerId) -> Result<Vec<ProfileBioOutput>> {
         Ok(vrcx_0_persistence::profile_bio::profile_bio_list(
             self.db.as_ref(),

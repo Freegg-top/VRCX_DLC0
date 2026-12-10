@@ -112,17 +112,57 @@ fn build_request(endpoint: &str, fetch: WarmSyncFetch) -> VrchatRequest {
                 fetch.offset,
             )
         }
+        WarmSyncFetchKind::PlayerModerations => {
+            vrcx_0_vrchat_protocol::moderation::player_moderations_get_input(endpoint.to_string())
+        }
+        WarmSyncFetchKind::FavoriteWorlds => {
+            vrcx_0_vrchat_protocol::favorites::favorite_worlds_get_input(
+                endpoint.to_string(),
+                fetch.page_size,
+                fetch.offset,
+                String::new(),
+                String::new(),
+                String::new(),
+            )
+        }
+        WarmSyncFetchKind::FavoriteAvatars => {
+            vrcx_0_vrchat_protocol::favorites::favorite_avatars_get_input(
+                endpoint.to_string(),
+                fetch.page_size,
+                fetch.offset,
+                String::new(),
+            )
+        }
     }
 }
 
 /// 温备同步的本地持久化适配器（只按 owner 写自己的分表）。
 pub struct LocalWarmSyncStore {
     db: Arc<DatabaseService>,
+    /// 收藏实体缓存（世界缓存是全局的，模型缓存按 user + endpoint 作用域）。
+    ///
+    /// 精简宿主可以不带缓存：此时收藏摘要写入直接跳过（其余分表照常）。
+    world_cache: Option<Arc<vrcx_0_application_core::WorldCache>>,
+    avatar_cache: Option<Arc<vrcx_0_application_core::AvatarCache>>,
 }
 
 impl LocalWarmSyncStore {
     pub fn new(db: Arc<DatabaseService>) -> Self {
-        Self { db }
+        Self {
+            db,
+            world_cache: None,
+            avatar_cache: None,
+        }
+    }
+
+    pub fn with_caches(
+        mut self,
+        world_cache: Arc<vrcx_0_application_core::WorldCache>,
+        avatar_cache: Arc<vrcx_0_application_core::AvatarCache>,
+    ) -> Self {
+        self.world_cache = Some(world_cache);
+        self.avatar_cache = Some(avatar_cache);
+        self
     }
 }
 
@@ -200,6 +240,78 @@ impl WarmSyncStore for LocalWarmSyncStore {
             ..RealtimePersistenceBatch::default()
         };
         write_realtime_batch(&self.db, &OwnerId::new(owner_user_id), &batch)?;
+        Ok(())
+    }
+
+    fn write_moderation(
+        &self,
+        owner_user_id: &str,
+        rows: Vec<vrcx_0_application::social::RemoteModerationInput>,
+    ) -> Result<()> {
+        // 与主通道同一条权威快照写入路径：不在快照里的目标会被删除。
+        vrcx_0_persistence::local_moderation::local_moderation_sync_snapshot(
+            &self.db,
+            OwnerId::new(owner_user_id),
+            rows,
+        )?;
+        Ok(())
+    }
+
+    fn write_favorite_entities(
+        &self,
+        owner_user_id: &str,
+        endpoint: &str,
+        worlds: &[serde_json::Value],
+        avatars: &[serde_json::Value],
+    ) -> Result<()> {
+        let (Some(world_cache), Some(avatar_cache)) =
+            (self.world_cache.as_ref(), self.avatar_cache.as_ref())
+        else {
+            tracing::debug!(
+                user_id = owner_user_id,
+                "warm sync favorite entity cache is unavailable on this host; skipping"
+            );
+            return Ok(());
+        };
+        // 走与主通道收藏渲染同一条缓存策略（完整公开 / 私有世界才 upsert，
+        // 模型只在缺摘要时补写），避免重复请求与缓存抖动。
+        let write = |kind, entity: &serde_json::Value| {
+            vrcx_0_application::favorites::persist_favorite_cache_snapshot(
+                world_cache.as_ref(),
+                avatar_cache.as_ref(),
+                owner_user_id,
+                endpoint,
+                vrcx_0_application::favorites::FavoriteCacheSnapshotInput {
+                    kind,
+                    entity: RawJson::from(entity.clone()),
+                    fallback_entity_id: String::new(),
+                },
+            )
+        };
+        for world in worlds {
+            if let Err(error) = write(
+                vrcx_0_application::favorites::FavoriteCacheKind::World,
+                world,
+            ) {
+                tracing::debug!(
+                    user_id = owner_user_id,
+                    error = %error,
+                    "warm sync favorite world cache write skipped"
+                );
+            }
+        }
+        for avatar in avatars {
+            if let Err(error) = write(
+                vrcx_0_application::favorites::FavoriteCacheKind::Avatar,
+                avatar,
+            ) {
+                tracing::debug!(
+                    user_id = owner_user_id,
+                    error = %error,
+                    "warm sync favorite avatar cache write skipped"
+                );
+            }
+        }
         Ok(())
     }
 }

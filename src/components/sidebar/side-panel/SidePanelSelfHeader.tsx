@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AccountAvatar } from '@/components/accounts/AccountAvatar';
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import { accountPresenceLine } from '@/components/accounts/accountPresenceLine';
 import { AccountSigil } from '@/components/accounts/AccountSigil';
 import { accountSyncStatusText } from '@/components/accounts/accountSyncStatus';
@@ -183,6 +184,9 @@ export function SidePanelSelfHeader() {
     );
     // —— 多账号：合流态聚合卡 + 聚焦态自账号卡 ——
     // 多账号 UI 不可见（单账号 / 总开关关）时一律走下方原有自账号卡路径。
+    // 聚合态只读：自卡的状态 / 签名编辑必须绑定账号身份。
+    const { locked: accountActionsLocked, lockHint: accountActionsLockHint } =
+        useAccountBoundActionLock();
     const multiAccountUi = useMultiAccountUi();
     const scopeFocusedUserId = useAccountScopeStore(
         (state) => state.focusedUserId
@@ -523,6 +527,8 @@ export function SidePanelSelfHeader() {
                 onApplyStatusPreset={applyCurrentUserStatusPreset}
                 statusPresets={statusPresets}
                 showOpen={showOpen}
+                locked={accountActionsLocked}
+                lockHint={accountActionsLockHint}
                 {...slots}
             />
         );

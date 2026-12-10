@@ -329,18 +329,6 @@ impl RuntimeHostContext {
                 Arc::clone(&auth_credentials),
             ),
         ));
-        // 温备同步 worker：每个非活跃账号用 saved credentials 的 cookie 快照
-        // 现开隔离客户端，数据只写进该账号自己的 owner 分表。
-        let warm_sync = Some(Arc::new(WarmSyncRuntime::new(
-            Arc::clone(&config_store),
-            Arc::clone(&auth_credentials),
-            Arc::new(vrcx_0_outbound_adapters::VrchatWarmSyncRemote::new(
-                Arc::clone(&web),
-            )),
-            Arc::new(vrcx_0_outbound_adapters::LocalWarmSyncStore::new(
-                Arc::clone(&db),
-            )),
-        )));
         let event_bus = RuntimeEventBus::new();
         let diagnostics = RuntimeDiagnostics::new();
         let sync = RuntimeSyncEngine::new();
@@ -367,6 +355,21 @@ impl RuntimeHostContext {
             Arc::clone(&web),
             FILE_CACHE_WORKING_CAPACITY,
         ));
+        // 温备同步 worker：每个在线账号用 saved credentials 的 cookie 快照
+        // 现开隔离客户端，数据只写进该账号自己的 owner 分表。
+        // 收藏摘要走实体缓存（世界缓存全局、模型缓存按 user + endpoint 作用域），
+        // 因此构造顺序放在两个缓存之后。
+        let warm_sync = Some(Arc::new(WarmSyncRuntime::new(
+            Arc::clone(&config_store),
+            Arc::clone(&auth_credentials),
+            Arc::new(vrcx_0_outbound_adapters::VrchatWarmSyncRemote::new(
+                Arc::clone(&web),
+            )),
+            Arc::new(
+                vrcx_0_outbound_adapters::LocalWarmSyncStore::new(Arc::clone(&db))
+                    .with_caches(Arc::clone(&world_cache), Arc::clone(&avatar_cache)),
+            ),
+        )));
         // 多账号阶段③+：非活跃账号的第二实时 WS 通道。
         // 每个账号的连接由 outbound 适配器现开隔离 Web 客户端（saved cookies），
         // 事件落库复用实时链路的 owner 分表写入。
@@ -465,7 +468,14 @@ impl RuntimeHostContext {
                 auth_scope.clone(),
                 Arc::clone(&remote_mutations),
                 Arc::clone(&world_cache),
-            ),
+            )
+            // 动作身份：以已保存账号身份写远程收藏（隔离客户端 + owner 缓存）。
+            .with_acting(Arc::new(
+                vrcx_0_outbound_adapters::VrchatActingAccountRemote::new(
+                    Arc::clone(&web),
+                    Arc::clone(&auth_credentials),
+                ),
+            )),
         );
         Self {
             db,

@@ -246,23 +246,37 @@ impl LocalDataRuntime {
         self.realtime.query_feed_search(query)
     }
 
+    /// 本地收藏添加；`owner_user_id` 指定写到哪个账号的 owner 范围
+    /// （缺省 = 当前活跃会话）。
     pub fn favorite_add_local(
         &self,
         kind: FavoriteEntityKind,
         entity_id: String,
         group_id: i64,
+        owner_user_id: Option<OwnerId>,
     ) -> Result<i64> {
-        self.favorite_mutations.add_local(kind, entity_id, group_id)
+        self.favorite_mutations.add_local_for_owner(
+            kind,
+            entity_id,
+            group_id,
+            owner_user_id.as_ref(),
+        )
     }
 
+    /// 本地收藏移除；`owner_user_id` 语义同 [`Self::favorite_add_local`]。
     pub fn favorite_remove_local(
         &self,
         kind: FavoriteEntityKind,
         entity_id: String,
         group_id: i64,
+        owner_user_id: Option<OwnerId>,
     ) -> Result<i64> {
-        self.favorite_mutations
-            .remove_local(kind, entity_id, group_id)
+        self.favorite_mutations.remove_local_for_owner(
+            kind,
+            entity_id,
+            group_id,
+            owner_user_id.as_ref(),
+        )
     }
 
     pub fn saved_group_favorites_snapshot(&self) -> Result<SavedGroupFavoritesSnapshot> {
@@ -560,27 +574,52 @@ impl LocalDataRuntime {
         self.store.ensure_user_tables(user_id)
     }
 
-    pub fn favorite_list(&self, kind: FavoriteEntityKind) -> Result<Vec<FavoriteRow>> {
+    pub fn favorite_list(
+        &self,
+        kind: FavoriteEntityKind,
+        owner_user_ids: Option<Vec<OwnerId>>,
+    ) -> Result<Vec<FavoriteRow>> {
         let store = vrcx_0_outbound_adapters::LocalFavoriteStore::new(Arc::clone(&self.db));
-        vrcx_0_application::favorites::list_local_favorites(&store, &self.current_owner(), kind)
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            vrcx_0_application::favorites::list_local_favorites(&store, &owners[0], kind)
+        } else {
+            vrcx_0_application::favorites::list_local_favorites_for_owners(&store, &owners, kind)
+        }
     }
 
-    pub fn favorite_custom_order(&self, kind: FavoriteEntityKind) -> Result<Vec<FavoriteRow>> {
+    pub fn favorite_custom_order(
+        &self,
+        kind: FavoriteEntityKind,
+        owner_user_ids: Option<Vec<OwnerId>>,
+    ) -> Result<Vec<FavoriteRow>> {
         let store = vrcx_0_outbound_adapters::LocalFavoriteStore::new(Arc::clone(&self.db));
-        vrcx_0_application::favorites::list_local_favorite_custom_order(
-            &store,
-            &self.current_owner(),
-            kind,
-        )
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            vrcx_0_application::favorites::list_local_favorite_custom_order(
+                &store, &owners[0], kind,
+            )
+        } else {
+            vrcx_0_application::favorites::list_local_favorite_custom_order_for_owners(
+                &store, &owners, kind,
+            )
+        }
     }
 
-    pub fn favorite_snapshot(&self, kind: FavoriteEntityKind) -> Result<LocalFavoriteSnapshot> {
+    pub fn favorite_snapshot(
+        &self,
+        kind: FavoriteEntityKind,
+        owner_user_ids: Option<Vec<OwnerId>>,
+    ) -> Result<LocalFavoriteSnapshot> {
         let store = vrcx_0_outbound_adapters::LocalFavoriteStore::new(Arc::clone(&self.db));
-        vrcx_0_application::favorites::get_local_favorite_snapshot(
-            &store,
-            &self.current_owner(),
-            kind,
-        )
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            vrcx_0_application::favorites::get_local_favorite_snapshot(&store, &owners[0], kind)
+        } else {
+            vrcx_0_application::favorites::get_local_favorite_snapshot_for_owners(
+                &store, &owners, kind,
+            )
+        }
     }
 
     pub async fn favorite_local_world_details_refresh(
@@ -950,11 +989,21 @@ impl LocalDataRuntime {
             .watched_users_toggle(owner, user_id, display_name)
     }
 
+    /// 屏蔽 / 静音列表（owner 由调用方指定）。
+    ///
+    /// `owner_user_ids` 显式给出且非空时跨账号合并（同一目标用户只出一行，
+    /// 标志取并集）；None / 空沿用命令传入的 `owner_user_id`（零回归）。
     pub fn local_moderation_list(
         &self,
         owner_user_id: OwnerId,
+        owner_user_ids: Option<Vec<OwnerId>>,
     ) -> Result<Vec<LocalModerationOutput>> {
-        self.store.local_moderation_list(owner_user_id)
+        match owner_user_ids {
+            Some(owner_user_ids) if !owner_user_ids.is_empty() => {
+                self.store.local_moderation_list_for_owners(&owner_user_ids)
+            }
+            _ => self.store.local_moderation_list(owner_user_id),
+        }
     }
 
     pub fn memo_get_avatar(&self, avatar_id: String) -> Result<Option<AvatarMemoOutput>> {

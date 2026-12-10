@@ -6,11 +6,13 @@ use vrcx_0_application_core::{
     RuntimeEventBus,
 };
 use vrcx_0_contracts::vrchat_api::{
-    classify_vrchat_response, parse_vrchat_json, VrchatResponse, VrchatResponseClass,
+    classify_vrchat_response, parse_vrchat_json, VrchatResponse, VrchatResponseClass, VrchatScope,
 };
 use vrcx_0_contracts::VrchatFavoriteType;
 use vrcx_0_core::json::RawJson;
+use vrcx_0_core::OwnerId;
 
+use crate::accounts::{acting_client_unavailable, acting_target, ActingAccountClient};
 use vrcx_0_application_core::{AuthenticatedMutationContext, Result};
 
 const FAVORITE_REMOTE_MUTATION_INTERVAL: Duration = Duration::from_millis(250);
@@ -19,6 +21,8 @@ pub(super) struct FavoriteRemoteMutationDeps<'a> {
     pub remote: &'a dyn FavoriteRemote,
     pub event_bus: &'a RuntimeEventBus,
     pub mutation: AuthenticatedMutationContext<'a>,
+    /// 动作身份端口（宿主未装配时为 None：actingUserId 会返回明确错误）。
+    pub acting: Option<&'a dyn ActingAccountClient>,
 }
 
 pub struct FavoriteRemoteCommand {
@@ -283,6 +287,171 @@ pub(super) async fn clear_remote_favorite_group(
         notify_favorite_change(deps, notification_scope, Vec::new());
     }
     Ok(response)
+}
+
+/// 以显式账号身份执行远程收藏写（`actingUserId` 语义）。
+///
+/// - 缺省 / 与活跃账号相同 → 走原来的主会话路径（零回归）；
+/// - 其他已保存账号 → 用该账号的隔离客户端（[`ActingAccountClient`]，
+///   内部按 owner 缓存客户端 + cookie 指纹）执行同一份请求；
+/// - 变更投影的 `ownerUserId` = 动作账号，前端据此刷新对应账号的收藏列表。
+///
+/// 主会话路径上的 mutation 门限 / 作用域校验不适用于副账号：动作账号与
+/// 活跃会话切换无关，凭据失效由 `ActingAccountClient` 统一返回
+/// [`crate::accounts::ACTING_ACCOUNT_CREDENTIALS_EXPIRED`]。
+pub(super) async fn add_remote_favorite_as(
+    deps: &FavoriteRemoteMutationDeps<'_>,
+    input: FavoriteRemoteAddInput,
+    acting_user_id: Option<&OwnerId>,
+) -> Result<VrchatResponse> {
+    let active_user_id = deps.mutation.scope().current_user_id.clone();
+    let Some(owner) = acting_target(acting_user_id, &active_user_id) else {
+        return add_remote_favorite(deps, input).await;
+    };
+    let acting = deps.acting.ok_or_else(acting_client_unavailable)?;
+    let endpoint = acting.endpoint(owner)?;
+    let notification_scope = input.kind.into();
+    let (kind, entity_id, request) = vrcx_0_vrchat_protocol::favorites::favorite_add_input(
+        endpoint.clone(),
+        input.kind,
+        input.entity_id.clone(),
+        input.tags.clone(),
+    )?;
+    let response = acting.send(owner, request, VrchatScope::Vrchat).await?;
+    if should_notify_favorite_change(response.status) {
+        let favorite = parse_vrchat_json(&response.data);
+        let changes = if has_exact_remote_favorite_identity(&favorite) {
+            vec![FavoriteChange::RemoteAdded {
+                favorite: RawJson::from(favorite),
+            }]
+        } else {
+            Vec::new()
+        };
+        tracing::info!(
+            acting_user_id = owner.as_str(),
+            kind = %kind,
+            entity_id = %entity_id,
+            "remote favorite added as another account"
+        );
+        notify_favorite_change_for_owner(
+            deps,
+            owner.as_str(),
+            &endpoint,
+            notification_scope,
+            changes,
+        );
+    }
+    Ok(response)
+}
+
+pub(super) async fn delete_remote_favorite_as(
+    deps: &FavoriteRemoteMutationDeps<'_>,
+    input: FavoriteRemoteDeleteInput,
+    acting_user_id: Option<&OwnerId>,
+) -> Result<VrchatResponse> {
+    let active_user_id = deps.mutation.scope().current_user_id.clone();
+    let Some(owner) = acting_target(acting_user_id, &active_user_id) else {
+        return delete_remote_favorite(deps, input).await;
+    };
+    let acting = deps.acting.ok_or_else(acting_client_unavailable)?;
+    let endpoint = acting.endpoint(owner)?;
+    let (object_id, request) = vrcx_0_vrchat_protocol::favorites::favorite_delete_input(
+        endpoint.clone(),
+        input.object_id.clone(),
+    )?;
+    let response = acting.send(owner, request, VrchatScope::Vrchat).await?;
+    if should_notify_favorite_change(response.status) {
+        notify_favorite_change_for_owner(
+            deps,
+            owner.as_str(),
+            &endpoint,
+            FavoriteChangeScope::All,
+            vec![FavoriteChange::RemoteRemoved { object_id }],
+        );
+    }
+    Ok(response)
+}
+
+pub(super) async fn save_remote_favorite_group_as(
+    deps: &FavoriteRemoteMutationDeps<'_>,
+    input: FavoriteRemoteGroupSaveInput,
+    acting_user_id: Option<&OwnerId>,
+) -> Result<VrchatResponse> {
+    let active_user_id = deps.mutation.scope().current_user_id.clone();
+    let Some(owner) = acting_target(acting_user_id, &active_user_id) else {
+        return save_remote_favorite_group(deps, input).await;
+    };
+    let acting = deps.acting.ok_or_else(acting_client_unavailable)?;
+    let endpoint = acting.endpoint(owner)?;
+    let notification_scope = input.kind.into();
+    let (_, request) = vrcx_0_vrchat_protocol::favorites::favorite_group_save_input(
+        endpoint.clone(),
+        owner.as_str().to_string(),
+        input.kind,
+        input.group,
+        input.display_name,
+        input.visibility,
+    )?;
+    let response = acting.send(owner, request, VrchatScope::Vrchat).await?;
+    if should_notify_favorite_change(response.status) {
+        notify_favorite_change_for_owner(
+            deps,
+            owner.as_str(),
+            &endpoint,
+            notification_scope,
+            Vec::new(),
+        );
+    }
+    Ok(response)
+}
+
+pub(super) async fn clear_remote_favorite_group_as(
+    deps: &FavoriteRemoteMutationDeps<'_>,
+    input: FavoriteRemoteGroupClearInput,
+    acting_user_id: Option<&OwnerId>,
+) -> Result<VrchatResponse> {
+    let active_user_id = deps.mutation.scope().current_user_id.clone();
+    let Some(owner) = acting_target(acting_user_id, &active_user_id) else {
+        return clear_remote_favorite_group(deps, input).await;
+    };
+    let acting = deps.acting.ok_or_else(acting_client_unavailable)?;
+    let endpoint = acting.endpoint(owner)?;
+    let notification_scope = input.kind.into();
+    let (_, request) = vrcx_0_vrchat_protocol::favorites::favorite_group_clear_input(
+        endpoint.clone(),
+        owner.as_str().to_string(),
+        input.kind,
+        input.group,
+    )?;
+    let response = acting.send(owner, request, VrchatScope::Vrchat).await?;
+    if should_notify_favorite_change(response.status) {
+        notify_favorite_change_for_owner(
+            deps,
+            owner.as_str(),
+            &endpoint,
+            notification_scope,
+            Vec::new(),
+        );
+    }
+    Ok(response)
+}
+
+fn notify_favorite_change_for_owner(
+    deps: &FavoriteRemoteMutationDeps<'_>,
+    owner_user_id: &str,
+    endpoint: &str,
+    kind: FavoriteChangeScope,
+    changes: Vec<FavoriteChange>,
+) {
+    deps.event_bus
+        .emit(FavoritesChangedPayload::from_changes_for_owner(
+            owner_user_id,
+            endpoint,
+            kind,
+            false,
+            true,
+            changes,
+        ));
 }
 
 #[cfg(test)]

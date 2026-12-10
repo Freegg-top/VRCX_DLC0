@@ -6,6 +6,9 @@
 //!    为 false）本轮跳过；
 //! 2. 每个账号用自己 cookie 快照打开的隔离会话，串行拉好友名册 + 通知
 //!    （v1 / v2 / 隐藏好友请求），分页遵循 VRChat 的 `n` / `offset`；
+//!    随后做两类低频新鲜化（失败只记日志、不阻塞已同步的数据）：
+//!    - 屏蔽 / 静音快照 → 整体替换该账号自己的 `{prefix}_moderation`；
+//!    - 收藏世界 / 模型 → 摘要写入实体缓存（**不写**本地自建收藏表）；
 //! 3. 账号之间允许并行，但全局并发不超过 [`WARM_SYNC_MAX_ACCOUNT_CONCURRENCY`]；
 //! 4. 任何请求返回 401 → 该账号标记「凭据过期」并立刻停止该账号本轮；
 //! 5. 任意请求返回 429 → 读取 `Retry-After` 做全局退避，本轮剩余账号跳过。
@@ -45,6 +48,8 @@ pub const WARM_SYNC_MAX_ACCOUNT_CONCURRENCY: usize = 2;
 pub const WARM_SYNC_FRIEND_PAGE_SIZE: i32 = 100;
 /// 通知每页条数。
 pub const WARM_SYNC_NOTIFICATION_PAGE_SIZE: i32 = 100;
+/// 收藏（世界 / 模型）每页条数。
+pub const WARM_SYNC_FAVORITE_PAGE_SIZE: i32 = 100;
 /// 单个数据源的最大分页数（防止异常响应导致无限翻页）。
 pub const WARM_SYNC_MAX_PAGES: usize = 50;
 /// 同一账号相邻请求的最小间隔，避免突发请求。
@@ -99,6 +104,14 @@ pub enum WarmSyncFetchKind {
     NotificationsV1,
     NotificationsV2,
     HiddenFriendRequests,
+    /// 屏蔽 / 静音列表（`GET auth/user/playermoderations`，无分页参数，
+    /// 一次返回该账号全部记录）。
+    PlayerModerations,
+    /// 该账号收藏的世界（`GET worlds/favorites`，分页，行内带世界摘要，
+    /// 直接喂给实体缓存；不写本地收藏表——本地收藏是用户自建数据）。
+    FavoriteWorlds,
+    /// 该账号收藏的模型（`GET avatars/favorites`，分页，行内带模型摘要）。
+    FavoriteAvatars,
 }
 
 impl WarmSyncFetchKind {
@@ -109,6 +122,9 @@ impl WarmSyncFetchKind {
             Self::NotificationsV1 => "notification v1",
             Self::NotificationsV2 => "notification v2",
             Self::HiddenFriendRequests => "hidden friend requests",
+            Self::PlayerModerations => "player moderation list",
+            Self::FavoriteWorlds => "favorite worlds",
+            Self::FavoriteAvatars => "favorite avatars",
         }
     }
 
@@ -118,7 +134,16 @@ impl WarmSyncFetchKind {
             Self::NotificationsV1 | Self::NotificationsV2 | Self::HiddenFriendRequests => {
                 WARM_SYNC_NOTIFICATION_PAGE_SIZE
             }
+            Self::FavoriteWorlds | Self::FavoriteAvatars => WARM_SYNC_FAVORITE_PAGE_SIZE,
+            // 播放器审核接口不分页：page_size 只用于判断「本页是否已满」，
+            // 该类型在 fetch_pages 里单次请求后直接返回（见 `is_paged`）。
+            Self::PlayerModerations => WARM_SYNC_NOTIFICATION_PAGE_SIZE,
         }
+    }
+
+    /// 是否支持 `n` / `offset` 分页。不分页的数据源只发一次请求。
+    fn is_paged(self) -> bool {
+        !matches!(self, Self::PlayerModerations)
     }
 }
 
@@ -178,6 +203,28 @@ pub trait WarmSyncStore: Send + Sync {
         &self,
         owner_user_id: &str,
         write: WarmSyncNotificationWrite,
+    ) -> Result<()>;
+
+    /// 用远程屏蔽 / 静音快照整体替换该账号的 `{prefix}_moderation`。
+    ///
+    /// 语义与主通道一致（`local_moderation_sync_snapshot`）：快照是权威的，
+    /// 列表里已不存在的目标会被删除；未知类型 / 空行由实现侧过滤。
+    fn write_moderation(
+        &self,
+        owner_user_id: &str,
+        rows: Vec<crate::social::RemoteModerationInput>,
+    ) -> Result<()>;
+
+    /// 收藏行里的世界 / 模型摘要写进实体缓存（按该账号的 user + endpoint 作用域）。
+    ///
+    /// 不写本地收藏表：`vrcx0_favorite_group/item` 是用户自建的本地收藏，
+    /// 与 VRChat 远程收藏是两个语义，混写会让收藏页出现重复条目。
+    fn write_favorite_entities(
+        &self,
+        owner_user_id: &str,
+        endpoint: &str,
+        worlds: &[Value],
+        avatars: &[Value],
     ) -> Result<()>;
 }
 
@@ -661,7 +708,102 @@ impl WarmSyncRuntime {
             };
         }
 
+        // 3) 低频数据新鲜化：屏蔽 / 静音 + 收藏实体摘要。
+        //
+        // 这两类数据不参与「同步成功/失败」判定：失败只记日志，已写好的名册 /
+        // 通知不回滚（下一轮重试）。但认证过期与 429 是全局信号，仍然按原有
+        // 语义中止本账号本轮，避免继续用失效凭据或继续打限流接口。
+        if let Some(outcome) = self
+            .sync_optional_sources(session.as_ref(), account, &pacer)
+            .await
+        {
+            return outcome;
+        }
+
         AccountSyncOutcome::Synced
+    }
+
+    /// 可选低频数据源（屏蔽 / 静音、收藏实体缓存）。
+    ///
+    /// 返回 `Some(outcome)` 表示必须中止本轮（401 / 429）；
+    /// 其他失败仅记日志并继续（`None`）。
+    async fn sync_optional_sources(
+        &self,
+        session: &dyn WarmSyncSession,
+        account: &WarmSyncAccount,
+        pacer: &RequestPacer,
+    ) -> Option<AccountSyncOutcome> {
+        match self
+            .fetch_pages(session, WarmSyncFetchKind::PlayerModerations, pacer)
+            .await
+        {
+            FetchOutcome::Complete(pages) => {
+                let rows = crate::social::remote_moderation_inputs(&Value::Array(pages.rows));
+                if let Err(error) = self.store.write_moderation(&account.user_id, rows) {
+                    tracing::warn!(
+                        user_id = %account.user_id,
+                        error = %error,
+                        "warm sync moderation write failed; keeping the previous snapshot"
+                    );
+                }
+            }
+            FetchOutcome::AuthExpired => return Some(AccountSyncOutcome::StaleCredentials),
+            FetchOutcome::RateLimited {
+                retry_after_seconds,
+            } => {
+                return Some(AccountSyncOutcome::RateLimited {
+                    retry_after_seconds,
+                })
+            }
+            FetchOutcome::Failed(error) => {
+                tracing::warn!(
+                    user_id = %account.user_id,
+                    error = %error,
+                    "warm sync moderation fetch failed; continuing with the rest of the account"
+                );
+            }
+        }
+
+        let mut favorite_worlds = Vec::new();
+        let mut favorite_avatars = Vec::new();
+        for (kind, target) in [
+            (WarmSyncFetchKind::FavoriteWorlds, &mut favorite_worlds),
+            (WarmSyncFetchKind::FavoriteAvatars, &mut favorite_avatars),
+        ] {
+            match self.fetch_pages(session, kind, pacer).await {
+                FetchOutcome::Complete(pages) => target.extend(pages.rows),
+                FetchOutcome::AuthExpired => return Some(AccountSyncOutcome::StaleCredentials),
+                FetchOutcome::RateLimited {
+                    retry_after_seconds,
+                } => {
+                    return Some(AccountSyncOutcome::RateLimited {
+                        retry_after_seconds,
+                    })
+                }
+                FetchOutcome::Failed(error) => tracing::warn!(
+                    user_id = %account.user_id,
+                    kind = kind.label(),
+                    error = %error,
+                    "warm sync optional fetch failed; continuing"
+                ),
+            }
+        }
+        if favorite_worlds.is_empty() && favorite_avatars.is_empty() {
+            return None;
+        }
+        if let Err(error) = self.store.write_favorite_entities(
+            &account.user_id,
+            &account.endpoint,
+            &favorite_worlds,
+            &favorite_avatars,
+        ) {
+            tracing::warn!(
+                user_id = %account.user_id,
+                error = %error,
+                "warm sync favorite entity cache write failed"
+            );
+        }
+        None
     }
 
     async fn fetch_pages(
@@ -711,6 +853,14 @@ impl WarmSyncRuntime {
                             ))
                         }
                     };
+                    // 不分页的数据源（屏蔽 / 静音）：一次请求即完整快照。
+                    if !kind.is_paged() {
+                        rows.extend(values);
+                        return FetchOutcome::Complete(NotificationPages {
+                            rows,
+                            complete: true,
+                        });
+                    }
                     let complete = values.len() < page_size as usize;
                     rows.extend(values);
                     if complete {

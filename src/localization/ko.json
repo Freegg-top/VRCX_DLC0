@@ -8262,6 +8262,7 @@
             "restore_merged": "통합 보기로 복귀"
         },
         "aggregate": {
+            "actions_locked": "계정에 포커스하면 사용할 수 있습니다",
             "label": "온라인 계정",
             "focus_account": "{name}에 포커스",
             "all_accounts": "모든 계정",

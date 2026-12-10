@@ -2,6 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { UserRoundMinusIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import { UserStatusAvatar } from '@/components/UserStatusAvatar';
 import { formatCompactDateTime, formatRelativeTime } from '@/lib/dateTime';
 import { entityQueryPolicies, queryKeys } from '@/lib/entityQueryCache';
@@ -26,6 +30,9 @@ export function WatchedUserRow({
     onRemove: (user: WatchedUser) => void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：取消关注要落到某个账号的关注名单上。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const currentUserEndpoint = useRuntimeStore(
         (state) => state.auth.currentUserEndpoint
     );
@@ -106,23 +113,32 @@ export function WatchedUserRow({
                 </span>
             </button>
             <div className="absolute inset-y-0 right-2 z-10 flex items-center">
-                <HintTooltip label={t('watchedUsers.actions.unwatch')}>
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t('watchedUsers.actions.unwatch')}
-                        disabled={removing}
-                        className="object-row__context-action text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive"
-                        onClick={() => onRemove(user)}
+                <AccountBoundActionTooltip locked={accountActionsLocked}>
+                    <HintTooltip
+                        label={
+                            accountActionsLocked
+                                ? lockHint
+                                : t('watchedUsers.actions.unwatch')
+                        }
                     >
-                        {removing ? (
-                            <Spinner className="size-3.5" />
-                        ) : (
-                            <UserRoundMinusIcon className="size-4" />
-                        )}
-                    </Button>
-                </HintTooltip>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t('watchedUsers.actions.unwatch')}
+                            title={lockHint || undefined}
+                            disabled={removing || accountActionsLocked}
+                            className="object-row__context-action text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive"
+                            onClick={() => onRemove(user)}
+                        >
+                            {removing ? (
+                                <Spinner className="size-3.5" />
+                            ) : (
+                                <UserRoundMinusIcon className="size-4" />
+                            )}
+                        </Button>
+                    </HintTooltip>
+                </AccountBoundActionTooltip>
             </div>
         </div>
     );

@@ -8,51 +8,59 @@ use vrcx_0_composition::Result;
 use super::DesktopRuntimeHostState;
 
 impl DesktopRuntimeHostState {
+    /// 远程收藏添加；`acting_user_id` 为 Some(其他已保存账号) 时以该账号身份执行。
     pub async fn favorite_add_remote(
         &self,
         input: vrcx_0_application::favorites::FavoriteRemoteAddInput,
+        acting_user_id: Option<vrcx_0_core::OwnerId>,
     ) -> Result<vrcx_0_contracts::vrchat_api::VrchatResponse> {
         Ok(self
             .runtime
             .desktop_assembly()
             .favorite_mutations()
-            .add_remote("Remote favorite mutation", input)
+            .add_remote_as("Remote favorite mutation", input, acting_user_id.as_ref())
             .await?)
     }
 
+    /// 远程收藏删除；`acting_user_id` 语义同 [`Self::favorite_add_remote`]。
     pub async fn favorite_delete_remote(
         &self,
         input: vrcx_0_application::favorites::FavoriteRemoteDeleteInput,
+        acting_user_id: Option<vrcx_0_core::OwnerId>,
     ) -> Result<vrcx_0_contracts::vrchat_api::VrchatResponse> {
         Ok(self
             .runtime
             .desktop_assembly()
             .favorite_mutations()
-            .delete_remote("Remote favorite mutation", input)
+            .delete_remote_as("Remote favorite mutation", input, acting_user_id.as_ref())
             .await?)
     }
 
+    /// 远程收藏分组保存；`acting_user_id` 语义同上。
     pub async fn favorite_group_save_remote(
         &self,
         input: vrcx_0_application::favorites::FavoriteRemoteGroupSaveInput,
+        acting_user_id: Option<vrcx_0_core::OwnerId>,
     ) -> Result<vrcx_0_contracts::vrchat_api::VrchatResponse> {
         Ok(self
             .runtime
             .desktop_assembly()
             .favorite_mutations()
-            .save_remote_group("Remote favorite mutation", input)
+            .save_remote_group_as("Remote favorite mutation", input, acting_user_id.as_ref())
             .await?)
     }
 
+    /// 远程收藏分组清空；`acting_user_id` 语义同上。
     pub async fn favorite_group_clear_remote(
         &self,
         input: vrcx_0_application::favorites::FavoriteRemoteGroupClearInput,
+        acting_user_id: Option<vrcx_0_core::OwnerId>,
     ) -> Result<vrcx_0_contracts::vrchat_api::VrchatResponse> {
         Ok(self
             .runtime
             .desktop_assembly()
             .favorite_mutations()
-            .clear_remote_group("Remote favorite mutation", input)
+            .clear_remote_group_as("Remote favorite mutation", input, acting_user_id.as_ref())
             .await?)
     }
 

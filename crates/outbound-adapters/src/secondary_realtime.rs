@@ -14,8 +14,9 @@ use futures_util::StreamExt;
 use serde_json::Value;
 use tokio::sync::watch;
 use vrcx_0_application::accounts::{
-    SecondaryRealtimeAccount, SecondaryRealtimeFuture, SecondaryRealtimeProfileFuture,
-    SecondaryRealtimeRemote, SecondaryRealtimeRosterRow, SecondaryRealtimeStore,
+    SecondaryGroupInstancesFuture, SecondaryRealtimeAccount, SecondaryRealtimeFuture,
+    SecondaryRealtimeProfileFuture, SecondaryRealtimeRemote, SecondaryRealtimeRosterRow,
+    SecondaryRealtimeStore,
 };
 use vrcx_0_application_core::{Error, Result, WebClient};
 use vrcx_0_application_realtime::{
@@ -112,6 +113,30 @@ impl SecondaryRealtimeRemote for VrchatSecondaryRealtimeRemote {
                     response.status
                 ))),
             }
+        })
+    }
+
+    fn group_instances(&self, account: SecondaryRealtimeAccount) -> SecondaryGroupInstancesFuture {
+        let web = Arc::clone(&self.web);
+        Box::pin(async move {
+            // 同一账号的隔离客户端：现开空 jar + 恢复 cookie 快照。
+            let isolated = web.isolated_client().ok_or_else(|| {
+                Error::Custom(
+                    "the current web transport does not support isolated clients, so secondary realtime group instances cannot run"
+                        .into(),
+                )
+            })?;
+            isolated.clear_cookies();
+            isolated.set_cookies(&account.cookies)?;
+            // 直接复用主通道的群组实例 REST 形态与组信息富化（含 `authorized`
+            // 判定所需字段），只是 Web 客户端换成该账号自己的隔离会话。
+            let remote = crate::VrchatBackgroundGroupRemote::new(Arc::new(isolated));
+            vrcx_0_application::game::refresh_group_instances_for_scope(
+                &remote,
+                &account.endpoint,
+                &account.user_id,
+            )
+            .await
         })
     }
 }

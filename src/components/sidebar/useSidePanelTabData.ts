@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { buildFavoriteCollectionFriendIdSet } from '@/components/sidebar/friends-sidebar/favoriteCollectionSidebarRows';
+import { useVisibleGroupInstances } from '@/components/sidebar/group-instances/useVisibleGroupInstances';
 import { resolveSelectedFavoriteGroupKeys } from '@/domain/favorites/favoriteGroupSelection';
 import {
     getVisibleSidebarTabs,
@@ -9,7 +10,6 @@ import {
 } from '@/shared/utils/sidebarTabLayout';
 import { useFavoriteStore } from '@/state/favoriteStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
-import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSidebarTabStore } from '@/state/sidebarTabStore';
 
 import type {
@@ -44,18 +44,9 @@ export function useSidePanelTabData({
     const localFriendFavorites = useFavoriteStore(
         (state) => state.localFriendFavorites
     );
-    const groupInstancesState = useRuntimeStore(
-        (state) => state.groupInstances
-    );
-    const currentEndpoint = useRuntimeStore(
-        (state) => state.auth.currentUserEndpoint
-    );
-    const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
-    const groupInstances =
-        groupInstancesState.userId === currentUserId &&
-        groupInstancesState.endpoint === currentEndpoint
-            ? groupInstancesState.instances
-            : [];
+    // 群组房间 tab 计数走多账号范围解析：聚焦 = 聚焦账号的实例数，
+    // 聚合 = 各在线账号合并去重后的数量（单账号仍是主 slot 的原始数量）。
+    const { instances: groupInstances } = useVisibleGroupInstances();
     const totalFriendCount = Object.keys(friendsById || {}).length;
 
     const favoriteGroupItems = useMemo<FavoriteGroupItem[]>(

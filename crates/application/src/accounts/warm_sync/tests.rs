@@ -208,6 +208,8 @@ struct FakeStore {
     rosters: Mutex<HashMap<String, Vec<WarmSyncFriendRow>>>,
     friend_writes: Mutex<Vec<FriendWriteRecord>>,
     notification_writes: Mutex<Vec<String>>,
+    moderation_writes: Mutex<Vec<(String, usize)>>,
+    favorite_writes: Mutex<Vec<(String, usize, usize)>>,
 }
 
 impl WarmSyncStore for FakeStore {
@@ -247,6 +249,32 @@ impl WarmSyncStore for FakeStore {
             .lock()
             .expect("notification writes lock")
             .push(owner_user_id.to_string());
+        Ok(())
+    }
+
+    fn write_moderation(
+        &self,
+        owner_user_id: &str,
+        rows: Vec<crate::social::RemoteModerationInput>,
+    ) -> Result<()> {
+        self.moderation_writes
+            .lock()
+            .expect("moderation writes lock")
+            .push((owner_user_id.to_string(), rows.len()));
+        Ok(())
+    }
+
+    fn write_favorite_entities(
+        &self,
+        owner_user_id: &str,
+        _endpoint: &str,
+        worlds: &[Value],
+        avatars: &[Value],
+    ) -> Result<()> {
+        self.favorite_writes
+            .lock()
+            .expect("favorite writes lock")
+            .push((owner_user_id.to_string(), worlds.len(), avatars.len()));
         Ok(())
     }
 }
@@ -823,4 +851,136 @@ async fn transport_errors_fail_the_account_without_partial_writes() {
     let status = harness.runtime.account_status("usr_b").expect("status");
     assert_eq!(status.sync_status, AccountSyncStatus::Idle);
     assert_eq!(status.last_synced_at, None);
+}
+
+#[tokio::test]
+async fn optional_sources_write_moderation_and_favorite_entities() {
+    let backend = Arc::new(FakeBackend::default());
+    let harness = Harness::new(Arc::clone(&backend));
+    seed_account(&harness.config, "usr_b", "ck_b");
+    backend.script(
+        "usr_b",
+        WarmSyncFetchKind::PlayerModerations,
+        200,
+        &serde_json::to_string(&[
+            json!({
+                "id": "pmod_block",
+                "type": "block",
+                "targetUserId": "usr_blocked",
+                "targetDisplayName": "Blocked",
+                "created": "2026-12-01T00:00:00Z",
+            }),
+            json!({
+                "id": "pmod_mute",
+                "type": "mute",
+                "targetUserId": "usr_muted",
+                "targetDisplayName": "Muted",
+                "created": "2026-12-02T00:00:00Z",
+            }),
+        ])
+        .unwrap(),
+    );
+    backend.script(
+        "usr_b",
+        WarmSyncFetchKind::FavoriteWorlds,
+        200,
+        &serde_json::to_string(&[json!({
+            "id": "wrld_fav",
+            "name": "Favorite World",
+            "releaseStatus": "public",
+            "imageUrl": "https://images.example/fav.png",
+        })])
+        .unwrap(),
+    );
+    backend.script(
+        "usr_b",
+        WarmSyncFetchKind::FavoriteAvatars,
+        200,
+        &serde_json::to_string(&[json!({
+            "id": "avtr_fav",
+            "name": "Favorite Avatar",
+            "releaseStatus": "public",
+            "thumbnailImageUrl": "https://images.example/fav-avatar.png",
+        })])
+        .unwrap(),
+    );
+
+    let outcome = harness.runtime.run_round(None).await.expect("round");
+    assert_eq!(
+        outcome,
+        WarmSyncRoundOutcome::Completed {
+            synced: 1,
+            stale_credentials: 0,
+            failed: 0,
+            skipped: 0,
+            rate_limited: false,
+        }
+    );
+    assert_eq!(
+        harness.store.moderation_writes.lock().unwrap().clone(),
+        vec![("usr_b".to_string(), 2)]
+    );
+    assert_eq!(
+        harness.store.favorite_writes.lock().unwrap().clone(),
+        vec![("usr_b".to_string(), 1, 1)]
+    );
+}
+
+#[tokio::test]
+async fn optional_source_failure_keeps_the_friend_and_notification_writes() {
+    let backend = Arc::new(FakeBackend::default());
+    let harness = Harness::new(Arc::clone(&backend));
+    seed_account(&harness.config, "usr_b", "ck_b");
+    backend.script(
+        "usr_b",
+        WarmSyncFetchKind::Friends,
+        200,
+        &serde_json::to_string(&[friend("alpha")]).unwrap(),
+    );
+    // 屏蔽列表返回 500：只记日志，本轮仍然算同步成功。
+    backend.script(
+        "usr_b",
+        WarmSyncFetchKind::PlayerModerations,
+        500,
+        "{\"error\":\"boom\"}",
+    );
+
+    let outcome = harness.runtime.run_round(None).await.expect("round");
+    assert_eq!(
+        outcome,
+        WarmSyncRoundOutcome::Completed {
+            synced: 1,
+            stale_credentials: 0,
+            failed: 0,
+            skipped: 0,
+            rate_limited: false,
+        }
+    );
+    assert_eq!(harness.store.friend_writes.lock().unwrap().len(), 1);
+    assert_eq!(harness.store.notification_writes.lock().unwrap().len(), 1);
+    assert!(harness.store.moderation_writes.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn optional_source_unauthorized_still_marks_credentials_stale() {
+    let backend = Arc::new(FakeBackend::default());
+    let harness = Harness::new(Arc::clone(&backend));
+    seed_account(&harness.config, "usr_b", "ck_b");
+    backend.script("usr_b", WarmSyncFetchKind::PlayerModerations, 401, "{}");
+
+    let outcome = harness.runtime.run_round(None).await.expect("round");
+    assert_eq!(
+        outcome,
+        WarmSyncRoundOutcome::Completed {
+            synced: 0,
+            stale_credentials: 1,
+            failed: 0,
+            skipped: 0,
+            rate_limited: false,
+        }
+    );
+    assert_eq!(
+        harness.runtime.account_status("usr_b").unwrap().sync_status,
+        AccountSyncStatus::StaleCredentials
+    );
 }

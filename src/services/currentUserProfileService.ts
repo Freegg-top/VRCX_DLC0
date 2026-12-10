@@ -1,4 +1,5 @@
 import userProfileRepository from '@/repositories/userProfileRepository';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
 import { DEFAULT_VRCHAT_API_ENDPOINT } from '@/shared/vrchatEndpoint';
 
 import { recordUserProfile } from './userFactAccessService';
@@ -24,6 +25,8 @@ function recordCurrentUserProfile(profile: CurrentUserProfile): void {
 async function updateCurrentUser(
     input: UpdateCurrentUserInput
 ): Promise<CurrentUserProfile> {
+    // 聚合态只读：改自己的状态 / 签名 / 资料必须以某个账号的身份执行。
+    throwIfAccountBoundActionLocked();
     const profile = await userProfileRepository.updateCurrentUser(input);
     // 切身份（聚焦副号）时不写主会话的 currentUser 事实：副号资料不能被标成
     // 「当前用户」，否则好友 / Feed 的自我判定会被污染。副行由 presence 轮询刷新。

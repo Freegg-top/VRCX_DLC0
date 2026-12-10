@@ -3,7 +3,9 @@ import {
     commands,
     type LocalFavoriteSnapshot
 } from '@/platform/tauri/bindings';
+import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { useFavoriteStore } from '@/state/favoriteStore';
+import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 const refreshSequences: Record<Exclude<FavoriteKind, 'world'>, number> = {
     friend: 0,
@@ -35,7 +37,12 @@ async function refreshLocalFavoritesForKind(
 ): Promise<void> {
     const sequence = ++refreshSequences[kind];
     const currentUserId = useFavoriteStore.getState().currentUserId;
-    const snapshot = await commands.appFavoriteLocalSnapshot(kind);
+    // 多账号（第二波）：聚焦 = 该账号的本地收藏、聚合 = 各账号合并。
+    const snapshot = await callWithOptionalOwnerScope(
+        commands.appFavoriteLocalSnapshot,
+        getOwnerDataScope(),
+        kind
+    );
     const store = useFavoriteStore.getState();
     if (
         refreshSequences[kind] === sequence &&

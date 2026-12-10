@@ -7510,6 +7510,7 @@
             "restore_merged": "Revenir à la vue fusionnée"
         },
         "aggregate": {
+            "actions_locked": "Ciblez un compte pour utiliser cette action",
             "label": "Comptes en ligne",
             "focus_account": "Cibler {name}",
             "all_accounts": "Tous les comptes",

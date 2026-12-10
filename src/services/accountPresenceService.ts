@@ -256,6 +256,78 @@ export function getAccountPresenceSnapshot(): AccountPresenceMap {
     return snapshot;
 }
 
+// —— per-owner 自身实时投影（接线位）——
+//
+// 后端将新增「每个在线账号各自的自身实时投影」事件（事件名与 payload 字段以后端
+// 报告为准）。事件名未定之前，这里提供**可注入的挂载点**：事件桥拿到 payload 后
+// 直接调 `applyAccountSelfProjection(payload)`，快照与订阅者立刻更新，
+// 不必等下一轮 30 秒轮询 —— 自卡（聚合卡 / 聚焦卡）因此能实时跟随。
+//
+// payload 复用轮询快照的字段（ownerUserId / state / statusDescription /
+// location / worldId / worldName）；缺 ownerUserId 的脏载荷直接丢弃。
+
+export type AccountSelfProjectionHandler = (presence: AccountPresence) => void;
+
+const selfProjectionHandlers = new Set<AccountSelfProjectionHandler>();
+
+/** 注册自身投影回调（返回取消函数）；事件桥 / 调试面板可注入。 */
+export function registerAccountSelfProjectionHandler(
+    handler: AccountSelfProjectionHandler
+): () => void {
+    selfProjectionHandlers.add(handler);
+    return () => {
+        selfProjectionHandlers.delete(handler);
+    };
+}
+
+/** 把一条 presence 并入当前快照；内容没变时不换引用（useSyncExternalStore 要求稳定）。 */
+function applyPresenceToSnapshot(presence: AccountPresence): boolean {
+    const next: AccountPresenceMap = {
+        ...snapshot,
+        [presence.ownerUserId]: presence
+    };
+    const nextKey = presenceKey(Object.values(next));
+    if (nextKey === snapshotKey) {
+        return false;
+    }
+    snapshotKey = nextKey;
+    snapshot = next;
+    notifySnapshotListeners();
+    return true;
+}
+
+/**
+ * 应用一条 per-owner 自身实时投影。
+ *
+ * @returns 快照是否发生变化（脏载荷返回 false）。
+ */
+export function applyAccountSelfProjection(payload: unknown): boolean {
+    const presence = sanitizePresence(payload);
+    if (!presence) {
+        return false;
+    }
+    const changed = applyPresenceToSnapshot(presence);
+    for (const handler of selfProjectionHandlers) {
+        try {
+            handler(presence);
+        } catch (error: unknown) {
+            console.warn('Account self projection handler failed:', error);
+        }
+    }
+    if (presence.worldId && !presence.worldName) {
+        // 与轮询同款：缺世界名时查本地缓存补名（只读本地库，不发网络请求）。
+        void resolveWorldNames([presence])
+            .then((rows) => {
+                const resolved = rows[0];
+                if (resolved) {
+                    applyPresenceToSnapshot(resolved);
+                }
+            })
+            .catch(() => undefined);
+    }
+    return changed;
+}
+
 /** 测试用：停表并清空快照，让下一次订阅从干净状态开始。 */
 export function resetAccountPresenceWatch(): void {
     if (pollTimer !== null) {
@@ -264,6 +336,7 @@ export function resetAccountPresenceWatch(): void {
     }
     pollSubscribers = 0;
     snapshotListeners.clear();
+    selfProjectionHandlers.clear();
     snapshot = EMPTY_SNAPSHOT;
     snapshotKey = '';
     refreshPromise = null;

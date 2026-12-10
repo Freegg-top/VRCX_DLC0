@@ -88,10 +88,32 @@ impl FavoritesChangedPayload {
         remote: bool,
         changes: Vec<FavoriteChange>,
     ) -> Self {
+        Self::from_changes_for_owner(
+            &scope.current_user_id,
+            &scope.endpoint,
+            kind,
+            local,
+            remote,
+            changes,
+        )
+    }
+
+    /// 以显式账号身份构造收藏变更投影（动作身份写副账号收藏时用）。
+    ///
+    /// 前端按 `ownerUserId` 决定刷新哪个账号的收藏视图：以副账号身份
+    /// 写入的远程收藏必须归到该账号名下，而不是当前活跃会话。
+    pub fn from_changes_for_owner(
+        owner_user_id: &str,
+        endpoint: &str,
+        kind: FavoriteChangeScope,
+        local: bool,
+        remote: bool,
+        changes: Vec<FavoriteChange>,
+    ) -> Self {
         let requires_refresh = changes.is_empty();
         Self {
-            owner_user_id: OwnerId::new(scope.current_user_id.clone()),
-            endpoint: scope.endpoint.clone(),
+            owner_user_id: OwnerId::new(owner_user_id.trim()),
+            endpoint: endpoint.to_string(),
             kind,
             local,
             remote,

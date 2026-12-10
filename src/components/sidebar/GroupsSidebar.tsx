@@ -2,10 +2,15 @@ import { ChevronDownIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
+import { AccountSigilGroup } from '@/components/accounts/AccountSigilGroup';
+import { useAccountIdentitiesByOwners } from '@/components/accounts/useFriendAccountIdentities';
 import { EntityAvatar } from '@/components/EntityAvatar';
 import { LaunchModeContextMenuGroup } from '@/components/launch/LaunchModeContextMenuGroup';
 import { Location } from '@/components/Location';
 import { normalizeSidebarFilterQuery } from '@/components/sidebar/friends-sidebar/friendsSidebarModel';
+import type { ScopedGroupInstance } from '@/components/sidebar/group-instances/groupInstancesScope';
+import { useVisibleGroupInstances } from '@/components/sidebar/group-instances/useVisibleGroupInstances';
 import { handleSidebarRowArrowNavigation } from '@/components/sidebar/sidebarRowArrowNavigation';
 import { useVirtualSidebarRows } from '@/components/sidebar/useVirtualSidebarRows';
 import type {
@@ -51,8 +56,6 @@ const GROUP_HEADER_ROW_SIZE = 38;
 const GROUP_INSTANCE_ROW_SIZE = 49;
 const GROUP_MESSAGE_ROW_SIZE = 64;
 const GROUP_FOOTER_ROW_SIZE = 16;
-const EMPTY_GROUP_ORDER: string[] = [];
-const EMPTY_GROUP_INSTANCES: GroupInstanceRecord[] = [];
 
 type GroupSectionSidebarRow = {
     type: 'section';
@@ -74,11 +77,15 @@ type GroupHeaderSidebarRow = {
     count: number;
     isCollapsed: boolean;
     first: boolean;
+    /** 聚合态：该分组下实例归属的账号（去重、按账号顺序）。 */
+    ownerUserIds: readonly string[];
 };
 type GroupInstanceSidebarRow = {
     type: 'group-instance';
     key: string;
     instance: GroupInstanceRecord;
+    /** 聚合态：这条实例属于哪些账号（跨账号同一实例会记多个）。 */
+    ownerUserIds: readonly string[];
 };
 type GroupMessageSidebarRow = {
     type: 'message';
@@ -122,6 +129,8 @@ function GroupHeaderRow({
     onToggleGroup(groupId: string): void;
 }) {
     const isOpen = !row.isCollapsed;
+    // 聚合态分组头带账号纹章：这一组里的房间属于哪些账号。
+    const ownerIdentities = useAccountIdentitiesByOwners(row.ownerUserIds);
 
     if (row.count === 0) {
         return (
@@ -137,6 +146,7 @@ function GroupHeaderRow({
                 <span className="min-w-0 flex-1 truncate text-left">
                     {row.name} - 0
                 </span>
+                <AccountSigilGroup identities={ownerIdentities} />
             </Button>
         );
     }
@@ -161,6 +171,7 @@ function GroupHeaderRow({
                         <span className="min-w-0 flex-1 truncate text-left">
                             {row.name} - {row.count}
                         </span>
+                        <AccountSigilGroup identities={ownerIdentities} />
                         <ChevronDownIcon
                             data-icon="inline-end"
                             className={cn(
@@ -173,6 +184,19 @@ function GroupHeaderRow({
             />
         </Collapsible>
     );
+}
+
+/** 聚合态分组头纹章：一组实例归属账号的并集（按先见顺序去重）。 */
+function groupOwnerUserIds(rows: readonly ScopedGroupInstance[]): string[] {
+    const ownerUserIds: string[] = [];
+    for (const row of rows) {
+        for (const ownerUserId of row.ownerUserIds) {
+            if (!ownerUserIds.includes(ownerUserId)) {
+                ownerUserIds.push(ownerUserId);
+            }
+        }
+    }
+    return ownerUserIds;
 }
 
 function resolveGroupName(instance: GroupInstanceRecord, groupId: string) {
@@ -234,11 +258,11 @@ function isAgeGatedInstance(instance: GroupInstanceRecord) {
 }
 
 function groupInstances(
-    instances: GroupInstanceRecord[],
+    instances: ScopedGroupInstance[],
     groupOrder: string[] = []
 ) {
-    const groups = new Map<string, GroupInstanceRecord[]>();
-    for (const instance of instances) {
+    const groups = new Map<string, ScopedGroupInstance[]>();
+    for (const { instance, ownerUserIds, key } of instances) {
         const groupId = groupInstanceGroupId(instance);
         if (!groupId) {
             continue;
@@ -246,7 +270,7 @@ function groupInstances(
         if (!groups.has(groupId)) {
             groups.set(groupId, []);
         }
-        groups.get(groupId)?.push(instance);
+        groups.get(groupId)?.push({ instance, ownerUserIds, key });
     }
     return Array.from(groups.entries()).sort((left, right) => {
         const leftOrder = groupOrder.indexOf(left[0]);
@@ -260,8 +284,8 @@ function groupInstances(
         if (rightOrder >= 0) {
             return 1;
         }
-        const leftName = resolveGroupName(left[1]?.[0], left[0]);
-        const rightName = resolveGroupName(right[1]?.[0], right[0]);
+        const leftName = resolveGroupName(left[1]?.[0]?.instance, left[0]);
+        const rightName = resolveGroupName(right[1]?.[0]?.instance, right[0]);
         return (
             leftName.localeCompare(rightName) || left[0].localeCompare(right[0])
         );
@@ -271,7 +295,8 @@ function groupInstances(
 function GroupInstanceRow({
     instance,
     currentUserId,
-    friendsMap
+    friendsMap,
+    ownerUserIds
 }: {
     instance: GroupInstanceRecord;
     currentUserId: string | null;
@@ -279,8 +304,14 @@ function GroupInstanceRow({
         string,
         ReturnType<typeof useFriendRosterStore.getState>['friendsById'][string]
     >;
+    /** 聚合态：这条实例属于哪些账号（行尾纹章）。 */
+    ownerUserIds: readonly string[];
 }) {
     const { t } = useTranslation();
+    const ownerIdentities = useAccountIdentitiesByOwners(ownerUserIds);
+    // 聚合态只读：自我邀请要「以某个账号的身份」发出，聚合时没有答案。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const groupId = groupInstanceGroupId(instance);
     const name = resolveGroupName(instance, groupId);
     const iconUrl = convertFileUrlToImageUrl(
@@ -306,7 +337,7 @@ function GroupInstanceRow({
     );
 
     async function sendSelfInvite() {
-        if (!canUseInstanceAction) {
+        if (!canUseInstanceAction || accountActionsLocked) {
             return;
         }
         try {
@@ -346,6 +377,7 @@ function GroupInstanceRow({
                             }
                         >
                             <EntityAvatar kind="group" imageUrl={iconUrl} />
+                            <AccountSigilGroup identities={ownerIdentities} />
                             <span className="min-w-0 flex-1">
                                 <span className="block truncate leading-5 font-medium">
                                     {name}
@@ -387,8 +419,17 @@ function GroupInstanceRow({
                 />
                 <ContextMenuSeparator />
                 <ContextMenuGroup>
+                    {accountActionsLocked ? (
+                        <div
+                            data-account-bound-actions-hint=""
+                            className="text-muted-foreground px-1.5 py-1 text-xs"
+                        >
+                            {lockHint}
+                        </div>
+                    ) : null}
                     <ContextMenuItem
-                        disabled={!canUseInstanceAction}
+                        title={lockHint || undefined}
+                        disabled={!canUseInstanceAction || accountActionsLocked}
                         onClick={() => {
                             sendSelfInvite();
                         }}
@@ -404,27 +445,15 @@ function GroupInstanceRow({
 export function GroupsSidebar({ filterQuery = '' }: { filterQuery?: string }) {
     const { t } = useTranslation();
     const filterText = normalizeSidebarFilterQuery(filterQuery);
-    const groupInstancesState = useRuntimeStore(
-        (state) => state.groupInstances
-    );
-    const groupOrder = useRuntimeStore((state) =>
-        state.groupInstances.userId === state.auth.currentUserId &&
-        state.groupInstances.endpoint === state.auth.currentUserEndpoint
-            ? state.groupInstances.groupOrder
-            : EMPTY_GROUP_ORDER
-    );
-    const status = useRuntimeStore((state) => state.groupInstances.status);
-    const error = useRuntimeStore((state) => state.groupInstances.error);
+    // 多账号范围解析：单账号只读主 slot；聚焦只显示聚焦账号；聚合合并各在线账号。
+    const {
+        instances: scopedInstances,
+        groupOrder,
+        status,
+        error
+    } = useVisibleGroupInstances();
     const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
-    const currentEndpoint = useRuntimeStore(
-        (state) => state.auth.currentUserEndpoint
-    );
     const friendsById = useFriendRosterStore((state) => state.friendsById);
-    const instances =
-        groupInstancesState.userId === currentUserId &&
-        groupInstancesState.endpoint === currentEndpoint
-            ? groupInstancesState.instances
-            : EMPTY_GROUP_INSTANCES;
     const [collapsedGroups, setCollapsedGroups] = useState(
         () => new Set<string>()
     );
@@ -448,12 +477,12 @@ export function GroupsSidebar({ filterQuery = '' }: { filterQuery?: string }) {
     );
     const visibleInstances = useMemo(
         () =>
-            (instances || []).filter(
-                (instance) =>
+            scopedInstances.filter(
+                ({ instance }) =>
                     isOpenGroupInstance(instance) &&
                     (showAgeGatedInstances || !isAgeGatedInstance(instance))
             ),
-        [instances, showAgeGatedInstances]
+        [scopedInstances, showAgeGatedInstances]
     );
     const groups = useMemo(
         () => groupInstances(visibleInstances, groupOrder || []),
@@ -531,7 +560,7 @@ export function GroupsSidebar({ filterQuery = '' }: { filterQuery?: string }) {
             const groupRows = groupsById.get(groupId) || [];
             return (
                 savedGroupProfiles.get(groupId)?.name ||
-                resolveGroupName(groupRows[0], groupId) ||
+                resolveGroupName(groupRows[0]?.instance, groupId) ||
                 groupId
             );
         };
@@ -546,7 +575,7 @@ export function GroupsSidebar({ filterQuery = '' }: { filterQuery?: string }) {
         const otherGroups = groups.filter(
             ([groupId, groupRows]) =>
                 !savedGroupIds.has(groupId) &&
-                matchesFilter(resolveGroupName(groupRows[0], groupId))
+                matchesFilter(resolveGroupName(groupRows[0]?.instance, groupId))
         );
 
         if (filterText && !savedCollections.length && !otherGroups.length) {
@@ -586,14 +615,16 @@ export function GroupsSidebar({ filterQuery = '' }: { filterQuery?: string }) {
                         name,
                         count: groupRows.length,
                         isCollapsed,
-                        first: false
+                        first: false,
+                        ownerUserIds: groupOwnerUserIds(groupRows)
                     });
                     if (!isCollapsed) {
-                        groupRows.forEach((instance, instanceIndex) => {
+                        groupRows.forEach((row) => {
                             nextRows.push({
                                 type: 'group-instance',
-                                key: `saved-group:${groupId}:${groupInstanceLocation(instance)}:${instanceIndex}`,
-                                instance
+                                key: `saved-group:${groupId}:${row.key}`,
+                                instance: row.instance,
+                                ownerUserIds: row.ownerUserIds
                             });
                         });
                     }
@@ -610,7 +641,7 @@ export function GroupsSidebar({ filterQuery = '' }: { filterQuery?: string }) {
         });
 
         otherGroups.forEach(([groupId, groupRows], index) => {
-            const name = resolveGroupName(groupRows[0], groupId);
+            const name = resolveGroupName(groupRows[0]?.instance, groupId);
             const isCollapsed = collapsedGroups.has(groupId);
             nextRows.push({
                 type: 'group-header',
@@ -619,14 +650,16 @@ export function GroupsSidebar({ filterQuery = '' }: { filterQuery?: string }) {
                 name,
                 count: groupRows.length,
                 isCollapsed,
-                first: index === 0
+                first: index === 0,
+                ownerUserIds: groupOwnerUserIds(groupRows)
             });
             if (!isCollapsed) {
-                groupRows.forEach((instance, instanceIndex) => {
+                groupRows.forEach((row) => {
                     nextRows.push({
                         type: 'group-instance',
-                        key: `group:${groupId}:${groupInstanceLocation(instance)}:${instanceIndex}`,
-                        instance
+                        key: `group:${groupId}:${row.key}`,
+                        instance: row.instance,
+                        ownerUserIds: row.ownerUserIds
                     });
                 });
             }
@@ -720,6 +753,7 @@ export function GroupsSidebar({ filterQuery = '' }: { filterQuery?: string }) {
                         instance={row.instance}
                         currentUserId={currentUserId}
                         friendsMap={friendsMap}
+                        ownerUserIds={row.ownerUserIds}
                     />
                 );
         }

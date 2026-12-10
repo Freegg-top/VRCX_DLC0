@@ -178,10 +178,25 @@ describe('friendActionService', () => {
         });
     });
 
-    // —— 动作身份（actingUserId）三态 ——
-    it('does not pass actingUserId in the merged view', async () => {
+    // —— 动作身份（actingUserId）与聚合态只读 ——
+    // 语义变更（用户定案 2026-12-10）：聚合态不再「以内部会话账号执行」，
+    // 而是**不提供**账号绑定动作 —— 旧用例「合流态不传 actingUserId 照常发出」
+    // 已按新语义改写为「聚合态拦截 + 提示」。
+    it('blocks account bound actions in the aggregate view', async () => {
         seedTwoAccounts();
 
+        await requestInviteFromFriend({ id: 'usr_friend', label: 'Alice' });
+        await boopFriend({ id: 'usr_friend', label: 'Alice' });
+
+        expect(mocks.confirm).not.toHaveBeenCalled();
+        expect(mocks.boopPrompt).not.toHaveBeenCalled();
+        expect(mocks.sendRequestInvite).not.toHaveBeenCalled();
+        expect(mocks.sendBoop).not.toHaveBeenCalled();
+        // 拦截器在单测里保持静默（文案 / toast 由应用入口注入），只验证动作没发出。
+        expect(mocks.toastError).not.toHaveBeenCalled();
+    });
+
+    it('keeps the single-account path unchanged (no lock, no actingUserId)', async () => {
         await requestInviteFromFriend({ id: 'usr_friend', label: 'Alice' });
         await boopFriend({ id: 'usr_friend', label: 'Alice' });
 

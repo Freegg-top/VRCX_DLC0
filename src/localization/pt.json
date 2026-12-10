@@ -8213,6 +8213,7 @@
             "restore_merged": "Restaurar visão unificada"
         },
         "aggregate": {
+            "actions_locked": "Foque em uma conta para usar esta ação",
             "label": "Contas online",
             "focus_account": "Focar em {name}",
             "all_accounts": "Todas as contas",

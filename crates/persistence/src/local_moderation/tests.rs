@@ -218,3 +218,74 @@ fn set_get_delete_are_normalized_and_isolated_by_owner() -> Result<(), Error> {
     assert!(local_moderation_list(&test_db.db, OwnerId::new("   "))?.is_empty());
     Ok(())
 }
+
+#[test]
+fn list_for_owners_merges_flags_and_latest_metadata_per_target() -> Result<(), Error> {
+    let test_db = test_db("for-owners")?;
+    // 账号 A：屏蔽 usr_shared（旧展示名），另屏蔽 usr_only_a。
+    local_moderation_set(
+        &test_db.db,
+        OwnerId::new("usr_owner_a"),
+        LocalModerationInput {
+            user_id: "usr_shared".into(),
+            updated_at: "2026-07-01T00:00:00Z".into(),
+            display_name: "Old Name".into(),
+            block: true,
+            mute: false,
+        },
+    )?;
+    local_moderation_set(
+        &test_db.db,
+        OwnerId::new("usr_owner_a"),
+        local_entry("usr_only_a", true, false),
+    )?;
+    // 账号 B：静音同一玩家（较新的展示名），另静音 usr_only_b。
+    local_moderation_set(
+        &test_db.db,
+        OwnerId::new("usr_owner_b"),
+        LocalModerationInput {
+            user_id: "usr_shared".into(),
+            updated_at: "2026-07-02T00:00:00Z".into(),
+            display_name: "New Name".into(),
+            block: false,
+            mute: true,
+        },
+    )?;
+    local_moderation_set(
+        &test_db.db,
+        OwnerId::new("usr_owner_b"),
+        local_entry("usr_only_b", false, true),
+    )?;
+
+    let merged = local_moderation_list_for_owners(
+        &test_db.db,
+        &[OwnerId::new("usr_owner_a"), OwnerId::new("usr_owner_b")],
+    )?;
+
+    assert_eq!(merged.len(), 3, "同一玩家只出一行");
+    let shared = merged
+        .iter()
+        .find(|row| row.user_id == "usr_shared")
+        .expect("shared target");
+    assert!(shared.block, "屏蔽取并集");
+    assert!(shared.mute, "静音取并集");
+    assert_eq!(shared.display_name, "New Name", "展示名取较新的那条");
+    assert_eq!(shared.updated_at, "2026-07-02T00:00:00Z");
+    assert!(merged.iter().any(|row| row.user_id == "usr_only_a"));
+    assert!(merged.iter().any(|row| row.user_id == "usr_only_b"));
+
+    // 单账号查询不受聚合影响：各自的表保持原样。
+    assert!(
+        !local_moderation_get(
+            &test_db.db,
+            OwnerId::new("usr_owner_a"),
+            "usr_shared".into()
+        )?
+        .unwrap()
+        .mute
+    );
+
+    // 空 owner 列表 → 空结果（不落回任何账号）。
+    assert!(local_moderation_list_for_owners(&test_db.db, &[])?.is_empty());
+    Ok(())
+}

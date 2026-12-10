@@ -8536,6 +8536,7 @@
             "restore_merged": "Restore merged view"
         },
         "aggregate": {
+            "actions_locked": "Focus an account to use this action",
             "label": "Online accounts",
             "focus_account": "Focus on {name}",
             "all_accounts": "All accounts",

@@ -24,8 +24,10 @@ vi.mock('@/repositories/configRepository', () => ({
 import type { AccountPresence } from '@/platform/tauri/bindings';
 
 import {
+    applyAccountSelfProjection,
     getAccountPresenceSnapshot,
     refreshAccountPresences,
+    registerAccountSelfProjectionHandler,
     resetAccountPresenceWatch,
     startAccountPresenceWatch,
     subscribeAccountPresences
@@ -224,5 +226,70 @@ describe('accountPresenceService', () => {
         await refreshAccountPresences();
 
         expect(getAccountPresenceSnapshot()).toBe(before);
+    });
+});
+
+describe('applyAccountSelfProjection (per-owner 自身实时投影接线位)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        resetAccountPresenceWatch();
+        mocks.appWorldSummariesGet.mockResolvedValue({});
+        configMocks.getString.mockResolvedValue('[]');
+    });
+
+    afterEach(() => {
+        resetAccountPresenceWatch();
+    });
+
+    it('merges a projection into the snapshot without waiting for the poll', () => {
+        const listener = vi.fn();
+        const unsubscribe = subscribeAccountPresences(listener);
+
+        const changed = applyAccountSelfProjection(
+            presenceRow({ statusDescription: '实时签名' })
+        );
+
+        expect(changed).toBe(true);
+        expect(getAccountPresenceSnapshot().usr_other).toMatchObject({
+            statusDescription: '实时签名'
+        });
+        expect(listener).toHaveBeenCalled();
+        unsubscribe();
+    });
+
+    it('drops payloads without an owner user id', () => {
+        expect(applyAccountSelfProjection({ state: 'online' })).toBe(false);
+        expect(getAccountPresenceSnapshot()).toEqual({});
+    });
+
+    it('notifies injected handlers and keeps the snapshot reference stable when unchanged', () => {
+        const handler = vi.fn();
+        const unregister = registerAccountSelfProjectionHandler(handler);
+        const row = presenceRow({ worldName: 'Some World' });
+
+        expect(applyAccountSelfProjection(row)).toBe(true);
+        const snapshot = getAccountPresenceSnapshot();
+        expect(applyAccountSelfProjection(row)).toBe(false);
+        expect(getAccountPresenceSnapshot()).toBe(snapshot);
+        expect(handler).toHaveBeenCalledTimes(2);
+
+        unregister();
+        applyAccountSelfProjection(presenceRow({ statusDescription: 'x' }));
+        expect(handler).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps other accounts untouched when one account projects', async () => {
+        await refreshAccountPresences();
+        applyAccountSelfProjection(
+            presenceRow({ ownerUserId: 'usr_a', worldName: 'A' })
+        );
+        applyAccountSelfProjection(
+            presenceRow({ ownerUserId: 'usr_b', worldName: 'B' })
+        );
+
+        expect(Object.keys(getAccountPresenceSnapshot()).sort()).toEqual([
+            'usr_a',
+            'usr_b'
+        ]);
     });
 });

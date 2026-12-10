@@ -17,8 +17,8 @@ use super::local_favorites::{
     reorder_local_favorites_scoped, LocalFavoriteMutationDeps,
 };
 use super::remote_favorites::{
-    add_remote_favorite, clear_remote_favorite_group, delete_remote_favorite,
-    save_remote_favorite_group, FavoriteRemoteMutationDeps,
+    add_remote_favorite_as, clear_remote_favorite_group_as, delete_remote_favorite_as,
+    save_remote_favorite_group_as, FavoriteRemoteMutationDeps,
 };
 use super::remote_move::{
     list_remote_favorites, move_remote_favorites, FavoriteRemoteListInput, FavoriteRemoteListing,
@@ -30,6 +30,7 @@ use super::{
     FavoriteRemoteDeleteInput, FavoriteRemoteGroupClearInput, FavoriteRemoteGroupSaveInput,
     FavoriteTransferSelectionInput, FavoriteTransferSelectionResult, LocalFavoriteGroup,
 };
+use crate::accounts::ActingAccountClient;
 use vrcx_0_application_core::{AuthenticatedMutationContext, Result};
 use vrcx_0_core::OwnerId;
 
@@ -43,6 +44,9 @@ pub struct FavoriteMutationCoordinator {
     auth_scope: RuntimeAuthScope,
     remote_mutations: Arc<RemoteMutationGate>,
     world_cache: Arc<WorldCache>,
+    /// 动作身份端口（`actingUserId` 指定的副账号远程写用）。宿主未装配时
+    /// 传 None：actingUserId 会得到明确的「不可用」错误而不是静默写错账号。
+    acting: Option<Arc<dyn ActingAccountClient>>,
 }
 
 #[derive(Clone)]
@@ -53,6 +57,7 @@ pub struct FavoriteMutationRuntimeDeps {
     auth_scope: RuntimeAuthScope,
     remote_mutations: Arc<RemoteMutationGate>,
     world_cache: Arc<WorldCache>,
+    acting: Option<Arc<dyn ActingAccountClient>>,
 }
 
 impl FavoriteMutationRuntimeDeps {
@@ -71,7 +76,14 @@ impl FavoriteMutationRuntimeDeps {
             auth_scope,
             remote_mutations,
             world_cache,
+            acting: None,
         }
+    }
+
+    /// 注入动作身份端口（多账号：以已保存账号身份写远程收藏）。
+    pub fn with_acting(mut self, acting: Arc<dyn ActingAccountClient>) -> Self {
+        self.acting = Some(acting);
+        self
     }
 }
 
@@ -90,6 +102,7 @@ impl FavoriteMutationCoordinator {
             auth_scope: runtime.auth_scope,
             remote_mutations: runtime.remote_mutations,
             world_cache: runtime.world_cache,
+            acting: runtime.acting,
         }
     }
 
@@ -98,10 +111,19 @@ impl FavoriteMutationCoordinator {
     }
 
     fn local_deps(&self, label: &'static str) -> Result<LocalFavoriteMutationDeps<'_>> {
+        self.local_deps_for_owner(label, None)
+    }
+
+    fn local_deps_for_owner(
+        &self,
+        label: &'static str,
+        owner: Option<OwnerId>,
+    ) -> Result<LocalFavoriteMutationDeps<'_>> {
         Ok(LocalFavoriteMutationDeps {
             store: self.store.as_ref(),
             event_bus: &self.event_bus,
             mutation: self.capture(label)?,
+            owner,
         })
     }
 
@@ -110,6 +132,7 @@ impl FavoriteMutationCoordinator {
             remote: self.remote.as_ref(),
             event_bus: &self.event_bus,
             mutation: self.capture(label)?,
+            acting: self.acting.as_deref(),
         })
     }
 
@@ -145,6 +168,25 @@ impl FavoriteMutationCoordinator {
         )
     }
 
+    /// 本地收藏添加；`owner_user_id` 为 Some(其他账号) 时写到该账号的 owner 范围。
+    pub fn add_local_for_owner(
+        &self,
+        kind: FavoriteEntityKind,
+        entity_id: String,
+        group_id: i64,
+        owner_user_id: Option<&OwnerId>,
+    ) -> Result<i64> {
+        let Some(owner_user_id) = owner_user_id else {
+            return self.add_local(kind, entity_id, group_id);
+        };
+        add_local_favorite_scoped(
+            &self.local_deps_for_owner("Local favorite mutation", Some(owner_user_id.clone()))?,
+            kind,
+            entity_id,
+            group_id,
+        )
+    }
+
     pub fn remove_local(
         &self,
         kind: FavoriteEntityKind,
@@ -153,6 +195,25 @@ impl FavoriteMutationCoordinator {
     ) -> Result<i64> {
         remove_local_favorite_scoped(
             &self.local_deps("Local favorite mutation")?,
+            kind,
+            entity_id,
+            group_id,
+        )
+    }
+
+    /// 本地收藏移除；`owner_user_id` 为 Some(其他账号) 时操作该账号的 owner 范围。
+    pub fn remove_local_for_owner(
+        &self,
+        kind: FavoriteEntityKind,
+        entity_id: String,
+        group_id: i64,
+        owner_user_id: Option<&OwnerId>,
+    ) -> Result<i64> {
+        let Some(owner_user_id) = owner_user_id else {
+            return self.remove_local(kind, entity_id, group_id);
+        };
+        remove_local_favorite_scoped(
+            &self.local_deps_for_owner("Local favorite mutation", Some(owner_user_id.clone()))?,
             kind,
             entity_id,
             group_id,
@@ -238,8 +299,18 @@ impl FavoriteMutationCoordinator {
         label: &'static str,
         input: FavoriteRemoteAddInput,
     ) -> Result<vrcx_0_contracts::vrchat_api::VrchatResponse> {
+        self.add_remote_as(label, input, None).await
+    }
+
+    /// 远程收藏添加；`acting_user_id` 为 Some(其他账号) 时用该账号隔离客户端执行。
+    pub async fn add_remote_as(
+        &self,
+        label: &'static str,
+        input: FavoriteRemoteAddInput,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<vrcx_0_contracts::vrchat_api::VrchatResponse> {
         let deps = self.remote_deps(label)?;
-        add_remote_favorite(&deps, input).await
+        add_remote_favorite_as(&deps, input, acting_user_id).await
     }
 
     pub async fn delete_remote(
@@ -247,8 +318,18 @@ impl FavoriteMutationCoordinator {
         label: &'static str,
         input: FavoriteRemoteDeleteInput,
     ) -> Result<vrcx_0_contracts::vrchat_api::VrchatResponse> {
+        self.delete_remote_as(label, input, None).await
+    }
+
+    /// 远程收藏删除；`acting_user_id` 语义同 [`Self::add_remote_as`]。
+    pub async fn delete_remote_as(
+        &self,
+        label: &'static str,
+        input: FavoriteRemoteDeleteInput,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<vrcx_0_contracts::vrchat_api::VrchatResponse> {
         let deps = self.remote_deps(label)?;
-        delete_remote_favorite(&deps, input).await
+        delete_remote_favorite_as(&deps, input, acting_user_id).await
     }
 
     pub async fn save_remote_group(
@@ -256,8 +337,18 @@ impl FavoriteMutationCoordinator {
         label: &'static str,
         input: FavoriteRemoteGroupSaveInput,
     ) -> Result<vrcx_0_contracts::vrchat_api::VrchatResponse> {
+        self.save_remote_group_as(label, input, None).await
+    }
+
+    /// 远程收藏分组保存；`acting_user_id` 语义同 [`Self::add_remote_as`]。
+    pub async fn save_remote_group_as(
+        &self,
+        label: &'static str,
+        input: FavoriteRemoteGroupSaveInput,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<vrcx_0_contracts::vrchat_api::VrchatResponse> {
         let deps = self.remote_deps(label)?;
-        save_remote_favorite_group(&deps, input).await
+        save_remote_favorite_group_as(&deps, input, acting_user_id).await
     }
 
     pub async fn clear_remote_group(
@@ -265,8 +356,18 @@ impl FavoriteMutationCoordinator {
         label: &'static str,
         input: FavoriteRemoteGroupClearInput,
     ) -> Result<vrcx_0_contracts::vrchat_api::VrchatResponse> {
+        self.clear_remote_group_as(label, input, None).await
+    }
+
+    /// 远程收藏分组清空；`acting_user_id` 语义同 [`Self::add_remote_as`]。
+    pub async fn clear_remote_group_as(
+        &self,
+        label: &'static str,
+        input: FavoriteRemoteGroupClearInput,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<vrcx_0_contracts::vrchat_api::VrchatResponse> {
         let deps = self.remote_deps(label)?;
-        clear_remote_favorite_group(&deps, input).await
+        clear_remote_favorite_group_as(&deps, input, acting_user_id).await
     }
 
     pub async fn move_remote(

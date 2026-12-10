@@ -54,7 +54,10 @@ describe('localWorldFavoritesService', () => {
             },
             groups
         });
-        expect(mocks.appFavoriteLocalSnapshot).toHaveBeenCalledWith('world');
+        expect(mocks.appFavoriteLocalSnapshot).toHaveBeenCalledWith(
+            'world',
+            null
+        );
     });
 
     it('keeps the backend group order instead of sorting by name', async () => {

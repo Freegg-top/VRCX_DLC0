@@ -8,6 +8,11 @@ import {
     type VrchatFavoriteGroupsInput,
     type VrchatFavoriteWorldsInput
 } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 
 import { collectPages } from './pagination';
 import { unwrapVrchatResponse } from './vrchatRequest';
@@ -32,11 +37,12 @@ function unwrapVrchatFavoriteResponse<TJson = unknown>(
 }
 
 async function addFavorite({ type, favoriteId, tags }: VrchatFavoriteAddInput) {
-    const response = await commands.appVrchatFavoriteAdd({
-        type,
-        favoriteId,
-        tags
-    });
+    throwIfAccountBoundActionLocked();
+    // 聚焦非活跃账号 → 以该账号身份收藏；缺省 null = 活跃会话（零回归）。
+    const response = await commands.appVrchatFavoriteAdd(
+        { type, favoriteId, tags },
+        resolveActingUserId() ?? null
+    );
     return unwrapVrchatFavoriteResponse(
         response,
         'favorites',
@@ -45,6 +51,7 @@ async function addFavorite({ type, favoriteId, tags }: VrchatFavoriteAddInput) {
 }
 
 async function deleteFavorite({ objectId }: VrchatFavoriteDeleteInput = {}) {
+    throwIfAccountBoundActionLocked();
     const normalizedObjectId = objectId?.trim() ?? '';
     if (!normalizedObjectId) {
         throw new Error(
@@ -52,9 +59,10 @@ async function deleteFavorite({ objectId }: VrchatFavoriteDeleteInput = {}) {
         );
     }
 
-    const response = await commands.appVrchatFavoriteDelete({
-        objectId: normalizedObjectId
-    });
+    const response = await commands.appVrchatFavoriteDelete(
+        { objectId: normalizedObjectId },
+        resolveActingUserId() ?? null
+    );
     return unwrapVrchatFavoriteResponse(
         response,
         `favorites/${encodeURIComponent(normalizedObjectId)}`,
@@ -138,6 +146,7 @@ async function saveFavoriteGroup({
     displayName,
     visibility
 }: FavoriteGroupSaveInput) {
+    throwIfAccountBoundActionLocked();
     const normalizedGroup = group?.trim() ?? '';
 
     if (!normalizedGroup) {
@@ -146,12 +155,15 @@ async function saveFavoriteGroup({
         );
     }
 
-    const response = await commands.appVrchatFavoriteGroupSave({
-        type,
-        group: normalizedGroup,
-        displayName: displayName ?? null,
-        visibility: visibility ?? null
-    });
+    const response = await commands.appVrchatFavoriteGroupSave(
+        {
+            type,
+            group: normalizedGroup,
+            displayName: displayName ?? null,
+            visibility: visibility ?? null
+        },
+        resolveActingUserId() ?? null
+    );
     return unwrapVrchatFavoriteResponse(
         response,
         `favorite/group/${encodeURIComponent(type)}/${encodeURIComponent(normalizedGroup)}`,
@@ -163,6 +175,7 @@ async function clearFavoriteGroup({
     type,
     group
 }: VrchatFavoriteGroupClearInput) {
+    throwIfAccountBoundActionLocked();
     const normalizedGroup = group?.trim() ?? '';
 
     if (!normalizedGroup) {
@@ -171,10 +184,10 @@ async function clearFavoriteGroup({
         );
     }
 
-    const response = await commands.appVrchatFavoriteGroupClear({
-        type,
-        group: normalizedGroup
-    });
+    const response = await commands.appVrchatFavoriteGroupClear(
+        { type, group: normalizedGroup },
+        resolveActingUserId() ?? null
+    );
     return unwrapVrchatFavoriteResponse(
         response,
         `favorite/group/${encodeURIComponent(type)}/${encodeURIComponent(normalizedGroup)}`,

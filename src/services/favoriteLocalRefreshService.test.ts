@@ -53,8 +53,14 @@ describe('favoriteLocalRefreshService', () => {
         await refreshLocalFavoritesForKinds(['avatar', 'avatar', 'friend']);
 
         expect(mocks.appFavoriteLocalSnapshot).toHaveBeenCalledTimes(2);
-        expect(mocks.appFavoriteLocalSnapshot).toHaveBeenCalledWith('avatar');
-        expect(mocks.appFavoriteLocalSnapshot).toHaveBeenCalledWith('friend');
+        expect(mocks.appFavoriteLocalSnapshot).toHaveBeenCalledWith(
+            'avatar',
+            null
+        );
+        expect(mocks.appFavoriteLocalSnapshot).toHaveBeenCalledWith(
+            'friend',
+            null
+        );
     });
 
     it('keeps the backend group order and lists the newest favorites first', async () => {

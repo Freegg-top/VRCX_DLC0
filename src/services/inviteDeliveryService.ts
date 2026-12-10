@@ -4,6 +4,10 @@ import {
 } from '@/domain/entities/boopEmoji';
 import { commands, type RequestInviteRequest } from '@/platform/tauri/bindings';
 import notificationPersistenceRepository from '@/repositories/notificationPersistenceRepository';
+import {
+    blockAccountBoundAction,
+    throwIfAccountBoundActionLocked
+} from '@/services/accountBoundActionGuard';
 import { recordRecentBoopEmoji } from '@/services/boopRecentService';
 
 /**
@@ -61,6 +65,8 @@ export async function sendInvitesToLocation({
     shortName,
     worldName
 }: SendInvitesToLocationInput = {}) {
+    // 聚合态只读：批量邀请同样必须绑定账号身份（调用方已有 catch → toast 链路）。
+    throwIfAccountBoundActionLocked();
     return commands.appInstanceInviteBatch({
         receiverUserIds: receiverUserIds
             .map((userId) => userId.trim())
@@ -81,6 +87,10 @@ export async function sendInviteToLocation({
     rsvp,
     actingUserId
 }: SendInviteToLocationInput = {}) {
+    // 聚合态只读：邀请必须以某个账号的身份发出，聚合时没有答案。
+    if (blockAccountBoundAction()) {
+        return null;
+    }
     const normalizedReceiverUserId = normalizeText(receiverUserId);
     const normalizedInstanceId = normalizeText(instanceId);
     const normalizedWorldId = normalizeText(worldId);
@@ -116,6 +126,9 @@ export async function sendRequestInviteToUser({
     imageData = '',
     actingUserId
 }: SendRequestInviteToUserInput = {}) {
+    if (blockAccountBoundAction()) {
+        return null;
+    }
     const normalizedReceiverUserId = normalizeText(receiverUserId);
     if (!normalizedReceiverUserId) {
         return null;
@@ -148,6 +161,9 @@ export async function sendBoopToUser({
     emoji = null,
     actingUserId
 }: SendBoopToUserInput = {}) {
+    if (blockAccountBoundAction()) {
+        return null;
+    }
     const normalizedUserId = normalizeText(userId);
     if (!normalizedUserId) {
         return null;

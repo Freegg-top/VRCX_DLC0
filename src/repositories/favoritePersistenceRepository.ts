@@ -4,6 +4,13 @@ import {
     type FavoriteRow,
     type LocalFavoriteGroup
 } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
+import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 type LocalFavoriteKind = FavoriteEntityKind;
 
@@ -44,6 +51,7 @@ async function createLocalFavoriteGroup({
     kind: LocalFavoriteKind;
     name?: string;
 }): Promise<LocalFavoriteGroup> {
+    throwIfAccountBoundActionLocked();
     const normalizedName = normalizeText(name);
     if (!normalizedName) {
         throw new Error(
@@ -52,14 +60,21 @@ async function createLocalFavoriteGroup({
     }
     return commands.appLocalFavoriteGroupCreate({
         kind,
-        name: normalizedName
+        name: normalizedName,
+        ...actingUserIdFields(resolveActingUserId())
     });
 }
 
 async function getWorldFavorites() {
-    return (await commands.appFavoriteList('world')).map(
-        normalizeWorldFavoriteRow
-    );
+    // 多账号（第二波）：聚焦 = 该账号的收藏、聚合 = 各账号合并；
+    // 单账号 / 总开关关时不追加参数（零回归）。bindings 重生成后自动生效。
+    return (
+        await callWithOptionalOwnerScope(
+            commands.appFavoriteList,
+            getOwnerDataScope(),
+            'world'
+        )
+    ).map(normalizeWorldFavoriteRow);
 }
 
 async function addLocalFavorite({
@@ -67,17 +82,22 @@ async function addLocalFavorite({
     entityId,
     groupId
 }: LocalFavoriteInput) {
+    throwIfAccountBoundActionLocked();
     const normalizedEntityId = normalizeText(entityId);
     if (!normalizedEntityId) {
         throw new Error(
             'LocalFavoritesRepository.addLocalFavorite requires kind, entityId, and groupId.'
         );
     }
-    return commands.appLocalFavoriteAdd({
-        kind,
-        entityId: normalizedEntityId,
-        groupId
-    });
+    return commands.appLocalFavoriteAdd(
+        {
+            kind,
+            entityId: normalizedEntityId,
+            groupId
+        },
+        // 聚焦非活跃账号 → 写该账号的本地收藏表；缺省 null = 活跃会话（零回归）。
+        resolveActingUserId() ?? null
+    );
 }
 
 async function removeLocalFavorite({
@@ -85,17 +105,21 @@ async function removeLocalFavorite({
     entityId,
     groupId
 }: LocalFavoriteInput) {
+    throwIfAccountBoundActionLocked();
     const normalizedEntityId = normalizeText(entityId);
     if (!normalizedEntityId) {
         throw new Error(
             'LocalFavoritesRepository.removeLocalFavorite requires kind, entityId, and groupId.'
         );
     }
-    return commands.appLocalFavoriteRemove({
-        kind,
-        entityId: normalizedEntityId,
-        groupId
-    });
+    return commands.appLocalFavoriteRemove(
+        {
+            kind,
+            entityId: normalizedEntityId,
+            groupId
+        },
+        resolveActingUserId() ?? null
+    );
 }
 
 async function renameLocalFavoriteGroup({
@@ -103,6 +127,7 @@ async function renameLocalFavoriteGroup({
     groupId,
     name
 }: RenameLocalFavoriteGroupInput) {
+    throwIfAccountBoundActionLocked();
     const normalizedName = normalizeText(name);
     if (!normalizedName) {
         throw new Error(
@@ -112,7 +137,8 @@ async function renameLocalFavoriteGroup({
     return commands.appLocalFavoriteGroupRename({
         kind,
         groupId,
-        name: normalizedName
+        name: normalizedName,
+        ...actingUserIdFields(resolveActingUserId())
     });
 }
 

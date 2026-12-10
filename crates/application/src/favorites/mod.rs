@@ -40,8 +40,10 @@ pub use favorite_transfer::{
     FavoriteTransferTarget,
 };
 pub use local_favorites::{
-    get_local_favorite_snapshot, list_local_favorite_custom_order, list_local_favorites,
-    FavoriteMoveResult, FavoriteStore, LocalFavoriteSnapshot,
+    get_local_favorite_snapshot, get_local_favorite_snapshot_for_owners,
+    list_local_favorite_custom_order, list_local_favorite_custom_order_for_owners,
+    list_local_favorites, list_local_favorites_for_owners, FavoriteMoveResult, FavoriteStore,
+    LocalFavoriteSnapshot,
 };
 pub use local_world_details::{
     refresh_local_world_details, LocalWorldDetailsRefreshOutput, LocalWorldDetailsRemote,

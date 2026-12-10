@@ -10,6 +10,8 @@ installDevPerformanceTimelineGuard();
 installErrorLogging();
 
 async function bootstrap() {
+    // 聚合态拦截器的文案 / 提示注入（先于任何动作封装被调用）。
+    await import('@/services/accountBoundActionGuardSetup');
     const [
         ,
         { App },

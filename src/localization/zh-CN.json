@@ -8453,6 +8453,7 @@
             "restore_merged": "恢复合流"
         },
         "aggregate": {
+            "actions_locked": "聚焦账号后可用",
             "label": "在线账号",
             "focus_account": "聚焦 {name}",
             "all_accounts": "全部账号",

@@ -14,39 +14,52 @@ use vrcx_0_contracts::{
     SavedGroupCollectionCreateInput, SavedGroupCollectionDeleteInput, SavedGroupFavoriteAddInput,
     SavedGroupFavoriteRemoveInput, SavedGroupFavoritesSnapshot,
 };
+use vrcx_0_core::OwnerId;
 
+/// 本地收藏列表。
+///
+/// `ownerUserIds` 显式给出时跨账号合并（同一实体只保留先见条目）；
+/// None / 空 = 当前活跃会话（与改造前完全一致）。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__favorite_list(
     state: State<'_, AppState>,
     kind: FavoriteEntityKind,
+    owner_user_ids: Option<Vec<OwnerId>>,
 ) -> Result<Vec<FavoriteRow>, AppError> {
     let local_data = state.runtime_host().local_data().clone();
-    run_blocking("favorite list", move || local_data.favorite_list(kind)).await
+    run_blocking("favorite list", move || {
+        local_data.favorite_list(kind, owner_user_ids)
+    })
+    .await
 }
 
+/// 本地收藏自定义排序列表（`ownerUserIds` 语义同上）。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__favorite_local_custom_order(
     state: State<'_, AppState>,
     kind: FavoriteEntityKind,
+    owner_user_ids: Option<Vec<OwnerId>>,
 ) -> Result<Vec<FavoriteRow>, AppError> {
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("favorite local custom order", move || {
-        local_data.favorite_custom_order(kind)
+        local_data.favorite_custom_order(kind, owner_user_ids)
     })
     .await
 }
 
+/// 本地收藏快照（收藏行 + 分组；`ownerUserIds` 语义同上）。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__favorite_local_snapshot(
     state: State<'_, AppState>,
     kind: FavoriteEntityKind,
+    owner_user_ids: Option<Vec<OwnerId>>,
 ) -> Result<LocalFavoriteSnapshot, AppError> {
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("favorite local snapshot", move || {
-        local_data.favorite_snapshot(kind)
+        local_data.favorite_snapshot(kind, owner_user_ids)
     })
     .await
 }
@@ -131,11 +144,12 @@ pub fn favorite_add(
     kind: FavoriteEntityKind,
     entity_id: String,
     group_id: i64,
+    owner_user_id: Option<OwnerId>,
 ) -> Result<i64, AppError> {
     state
         .runtime_host()
         .local_data()
-        .favorite_add_local(kind, entity_id, group_id)
+        .favorite_add_local(kind, entity_id, group_id, owner_user_id)
         .map_err(AppError::from)
 }
 
@@ -144,10 +158,11 @@ pub fn favorite_remove(
     kind: FavoriteEntityKind,
     entity_id: String,
     group_id: i64,
+    owner_user_id: Option<OwnerId>,
 ) -> Result<i64, AppError> {
     state
         .runtime_host()
         .local_data()
-        .favorite_remove_local(kind, entity_id, group_id)
+        .favorite_remove_local(kind, entity_id, group_id, owner_user_id)
         .map_err(AppError::from)
 }

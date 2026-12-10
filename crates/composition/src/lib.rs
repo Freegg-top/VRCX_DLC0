@@ -9,7 +9,9 @@ pub use composition::{RuntimeHostComposition, RuntimeHostProfileExtension};
 pub(crate) use context::RuntimeHostContext;
 pub use context::RuntimeHostDesktopAssemblyDeps;
 pub use error::{Error, Result};
-pub use group_order::{GroupOrderSource, UnavailableGroupOrderSource};
+pub use group_order::{
+    GroupOrderSource, SharedSecondaryGroupOrderSource, UnavailableGroupOrderSource,
+};
 pub use profile::RuntimeHostProfile;
 pub use state::{
     BackendRuntimeCombinedSnapshot, CliLoginPrompt, CliTwoFactorChoice, RuntimeHostOptions,

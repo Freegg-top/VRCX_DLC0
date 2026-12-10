@@ -343,6 +343,7 @@ function EntityActionItem({
     destructive = false,
     disabled = false,
     shortcut = null,
+    title,
     onClick
 }: {
     children?: ReactNode;
@@ -350,10 +351,13 @@ function EntityActionItem({
     destructive?: boolean;
     disabled?: boolean;
     shortcut?: ReactNode;
+    /** 禁用原因提示（菜单项禁用时不接收指针事件，主要给读屏 / 提示行兜底）。 */
+    title?: string;
     onClick?: ComponentProps<typeof DropdownMenuItem>['onClick'];
 }) {
     return (
         <DropdownMenuItem
+            title={title}
             disabled={disabled}
             variant={destructive ? 'destructive' : 'default'}
             onClick={(event) => {

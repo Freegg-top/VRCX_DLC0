@@ -10,6 +10,7 @@ import {
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import { DataTableSortButton } from '@/components/data-table/DataTableSortButton';
 import {
     LogFilterMenuItems,
@@ -41,7 +42,6 @@ import {
 } from '@/services/dialogService';
 import { userImage } from '@/services/entityMediaService';
 import { parseLocation } from '@/shared/utils/location';
-import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -54,7 +54,6 @@ import {
     ContextMenuSeparator
 } from '@/ui/shadcn/context-menu';
 
-import { resolveFeedRowOwnerId } from '../feedAccountScope';
 import { FeedExpandedRow } from './FeedExpandedRow';
 
 async function copyFeedText(text: string, successMessage: string) {
@@ -129,23 +128,11 @@ function FeedUserLink({
     const hideAllFromFeed = usePreferencesStore(
         (state) => state.feedHiddenUsersHideAll
     );
-    // 行归属账号 ≠ 动作身份（当前活跃账号）时，邀请/Boop 组禁用：
-    // 动作只能以当前登录账号的身份发出，行属于其它账号时不可操作。
-    const rowOwnerId = resolveFeedRowOwnerId(row, currentUserId);
-    const ownerActionBlocked = Boolean(
-        rowOwnerId && rowOwnerId !== normalizeId(currentUserId)
-    );
-    const actionAccount = useAccountRegistryStore(
-        (state) => state.accountsById[normalizeId(currentUserId)] ?? null
-    );
-    const ownerActionHint = ownerActionBlocked
-        ? t('accounts.acting_as', {
-              name:
-                  actionAccount?.displayName ||
-                  actionAccount?.username ||
-                  normalizeId(currentUserId)
-          })
-        : undefined;
+    // 聚合态只读（用户定案）：邀请 / 请求邀请 / Boop / 自我邀请都必须绑定账号身份，
+    // 聚合时「以谁的身份执行」没有答案 → 禁用 + 提示「聚焦账号后可用」。
+    // 聚焦态不再按行归属拦：动作身份由 actingIdentityService 解析成聚焦账号。
+    const { locked: accountActionsLocked, lockHint: ownerActionHint } =
+        useAccountBoundActionLock();
 
     useEffect(() => {
         if (!userId || displayName !== UNKNOWN_FEED_USER_DISPLAY_NAME) {
@@ -268,7 +255,8 @@ function FeedUserLink({
                 <ContextMenuSeparator />
                 <ContextMenuGroup>
                     <ContextMenuItem
-                        disabled={!canUseFriendLocation}
+                        title={ownerActionHint || undefined}
+                        disabled={!canUseFriendLocation || accountActionsLocked}
                         onClick={() => {
                             actions.selfInviteFeedFriendLocation(location);
                         }}
@@ -279,9 +267,9 @@ function FeedUserLink({
                 </ContextMenuGroup>
                 <ContextMenuSeparator />
                 <ContextMenuGroup>
-                    {ownerActionHint ? (
+                    {accountActionsLocked ? (
                         <div
-                            data-feed-owner-action-hint=""
+                            data-account-bound-actions-hint=""
                             className="text-muted-foreground px-1.5 py-1 text-xs"
                         >
                             {ownerActionHint}
@@ -290,7 +278,7 @@ function FeedUserLink({
                     <ContextMenuItem
                         title={ownerActionHint}
                         disabled={
-                            ownerActionBlocked ||
+                            accountActionsLocked ||
                             isCurrentUser ||
                             !actions.canSendInviteFromFeed
                         }
@@ -303,7 +291,7 @@ function FeedUserLink({
                     </ContextMenuItem>
                     <ContextMenuItem
                         title={ownerActionHint}
-                        disabled={ownerActionBlocked || isCurrentUser}
+                        disabled={accountActionsLocked || isCurrentUser}
                         onClick={() => {
                             actions.requestFeedFriendInvite(actionTarget);
                         }}
@@ -314,7 +302,7 @@ function FeedUserLink({
                     <ContextMenuItem
                         title={ownerActionHint}
                         disabled={
-                            ownerActionBlocked ||
+                            accountActionsLocked ||
                             isCurrentUser ||
                             !actions.canBoopFromFeed
                         }

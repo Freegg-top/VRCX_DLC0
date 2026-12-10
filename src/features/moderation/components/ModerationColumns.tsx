@@ -2,6 +2,9 @@ import { Trash2Icon, XIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
+import { AccountSigil } from '@/components/accounts/AccountSigil';
+import { useAccountIdentity } from '@/components/accounts/useAccounts';
 import type { AppColumnDef } from '@/components/data-table/appTable';
 import { DataTableHeaderLabel } from '@/components/data-table/DataTableSortButton';
 import {
@@ -37,6 +40,41 @@ type ModerationColumnsOptions = {
     shiftHeld: boolean;
 };
 
+/**
+ * 来源单元格：聚合态在账号名左侧挂账号纹章（这一行屏蔽属于哪个账号）。
+ * 聚焦 / 单账号不挂（只有一个归属，纹章没有信息量）。
+ */
+function ModerationSourceCell({
+    sourceUserId,
+    label,
+    disabled,
+    onOpen
+}: {
+    sourceUserId: string;
+    label: string;
+    disabled: boolean;
+    onOpen: () => void;
+}) {
+    const identity = useAccountIdentity(sourceUserId);
+    const aggregate = useAccountBoundActionLock().locked;
+    return (
+        <span className="flex min-w-0 items-center gap-1.5">
+            {aggregate && identity ? (
+                <AccountSigil identity={identity} size={14} label={label} />
+            ) : null}
+            <Button
+                type="button"
+                variant="ghost"
+                className="block h-auto w-full min-w-0 truncate p-0 pr-2.5 text-left text-sm font-medium hover:bg-transparent"
+                disabled={disabled}
+                onClick={onOpen}
+            >
+                {label}
+            </Button>
+        </span>
+    );
+}
+
 export function useModerationColumns({
     deletingModerationKey,
     onDeleteModeration,
@@ -45,6 +83,9 @@ export function useModerationColumns({
 }: ModerationColumnsOptions) {
     const { t } = useTranslation();
     const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
+    // 聚合态只读：删除屏蔽行必须以该行所属账号的身份执行。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     return useMemo<AppColumnDef<ModerationRow>[]>(
         () => [
             {
@@ -137,12 +178,14 @@ export function useModerationColumns({
                     </DataTableHeaderLabel>
                 ),
                 cell: ({ row }) => (
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        className="block h-auto w-full min-w-0 truncate p-0 pr-2.5 text-left text-sm font-medium hover:bg-transparent"
+                    <ModerationSourceCell
+                        sourceUserId={row.original.sourceUserId}
+                        label={
+                            row.original.sourceDisplayName ||
+                            row.original.sourceUserId
+                        }
                         disabled={!row.original.sourceUserId}
-                        onClick={() =>
+                        onOpen={() =>
                             onOpenUser({
                                 userId: row.original.sourceUserId,
                                 title:
@@ -150,10 +193,7 @@ export function useModerationColumns({
                                     row.original.sourceUserId
                             })
                         }
-                    >
-                        {row.original.sourceDisplayName ||
-                            row.original.sourceUserId}
-                    </Button>
+                    />
                 )
             },
             {
@@ -222,13 +262,22 @@ export function useModerationColumns({
                     }
                     return (
                         <div className="flex justify-end">
-                            <HintTooltip label={t('common.actions.delete')}>
+                            <HintTooltip
+                                label={
+                                    accountActionsLocked
+                                        ? lockHint
+                                        : t('common.actions.delete')
+                                }
+                            >
                                 <Button
                                     type="button"
                                     size="icon-xs"
                                     variant="ghost"
                                     className="text-muted-foreground hover:text-foreground"
-                                    disabled={isDeleting}
+                                    title={lockHint || undefined}
+                                    disabled={
+                                        isDeleting || accountActionsLocked
+                                    }
                                     onClick={() =>
                                         onDeleteModeration(original, {
                                             skipConfirm: shiftHeld
@@ -263,7 +312,9 @@ export function useModerationColumns({
         ],
         [
             currentUserId,
+            accountActionsLocked,
             deletingModerationKey,
+            lockHint,
             onDeleteModeration,
             onOpenUser,
             shiftHeld,
