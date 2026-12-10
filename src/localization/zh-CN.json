@@ -7866,6 +7866,8 @@
         "game_last_session": "上次会话",
         "servers": "服务器状态",
         "servers_issue": "VRChat 服务器出现异常",
+        "servers_unknown": "VRChat 服务状态未知（状态页拉取失败，点击重试）",
+
         "servers_ok": "VRChat 服务目前一切正常",
         "view_status": "查看服务状态",
         "proxy": "代理服务器",

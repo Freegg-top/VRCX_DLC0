@@ -7611,6 +7611,8 @@
         "game_last_session": "마지막 세션",
         "servers": "서버",
         "servers_issue": "VRChat 서버에 문제가 발생했습니다",
+        "servers_unknown": "VRChat 상태 알 수 없음(상태 페이지 접근 실패, 클릭하여 재시도)",
+
         "servers_ok": "VRChat 서버가 작동 중입니다.",
         "view_status": "서버 상태 보기",
         "proxy": "프록시",

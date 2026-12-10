@@ -7949,6 +7949,8 @@
         "game_last_session": "Last Session",
         "servers": "Servers",
         "servers_issue": "VRChat Server Issues",
+        "servers_unknown": "VRChat status unknown (status page unreachable, click to retry)",
+
         "servers_ok": "VRChat servers are operational",
         "view_status": "View Status",
         "proxy": "Proxy",

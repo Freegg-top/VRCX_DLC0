@@ -7661,6 +7661,8 @@
         "game_last_session": "Poslední relace",
         "servers": "Servery",
         "servers_issue": "Problémy se servery VRChat",
+        "servers_unknown": "Stav VRChat neznámý (stránka stavu nedostupná, klikněte pro opakování)",
+
         "servers_ok": "Servery VRChat jsou v provozu",
         "view_status": "Zobrazit stav",
         "proxy": "Proxy",
