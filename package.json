@@ -51,7 +51,7 @@
         "@dnd-kit/modifiers": "^9.0.0",
         "@dnd-kit/sortable": "^10.0.0",
         "@dnd-kit/utilities": "^3.2.2",
-        "@fontsource-variable/geist": "^5.3.0",
+        "@fontsource-variable/geist": "^5.3.1",
         "@fontsource/noto-sans": "^5.3.0",
         "@shadcn/react": "^0.3.1",
         "@sigma/node-border": "^4.0.0",
