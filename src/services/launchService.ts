@@ -14,6 +14,7 @@ import { getLaunchURL } from '@/shared/utils/instance';
 import { isRealInstance, parseLocation } from '@/shared/utils/location';
 import { normalizeString } from '@/shared/utils/string';
 import { useModalStore } from '@/state/modalStore';
+import { resolveActiveAccountUserId } from '@/state/runtimeSessionStateStore';
 
 export type LaunchDialogDetails = {
     tag: string;
@@ -135,12 +136,33 @@ export async function attachRunningVrchat(
     throw new Error(outcome.reason);
 }
 
+/**
+ * 自我邀请无法以「另一个账号」的身份执行时的拒绝文案。
+ *
+ * 自我邀请走 `app__vrchat_instance_join`（mode = selfInviteOnly），该命令**没有**
+ * `actingUserId` 字段 —— 后端只认主会话。所以显式身份与当前提供会话的账号不同时
+ * 只能拒绝：绝不能因为「身份已给出」就跳过聚合锁悄悄落到活跃会话账号上。
+ * 不新增 i18n 键（与通知回信的同类保护一致，用直白英文）。
+ */
+const SELF_INVITE_ACTING_UNSUPPORTED_MESSAGE =
+    'Self-invite cannot be sent as another account yet; focus an account to use it.';
+
 export async function selfInviteToInstance(
     location: string,
-    shortName: string = ''
+    shortName: string = '',
+    actingUserId?: string
 ): Promise<void> {
-    // 聚合态只读：自我邀请要落到某个账号头上，聚合时没有答案。
-    if (blockAccountBoundAction()) {
+    const explicitActingUserId = normalizeString(actingUserId);
+    if (explicitActingUserId) {
+        // 显式身份 == 当前提供会话的账号：主会话执行就等于以该账号执行，放行。
+        if (
+            explicitActingUserId !==
+            normalizeString(resolveActiveAccountUserId())
+        ) {
+            throw new Error(SELF_INVITE_ACTING_UNSUPPORTED_MESSAGE);
+        }
+    } else if (blockAccountBoundAction()) {
+        // 聚合态只读：自我邀请要落到某个账号头上，聚合时没有答案。
         return;
     }
     const parsed = parseLocation(location);

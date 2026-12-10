@@ -18,6 +18,7 @@ pub mod deep_link;
 pub mod desktop_widget;
 mod external_api;
 pub mod feed_logger;
+mod friend_profile_acting;
 mod game_client;
 mod game_isolation;
 mod game_log;

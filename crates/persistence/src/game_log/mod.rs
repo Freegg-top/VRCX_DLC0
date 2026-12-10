@@ -7,7 +7,9 @@ mod tables;
 mod types;
 mod write;
 
-pub use instance_history::previous_instance_event_rows_query;
+pub use instance_history::{
+    previous_instance_event_rows_query, previous_instance_event_rows_query_for_owners,
+};
 pub(crate) use legacy_ownership::claim_legacy_ownership;
 pub use local_queries::{
     game_log_entries_add, game_log_entry_delete, game_log_instance_delete,
@@ -20,8 +22,11 @@ pub use query::{
     get_last_game_log_location, get_location_before_or_at, get_previous_instances_by_group_id,
     get_previous_instances_by_group_id_for_owners, get_previous_instances_by_world_id,
     get_previous_instances_by_world_id_for_owners, get_session_events_for_range,
-    get_session_location_segments, get_session_location_segments_by_date_range,
-    get_session_player_duration_rows, get_user_id_from_display_name, get_visit_span_at,
+    get_session_events_for_range_for_owners, get_session_location_segments,
+    get_session_location_segments_by_date_range,
+    get_session_location_segments_by_date_range_for_owners,
+    get_session_location_segments_for_owners, get_session_player_duration_rows,
+    get_session_player_duration_rows_for_owners, get_user_id_from_display_name, get_visit_span_at,
 };
 pub(crate) use schema::TABLE_JOIN_LEAVE;
 pub use tables::ensure_game_log_tables;

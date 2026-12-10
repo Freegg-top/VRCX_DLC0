@@ -6,6 +6,10 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import groupProfileRepository from '@/repositories/groupProfileRepository';
 import { isVrchatRequestError } from '@/repositories/vrchatRequest';
 import { convertFileUrlToImageUrl } from '@/services/entityMediaService';
@@ -59,6 +63,9 @@ export function UserDialogGroupInviteDialog({
     onOpenChange
 }: UserDialogGroupInviteDialogProps) {
     const { t } = useTranslation();
+    // 聚合态只读：邀请进群组要以某个账号的身份发出。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const [selectedGroupId, setSelectedGroupId] = useState('');
     const [sending, setSending] = useState(false);
     const { groups, loading, permissionsDegraded, reload } =
@@ -233,16 +240,24 @@ export function UserDialogGroupInviteDialog({
                     >
                         {t('common.actions.cancel')}
                     </Button>
-                    <Button
-                        type="button"
-                        disabled={!selectedGroupId || loading || sending}
-                        onClick={invite}
-                    >
-                        {sending ? (
-                            <LoaderCircleIcon className="animate-spin" />
-                        ) : null}
-                        {t('dialog.user.actions.invite')}
-                    </Button>
+                    <AccountBoundActionTooltip locked={accountActionsLocked}>
+                        <Button
+                            type="button"
+                            title={lockHint || undefined}
+                            disabled={
+                                !selectedGroupId ||
+                                loading ||
+                                sending ||
+                                accountActionsLocked
+                            }
+                            onClick={invite}
+                        >
+                            {sending ? (
+                                <LoaderCircleIcon className="animate-spin" />
+                            ) : null}
+                            {t('dialog.user.actions.invite')}
+                        </Button>
+                    </AccountBoundActionTooltip>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

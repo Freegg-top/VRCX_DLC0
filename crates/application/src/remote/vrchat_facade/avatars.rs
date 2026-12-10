@@ -1,6 +1,7 @@
 use vrcx_0_application_core::Result;
 use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
 use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::avatars::{
     avatar_gallery_get_input, avatar_list_by_user_get_input, avatar_styles_get_input,
     AvatarListByUserGetInput,
@@ -55,12 +56,13 @@ impl VrchatRemoteFacade {
         .await
     }
 
-    pub async fn avatar_styles(&self) -> Result<VrchatResponse> {
-        self.execute(
+    pub async fn avatar_styles(&self, acting_user_id: Option<&OwnerId>) -> Result<VrchatResponse> {
+        self.execute_as(
             "app__vrchat_avatar_styles_get",
             "Getting avatar styles.",
             avatar_styles_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into()),
             VrchatScope::Vrchat,
+            acting_user_id,
         )
         .await
     }

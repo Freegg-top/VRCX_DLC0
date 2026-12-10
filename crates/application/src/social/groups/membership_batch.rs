@@ -3,12 +3,17 @@ use futures_util::future::BoxFuture;
 use std::{collections::HashSet, sync::Mutex, time::Duration};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use vrcx_0_application_core::{AuthenticatedMutationContext, Error, Result, RuntimeEventBus};
+use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
 use vrcx_0_core::OwnerId;
 
+use crate::accounts::ActingAccountClient;
 use crate::remote::VrchatRequestPort;
-use crate::scope_gate::{execute_vrchat_mutation, RemoteMutationOutcome, ScopeGate};
+use crate::scope_gate::{
+    execute_vrchat_mutation, response_error_message, RemoteMutationOutcome, ScopeGate,
+};
 
 use super::service::GroupRemoteRequest;
 use super::types::{
@@ -70,6 +75,9 @@ pub struct GroupMembershipBatchInput {
     pub action: GroupMembershipBatchAction,
     #[serde(default)]
     pub group_ids: Vec<String>,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq, specta::Type)]
@@ -164,6 +172,7 @@ impl GroupMembershipBatchActions for VrchatGroupMembershipBatchActions<'_> {
                 GroupMembershipOperation::Leave { group_id } => {
                     let built = GroupRemoteRequest::Leave(VrchatGroupIdInput {
                         group_id: group_id.to_string(),
+                        acting_user_id: None,
                     })
                     .build()?;
                     (built, "group leave")
@@ -180,6 +189,7 @@ impl GroupMembershipBatchActions for VrchatGroupMembershipBatchActions<'_> {
                             visibility: Some(visibility),
                             ..GroupMemberPatch::default()
                         },
+                        acting_user_id: None,
                     })
                     .build()?;
                     (built, "group member visibility update")
@@ -227,6 +237,140 @@ pub async fn run_group_membership_batch(
     let _guard = coordinator.try_begin(&OwnerId::new(
         actions.mutation.scope().current_user_id.clone(),
     ))?;
+    run_group_membership_batch_with_actions(actions, input).await
+}
+
+/// 动作身份的批量成员操作（`actingUserId` = 其他已保存账号）。
+///
+/// 与主会话路径的区别：
+/// - 不校验主会话 scope，也不占用主会话 mutation gate；
+/// - 请求由该账号的隔离客户端执行（端点由 `ActingAccountClient` 重写，
+///   相邻请求统一 250ms 全局限速）；
+/// - 进度 / 结果里的 owner 与 endpoint 都是该账号自己的。
+pub struct VrchatGroupMembershipBatchActingActions<'a> {
+    acting: &'a dyn ActingAccountClient,
+    owner: &'a OwnerId,
+    endpoint: String,
+    event_bus: RuntimeEventBus,
+}
+
+impl<'a> VrchatGroupMembershipBatchActingActions<'a> {
+    pub fn new(
+        acting: &'a dyn ActingAccountClient,
+        owner: &'a OwnerId,
+        endpoint: String,
+        event_bus: RuntimeEventBus,
+    ) -> Self {
+        Self {
+            acting,
+            owner,
+            endpoint,
+            event_bus,
+        }
+    }
+
+    pub fn owner(&self) -> &OwnerId {
+        self.owner
+    }
+}
+
+impl GroupMembershipBatchActions for VrchatGroupMembershipBatchActingActions<'_> {
+    fn execute<'a>(
+        &'a self,
+        operation: GroupMembershipOperation<'a>,
+    ) -> BoxFuture<'a, Result<RemoteMutationOutcome>> {
+        Box::pin(async move {
+            let (built, action) = match operation {
+                GroupMembershipOperation::Leave { group_id } => {
+                    let built = GroupRemoteRequest::Leave(VrchatGroupIdInput {
+                        group_id: group_id.to_string(),
+                        acting_user_id: None,
+                    })
+                    .build()?;
+                    (built, "group leave")
+                }
+                GroupMembershipOperation::SetVisibility {
+                    group_id,
+                    user_id,
+                    visibility,
+                } => {
+                    let built = GroupRemoteRequest::SetMemberProps(VrchatGroupMemberPropsInput {
+                        group_id: group_id.to_string(),
+                        user_id: user_id.to_string(),
+                        params: GroupMemberPatch {
+                            visibility: Some(visibility),
+                            ..GroupMemberPatch::default()
+                        },
+                        acting_user_id: None,
+                    })
+                    .build()?;
+                    (built, "group member visibility update")
+                }
+            };
+            let response = self
+                .acting
+                .send(self.owner, built.request, VrchatScope::Vrchat)
+                .await?;
+            validate_acting_mutation_response(&response, action)
+        })
+    }
+
+    fn scope_matches(&self) -> bool {
+        // 隔离客户端不受主会话切换影响。
+        true
+    }
+
+    fn current_user_id(&self) -> &str {
+        self.owner.as_str()
+    }
+
+    fn current_endpoint(&self) -> &str {
+        &self.endpoint
+    }
+
+    fn report_progress(&self, progress: GroupMembershipBatchProgress) {
+        self.event_bus.emit(progress);
+    }
+}
+
+/// 隔离客户端的写响应校验（与 `execute_vrchat_mutation` 的失败口径一致）。
+pub(super) fn validate_acting_mutation_response(
+    response: &VrchatResponse,
+    action: &str,
+) -> Result<RemoteMutationOutcome> {
+    if !(200..300).contains(&response.status) {
+        let payload = serde_json::from_str::<Value>(&response.data)
+            .unwrap_or_else(|_| Value::String(response.data.clone()));
+        return Err(Error::Custom(response_error_message(
+            &payload,
+            response.status,
+            action,
+        )));
+    }
+    let payload = if response.data.trim().is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_str::<Value>(&response.data).map_err(|error| {
+            Error::Custom(format!("VRChat {action} returned invalid JSON: {error}"))
+        })?
+    };
+    if payload.get("error").is_some() {
+        return Err(Error::Custom(response_error_message(
+            &payload,
+            response.status,
+            action,
+        )));
+    }
+    Ok(RemoteMutationOutcome::Applied)
+}
+
+/// 以指定已保存账号身份执行批量成员操作（`actingUserId` 语义）。
+pub async fn run_group_membership_batch_as(
+    coordinator: &GroupMembershipBatchCoordinator,
+    actions: &VrchatGroupMembershipBatchActingActions<'_>,
+    input: GroupMembershipBatchInput,
+) -> Result<GroupMembershipBatchResult> {
+    let _guard = coordinator.try_begin(actions.owner())?;
     run_group_membership_batch_with_actions(actions, input).await
 }
 

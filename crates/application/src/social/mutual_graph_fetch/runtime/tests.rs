@@ -3,6 +3,7 @@ use crate::social::{MutualGraphLinkOutput, MutualGraphMetaOutput, MutualGraphSna
 use serde_json::{json, Value};
 use std::sync::Condvar;
 use vrcx_0_application_core::{DiscardTaskExecutor, RuntimeEventSink};
+use vrcx_0_contracts::vrchat_api::{VrchatRequest, VrchatResponse, VrchatScope};
 
 struct NoopMutualGraphStore;
 
@@ -119,15 +120,21 @@ fn fetch_scope_uses_the_authenticated_owner_and_endpoint() {
         friend_ids: vec!["usr_friend".into()],
     };
 
-    let (owner_user_id, endpoint, scope) = resolve_fetch_scope(&input, &auth_scope).unwrap();
+    let (owner_user_id, endpoint, mode) =
+        resolve_fetch_plan(&input.owner_user_id, &auth_scope, None).unwrap();
 
     assert_eq!(owner_user_id, expected.current_user_id);
     assert_eq!(endpoint, expected.endpoint);
-    assert_eq!(scope.generation, expected.generation);
+    match mode {
+        MutualFetchMode::Main { expected_scope } => {
+            assert_eq!(expected_scope.generation, expected.generation);
+        }
+        MutualFetchMode::Acting { .. } => panic!("active owner must stay on the main session"),
+    }
 }
 
 #[test]
-fn fetch_scope_rejects_a_different_owner() {
+fn fetch_scope_rejects_a_different_owner_without_an_acting_client() {
     let auth_scope = RuntimeAuthScope::new();
     auth_scope.set("usr_owner", "");
     let input = MutualGraphFetchStartInput {
@@ -136,7 +143,63 @@ fn fetch_scope_rejects_a_different_owner() {
         friend_ids: vec!["usr_friend".into()],
     };
 
-    assert!(resolve_fetch_scope(&input, &auth_scope).is_err());
+    assert!(resolve_fetch_plan(&input.owner_user_id, &auth_scope, None).is_err());
+}
+
+struct FakeActing {
+    owner_calls: Mutex<Vec<(String, VrchatRequest)>>,
+}
+
+impl crate::accounts::ActingAccountClient for FakeActing {
+    fn send<'a>(
+        &'a self,
+        acting_user_id: &'a OwnerId,
+        request: VrchatRequest,
+        _scope: VrchatScope,
+    ) -> crate::accounts::ActingAccountFuture<'a> {
+        self.owner_calls
+            .lock()
+            .unwrap()
+            .push((acting_user_id.as_str().to_string(), request));
+        Box::pin(async {
+            Ok(VrchatResponse {
+                status: 200,
+                data: "[]".into(),
+            })
+        })
+    }
+
+    fn endpoint(&self, _acting_user_id: &OwnerId) -> Result<String> {
+        Ok("https://api.example.test/api/1".into())
+    }
+}
+
+#[test]
+fn fetch_scope_uses_the_isolated_client_for_another_saved_account() {
+    let auth_scope = RuntimeAuthScope::new();
+    auth_scope.set("usr_owner", "https://api.vrchat.cloud/api/1");
+    let acting = FakeActing {
+        owner_calls: Mutex::new(Vec::new()),
+    };
+    let input = MutualGraphFetchStartInput {
+        owner_user_id: OwnerId::new("usr_other"),
+        endpoint: String::new(),
+        friend_ids: vec!["usr_friend".into()],
+    };
+
+    let (owner_user_id, endpoint, mode) =
+        resolve_fetch_plan(&input.owner_user_id, &auth_scope, Some(&acting)).unwrap();
+
+    assert_eq!(owner_user_id, "usr_other");
+    assert_eq!(endpoint, "https://api.example.test/api/1");
+    match mode {
+        MutualFetchMode::Acting { owner_user_id } => {
+            assert_eq!(owner_user_id.as_str(), "usr_other");
+        }
+        MutualFetchMode::Main { .. } => {
+            panic!("another saved account must use the isolated client")
+        }
+    }
 }
 
 #[test]
@@ -158,6 +221,7 @@ fn start_emits_a_running_status_before_the_job_is_spawned() {
             },
             Arc::new(NoopMutualGraphStore),
             remote,
+            None,
             auth_scope,
             tasks.clone(),
         )

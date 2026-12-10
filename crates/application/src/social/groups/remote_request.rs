@@ -2,6 +2,7 @@ use super::service::{GroupBuiltRequest, GroupRemoteRequest};
 use vrcx_0_application_core::Result;
 use vrcx_0_contracts::vrchat_api::VrchatRequest;
 use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::groups::{
     current_user_group_instances_get_input, delete_input, gallery_create_input,
     gallery_delete_input, gallery_edit_input, gallery_get_input, gallery_image_add_input,
@@ -18,6 +19,65 @@ use vrcx_0_vrchat_protocol::groups::{
 
 impl GroupRemoteRequest {
     pub(super) fn build(self) -> Result<GroupBuiltRequest> {
+        // 动作身份在构造请求前取出：缺省（None）走主会话，行为与改造前一致。
+        let acting_user_id = self.acting_user_id().cloned();
+        let mut built = self.build_with_default_endpoint()?;
+        built.acting_user_id = acting_user_id;
+        Ok(built)
+    }
+
+    /// 各变体的动作身份（`None` = 主会话）。
+    fn acting_user_id(&self) -> Option<&OwnerId> {
+        match self {
+            GroupRemoteRequest::GetGroup(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::GetUserGroups(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::GetMembershipList(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::GetPosts(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::GetMembers(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::GetMember(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::SearchMembers(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::GetGallery(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::CreateGallery(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::EditGallery(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::DeleteGallery(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::AddGalleryImage(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::DeleteGalleryImage(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::GetBans(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::GetInvites(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::GetJoinRequests(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::GetAuditLogTypes(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::GetLogs(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::GetUserInstances(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::Update(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::Delete(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::CreatePost(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::EditPost(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::DeletePost(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::Join(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::Leave(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::CancelRequest(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::SendInvite(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::Kick(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::Ban(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::Unban(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::AddRole(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::RemoveRole(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::DeleteInvite(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::RespondJoinRequest(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::SetRepresentation(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::SetMemberProps(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::Block(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::Unblock(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::DeclineInvite(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::GetRoles(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::GetPermissions(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::CreateRole(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::UpdateRole(input) => input.acting_user_id.as_ref(),
+            GroupRemoteRequest::DeleteRole(input) => input.acting_user_id.as_ref(),
+        }
+    }
+
+    fn build_with_default_endpoint(self) -> Result<GroupBuiltRequest> {
         match self {
             GroupRemoteRequest::GetGroup(input) => {
                 let (group_id, request) = profile_get_input(
@@ -309,6 +369,7 @@ fn built1(primary_id: String, request: VrchatRequest) -> GroupBuiltRequest {
         secondary_id: None,
         tertiary_id: None,
         request,
+        acting_user_id: None,
     }
 }
 
@@ -318,6 +379,7 @@ fn built2(primary_id: String, secondary_id: String, request: VrchatRequest) -> G
         secondary_id: Some(secondary_id),
         tertiary_id: None,
         request,
+        acting_user_id: None,
     }
 }
 
@@ -332,6 +394,7 @@ fn built3(
         secondary_id: Some(secondary_id),
         tertiary_id: Some(tertiary_id),
         request,
+        acting_user_id: None,
     }
 }
 

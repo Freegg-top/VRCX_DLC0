@@ -128,28 +128,33 @@ pub async fn app__game_log_previous_instances_by_world_id(
     .await
 }
 
+/// 游戏日志会话视图；`ownerUserIds` 显式给出时跨账号合并
+/// （None / 空 = 当前活跃会话）。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__game_log_sessions_query(
     state: State<'_, AppState>,
     input: GameLogSessionsQueryInput,
+    owner_user_ids: Option<Vec<OwnerId>>,
 ) -> Result<Vec<GameLogSessionDto>, AppError> {
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("game log sessions query", move || {
-        local_data.game_log_sessions_query(input)
+        local_data.game_log_sessions_query(input, owner_user_ids)
     })
     .await
 }
 
+/// 实例历史；`ownerUserIds` 显式给出时跨账号合并（None / 空 = 当前活跃会话）。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__instance_history_query(
     state: State<'_, AppState>,
     input: InstanceHistoryQueryInput,
+    owner_user_ids: Option<Vec<OwnerId>>,
 ) -> Result<Vec<InstanceHistoryEntryOutput>, AppError> {
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("instance history query", move || {
-        local_data.instance_history_query(input)
+        local_data.instance_history_query(input, owner_user_ids)
     })
     .await
 }

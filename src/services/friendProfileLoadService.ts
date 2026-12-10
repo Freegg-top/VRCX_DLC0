@@ -1,5 +1,6 @@
 import { commands } from '@/platform/tauri/bindings';
 import type { FriendProfileLoadStatusPayload } from '@/platform/tauri/bindings';
+import { resolveActingUserId } from '@/services/actingIdentityService';
 import { toast } from '@/services/toastService';
 import {
     type FriendProfileLoadState,
@@ -109,7 +110,9 @@ export function applyFriendProfileLoadStatusPayload(
 export async function startFriendProfileLoad(): Promise<void> {
     clearResetTimer();
     useRuntimeStore.getState().setFriendProfileLoadState({ dialogOpen: true });
-    const payload = await commands.appFriendProfileLoadStart();
+    const payload = await commands.appFriendProfileLoadStart(
+        resolveActingUserId() ?? null
+    );
     applyFriendProfileLoadStatusPayload(payload);
     if (
         payload.status === 'completed' &&

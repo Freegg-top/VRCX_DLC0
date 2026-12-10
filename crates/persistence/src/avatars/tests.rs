@@ -501,3 +501,82 @@ fn wear_segments_are_clipped_to_the_visit_and_merge_consecutive_repeats_in_order
     assert_eq!(segments[0].name, "Shared Avatar");
     Ok(())
 }
+
+#[test]
+fn friend_avatar_usage_merges_across_accounts() -> Result<(), Error> {
+    let dir = TestDir::new("friend-avatar-usage-multi-owner");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+
+    insert_feed_avatar(
+        &db,
+        "usr_me",
+        "2026-01-01T10:00:00.000Z",
+        "usr_friend",
+        "Friend",
+        "usr_friend",
+        "Kemono",
+        "https://api.vrchat.cloud/api/1/image/file_aaa/1/256",
+    )?;
+    insert_feed_avatar(
+        &db,
+        "usr_me",
+        "2026-01-05T10:00:00.000Z",
+        "usr_friend",
+        "Friend",
+        "usr_friend",
+        "Kemono",
+        "https://api.vrchat.cloud/api/1/image/file_aaa/2/256",
+    )?;
+    insert_feed_avatar(
+        &db,
+        "usr_me",
+        "2026-02-01T10:00:00.000Z",
+        "usr_friend",
+        "Friend",
+        "usr_author",
+        "Robot",
+        "https://api.vrchat.cloud/api/1/image/file_robot/1/256",
+    )?;
+    // 另一个账号也观察到同一好友穿同一模型：次数求和、封面取最近一次。
+    insert_feed_avatar(
+        &db,
+        "usr_other_account",
+        "2026-01-10T10:00:00.000Z",
+        "usr_friend",
+        "Friend",
+        "usr_friend",
+        "Kemono",
+        "https://api.vrchat.cloud/api/1/image/file_bbb/1/256",
+    )?;
+
+    let rows = friend_avatar_usage_list_for_owners(
+        &db,
+        &[OwnerId::new("usr_me"), OwnerId::new("usr_other_account")],
+        "usr_friend".into(),
+    )?;
+
+    // 按最近使用时间倒序：Robot(02-01) 在 Kemono(01-10) 之前。
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].avatar_name, "Robot");
+    let kemono = rows
+        .iter()
+        .find(|row| row.avatar_name == "Kemono")
+        .expect("merged Kemono row");
+    assert_eq!(kemono.use_count, 3);
+    assert_eq!(kemono.first_seen_at, "2026-01-01T10:00:00.000Z");
+    assert_eq!(kemono.last_seen_at, "2026-01-10T10:00:00.000Z");
+    assert_eq!(
+        kemono.thumbnail_url,
+        "https://api.vrchat.cloud/api/1/image/file_bbb/1/256"
+    );
+
+    // 单账号入口只看自己的分表（旧行为）。
+    let single = friend_avatar_usage_list(&db, "usr_me".into(), "usr_friend".into())?;
+    let single_kemono = single
+        .iter()
+        .find(|row| row.avatar_name == "Kemono")
+        .expect("single-account Kemono row");
+    assert_eq!(single_kemono.use_count, 2);
+    assert_eq!(single_kemono.last_seen_at, "2026-01-05T10:00:00.000Z");
+    Ok(())
+}

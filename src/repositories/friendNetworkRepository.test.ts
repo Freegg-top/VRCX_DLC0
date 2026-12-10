@@ -135,10 +135,14 @@ describe('friendNetworkRepository', () => {
             optedOut: false
         });
 
-        expect(mocks.analysisSave).toHaveBeenCalledWith({
-            userId: 'usr_met',
-            friendIds: ['usr_a'],
-            optedOut: false
-        });
+        expect(mocks.analysisSave).toHaveBeenCalledWith(
+            {
+                userId: 'usr_met',
+                friendIds: ['usr_a'],
+                optedOut: false
+            },
+            // 聚合态没有单一归属账号 → 缺省（活跃会话）。
+            null
+        );
     });
 });

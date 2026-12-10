@@ -7,9 +7,10 @@ use serde::{Deserialize, Serialize};
 use vrcx_0_application_core::{Error, Result, RuntimeAuthScopeSnapshot};
 
 use super::{
-    service::unfriend_with_expected_scope,
+    service::{apply_unfriend_locally, execute_acting_json_request, unfriend_with_expected_scope},
     types::{SocialFriendMutationOutcome, SocialFriendMutationStatus, SocialMutationDeps},
 };
+use crate::accounts::{acting_client_unavailable, acting_target, ActingAccountClient};
 use crate::scope_gate::ScopeGate;
 use vrcx_0_core::OwnerId;
 
@@ -30,6 +31,9 @@ pub struct SocialUnfriendBatchTarget {
 pub struct SocialUnfriendBatchInput {
     #[serde(default)]
     pub targets: Vec<SocialUnfriendBatchTarget>,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq, specta::Type)]
@@ -121,10 +125,98 @@ async fn unfriend_batch_for_scope(
     Ok(run_social_unfriend_batch(&actions, OwnerId::new(owner_user_id), targets).await)
 }
 
+/// 动作身份的批量解除好友：每个请求走该账号的隔离客户端，
+/// 本地镜像写该账号的 owner 分表；主会话 scope 变化不影响本批次。
+struct VrchatSocialUnfriendBatchActingActions<'a> {
+    deps: SocialMutationDeps<'a>,
+    acting: &'a dyn ActingAccountClient,
+    owner_user_id: &'a OwnerId,
+    endpoint: String,
+}
+
+impl SocialUnfriendBatchActions for VrchatSocialUnfriendBatchActingActions<'_> {
+    fn unfriend<'a>(
+        &'a self,
+        target: &'a SocialUnfriendBatchTarget,
+    ) -> BoxFuture<'a, Result<SocialFriendMutationOutcome>> {
+        Box::pin(async move {
+            let request = vrcx_0_vrchat_protocol::friends::friend_delete_input(
+                self.endpoint.clone(),
+                target.user_id.clone(),
+            )?
+            .1;
+            execute_acting_json_request(self.acting, self.owner_user_id, request).await?;
+            Ok(apply_unfriend_locally(
+                &self.deps,
+                self.owner_user_id,
+                &self.endpoint,
+                &target.user_id,
+                &target.display_name,
+            ))
+        })
+    }
+
+    fn scope_matches(&self) -> bool {
+        // 隔离客户端不受主会话切换影响。
+        true
+    }
+}
+
+/// 以指定已保存账号身份批量解除好友（`actingUserId` 语义）。
+async fn unfriend_selection_as(
+    deps: SocialMutationDeps<'_>,
+    acting: &dyn ActingAccountClient,
+    owner_user_id: &OwnerId,
+    endpoint: String,
+    targets: Vec<SocialUnfriendBatchTarget>,
+) -> Result<SocialUnfriendBatchResult> {
+    let actions = VrchatSocialUnfriendBatchActingActions {
+        deps,
+        acting,
+        owner_user_id,
+        endpoint,
+    };
+    if targets.len() <= SOCIAL_UNFRIEND_BATCH_MAX_ITEMS {
+        let targets = normalize_targets(targets)?;
+        return Ok(run_social_unfriend_batch(&actions, owner_user_id.clone(), targets).await);
+    }
+    let mut result = SocialUnfriendBatchResult {
+        owner_user_id: owner_user_id.clone(),
+        total: 0,
+        succeeded: 0,
+        failed: 0,
+        local_failed: 0,
+        scope_changed: false,
+        items: Vec::new(),
+        last_error: None,
+    };
+    for targets in targets.chunks(SOCIAL_UNFRIEND_BATCH_MAX_ITEMS) {
+        let targets = normalize_targets(targets.to_vec())?;
+        let chunk = run_social_unfriend_batch(&actions, owner_user_id.clone(), targets).await;
+        result.total += chunk.total;
+        result.succeeded += chunk.succeeded;
+        result.failed += chunk.failed;
+        result.local_failed += chunk.local_failed;
+        result.items.extend(chunk.items);
+        result.last_error = chunk.last_error.or(result.last_error);
+    }
+    Ok(result)
+}
+
 pub async fn unfriend_selection(
     deps: SocialMutationDeps<'_>,
     input: SocialUnfriendBatchInput,
 ) -> Result<SocialUnfriendBatchResult> {
+    // 动作身份：以另一个已保存账号批量解除好友（隔离客户端 + 该账号分表）。
+    let active_user_id = deps.auth_scope.snapshot().current_user_id;
+    if let Some(owner) = acting_target(input.acting_user_id.as_ref(), &active_user_id) {
+        let owner_user_id = OwnerId::new(owner.as_str().to_string());
+        let Some(acting) = deps.acting else {
+            return Err(acting_client_unavailable());
+        };
+        let endpoint = acting.endpoint(&owner_user_id)?;
+        return unfriend_selection_as(deps, acting, &owner_user_id, endpoint, input.targets).await;
+    }
     if input.targets.len() <= SOCIAL_UNFRIEND_BATCH_MAX_ITEMS {
         return unfriend_batch(deps, input).await;
     }

@@ -3,6 +3,10 @@ import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import type { AppColumnDef } from '@/components/data-table/appTable';
 import {
     DATA_TABLE_CONTROL_CELL_CLASS_NAME,
@@ -161,39 +165,53 @@ export function FriendLogDeleteAction({
     shiftHeld
 }: Parameters<typeof useFriendLogColumns>[0] & { row: FriendLogRow }) {
     const { t } = useTranslation();
+    // 聚合态只读：删除的是某个账号的好友日志行。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const rowKey = getFriendLogRowKey(row, rowsOwnerUserId);
     return (
         <div className="flex justify-end">
-            <HintTooltip label={t('common.actions.delete')}>
-                <Button
-                    type="button"
-                    size="icon-xs"
-                    variant="ghost"
-                    className="text-muted-foreground hover:text-foreground"
-                    disabled={
-                        !currentUserId ||
-                        rowsOwnerUserId !== normalizeUserId(currentUserId) ||
-                        loadStatus === 'running' ||
-                        deletingRowKey === rowKey
-                    }
-                    onClick={(event) =>
-                        handleDeleteRow(row, {
-                            skipConfirm: shiftHeld || event.shiftKey
-                        })
+            <AccountBoundActionTooltip locked={accountActionsLocked}>
+                <HintTooltip
+                    label={
+                        accountActionsLocked
+                            ? lockHint
+                            : t('common.actions.delete')
                     }
                 >
-                    {deletingRowKey === rowKey ? (
-                        <Spinner data-icon="inline-start" />
-                    ) : shiftHeld ? (
-                        <XIcon
-                            data-icon="inline-start"
-                            className="text-destructive"
-                        />
-                    ) : (
-                        <Trash2Icon data-icon="inline-start" />
-                    )}
-                </Button>
-            </HintTooltip>
+                    <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="ghost"
+                        className="text-muted-foreground hover:text-foreground"
+                        disabled={
+                            !currentUserId ||
+                            rowsOwnerUserId !==
+                                normalizeUserId(currentUserId) ||
+                            loadStatus === 'running' ||
+                            deletingRowKey === rowKey ||
+                            accountActionsLocked
+                        }
+                        title={lockHint || undefined}
+                        onClick={(event) =>
+                            handleDeleteRow(row, {
+                                skipConfirm: shiftHeld || event.shiftKey
+                            })
+                        }
+                    >
+                        {deletingRowKey === rowKey ? (
+                            <Spinner data-icon="inline-start" />
+                        ) : shiftHeld ? (
+                            <XIcon
+                                data-icon="inline-start"
+                                className="text-destructive"
+                            />
+                        ) : (
+                            <Trash2Icon data-icon="inline-start" />
+                        )}
+                    </Button>
+                </HintTooltip>
+            </AccountBoundActionTooltip>
         </div>
     );
 }

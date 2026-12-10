@@ -45,15 +45,19 @@ pub async fn app__friend_network_analysis_get(
 }
 
 /// 保存一次反查结果；`lastFetchedAt` 由后端写入，返回 null。
+///
+/// `ownerUserId` 显式给出时写到该账号的分表（聚焦非活跃账号的保存）；
+/// None = 当前活跃会话（旧行为）。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__friend_network_analysis_save(
     state: State<'_, AppState>,
     input: FriendNetworkAnalysisSaveInput,
+    owner_user_id: Option<OwnerId>,
 ) -> Result<(), AppError> {
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("friend network analysis save", move || {
-        local_data.friend_network_analysis_save(input)
+        local_data.friend_network_analysis_save(input, owner_user_id)
     })
     .await
 }

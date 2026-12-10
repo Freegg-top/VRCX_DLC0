@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
+import { useMergedFriendRoster } from '@/components/accounts/useMergedFriendRoster';
+import { useMultiAccountUi } from '@/components/accounts/useMultiAccountMode';
 import { buildFavoriteIdSet } from '@/domain/favorites/favoriteIdSet';
 import { createRemappedFriendNumbers } from '@/domain/friends/friendNumberRemap';
 import { applyFactDerivedFields } from '@/domain/friends/friendRosterFacts';
@@ -10,6 +12,7 @@ import {
 import { useKnownUserFacts } from '@/lib/useKnownUser';
 import { commands, type ProfileBioOutput } from '@/platform/tauri/bindings';
 import memoPersistenceRepository from '@/repositories/memoPersistenceRepository';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useFavoriteStore } from '@/state/favoriteStore';
 import { useFriendNumberRemapStore } from '@/state/friendNumberRemapStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
@@ -26,6 +29,19 @@ function isPresent<T>(value: T | null | undefined): value is T {
     return value != null;
 }
 
+/** 聚焦非活跃账号时用的空统计表（引用稳定，避免 memo 失效）。 */
+const NO_FRIEND_STATS: Record<string, never> = {};
+
+/**
+ * 好友列表的行数据源。
+ *
+ * 页面是账号绑定页面（聚合态整页被 AccountBoundPageGate 挡住），这里只需要
+ * 「当前视角账号」的好友：活跃账号的内存名册交给合并名册选择器，聚焦非活跃
+ * 账号时它返回该账号自己的名册行；聚焦活跃账号 / 单账号时原样返回同一批引用。
+ *
+ * 备注 / 签名按账号维度读（`appMemoListUserNotes` / `appFriendProfileBioList`）：
+ * 聚焦时传聚焦账号，单账号 / 聚焦活跃账号时传活跃会话账号。
+ */
 export function useFriendListRows({
     activeSearchFilterIds,
     favoritesOnly,
@@ -44,10 +60,33 @@ export function useFriendListRows({
     );
     const friendLoadStatus = useFriendRosterStore((state) => state.loadStatus);
     const friendDetail = useFriendRosterStore((state) => state.detail);
-    const orderedFriendIds = useFriendRosterStore(
+    const rosterUserId = useFriendRosterStore((state) => state.currentUserId);
+    const activeOrderedFriendIds = useFriendRosterStore(
         (state) => state.orderedFriendIds
     );
-    const friendsById = useFriendRosterStore((state) => state.friendsById);
+    const activeFriendsById = useFriendRosterStore(
+        (state) => state.friendsById
+    );
+    const activeOnlineIds = useFriendRosterStore((state) => state.onlineIds);
+    const activeActiveIds = useFriendRosterStore((state) => state.activeIds);
+    const activeOfflineIds = useFriendRosterStore((state) => state.offlineIds);
+    const roster = useMergedFriendRoster({
+        activeUserId: rosterUserId,
+        friendsById: activeFriendsById,
+        onlineIds: activeOnlineIds,
+        activeIds: activeActiveIds,
+        offlineIds: activeOfflineIds,
+        orderedFriendIds: activeOrderedFriendIds
+    });
+    const orderedFriendIds = roster.orderedFriendIds;
+    const friendsById = roster.friendsById;
+    // 备注 / 签名的账号维度：聚焦账号优先（多账号 UI 不可见时聚焦态忽略）。
+    const multiAccountUi = useMultiAccountUi();
+    const scopeFocusedUserId = useAccountScopeStore(
+        (state) => state.focusedUserId
+    );
+    const notesOwnerUserId =
+        (multiAccountUi ? scopeFocusedUserId : null) || currentUserId;
     const remoteFavoriteFriendIds = useFavoriteStore(
         (state) => state.favoriteFriendIds
     );
@@ -78,8 +117,12 @@ export function useFriendListRows({
         loadFriendNumberRemap(currentUserId);
     }, [currentUserId, loadFriendNumberRemap]);
     const factsById = useKnownUserFacts(orderedFriendIds);
-    useFriendStatsHydration(true);
-    const statsById = useFriendStatsById();
+    // 好友统计（加入次数 / 同玩时长 / 最后见到 / 共同好友）只有活跃账号这一份：
+    // 聚焦非活跃账号时不水合、不展示，避免把另一个账号的数字挂到当前行上。
+    const rosterIsActiveAccount = notesOwnerUserId === currentUserId;
+    useFriendStatsHydration(rosterIsActiveAccount);
+    const activeStatsById = useFriendStatsById();
+    const statsById = rosterIsActiveAccount ? activeStatsById : NO_FRIEND_STATS;
     const rosterRows = useMemo<FriendListRow[]>(
         () =>
             orderedFriendIds
@@ -139,7 +182,7 @@ export function useFriendListRows({
         let active = true;
         Promise.all([
             memoPersistenceRepository.getAllUserMemos(),
-            memoPersistenceRepository.getAllUserNotes(currentUserId)
+            memoPersistenceRepository.getAllUserNotes(notesOwnerUserId)
         ])
             .then(([memoRows, noteRows]) => {
                 if (!active) {
@@ -166,16 +209,16 @@ export function useFriendListRows({
         return () => {
             active = false;
         };
-    }, [currentUserId]);
+    }, [notesOwnerUserId]);
 
     useEffect(() => {
         let active = true;
-        if (!currentUserId) {
+        if (!notesOwnerUserId) {
             setProfileBioById(new Map());
             return undefined;
         }
         commands
-            .appFriendProfileBioList(currentUserId)
+            .appFriendProfileBioList(notesOwnerUserId)
             .then((rows) => {
                 if (active) {
                     setProfileBioById(
@@ -187,7 +230,7 @@ export function useFriendListRows({
         return () => {
             active = false;
         };
-    }, [currentUserId]);
+    }, [notesOwnerUserId]);
 
     return {
         currentUserId,

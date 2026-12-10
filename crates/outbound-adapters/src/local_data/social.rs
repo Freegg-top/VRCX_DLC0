@@ -79,6 +79,23 @@ impl LocalDataStore {
         )
     }
 
+    /// 跨账号的「最近 7 天好友数」（各账号好友取并集去重）。
+    pub fn world_recent_friend_counts_for_owners(
+        &self,
+        owners: &[OwnerId],
+        world_ids: Vec<String>,
+    ) -> Result<Vec<WorldRecentFriendCountRow>> {
+        let since = (Utc::now() - Duration::days(7)).to_rfc3339_opts(SecondsFormat::Millis, true);
+        Ok(
+            vrcx_0_persistence::social_aggregates::get_world_recent_friend_counts_for_owners(
+                self.db.as_ref(),
+                owners,
+                &world_ids,
+                &since,
+            )?,
+        )
+    }
+
     /// 「好友的世界」：按好友 × 世界聚合游玩时长与次数（owner 隔离）。
     pub fn friend_worlds(
         &self,
@@ -92,6 +109,23 @@ impl LocalDataStore {
             &user_id,
             sort,
         )?)
+    }
+
+    /// 跨账号的「好友的世界」：逐账号聚合后按 world_id 合并（时长/次数求和）。
+    pub fn friend_worlds_for_owners(
+        &self,
+        owners: &[OwnerId],
+        user_id: String,
+        sort: FriendWorldsSort,
+    ) -> Result<FriendWorldsOutput> {
+        Ok(
+            vrcx_0_persistence::social_aggregates::get_friend_worlds_for_owners(
+                self.db.as_ref(),
+                owners,
+                &user_id,
+                sort,
+            )?,
+        )
     }
 
     pub fn local_moderation_get(

@@ -7,6 +7,11 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionsHint,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { GroupCard } from '@/components/groups/GroupCard';
 import {
     EmptyState,
@@ -26,6 +31,11 @@ import {
 } from '@/platform/tauri/bindings';
 import groupProfileRepository from '@/repositories/groupProfileRepository';
 import { openGroupDialog } from '@/services/dialogService';
+import {
+    createSavedGroupCollection,
+    deleteSavedGroupCollection,
+    removeSavedGroupFavorite
+} from '@/services/savedGroupFavoritesService';
 import { toast } from '@/services/toastService';
 import { SAVED_GROUP_FAVORITES_CHANGED_EVENT } from '@/shared/events/savedGroupFavoritesEvents';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -69,6 +79,9 @@ function SavedGroupFavoriteCard({
     onRemove(groupId: string): void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：取消收藏是账号维度的写操作。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const group = profile || { id: groupId, name: groupId };
 
     return (
@@ -97,10 +110,14 @@ function SavedGroupFavoriteCard({
                         />
                     </HintTooltip>
                     <DropdownMenuContent align="end" className="w-48">
+                        <AccountBoundActionsHint
+                            locked={accountActionsLocked}
+                        />
                         <DropdownMenuGroup>
                             <DropdownMenuItem
                                 variant="destructive"
-                                disabled={busy}
+                                title={lockHint || undefined}
+                                disabled={busy || accountActionsLocked}
                                 onClick={() => onRemove(groupId)}
                             >
                                 <Trash2Icon data-icon="inline-start" />
@@ -115,7 +132,18 @@ function SavedGroupFavoriteCard({
 }
 
 export function SavedGroupFavoritesPage() {
+    // 聚合态整页不可用：收藏分组是账号维度的数据，聚焦某个账号后才显示该账号的分组。
+    return (
+        <AccountBoundPageGate>
+            <SavedGroupFavoritesPageContent />
+        </AccountBoundPageGate>
+    );
+}
+
+function SavedGroupFavoritesPageContent() {
     const { t } = useTranslation();
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
     const [snapshot, setSnapshot] = useState<SavedGroupFavoritesSnapshot>({
         collections: []
@@ -247,14 +275,14 @@ export function SavedGroupFavoritesPage() {
             return;
         }
         void mutate(async () => {
-            await commands.appSavedGroupCollectionCreate({ name });
+            await createSavedGroupCollection(name);
             setNewCollectionName('');
             setCreatingCollection(false);
         });
     }
 
     function removeFavorite(groupId: string) {
-        void mutate(() => commands.appSavedGroupFavoriteRemove({ groupId }));
+        void mutate(() => removeSavedGroupFavorite(groupId));
     }
 
     return (
@@ -437,15 +465,16 @@ export function SavedGroupFavoritesPage() {
                             {t('common.actions.cancel')}
                         </AlertDialogCancel>
                         <AlertDialogAction
-                            disabled={busy}
+                            disabled={busy || accountActionsLocked}
+                            title={lockHint || undefined}
                             onClick={() => {
                                 if (!deletingCollection) {
                                     return;
                                 }
                                 void mutate(() =>
-                                    commands.appSavedGroupCollectionDelete({
-                                        collectionId: deletingCollection.id
-                                    })
+                                    deleteSavedGroupCollection(
+                                        deletingCollection.id
+                                    )
                                 );
                                 setDeletingCollectionId('');
                             }}

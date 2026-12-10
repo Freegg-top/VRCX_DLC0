@@ -1,6 +1,7 @@
 import { PersonStandingIcon, SearchXIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { LoadingState, PageScaffold } from '@/components/layout/PageScaffold';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
 import { IMAGE_UPLOAD_ACCEPT } from '@/shared/constants/imageUpload';
@@ -17,6 +18,16 @@ import { useMyAvatarsPageController } from './useMyAvatarsPageController';
 export function MyAvatarsPage({
     embedded = false
 }: { embedded?: boolean } = {}) {
+    // 聚合态整页不可用：模型保存 / 切换 / impostor / 改标签都要绑定账号身份，
+    // 聚焦某个账号后显示该账号的模型。
+    return (
+        <AccountBoundPageGate>
+            <MyAvatarsPageContent embedded={embedded} />
+        </AccountBoundPageGate>
+    );
+}
+
+function MyAvatarsPageContent({ embedded }: { embedded: boolean }) {
     const { t } = useTranslation();
     const {
         actions,

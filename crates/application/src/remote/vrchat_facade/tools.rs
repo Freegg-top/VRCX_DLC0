@@ -1,6 +1,7 @@
 use vrcx_0_application_core::Result;
 use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
 use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::tools::{
     discover_calendars_get_input, following_calendars_get_input, group_calendar_event_get_input,
     group_calendar_get_input, group_calendar_ics_get_input, group_event_create_input,
@@ -53,6 +54,7 @@ impl VrchatRemoteFacade {
         group_id: String,
         event_id: String,
         is_following: bool,
+        acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (event_id, request) = group_event_follow_input(
             VRCHAT_API_DEFAULT_ENDPOINT.into(),
@@ -60,11 +62,12 @@ impl VrchatRemoteFacade {
             event_id,
             is_following,
         )?;
-        self.execute(
+        self.execute_as(
             "app__vrchat_tools_group_event_follow",
             format!("Updating follow state for event {event_id}."),
             request,
             VrchatScope::Vrchat,
+            acting_user_id,
         )
         .await
     }
@@ -73,14 +76,16 @@ impl VrchatRemoteFacade {
         &self,
         group_id: String,
         event: GroupCalendarEventMutation,
+        acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (group_id, request) =
             group_event_create_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), group_id, event)?;
-        self.execute(
+        self.execute_as(
             "app__vrchat_tools_group_event_create",
             format!("Creating an event for group {group_id}."),
             request,
             VrchatScope::Vrchat,
+            acting_user_id,
         )
         .await
     }
@@ -90,6 +95,7 @@ impl VrchatRemoteFacade {
         group_id: String,
         event_id: String,
         event: GroupCalendarEventMutation,
+        acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (event_id, request) = group_event_update_input(
             VRCHAT_API_DEFAULT_ENDPOINT.into(),
@@ -97,11 +103,12 @@ impl VrchatRemoteFacade {
             event_id,
             event,
         )?;
-        self.execute(
+        self.execute_as(
             "app__vrchat_tools_group_event_update",
             format!("Updating group event {event_id}."),
             request,
             VrchatScope::Vrchat,
+            acting_user_id,
         )
         .await
     }
@@ -110,14 +117,16 @@ impl VrchatRemoteFacade {
         &self,
         group_id: String,
         event_id: String,
+        acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (event_id, request) =
             group_event_delete_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), group_id, event_id)?;
-        self.execute(
+        self.execute_as(
             "app__vrchat_tools_group_event_delete",
             format!("Deleting group event {event_id}."),
             request,
             VrchatScope::Vrchat,
+            acting_user_id,
         )
         .await
     }

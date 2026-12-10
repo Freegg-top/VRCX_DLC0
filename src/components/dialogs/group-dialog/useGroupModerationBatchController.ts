@@ -7,6 +7,11 @@ import {
     commands,
     type GroupModerationBatchAction
 } from '@/platform/tauri/bindings';
+import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { toast } from '@/services/toastService';
 import { useModalStore } from '@/state/modalStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -124,6 +129,10 @@ export function useGroupModerationBatchController({
         if (bulkBusy || !selectedRows.length) {
             return;
         }
+        // 聚合态只读：批量踢 / 封 / 解封 / 改角色 / 存备注都要用某个账号的管理权限。
+        if (blockAccountBoundAction()) {
+            return;
+        }
         const targetRows = selectedRows;
         const result = await confirm({
             title: t('dialog.group.dynamic.value_group_user', { value: label }),
@@ -163,16 +172,18 @@ export function useGroupModerationBatchController({
         bulkProgressEventCountRef.current = batchProgressEvent?.count ?? 0;
         setBulkProgress({ current: 0, total: targetRows.length });
         try {
-            const batchResult = await commands.appGroupModerationBatch(
-                buildGroupModerationBatchInput({
+            const batchResult = await commands.appGroupModerationBatch({
+                ...buildGroupModerationBatchInput({
                     action,
                     expectedEndpoint: endpoint,
                     expectedOwnerUserId: batchOwnerUserId,
                     groupId,
                     roleIds,
                     rows: targetRows
-                })
-            );
+                }),
+                // 聚焦非活跃账号 → 以该账号身份执行；缺省不带字段（零回归）。
+                ...actingUserIdFields(resolveActingUserId())
+            });
             if (
                 !isCurrentBatchRun() ||
                 batchResult.ownerUserId !== batchOwnerUserId ||

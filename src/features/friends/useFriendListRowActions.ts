@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
 import {
     actionErrorTitle,
     resolveActingUserId
@@ -246,7 +247,12 @@ export function useFriendListRowActions({
     const deleteFriendById = useCallback(
         async (userId: string) => {
             const normalizedUserId = normalizeId(userId);
+            // 行数据源是当前视角账号的名册（聚焦副号时不在活跃账号的内存名册里），
+            // 先按行找，找不到再回退活跃账号名册。
             const friend =
+                rosterRows.find(
+                    (row) => normalizeId(row?.id) === normalizedUserId
+                ) ??
                 useFriendRosterStore.getState().friendsById[normalizedUserId];
             if (!normalizedUserId || !friend || !currentUserId) {
                 return {
@@ -323,6 +329,7 @@ export function useFriendListRowActions({
         [
             currentEndpoint,
             currentUserId,
+            rosterRows,
             setFriendDeleting,
             setSelectedFriendIds,
             t
@@ -333,6 +340,10 @@ export function useFriendListRowActions({
         async (friend: FriendListRow) => {
             const normalizedUserId = normalizeId(friend?.id);
             if (!normalizedUserId) {
+                return;
+            }
+            // 聚合态只读：删好友必须绑定账号身份（页面已被门挡住，这里是兜底）。
+            if (blockAccountBoundAction()) {
                 return;
             }
             const result = await confirm({
@@ -352,6 +363,19 @@ export function useFriendListRowActions({
 
     async function bulkUnfriendSelected() {
         if (!currentUserId || !currentEndpoint) {
+            return;
+        }
+        // 聚合态只读：批量删好友同样必须绑定账号身份（页面已被门挡住，这里是兜底）。
+        if (blockAccountBoundAction()) {
+            return;
+        }
+        // 批量命令（appSocialUnfriendSelection）没有 actingUserId，只能走主会话：
+        // 聚焦非活跃账号时行是该账号的，删的却会是活跃账号的好友 —— 直接拦下。
+        if (resolveActingUserId()) {
+            toast.add({
+                type: 'warning',
+                title: t('accounts.only_active_actions')
+            });
             return;
         }
         const selectedRows = filteredRows.filter((friend) =>
@@ -483,6 +507,15 @@ export function useFriendListRowActions({
     }
 
     function loadFriendUserDetails() {
+        // 批量拉取好友资料是活跃会话的命令（无 actingUserId）：
+        // 聚焦非活跃账号时拉的是另一个账号的好友，与当前行无关 —— 拦下。
+        if (resolveActingUserId()) {
+            toast.add({
+                type: 'warning',
+                title: t('accounts.only_active_actions')
+            });
+            return;
+        }
         if (isLoadingUserDetails) {
             openFriendProfileLoadDialog();
             return;
@@ -505,6 +538,15 @@ export function useFriendListRowActions({
             isMutualFetching ||
             useRoomMutualScanStore.getState().running
         ) {
+            return;
+        }
+        // 共同好友图按 ownerUserId 拉取，没有 actingUserId：
+        // 聚焦非活跃账号时「行是副号的、owner 是活跃账号的」—— 拦下。
+        if (resolveActingUserId()) {
+            toast.add({
+                type: 'warning',
+                title: t('accounts.only_active_actions')
+            });
             return;
         }
         if (currentUserSnapshot?.hasSharedConnectionsOptOut) {

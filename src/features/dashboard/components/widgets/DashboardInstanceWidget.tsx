@@ -32,7 +32,6 @@ import {
     normalizeProfileLanguageRows
 } from '@/shared/utils/userLanguage';
 import { useFavoriteStore } from '@/state/favoriteStore';
-import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { HintTooltip } from '@/ui/hint-tooltip';
 import { Badge } from '@/ui/shadcn/badge';
@@ -53,6 +52,7 @@ import {
     DASHBOARD_INSTANCE_WIDGET_DEFAULT_COLUMNS,
     getDashboardInstanceWidgetColumnLabel
 } from '../../dashboardRegistry';
+import { useDashboardFriendRoster } from '../../useDashboardFriendRoster';
 import { DashboardWidgetEmptyState } from './DashboardWidgetEmptyState';
 import { DashboardWidgetHeader } from './DashboardWidgetHeader';
 import { joinCompactParts } from './dashboardWidgetUtils';
@@ -487,7 +487,7 @@ export function DashboardInstanceWidget({
     const addGameLogEventCount = useRuntimeStore(
         (state) => state.runtimeEvents.gameLogProjection.count
     );
-    const friendsById = useFriendRosterStore((state) => state.friendsById);
+    const friendsById = useDashboardFriendRoster().friendsById;
     const remoteFavoriteFriendIds = useFavoriteStore(
         (state) => state.favoriteFriendIds
     );

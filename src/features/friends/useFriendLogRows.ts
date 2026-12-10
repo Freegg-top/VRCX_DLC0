@@ -4,6 +4,10 @@ import { toIsoRangeEnd, toIsoRangeStart } from '@/lib/dateRange';
 import type { FriendLogHistoryCursor } from '@/platform/tauri/bindings';
 import friendLogHistoryRepository from '@/repositories/friendLogHistoryRepository';
 import { useFriendLogStore } from '@/state/friendLogStore';
+import {
+    useOwnerDataScope,
+    useOwnerDataScopeKey
+} from '@/state/ownerDataScope';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
@@ -31,9 +35,15 @@ export function useFriendLogRows({
     dateFrom: string;
     dateTo: string;
 }) {
-    const currentUserId =
+    const activeUserId =
         useRuntimeStore((state) => state.auth.currentUserId) ?? '';
     const endpoint = useRuntimeStore((state) => state.auth.currentUserEndpoint);
+    // 数据范围：聚焦 = 只查聚焦账号的好友日志（`appFriendLogHistoryQuery` 的
+    // `userId` 就是 owner）；聚合态整页被门拦下；单账号 / 总开关关 → 活跃账号。
+    const ownerScope = useOwnerDataScope();
+    const ownerScopeKey = useOwnerDataScopeKey();
+    const currentUserId =
+        (ownerScope?.length === 1 ? ownerScope[0] : '') || activeUserId;
     const hideUnfriends = usePreferencesStore((state) => state.hideUnfriends);
     const maxRows = usePreferencesStore(
         (state) => state.tableLimits.maxTableSize
@@ -73,6 +83,7 @@ export function useFriendLogRows({
     const queryKey = JSON.stringify([
         currentUserId,
         endpoint,
+        ownerScopeKey,
         selectedTypes,
         targetUserId,
         hideUnfriends,
@@ -274,6 +285,7 @@ export function useFriendLogRows({
     }, [visibleRows, searchQuery, resolveDisplayName, searchMode]);
 
     return {
+        activeUserId,
         currentUserId,
         detail,
         hideUnfriends,

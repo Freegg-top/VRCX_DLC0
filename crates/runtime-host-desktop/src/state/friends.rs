@@ -44,11 +44,41 @@ impl DesktopRuntimeHostState {
             .start_friend_profile_bulk_load()?)
     }
 
+    /// 动作身份的好友资料批量加载：`actingUserId` 指向其他已保存账号时用该账号
+    /// 的隔离客户端逐个拉取档案并写回该账号分表；缺省 / 与活跃账号相同 → 主会话
+    /// 既有加载器（零回归）。
+    pub fn start_friend_profile_bulk_load_as(
+        &self,
+        acting_user_id: Option<&vrcx_0_core::OwnerId>,
+    ) -> Result<FriendProfileLoadStatusPayload> {
+        let active_user_id = self
+            .runtime
+            .desktop_assembly()
+            .auth_scope()
+            .snapshot()
+            .current_user_id;
+        match crate::friend_profile_acting::acting_friend_profile_owner(
+            acting_user_id,
+            &active_user_id,
+        )? {
+            Some(owner) => Ok(self.friend_profile_acting.start(&owner)?),
+            None => self.start_friend_profile_bulk_load(),
+        }
+    }
+
     pub fn cancel_friend_profile_bulk_load(&self) -> Result<FriendProfileLoadStatusPayload> {
-        Ok(self
+        let main = self
             .runtime
             .realtime_runtime()
-            .cancel_friend_profile_bulk_load()?)
+            .cancel_friend_profile_bulk_load()?;
+        // 主会话加载器空闲时，聚焦副号的取消要落到动作身份加载器上。
+        if main.status == vrcx_0_application_core::FriendProfileBulkLoadStatus::Idle {
+            let acting = self.friend_profile_acting.cancel()?;
+            if acting.status != vrcx_0_application_core::FriendProfileBulkLoadStatus::Idle {
+                return Ok(acting);
+            }
+        }
+        Ok(main)
     }
 
     pub fn friend_snapshot(&self) -> Option<vrcx_0_application_realtime::RealtimeFriendSnapshot> {

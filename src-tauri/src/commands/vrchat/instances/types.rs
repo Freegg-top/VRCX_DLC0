@@ -1,5 +1,6 @@
 use serde::Deserialize;
 use vrcx_0_application::remote::InstanceCreateRequest;
+use vrcx_0_core::OwnerId;
 
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -36,6 +37,9 @@ pub struct VrchatInstanceSelfInviteInput {
     pub(crate) instance_id: String,
     #[serde(default)]
     pub(crate) short_name: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]

@@ -5,15 +5,15 @@ use std::time::Duration;
 use serde_json::Value;
 use tokio::time::sleep;
 use vrcx_0_application_realtime::RealtimeHostRuntime;
-use vrcx_0_contracts::vrchat_api::VrchatScope;
+use vrcx_0_contracts::vrchat_api::{VrchatRequest, VrchatResponse, VrchatScope};
 use vrcx_0_core::json::RawJson;
 
 use super::types::{
-    MutualGraphFetchStartInput, MutualGraphFriendRefreshInput, MutualGraphFriendRefreshOutput,
-    MutualGraphFriendRefreshStatus, MutualGraphMetaInput, MutualGraphRequestDeps,
-    MutualGraphSnapshotEntryInput, MutualGraphSnapshotOutput, UserMutualFriendsListInput,
-    UserMutualFriendsListOutput,
+    MutualGraphFriendRefreshInput, MutualGraphFriendRefreshOutput, MutualGraphFriendRefreshStatus,
+    MutualGraphMetaInput, MutualGraphRequestDeps, MutualGraphSnapshotEntryInput,
+    MutualGraphSnapshotOutput, UserMutualFriendsListInput, UserMutualFriendsListOutput,
 };
+use crate::accounts::{acting_client_unavailable, ActingAccountClient};
 use crate::remote::VrchatRequestPort;
 use crate::scope_gate::ScopeGate;
 use vrcx_0_application_core::{
@@ -35,12 +35,58 @@ const MUTUAL_GRAPH_MAX_PAGES: usize = 50;
 const MUTUAL_GRAPH_EMPTY_USER_ID: &str = "usr_00000000-0000-0000-0000-000000000000";
 
 pub(super) struct MutualGraphFetchContext<'a> {
-    pub(super) remote: &'a dyn VrchatRequestPort,
+    pub(super) target: MutualGraphRequestTarget<'a>,
     pub(super) endpoint: &'a str,
     pub(super) cancel_flag: &'a AtomicBool,
     pub(super) auth_scope: &'a RuntimeAuthScope,
-    pub(super) expected_scope: &'a RuntimeAuthScopeSnapshot,
+    /// 主会话路径：监控 auth scope 代际；动作身份路径为 None（与主会话切换无关）。
+    pub(super) expected_scope: Option<&'a RuntimeAuthScopeSnapshot>,
     pub(super) pacer: RequestPacer,
+}
+
+/// 抓取请求的执行目标：缺省走主会话端口；`actingUserId` 指向副号时走该账号
+/// 的隔离客户端（独立 cookie jar，绝不触碰共享 cookie 存储）。
+pub(super) enum MutualGraphRequestTarget<'a> {
+    Main(&'a dyn VrchatRequestPort),
+    Acting {
+        client: &'a dyn ActingAccountClient,
+        owner: &'a OwnerId,
+    },
+}
+
+impl<'a> MutualGraphRequestTarget<'a> {
+    pub(super) async fn send(
+        &self,
+        request: VrchatRequest,
+        scope: VrchatScope,
+    ) -> Result<VrchatResponse> {
+        match self {
+            Self::Main(remote) => remote.send(request, scope).await,
+            Self::Acting { client, owner } => client.send(owner, request, scope).await,
+        }
+    }
+}
+
+/// 抓取执行模式：主会话（活跃账号）或指定已保存账号（隔离客户端）。
+#[derive(Clone)]
+pub(super) enum MutualFetchMode {
+    Main {
+        expected_scope: RuntimeAuthScopeSnapshot,
+    },
+    Acting {
+        owner_user_id: OwnerId,
+    },
+}
+
+pub(super) fn context_should_cancel(context: &MutualGraphFetchContext<'_>) -> bool {
+    if context.cancel_flag.load(Ordering::Acquire) {
+        return true;
+    }
+    match context.expected_scope {
+        // 隔离客户端与主会话无关：只看用户取消。
+        None => false,
+        Some(expected) => !context.auth_scope.snapshot().generation_matches(expected),
+    }
 }
 
 pub(super) enum FriendFetchResult {
@@ -57,7 +103,9 @@ pub async fn refresh_mutual_graph_friend(
     deps: MutualGraphRequestDeps<'_>,
     input: MutualGraphFriendRefreshInput,
 ) -> Result<MutualGraphFriendRefreshOutput> {
-    let expected_scope = require_mutual_scope(deps.auth_scope, &input.owner_user_id)?;
+    // 动作身份：ownerUserId 不是活跃账号时用该账号的隔离客户端抓取。
+    let (owner_user_id, endpoint, mode) =
+        resolve_fetch_plan(&input.owner_user_id, deps.auth_scope, deps.acting)?;
     let friend_id = normalize_id(&input.friend_id);
     if friend_id.is_empty() {
         return Err(Error::Custom(
@@ -65,12 +113,25 @@ pub async fn refresh_mutual_graph_friend(
         ));
     }
     let cancel_flag = AtomicBool::new(false);
+    let owner = OwnerId::new(owner_user_id.clone());
+    let target = match (&mode, deps.acting) {
+        (MutualFetchMode::Main { .. }, _) => MutualGraphRequestTarget::Main(deps.remote),
+        (MutualFetchMode::Acting { .. }, Some(client)) => MutualGraphRequestTarget::Acting {
+            client,
+            owner: &owner,
+        },
+        (MutualFetchMode::Acting { .. }, None) => return Err(acting_client_unavailable()),
+    };
+    let expected_scope = match &mode {
+        MutualFetchMode::Main { expected_scope } => Some(expected_scope),
+        MutualFetchMode::Acting { .. } => None,
+    };
     let mut context = MutualGraphFetchContext {
-        remote: deps.remote,
-        endpoint: &expected_scope.endpoint,
+        target,
+        endpoint: &endpoint,
         cancel_flag: &cancel_flag,
         auth_scope: deps.auth_scope,
-        expected_scope: &expected_scope,
+        expected_scope,
         pacer: RequestPacer::new(MUTUAL_GRAPH_REQUEST_INTERVAL),
     };
     let (status, mutual_ids, total_count, opted_out) =
@@ -92,9 +153,12 @@ pub async fn refresh_mutual_graph_friend(
             }
             FriendFetchResult::Failed(error) => return Err(Error::Custom(error)),
         };
-    MUTUAL_GRAPH_GATE.ensure_matches(deps.auth_scope, &expected_scope)?;
+    // 主会话路径保持原有的 auth scope 校验；动作身份与主会话无关。
+    if let MutualFetchMode::Main { expected_scope } = &mode {
+        MUTUAL_GRAPH_GATE.ensure_matches(deps.auth_scope, expected_scope)?;
+    }
     deps.store.friend_refresh_commit(
-        expected_scope.current_user_id,
+        owner_user_id,
         friend_id,
         mutual_ids,
         total_count,
@@ -117,11 +181,11 @@ pub async fn get_user_mutual_friends_list(
     }
     let cancel_flag = AtomicBool::new(false);
     let mut context = MutualGraphFetchContext {
-        remote: deps.remote,
+        target: MutualGraphRequestTarget::Main(deps.remote),
         endpoint: &expected_scope.endpoint,
         cancel_flag: &cancel_flag,
         auth_scope: deps.auth_scope,
-        expected_scope: &expected_scope,
+        expected_scope: Some(&expected_scope),
         pacer: RequestPacer::new(MUTUAL_GRAPH_REQUEST_INTERVAL),
     };
     let result = fetch_mutual_friend_rows(&mut context, &user_id).await?;
@@ -178,11 +242,7 @@ pub(super) async fn fetch_friend_mutuals(
     let mut offset = 0;
 
     loop {
-        if fetch_should_cancel(
-            context.cancel_flag,
-            context.auth_scope,
-            context.expected_scope,
-        ) {
+        if context_should_cancel(context) {
             return FriendFetchResult::Cancelled;
         }
 
@@ -232,20 +292,12 @@ async fn fetch_mutual_page(
 ) -> PageFetchResult {
     let mut attempt = 0u32;
     loop {
-        if fetch_should_cancel(
-            context.cancel_flag,
-            context.auth_scope,
-            context.expected_scope,
-        ) {
+        if context_should_cancel(context) {
             return PageFetchResult::Cancelled;
         }
 
         context.pacer.acquire_slot().await;
-        if fetch_should_cancel(
-            context.cancel_flag,
-            context.auth_scope,
-            context.expected_scope,
-        ) {
+        if context_should_cancel(context) {
             return PageFetchResult::Cancelled;
         }
 
@@ -258,7 +310,7 @@ async fn fetch_mutual_page(
             Ok((_, request)) => request,
             Err(error) => return PageFetchResult::Failed(error.to_string()),
         };
-        let response = match context.remote.send(request, VrchatScope::Vrchat).await {
+        let response = match context.target.send(request, VrchatScope::Vrchat).await {
             Ok(response) => response,
             Err(error) => {
                 if attempt < MUTUAL_GRAPH_BACKOFF.max_retries() {
@@ -368,41 +420,44 @@ pub(super) fn normalize_id(value: &str) -> String {
     value.trim().to_string()
 }
 
-pub(super) fn resolve_fetch_scope(
-    input: &MutualGraphFetchStartInput,
+/// 解析抓取的执行目标。
+///
+/// - `ownerUserId` == 活跃会话账号 → 主会话（零回归）；
+/// - 其他已保存账号 → 该账号的隔离客户端（`ActingAccountClient`）；
+/// - 其他账号但宿主没有装配动作身份端口 → 保持原有错误文案。
+pub(super) fn resolve_fetch_plan(
+    owner_user_id: &OwnerId,
     auth_scope: &RuntimeAuthScope,
-) -> Result<(String, String, RuntimeAuthScopeSnapshot)> {
-    let owner_user_id = normalize_id(input.owner_user_id.as_str());
+    acting: Option<&dyn ActingAccountClient>,
+) -> Result<(String, String, MutualFetchMode)> {
+    let owner_user_id = normalize_id(owner_user_id.as_str());
     if owner_user_id.is_empty() {
         return Err(Error::Custom(
             "MutualGraphFetchStart requires ownerUserId.".into(),
         ));
     }
     let expected_scope = auth_scope.snapshot();
-    if !expected_scope.active || expected_scope.current_user_id != owner_user_id {
+    if expected_scope.active && expected_scope.current_user_id == owner_user_id {
+        return Ok((
+            expected_scope.current_user_id.clone(),
+            expected_scope.endpoint.clone(),
+            MutualFetchMode::Main { expected_scope },
+        ));
+    }
+    let Some(client) = acting else {
         return Err(Error::Custom(
             "Mutual graph fetch requires the active authenticated user.".into(),
         ));
-    }
+    };
+    let owner = OwnerId::new(owner_user_id.clone());
+    let endpoint = client.endpoint(&owner)?;
     Ok((
-        expected_scope.current_user_id.clone(),
-        expected_scope.endpoint.clone(),
-        expected_scope,
+        owner_user_id,
+        endpoint,
+        MutualFetchMode::Acting {
+            owner_user_id: owner,
+        },
     ))
-}
-
-fn require_mutual_scope(
-    auth_scope: &RuntimeAuthScope,
-    owner_user_id: &OwnerId,
-) -> Result<RuntimeAuthScopeSnapshot> {
-    let expected_scope = MUTUAL_GRAPH_GATE.require_active(auth_scope)?;
-    if expected_scope.current_user_id == normalize_id(owner_user_id.as_str()) {
-        Ok(expected_scope)
-    } else {
-        Err(Error::Custom(
-            "Mutual graph requires the active authenticated user.".into(),
-        ))
-    }
 }
 
 pub(super) fn fetch_should_cancel(

@@ -2,6 +2,10 @@ import { Trash2Icon } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import type { GroupProfileRecord } from '@/domain/entities/group';
 import { Button } from '@/ui/shadcn/button';
 import { Checkbox } from '@/ui/shadcn/checkbox';
@@ -113,6 +117,9 @@ export function GroupEventEditorDialog({
     onDelete: () => void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：建 / 改 / 删活动要用某个账号的管理权限（弹窗可能已在聚焦切换前打开）。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const [form, setForm] = useState<GroupEventForm | null>(initialForm);
     const languageSelection = useSpokenLanguageSelection(form?.languages ?? []);
 
@@ -732,16 +739,21 @@ export function GroupEventEditorDialog({
                 </ScrollArea>
                 <DialogFooter>
                     {isEdit ? (
-                        <Button
-                            type="button"
-                            variant="destructive"
-                            className="sm:mr-auto"
-                            disabled={saving}
-                            onClick={onDelete}
+                        <AccountBoundActionTooltip
+                            locked={accountActionsLocked}
                         >
-                            <Trash2Icon data-icon="inline-start" />
-                            {t(`${I18N}.delete`)}
-                        </Button>
+                            <Button
+                                type="button"
+                                variant="destructive"
+                                className="sm:mr-auto"
+                                title={lockHint || undefined}
+                                disabled={saving || accountActionsLocked}
+                                onClick={onDelete}
+                            >
+                                <Trash2Icon data-icon="inline-start" />
+                                {t(`${I18N}.delete`)}
+                            </Button>
+                        </AccountBoundActionTooltip>
                     ) : null}
                     <Button
                         type="button"
@@ -751,13 +763,20 @@ export function GroupEventEditorDialog({
                     >
                         {t('common.actions.cancel')}
                     </Button>
-                    <Button
-                        type="button"
-                        disabled={saving || errors.size > 0}
-                        onClick={() => onSubmit(form)}
-                    >
-                        {t(isEdit ? `${I18N}.save` : `${I18N}.create`)}
-                    </Button>
+                    <AccountBoundActionTooltip locked={accountActionsLocked}>
+                        <Button
+                            type="button"
+                            title={lockHint || undefined}
+                            disabled={
+                                saving ||
+                                accountActionsLocked ||
+                                errors.size > 0
+                            }
+                            onClick={() => onSubmit(form)}
+                        >
+                            {t(isEdit ? `${I18N}.save` : `${I18N}.create`)}
+                        </Button>
+                    </AccountBoundActionTooltip>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

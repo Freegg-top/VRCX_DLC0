@@ -47,6 +47,7 @@ import type {
 } from '@/platform/tauri/bindings';
 import configRepository from '@/repositories/configRepository';
 import { getResolvedThemeMode } from '@/services/themeService';
+import { useOwnerDataScope } from '@/state/ownerDataScope';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useShellStore } from '@/state/shellStore';
@@ -117,7 +118,13 @@ function Staggered({
 
 export function ActivityPageImpl() {
     const { t } = useTranslation();
-    const ownerUserId = useRuntimeStore((state) => state.auth.currentUserId);
+    const activeUserId = useRuntimeStore((state) => state.auth.currentUserId);
+    // 数据范围：聚焦 = 只查聚焦账号的活动数据（`appActivityPageView` /
+    // `appActivityJourneyVisits` 的 ownerUserId）；聚合态整页被门拦下；
+    // 单账号 / 总开关关 → 活跃账号（零回归）。截图窗口是机器级的，不动。
+    const ownerScope = useOwnerDataScope();
+    const ownerUserId = ((ownerScope?.length === 1 ? ownerScope[0] : '') ||
+        activeUserId) as string | null;
     const weekStartsOn = usePreferencesStore((state) => state.weekStartsOn);
     const themeMode = useShellStore((state) => state.themeMode);
     const isDarkMode = getResolvedThemeMode(themeMode) === 'dark';

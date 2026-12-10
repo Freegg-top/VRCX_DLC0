@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { refreshModerationSync } from '@/services/moderationSyncService';
+import { useOwnerDataScopeKey } from '@/state/ownerDataScope';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
 import type {
@@ -19,6 +20,9 @@ export function useModerationRows({
     const currentEndpoint = useRuntimeStore(
         (state) => state.auth.currentUserEndpoint
     );
+    // 范围（聚焦 / 聚合）切换要重新查询：仓储层按范围决定查哪些账号，
+    // 页面不重查就会停在上一个范围的名单上。
+    const ownerScopeKey = useOwnerDataScopeKey();
     const [rows, setRows] = useState<ModerationRow[]>([]);
     const [loadStatus, setLoadStatus] = useState<ModerationLoadStatus>('idle');
     const [detail, setDetail] = useState('');
@@ -61,7 +65,13 @@ export function useModerationRows({
         return () => {
             active = false;
         };
-    }, [currentEndpoint, currentUserId, refreshKey, refreshToken]);
+    }, [
+        currentEndpoint,
+        currentUserId,
+        ownerScopeKey,
+        refreshKey,
+        refreshToken
+    ]);
 
     function refresh() {
         setRefreshToken((value) => value + 1);

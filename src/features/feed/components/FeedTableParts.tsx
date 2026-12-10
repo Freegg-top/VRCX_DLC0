@@ -11,6 +11,8 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
+import { AccountSigil } from '@/components/accounts/AccountSigil';
+import { useAccountIdentity } from '@/components/accounts/useAccounts';
 import { DataTableSortButton } from '@/components/data-table/DataTableSortButton';
 import {
     LogFilterMenuItems,
@@ -34,6 +36,7 @@ import { resolveFriendPresenceLocation } from '@/domain/friends/presence';
 import { useKnownUserFact } from '@/lib/useKnownUser';
 import { cn } from '@/lib/utils';
 import userProfileRepository from '@/repositories/userProfileRepository';
+import { resolveActingUserId } from '@/services/actingIdentityService';
 import { copyTextToClipboard } from '@/services/clipboardService';
 import {
     openGroupDialog,
@@ -42,6 +45,7 @@ import {
 } from '@/services/dialogService';
 import { userImage } from '@/services/entityMediaService';
 import { parseLocation } from '@/shared/utils/location';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -54,6 +58,11 @@ import {
     ContextMenuSeparator
 } from '@/ui/shadcn/context-menu';
 
+import {
+    FEED_ROW_OWNER_UNRESOLVED_MESSAGE,
+    resolveFeedRowOwnerUserId,
+    sessionActionGateApplies
+} from '../feedRowActionIdentity';
 import { FeedExpandedRow } from './FeedExpandedRow';
 
 async function copyFeedText(text: string, successMessage: string) {
@@ -62,6 +71,34 @@ async function copyFeedText(text: string, successMessage: string) {
         return;
     }
     await copyTextToClipboard(value, { successMessage });
+}
+
+/**
+ * 聚合态菜单里的「执行账号」提示。
+ *
+ * 聚合视图里这一组动作会严格以**该行所属账号**执行（不需要先聚焦），
+ * 所以菜单里必须点名 —— 与来源列同一套纹章；账号不在注册表时只显示 id。
+ * 不新增 i18n 键：只展示账号自己的名字。
+ */
+function FeedActionAccountHint({ ownerUserId }: { ownerUserId: string }) {
+    const identity = useAccountIdentity(ownerUserId);
+    const account = useAccountRegistryStore(
+        (state) => state.accountsById[ownerUserId] ?? null
+    );
+    const label =
+        account?.displayName || account?.username || ownerUserId || '';
+
+    return (
+        <div
+            data-feed-action-account={ownerUserId}
+            className="text-muted-foreground flex items-center gap-1.5 px-1.5 py-1 text-xs"
+        >
+            {identity ? (
+                <AccountSigil identity={identity} size={14} label={label} />
+            ) : null}
+            <span className="truncate">{label}</span>
+        </div>
+    );
 }
 
 function FeedUserLink({
@@ -114,9 +151,23 @@ function FeedUserLink({
             ? parsedLocation.tag
             : worldTarget;
     const groupTarget = parsedLocation.groupId || '';
-    const isCurrentUser = Boolean(
-        userId && userId === normalizeId(currentUserId)
-    );
+    // 聚合态（用户定案）：邀请 / 请求邀请 / Boop 的身份由**数据行**唯一确定 ——
+    // 严格以该行所属账号执行（不需要先聚焦）；行 owner 缺失时拒绝执行，
+    // 绝不回退到活跃会话账号。自我邀请的命令没有身份字段，聚合态仍锁定。
+    const { locked: accountActionsLocked, lockHint: ownerActionHint } =
+        useAccountBoundActionLock();
+    const rowOwnerUserId = resolveFeedRowOwnerUserId(row);
+    const rowOwnerMissing = accountActionsLocked && !rowOwnerUserId;
+    const selfUserId = accountActionsLocked
+        ? rowOwnerUserId
+        : normalizeId(currentUserId);
+    const isCurrentUser = Boolean(userId && userId === selfUserId);
+    // 邀请的位置按 acting 账号解析（聚合态行 owner / 聚焦账号），所以活跃会话的
+    // 「当前实例」门只在 acting 账号就是会话账号时才适用。
+    const sessionGateApplies = sessionActionGateApplies({
+        aggregateLocked: accountActionsLocked,
+        focusedActingUserId: resolveActingUserId() || ''
+    });
     const canUseFriendLocation = Boolean(
         !isCurrentUser &&
         parsedLocation.isRealInstance &&
@@ -128,11 +179,6 @@ function FeedUserLink({
     const hideAllFromFeed = usePreferencesStore(
         (state) => state.feedHiddenUsersHideAll
     );
-    // 聚合态只读（用户定案）：邀请 / 请求邀请 / Boop / 自我邀请都必须绑定账号身份，
-    // 聚合时「以谁的身份执行」没有答案 → 禁用 + 提示「聚焦账号后可用」。
-    // 聚焦态不再按行归属拦：动作身份由 actingIdentityService 解析成聚焦账号。
-    const { locked: accountActionsLocked, lockHint: ownerActionHint } =
-        useAccountBoundActionLock();
 
     useEffect(() => {
         if (!userId || displayName !== UNKNOWN_FEED_USER_DISPLAY_NAME) {
@@ -144,7 +190,11 @@ function FeedUserLink({
 
     const userLabel = displayName || UNKNOWN_FEED_USER_DISPLAY_NAME;
     const imageUrl = showAvatar ? userImage(displayUser || null, 64) : '';
-    const actionTarget: FeedFriendActionTarget = friend || row;
+    // 动作目标必须带**行**的 ownerUserId：好友名册记录里没有 owner 字段，
+    // 直接用 friend 会把行归属丢掉（聚合态就无从判断「以谁的身份执行」）。
+    const actionTarget: FeedFriendActionTarget = friend
+        ? { ...row, ...friend, ownerUserId: row?.ownerUserId }
+        : row;
 
     return (
         <DeferredContextMenu
@@ -254,6 +304,15 @@ function FeedUserLink({
                 />
                 <ContextMenuSeparator />
                 <ContextMenuGroup>
+                    {/* 自我邀请的命令没有身份字段：聚合态仍锁定，提示留在这一项上方。 */}
+                    {accountActionsLocked ? (
+                        <div
+                            data-account-bound-actions-hint=""
+                            className="text-muted-foreground px-1.5 py-1 text-xs"
+                        >
+                            {ownerActionHint}
+                        </div>
+                    ) : null}
                     <ContextMenuItem
                         title={ownerActionHint || undefined}
                         disabled={!canUseFriendLocation || accountActionsLocked}
@@ -267,20 +326,31 @@ function FeedUserLink({
                 </ContextMenuGroup>
                 <ContextMenuSeparator />
                 <ContextMenuGroup>
-                    {accountActionsLocked ? (
+                    {/* 聚合态：这一组动作严格以「该行所属账号」执行，菜单里直接点名。 */}
+                    {accountActionsLocked && rowOwnerUserId ? (
+                        <FeedActionAccountHint ownerUserId={rowOwnerUserId} />
+                    ) : null}
+                    {rowOwnerMissing ? (
                         <div
-                            data-account-bound-actions-hint=""
+                            data-feed-row-owner-hint=""
                             className="text-muted-foreground px-1.5 py-1 text-xs"
                         >
-                            {ownerActionHint}
+                            {FEED_ROW_OWNER_UNRESOLVED_MESSAGE}
                         </div>
                     ) : null}
                     <ContextMenuItem
-                        title={ownerActionHint}
+                        title={
+                            rowOwnerMissing
+                                ? FEED_ROW_OWNER_UNRESOLVED_MESSAGE
+                                : undefined
+                        }
                         disabled={
-                            accountActionsLocked ||
+                            rowOwnerMissing ||
                             isCurrentUser ||
-                            !actions.canSendInviteFromFeed
+                            // 身份不是会话账号时（聚合态行 owner / 聚焦非活跃账号），
+                            // 活跃会话的「当前实例」门不适用 —— 由 hook 按 acting 账号校验。
+                            (sessionGateApplies &&
+                                !actions.canSendInviteFromFeed)
                         }
                         onClick={() => {
                             actions.sendFeedFriendInvite(actionTarget);
@@ -290,8 +360,12 @@ function FeedUserLink({
                         {t('dialog.user.actions.invite')}
                     </ContextMenuItem>
                     <ContextMenuItem
-                        title={ownerActionHint}
-                        disabled={accountActionsLocked || isCurrentUser}
+                        title={
+                            rowOwnerMissing
+                                ? FEED_ROW_OWNER_UNRESOLVED_MESSAGE
+                                : undefined
+                        }
+                        disabled={rowOwnerMissing || isCurrentUser}
                         onClick={() => {
                             actions.requestFeedFriendInvite(actionTarget);
                         }}
@@ -300,11 +374,17 @@ function FeedUserLink({
                         {t('dialog.user.actions.request_invite')}
                     </ContextMenuItem>
                     <ContextMenuItem
-                        title={ownerActionHint}
+                        title={
+                            rowOwnerMissing
+                                ? FEED_ROW_OWNER_UNRESOLVED_MESSAGE
+                                : undefined
+                        }
                         disabled={
-                            accountActionsLocked ||
+                            rowOwnerMissing ||
                             isCurrentUser ||
-                            !actions.canBoopFromFeed
+                            // Boop 的门保持既有语义（只看是否聚合态）：
+                            // 聚焦态的 canBoopFromFeed 仍取活跃会话，本次不改。
+                            (!accountActionsLocked && !actions.canBoopFromFeed)
                         }
                         onClick={() => {
                             actions.sendFeedFriendBoop(actionTarget);

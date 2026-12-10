@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use vrcx_0_core::OwnerId;
+
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct UserGroupsOverviewInput {
@@ -7,6 +9,9 @@ pub struct UserGroupsOverviewInput {
     pub current_user_id: String,
     #[serde(default)]
     pub endpoint: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, Eq, specta::Type)]

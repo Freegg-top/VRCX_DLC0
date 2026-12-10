@@ -2,6 +2,10 @@ import { ClipboardPasteIcon, UploadIcon, XIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import { ToolbarOverflowMenu } from '@/components/layout/ToolbarControls';
 import { VrcPlusLockedNotice } from '@/components/media/VrcPlusLockedNotice';
 import { useTileSelectionState } from '@/lib/useTileSelectionState';
@@ -63,6 +67,9 @@ export function GalleryFileTab({
     const loading = loadingByTab[tab] || mediaProfileLoading;
     const uploadBusy = Boolean(uploadingTab) || clipboardPasting;
     const { t } = useTranslation();
+    // 聚合态只读：上传 / 删除 / 设为横幅或头像都要写进某个账号。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const activeFileId =
         tab === 'gallery'
             ? extractFileId(bannerCustomUrl)
@@ -101,30 +108,41 @@ export function GalleryFileTab({
             <MediaLibraryToolbar
                 actions={
                     <>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={uploadBusy}
-                            onClick={() => onBeginUpload(tab)}
+                        <AccountBoundActionTooltip
+                            locked={accountActionsLocked}
                         >
-                            <UploadIcon data-icon="inline-start" />
-                            {t('dialog.gallery_icons.upload')}
-                        </Button>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={uploadBusy}
-                            onClick={() => onPasteUpload(tab)}
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                title={lockHint || undefined}
+                                disabled={uploadBusy || accountActionsLocked}
+                                onClick={() => onBeginUpload(tab)}
+                            >
+                                <UploadIcon data-icon="inline-start" />
+                                {t('dialog.gallery_icons.upload')}
+                            </Button>
+                        </AccountBoundActionTooltip>
+                        <AccountBoundActionTooltip
+                            locked={accountActionsLocked}
                         >
-                            <ClipboardPasteIcon data-icon="inline-start" />
-                            {t('dialog.gallery_icons.paste_upload')}
-                        </Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                title={lockHint || undefined}
+                                disabled={uploadBusy || accountActionsLocked}
+                                onClick={() => onPasteUpload(tab)}
+                            >
+                                <ClipboardPasteIcon data-icon="inline-start" />
+                                {t('dialog.gallery_icons.paste_upload')}
+                            </Button>
+                        </AccountBoundActionTooltip>
                         {tab === 'gallery' ? (
                             <ToolbarOverflowMenu>
                                 <DropdownMenuGroup>
                                     <DropdownMenuItem
                                         variant="destructive"
                                         disabled={
+                                            accountActionsLocked ||
                                             !bannerCustomUrl ||
                                             mediaProfileLoading ||
                                             Boolean(mediaProfileError) ||
@@ -146,6 +164,7 @@ export function GalleryFileTab({
                                     <DropdownMenuItem
                                         variant="destructive"
                                         disabled={
+                                            accountActionsLocked ||
                                             !userIcon ||
                                             mediaProfileLoading ||
                                             Boolean(mediaProfileError) ||
@@ -220,7 +239,8 @@ export function GalleryFileTab({
                         <Button
                             type="button"
                             variant="link"
-                            disabled={uploadBusy}
+                            title={lockHint || undefined}
+                            disabled={uploadBusy || accountActionsLocked}
                             onClick={() => onBeginUpload(tab)}
                         >
                             {t('dialog.gallery_icons.upload')}
@@ -232,7 +252,7 @@ export function GalleryFileTab({
                 selectedCount={selectedFileIds.length}
                 deletableCount={deletableFileIds.length}
                 isAllSelected={selection.isAllSelected}
-                actionsDisabled={bulkRunning}
+                actionsDisabled={bulkRunning || accountActionsLocked}
                 onSelectAll={selection.toggleSelectAll}
                 onClearSelection={selection.clearSelection}
                 onDelete={() =>

@@ -4,8 +4,10 @@ import {
     type AccountPresenceState
 } from '@/platform/tauri/bindings';
 import { readRemovedAccountIds } from '@/services/removedAccountsService';
+import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { SECOND_MS } from '@/shared/constants/time';
 import { isRecord } from '@/shared/utils/record';
+import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 /**
  * 各账号实时在场（B 线契约 `appAccountPresenceList`）。
@@ -178,7 +180,12 @@ async function resolveWorldNames(
     }
     let summaries: Awaited<ReturnType<typeof commands.appWorldSummariesGet>>;
     try {
-        summaries = await commands.appWorldSummariesGet(pendingIds);
+        // 聚合态=全部账号的摘要合并（各账号 presence 的世界名都要能解析）。
+        summaries = await callWithOptionalOwnerScope(
+            commands.appWorldSummariesGet,
+            getOwnerDataScope(),
+            pendingIds
+        );
     } catch (error: unknown) {
         console.warn('Failed to resolve presence world names:', error);
         return presences;

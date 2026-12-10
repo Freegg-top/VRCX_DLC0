@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useStableCommands } from '@/lib/useStableCommands';
 import friendLogHistoryRepository from '@/repositories/friendLogHistoryRepository';
+import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
 import { useModalStore } from '@/state/modalStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
@@ -17,6 +18,7 @@ type DeleteFriendLogRowOptions = {
 };
 
 export function useFriendLogRowActions({
+    activeUserId = '',
     currentUserId,
     loadStatus,
     rowsOwnerUserId,
@@ -24,6 +26,8 @@ export function useFriendLogRowActions({
     setDetail,
     removeRow
 }: {
+    /** 活跃会话账号；聚焦态下 owner 是另一个账号，删除目标显式传 owner。 */
+    activeUserId?: string;
     currentUserId: string;
     loadStatus: string;
     rowsOwnerUserId: string;
@@ -34,6 +38,10 @@ export function useFriendLogRowActions({
     const { t } = useTranslation();
     const confirm = useModalStore((state) => state.confirm);
     const [deletingRowKey, setDeletingRowKey] = useState('');
+    // 聚焦态：owner 显式指向聚焦账号，活跃会话是谁不影响删除目标；
+    // 非聚焦态（单账号 / 旧路径）：仍要求活跃会话没换人（零回归）。
+    const ownerIsActive =
+        normalizeUserId(currentUserId) === normalizeUserId(activeUserId);
 
     async function handleDeleteRow(
         row: FriendLogRow,
@@ -46,6 +54,10 @@ export function useFriendLogRowActions({
             rowsOwnerUserId !== ownerUserId ||
             loadStatus === 'running'
         ) {
+            return;
+        }
+        // 聚合态只读：删除的是某个账号的好友日志（UI 已禁用按钮）。
+        if (blockAccountBoundAction()) {
             return;
         }
         const rowKey = getFriendLogRowKey(row, ownerUserId);
@@ -65,8 +77,10 @@ export function useFriendLogRowActions({
         }
 
         if (
-            normalizeUserId(useRuntimeStore.getState().auth.currentUserId) !==
-                ownerUserId ||
+            (ownerIsActive &&
+                normalizeUserId(
+                    useRuntimeStore.getState().auth.currentUserId
+                ) !== ownerUserId) ||
             rowsOwnerUserIdRef.current !== ownerUserId
         ) {
             setDetail(
@@ -84,9 +98,10 @@ export function useFriendLogRowActions({
                 )
             );
             if (
-                normalizeUserId(
-                    useRuntimeStore.getState().auth.currentUserId
-                ) !== ownerUserId ||
+                (ownerIsActive &&
+                    normalizeUserId(
+                        useRuntimeStore.getState().auth.currentUserId
+                    ) !== ownerUserId) ||
                 rowsOwnerUserIdRef.current !== ownerUserId
             ) {
                 return;

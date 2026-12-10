@@ -2,6 +2,10 @@ import { PlusIcon, SaveIcon, XIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import { TAG_COLORS, getTagColor } from '@/shared/constants/tags';
 import { isRecord } from '@/shared/utils/record';
 import { Badge } from '@/ui/shadcn/badge';
@@ -82,6 +86,9 @@ export function ManageAvatarTagsDialog({
     onSave
 }: ManageAvatarTagsDialogProps) {
     const { t } = useTranslation();
+    // 聚合态只读：改标签要落到某个账号的模型上。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
 
     const avatarId = normalizeTagName(avatar?.id);
     const avatarName = avatar?.name || avatarId || 'Avatar';
@@ -295,14 +302,21 @@ export function ManageAvatarTagsDialog({
                     >
                         {t('common.actions.cancel')}
                     </Button>
-                    <Button
-                        type="button"
-                        disabled={saving || !avatarId}
-                        onClick={() => onSave({ avatarId, tags: tagEntries })}
-                    >
-                        <SaveIcon data-icon="inline-start" />
-                        {t('common.actions.save')}
-                    </Button>
+                    <AccountBoundActionTooltip locked={accountActionsLocked}>
+                        <Button
+                            type="button"
+                            title={lockHint || undefined}
+                            disabled={
+                                saving || !avatarId || accountActionsLocked
+                            }
+                            onClick={() =>
+                                onSave({ avatarId, tags: tagEntries })
+                            }
+                        >
+                            <SaveIcon data-icon="inline-start" />
+                            {t('common.actions.save')}
+                        </Button>
+                    </AccountBoundActionTooltip>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

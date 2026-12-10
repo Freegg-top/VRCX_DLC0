@@ -17,6 +17,11 @@ import type {
     PrintFavoriteState,
     ProfileDecorationEquipSlot
 } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { isRecord } from '@/shared/utils/record';
 import { DEFAULT_VRCHAT_API_ENDPOINT } from '@/shared/vrchatEndpoint';
 
@@ -258,6 +263,8 @@ async function getFileList(params: MediaFileListParams = {}) {
 }
 
 async function deleteFile(fileId: string) {
+    // 聚合态只读：删除文件要落到某个账号的媒体库上。
+    throwIfAccountBoundActionLocked();
     const normalizedFileId = fileId.trim();
     if (!normalizedFileId) {
         throw new Error('MediaRepository.deleteFile requires a file id.');
@@ -266,7 +273,8 @@ async function deleteFile(fileId: string) {
     return executeMediaCommand(
         () =>
             commands.appVrchatMediaFileDelete({
-                fileId: normalizedFileId
+                fileId: normalizedFileId,
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             extra: {
@@ -277,13 +285,16 @@ async function deleteFile(fileId: string) {
 }
 
 async function uploadGalleryImage(imageData: string) {
+    // 聚合态只读：上传要写进某个账号的相册。
+    throwIfAccountBoundActionLocked();
     const params: QueryParams = {
         tag: 'gallery'
     };
     return executeMediaCommand(
         () =>
             commands.appVrchatMediaGalleryImageUpload({
-                imageData
+                imageData,
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             params
@@ -315,13 +326,16 @@ async function uploadAvatarGalleryImage(imageData: string, avatarId: string) {
 }
 
 async function uploadVrcPlusIcon(imageData: string) {
+    // 聚合态只读：VRC+ 图标上传要写进某个账号。
+    throwIfAccountBoundActionLocked();
     const params: QueryParams = {
         tag: 'icon'
     };
     return executeMediaCommand(
         () =>
             commands.appVrchatMediaVrcPlusIconUpload({
-                imageData
+                imageData,
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             params
@@ -330,12 +344,15 @@ async function uploadVrcPlusIcon(imageData: string) {
 }
 
 async function uploadEmoji(imageData: string, params: EmojiUploadParams) {
+    // 聚合态只读：表情上传要写进某个账号。
+    throwIfAccountBoundActionLocked();
     const normalizedParams = { ...params };
     return executeMediaCommand(
         () =>
             commands.appVrchatMediaEmojiUpload({
                 imageData,
-                params: normalizedParams
+                params: normalizedParams,
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             params: normalizedParams
@@ -344,6 +361,8 @@ async function uploadEmoji(imageData: string, params: EmojiUploadParams) {
 }
 
 async function uploadSticker(imageData: string) {
+    // 聚合态只读：贴纸上传要写进某个账号。
+    throwIfAccountBoundActionLocked();
     const params: QueryParams = {
         tag: 'sticker',
         maskTag: 'square'
@@ -351,7 +370,8 @@ async function uploadSticker(imageData: string) {
     return executeMediaCommand(
         () =>
             commands.appVrchatMediaStickerUpload({
-                imageData
+                imageData,
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             params
@@ -369,13 +389,16 @@ async function uploadPrint(
         params: PrintUploadParams;
     }
 ): Promise<MediaUploadResponse> {
+    // 聚合态只读：打印上传要写进某个账号。
+    throwIfAccountBoundActionLocked();
     const normalizedParams = { ...params };
     const response = await executeMediaCommand(
         () =>
             commands.appVrchatMediaPrintUpload({
                 imageData,
                 cropWhiteBorder,
-                params: normalizedParams
+                params: normalizedParams,
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             params: normalizedParams,
@@ -392,6 +415,8 @@ async function uploadAssetImage(
     imageData: string,
     options: MediaAssetUploadOptions
 ): Promise<MediaUploadResponse> {
+    // 聚合态只读：相册 / 图标 / 表情 / 贴纸 / 打印上传都要写进某个账号。
+    throwIfAccountBoundActionLocked();
     let input: MediaAssetUploadRequest;
     let normalizedParams: QueryParams = {};
     switch (options.assetKind) {
@@ -423,7 +448,11 @@ async function uploadAssetImage(
             break;
     }
     const response = await executeMediaCommand(
-        () => commands.appVrchatMediaAssetUpload(input),
+        () =>
+            commands.appVrchatMediaAssetUpload({
+                ...input,
+                ...actingUserIdFields(resolveActingUserId())
+            }),
         {
             params: normalizedParams,
             fallbackMessage: 'Media asset upload failed'
@@ -483,6 +512,8 @@ async function getPrint(printId: string) {
 }
 
 async function deletePrint(printId: string) {
+    // 聚合态只读：删除打印要落到某个账号的媒体库上。
+    throwIfAccountBoundActionLocked();
     const normalizedPrintId = printId.trim();
     if (!normalizedPrintId) {
         throw new Error('MediaRepository.deletePrint requires a print id.');
@@ -491,7 +522,8 @@ async function deletePrint(printId: string) {
     return executeMediaCommand(
         () =>
             commands.appVrchatMediaPrintDelete({
-                printId: normalizedPrintId
+                printId: normalizedPrintId,
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             extra: {
@@ -509,6 +541,8 @@ async function setPrintFavorite(
     printId: string,
     favoriteValue: boolean
 ): Promise<PrintFavoriteState> {
+    // 聚合态只读：收藏打印是账号维度的收藏夹。
+    throwIfAccountBoundActionLocked();
     const normalizedPrintId = printId.trim();
     if (!normalizedPrintId) {
         throw new Error(
@@ -518,7 +552,8 @@ async function setPrintFavorite(
 
     return commands.appVrchatPrintsFavoriteSet({
         printId: normalizedPrintId,
-        favorite: favoriteValue
+        favorite: favoriteValue,
+        ...actingUserIdFields(resolveActingUserId())
     });
 }
 
@@ -526,13 +561,16 @@ async function setPrintFavorites(
     printIds: string[],
     favoriteValue: boolean
 ): Promise<PrintFavoriteBulkResult> {
+    // 聚合态只读：批量收藏打印是账号维度的收藏夹。
+    throwIfAccountBoundActionLocked();
     const normalizedPrintIds = printIds
         .map((printId) => printId.trim())
         .filter((printId) => printId.length > 0);
 
     return commands.appVrchatPrintsFavoritesSet({
         printIds: normalizedPrintIds,
-        favorite: favoriteValue
+        favorite: favoriteValue,
+        ...actingUserIdFields(resolveActingUserId())
     });
 }
 
@@ -658,6 +696,8 @@ async function equipProfileDecoration({
     inventoryId,
     equipSlot
 }: ProfileDecorationEquipInput) {
+    // 聚合态只读：装扮要装备到某个账号的资料上。
+    throwIfAccountBoundActionLocked();
     const normalizedExpectedUserId = expectedUserId.trim();
     const normalizedInventoryId = inventoryId.trim();
     if (!normalizedExpectedUserId) {
@@ -674,7 +714,8 @@ async function equipProfileDecoration({
         () =>
             commands.appVrchatMediaProfileDecorationEquip({
                 inventoryId: normalizedInventoryId,
-                equipSlot
+                equipSlot,
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             extra: {
@@ -689,6 +730,8 @@ async function unequipProfileDecoration({
     expectedUserId,
     equipSlot
 }: ProfileDecorationUnequipInput) {
+    // 聚合态只读：卸下装扮要改某个账号的资料。
+    throwIfAccountBoundActionLocked();
     const normalizedExpectedUserId = expectedUserId.trim();
     if (!normalizedExpectedUserId) {
         throw new Error(
@@ -698,7 +741,8 @@ async function unequipProfileDecoration({
     return executeMediaCommand<string>(
         () =>
             commands.appVrchatMediaProfileDecorationUnequip({
-                equipSlot
+                equipSlot,
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             extra: {
@@ -751,6 +795,8 @@ async function updateInventoryItem(
     inventoryId: string,
     params: InventoryItemUpdateRequest
 ) {
+    // 聚合态只读：更新物品（归档等）要改某个账号的库存。
+    throwIfAccountBoundActionLocked();
     const normalizedInventoryId = inventoryId.trim();
     if (!normalizedInventoryId) {
         throw new Error(
@@ -763,7 +809,8 @@ async function updateInventoryItem(
         () =>
             commands.appVrchatMediaInventoryItemUpdate({
                 inventoryId: normalizedInventoryId,
-                params: normalizedParams
+                params: normalizedParams,
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             params: normalizedParams
@@ -772,6 +819,8 @@ async function updateInventoryItem(
 }
 
 async function consumeInventoryBundle(inventoryId: string) {
+    // 聚合态只读：消耗捆绑包要扣某个账号的库存。
+    throwIfAccountBoundActionLocked();
     const normalizedInventoryId = inventoryId.trim();
     if (!normalizedInventoryId) {
         throw new Error(
@@ -782,7 +831,8 @@ async function consumeInventoryBundle(inventoryId: string) {
     return executeMediaCommand(
         () =>
             commands.appVrchatMediaInventoryBundleConsume({
-                inventoryId: normalizedInventoryId
+                inventoryId: normalizedInventoryId,
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             params: {
@@ -793,6 +843,8 @@ async function consumeInventoryBundle(inventoryId: string) {
 }
 
 async function redeemReward(code: string) {
+    // 聚合态只读：兑换码要兑到某个账号上。
+    throwIfAccountBoundActionLocked();
     const normalizedCode = code.trim();
     if (!normalizedCode) {
         throw new Error('MediaRepository.redeemReward requires a reward code.');
@@ -801,7 +853,8 @@ async function redeemReward(code: string) {
     return executeMediaCommand(
         () =>
             commands.appVrchatMediaRewardRedeem({
-                code: normalizedCode
+                code: normalizedCode,
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             params: {
@@ -823,13 +876,16 @@ async function uploadAvatarImageLegacy({
         );
     }
 
+    // 聚合态只读：换模型图要写进某个账号的模型。
+    throwIfAccountBoundActionLocked();
     const response = await executeMediaCommand(
         () =>
             commands.appVrchatMediaAvatarImageUploadLegacy({
                 entityId: normalizedAvatarId,
                 imageUrl,
                 base64File,
-                fileSizeInBytes: null
+                fileSizeInBytes: null,
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             fallbackMessage: 'Avatar image upload failed'

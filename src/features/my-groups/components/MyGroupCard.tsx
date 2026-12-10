@@ -10,6 +10,10 @@ import {
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionsHint,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import { groupIdForRow } from '@/components/dialogs/user-dialog/userDialogGroupRows';
 import { EntityAvatar } from '@/components/EntityAvatar';
 import { GroupMemberCount } from '@/components/groups/GroupMemberCount';
@@ -79,8 +83,11 @@ export function MyGroupCard({
     onLeave(group: MyGroupRowModel): void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：改成员可见性 / 退群 / 排序都要落到某个账号上。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const groupId = groupIdForRow(group);
-    const dragDisabled = !orderEditable || orderBusy;
+    const dragDisabled = !orderEditable || orderBusy || accountActionsLocked;
     const {
         attributes,
         listeners,
@@ -261,10 +268,17 @@ export function MyGroupCard({
                         />
                     </HintTooltip>
                     <DropdownMenuContent align="end">
+                        <AccountBoundActionsHint
+                            locked={accountActionsLocked}
+                        />
                         {visibilityOptions.map((option) => (
                             <DropdownMenuItem
                                 key={option}
-                                disabled={option === visibility}
+                                title={lockHint || undefined}
+                                disabled={
+                                    accountActionsLocked ||
+                                    option === visibility
+                                }
                                 onClick={() => onSetVisibility(group, option)}
                             >
                                 {t(visibilityLabelKeys[option])}
@@ -275,6 +289,8 @@ export function MyGroupCard({
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem
                                     variant="destructive"
+                                    title={lockHint || undefined}
+                                    disabled={accountActionsLocked}
                                     onClick={() => onLeave(group)}
                                 >
                                     <LogOutIcon data-icon="inline-start" />

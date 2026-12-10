@@ -46,8 +46,17 @@ async function getLocalModerationRow(
         return null;
     }
 
+    // 聚焦态：单行查询查聚焦账号自己的分表；聚合态 / 单账号 / 总开关关
+    // 仍用调用方给的 owner（零回归）。
+    const scope = getOwnerDataScope();
+    const effectiveOwnerUserId =
+        scope?.length === 1 ? scope[0] : normalizedOwnerUserId;
+    if (!effectiveOwnerUserId) {
+        return null;
+    }
+
     const row = await commands.appLocalModerationGet(
-        normalizedOwnerUserId,
+        effectiveOwnerUserId,
         normalizedUserId
     );
     if (!row) {

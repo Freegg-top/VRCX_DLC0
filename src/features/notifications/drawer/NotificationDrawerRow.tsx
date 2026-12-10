@@ -33,6 +33,7 @@ import {
     NotificationActionScopeTooltip
 } from '../components/NotificationActionScope';
 import { NotificationMessage } from '../components/NotificationMessage';
+import { NotificationOwnerSigil } from '../components/NotificationOwnerSigil';
 import {
     NOTIFICATION_ROW_HOVER_REVEAL,
     NotificationEmojiPreview,
@@ -314,6 +315,9 @@ export const NotificationDrawerRow = memo(function NotificationDrawerRow({
                                             {typeLabel}
                                         </Badge>
                                     )}
+                                    <NotificationOwnerSigil
+                                        notificationId={notification.id}
+                                    />
                                 </div>
                                 <div
                                     className={cn(

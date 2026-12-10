@@ -259,3 +259,98 @@ fn world_friend_visits_searches_online_rows_by_location_index() {
         "{online_offline_steps:?}"
     );
 }
+
+const OTHER_ACCOUNT_USER_ID: &str = "usr_other";
+const OTHER_ACCOUNT_PREFIX: &str = "usrother";
+
+fn add_friend_for_prefix(db: &DatabaseService, prefix: &str, user_id: &str, display_name: &str) {
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_friend_log_current (user_id, display_name, trust_level, friend_number)
+             VALUES (@user_id, @display_name, 'trusted', 1)"
+        ),
+        &ParamsBuilder::new()
+            .set("user_id", user_id)
+            .set("display_name", display_name)
+            .build(),
+    )
+    .unwrap();
+}
+
+fn insert_gps_for_prefix(
+    db: &DatabaseService,
+    prefix: &str,
+    created_at: &str,
+    user_id: &str,
+    location: &str,
+) {
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_gps (created_at, user_id, display_name, location, world_name, previous_location, time, group_name)
+             VALUES (@created_at, @user_id, 'Stale Name', @location, '', '', 0, '')"
+        ),
+        &ParamsBuilder::new()
+            .set("created_at", created_at)
+            .set("user_id", user_id)
+            .set("location", location)
+            .build(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn world_recent_friend_counts_merges_friends_across_accounts() {
+    let (_dir, db) = setup("recent-friend-counts-multi-owner");
+    ensure_realtime_tables(&db, OTHER_ACCOUNT_PREFIX).unwrap();
+    add_friend_for_prefix(&db, USER_PREFIX, "usr_alice", "Alice");
+    add_friend_for_prefix(&db, USER_PREFIX, "usr_bob", "Bob");
+    add_friend_for_prefix(&db, OTHER_ACCOUNT_PREFIX, "usr_alice", "Alice");
+    // 同一好友在两个账号下都访问过 wrld_alpha：聚合只算一位好友。
+    insert_gps_for_prefix(
+        &db,
+        USER_PREFIX,
+        "2026-08-02T10:00:00Z",
+        "usr_alice",
+        "wrld_alpha:1",
+    );
+    insert_gps_for_prefix(
+        &db,
+        USER_PREFIX,
+        "2026-08-02T10:05:00Z",
+        "usr_bob",
+        "wrld_alpha:2",
+    );
+    insert_gps_for_prefix(
+        &db,
+        OTHER_ACCOUNT_PREFIX,
+        "2026-08-02T11:00:00Z",
+        "usr_alice",
+        "wrld_alpha:3",
+    );
+
+    let owners = [
+        OwnerId::new(OWNER_USER_ID),
+        OwnerId::new(OTHER_ACCOUNT_USER_ID),
+    ];
+    let rows = get_world_recent_friend_counts_for_owners(
+        &db,
+        &owners,
+        &["wrld_alpha".to_string()],
+        "2026-08-01T00:00:00.000Z",
+    )
+    .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].world_id, "wrld_alpha");
+    assert_eq!(rows[0].friend_count, 2);
+
+    // 单账号入口只数自己的好友（旧行为）。
+    let single = get_world_recent_friend_counts(
+        &db,
+        &OwnerId::new(OWNER_USER_ID),
+        &["wrld_alpha".to_string()],
+        "2026-08-01T00:00:00.000Z",
+    )
+    .unwrap();
+    assert_eq!(single.len(), 1);
+    assert_eq!(single[0].friend_count, 2);
+}

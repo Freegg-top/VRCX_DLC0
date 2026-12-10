@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { MutualFriendsFetchProgress } from '@/lib/mutual-friends/mutualFriendsTypes';
+import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
 import { bootstrapFriendRoster } from '@/services/friendBootstrapService';
 import {
     cancelMutualGraphFetch,
@@ -11,6 +12,7 @@ import { toast } from '@/services/toastService';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useRoomMutualScanStore } from '@/state/roomMutualScanStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
+import { useSecondaryFriendRosterStore } from '@/state/secondaryFriendRosterStore';
 
 interface GraphFetchOptions {
     currentUserId: string;
@@ -21,7 +23,13 @@ interface GraphFetchOptions {
 function readMutualGraphFriendIds(ownerUserId: string): string[] {
     const roster = useFriendRosterStore.getState();
     if (roster.currentUserId !== ownerUserId) {
-        return [];
+        // 聚焦非活跃账号：它的名册在副账号切片里（只读）—— 不能重新 bootstrap，
+        // 那会把活跃账号的内存名册顶掉。
+        const secondary =
+            useSecondaryFriendRosterStore.getState().rostersByOwner[
+                ownerUserId
+            ];
+        return Object.keys(secondary?.rowsById ?? {}).filter(Boolean);
     }
 
     return roster.orderedFriendIds
@@ -124,6 +132,10 @@ export function useMutualFriendsGraphFetch({
     ]);
 
     async function handleFetchGraph() {
+        // 聚合态只读：抓取要以某个账号的身份跑（UI 已禁用按钮）。
+        if (blockAccountBoundAction()) {
+            return;
+        }
         const runtimeState = useRuntimeStore.getState();
         if (
             !currentUserId ||
@@ -141,11 +153,19 @@ export function useMutualFriendsGraphFetch({
         }
         const ownerUserId = currentUserId;
         const initialAuth = runtimeState.auth;
-        if (initialAuth.currentUserId !== ownerUserId) {
+        const activeUserId = String(initialAuth.currentUserId || '').trim();
+        // 聚焦态：owner 显式指向聚焦账号，活跃会话是谁不影响抓取目标；
+        // 非聚焦态（单账号 / 旧路径）：仍要求活跃会话没换人（零回归）。
+        const ownerIsActive = activeUserId === ownerUserId;
+        if (!activeUserId || (!ownerIsActive && !ownerUserId)) {
             return;
         }
-        const ownerEndpoint = initialAuth.currentUserEndpoint;
-        const ownerWebsocket = initialAuth.currentUserWebsocket;
+        const ownerEndpoint = ownerIsActive
+            ? initialAuth.currentUserEndpoint
+            : '';
+        const ownerWebsocket = ownerIsActive
+            ? initialAuth.currentUserWebsocket
+            : '';
         const requestScope = `${ownerUserId}\u0000${ownerEndpoint}\u0000${ownerWebsocket}`;
         if (startRequestScopeRef.current === requestScope) {
             return;
@@ -154,7 +174,7 @@ export function useMutualFriendsGraphFetch({
 
         try {
             let friendIds = readMutualGraphFriendIds(ownerUserId);
-            if (!friendIds.length) {
+            if (!friendIds.length && ownerIsActive) {
                 await bootstrapFriendRoster({
                     userId: ownerUserId,
                     endpoint: ownerEndpoint,
@@ -171,15 +191,15 @@ export function useMutualFriendsGraphFetch({
                     return;
                 }
                 friendIds = readMutualGraphFriendIds(ownerUserId);
-                if (!friendIds.length) {
-                    toast.add({
-                        type: 'info',
-                        title: t(
-                            'view.charts.empty.no_friends_are_available_for_mutual_graph_fetching'
-                        )
-                    });
-                    return;
-                }
+            }
+            if (!friendIds.length) {
+                toast.add({
+                    type: 'info',
+                    title: t(
+                        'view.charts.empty.no_friends_are_available_for_mutual_graph_fetching'
+                    )
+                });
+                return;
             }
 
             setDetail('');
@@ -196,9 +216,10 @@ export function useMutualFriendsGraphFetch({
         } catch (error) {
             const latestAuth = useRuntimeStore.getState().auth;
             if (
-                latestAuth.currentUserId !== ownerUserId ||
-                latestAuth.currentUserEndpoint !== ownerEndpoint ||
-                latestAuth.currentUserWebsocket !== ownerWebsocket
+                ownerIsActive &&
+                (latestAuth.currentUserId !== ownerUserId ||
+                    latestAuth.currentUserEndpoint !== ownerEndpoint ||
+                    latestAuth.currentUserWebsocket !== ownerWebsocket)
             ) {
                 return;
             }

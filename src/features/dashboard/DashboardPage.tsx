@@ -8,6 +8,7 @@ import {
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { EmptyState, PageScaffold } from '@/components/layout/PageScaffold';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
 import { Button } from '@/ui/shadcn/button';
@@ -28,7 +29,21 @@ import { DashboardReadRow } from './components/DashboardViewParts';
 import { getDashboardRowKey } from './dashboardConfig';
 import { useDashboardPageController } from './useDashboardPageController';
 
+/**
+ * 仪表板页（账号绑定页面）。
+ *
+ * 聚合模式整页不可用（门挡住，页面主体的 hooks 全部不跑）；聚焦某个账号后
+ * 显示**该账号**的好友计数与好友 widget。路由与导航项保持可见可点。
+ */
 export function DashboardPage() {
+    return (
+        <AccountBoundPageGate>
+            <DashboardPageContent />
+        </AccountBoundPageGate>
+    );
+}
+
+function DashboardPageContent() {
     const { t } = useTranslation();
     const {
         actions,

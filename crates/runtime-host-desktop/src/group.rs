@@ -29,6 +29,8 @@ pub struct DesktopGroupRuntime {
     sync: RuntimeSyncEngine,
     auth_scope: RuntimeAuthScope,
     remote_mutations: Arc<RemoteMutationGate>,
+    /// 动作身份（多账号）：以指定已保存账号执行群组请求。
+    acting: Arc<dyn vrcx_0_application::accounts::ActingAccountClient>,
 }
 
 impl DesktopGroupRuntime {
@@ -38,6 +40,7 @@ impl DesktopGroupRuntime {
         sync: RuntimeSyncEngine,
         auth_scope: RuntimeAuthScope,
         remote_mutations: Arc<RemoteMutationGate>,
+        acting: Arc<dyn vrcx_0_application::accounts::ActingAccountClient>,
     ) -> Self {
         Self {
             web,
@@ -45,6 +48,7 @@ impl DesktopGroupRuntime {
             sync,
             auth_scope,
             remote_mutations,
+            acting,
         }
     }
 
@@ -58,6 +62,7 @@ impl DesktopGroupRuntime {
             self.auth_scope.clone(),
             Arc::clone(&self.remote_mutations),
         )
+        .with_acting(Arc::clone(&self.acting))
     }
 
     fn moderation_deps(&self) -> GroupQuickModerationDeps {

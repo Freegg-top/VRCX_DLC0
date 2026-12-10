@@ -2,6 +2,8 @@ import { LockIcon, PersonStandingIcon } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
+import { useMultiAccountUi } from '@/components/accounts/useMultiAccountMode';
 import { FriendPicker } from '@/components/friends/FriendPicker';
 import {
     EmptyState,
@@ -21,13 +23,13 @@ import {
 } from '@/components/layout/ToolbarControls';
 import { FadeInImage } from '@/components/media/FadeInImage';
 import { userImage } from '@/shared/utils/entityMedia';
-import { useFriendRosterStore } from '@/state/friendRosterStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { Badge } from '@/ui/shadcn/badge';
 import { Button } from '@/ui/shadcn/button';
 import { Tabs } from '@/ui/shadcn/tabs';
 
 import { countFriendAvatarVisibility } from './friendAvatarsModel';
-import { useFriendAvatars } from './useFriendAvatars';
+import { useFriendAvatars, useFriendAvatarsRoster } from './useFriendAvatars';
 
 /** 使用日期展示：YYYY-MM-DD（与原版 FriendAvatars 的 dayjs 格式一致）。 */
 function formatSeenDate(iso: string): string {
@@ -44,6 +46,8 @@ function formatSeenDate(iso: string): string {
 /**
  * 好友的模型页：每个好友用过的模型历史。
  *
+ * 账号绑定页面：聚合模式整页不可用（门挡住）；聚焦某个账号后显示**该账号**的好友。
+ *
  * 数据来自 feed_avatar 换模动态的按好友聚合；公开/私模分类、当前置顶、
  * 已删除标记（懒探测 + 缓存，弱化样式——删除线 + 虚线徽章，不做大红叉）。
  * 封面图走 FadeInImage 浏览器直载（在线好友的封面已由 Rust 侧 image_cache
@@ -52,9 +56,26 @@ function formatSeenDate(iso: string): string {
 export function FriendAvatarsPage({
     embedded = false
 }: { embedded?: boolean } = {}) {
+    return (
+        <AccountBoundPageGate>
+            <FriendAvatarsPageContent embedded={embedded} />
+        </AccountBoundPageGate>
+    );
+}
+
+function FriendAvatarsPageContent({ embedded }: { embedded: boolean }) {
     const { t } = useTranslation();
     const [selectedFriendId, setSelectedFriendId] = useState('');
-    const friends = useFriendRosterStore((state) => state.friendsById);
+    const friends = useFriendAvatarsRoster();
+    // 聚焦账号切换：清空选中好友（上一个视角的好友在新视角里可能不存在）。
+    const multiAccountUi = useMultiAccountUi();
+    const scopeFocusedUserId = useAccountScopeStore(
+        (state) => state.focusedUserId
+    );
+    const viewUserId = (multiAccountUi ? scopeFocusedUserId : null) || '';
+    useEffect(() => {
+        setSelectedFriendId('');
+    }, [viewUserId]);
 
     const sortedFriends = useMemo(
         () =>

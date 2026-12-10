@@ -12,6 +12,11 @@ import {
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { FileDropOverlay } from '@/components/file-drop/FileDropOverlay';
 import {
     EmptyState,
@@ -98,6 +103,8 @@ function InventoryFileCard({
     onDelete: (fileId: string) => void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：删除文件要落到某个账号的媒体库上。
+    const { locked: accountActionsLocked } = useAccountBoundActionLock();
     const imageUrl = getLatestFileUrl(file);
     const displayName = getUsefulDisplayName(file);
     const isMutating = mutatingKey === `file:${file.id}`;
@@ -162,7 +169,7 @@ function InventoryFileCard({
                     label: t('common.actions.delete'),
                     icon: Trash2Icon,
                     destructive: true,
-                    disabled: isMutating,
+                    disabled: isMutating || accountActionsLocked,
                     onSelect: () => onDelete(file.id)
                 }
             ]}
@@ -190,6 +197,9 @@ export function InventoryItemCard({
     onSetProfileDecorationEquipped: (item: InventoryItemRecord) => void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：装备 / 卸下装扮、消耗捆绑包、归档都要改某个账号的库存。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const imageUrl = resolveInventoryImageUrl(item);
     const name = resolveInventoryName(item);
     const description = resolveInventoryDescription(item);
@@ -218,7 +228,11 @@ export function InventoryItemCard({
                       : 'dialog.inventory.equip'
               ),
               variant: isUnequip ? ('ghost' as const) : ('outline' as const),
-              disabled: isMutating || profileDecorationMutationPending,
+              title: lockHint || undefined,
+              disabled:
+                  isMutating ||
+                  profileDecorationMutationPending ||
+                  accountActionsLocked,
               onClick: () => onSetProfileDecorationEquipped(item)
           }
         : null;
@@ -227,7 +241,8 @@ export function InventoryItemCard({
             ? {
                   label: t('dialog.gallery_icons.consume_bundle'),
                   icon: GiftIcon,
-                  disabled: isMutating,
+                  title: lockHint || undefined,
+                  disabled: isMutating || accountActionsLocked,
                   onClick: () => onConsumeBundle(item.id)
               }
             : profileDecorationAction;
@@ -275,7 +290,8 @@ export function InventoryItemCard({
                         ? t('dialog.inventory.unarchive')
                         : t('dialog.inventory.archive'),
                     icon: archived ? RotateCcwIcon : ArchiveIcon,
-                    disabled: isMutating,
+                    title: lockHint || undefined,
+                    disabled: isMutating || accountActionsLocked,
                     onSelect: () => onArchive(item.id, !archived)
                 }
             ]}
@@ -364,7 +380,19 @@ function InventoryRows({
 }
 
 export function InventoryPage() {
+    // 聚合态整页不可用：装备 / 卸下装扮 / 消耗 / 兑换 / 更新物品 / 上传都要写某个账号。
+    return (
+        <AccountBoundPageGate>
+            <InventoryPageContent />
+        </AccountBoundPageGate>
+    );
+}
+
+function InventoryPageContent() {
     const { t } = useTranslation();
+    // 聚合态只读：兑换 / 上传都要写进某个账号。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const { pasteScopeRef, uploadInputRef, ...inventory } =
         useInventoryPageState();
 
@@ -409,19 +437,26 @@ export function InventoryPage() {
                                 );
                             }}
                         />
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={
-                                inventory.mutatingKey === 'inventory:redeem'
-                            }
-                            onClick={() => {
-                                inventory.redeemReward();
-                            }}
+                        <AccountBoundActionTooltip
+                            locked={accountActionsLocked}
                         >
-                            <GiftIcon data-icon="inline-start" />
-                            {t('dialog.gallery_icons.redeem')}
-                        </Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                title={lockHint || undefined}
+                                disabled={
+                                    inventory.mutatingKey ===
+                                        'inventory:redeem' ||
+                                    accountActionsLocked
+                                }
+                                onClick={() => {
+                                    inventory.redeemReward();
+                                }}
+                            >
+                                <GiftIcon data-icon="inline-start" />
+                                {t('dialog.gallery_icons.redeem')}
+                            </Button>
+                        </AccountBoundActionTooltip>
                     </>
                 }
             />
@@ -461,7 +496,8 @@ export function InventoryPage() {
                         const uploadDisabled =
                             !inventory.isVrcPlusSupporter ||
                             Boolean(inventory.uploadingTarget) ||
-                            inventory.clipboardPasting;
+                            inventory.clipboardPasting ||
+                            accountActionsLocked;
                         const showEmojiUploadOptions =
                             category === 'emojis' &&
                             categorySubTab === 'custom';
@@ -587,40 +623,60 @@ export function InventoryPage() {
                                                     ) : null}
                                                     {selectedUploadTarget ? (
                                                         <>
-                                                            <Button
-                                                                variant="outline"
-                                                                size="sm"
-                                                                disabled={
-                                                                    uploadDisabled
-                                                                }
-                                                                onClick={() =>
-                                                                    inventory.beginUpload(
-                                                                        selectedUploadTarget
-                                                                    )
+                                                            <AccountBoundActionTooltip
+                                                                locked={
+                                                                    accountActionsLocked
                                                                 }
                                                             >
-                                                                <UploadIcon data-icon="inline-start" />
-                                                                {t(
-                                                                    'dialog.gallery_icons.upload'
-                                                                )}
-                                                            </Button>
-                                                            <Button
-                                                                variant="outline"
-                                                                size="sm"
-                                                                disabled={
-                                                                    uploadDisabled
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    title={
+                                                                        lockHint ||
+                                                                        undefined
+                                                                    }
+                                                                    disabled={
+                                                                        uploadDisabled
+                                                                    }
+                                                                    onClick={() =>
+                                                                        inventory.beginUpload(
+                                                                            selectedUploadTarget
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    <UploadIcon data-icon="inline-start" />
+                                                                    {t(
+                                                                        'dialog.gallery_icons.upload'
+                                                                    )}
+                                                                </Button>
+                                                            </AccountBoundActionTooltip>
+                                                            <AccountBoundActionTooltip
+                                                                locked={
+                                                                    accountActionsLocked
                                                                 }
-                                                                onClick={() => {
-                                                                    void inventory.pasteClipboardUpload(
-                                                                        selectedUploadTarget
-                                                                    );
-                                                                }}
                                                             >
-                                                                <ClipboardPasteIcon data-icon="inline-start" />
-                                                                {t(
-                                                                    'dialog.gallery_icons.paste_upload'
-                                                                )}
-                                                            </Button>
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    title={
+                                                                        lockHint ||
+                                                                        undefined
+                                                                    }
+                                                                    disabled={
+                                                                        uploadDisabled
+                                                                    }
+                                                                    onClick={() => {
+                                                                        void inventory.pasteClipboardUpload(
+                                                                            selectedUploadTarget
+                                                                        );
+                                                                    }}
+                                                                >
+                                                                    <ClipboardPasteIcon data-icon="inline-start" />
+                                                                    {t(
+                                                                        'dialog.gallery_icons.paste_upload'
+                                                                    )}
+                                                                </Button>
+                                                            </AccountBoundActionTooltip>
                                                         </>
                                                     ) : null}
                                                 </>

@@ -16,6 +16,7 @@ import { ArrowUpDownIcon, UsersRoundIcon } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { groupIdForRow } from '@/components/dialogs/user-dialog/userDialogGroupRows';
 import {
     userDialogGroupSortingOptions,
@@ -71,6 +72,15 @@ const GROUP_GRID_CLASS_NAME =
     'grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2';
 
 export function MyGroupsPage() {
+    // 聚合态整页不可用：加入 / 退出 / 申请取消 / 拉黑 / 批量成员操作 / 排序都要绑定账号身份。
+    return (
+        <AccountBoundPageGate>
+            <MyGroupsPageContent />
+        </AccountBoundPageGate>
+    );
+}
+
+function MyGroupsPageContent() {
     const { t } = useTranslation();
     const state = useMyGroupsPageState();
     const dragClickSuppressedRef = useRef(false);

@@ -13,6 +13,9 @@ import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WatchedUser } from '@/platform/tauri/bindings';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
 import { useWatchedUsersStore } from '@/state/watchedUsersStore';
 
 const mocks = vi.hoisted(() => ({
@@ -361,5 +364,65 @@ describe('WatchedUsersPage', () => {
 
         expect(await screen.findByText('Alice')).not.toBeNull();
         expect(mocks.appWatchedUsersList).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('WatchedUsersPage account scope', () => {
+    function seedAccounts(focusedUserId: string | null) {
+        useMultiAccountStore.setState({ enabled: true });
+        useAccountRegistryStore.setState({
+            accounts: [
+                { userId: 'usr_self' },
+                { userId: 'usr_other' }
+            ] as never,
+            order: ['usr_self', 'usr_other']
+        });
+        useAccountScopeStore.setState({ focusedUserId });
+    }
+
+    beforeEach(() => {
+        useMultiAccountStore.setState({ enabled: true });
+        useAccountRegistryStore.setState({ accounts: [], order: [] });
+        useAccountScopeStore.setState({ focusedUserId: null });
+    });
+
+    afterEach(() => {
+        cleanup();
+    });
+
+    it('removes the watch entry from the focused account', async () => {
+        const user = userEvent.setup();
+        seedAccounts('usr_other');
+        mocks.appWatchedUsersList.mockResolvedValue([watchedUser()]);
+
+        renderPage();
+        expect(await screen.findByText('Alice')).not.toBeNull();
+        await user.click(
+            within(rowFor('Alice')).getByRole('button', {
+                name: 'watchedUsers.actions.unwatch'
+            })
+        );
+
+        await waitFor(() =>
+            expect(mocks.appWatchedUsersRemove).toHaveBeenCalledWith(
+                'usr_alice',
+                'usr_other'
+            )
+        );
+    });
+
+    it('locks unwatching in aggregate mode', async () => {
+        seedAccounts(null);
+        mocks.appWatchedUsersList.mockResolvedValue([watchedUser()]);
+
+        renderPage();
+        expect(await screen.findByText('Alice')).not.toBeNull();
+        const button = within(rowFor('Alice')).getByRole('button', {
+            name: 'watchedUsers.actions.unwatch'
+        });
+        expect((button as HTMLButtonElement).disabled).toBe(true);
+        await userEvent.setup().click(button);
+
+        expect(mocks.appWatchedUsersRemove).not.toHaveBeenCalled();
     });
 });

@@ -8,6 +8,11 @@ import {
     type AvatarUpdateRequest,
     type HttpApiExecuteResponse
 } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { isRecord } from '@/shared/utils/record';
 import { DEFAULT_VRCHAT_API_ENDPOINT } from '@/shared/vrchatEndpoint';
 
@@ -106,6 +111,8 @@ async function updateAvatarTags({
     previousTags = [],
     nextTags = []
 }: UpdateAvatarTagsInput) {
+    // 聚合态只读：改标签要落到某个账号的模型上（本地标签同样按账号隔离）。
+    throwIfAccountBoundActionLocked();
     const normalizedAvatarId = avatarId?.trim() ?? '';
     if (!normalizedAvatarId) {
         throw new Error(
@@ -144,6 +151,8 @@ async function updateAvatarTags({
 }
 
 async function saveAvatar({ avatarId, params = {} }: SaveAvatarInput) {
+    // 聚合态只读：保存模型必须以某个账号的身份写入。
+    throwIfAccountBoundActionLocked();
     const normalizedAvatarId = avatarId?.trim() ?? '';
     if (!normalizedAvatarId) {
         throw new Error('MyAvatarRepository.saveAvatar requires an avatar id.');
@@ -155,7 +164,9 @@ async function saveAvatar({ avatarId, params = {} }: SaveAvatarInput) {
             params: {
                 id: normalizedAvatarId,
                 ...params
-            }
+            },
+            // 聚焦非活跃账号 → 以该账号身份保存；缺省不带字段（零回归）。
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `avatars/${encodeURIComponent(normalizedAvatarId)}`
     );
@@ -164,6 +175,8 @@ async function saveAvatar({ avatarId, params = {} }: SaveAvatarInput) {
 }
 
 async function createImpostor({ avatarId }: AvatarIdInput = {}) {
+    // 聚合态只读：生成 impostor 会消耗账号配额。
+    throwIfAccountBoundActionLocked();
     const normalizedAvatarId = avatarId?.trim() ?? '';
     if (!normalizedAvatarId) {
         throw new Error(
@@ -173,7 +186,8 @@ async function createImpostor({ avatarId }: AvatarIdInput = {}) {
 
     const response = unwrapVrchatAvatarResponse(
         await commands.appVrchatAvatarImpostorCreate({
-            avatarId: normalizedAvatarId
+            avatarId: normalizedAvatarId,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `avatars/${encodeURIComponent(normalizedAvatarId)}/impostor/enqueue`
     );
@@ -190,7 +204,9 @@ async function getAvailableAvatarStyles({
         force,
         queryFn: async () => {
             const response = unwrapVrchatAvatarResponse<AvatarStyleRecord[]>(
-                await commands.appVrchatAvatarStylesGet(),
+                await commands.appVrchatAvatarStylesGet(
+                    resolveActingUserId() ?? null
+                ),
                 'avatarStyles'
             );
             return Array.isArray(response.json) ? response.json : [];

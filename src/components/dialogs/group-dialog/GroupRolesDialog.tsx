@@ -29,6 +29,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import type {
     GroupProfileRecord,
     GroupRoleRecord
@@ -38,6 +39,11 @@ import { cn } from '@/lib/utils';
 import { commands } from '@/platform/tauri/bindings';
 import groupProfileRepository from '@/repositories/groupProfileRepository';
 import { unwrapVrchatResponse } from '@/repositories/vrchatRequest';
+import {
+    createGroupRole,
+    deleteGroupRole,
+    updateGroupRole
+} from '@/services/groupMutationService';
 import { toast } from '@/services/toastService';
 import { isRecord } from '@/shared/utils/record';
 import { useModalStore } from '@/state/modalStore';
@@ -260,6 +266,10 @@ export function GroupRolesDialog({
     onChanged(): void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：新建 / 保存 / 删除角色、拖拽排序、给自己加退角色都要绑定账号身份；
+    // 查看角色与权限不锁。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const confirm = useModalStore((state) => state.confirm);
     const groupId = group.id || '';
     const myMember = isRecord(group.myMember) ? group.myMember : {};
@@ -304,7 +314,7 @@ export function GroupRolesDialog({
             : null;
     const isCreating = selectedRoleId === NEW_ROLE;
     const editability = groupRoleEditability(selectedRole, sortedRoles, viewer);
-    const formReadOnly = editability.readOnly || saving;
+    const formReadOnly = editability.readOnly || saving || accountActionsLocked;
     const canSave = !formReadOnly && form.name.trim().length > 0;
 
     const load = useCallback(async () => {
@@ -399,13 +409,7 @@ export function GroupRolesDialog({
         const params = groupRoleMutation(form, editability);
         await runMutation(async () => {
             if (isCreating) {
-                const response = unwrapVrchatResponse<unknown>(
-                    await commands.appVrchatGroupRoleCreate({
-                        groupId,
-                        params
-                    }),
-                    `groups/${encodeURIComponent(groupId)}/roles`
-                );
+                const response = await createGroupRole({ groupId, params });
                 const createdId =
                     isRecord(response.json) &&
                     typeof response.json.id === 'string'
@@ -413,14 +417,11 @@ export function GroupRolesDialog({
                         : '';
                 setSelectedRoleId(createdId);
             } else if (selectedRole?.id) {
-                unwrapVrchatResponse(
-                    await commands.appVrchatGroupRoleUpdate({
-                        groupId,
-                        roleId: selectedRole.id,
-                        params
-                    }),
-                    `groups/${encodeURIComponent(groupId)}/roles/${encodeURIComponent(selectedRole.id)}`
-                );
+                await updateGroupRole({
+                    groupId,
+                    roleId: selectedRole.id,
+                    params
+                });
             }
             toast.add({ type: 'success', title: t(`${I18N}.saved`) });
         }, `${I18N}.save_failed`);
@@ -442,10 +443,7 @@ export function GroupRolesDialog({
             return;
         }
         await runMutation(async () => {
-            unwrapVrchatResponse(
-                await commands.appVrchatGroupRoleDelete({ groupId, roleId }),
-                `groups/${encodeURIComponent(groupId)}/roles/${encodeURIComponent(roleId)}`
-            );
+            await deleteGroupRole({ groupId, roleId });
             if (selectedRoleId === roleId) {
                 setSelectedRoleId('');
                 setForm(groupRoleForm(null));
@@ -509,14 +507,11 @@ export function GroupRolesDialog({
         }
         void runMutation(async () => {
             for (const update of updates) {
-                unwrapVrchatResponse(
-                    await commands.appVrchatGroupRoleUpdate({
-                        groupId,
-                        roleId: update.roleId,
-                        params: { order: update.order }
-                    }),
-                    `groups/${encodeURIComponent(groupId)}/roles/${encodeURIComponent(update.roleId)}`
-                );
+                await updateGroupRole({
+                    groupId,
+                    roleId: update.roleId,
+                    params: { order: update.order }
+                });
             }
         }, `${I18N}.save_failed`);
     }
@@ -541,8 +536,18 @@ export function GroupRolesDialog({
                                 key={role.id}
                                 role={role}
                                 selected={role.id === selectedRoleId}
-                                draggable={canManage && !locked && !saving}
-                                deletable={canManage && !locked && !saving}
+                                draggable={
+                                    canManage &&
+                                    !locked &&
+                                    !saving &&
+                                    !accountActionsLocked
+                                }
+                                deletable={
+                                    canManage &&
+                                    !locked &&
+                                    !saving &&
+                                    !accountActionsLocked
+                                }
                                 assigned={Boolean(
                                     role.id && myRoleIds.includes(role.id)
                                 )}
@@ -599,7 +604,12 @@ export function GroupRolesDialog({
                                     type="button"
                                     size="sm"
                                     variant="outline"
-                                    disabled={loading || saving}
+                                    title={lockHint || undefined}
+                                    disabled={
+                                        loading ||
+                                        saving ||
+                                        accountActionsLocked
+                                    }
                                     onClick={() => selectRole(NEW_ROLE)}
                                 >
                                     <PlusIcon data-icon="inline-start" />
@@ -788,7 +798,10 @@ export function GroupRolesDialog({
                                     <Button
                                         type="button"
                                         variant="outline"
-                                        disabled={saving}
+                                        title={lockHint || undefined}
+                                        disabled={
+                                            saving || accountActionsLocked
+                                        }
                                         onClick={() =>
                                             void toggleOwnRole(selectedRole)
                                         }
@@ -815,6 +828,7 @@ export function GroupRolesDialog({
                                     {editability.readOnly ? null : (
                                         <Button
                                             type="button"
+                                            title={lockHint || undefined}
                                             disabled={!canSave}
                                             onClick={() => void saveRole()}
                                         >

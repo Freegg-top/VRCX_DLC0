@@ -7,16 +7,16 @@ use vrcx_0_core::OwnerId;
 
 use vrcx_0_core::time::now_iso;
 
+use crate::accounts::{acting_client_unavailable, ActingAccountClient};
 use crate::remote::VrchatRequestPort;
 use vrcx_0_application_core::{
-    Error, RequestPacer, Result, RuntimeAuthScope, RuntimeAuthScopeSnapshot, RuntimeEventBus,
-    TaskSupervisor,
+    Error, RequestPacer, Result, RuntimeAuthScope, RuntimeEventBus, TaskSupervisor,
 };
 
 use super::request::{
     fetch_friend_mutuals, fetch_should_cancel, normalize_friend_ids, normalize_id,
-    preserve_failed_friend_cache, resolve_fetch_scope, FriendFetchResult, MutualGraphFetchContext,
-    MUTUAL_GRAPH_REQUEST_INTERVAL,
+    preserve_failed_friend_cache, resolve_fetch_plan, FriendFetchResult, MutualFetchMode,
+    MutualGraphFetchContext, MutualGraphRequestTarget, MUTUAL_GRAPH_REQUEST_INTERVAL,
 };
 use super::types::{
     MutualGraphFetchCancelInput, MutualGraphFetchStartInput, MutualGraphFetchState,
@@ -43,11 +43,13 @@ struct MutualGraphFetchJob {
     run_id: u64,
     owner_user_id: OwnerId,
     endpoint: String,
+    mode: MutualFetchMode,
     friend_ids: Vec<String>,
     store: Arc<dyn MutualGraphStore>,
     remote: Arc<dyn VrchatRequestPort>,
+    /// 动作身份端口（`MutualFetchMode::Acting` 时使用）。
+    acting: Option<Arc<dyn ActingAccountClient>>,
     auth_scope: RuntimeAuthScope,
-    expected_scope: RuntimeAuthScopeSnapshot,
     cancel_flag: Arc<AtomicBool>,
 }
 
@@ -88,10 +90,12 @@ impl MutualGraphFetchRuntime {
         input: MutualGraphFetchStartInput,
         store: Arc<dyn MutualGraphStore>,
         remote: Arc<dyn VrchatRequestPort>,
+        acting: Option<Arc<dyn ActingAccountClient>>,
         auth_scope: RuntimeAuthScope,
         tasks: TaskSupervisor,
     ) -> Result<MutualGraphFetchStatus> {
-        let (owner_user_id, endpoint, expected_scope) = resolve_fetch_scope(&input, &auth_scope)?;
+        let (owner_user_id, endpoint, mode) =
+            resolve_fetch_plan(&input.owner_user_id, &auth_scope, acting.as_deref())?;
 
         let friend_ids = normalize_friend_ids(input.friend_ids);
         if friend_ids.is_empty() {
@@ -145,11 +149,12 @@ impl MutualGraphFetchRuntime {
                     run_id,
                     owner_user_id: OwnerId::new(owner_user_id),
                     endpoint,
+                    mode,
                     friend_ids,
                     store,
                     remote,
+                    acting,
                     auth_scope,
-                    expected_scope,
                     cancel_flag,
                 })
                 .await;
@@ -196,13 +201,43 @@ impl MutualGraphFetchRuntime {
             run_id,
             owner_user_id,
             endpoint,
+            mode,
             friend_ids,
             store,
             remote,
+            acting,
             auth_scope,
-            expected_scope,
             cancel_flag,
         } = job;
+        let expected_scope = match &mode {
+            MutualFetchMode::Main { expected_scope } => Some(expected_scope),
+            MutualFetchMode::Acting { .. } => None,
+        };
+        // 快照永远写真正被抓取账号的分表（主会话 / 副号一致）。
+        let commit_owner_user_id = match &mode {
+            MutualFetchMode::Main { .. } => owner_user_id.to_string(),
+            MutualFetchMode::Acting { owner_user_id } => owner_user_id.as_str().to_string(),
+        };
+        // 动作身份：请求走该账号的隔离客户端；缺省仍是主会话端口（零回归）。
+        let target = match (&mode, acting.as_ref()) {
+            (MutualFetchMode::Main { .. }, _) => MutualGraphRequestTarget::Main(remote.as_ref()),
+            (MutualFetchMode::Acting { .. }, Some(client)) => MutualGraphRequestTarget::Acting {
+                client: client.as_ref(),
+                owner: &owner_user_id,
+            },
+            (MutualFetchMode::Acting { .. }, None) => {
+                self.finish_run(
+                    run_id,
+                    MutualGraphFetchState::Error,
+                    Some(acting_client_unavailable().to_string()),
+                );
+                return;
+            }
+        };
+        let should_cancel = |cancel_flag: &AtomicBool| match expected_scope {
+            Some(expected) => fetch_should_cancel(cancel_flag, &auth_scope, expected),
+            None => cancel_flag.load(Ordering::Acquire),
+        };
         let mut entries = Vec::new();
         let mut meta_entries = Vec::new();
         let mut processed_friends = 0usize;
@@ -212,16 +247,16 @@ impl MutualGraphFetchRuntime {
         let mut failed_friend_ids = HashSet::new();
         let mut last_error = None;
         let mut fetch_context = MutualGraphFetchContext {
-            remote: remote.as_ref(),
+            target,
             endpoint: &endpoint,
             cancel_flag: &cancel_flag,
             auth_scope: &auth_scope,
-            expected_scope: &expected_scope,
+            expected_scope,
             pacer: RequestPacer::new(MUTUAL_GRAPH_REQUEST_INTERVAL),
         };
 
         for friend_id in friend_ids {
-            if fetch_should_cancel(&cancel_flag, &auth_scope, &expected_scope) {
+            if should_cancel(&cancel_flag) {
                 self.finish_run(run_id, MutualGraphFetchState::Cancelled, None);
                 return;
             }
@@ -275,7 +310,7 @@ impl MutualGraphFetchRuntime {
             );
         }
 
-        if fetch_should_cancel(&cancel_flag, &auth_scope, &expected_scope) {
+        if should_cancel(&cancel_flag) {
             self.finish_run(run_id, MutualGraphFetchState::Cancelled, None);
             return;
         }
@@ -292,7 +327,7 @@ impl MutualGraphFetchRuntime {
         }
 
         if !failed_friend_ids.is_empty() {
-            match store.snapshot_get(owner_user_id.to_string()) {
+            match store.snapshot_get(commit_owner_user_id.clone()) {
                 Ok(cached) => preserve_failed_friend_cache(
                     &mut entries,
                     &mut meta_entries,
@@ -310,12 +345,12 @@ impl MutualGraphFetchRuntime {
             }
         }
 
-        if fetch_should_cancel(&cancel_flag, &auth_scope, &expected_scope) {
+        if should_cancel(&cancel_flag) {
             self.finish_run(run_id, MutualGraphFetchState::Cancelled, None);
             return;
         }
 
-        match store.snapshot_commit(owner_user_id.to_string(), entries, meta_entries) {
+        match store.snapshot_commit(commit_owner_user_id.clone(), entries, meta_entries) {
             Ok(()) => {
                 self.finish_run(run_id, MutualGraphFetchState::Completed, last_error);
             }

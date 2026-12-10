@@ -3,13 +3,22 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { FriendRecord, FriendRosterById } from '@/domain/friends/types';
 import {
     commands,
     type FriendAvatarDeletedStatus,
     type FriendAvatarUsageRow
 } from '@/platform/tauri/bindings';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
+import { useFriendRosterStore } from '@/state/friendRosterStore';
+import { useSecondaryFriendRosterStore } from '@/state/secondaryFriendRosterStore';
+import {
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
+import { onlinePresence } from '@/test/presenceFixtures';
 
-import { useFriendAvatars } from './useFriendAvatars';
+import { useFriendAvatars, useFriendAvatarsRoster } from './useFriendAvatars';
 
 vi.mock('@/platform/tauri/bindings', async () =>
     (await import('@/test/mockCommands')).mockBindingsModule()
@@ -94,7 +103,8 @@ describe('useFriendAvatars', () => {
         await settle(hook);
 
         expect(commands.appFriendAvatarUsage).toHaveBeenCalledWith(
-            'usr_friend'
+            'usr_friend',
+            null
         );
         expect(hook.result.current.rows.map((row) => row.avatarName)).toEqual(
             expect.arrayContaining(['Deleted One', 'Live One'])
@@ -183,5 +193,91 @@ describe('useFriendAvatars', () => {
         await settle(hook);
 
         expect(hook.result.current.rows).toEqual([]);
+    });
+});
+
+function activeFriend(id: string, displayName: string): FriendRecord {
+    return {
+        id,
+        displayName,
+        username: id,
+        tags: [],
+        developerType: '',
+        last_platform: 'standalonewindows',
+        $presence: onlinePresence(),
+        $trustLevel: '',
+        $friendNumber: 1,
+        $trustClass: '',
+        $trustSortNum: 0,
+        $isModerator: false,
+        $isTroll: false,
+        $isProbableTroll: false,
+        $platform: 'standalonewindows'
+    };
+}
+
+function seedActiveRoster(friendsById: FriendRosterById) {
+    const ids = Object.keys(friendsById);
+    useFriendRosterStore.setState({
+        friendsById,
+        orderedFriendIds: ids,
+        onlineIds: ids,
+        activeIds: [],
+        offlineIds: [],
+        currentUserId: 'usr_self',
+        loadStatus: 'ready',
+        detail: ''
+    });
+}
+
+describe('useFriendAvatarsRoster', () => {
+    beforeEach(() => {
+        resetOwnerScopeStores();
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
+        useFriendRosterStore.setState({
+            friendsById: {},
+            orderedFriendIds: [],
+            onlineIds: [],
+            activeIds: [],
+            offlineIds: [],
+            currentUserId: null,
+            loadStatus: 'idle',
+            detail: ''
+        });
+    });
+
+    afterEach(() => {
+        cleanup();
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
+        resetOwnerScopeStores();
+    });
+
+    it('returns the active roster untouched for single-account users', () => {
+        seedOwnerScopeAccounts(['usr_self']);
+        const friendsById = { usr_a: activeFriend('usr_a', 'A') };
+        seedActiveRoster(friendsById);
+
+        const { result } = renderHook(() => useFriendAvatarsRoster());
+
+        expect(result.current).toBe(friendsById);
+    });
+
+    it('offers only the focused account friends when another account is focused', () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        seedActiveRoster({ usr_a: activeFriend('usr_a', 'A') });
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    { userId: 'usr_b', displayName: 'B', state: 'online' }
+                ]
+            }
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_other');
+
+        const { result } = renderHook(() => useFriendAvatarsRoster());
+
+        expect(Object.keys(result.current)).toEqual(['usr_b']);
+        expect(result.current.usr_b?.displayName).toBe('B');
     });
 });

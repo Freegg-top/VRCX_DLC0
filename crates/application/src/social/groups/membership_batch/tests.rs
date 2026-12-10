@@ -81,6 +81,7 @@ fn input(action: GroupMembershipBatchAction, group_ids: &[&str]) -> GroupMembers
         expected_endpoint: String::new(),
         action,
         group_ids: group_ids.iter().map(|value| (*value).to_string()).collect(),
+        acting_user_id: None,
     }
 }
 
@@ -200,4 +201,65 @@ fn prepare_input_deduplicates_groups_and_rejects_invalid_ids() {
 
     assert!(prepare_input(input(GroupMembershipBatchAction::Leave, &["usr_a"])).is_err());
     assert!(prepare_input(input(GroupMembershipBatchAction::Leave, &[])).is_err());
+}
+
+struct ActingFake {
+    calls: Mutex<Vec<(String, String)>>,
+}
+
+impl crate::accounts::ActingAccountClient for ActingFake {
+    fn send<'a>(
+        &'a self,
+        acting_user_id: &'a OwnerId,
+        request: vrcx_0_contracts::vrchat_api::VrchatRequest,
+        _scope: vrcx_0_contracts::vrchat_api::VrchatScope,
+    ) -> crate::accounts::ActingAccountFuture<'a> {
+        self.calls.lock().unwrap().push((
+            acting_user_id.as_str().to_string(),
+            request.path.unwrap_or_default(),
+        ));
+        Box::pin(async {
+            Ok(vrcx_0_contracts::vrchat_api::VrchatResponse {
+                status: 200,
+                data: "{}".into(),
+            })
+        })
+    }
+
+    fn endpoint(&self, _acting_user_id: &OwnerId) -> Result<String> {
+        Ok("https://api.example.test/api/1".into())
+    }
+}
+
+#[tokio::test]
+async fn acting_actions_use_the_isolated_client_and_report_the_acting_owner() {
+    let acting = ActingFake {
+        calls: Mutex::new(Vec::new()),
+    };
+    let owner = OwnerId::new("usr_other");
+    let actions = VrchatGroupMembershipBatchActingActions::new(
+        &acting,
+        &owner,
+        "https://api.example.test/api/1".into(),
+        RuntimeEventBus::new(),
+    );
+    let coordinator = GroupMembershipBatchCoordinator::default();
+    let input = GroupMembershipBatchInput {
+        // 前端在聚焦副号时仍会传活跃账号的 expected 值；已由 actingUserId 覆盖。
+        expected_owner_user_id: OwnerId::new("usr_self"),
+        expected_endpoint: "https://api.vrchat.cloud/api/1".into(),
+        action: GroupMembershipBatchAction::Leave,
+        group_ids: vec!["grp_1".into()],
+        acting_user_id: Some(owner.clone()),
+    };
+
+    let result = run_group_membership_batch_as(&coordinator, &actions, input)
+        .await
+        .unwrap();
+
+    assert_eq!(result.owner_user_id.as_str(), "usr_other");
+    assert_eq!(result.succeeded, 1);
+    let calls = acting.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "usr_other");
 }

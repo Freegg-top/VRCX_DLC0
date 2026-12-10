@@ -124,20 +124,21 @@ describe('friendRelationshipService.deleteFriend', () => {
     });
 
     // —— 动作身份（actingUserId）三态 ——
-    it('omits actingUserId in the merged view', async () => {
+    it('rejects in the merged view (account-bound action locked)', async () => {
         seedTwoAccounts();
 
-        await deleteFriend({
-            currentUserId: 'usr_self',
-            endpoint: 'https://api.example.test',
-            userId: 'usr_target',
-            friend: { id: 'usr_target', displayName: 'Target' }
-        });
+        // 聚合态没有可归属的账号：删好友是账号绑定动作，服务层直接拦下
+        // （UI 按钮在聚合态本就禁用，这里是漏网入口的红线兜底）。
+        await expect(
+            deleteFriend({
+                currentUserId: 'usr_self',
+                endpoint: 'https://api.example.test',
+                userId: 'usr_target',
+                friend: { id: 'usr_target', displayName: 'Target' }
+            })
+        ).rejects.toThrow();
 
-        expect(commandMocks.unfriend).toHaveBeenCalledWith({
-            targetUserId: 'usr_target',
-            targetDisplayName: 'Target'
-        });
+        expect(commandMocks.unfriend).not.toHaveBeenCalled();
     });
 
     it('omits actingUserId when the focused account is the active one', async () => {

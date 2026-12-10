@@ -2,6 +2,10 @@ import { Fragment } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import type { GroupProfileRecord } from '@/domain/entities/group';
 import { Button } from '@/ui/shadcn/button';
 import { Checkbox } from '@/ui/shadcn/checkbox';
@@ -44,6 +48,9 @@ export function GroupPostEditorDialog({
     onSubmit: (form: GroupPostForm) => void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：发帖 / 改帖要以某个账号的身份写入（弹窗可能已在聚焦切换前打开）。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
 
     if (!form) {
         return null;
@@ -231,13 +238,16 @@ export function GroupPostEditorDialog({
                     >
                         {t('common.actions.cancel')}
                     </Button>
-                    <Button
-                        type="button"
-                        disabled={submitting}
-                        onClick={() => onSubmit(form)}
-                    >
-                        {isEdit ? 'Edit Post' : 'Create Post'}
-                    </Button>
+                    <AccountBoundActionTooltip locked={accountActionsLocked}>
+                        <Button
+                            type="button"
+                            title={lockHint || undefined}
+                            disabled={submitting || accountActionsLocked}
+                            onClick={() => onSubmit(form)}
+                        >
+                            {isEdit ? 'Edit Post' : 'Create Post'}
+                        </Button>
+                    </AccountBoundActionTooltip>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

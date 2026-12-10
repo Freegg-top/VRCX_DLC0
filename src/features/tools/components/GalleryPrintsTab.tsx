@@ -10,6 +10,10 @@ import {
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import { useTileSelectionState } from '@/lib/useTileSelectionState';
 import mediaRepository from '@/repositories/vrchatMediaRepository';
 import { convertFileUrlToImageUrl } from '@/services/entityMediaService';
@@ -102,8 +106,14 @@ export function GalleryPrintsTab({ printsTab }: GalleryPrintsTabProps) {
         onDeletePrint
     } = printsTab;
     const { t } = useTranslation();
+    // 聚合态只读：打印上传 / 删除 / 收藏打印都要写进某个账号。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const uploadDisabled =
-        !isVrcPlusSupporter || Boolean(uploadingTab) || clipboardPasting;
+        !isVrcPlusSupporter ||
+        Boolean(uploadingTab) ||
+        clipboardPasting ||
+        accountActionsLocked;
     const [favoriteMutatingId, setFavoriteMutatingId] = useState('');
     const [favoriteFilter, setFavoriteFilter] =
         useState<PrintFavoriteFilter>('all');
@@ -278,24 +288,34 @@ export function GalleryPrintsTab({ printsTab }: GalleryPrintsTabProps) {
                 }
                 actions={
                     <>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={uploadDisabled}
-                            onClick={() => onBeginUpload('prints')}
+                        <AccountBoundActionTooltip
+                            locked={accountActionsLocked}
                         >
-                            <UploadIcon data-icon="inline-start" />
-                            {t('dialog.gallery_icons.upload')}
-                        </Button>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            disabled={uploadDisabled}
-                            onClick={() => onPasteUpload('prints')}
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                title={lockHint || undefined}
+                                disabled={uploadDisabled}
+                                onClick={() => onBeginUpload('prints')}
+                            >
+                                <UploadIcon data-icon="inline-start" />
+                                {t('dialog.gallery_icons.upload')}
+                            </Button>
+                        </AccountBoundActionTooltip>
+                        <AccountBoundActionTooltip
+                            locked={accountActionsLocked}
                         >
-                            <ClipboardPasteIcon data-icon="inline-start" />
-                            {t('dialog.gallery_icons.paste_upload')}
-                        </Button>
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                title={lockHint || undefined}
+                                disabled={uploadDisabled}
+                                onClick={() => onPasteUpload('prints')}
+                            >
+                                <ClipboardPasteIcon data-icon="inline-start" />
+                                {t('dialog.gallery_icons.paste_upload')}
+                            </Button>
+                        </AccountBoundActionTooltip>
                     </>
                 }
             />
@@ -395,7 +415,9 @@ export function GalleryPrintsTab({ printsTab }: GalleryPrintsTabProps) {
                                             icon: isFavorite
                                                 ? StarOffIcon
                                                 : StarIcon,
-                                            disabled: isMutating,
+                                            disabled:
+                                                isMutating ||
+                                                accountActionsLocked,
                                             onSelect: () => {
                                                 void handleFavoriteToggle(
                                                     printId,
@@ -412,7 +434,10 @@ export function GalleryPrintsTab({ printsTab }: GalleryPrintsTabProps) {
                                                 : t('common.actions.delete'),
                                             icon: Trash2Icon,
                                             destructive: true,
-                                            disabled: isMutating || isFavorite,
+                                            disabled:
+                                                isMutating ||
+                                                isFavorite ||
+                                                accountActionsLocked,
                                             onSelect: () =>
                                                 onDeletePrint(printId)
                                         }
@@ -441,7 +466,7 @@ export function GalleryPrintsTab({ printsTab }: GalleryPrintsTabProps) {
                 selectedCount={selectedPrintIds.length}
                 deletableCount={deletablePrintIds.length}
                 isAllSelected={selection.isAllSelected}
-                actionsDisabled={bulkRunning}
+                actionsDisabled={bulkRunning || accountActionsLocked}
                 favoriteActions={{
                     onFavorite: () =>
                         onBulkSetFavorite({

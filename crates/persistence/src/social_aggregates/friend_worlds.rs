@@ -17,7 +17,7 @@ use vrcx_0_core::location::parse_location;
 
 use crate::common::{row_string, ParamsBuilder};
 use crate::database::DatabaseService;
-use crate::ownership::OwnerId;
+use crate::ownership::{normalized_owner_user_ids, OwnerId};
 use crate::realtime::normalize_user_table_prefix;
 use crate::Error;
 
@@ -29,27 +29,142 @@ const MAX_SEGMENT_MS: i64 = 8 * 60 * 60 * 1000;
 const WORLD_ROW_LIMIT: usize = 1000;
 const TIMESTAMP_FORMAT: &str = "%Y-%m-%dT%H:%M:%S%.3fZ";
 
+/// 单账号的「好友的世界」；多账号聚合见 [`get_friend_worlds_for_owners`]。
 pub fn get_friend_worlds(
     db: &DatabaseService,
     owner_user_id: &OwnerId,
     user_id: &str,
     sort: FriendWorldsSort,
 ) -> Result<FriendWorldsOutput, Error> {
+    get_friend_worlds_for_owners(db, std::slice::from_ref(owner_user_id), user_id, sort)
+}
+
+/// 跨账号的「好友的世界」。
+///
+/// 时长 diff / 游玩次数必须逐账号独立计算（「下一条记录」只在同一账号的
+/// 轨迹里有意义，跨账号交错会把别的账号的空档算进时长），因此先按账号跑
+/// 一遍原版聚合，再按 world_id 把各账号的统计合并：时长与游玩次数求和，
+/// 首次/最近时间取最早/最晚，世界名取最近一次观察到的非空值。
+pub fn get_friend_worlds_for_owners(
+    db: &DatabaseService,
+    owner_user_ids: &[OwnerId],
+    user_id: &str,
+    sort: FriendWorldsSort,
+) -> Result<FriendWorldsOutput, Error> {
     let user_id = user_id.trim();
-    let owner = owner_user_id.as_str().trim();
-    if user_id.is_empty() || owner.is_empty() {
+    if user_id.is_empty() {
         return Ok(FriendWorldsOutput::default());
     }
 
-    let user_prefix = normalize_user_table_prefix(owner)?;
+    let mut merged = BTreeMap::<String, FriendWorldRow>::new();
+    let mut first_seen_candidates = Vec::<String>::new();
+    let mut total_time_ms: i64 = 0;
+    for owner in normalized_owner_user_ids(owner_user_ids) {
+        let user_prefix = normalize_user_table_prefix(&owner)?;
+        let gps_table = format!("{user_prefix}_feed_gps");
+        if !table_exists(db, &gps_table)? {
+            continue;
+        }
+        let output = aggregate_friend_worlds(
+            load_trajectory_rows(db, &user_prefix, user_id)?,
+            user_id,
+            sort,
+        );
+        total_time_ms = total_time_ms.saturating_add(output.total_time_ms);
+        first_seen_candidates.push(output.first_seen_at);
+        for row in output.rows {
+            match merged.get_mut(&row.world_id) {
+                Some(existing) => {
+                    existing.visit_count = existing.visit_count.saturating_add(row.visit_count);
+                    existing.total_time_ms =
+                        existing.total_time_ms.saturating_add(row.total_time_ms);
+                    if is_earlier_timestamp(&row.first_seen_at, &existing.first_seen_at) {
+                        existing.first_seen_at = row.first_seen_at;
+                    }
+                    if is_later_timestamp(&row.last_seen_at, &existing.last_seen_at) {
+                        existing.last_seen_at = row.last_seen_at;
+                        if !row.world_name.trim().is_empty() {
+                            existing.world_name = row.world_name;
+                        }
+                    } else if existing.world_name.trim().is_empty() {
+                        existing.world_name = row.world_name;
+                    }
+                }
+                None => {
+                    merged.insert(row.world_id.clone(), row);
+                }
+            }
+        }
+    }
+
+    let mut rows = merged.into_values().collect::<Vec<_>>();
+    sort_friend_world_rows(&mut rows, sort);
+    rows.truncate(WORLD_ROW_LIMIT);
+
+    let first_seen_at = first_seen_candidates
+        .into_iter()
+        .filter(|value| !value.trim().is_empty())
+        .min_by_key(|value| parse_timestamp_ms(value).unwrap_or(i64::MAX))
+        .unwrap_or_default();
+    Ok(FriendWorldsOutput {
+        user_id: user_id.to_string(),
+        rows,
+        total_time_ms,
+        first_seen_at,
+    })
+}
+
+fn is_earlier_timestamp(candidate: &str, current: &str) -> bool {
+    if candidate.trim().is_empty() {
+        return false;
+    }
+    match (parse_timestamp_ms(candidate), parse_timestamp_ms(current)) {
+        (Some(candidate_ms), Some(current_ms)) => candidate_ms < current_ms,
+        (Some(_), None) => true,
+        (None, Some(_)) => false,
+        (None, None) => candidate.trim() < current.trim(),
+    }
+}
+
+fn is_later_timestamp(candidate: &str, current: &str) -> bool {
+    if candidate.trim().is_empty() {
+        return false;
+    }
+    match (parse_timestamp_ms(candidate), parse_timestamp_ms(current)) {
+        (Some(candidate_ms), Some(current_ms)) => candidate_ms > current_ms,
+        (Some(_), None) => true,
+        (None, Some(_)) => false,
+        (None, None) => candidate.trim() > current.trim(),
+    }
+}
+
+fn sort_friend_world_rows(rows: &mut [FriendWorldRow], sort: FriendWorldsSort) {
+    match sort {
+        FriendWorldsSort::Time => rows.sort_by(|a, b| {
+            b.total_time_ms
+                .cmp(&a.total_time_ms)
+                .then_with(|| b.visit_count.cmp(&a.visit_count))
+                .then_with(|| a.world_id.cmp(&b.world_id))
+        }),
+        FriendWorldsSort::Count => rows.sort_by(|a, b| {
+            b.visit_count
+                .cmp(&a.visit_count)
+                .then_with(|| b.total_time_ms.cmp(&a.total_time_ms))
+                .then_with(|| a.world_id.cmp(&b.world_id))
+        }),
+    }
+}
+
+/// 逐条轨迹：GPS 记录 + Online/Offline 记录，按时间升序。
+///
+/// owner 隔离由 per-account 表前缀保证（`{user_prefix}_feed_*` 只属于该账号）。
+fn load_trajectory_rows(
+    db: &DatabaseService,
+    user_prefix: &str,
+    user_id: &str,
+) -> Result<Vec<TrajectoryRow>, Error> {
     let gps_table = format!("{user_prefix}_feed_gps");
-    if !table_exists(db, &gps_table)? {
-        return Ok(FriendWorldsOutput::default());
-    }
     let online_offline_table = format!("{user_prefix}_feed_online_offline");
-
-    // 逐条轨迹：GPS 记录 + Online/Offline 记录，按时间升序。
-    // owner 隔离由 per-account 表前缀保证（{user_prefix}_feed_* 只属于该账号）。
     let sql = format!(
         "SELECT created_at, COALESCE(location, ''), COALESCE(world_name, ''), type FROM (
              SELECT created_at, location, world_name, 'GPS' AS type
@@ -63,19 +178,15 @@ pub fn get_friend_worlds(
          ORDER BY created_at ASC, type ASC"
     );
     let rows = db.execute(&sql, &ParamsBuilder::new().set("user_id", user_id).build())?;
-
-    Ok(aggregate_friend_worlds(
-        rows.iter()
-            .map(|row| TrajectoryRow {
-                created_at: row_string(row, 0),
-                location: row_string(row, 1),
-                world_name: row_string(row, 2),
-                kind: row_string(row, 3),
-            })
-            .collect(),
-        user_id,
-        sort,
-    ))
+    Ok(rows
+        .iter()
+        .map(|row| TrajectoryRow {
+            created_at: row_string(row, 0),
+            location: row_string(row, 1),
+            world_name: row_string(row, 2),
+            kind: row_string(row, 3),
+        })
+        .collect())
 }
 
 struct TrajectoryRow {
@@ -189,20 +300,7 @@ fn aggregate_friend_worlds(
             last_seen_at: format_timestamp(entry.last_seen_at_ms),
         })
         .collect();
-    match sort {
-        FriendWorldsSort::Time => rows.sort_by(|a, b| {
-            b.total_time_ms
-                .cmp(&a.total_time_ms)
-                .then_with(|| b.visit_count.cmp(&a.visit_count))
-                .then_with(|| a.world_id.cmp(&b.world_id))
-        }),
-        FriendWorldsSort::Count => rows.sort_by(|a, b| {
-            b.visit_count
-                .cmp(&a.visit_count)
-                .then_with(|| b.total_time_ms.cmp(&a.total_time_ms))
-                .then_with(|| a.world_id.cmp(&b.world_id))
-        }),
-    }
+    sort_friend_world_rows(&mut rows, sort);
     rows.truncate(WORLD_ROW_LIMIT);
 
     FriendWorldsOutput {

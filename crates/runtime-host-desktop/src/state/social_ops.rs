@@ -131,6 +131,32 @@ impl DesktopRuntimeHostState {
         &self,
         input: vrcx_0_application::social::GroupMembershipBatchInput,
     ) -> Result<vrcx_0_application::social::GroupMembershipBatchResult> {
+        // 动作身份：缺省 / 与活跃账号相同 → 主会话批量（零回归）。
+        let active_user_id = self
+            .runtime
+            .desktop_assembly()
+            .auth_scope()
+            .snapshot()
+            .current_user_id;
+        let acting_user_id = input.acting_user_id.clone();
+        if let Some(owner) =
+            vrcx_0_application::accounts::acting_target(acting_user_id.as_ref(), &active_user_id)
+                .map(|owner| vrcx_0_core::OwnerId::new(owner.as_str().to_string()))
+        {
+            let endpoint = self.acting.endpoint(&owner)?;
+            let actions = vrcx_0_application::social::VrchatGroupMembershipBatchActingActions::new(
+                self.acting.as_ref(),
+                &owner,
+                endpoint,
+                self.runtime.desktop_assembly().event_bus().clone(),
+            );
+            return Ok(vrcx_0_application::social::run_group_membership_batch_as(
+                &self.group_membership_batches,
+                &actions,
+                input,
+            )
+            .await?);
+        }
         let mutation = vrcx_0_application_core::AuthenticatedMutationContext::capture(
             self.runtime.desktop_assembly().auth_scope(),
             self.runtime.desktop_assembly().remote_mutations(),
@@ -152,6 +178,32 @@ impl DesktopRuntimeHostState {
         &self,
         input: vrcx_0_application::social::GroupModerationBatchInput,
     ) -> Result<vrcx_0_application::social::GroupModerationBatchResult> {
+        // 动作身份：缺省 / 与活跃账号相同 → 主会话批量（零回归）。
+        let active_user_id = self
+            .runtime
+            .desktop_assembly()
+            .auth_scope()
+            .snapshot()
+            .current_user_id;
+        let acting_user_id = input.acting_user_id.clone();
+        if let Some(owner) =
+            vrcx_0_application::accounts::acting_target(acting_user_id.as_ref(), &active_user_id)
+                .map(|owner| vrcx_0_core::OwnerId::new(owner.as_str().to_string()))
+        {
+            let endpoint = self.acting.endpoint(&owner)?;
+            let actions = vrcx_0_application::social::VrchatGroupModerationBatchActingActions::new(
+                self.acting.as_ref(),
+                &owner,
+                endpoint,
+                self.runtime.desktop_assembly().event_bus().clone(),
+            );
+            return Ok(vrcx_0_application::social::run_group_moderation_batch_as(
+                &self.group_moderation_batches,
+                &actions,
+                input,
+            )
+            .await?);
+        }
         let mutation = vrcx_0_application_core::AuthenticatedMutationContext::capture(
             self.runtime.desktop_assembly().auth_scope(),
             self.runtime.desktop_assembly().remote_mutations(),

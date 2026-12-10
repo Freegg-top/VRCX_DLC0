@@ -1,6 +1,7 @@
 import { createContext, use, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import type { AppColumn, AppColumnDef } from '@/components/data-table/appTable';
 import {
     DataTableHeaderLabel,
@@ -130,6 +131,9 @@ function RowActions({
     onRunAction: (action: GroupModerationAction, row: EntityRecord) => void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：踢 / 封 / 解封 / 撤回邀请 / 审批入群都要用某个账号的管理权限。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const { actionKey } = use(GroupModerationRowContext);
     const userId = moderationRowUserId(record);
     const actions = getGroupModerationActions(tab, record, t);
@@ -154,7 +158,8 @@ function RowActions({
                                   : 'secondary'
                         }
                         className="transition-transform duration-[140ms] ease-out active:scale-[0.97]"
-                        disabled={Boolean(actionKey)}
+                        title={lockHint || undefined}
+                        disabled={accountActionsLocked || Boolean(actionKey)}
                         onClick={() => onRunAction(action, record)}
                     >
                         {isRunning ? '...' : action.label}

@@ -1,6 +1,10 @@
 import { EyeIcon, LogOutIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionsHint,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import { SelectionActionBar } from '@/components/layout/SelectionActionBar';
 import type { GroupMemberVisibility } from '@/platform/tauri/bindings';
 import { Button } from '@/ui/shadcn/button';
@@ -46,6 +50,9 @@ export function MyGroupsSelectionBar({
     onLeave(): void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：批量改可见性 / 批量退群都要落到某个账号上。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
 
     return (
         <SelectionActionBar
@@ -77,7 +84,10 @@ export function MyGroupsSelectionBar({
                             type="button"
                             size="sm"
                             variant="ghost"
-                            disabled={selectedCount === 0}
+                            title={lockHint || undefined}
+                            disabled={
+                                selectedCount === 0 || accountActionsLocked
+                            }
                         >
                             <EyeIcon data-icon="inline-start" />
                             {t('dialog.group.actions.visibility')}
@@ -85,9 +95,11 @@ export function MyGroupsSelectionBar({
                     }
                 />
                 <DropdownMenuContent side="top" align="center">
+                    <AccountBoundActionsHint locked={accountActionsLocked} />
                     {visibilityOptions.map((option) => (
                         <DropdownMenuItem
                             key={option}
+                            disabled={accountActionsLocked}
                             onClick={() => onSetVisibility(option)}
                         >
                             {t(visibilityLabelKeys[option])}
@@ -108,7 +120,8 @@ export function MyGroupsSelectionBar({
                         type="button"
                         size="sm"
                         variant="ghost"
-                        disabled={leavableCount === 0}
+                        title={lockHint || undefined}
+                        disabled={leavableCount === 0 || accountActionsLocked}
                         onClick={onLeave}
                     >
                         <LogOutIcon data-icon="inline-start" />

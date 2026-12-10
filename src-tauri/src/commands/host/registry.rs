@@ -4,6 +4,7 @@ use crate::commands::blocking::run_blocking;
 use crate::{error::AppError, state::AppState};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use vrcx_0_core::OwnerId;
 use vrcx_0_host_desktop::vrchat_registry;
 
 use vrcx_0_host_desktop::host_capabilities::{require_host_capability, HostCapability};
@@ -36,6 +37,7 @@ pub async fn app__delete_vrchat_registry_folder(app_handle: AppHandle) -> Result
 #[specta::specta]
 pub async fn app__vrchat_group_order_get(
     state: State<'_, AppState>,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<Vec<String>, AppError> {
     require_host_capability(HostCapability::RegistryPrefs)?;
     // 读路径降级：没有内部会话时返回空列表（明确空状态），不报错。
@@ -47,8 +49,10 @@ pub async fn app__vrchat_group_order_get(
         Err(vrcx_0_composition::Error::NoActiveSession(_)) => return Ok(Vec::new()),
         Err(error) => return Err(error.into()),
     };
+    // 群组顺序是本地注册表里按账号 id 分键的数据：聚焦副号时读写副号的键。
+    let owner_user_id = registry_owner_user_id(&scope.current_user_id, acting_user_id.as_ref());
     run_blocking("group order read", move || {
-        vrchat_registry::get_group_order(&scope.current_user_id)
+        vrchat_registry::get_group_order(&owner_user_id)
     })
     .await
 }
@@ -58,15 +62,25 @@ pub async fn app__vrchat_group_order_get(
 pub async fn app__vrchat_group_order_set(
     state: State<'_, AppState>,
     group_ids: Vec<String>,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<bool, AppError> {
     require_host_capability(HostCapability::RegistryPrefs)?;
     let scope = state
         .runtime_host()
         .require_active_scope("Saving the in-game group order")?;
+    // 群组顺序是本地注册表里按账号 id 分键的数据：聚焦副号时读写副号的键。
+    let owner_user_id = registry_owner_user_id(&scope.current_user_id, acting_user_id.as_ref());
     run_blocking("group order write", move || {
-        vrchat_registry::set_group_order(&scope.current_user_id, &group_ids)
+        vrchat_registry::set_group_order(&owner_user_id, &group_ids)
     })
     .await
+}
+
+/// `actingUserId` 指向其他已保存账号时用该账号的 id，否则用活跃会话 id。
+fn registry_owner_user_id(active_user_id: &str, acting_user_id: Option<&OwnerId>) -> String {
+    vrcx_0_application::accounts::acting_target(acting_user_id, active_user_id)
+        .map(|owner| owner.as_str().to_string())
+        .unwrap_or_else(|| active_user_id.to_string())
 }
 
 #[tauri::command]

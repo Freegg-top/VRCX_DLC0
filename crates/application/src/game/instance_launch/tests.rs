@@ -1,4 +1,5 @@
 use super::*;
+use std::sync::Arc;
 
 use serde::Deserialize;
 use vrcx_0_application_core::{CallRecorder, ScriptedResults};
@@ -139,6 +140,7 @@ async fn auto_join_stops_after_launch_pipe_success() {
             location: "wrld_test:12345~hidden(usr_owner)".to_string(),
             short_name: "tok123".to_string(),
             mode: InstanceLaunchMode::Auto,
+            acting_user_id: None,
         },
     )
     .await
@@ -166,6 +168,7 @@ async fn auto_join_self_invites_after_launch_pipe_false() {
             location: "wrld_test:12345~hidden(usr_owner)".to_string(),
             short_name: "tok123".to_string(),
             mode: InstanceLaunchMode::Auto,
+            acting_user_id: None,
         },
     )
     .await
@@ -196,6 +199,7 @@ async fn open_only_returns_failed_without_self_invite_fallback() {
             location: "wrld_test:12345~hidden(usr_owner)".to_string(),
             short_name: "tok123".to_string(),
             mode: InstanceLaunchMode::OpenOnly,
+            acting_user_id: None,
         },
     )
     .await
@@ -223,6 +227,7 @@ async fn self_invite_only_skips_launch_pipe() {
             location: "wrld_test:12345~hidden(usr_owner)".to_string(),
             short_name: "tok123".to_string(),
             mode: InstanceLaunchMode::SelfInviteOnly,
+            acting_user_id: None,
         },
     )
     .await
@@ -246,6 +251,7 @@ async fn self_invite_prefers_explicit_short_name_over_location_token() {
             location: "wrld_test:12345~hidden(usr_owner)&shortName=staleLocationToken".to_string(),
             short_name: "freshExplicitToken".to_string(),
             mode: InstanceLaunchMode::SelfInviteOnly,
+            acting_user_id: None,
         },
     )
     .await
@@ -276,6 +282,7 @@ async fn self_invite_uses_location_token_when_explicit_short_name_is_empty() {
             location: "wrld_test:12345~hidden(usr_owner)&shortName=locationToken".to_string(),
             short_name: String::new(),
             mode: InstanceLaunchMode::SelfInviteOnly,
+            acting_user_id: None,
         },
     )
     .await
@@ -306,6 +313,7 @@ async fn invalid_join_location_returns_failed_outcome() {
             location: "private".to_string(),
             short_name: "".to_string(),
             mode: InstanceLaunchMode::Auto,
+            acting_user_id: None,
         },
     )
     .await
@@ -338,6 +346,7 @@ async fn self_invite_api_error_maps_to_failed_outcome() {
             location: "wrld_test:12345~hidden(usr_owner)".to_string(),
             short_name: "tok123".to_string(),
             mode: InstanceLaunchMode::SelfInviteOnly,
+            acting_user_id: None,
         },
     )
     .await
@@ -364,6 +373,7 @@ async fn public_launch_resolves_short_name_even_when_token_is_provided() {
             location: "wrld_test:12345".to_string(),
             short_name: "providedTok".to_string(),
             mode: InstanceLaunchMode::OpenOnly,
+            acting_user_id: None,
         },
     )
     .await
@@ -393,6 +403,7 @@ async fn launch_url_omits_short_name_when_none_is_available() {
             location: "wrld_test:12345".to_string(),
             short_name: "".to_string(),
             mode: InstanceLaunchMode::OpenOnly,
+            acting_user_id: None,
         },
     )
     .await
@@ -554,4 +565,67 @@ fn gate_batch_allows_join_for_non_online_presence_but_not_request_invite() {
     assert!(output.targets[0].can_self_invite);
     assert!(output.targets[0].can_open_in_game);
     assert!(!output.targets[0].can_request_invite);
+}
+
+struct ActingFake {
+    calls: std::sync::Mutex<Vec<(String, String)>>,
+}
+
+impl crate::accounts::ActingAccountClient for ActingFake {
+    fn send<'a>(
+        &'a self,
+        acting_user_id: &'a vrcx_0_core::OwnerId,
+        request: vrcx_0_contracts::vrchat_api::VrchatRequest,
+        _scope: vrcx_0_contracts::vrchat_api::VrchatScope,
+    ) -> crate::accounts::ActingAccountFuture<'a> {
+        self.calls.lock().unwrap().push((
+            acting_user_id.as_str().to_string(),
+            request.path.unwrap_or_default(),
+        ));
+        Box::pin(async {
+            Ok(vrcx_0_contracts::vrchat_api::vrchat_response(
+                200,
+                "{}".to_string(),
+            ))
+        })
+    }
+
+    fn endpoint(
+        &self,
+        _acting_user_id: &vrcx_0_core::OwnerId,
+    ) -> vrcx_0_application_core::Result<String> {
+        Ok("https://api.example.test/api/1".into())
+    }
+}
+
+#[tokio::test]
+async fn acting_join_uses_the_isolated_client_and_never_opens_the_launch_pipe() {
+    let api = Arc::new(MockApi::default());
+    let launch_pipe = Arc::new(MockLaunchPipe::with_results(vec![true]));
+    let acting = Arc::new(ActingFake {
+        calls: std::sync::Mutex::new(Vec::new()),
+    });
+    let auth_scope = vrcx_0_application_core::RuntimeAuthScope::new();
+    auth_scope.set("usr_main", VRCHAT_API_DEFAULT_ENDPOINT);
+    let runtime = InstanceLaunchRuntime::new(api.clone(), launch_pipe.clone())
+        .with_acting(auth_scope, acting.clone());
+
+    let outcome = runtime
+        .join(InstanceLaunchInput {
+            location: "wrld_test:12345~hidden(usr_owner)".to_string(),
+            short_name: "tok123".to_string(),
+            mode: InstanceLaunchMode::Auto,
+            acting_user_id: Some(vrcx_0_core::OwnerId::new("usr_other")),
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(outcome, InstanceLaunchOutcome::SelfInvited);
+    // 主会话端口与启动管道都没有被使用。
+    assert!(api.self_invite_calls.is_empty());
+    assert!(launch_pipe.calls.is_empty());
+    let calls = acting.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "usr_other");
+    assert!(calls[0].1.contains("invite/myself/to"));
 }

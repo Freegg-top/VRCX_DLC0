@@ -178,7 +178,7 @@ export function useLocalWorldThumbnails(
         }
         let active = true;
         void commands
-            .appWorldSummariesGet(key.split(','))
+            .appWorldSummariesGet(key.split(','), null)
             .then((rows) => {
                 if (!active) {
                     return;

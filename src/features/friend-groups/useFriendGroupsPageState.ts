@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useMergedFriendRoster } from '@/components/accounts/useMergedFriendRoster';
 import { openGroupDialog, openUserDialog } from '@/services/dialogService';
 import { DEFAULT_TABLE_PAGE_SIZES } from '@/shared/constants/settings';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
@@ -58,9 +59,27 @@ export function useFriendGroupsPageState() {
     const currentUserDisplayName =
         useRuntimeStore((state) => state.auth.currentUserDisplayName) || '';
     const friendsById = useFriendRosterStore((state) => state.friendsById);
+    const rosterUserId = useFriendRosterStore((state) => state.currentUserId);
+    const onlineIds = useFriendRosterStore((state) => state.onlineIds);
+    const activeIds = useFriendRosterStore((state) => state.activeIds);
+    const offlineIds = useFriendRosterStore((state) => state.offlineIds);
+    const orderedFriendIds = useFriendRosterStore(
+        (state) => state.orderedFriendIds
+    );
     const isFriendsLoaded = useFriendRosterStore(
         (state) => state.loadStatus === 'ready'
     );
+    // 成员展开与好友计数用**当前视角账号**的名册（页面是账号绑定页面）：
+    // 活跃账号的内存名册交给合并名册选择器，聚焦非活跃账号时它返回该账号自己的行；
+    // 聚焦活跃账号 / 单账号时原样返回同一批引用。
+    const roster = useMergedFriendRoster({
+        activeUserId: rosterUserId,
+        friendsById,
+        onlineIds,
+        activeIds,
+        offlineIds,
+        orderedFriendIds
+    });
     const tablePageSizes = usePreferencesStore((state) => state.tablePageSizes);
     const pageSizes = useMemo(
         () =>
@@ -84,16 +103,26 @@ export function useFriendGroupsPageState() {
     );
     const [expandState, setExpandState] = useState(createExpandState);
 
-    const friendCount = useMemo(
-        () =>
-            Object.values(friendsById).filter((friend) =>
-                Boolean(friend?.id?.trim())
-            ).length,
-        [friendsById]
-    );
+    // 当前视角账号的名册名称表（成员展开 / 好友计数 / 后台补拉都用它）。
+    const friendNames = useMemo(() => {
+        const names = new Map<string, string>();
+        for (const friend of Object.values(roster.friendsById)) {
+            const id = typeof friend?.id === 'string' ? friend.id.trim() : '';
+            if (id) {
+                names.set(id, friend.displayName?.trim() || id);
+            }
+        }
+        return names;
+    }, [roster.friendsById]);
+    const friendNamesRef = useRef(friendNames);
+    useEffect(() => {
+        friendNamesRef.current = friendNames;
+    }, [friendNames]);
+
+    const friendCount = friendNames.size;
 
     const load = useCallback(async () => {
-        await loadFriendGroups();
+        await loadFriendGroups(friendNamesRef.current);
     }, []);
 
     const openGroup = useCallback((groupId: string) => {
@@ -245,7 +274,7 @@ export function useFriendGroupsPageState() {
         }
         setPageNum(1);
         setExpandState(createExpandState());
-        refreshFriendGroups();
+        refreshFriendGroups(friendNamesRef.current);
     }, [confirm, friendCount, store.fetchRunning, store.loading, t]);
 
     return {

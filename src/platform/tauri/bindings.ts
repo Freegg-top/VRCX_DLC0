@@ -97,9 +97,10 @@ export const commands = {
     appRealtimeRetryNow: () => __TAURI_INVOKE<void>('app__realtime_retry_now'),
     appIngestUserFacts: (entries: JsonValue[]) =>
         __TAURI_INVOKE<null>('app__ingest_user_facts', { entries }),
-    appFriendProfileLoadStart: () =>
+    appFriendProfileLoadStart: (actingUserId: OwnerId | null) =>
         __TAURI_INVOKE<FriendProfileLoadStatusPayload>(
-            'app__friend_profile_load_start'
+            'app__friend_profile_load_start',
+            { actingUserId }
         ),
     appFriendProfileLoadCancel: () =>
         __TAURI_INVOKE<FriendProfileLoadStatusPayload>(
@@ -860,10 +861,15 @@ export const commands = {
     /**
      *  好友的模型页：按好友聚合换模动态（feed_avatar）。
      *  `friend_user_id` 为空返回全部好友；当前账号取认证快照，不由前端传入。
+     *  `ownerUserIds` 显式给出时跨账号合并（None / 空 = 当前活跃会话）。
      */
-    appFriendAvatarUsage: (friendUserId: string) =>
+    appFriendAvatarUsage: (
+        friendUserId: string,
+        ownerUserIds: OwnerId[] | null
+    ) =>
         __TAURI_INVOKE<FriendAvatarUsageRow[]>('app__friend_avatar_usage', {
-            friendUserId
+            friendUserId,
+            ownerUserIds
         }),
     /**  好友的模型页：读取已缓存的删除探测结论（懒探测的结果持久化在本地）。 */
     appFriendAvatarDeleted: (probeKeys: string[]) =>
@@ -978,33 +984,68 @@ export const commands = {
             'app__game_log_previous_instances_by_world_id',
             { worldId, ownerUserIds }
         ),
-    appGameLogSessionsQuery: (input: GameLogSessionsQueryInput) =>
+    /**
+     *  游戏日志会话视图；`ownerUserIds` 显式给出时跨账号合并
+     *  （None / 空 = 当前活跃会话）。
+     */
+    appGameLogSessionsQuery: (
+        input: GameLogSessionsQueryInput,
+        ownerUserIds: OwnerId[] | null
+    ) =>
         __TAURI_INVOKE<GameLogSessionDto[]>('app__game_log_sessions_query', {
-            input
+            input,
+            ownerUserIds
         }),
-    appInstanceHistoryQuery: (input: InstanceHistoryQueryInput) =>
+    /**  实例历史；`ownerUserIds` 显式给出时跨账号合并（None / 空 = 当前活跃会话）。 */
+    appInstanceHistoryQuery: (
+        input: InstanceHistoryQueryInput,
+        ownerUserIds: OwnerId[] | null
+    ) =>
         __TAURI_INVOKE<InstanceHistoryEntryOutput[]>(
             'app__instance_history_query',
-            { input }
+            { input, ownerUserIds }
         ),
     appPlayerListCurrentSnapshot: (currentLocation: string) =>
         __TAURI_INVOKE<PlayerListSnapshotOutput>(
             'app__player_list_current_snapshot',
             { currentLocation }
         ),
-    appInstanceActivityDatesGet: (userId: string) =>
+    /**
+     *  某位玩家的活动日期；`ownerUserIds` 显式给出时跨账号取并集
+     *  （None / 空 = 当前活跃会话）。
+     */
+    appInstanceActivityDatesGet: (
+        userId: string,
+        ownerUserIds: OwnerId[] | null
+    ) =>
         __TAURI_INVOKE<string[]>('app__instance_activity_dates_get', {
-            userId
+            userId,
+            ownerUserIds
         }),
-    appInstanceActivityRowsGet: (startDate: string, endDate: string) =>
+    /**
+     *  好友的活动行；`ownerUserIds` 显式给出时跨账号去重合流
+     *  （None / 空 = 当前活跃会话）。
+     */
+    appInstanceActivityRowsGet: (
+        startDate: string,
+        endDate: string,
+        ownerUserIds: OwnerId[] | null
+    ) =>
         __TAURI_INVOKE<InstanceActivityRowOutput[]>(
             'app__instance_activity_rows_get',
-            { startDate, endDate }
+            { startDate, endDate, ownerUserIds }
         ),
-    appWorldSummariesGet: (worldIds: string[]) =>
+    /**
+     *  世界摘要；`ownerUserIds` 显式给出时世界名回退合并各账号日志
+     *  （None / 空 = 当前活跃会话）。
+     */
+    appWorldSummariesGet: (
+        worldIds: string[],
+        ownerUserIds: OwnerId[] | null
+    ) =>
         __TAURI_INVOKE<{ [key in string]: WorldSummaryOutput }>(
             'app__world_summaries_get',
-            { worldIds }
+            { worldIds, ownerUserIds }
         ),
     appActivityView: (input: ActivityViewBuildInput) =>
         __TAURI_INVOKE<ActivityViewOutput>('app__activity_view', { input }),
@@ -1092,9 +1133,20 @@ export const commands = {
             'app__friend_network_analysis_get',
             { ownerUserIds }
         ),
-    /**  保存一次反查结果；`lastFetchedAt` 由后端写入，返回 null。 */
-    appFriendNetworkAnalysisSave: (input: FriendNetworkAnalysisSaveInput) =>
-        __TAURI_INVOKE<null>('app__friend_network_analysis_save', { input }),
+    /**
+     *  保存一次反查结果；`lastFetchedAt` 由后端写入，返回 null。
+     *
+     *  `ownerUserId` 显式给出时写到该账号的分表（聚焦非活跃账号的保存）；
+     *  None = 当前活跃会话（旧行为）。
+     */
+    appFriendNetworkAnalysisSave: (
+        input: FriendNetworkAnalysisSaveInput,
+        ownerUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<null>('app__friend_network_analysis_save', {
+            input,
+            ownerUserId
+        }),
     /**
      *  「热门世界」榜单：好友们最近扎堆访问的世界（Top 20）。
      *
@@ -1131,9 +1183,20 @@ export const commands = {
             'app__friend_groups_snapshot_get',
             { ownerUserIds }
         ),
-    /**  保存一份好友分组快照；`updatedAt` 由后端写入，返回 null。 */
-    appFriendGroupsSnapshotSave: (input: FriendGroupSnapshotSaveInput) =>
-        __TAURI_INVOKE<null>('app__friend_groups_snapshot_save', { input }),
+    /**
+     *  保存一份好友分组快照；`updatedAt` 由后端写入，返回 null。
+     *
+     *  `ownerUserId` 显式给出时写到该账号的分表（聚焦非活跃账号的保存）；
+     *  None = 当前活跃会话（旧行为）。
+     */
+    appFriendGroupsSnapshotSave: (
+        input: FriendGroupSnapshotSaveInput,
+        ownerUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<null>('app__friend_groups_snapshot_save', {
+            input,
+            ownerUserId
+        }),
     /**
      *  读取关注的非好友玩家列表（owner 由后端从认证会话取，不信任前端传参）。
      *
@@ -1193,16 +1256,32 @@ export const commands = {
         __TAURI_INVOKE<WorldFriendVisitsOutput>('app__world_friend_visits', {
             worldId
         }),
-    appWorldRecentFriendCounts: (worldIds: string[]) =>
+    /**
+     *  最近 7 天各世界的好友数；`ownerUserIds` 显式给出时跨账号合并去重
+     *  （None / 空 = 当前活跃会话）。
+     */
+    appWorldRecentFriendCounts: (
+        worldIds: string[],
+        ownerUserIds: OwnerId[] | null
+    ) =>
         __TAURI_INVOKE<WorldRecentFriendCountRow[]>(
             'app__world_recent_friend_counts',
-            { worldIds }
+            { worldIds, ownerUserIds }
         ),
-    /**  「好友的世界」：返回指定好友游玩过的世界统计（时长/次数），owner 隔离。 */
-    appFriendWorlds: (userId: string, sort: FriendWorldsSort) =>
+    /**
+     *  「好友的世界」：返回指定好友游玩过的世界统计（时长/次数），owner 隔离。
+     *  `ownerUserIds` 显式给出时逐账号聚合后按 world_id 合并
+     *  （None / 空 = 当前活跃会话）。
+     */
+    appFriendWorlds: (
+        userId: string,
+        sort: FriendWorldsSort,
+        ownerUserIds: OwnerId[] | null
+    ) =>
         __TAURI_INVOKE<FriendWorldsOutput>('app__friend_worlds', {
             userId,
-            sort
+            sort,
+            ownerUserIds
         }),
     /**
      *  本地收藏列表。
@@ -1554,8 +1633,11 @@ export const commands = {
             'app__vrchat_avatar_select_fallback',
             { input }
         ),
-    appVrchatAvatarStylesGet: () =>
-        __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_avatar_styles_get'),
+    appVrchatAvatarStylesGet: (actingUserId: OwnerId | null) =>
+        __TAURI_INVOKE<HttpApiExecuteResponse>(
+            'app__vrchat_avatar_styles_get',
+            { actingUserId }
+        ),
     /**
      *  远程收藏添加。
      *
@@ -1884,10 +1966,14 @@ export const commands = {
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_instance_count_get'
         ),
-    appVrchatInstancesActiveGet: () =>
-        __TAURI_INVOKE<RawJson[]>('app__vrchat_instances_active_get'),
-    appVrchatInstancesDiscoverGet: () =>
-        __TAURI_INVOKE<RawJson[]>('app__vrchat_instances_discover_get'),
+    appVrchatInstancesActiveGet: (actingUserId: OwnerId | null) =>
+        __TAURI_INVOKE<RawJson[]>('app__vrchat_instances_active_get', {
+            actingUserId
+        }),
+    appVrchatInstancesDiscoverGet: (actingUserId: OwnerId | null) =>
+        __TAURI_INVOKE<RawJson[]>('app__vrchat_instances_discover_get', {
+            actingUserId
+        }),
     appVrchatInstanceCreate: (input: VrchatInstanceCreateInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_instance_create', {
             input
@@ -2625,10 +2711,18 @@ export const commands = {
             value,
             typeInt
         }),
-    appVrchatGroupOrderGet: () =>
-        __TAURI_INVOKE<string[]>('app__vrchat_group_order_get'),
-    appVrchatGroupOrderSet: (groupIds: string[]) =>
-        __TAURI_INVOKE<boolean>('app__vrchat_group_order_set', { groupIds }),
+    appVrchatGroupOrderGet: (actingUserId: OwnerId | null) =>
+        __TAURI_INVOKE<string[]>('app__vrchat_group_order_get', {
+            actingUserId
+        }),
+    appVrchatGroupOrderSet: (
+        groupIds: string[],
+        actingUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<boolean>('app__vrchat_group_order_set', {
+            groupIds,
+            actingUserId
+        }),
     appDesktopNotification: (
         boldText: string,
         text: string | null,
@@ -6664,6 +6758,8 @@ export type GroupMembershipBatchInput = {
     expectedEndpoint: string;
     action: GroupMembershipBatchAction;
     groupIds?: string[];
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type GroupMembershipBatchItemResult = {
@@ -6710,6 +6806,8 @@ export type GroupModerationBatchInput = {
     groupId: string;
     action: GroupModerationBatchAction;
     targets?: GroupModerationBatchTarget[];
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type GroupModerationBatchItemResult = {
@@ -6984,6 +7082,13 @@ export type InstanceActivityRowOutput = {
     location: string;
     userId: string;
     time: number;
+    /**
+     *  该活动行所属的本地账号 user_id（多账号聚合时用于画账号徽章）。
+     *
+     *  单账号读取或行本身没有归属账号（`owner_id = 0` 的历史行）时省略，
+     *  保持旧输出逐字节不变。
+     */
+    ownerUserId?: string | null;
 };
 
 export type InstanceCreateGroupAccessType = 'members' | 'plus' | 'public';
@@ -7071,6 +7176,8 @@ export type InstanceLaunchInput = {
     location?: string;
     shortName?: string;
     mode?: InstanceLaunchMode;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type InstanceLaunchMode = 'auto' | 'openOnly' | 'selfInviteOnly';
@@ -7125,6 +7232,8 @@ export type InventoryItemsCollectInput = {
     types?: InventoryQueryItemType[];
     notFlags?: InventoryQueryFlag[];
     archived?: boolean | null;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type InventoryItemsCollectOutput = {
@@ -7558,11 +7667,15 @@ export type MutualGraphSnapshotOutput = {
 
 export type MyAvatarByIdInput = {
     avatarId: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type MyAvatarsInput = {
     currentAvatarId?: string;
     previousAvatarSwapTime?: number | null;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type NoteExportItemInput = {
@@ -8775,8 +8888,11 @@ export type SecondarySelfUpdateProjection = {
     bannerColor?: string | null;
     /**  资料图 URL（`iconUrl`）。 */
     iconUrl?: string | null;
-    /**  勋章数组（原样保存 VRChat 载荷里的徽章对象；结构未知）。 */
-    badges?: JsonValue[] | null;
+    /**
+     *  勋章数组（原样保存 VRChat 载荷里的徽章对象；结构未知；
+     *  架构边界：公开 JSON 载荷在类型上用 RawJson 显式标注）。
+     */
+    badges?: RawJson[] | null;
     /**  产生本投影的时间（RFC3339）。 */
     updatedAt: string;
 };
@@ -8906,6 +9022,8 @@ export type SocialFriendRequestAcceptInput = {
     notificationId: string;
     targetUserId: string;
     targetDisplayName?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type SocialFriendRequestCancelInput = {
@@ -8942,6 +9060,8 @@ export type SocialFriendRosterBaselineOutput = {
 
 export type SocialUnfriendBatchInput = {
     targets?: SocialUnfriendBatchTarget[];
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type SocialUnfriendBatchItemResult = {
@@ -9134,6 +9254,8 @@ export type UserGroupsOverviewGroup = {
 export type UserGroupsOverviewInput = {
     currentUserId?: string;
     endpoint?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type UserGroupsOverviewOutput = {
@@ -9229,6 +9351,8 @@ export type VrchatAuthSavedPasswordClearInput = {
 
 export type VrchatAvatarIdInput = {
     avatarId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatAvatarListByUserInput = {
@@ -9248,6 +9372,8 @@ export type VrchatAvatarModerationInput = {
 export type VrchatAvatarSaveInput = {
     avatarId?: string;
     params: AvatarUpdateRequest;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatBoopInput = {
@@ -9351,29 +9477,39 @@ export type VrchatFriendUserInput = {
 export type VrchatGroupGalleryCreateInput = {
     groupId?: string;
     params: GroupGalleryMutation;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupGalleryDeleteInput = {
     groupId?: string;
     galleryId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupGalleryEditInput = {
     groupId?: string;
     galleryId?: string;
     params: GroupGalleryMutation;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupGalleryImageAddInput = {
     groupId?: string;
     galleryId?: string;
     fileId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupGalleryImageDeleteInput = {
     groupId?: string;
     galleryId?: string;
     imageId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupGalleryInput = {
@@ -9381,10 +9517,14 @@ export type VrchatGroupGalleryInput = {
     galleryId?: string;
     n?: number;
     offset?: number;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupIdInput = {
     groupId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupJoinRequestRespondInput = {
@@ -9392,6 +9532,8 @@ export type VrchatGroupJoinRequestRespondInput = {
     userId?: string;
     action: GroupJoinRequestAction;
     block?: boolean;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupJoinRequestsInput = {
@@ -9399,6 +9541,8 @@ export type VrchatGroupJoinRequestsInput = {
     n?: number;
     offset?: number;
     blocked?: boolean;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupLogsInput = {
@@ -9409,18 +9553,24 @@ export type VrchatGroupLogsInput = {
     startDate?: string;
     endDate?: string;
     targetIds?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupMemberPropsInput = {
     groupId?: string;
     userId?: string;
     params: GroupMemberPatch;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupMemberRoleInput = {
     groupId?: string;
     userId?: string;
     roleId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupMembersInput = {
@@ -9429,6 +9579,8 @@ export type VrchatGroupMembersInput = {
     offset?: number;
     sort?: GroupMemberSort;
     roleId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupMembersSearchInput = {
@@ -9436,73 +9588,101 @@ export type VrchatGroupMembersSearchInput = {
     n?: number;
     offset?: number;
     query?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupMembershipListInput = {
     userId?: string;
     status: GroupMembershipListStatus;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupPagedInput = {
     groupId?: string;
     n?: number;
     offset?: number;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupPostCreateInput = {
     groupId?: string;
     params: GroupPostMutation;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupPostDeleteInput = {
     groupId?: string;
     postId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupPostEditInput = {
     groupId?: string;
     postId?: string;
     params: GroupPostMutation;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupProfileInput = {
     groupId?: string;
     includeRoles?: boolean;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupRepresentationInput = {
     groupId?: string;
     isRepresenting?: boolean;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupRoleCreateInput = {
     groupId?: string;
     params: GroupRoleMutation;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupRoleInput = {
     groupId?: string;
     roleId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupRoleUpdateInput = {
     groupId?: string;
     roleId?: string;
     params: GroupRoleMutation;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupUpdateInput = {
     groupId?: string;
     params: GroupProfileUpdate;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupUserGroupsInput = {
     userId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatGroupUserInput = {
     groupId?: string;
     userId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatInstanceCalendarLinkInput = {
@@ -9533,6 +9713,8 @@ export type VrchatInstanceSelfInviteInput = {
     worldId?: string;
     instanceId?: string;
     shortName?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatInstanceShortNameInput = {
@@ -9614,40 +9796,58 @@ export type VrchatMediaAvatarGalleryOrderInput = {
 
 export type VrchatMediaCosmeticsIndexInput = {
     itemType: ProfileDecorationEquipSlot;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaEmojiUploadInput = {
     imageData?: string;
     params: EmojiUploadParams;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaFileIdInput = {
     fileId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaFilesInput = {
     params?: MediaFileListParams;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaImageUploadInput = {
     imageData?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaInventoryItemInput = {
     inventoryId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaInventoryItemUpdateInput = {
     inventoryId?: string;
     params: InventoryItemUpdateRequest;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaInventoryItemsInput = {
     params?: InventoryListParams;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaInventoryTemplateInput = {
     inventoryTemplateId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaLegacyImageUploadInput = {
@@ -9665,6 +9865,8 @@ export type VrchatMediaPrintUploadInput = {
     imageData?: string;
     cropWhiteBorder?: boolean;
     params: PrintUploadParams;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaPrintsInput = {
@@ -9675,14 +9877,20 @@ export type VrchatMediaPrintsInput = {
 export type VrchatMediaProfileDecorationEquipInput = {
     inventoryId?: string;
     equipSlot: ProfileDecorationEquipSlot;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaProfileDecorationUnequipInput = {
     equipSlot: ProfileDecorationEquipSlot;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaRewardRedeemInput = {
     code?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaUserInventoryItemInput = {
@@ -9693,11 +9901,15 @@ export type VrchatMediaUserInventoryItemInput = {
 export type VrchatPrintFavoriteSetInput = {
     printId?: string;
     favorite?: boolean;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatPrintFavoritesSetInput = {
     printIds?: string[];
     favorite?: boolean;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatRequestInvitePhotoSendInput = {
@@ -9721,6 +9933,8 @@ export type VrchatRichPresenceDisableResult = {
 
 export type VrchatSearchGroupsInput = {
     params?: GroupSearchParams;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatSearchShortNameInput = {
@@ -9729,11 +9943,15 @@ export type VrchatSearchShortNameInput = {
 
 export type VrchatSearchUsersInput = {
     params?: UserSearchParams;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatSearchWorldsInput = {
     params?: WorldSearchParams;
     option: string | null;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatToolsCalendarDiscoverInput = {
@@ -9743,6 +9961,8 @@ export type VrchatToolsCalendarDiscoverInput = {
 export type VrchatToolsCalendarEventInput = {
     groupId?: string;
     eventId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatToolsCalendarGroupInput = {
@@ -9757,17 +9977,23 @@ export type VrchatToolsFollowGroupEventInput = {
     groupId?: string;
     eventId?: string;
     isFollowing?: boolean;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatToolsGroupEventCreateInput = {
     groupId: string;
     event: GroupCalendarEventMutation;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatToolsGroupEventUpdateInput = {
     groupId: string;
     eventId: string;
     event: GroupCalendarEventMutation;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatToolsInviteMessageEditInput = {

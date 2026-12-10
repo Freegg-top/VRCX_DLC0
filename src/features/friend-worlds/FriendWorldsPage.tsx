@@ -1,6 +1,7 @@
 import { Globe, UsersRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { FriendPicker } from '@/components/friends/FriendPicker';
 import {
     EmptyState,
@@ -48,7 +49,21 @@ function WorldThumb({ url, name }: { url: string; name: string }) {
     );
 }
 
+/**
+ * 好友的世界页（账号绑定页面）。
+ *
+ * 聚合模式整页不可用（门挡住，页面主体的 hooks 全部不跑）；聚焦某个账号后
+ * 显示**该账号**的好友。路由与导航项保持可见可点。
+ */
 export function FriendWorldsPage() {
+    return (
+        <AccountBoundPageGate>
+            <FriendWorldsPageContent />
+        </AccountBoundPageGate>
+    );
+}
+
+function FriendWorldsPageContent() {
     const { t } = useTranslation();
     const controller = useFriendWorldsPageController();
     const {

@@ -55,6 +55,7 @@ export function useFriendLogPageController() {
     });
     const shiftHeld = useShiftKeyHeld();
     const rowActions = useFriendLogRowActions({
+        activeUserId: rows.activeUserId,
         currentUserId: rows.currentUserId,
         loadStatus: rows.loadStatus,
         rowsOwnerUserId: rows.rowsOwnerUserId,

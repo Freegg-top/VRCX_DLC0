@@ -1,3 +1,4 @@
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { PageScaffold } from '@/components/layout/PageScaffold';
 import { useFriendNumberRemapStore } from '@/state/friendNumberRemapStore';
 
@@ -6,9 +7,23 @@ import { FriendListToolbar } from './components/FriendListToolbar';
 import { FriendListSelectedIdsContext } from './friendListSelectionContext';
 import { useFriendListPageController } from './useFriendListPageController';
 
+/**
+ * 好友列表页（账号绑定页面）。
+ *
+ * 聚合模式整页不可用（门挡住，页面主体的 hooks 全部不跑）；聚焦某个账号后
+ * 显示**该账号**的好友列表。路由与导航项保持可见可点。
+ */
 export function FriendListPage({
     embedded = false
 }: { embedded?: boolean } = {}) {
+    return (
+        <AccountBoundPageGate>
+            <FriendListPageContent embedded={embedded} />
+        </AccountBoundPageGate>
+    );
+}
+
+function FriendListPageContent({ embedded }: { embedded: boolean }) {
     const {
         actions,
         filters,

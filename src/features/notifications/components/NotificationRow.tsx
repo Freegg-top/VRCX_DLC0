@@ -40,6 +40,7 @@ import {
     NotificationActionScopeTooltip
 } from './NotificationActionScope';
 import { NotificationMessage } from './NotificationMessage';
+import { NotificationOwnerSigil } from './NotificationOwnerSigil';
 import {
     NOTIFICATION_ROW_HOVER_REVEAL,
     NotificationEmojiPreview,
@@ -226,6 +227,7 @@ export const NotificationRow = memo(function NotificationRow({
                     >
                         {typeLabel}
                     </span>
+                    <NotificationOwnerSigil notificationId={notification.id} />
                 </div>
                 <NotificationText
                     notificationId={notification.id}

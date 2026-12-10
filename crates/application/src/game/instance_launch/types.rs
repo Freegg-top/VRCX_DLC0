@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use vrcx_0_application_core::Result;
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
 use vrcx_0_core::presence::PresenceKind;
+use vrcx_0_core::OwnerId;
 
 pub type InstanceLaunchApiFuture<'a> = BoxFuture<'a, Result<VrchatResponse>>;
 
@@ -43,6 +44,9 @@ pub struct InstanceLaunchInput {
     pub short_name: String,
     #[serde(default)]
     pub mode: InstanceLaunchMode,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, specta::Type, PartialEq, Eq)]

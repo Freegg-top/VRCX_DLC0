@@ -8,7 +8,9 @@ import {
     type GameLogWriteKind,
     type InstanceHistoryEntryOutput
 } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
 import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
 import {
     DEFAULT_MAX_TABLE_SIZE,
     DEFAULT_SEARCH_LIMIT
@@ -384,14 +386,17 @@ const gameLog = {
             return [];
         }
 
-        // 实例历史命令后端尚未加 ownerUserIds（无 *_for_owners 入口），
-        // 保持单账号查询；后端补上后改回 callWithOwnerScope 即可聚合。
-        return commands.appInstanceHistoryQuery({
-            userId: normalizedUserId,
-            dateFrom,
-            dateTo,
-            limit
-        });
+        // 后端已加 ownerUserIds：聚焦=该账号，聚合=合并，单账号=null（旧路径）。
+        return callWithOptionalOwnerScope(
+            commands.appInstanceHistoryQuery,
+            getOwnerDataScope(),
+            {
+                userId: normalizedUserId,
+                dateFrom,
+                dateTo,
+                limit
+            }
+        );
     },
 
     getPreviousInstancesByWorldId(input: GameLogUserIdentity) {
@@ -560,10 +565,14 @@ const gameLog = {
     },
 
     deleteGameLogInstanceByInstanceId(input: GameLogInstanceDeleteInput) {
+        // 聚合态只读：删除的是某个账号的游戏日志（服务层兜底，UI 已禁用）。
+        throwIfAccountBoundActionLocked();
         return commands.appGameLogInstanceDeleteByLocation(input.location);
     },
 
     deleteGameLogInstance(input: GameLogInstanceDeleteInput) {
+        // 聚合态只读：删除的是某个账号的游戏日志（服务层兜底，UI 已禁用）。
+        throwIfAccountBoundActionLocked();
         const eventIds = Array.isArray(input.events)
             ? input.events.filter(
                   (value) => Number.isFinite(value) && value > 0
@@ -576,6 +585,8 @@ const gameLog = {
     },
 
     async deleteGameLogEntry(input: GameLogDatabaseRow) {
+        // 聚合态只读：删除的是某个账号的游戏日志（服务层兜底，UI 已禁用）。
+        throwIfAccountBoundActionLocked();
         switch (input.type) {
             case 'VideoPlay':
             case 'Event':

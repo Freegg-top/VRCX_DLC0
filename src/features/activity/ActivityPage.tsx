@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { LoadingState, PageScaffold } from '@/components/layout/PageScaffold';
 
 const ActivityPageImpl = lazy(() =>
@@ -10,14 +11,16 @@ const ActivityPageImpl = lazy(() =>
 
 export function ActivityPage() {
     return (
-        <Suspense
-            fallback={
-                <PageScaffold>
-                    <LoadingState />
-                </PageScaffold>
-            }
-        >
-            <ActivityPageImpl />
-        </Suspense>
+        <AccountBoundPageGate>
+            <Suspense
+                fallback={
+                    <PageScaffold>
+                        <LoadingState />
+                    </PageScaffold>
+                }
+            >
+                <ActivityPageImpl />
+            </Suspense>
+        </AccountBoundPageGate>
     );
 }

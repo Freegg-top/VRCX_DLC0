@@ -3,6 +3,10 @@ import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import { AccountSigilGroup } from '@/components/accounts/AccountSigilGroup';
 import { useFriendAccountIdentities } from '@/components/accounts/useFriendAccountIdentities';
 import type { AppColumnDef } from '@/components/data-table/appTable';
@@ -111,6 +115,45 @@ function bioLinks(row: FriendListRow): string[] {
 function FriendListAccountsCell({ friendId }: { friendId: string }) {
     const identities = useFriendAccountIdentities(friendId);
     return <AccountSigilGroup identities={identities} />;
+}
+
+/**
+ * 「删好友」单元格：聚合态禁用 + 提示「聚焦账号后可用」。
+ *
+ * 页面本身已被 AccountBoundPageGate 挡住（聚合态整页不可用），这里是入口层的
+ * 第二道闸：任何把页面主体挂进聚合态的路径都不会出现「点了就删」的按钮。
+ */
+function FriendListUnfriendCell({
+    friend,
+    disabled,
+    onConfirmDeleteFriend
+}: {
+    friend: FriendListRow;
+    disabled: boolean;
+    onConfirmDeleteFriend(friend: FriendListRow): void;
+}) {
+    const { t } = useTranslation();
+    const { locked } = useAccountBoundActionLock();
+
+    return (
+        <AccountBoundActionTooltip locked={locked}>
+            <HintTooltip label={t('table.friendList.unfriend')}>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="text-destructive size-7"
+                    disabled={disabled || locked}
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onConfirmDeleteFriend(friend);
+                    }}
+                >
+                    <UserMinusIcon data-icon="inline-start" />
+                </Button>
+            </HintTooltip>
+        </AccountBoundActionTooltip>
+    );
 }
 
 export function useFriendListColumns({
@@ -616,24 +659,14 @@ export function useFriendListColumns({
                 cell: ({ row }) => {
                     const friendId = normalizeId(row.original?.id);
                     return (
-                        <HintTooltip label={t('table.friendList.unfriend')}>
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="text-destructive size-7"
-                                disabled={
-                                    !currentUserId ||
-                                    deletingFriendIds.has(friendId)
-                                }
-                                onClick={(event) => {
-                                    event.stopPropagation();
-                                    onConfirmDeleteFriend(row.original);
-                                }}
-                            >
-                                <UserMinusIcon data-icon="inline-start" />
-                            </Button>
-                        </HintTooltip>
+                        <FriendListUnfriendCell
+                            friend={row.original}
+                            disabled={
+                                !currentUserId ||
+                                deletingFriendIds.has(friendId)
+                            }
+                            onConfirmDeleteFriend={onConfirmDeleteFriend}
+                        />
                     );
                 }
             }

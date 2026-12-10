@@ -3,9 +3,19 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
+    AccountBoundActionsHint,
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
+import {
     commands,
     type SavedGroupFavoritesSnapshot
 } from '@/platform/tauri/bindings';
+import {
+    addSavedGroupFavorite,
+    createSavedGroupCollection,
+    removeSavedGroupFavorite
+} from '@/services/savedGroupFavoritesService';
 import { toast } from '@/services/toastService';
 import { SAVED_GROUP_FAVORITES_CHANGED_EVENT } from '@/shared/events/savedGroupFavoritesEvents';
 import { useModalStore } from '@/state/modalStore';
@@ -23,6 +33,9 @@ import {
 
 export function SavedGroupFavoriteButton({ groupId }: { groupId: string }) {
     const { t } = useTranslation();
+    // 聚合态只读：收藏分组是账号维度的写操作。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const [snapshot, setSnapshot] = useState<SavedGroupFavoritesSnapshot>({
         collections: []
     });
@@ -75,7 +88,7 @@ export function SavedGroupFavoriteButton({ groupId }: { groupId: string }) {
             const previousIds = new Set(
                 snapshot.collections.map((collection) => collection.id)
             );
-            await commands.appSavedGroupCollectionCreate({ name });
+            await createSavedGroupCollection(name);
             const next = await commands.appSavedGroupFavoritesGet();
             const collection = next.collections.find(
                 (candidate) => !previousIds.has(candidate.id)
@@ -83,7 +96,7 @@ export function SavedGroupFavoriteButton({ groupId }: { groupId: string }) {
             if (!collection) {
                 throw new Error('Saved group collection was not created.');
             }
-            await commands.appSavedGroupFavoriteAdd({
+            await addSavedGroupFavorite({
                 collectionId: collection.id,
                 groupId
             });
@@ -92,27 +105,31 @@ export function SavedGroupFavoriteButton({ groupId }: { groupId: string }) {
 
     return (
         <DropdownMenu>
-            <HintTooltip label={t('saved_group_favorites.toggle')}>
-                <DropdownMenuTrigger
-                    render={
-                        <Button
-                            type="button"
-                            size="icon-lg"
-                            variant={
-                                favoriteCollection ? 'secondary' : 'outline'
-                            }
-                            disabled={busy}
-                        >
-                            <StarIcon
-                                className={
-                                    favoriteCollection ? 'fill-current' : ''
+            <AccountBoundActionTooltip locked={accountActionsLocked}>
+                <HintTooltip label={t('saved_group_favorites.toggle')}>
+                    <DropdownMenuTrigger
+                        render={
+                            <Button
+                                type="button"
+                                size="icon-lg"
+                                variant={
+                                    favoriteCollection ? 'secondary' : 'outline'
                                 }
-                            />
-                        </Button>
-                    }
-                />
-            </HintTooltip>
+                                disabled={busy || accountActionsLocked}
+                                title={lockHint || undefined}
+                            >
+                                <StarIcon
+                                    className={
+                                        favoriteCollection ? 'fill-current' : ''
+                                    }
+                                />
+                            </Button>
+                        }
+                    />
+                </HintTooltip>
+            </AccountBoundActionTooltip>
             <DropdownMenuContent align="end" className="w-64">
+                <AccountBoundActionsHint locked={accountActionsLocked} />
                 {favoriteCollection ? (
                     <DropdownMenuGroup>
                         <DropdownMenuLabel>
@@ -120,12 +137,10 @@ export function SavedGroupFavoriteButton({ groupId }: { groupId: string }) {
                         </DropdownMenuLabel>
                         <DropdownMenuItem
                             variant="destructive"
-                            disabled={busy}
+                            disabled={busy || accountActionsLocked}
                             onClick={() =>
                                 void mutate(() =>
-                                    commands.appSavedGroupFavoriteRemove({
-                                        groupId
-                                    })
+                                    removeSavedGroupFavorite(groupId)
                                 )
                             }
                         >
@@ -146,10 +161,10 @@ export function SavedGroupFavoriteButton({ groupId }: { groupId: string }) {
                             {snapshot.collections.map((collection) => (
                                 <DropdownMenuItem
                                     key={collection.id}
-                                    disabled={busy}
+                                    disabled={busy || accountActionsLocked}
                                     onClick={() =>
                                         void mutate(() =>
-                                            commands.appSavedGroupFavoriteAdd({
+                                            addSavedGroupFavorite({
                                                 collectionId: collection.id,
                                                 groupId
                                             })
@@ -165,7 +180,7 @@ export function SavedGroupFavoriteButton({ groupId }: { groupId: string }) {
                         ) : null}
                         <DropdownMenuGroup>
                             <DropdownMenuItem
-                                disabled={busy}
+                                disabled={busy || accountActionsLocked}
                                 onClick={() => {
                                     void createAndAdd();
                                 }}

@@ -276,3 +276,82 @@ async fn friend_removed_during_list_request_is_not_backfilled() -> Result<()> {
     assert!(store.commits.lock().unwrap().is_empty());
     Ok(())
 }
+
+struct ActingRefreshClient {
+    calls: Mutex<Vec<(String, VrchatRequest)>>,
+}
+
+impl crate::accounts::ActingAccountClient for ActingRefreshClient {
+    fn send<'a>(
+        &'a self,
+        acting_user_id: &'a OwnerId,
+        request: VrchatRequest,
+        _scope: VrchatScope,
+    ) -> crate::accounts::ActingAccountFuture<'a> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push((acting_user_id.as_str().to_string(), request));
+        Box::pin(async {
+            Ok(VrchatResponse {
+                status: 200,
+                data: json!([{ "id": "usr_mutual" }]).to_string(),
+            })
+        })
+    }
+
+    fn endpoint(&self, _acting_user_id: &OwnerId) -> Result<String> {
+        Ok("https://api.example.test/api/1".into())
+    }
+}
+
+#[tokio::test]
+async fn friend_refresh_with_acting_identity_uses_the_isolated_client() -> Result<()> {
+    let (_dir, runtime, _session) = runtime_with_active_session("mutual-refresh-acting")?;
+    runtime
+        .auth_scope()
+        .set("usr_main", "https://api.vrchat.cloud/api/1");
+    let store = RecordingStore::default();
+    // 主会话端口收到任何请求都会暴露为 500。
+    let remote = ResponsePort {
+        status: 500,
+        rows: json!({}),
+        before_response: || {},
+        sent: Mutex::default(),
+    };
+    let acting = ActingRefreshClient {
+        calls: Mutex::new(Vec::new()),
+    };
+    let deps =
+        MutualGraphRequestDeps::new(&store, &remote, runtime.auth_scope()).with_acting(&acting);
+
+    let output = refresh_mutual_graph_friend(
+        deps,
+        MutualGraphFriendRefreshInput {
+            owner_user_id: OwnerId::new("usr_other"),
+            friend_id: "usr_friend".into(),
+        },
+    )
+    .await?;
+
+    assert_eq!(output.status, MutualGraphFriendRefreshStatus::Refreshed);
+    assert!(remote.sent.lock().unwrap().is_empty());
+    let calls = acting.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "usr_other");
+    assert!(calls[0]
+        .1
+        .path
+        .as_deref()
+        .unwrap_or_default()
+        .contains("mutual"));
+    // 结果写副号自己的 owner 分表。
+    let commits = store.commits.lock().unwrap();
+    assert_eq!(commits.len(), 1);
+    assert_eq!(commits[0].owner_user_id, "usr_other");
+    assert_eq!(
+        commits[0].mutual_ids.as_deref(),
+        Some(["usr_mutual".to_string()].as_slice())
+    );
+    Ok(())
+}

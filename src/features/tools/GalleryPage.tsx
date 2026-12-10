@@ -1,6 +1,7 @@
 import type { ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { FileDropOverlay } from '@/components/file-drop/FileDropOverlay';
 import { PageBody, PageScaffold } from '@/components/layout/PageScaffold';
 
@@ -12,6 +13,15 @@ import type { GalleryProfileField, GalleryUploadOptions } from './galleryTypes';
 import { useGalleryPageController } from './useGalleryPageController';
 
 export function GalleryPage() {
+    // 聚合态整页不可用：上传 / 删除 / 打印收藏 / VRC+ 图标都要写进某个账号。
+    return (
+        <AccountBoundPageGate>
+            <GalleryPageContent />
+        </AccountBoundPageGate>
+    );
+}
+
+function GalleryPageContent() {
     const { t } = useTranslation();
     const { pasteScopeRef, uploadInputRef, ...pageState } =
         useGalleryPageController();

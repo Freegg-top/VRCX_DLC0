@@ -195,6 +195,8 @@ impl McpMutualGraphPort for DesktopMcpMutualGraphAdapter {
             Arc::new(vrcx_0_outbound_adapters::VrchatRequestAdapter::new(
                 Arc::clone(&self.web),
             )),
+            // MCP 适配器只有活跃会话维度，不装配动作身份端口。
+            None,
             self.auth_scope.clone(),
             self.tasks.clone(),
         )

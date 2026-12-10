@@ -53,6 +53,42 @@ pub fn acting_client_unavailable() -> Error {
     Error::Custom("acting account client is unavailable on this host.".into())
 }
 
+/// 一次「以指定账号执行」的请求上下文（端口 + 目标账号）。
+#[derive(Clone, Copy)]
+pub struct ActingRequest<'a> {
+    pub client: &'a dyn ActingAccountClient,
+    pub owner: &'a OwnerId,
+}
+
+impl ActingRequest<'_> {
+    /// 该账号 saved credentials 的 API 端点（请求构造用；适配器会再次重写）。
+    pub fn endpoint(&self) -> Result<String> {
+        self.client.endpoint(self.owner)
+    }
+
+    /// 用该账号的隔离客户端执行请求。
+    pub async fn send(&self, request: VrchatRequest, scope: VrchatScope) -> Result<VrchatResponse> {
+        self.client.send(self.owner, request, scope).await
+    }
+}
+
+/// 解析动作身份端口 + 目标，供各命令族统一分发：
+///
+/// - 缺省 / 空值 / 与活跃账号相同 → `Ok(None)`，调用方继续走主会话（零回归）；
+/// - 其他已保存账号 → `Ok(Some(_))`，用隔离客户端执行；
+/// - 其他账号但宿主没有装配端口 → 明确错误（绝不静默写活跃账号）。
+pub fn resolve_acting<'a>(
+    acting: Option<&'a dyn ActingAccountClient>,
+    acting_user_id: Option<&'a OwnerId>,
+    active_user_id: &str,
+) -> Result<Option<ActingRequest<'a>>> {
+    let Some(owner) = acting_target(acting_user_id, active_user_id) else {
+        return Ok(None);
+    };
+    let client = acting.ok_or_else(acting_client_unavailable)?;
+    Ok(Some(ActingRequest { client, owner }))
+}
+
 #[cfg(test)]
 mod tests {
     use vrcx_0_core::OwnerId;

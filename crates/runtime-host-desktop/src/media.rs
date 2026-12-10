@@ -30,6 +30,8 @@ pub struct DesktopMediaRuntime {
     pub(crate) auth_scope: RuntimeAuthScope,
     pub(crate) remote_mutations: Arc<RemoteMutationGate>,
     pub(crate) diagnostics: RuntimeDiagnostics,
+    /// 动作身份（多账号）：库存收集等媒体读命令按账号执行。
+    pub(crate) acting: Arc<dyn vrcx_0_application::accounts::ActingAccountClient>,
 }
 
 impl DesktopMediaRuntime {
@@ -134,10 +136,15 @@ impl DesktopMediaRuntime {
         )?)
     }
 
-    pub fn set_print_favorite(&self, print_id: &str, favorite: bool) -> Result<PrintFavoriteState> {
+    pub fn set_print_favorite(
+        &self,
+        print_id: &str,
+        favorite: bool,
+        acting_user_id: Option<&vrcx_0_core::OwnerId>,
+    ) -> Result<PrintFavoriteState> {
         Ok(set_print_favorite(
             self.print_adapter.as_ref(),
-            &self.auth_scope.snapshot().current_user_id,
+            &self.print_favorite_owner(acting_user_id),
             print_id,
             favorite,
         )?)
@@ -147,13 +154,23 @@ impl DesktopMediaRuntime {
         &self,
         print_ids: &[String],
         favorite: bool,
+        acting_user_id: Option<&vrcx_0_core::OwnerId>,
     ) -> Result<PrintFavoriteBulkResult> {
         Ok(set_print_favorites(
             self.print_adapter.as_ref(),
-            &self.auth_scope.snapshot().current_user_id,
+            &self.print_favorite_owner(acting_user_id),
             print_ids,
             favorite,
         )?)
+    }
+
+    /// 打印收藏按 owner 分表存放：`actingUserId` 指向副号时写副号自己的行
+    /// （纯本地操作，不触碰任何远程会话）。
+    fn print_favorite_owner(&self, acting_user_id: Option<&vrcx_0_core::OwnerId>) -> String {
+        let active_user_id = self.auth_scope.snapshot().current_user_id;
+        vrcx_0_application::accounts::acting_target(acting_user_id, &active_user_id)
+            .map(|owner| owner.as_str().to_string())
+            .unwrap_or(active_user_id)
     }
 
     pub async fn collect_inventory_items(
@@ -161,7 +178,15 @@ impl DesktopMediaRuntime {
         input: InventoryItemsCollectInput,
     ) -> Result<InventoryItemsCollectOutput> {
         let expected_scope = self.auth_scope.snapshot();
-        if !expected_scope.active || expected_scope.current_user_id.trim().is_empty() {
+        // 以副账号身份收集时不依赖主会话活跃状态。
+        let is_acting = vrcx_0_application::accounts::acting_target(
+            input.acting_user_id.as_ref(),
+            &expected_scope.current_user_id,
+        )
+        .is_some();
+        if !is_acting
+            && (!expected_scope.active || expected_scope.current_user_id.trim().is_empty())
+        {
             return Err(vrcx_0_application_core::Error::Custom(
                 "Inventory collect requires an authenticated session.".into(),
             )
@@ -172,7 +197,8 @@ impl DesktopMediaRuntime {
                 &self.inventory_remote,
                 &self.auth_scope,
                 expected_scope,
-            ),
+            )
+            .with_acting(self.acting.as_ref()),
             input,
         )
         .await?)

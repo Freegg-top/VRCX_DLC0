@@ -79,15 +79,17 @@ pub use groups::{
     UserGroupsOverviewInput, UserGroupsOverviewOutput,
 };
 pub use groups::{
-    run_group_membership_batch, GroupMembershipBatchAction, GroupMembershipBatchCoordinator,
-    GroupMembershipBatchInput, GroupMembershipBatchItemResult, GroupMembershipBatchItemState,
-    GroupMembershipBatchProgress, GroupMembershipBatchResult, VrchatGroupMembershipBatchActions,
+    run_group_membership_batch, run_group_membership_batch_as, GroupMembershipBatchAction,
+    GroupMembershipBatchCoordinator, GroupMembershipBatchInput, GroupMembershipBatchItemResult,
+    GroupMembershipBatchItemState, GroupMembershipBatchProgress, GroupMembershipBatchResult,
+    VrchatGroupMembershipBatchActingActions, VrchatGroupMembershipBatchActions,
     GROUP_MEMBERSHIP_BATCH_MAX_TARGETS,
 };
 pub use groups::{
-    run_group_moderation_batch, GroupModerationBatchAction, GroupModerationBatchCoordinator,
-    GroupModerationBatchInput, GroupModerationBatchItemResult, GroupModerationBatchItemState,
-    GroupModerationBatchProgress, GroupModerationBatchResult, GroupModerationBatchTarget,
+    run_group_moderation_batch, run_group_moderation_batch_as, GroupModerationBatchAction,
+    GroupModerationBatchCoordinator, GroupModerationBatchInput, GroupModerationBatchItemResult,
+    GroupModerationBatchItemState, GroupModerationBatchProgress, GroupModerationBatchResult,
+    GroupModerationBatchTarget, VrchatGroupModerationBatchActingActions,
     VrchatGroupModerationBatchActions, GROUP_MODERATION_BATCH_MAX_OPERATIONS,
     GROUP_MODERATION_BATCH_MAX_TARGETS,
 };

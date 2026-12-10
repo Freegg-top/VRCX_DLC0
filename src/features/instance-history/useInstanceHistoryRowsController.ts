@@ -18,6 +18,7 @@ import {
     sanitizeInstanceHistoryMode,
     selectDefaultInstanceHistoryDay
 } from './instanceHistoryDayMode';
+import { queryInstanceHistoryRows } from './instanceHistoryScopedQueries';
 
 export function useInstanceHistoryRowsController({
     activeUserId,
@@ -110,11 +111,11 @@ export function useInstanceHistoryRowsController({
         setError('');
         setDetailRow(null);
 
-        gameLogRepository
-            .getPreviousInstancesByUserId(
-                { id: activeUserId },
-                { dateFrom: historyDateFrom, dateTo: historyDateTo }
-            )
+        queryInstanceHistoryRows({
+            userId: activeUserId,
+            dateFrom: historyDateFrom,
+            dateTo: historyDateTo
+        })
             .then((nextRows) => {
                 if (!active) {
                     return;

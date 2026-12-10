@@ -14,6 +14,10 @@ import {
 import type { CSSProperties, ElementType, MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionsHint,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import { AvatarPlatformDots } from '@/components/avatars/AvatarPlatformDots';
 import { DeferredContextMenu } from '@/components/DeferredContextMenu';
 import { DeferredDropdownMenu } from '@/components/DeferredDropdownMenu';
@@ -83,6 +87,11 @@ export function AvatarActionMenuItems({
     onAction
 }: AvatarActionMenuItemsProps) {
     const { t } = useTranslation();
+    // 聚合态只读：切换模型 / 改标签 / 改详情 / 换图 / 改公开状态 / 生成 impostor
+    // 都要以某个账号的身份写入；「查看详情」是纯浏览，保持可用。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
+    const writeDisabled = disabled || accountActionsLocked;
 
     const isPublic = avatar?.releaseStatus === 'public';
     const releaseAction: MyAvatarAction = isPublic
@@ -111,13 +120,15 @@ export function AvatarActionMenuItems({
                 </Label>
             </Group>
             <Separator />
+            <AccountBoundActionsHint locked={accountActionsLocked} />
             <Group>
                 <Item {...actionItemProps('details')}>
                     <EyeIcon />
                     {t('common.actions.view_details')}
                 </Item>
                 <Item
-                    disabled={disabled || isActive}
+                    title={lockHint || undefined}
+                    disabled={writeDisabled || isActive}
                     {...actionItemProps('wear')}
                 >
                     <CheckIcon />
@@ -129,28 +140,32 @@ export function AvatarActionMenuItems({
                     <Separator />
                     <Group>
                         <Item
-                            disabled={disabled}
+                            title={lockHint || undefined}
+                            disabled={writeDisabled}
                             {...actionItemProps('manageTags')}
                         >
                             <TagsIcon />
                             {t('dialog.avatar.actions.manage_tags')}
                         </Item>
                         <Item
-                            disabled={disabled}
+                            title={lockHint || undefined}
+                            disabled={writeDisabled}
                             {...actionItemProps('editDetails')}
                         >
                             <PencilIcon />
                             {t('dialog.avatar.actions.edit_details')}
                         </Item>
                         <Item
-                            disabled={disabled}
+                            title={lockHint || undefined}
+                            disabled={writeDisabled}
                             {...actionItemProps('changeContentTags')}
                         >
                             <ShieldCheckIcon />
                             {t('dialog.avatar.actions.change_content_tags')}
                         </Item>
                         <Item
-                            disabled={disabled}
+                            title={lockHint || undefined}
+                            disabled={writeDisabled}
                             {...actionItemProps('changeImage')}
                         >
                             <ImageIcon />
@@ -160,7 +175,8 @@ export function AvatarActionMenuItems({
                     <Separator />
                     <Group>
                         <Item
-                            disabled={disabled}
+                            title={lockHint || undefined}
+                            disabled={writeDisabled}
                             {...actionItemProps(releaseAction)}
                         >
                             <ReleaseIcon />
@@ -169,7 +185,8 @@ export function AvatarActionMenuItems({
                                 : t('dialog.avatar.actions.make_public')}
                         </Item>
                         <Item
-                            disabled={disabled}
+                            title={lockHint || undefined}
+                            disabled={writeDisabled}
                             {...actionItemProps('createImpostor')}
                         >
                             <ScanFaceIcon />
@@ -207,6 +224,7 @@ export function MyAvatarGridCard({
     onAction: MyAvatarActionHandler;
 }) {
     const { t } = useTranslation();
+    const { locked: accountActionsLocked } = useAccountBoundActionLock();
     const currentUserSnapshot = useRuntimeStore(
         (state) => state.auth.currentUserSnapshot
     );
@@ -214,7 +232,8 @@ export function MyAvatarGridCard({
 
     const isActive = avatar?.id === currentAvatarId;
     const disabled = resolveMyAvatarActionDisabled(avatar, isUpdating);
-    const canWear = !disabled && !isActive;
+    // 聚合态只读：点卡片切换模型同样要绑定账号身份。
+    const canWear = !disabled && !isActive && !accountActionsLocked;
     const tags: MyAvatarTag[] = avatar?.$tags || [];
     const visibleTags = tags.slice(0, 2);
     const hiddenTagCount = Math.max(0, tags.length - visibleTags.length);

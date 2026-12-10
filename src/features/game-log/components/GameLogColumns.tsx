@@ -8,6 +8,10 @@ import {
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import { AffinityBadge } from '@/components/affinity/AffinityBadge';
 import type { AppRow } from '@/components/data-table/appTable';
 import {
@@ -74,6 +78,9 @@ export function useGameLogColumns({
     shiftHeld
 }: UseGameLogColumnsOptions): GameLogColumns {
     const { t } = useTranslation();
+    // 聚合态只读：删除的是某个账号的游戏日志行。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
 
     return useMemo<GameLogColumns>(
         () => [
@@ -377,32 +384,47 @@ export function useGameLogColumns({
                     return (
                         <div className="flex items-center justify-end gap-2">
                             {canDelete ? (
-                                <HintTooltip label={t('common.actions.delete')}>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        className="text-muted-foreground hover:text-destructive size-6 p-0"
-                                        disabled={deletingGameLogKey === rowKey}
-                                        onClick={(event) => {
-                                            onDeleteRow(row.original, {
-                                                skipConfirm:
-                                                    shiftHeld || event.shiftKey
-                                            });
-                                        }}
+                                <AccountBoundActionTooltip
+                                    locked={accountActionsLocked}
+                                >
+                                    <HintTooltip
+                                        label={
+                                            accountActionsLocked
+                                                ? lockHint
+                                                : t('common.actions.delete')
+                                        }
                                     >
-                                        {deletingGameLogKey === rowKey ? (
-                                            <Spinner data-icon="inline-start" />
-                                        ) : shiftHeld ? (
-                                            <XIcon
-                                                data-icon="inline-start"
-                                                className="text-destructive"
-                                            />
-                                        ) : (
-                                            <Trash2Icon data-icon="inline-start" />
-                                        )}
-                                    </Button>
-                                </HintTooltip>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            className="text-muted-foreground hover:text-destructive size-6 p-0"
+                                            disabled={
+                                                deletingGameLogKey === rowKey ||
+                                                accountActionsLocked
+                                            }
+                                            title={lockHint || undefined}
+                                            onClick={(event) => {
+                                                onDeleteRow(row.original, {
+                                                    skipConfirm:
+                                                        shiftHeld ||
+                                                        event.shiftKey
+                                                });
+                                            }}
+                                        >
+                                            {deletingGameLogKey === rowKey ? (
+                                                <Spinner data-icon="inline-start" />
+                                            ) : shiftHeld ? (
+                                                <XIcon
+                                                    data-icon="inline-start"
+                                                    className="text-destructive"
+                                                />
+                                            ) : (
+                                                <Trash2Icon data-icon="inline-start" />
+                                            )}
+                                        </Button>
+                                    </HintTooltip>
+                                </AccountBoundActionTooltip>
                             ) : null}
                             {canShowPrevious ? (
                                 <HintTooltip
@@ -440,8 +462,10 @@ export function useGameLogColumns({
             }
         ],
         [
+            accountActionsLocked,
             deletingGameLogKey,
             loadingPreviousInstancesKey,
+            lockHint,
             onCopyDetail,
             onDeleteRow,
             onOpenPreviousInstances,

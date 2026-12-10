@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useFriendNumberRemapStore } from '@/state/friendNumberRemapStore';
+import { useRuntimeStore } from '@/state/runtimeStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 import { FriendListToolbar } from './FriendListToolbar';
 
@@ -155,5 +161,167 @@ describe('useFriendNumberRemapStore 与工具栏联动（开关行为）', () =>
         expect(useFriendNumberRemapStore.getState().friendNumberRemap).toBe(
             false
         );
+    });
+});
+
+describe('FriendListToolbar 批量删好友入口', () => {
+    beforeEach(() => {
+        resetOwnerScopeStores();
+    });
+
+    afterEach(() => {
+        cleanup();
+        resetOwnerScopeStores();
+    });
+
+    function renderBulkToolbar(onBulkUnfriend: () => void) {
+        return render(
+            <FriendListToolbar
+                bulkModel={{
+                    bulkUnfriendMode: true,
+                    isBulkDeleting: false,
+                    selectedFriendCount: 2
+                }}
+                filterModel={{
+                    activeSearchFilterIds: new Set(),
+                    favoritesOnly: false,
+                    isFavoritesLoaded: true,
+                    searchQuery: ''
+                }}
+                loadModel={{
+                    currentUserId: 'usr_owner',
+                    isLoadingUserDetails: false,
+                    isMutualFetching: false,
+                    isMutualOptOut: false,
+                    mutualProgress: { current: 0, total: 0 }
+                }}
+                table={table}
+                friendNumberRemap={false}
+                toolbarCommands={{
+                    onBulkUnfriend,
+                    onBulkUnfriendModeChange: vi.fn(),
+                    onLoadFriendUserDetails: vi.fn(),
+                    onLoadMutualFriends: vi.fn(),
+                    onResetTableLayout: vi.fn(),
+                    onSearchChange: vi.fn(),
+                    onSearchFilterChange: vi.fn(),
+                    onToggleFavoritesOnly: vi.fn(),
+                    onToggleFriendNumberRemap: vi.fn()
+                }}
+            />
+        );
+    }
+
+    it('聚合态禁用批量删好友按钮', () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        const onBulkUnfriend = vi.fn();
+
+        renderBulkToolbar(onBulkUnfriend);
+
+        const button = screen.getByRole('button', {
+            name: 'view.friend_list.bulk_unfriend_selection'
+        });
+        expect(button.hasAttribute('disabled')).toBe(true);
+        fireEvent.click(button);
+        expect(onBulkUnfriend).not.toHaveBeenCalled();
+    });
+
+    it('聚焦活跃账号后放开批量删好友按钮', () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_self'
+        });
+        focusOwnerScopeAccount('usr_self');
+        const onBulkUnfriend = vi.fn();
+
+        renderBulkToolbar(onBulkUnfriend);
+
+        const button = screen.getByRole('button', {
+            name: 'view.friend_list.bulk_unfriend_selection'
+        });
+        expect(button.hasAttribute('disabled')).toBe(false);
+        fireEvent.click(button);
+        expect(onBulkUnfriend).toHaveBeenCalledTimes(1);
+    });
+
+    it('聚焦非活跃账号时禁用批量删好友（批量命令没有 actingUserId）', () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_self'
+        });
+        focusOwnerScopeAccount('usr_other');
+        const onBulkUnfriend = vi.fn();
+
+        renderBulkToolbar(onBulkUnfriend);
+
+        const button = screen.getByRole('button', {
+            name: 'view.friend_list.bulk_unfriend_selection'
+        });
+        expect(button.hasAttribute('disabled')).toBe(true);
+        fireEvent.click(button);
+        expect(onBulkUnfriend).not.toHaveBeenCalled();
+    });
+});
+
+describe('FriendListToolbar 仅活跃账号可用的入口', () => {
+    beforeEach(() => {
+        resetOwnerScopeStores();
+    });
+
+    afterEach(() => {
+        cleanup();
+        resetOwnerScopeStores();
+    });
+
+    it('聚焦非活跃账号时禁用「加载共同好友」与「加载资料」', () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_self'
+        });
+        focusOwnerScopeAccount('usr_other');
+
+        renderToolbar({
+            friendNumberRemap: false,
+            onToggleFriendNumberRemap: vi.fn()
+        });
+
+        expect(
+            screen
+                .getByRole('button', {
+                    name: 'view.friend_list.load_mutual_friends'
+                })
+                .hasAttribute('disabled')
+        ).toBe(true);
+        expect(
+            screen
+                .getByRole('button', { name: 'view.friend_list.load' })
+                .hasAttribute('disabled')
+        ).toBe(true);
+    });
+
+    it('聚焦活跃账号时保持可用', () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_self'
+        });
+        focusOwnerScopeAccount('usr_self');
+
+        renderToolbar({
+            friendNumberRemap: false,
+            onToggleFriendNumberRemap: vi.fn()
+        });
+
+        expect(
+            screen
+                .getByRole('button', {
+                    name: 'view.friend_list.load_mutual_friends'
+                })
+                .hasAttribute('disabled')
+        ).toBe(false);
+        expect(
+            screen
+                .getByRole('button', { name: 'view.friend_list.load' })
+                .hasAttribute('disabled')
+        ).toBe(false);
     });
 });

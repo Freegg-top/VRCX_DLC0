@@ -31,7 +31,7 @@ const GATE: ScopeGate = ScopeGate::new("Backend social mutation");
 const SOCIAL_REMOTE_MUTATION_INTERVAL: Duration = Duration::from_millis(250);
 
 /// 以动作身份执行一次 JSON 请求（隔离客户端；401 由端口转成凭据过期错误）。
-async fn execute_acting_json_request(
+pub(super) async fn execute_acting_json_request(
     acting: &dyn ActingAccountClient,
     acting_user_id: &OwnerId,
     request: VrchatRequest,
@@ -263,6 +263,39 @@ pub async fn accept_friend_request_notification(
 ) -> Result<SocialFriendRequestNotificationAcceptOutput> {
     let auth_scope = GATE.require_active(deps.auth_scope)?;
     let notification_id = normalize_text(&input.notification_id);
+    // 动作身份：以另一个已保存账号接受好友请求（本地写入副号 owner 分表）。
+    if let Some(acting_user_id) =
+        acting_target(input.acting_user_id.as_ref(), &auth_scope.current_user_id)
+    {
+        let Some(acting) = deps.acting else {
+            return Err(acting_client_unavailable());
+        };
+        let endpoint = acting.endpoint(acting_user_id)?;
+        let outcome = match accept_friend_request_as(
+            &deps,
+            acting,
+            acting_user_id,
+            &endpoint,
+            &input,
+            &notification_id,
+        )
+        .await
+        {
+            Ok(outcome) => Some(outcome),
+            Err(error) if is_not_found_error(&error) => None,
+            Err(error) => return Err(error),
+        };
+        deps.store
+            .expire_notification(acting_user_id.as_str(), &notification_id)?;
+        return Ok(SocialFriendRequestNotificationAcceptOutput {
+            status: if outcome.is_some() {
+                SocialFriendRequestNotificationAcceptStatus::Accepted
+            } else {
+                SocialFriendRequestNotificationAcceptStatus::NotFound
+            },
+            outcome,
+        });
+    }
     let outcome = match accept_friend_request_with_expected_scope(&deps, &auth_scope, input).await {
         Ok(outcome) => Some(outcome),
         Err(error) if is_not_found_error(&error) => None,
@@ -279,6 +312,46 @@ pub async fn accept_friend_request_notification(
         },
         outcome,
     })
+}
+
+/// 以指定的已保存账号接受好友请求（隔离客户端；不校验主会话 scope）。
+async fn accept_friend_request_as(
+    deps: &SocialMutationDeps<'_>,
+    acting: &dyn ActingAccountClient,
+    acting_user_id: &OwnerId,
+    endpoint: &str,
+    input: &SocialFriendRequestAcceptInput,
+    notification_id: &str,
+) -> Result<SocialFriendMutationOutcome> {
+    let target_user_id = normalize_text(&input.target_user_id);
+    require_target(&target_user_id)?;
+    if notification_id.is_empty() {
+        return Err(Error::Custom(
+            "SocialFriendRequestAccept requires notificationId.".into(),
+        ));
+    }
+    let request = vrcx_0_vrchat_protocol::notifications::notification_accept_friend_request_input(
+        endpoint.to_string(),
+        notification_id.to_string(),
+    )?
+    .1;
+    execute_acting_json_request(acting, acting_user_id, request).await?;
+    let profile = resolve_target_profile_as(
+        acting,
+        acting_user_id,
+        endpoint,
+        &target_user_id,
+        &input.target_display_name,
+    )
+    .await;
+    Ok(apply_friend_request_accept_locally(
+        deps,
+        acting_user_id,
+        endpoint,
+        &target_user_id,
+        &input.target_display_name,
+        profile,
+    ))
 }
 
 fn is_not_found_error(error: &Error) -> bool {
@@ -519,6 +592,42 @@ async fn resolve_target_profile(
             &message,
             response.status,
         );
+        return placeholder();
+    }
+    match serde_json::from_str::<Value>(&response.data) {
+        Ok(value) if value.get("id").and_then(Value::as_str) == Some(target_user_id) => value,
+        _ => placeholder(),
+    }
+}
+
+/// 动作身份的资料补全：用该账号的隔离客户端拉一次 `users/{id}`。
+///
+/// 不触碰主会话缓存 / 诊断（那是活跃账号的投影）；失败时退回占位资料。
+async fn resolve_target_profile_as(
+    acting: &dyn ActingAccountClient,
+    acting_user_id: &OwnerId,
+    endpoint: &str,
+    target_user_id: &str,
+    target_display_name: &str,
+) -> Value {
+    let placeholder = || {
+        json!({
+            "id": target_user_id,
+            "displayName": display_name_or_fallback(target_display_name, target_user_id),
+        })
+    };
+    let Ok((_, request)) =
+        vrcx_0_vrchat_protocol::users::user_get_input(endpoint.to_string(), target_user_id.into())
+    else {
+        return placeholder();
+    };
+    let Ok(response) = acting
+        .send(acting_user_id, request, VrchatScope::Vrchat)
+        .await
+    else {
+        return placeholder();
+    };
+    if !(200..300).contains(&response.status) {
         return placeholder();
     }
     match serde_json::from_str::<Value>(&response.data) {

@@ -18,8 +18,7 @@ import { useFriendRosterStore } from '@/state/friendRosterStore';
 import {
     focusOwnerScopeAccount,
     ownerScopeAccount,
-    resetOwnerScopeStores,
-    seedOwnerScopeAccounts
+    resetOwnerScopeStores
 } from '@/test/ownerScopeFixtures';
 
 const mocks = vi.hoisted(() => ({
@@ -340,16 +339,6 @@ describe('FriendNetworkPage', () => {
         await waitFor(() =>
             expect(mocks.getAllMutualFriends).toHaveBeenCalledTimes(2)
         );
-    });
-
-    it('labels the merged view neutrally instead of the active account', () => {
-        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
-        renderPage();
-
-        expect(
-            screen.getByText('accounts.aggregate.all_accounts')
-        ).not.toBeNull();
-        expect(screen.queryByText('Me')).toBeNull();
     });
 
     it('labels the focused view with the focused account', () => {

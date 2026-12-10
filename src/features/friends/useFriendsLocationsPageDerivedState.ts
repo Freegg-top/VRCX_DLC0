@@ -145,7 +145,7 @@ export type FriendsLocationsVirtualRow =
       };
 
 type FriendsLocationsPageDerivedStateInput = {
-    activeIds: string[];
+    activeIds: readonly string[];
     activeSegment: FriendsLocationsSegment;
     collapsedGroups: Set<string>;
     currentUserId?: string | null;
@@ -158,8 +158,8 @@ type FriendsLocationsPageDerivedStateInput = {
     groupedFavoriteFriendIdsByGroupKey: Record<string, string[]>;
     localFriendFavoriteGroups: LocalFavoriteGroup[];
     localFriendFavorites: FavoriteGroupMap;
-    offlineIds: string[];
-    onlineIds: string[];
+    offlineIds: readonly string[];
+    onlineIds: readonly string[];
     remoteFavoriteFriendIds: string[];
     rosterStatus: string;
     scrollMetrics: FriendsLocationsScrollMetrics;

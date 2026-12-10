@@ -95,6 +95,9 @@ pub struct InventoryItemsCollectInput {
     pub not_flags: Vec<InventoryQueryFlag>,
     #[serde(default)]
     pub archived: Option<bool>,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<vrcx_0_core::OwnerId>,
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -108,6 +111,8 @@ pub struct InventoryItemsCollectDeps<'a> {
     pub(crate) remote: &'a dyn VrchatRequestPort,
     pub auth_scope: &'a RuntimeAuthScope,
     pub expected_scope: RuntimeAuthScopeSnapshot,
+    /// 动作身份端口（多账号）：`actingUserId` 指定的副账号走隔离客户端。
+    pub(crate) acting: Option<&'a dyn crate::accounts::ActingAccountClient>,
 }
 
 impl<'a> InventoryItemsCollectDeps<'a> {
@@ -120,7 +125,14 @@ impl<'a> InventoryItemsCollectDeps<'a> {
             remote,
             auth_scope,
             expected_scope,
+            acting: None,
         }
+    }
+
+    /// 装配动作身份端口；缺省不装配时 `actingUserId` 会得到明确错误。
+    pub fn with_acting(mut self, acting: &'a dyn crate::accounts::ActingAccountClient) -> Self {
+        self.acting = Some(acting);
+        self
     }
 }
 
@@ -158,22 +170,40 @@ async fn fetch_inventory_page(
     input: &InventoryItemsCollectInput,
     page_index: usize,
 ) -> Result<Vec<Value>> {
-    GATE.ensure_matches(deps.auth_scope, &deps.expected_scope)?;
-    let input = page_request_params(input, page_index);
+    // 动作身份：Some(其他账号) 时该账号隔离客户端执行，不校验主会话 scope。
+    let acting = crate::accounts::resolve_acting(
+        deps.acting,
+        input.acting_user_id.as_ref(),
+        &deps.expected_scope.current_user_id,
+    )?;
+    let endpoint = match &acting {
+        Some(acting) => acting.endpoint()?,
+        None => {
+            GATE.ensure_matches(deps.auth_scope, &deps.expected_scope)?;
+            deps.expected_scope.endpoint.clone()
+        }
+    };
+    let page = page_request_params(input, page_index);
     let request = vrcx_0_vrchat_protocol::media::inventory_items_get_input(
-        deps.expected_scope.endpoint.clone(),
+        endpoint,
         vrcx_0_vrchat_protocol::media::InventoryListParams {
-            n: Some(input.page_size),
-            offset: Some(input.offset),
+            n: Some(page.page_size),
+            offset: Some(page.offset),
             order: Some(vrcx_0_vrchat_protocol::media::InventoryOrder::Newest),
-            types: input.types,
-            not_flags: input.not_flags,
-            archived: input.archived,
+            types: page.types,
+            not_flags: page.not_flags,
+            archived: page.archived,
             ..Default::default()
         },
     );
-    let response = deps.remote.send(request, VrchatScope::VrchatMedia).await?;
-    GATE.ensure_matches(deps.auth_scope, &deps.expected_scope)?;
+    let response = match &acting {
+        Some(acting) => acting.send(request, VrchatScope::VrchatMedia).await?,
+        None => {
+            let response = deps.remote.send(request, VrchatScope::VrchatMedia).await?;
+            GATE.ensure_matches(deps.auth_scope, &deps.expected_scope)?;
+            response
+        }
+    };
     parse_inventory_page(VrchatJsonResponse::parse(response.status, &response.data))
 }
 
@@ -278,6 +308,7 @@ mod tests {
             ],
             not_flags: vec![InventoryQueryFlag::Ugc],
             archived: Some(false),
+            acting_user_id: None,
         };
 
         let params = page_request_params(&input, 3);

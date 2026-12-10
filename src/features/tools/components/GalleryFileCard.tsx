@@ -1,6 +1,7 @@
 import { CheckIcon, EyeIcon, ImageIcon, Trash2Icon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import type { MediaFileRecord } from '@/repositories/vrchatMediaRepository';
 import { convertFileUrlToImageUrl } from '@/services/entityMediaService';
 import { extractFileId } from '@/shared/utils/fileUtils';
@@ -44,6 +45,8 @@ export function GalleryFileCard({
     onToggleSelect: (checked: boolean, shift: boolean) => void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：设为 VRC+ 图标 / 横幅、删除文件都要写进某个账号。
+    const { locked: accountActionsLocked } = useAccountBoundActionLock();
 
     const imageUrl = convertFileUrlToImageUrl(
         getLatestFileUrl(file),
@@ -71,7 +74,8 @@ export function GalleryFileCard({
                           ? t('dialog.gallery_icons.use_profile_icon')
                           : t('dialog.gallery_icons.use_banner'),
                   icon: CheckIcon,
-                  disabled: isMutating || !currentUserId,
+                  disabled:
+                      isMutating || !currentUserId || accountActionsLocked,
                   onClick: () => onSetProfileField(profileField, file.id)
               }
             : null;
@@ -149,7 +153,7 @@ export function GalleryFileCard({
                         : t('common.actions.delete'),
                     icon: Trash2Icon,
                     destructive: true,
-                    disabled: isMutating || isCurrent,
+                    disabled: isMutating || isCurrent || accountActionsLocked,
                     onSelect: () => onDeleteFile(tab, file.id)
                 }
             ]}

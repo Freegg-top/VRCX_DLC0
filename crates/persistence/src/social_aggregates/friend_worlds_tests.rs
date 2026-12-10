@@ -651,3 +651,74 @@ fn friend_worlds_sort_options_order_differently() {
     assert_eq!(by_count.rows[1].world_id, "wrld_short");
     assert_eq!(by_count.rows[1].visit_count, 3);
 }
+
+#[test]
+fn friend_worlds_merges_across_accounts_by_world_id() {
+    let (_dir, db) = setup("multi-owner");
+    // 账号 A：wrld_a 10 分钟，随后切到 wrld_b。
+    insert_gps(
+        &db,
+        USER_PREFIX,
+        "2026-01-01T10:00:00.000Z",
+        "usr_friend",
+        "wrld_a:1",
+        "World A",
+    );
+    insert_gps(
+        &db,
+        USER_PREFIX,
+        "2026-01-01T10:10:00.000Z",
+        "usr_friend",
+        "wrld_b:1",
+        "World B",
+    );
+    // 账号 B：另一天在 wrld_a 玩 20 分钟，再切到 wrld_b。
+    insert_gps(
+        &db,
+        OTHER_USER_PREFIX,
+        "2026-01-02T10:00:00.000Z",
+        "usr_friend",
+        "wrld_a:1",
+        "World A",
+    );
+    insert_gps(
+        &db,
+        OTHER_USER_PREFIX,
+        "2026-01-02T10:20:00.000Z",
+        "usr_friend",
+        "wrld_b:1",
+        "World B",
+    );
+
+    let output = get_friend_worlds_for_owners(
+        &db,
+        &[
+            OwnerId::new(OWNER_USER_ID),
+            OwnerId::new(OTHER_OWNER_USER_ID),
+        ],
+        "usr_friend",
+        FriendWorldsSort::Time,
+    )
+    .unwrap();
+
+    assert_eq!(output.user_id, "usr_friend");
+    assert_eq!(output.rows.len(), 2);
+    // 同一世界按两个账号的统计求和：10m + 20m。
+    let world_a = row(&output, "wrld_a");
+    assert_eq!(world_a.total_time_ms, 30 * 60 * 1000);
+    assert_eq!(world_a.visit_count, 2);
+    assert_eq!(world_a.first_seen_at, "2026-01-01T10:00:00.000Z");
+    assert_eq!(world_a.last_seen_at, "2026-01-02T10:00:00.000Z");
+    assert_eq!(output.total_time_ms, 30 * 60 * 1000);
+    assert_eq!(output.first_seen_at, "2026-01-01T10:00:00.000Z");
+    // 尾行（世界切换后的最后一段）时长为 0，但两个账号各算一次游玩。
+    let world_b = row(&output, "wrld_b");
+    assert_eq!(world_b.visit_count, 2);
+    assert_eq!(world_b.total_time_ms, 0);
+
+    // 单账号入口只看自己的轨迹（旧行为）。
+    let single = fetch(&db, OWNER_USER_ID, "usr_friend", FriendWorldsSort::Time);
+    assert_eq!(single.rows.len(), 2);
+    assert_eq!(row(&single, "wrld_a").total_time_ms, 10 * 60 * 1000);
+    assert_eq!(single.total_time_ms, 10 * 60 * 1000);
+}

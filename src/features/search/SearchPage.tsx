@@ -1,3 +1,4 @@
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { PageScaffold } from '@/components/layout/PageScaffold';
 import { AvatarProviderSettingsDialog } from '@/components/search/AvatarProviderSettingsDialog';
 import { cn } from '@/lib/utils';
@@ -14,7 +15,22 @@ import {
 } from './components/SearchTabPanels';
 import { useSearchPageController } from './useSearchPageController';
 
+/**
+ * 搜索页（账号绑定页面）。
+ *
+ * 搜索走远程 VRChat API，必须以某个确定账号的身份发起 —— 聚合态没有「以谁的身份」
+ * 这个答案，所以整页不可用（门挡住，页面主体的 hooks / 查询全部不跑）；
+ * 聚焦某个账号后显示该账号可用的搜索。路由与导航项保持可见可点。
+ */
 export function SearchPage({ embedded = false }: { embedded?: boolean } = {}) {
+    return (
+        <AccountBoundPageGate>
+            <SearchPageContent embedded={embedded} />
+        </AccountBoundPageGate>
+    );
+}
+
+function SearchPageContent({ embedded }: { embedded: boolean }) {
     const { config, filters, results } = useSearchPageController();
     const searchedByTab: Record<string, boolean> = {
         user: results.hasUserSearched,

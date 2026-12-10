@@ -67,6 +67,9 @@ pub struct SocialFriendRequestAcceptInput {
     pub target_user_id: String,
     #[serde(default)]
     pub target_display_name: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]

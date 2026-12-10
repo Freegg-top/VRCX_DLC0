@@ -5,6 +5,11 @@ import {
     queryKeys
 } from '@/lib/entityQueryCache';
 import { commands } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { VRCHAT_API_DEFAULT_PAGE_SIZE } from '@/shared/constants/pagination';
 import { DEFAULT_VRCHAT_API_ENDPOINT } from '@/shared/vrchatEndpoint';
 
@@ -55,6 +60,8 @@ export async function createGroupPost({
     groupId,
     params
 }: Pick<GroupPostMutationInput, 'groupId' | 'params'>) {
+    // 聚合态只读：发帖要以某个账号的身份发出。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     if (!normalizedGroupId) {
         throw new Error(
@@ -65,7 +72,8 @@ export async function createGroupPost({
     return unwrapVrchatGroupResponse(
         await commands.appVrchatGroupPostCreate({
             groupId: normalizedGroupId,
-            params
+            params,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/posts`
     );
@@ -76,6 +84,8 @@ export async function editGroupPost({
     postId,
     params
 }: GroupPostMutationInput) {
+    // 聚合态只读：改帖要以某个账号的身份写入。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     const normalizedPostId = normalizeEntityId(postId);
     if (!normalizedGroupId || !normalizedPostId) {
@@ -88,13 +98,16 @@ export async function editGroupPost({
         await commands.appVrchatGroupPostEdit({
             groupId: normalizedGroupId,
             postId: normalizedPostId,
-            params
+            params,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/posts/${encodeURIComponent(normalizedPostId)}`
     );
 }
 
 export async function deleteGroupPost({ groupId, postId }: GroupPostInput) {
+    // 聚合态只读：删帖要用某个账号的管理权限。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     const normalizedPostId = normalizeEntityId(postId);
     if (!normalizedGroupId || !normalizedPostId) {
@@ -106,7 +119,8 @@ export async function deleteGroupPost({ groupId, postId }: GroupPostInput) {
     return unwrapVrchatGroupResponse(
         await commands.appVrchatGroupPostDelete({
             groupId: normalizedGroupId,
-            postId: normalizedPostId
+            postId: normalizedPostId,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/posts/${encodeURIComponent(normalizedPostId)}`
     );

@@ -211,10 +211,10 @@ describe('useMyGroupsPageState', () => {
             await result.current.moveGroup('grp_b', 'grp_a');
         });
 
-        expect(commandMocks.appVrchatGroupOrderSet).toHaveBeenCalledWith([
-            'grp_b',
-            'grp_a'
-        ]);
+        expect(commandMocks.appVrchatGroupOrderSet).toHaveBeenCalledWith(
+            ['grp_b', 'grp_a'],
+            null
+        );
         expect(result.current.visibleGroups.map(groupIdForRow)).toEqual([
             'grp_b',
             'grp_a'

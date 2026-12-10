@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useMergedFriendRoster } from '@/components/accounts/useMergedFriendRoster';
 import { commands, type FriendAvatarUsageRow } from '@/platform/tauri/bindings';
+import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
+import { getOwnerDataScope } from '@/state/ownerDataScope';
 import { useUserFactsStore } from '@/state/userFactsStore';
 
 import {
@@ -16,6 +19,32 @@ import {
 /** 已删除探测：与原版一致，限流 2 条/秒，只对可见行懒探测。 */
 const PROBE_INTERVAL_MS = 1000;
 const PROBES_PER_INTERVAL = 2;
+
+/**
+ * 好友选择器的名册数据源（当前视角账号）。
+ *
+ * 页面是账号绑定页面（聚合态整页被 AccountBoundPageGate 挡住）：活跃账号的
+ * 内存名册交给合并名册选择器，聚焦非活跃账号时它返回该账号自己的名册行；
+ * 聚焦活跃账号 / 单账号时原样返回同一批引用。
+ */
+export function useFriendAvatarsRoster() {
+    const activeUserId = useFriendRosterStore((state) => state.currentUserId);
+    const friendsById = useFriendRosterStore((state) => state.friendsById);
+    const onlineIds = useFriendRosterStore((state) => state.onlineIds);
+    const activeIds = useFriendRosterStore((state) => state.activeIds);
+    const offlineIds = useFriendRosterStore((state) => state.offlineIds);
+    const orderedFriendIds = useFriendRosterStore(
+        (state) => state.orderedFriendIds
+    );
+    return useMergedFriendRoster({
+        activeUserId,
+        friendsById,
+        onlineIds,
+        activeIds,
+        offlineIds,
+        orderedFriendIds
+    }).friendsById;
+}
 
 /**
  * 好友的模型页控制器：
@@ -35,10 +64,11 @@ export function useFriendAvatars(selectedFriendId: string) {
     const [search, setSearch] = useState('');
     const [visibleCount, setVisibleCount] = useState(60);
 
-    // 好友当前模型封面 URL：优先 friend roster，兜底 userFacts。
-    const rosterFriend = useFriendRosterStore((state) =>
-        selectedFriendId ? state.friendsById[selectedFriendId] : undefined
-    );
+    // 好友当前模型封面 URL：优先当前视角账号的名册行，兜底 userFacts。
+    const friendsById = useFriendAvatarsRoster();
+    const rosterFriend = selectedFriendId
+        ? friendsById[selectedFriendId]
+        : undefined;
     const userFact = useUserFactsStore((state) =>
         selectedFriendId ? state.usersByKey[selectedFriendId] : undefined
     );
@@ -68,8 +98,11 @@ export function useFriendAvatars(selectedFriendId: string) {
         }
         setLoading(true);
         try {
-            const fetched =
-                await commands.appFriendAvatarUsage(selectedFriendId);
+            const fetched = await callWithOptionalOwnerScope(
+                commands.appFriendAvatarUsage,
+                getOwnerDataScope(),
+                selectedFriendId
+            );
             setRows(fetched);
             setLoaded(true);
         } finally {

@@ -104,9 +104,15 @@ export function WatchedUsersPage() {
             pendingRemovalIdsRef.current.add(removalKey);
             setRemovingIds(new Set(pendingRemovalIdsRef.current));
             try {
-                // 合并行不带 owner 来源（后端合并去重），写 null = 当前活跃会话，
-                // 与聚合前的删除语义一致；行级归属待后端带出 ownerUserId 后升级。
-                await commands.appWatchedUsersRemove(user.userId, null);
+                // 聚焦态：写聚焦账号自己的关注名单（后端命令带 ownerUserId）；
+                // 聚合态已被锁定；单账号 / 总开关关时范围为 null = 旧路径（活跃会话）。
+                const scope = getOwnerDataScope();
+                const removalOwnerUserId =
+                    scope?.length === 1 ? scope[0] : null;
+                await commands.appWatchedUsersRemove(
+                    user.userId,
+                    removalOwnerUserId
+                );
                 // 后端删除成功后才更新两个缓存，失败时界面不能丢行。
                 queryClient.setQueryData<WatchedUser[]>(
                     watchedUsersQueryKey(ownerUserId, ownerScopeKey),
@@ -117,7 +123,11 @@ export function WatchedUsersPage() {
                 );
                 useWatchedUsersStore
                     .getState()
-                    .setWatched(ownerUserId, user.userId, false);
+                    .setWatched(
+                        removalOwnerUserId ?? ownerUserId,
+                        user.userId,
+                        false
+                    );
             } catch {
                 // 取消关注失败固定使用本地化文案，不透传后端错误信息。
                 toast.add({

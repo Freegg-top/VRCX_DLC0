@@ -15,6 +15,11 @@ import {
     type CurrentUserUpdateRequest,
     type HttpApiExecuteResponse
 } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { stripDefaultAvatarImage } from '@/shared/utils/avatar';
 import { createConcurrencyLimiter } from '@/shared/utils/concurrency';
 import { isRecord } from '@/shared/utils/record';
@@ -422,6 +427,8 @@ async function updateCurrentUserProfile({
     expectedUserId,
     params
 }: CurrentUserProfileUpdateInput) {
+    // 聚合态只读：改自己的资料（VRC+ 图标 / 横幅等）必须以某个账号的身份写入。
+    throwIfAccountBoundActionLocked();
     const normalizedUserId = expectedUserId?.trim() ?? '';
     if (!normalizedUserId) {
         throw new Error(
@@ -430,7 +437,9 @@ async function updateCurrentUserProfile({
     }
 
     const response = await commands.appVrchatCurrentUserProfileUpdate({
-        params
+        params,
+        // 聚焦非活跃账号 → 以该账号身份写入；缺省不带字段（零回归）。
+        ...actingUserIdFields(resolveActingUserId())
     });
     return unwrapVrchatUserResponse<UserProfileEntity>(
         response,

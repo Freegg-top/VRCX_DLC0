@@ -116,71 +116,55 @@ const SESSION_LOCATION_COLUMNS: [&str; 7] = [
     COL_GROUP_NAME,
 ];
 
-fn session_location_segments_sql(has_cursor: bool, limit: i64) -> String {
-    let mut query = Query::select();
-    query
-        .columns(SESSION_LOCATION_COLUMNS.into_iter().map(ident))
-        .from(ident(TABLE_LOCATION))
-        .and_where(owner_scope_expr());
-    if has_cursor {
-        query.and_where(Expr::col(ident(COL_ID)).lt(Expr::cust("@beforeId")));
-    }
-    query
-        .order_by(ident(COL_ID), Order::Desc)
-        .limit(u64::try_from(limit).unwrap_or(0))
-        .to_string(SqliteQueryBuilder)
+fn session_location_segments_sql(owner_clause: &str, has_cursor: bool, limit: i64) -> String {
+    let cursor_clause = if has_cursor { "AND id < @beforeId" } else { "" };
+    let columns = SESSION_LOCATION_COLUMNS.join(", ");
+    // 负数按 0 处理：SQLite 的 `LIMIT -1` 等价于不限行，而旧实现
+    // （sea-query 的 u64 转换）会退化成 `LIMIT 0`。
+    let limit = std::cmp::Ord::max(limit, 0);
+    format!(
+        "SELECT {columns}
+         FROM gamelog_location
+         WHERE {owner_clause} {cursor_clause}
+         ORDER BY id DESC
+         LIMIT {limit}"
+    )
 }
 
-fn session_location_segments_by_date_range_sql(limit: i64) -> String {
-    Query::select()
-        .columns(SESSION_LOCATION_COLUMNS.into_iter().map(ident))
-        .from(ident(TABLE_LOCATION))
-        .and_where(Expr::col(ident(COL_CREATED_AT)).gte(Expr::cust("@afterDate")))
-        .and_where(Expr::col(ident(COL_CREATED_AT)).lte(Expr::cust("@beforeDate")))
-        .and_where(owner_scope_expr())
-        .order_by(ident(COL_ID), Order::Desc)
-        .limit(u64::try_from(limit).unwrap_or(0))
-        .to_string(SqliteQueryBuilder)
+fn session_location_segments_by_date_range_sql(owner_clause: &str, limit: i64) -> String {
+    let columns = SESSION_LOCATION_COLUMNS.join(", ");
+    let limit = std::cmp::Ord::max(limit, 0);
+    format!(
+        "SELECT {columns}
+         FROM gamelog_location
+         WHERE created_at >= @afterDate
+           AND created_at <= @beforeDate
+           AND {owner_clause}
+         ORDER BY id DESC
+         LIMIT {limit}"
+    )
 }
 
-fn session_join_leave_events_sql() -> String {
-    Query::select()
-        .columns([
-            ident(COL_ID),
-            ident(COL_TYPE),
-            ident(COL_CREATED_AT),
-            ident(COL_DISPLAY_NAME),
-            ident(COL_USER_ID),
-            ident(COL_LOCATION),
-        ])
-        .from(ident(TABLE_JOIN_LEAVE))
-        .and_where(Expr::col(ident(COL_CREATED_AT)).gte(Expr::cust("@afterDate")))
-        .and_where(Expr::col(ident(COL_CREATED_AT)).lte(Expr::cust("@beforeDate")))
-        .and_where(owner_scope_expr())
-        .order_by(ident(COL_CREATED_AT), Order::Asc)
-        .order_by(ident(COL_ID), Order::Asc)
-        .to_string(SqliteQueryBuilder)
+fn session_join_leave_events_sql(owner_clause: &str) -> String {
+    format!(
+        "SELECT id, type, created_at, display_name, user_id, location
+         FROM gamelog_join_leave
+         WHERE created_at >= @afterDate
+           AND created_at <= @beforeDate
+           AND {owner_clause}
+         ORDER BY created_at ASC, id ASC"
+    )
 }
 
-fn session_video_events_sql() -> String {
-    Query::select()
-        .columns([
-            ident(COL_ID),
-            ident(COL_CREATED_AT),
-            ident(COL_VIDEO_URL),
-            ident(COL_VIDEO_NAME),
-            ident(COL_VIDEO_ID),
-            ident(COL_DISPLAY_NAME),
-            ident(COL_USER_ID),
-            ident(COL_LOCATION),
-        ])
-        .from(ident(TABLE_VIDEO_PLAY))
-        .and_where(Expr::col(ident(COL_CREATED_AT)).gte(Expr::cust("@afterDate")))
-        .and_where(Expr::col(ident(COL_CREATED_AT)).lte(Expr::cust("@beforeDate")))
-        .and_where(owner_scope_expr())
-        .order_by(ident(COL_CREATED_AT), Order::Asc)
-        .order_by(ident(COL_ID), Order::Asc)
-        .to_string(SqliteQueryBuilder)
+fn session_video_events_sql(owner_clause: &str) -> String {
+    format!(
+        "SELECT id, created_at, video_url, video_name, video_id, display_name, user_id, location
+         FROM gamelog_video_play
+         WHERE created_at >= @afterDate
+           AND created_at <= @beforeDate
+           AND {owner_clause}
+         ORDER BY created_at ASC, id ASC"
+    )
 }
 
 fn latest_created_at_sql(table: &str) -> String {
@@ -513,14 +497,30 @@ pub fn get_session_location_segments(
     before_id: Option<i64>,
     limit: i64,
 ) -> Result<Vec<SessionLocationSegmentRow>, Error> {
+    get_session_location_segments_for_owners(
+        db,
+        std::slice::from_ref(owner_user_id),
+        before_id,
+        limit,
+    )
+}
+
+/// 跨账号的游戏日志会话分段（`gamelog_location` 按 owner 列表合并）。
+pub fn get_session_location_segments_for_owners(
+    db: &DatabaseService,
+    owner_user_ids: &[OwnerId],
+    before_id: Option<i64>,
+    limit: i64,
+) -> Result<Vec<SessionLocationSegmentRow>, Error> {
     ensure_game_log_tables(db)?;
-    let mut args = owner_params(db, owner_user_id)?;
+    let owner_filter = owner_id_filter(db, owner_user_ids)?;
+    let mut args = owner_filter.params();
     if let Some(before_id) = before_id {
         args = args.set("beforeId", before_id);
     }
     Ok(db
         .execute(
-            &session_location_segments_sql(before_id.is_some(), limit),
+            &session_location_segments_sql(owner_filter.clause(), before_id.is_some(), limit),
             &args.build(),
         )?
         .iter()
@@ -535,13 +535,35 @@ pub fn get_session_location_segments_by_date_range(
     before_date: &str,
     limit: i64,
 ) -> Result<Vec<SessionLocationSegmentRow>, Error> {
+    get_session_location_segments_by_date_range_for_owners(
+        db,
+        std::slice::from_ref(owner_user_id),
+        after_date,
+        before_date,
+        limit,
+    )
+}
+
+/// 跨账号的日期范围会话分段。
+pub fn get_session_location_segments_by_date_range_for_owners(
+    db: &DatabaseService,
+    owner_user_ids: &[OwnerId],
+    after_date: &str,
+    before_date: &str,
+    limit: i64,
+) -> Result<Vec<SessionLocationSegmentRow>, Error> {
     ensure_game_log_tables(db)?;
-    let args = owner_params(db, owner_user_id)?
+    let owner_filter = owner_id_filter(db, owner_user_ids)?;
+    let args = owner_filter
+        .params()
         .set("afterDate", after_date)
         .set("beforeDate", before_date)
         .build();
     Ok(db
-        .execute(&session_location_segments_by_date_range_sql(limit), &args)?
+        .execute(
+            &session_location_segments_by_date_range_sql(owner_filter.clause(), limit),
+            &args,
+        )?
         .iter()
         .map(|row| session_location_segment_from_row(row))
         .collect())
@@ -553,14 +575,31 @@ pub fn get_session_events_for_range(
     after_date: &str,
     before_date: &str,
 ) -> Result<Vec<SessionEventRow>, Error> {
+    get_session_events_for_range_for_owners(
+        db,
+        std::slice::from_ref(owner_user_id),
+        after_date,
+        before_date,
+    )
+}
+
+/// 跨账号的会话事件（加入/离开 + 视频播放），按 owner 列表合并。
+pub fn get_session_events_for_range_for_owners(
+    db: &DatabaseService,
+    owner_user_ids: &[OwnerId],
+    after_date: &str,
+    before_date: &str,
+) -> Result<Vec<SessionEventRow>, Error> {
     ensure_game_log_tables(db)?;
-    let args = owner_params(db, owner_user_id)?
+    let owner_filter = owner_id_filter(db, owner_user_ids)?;
+    let args = owner_filter
+        .params()
         .set("afterDate", after_date)
         .set("beforeDate", before_date)
         .build();
 
     let mut rows = Vec::new();
-    for row in db.execute(&session_join_leave_events_sql(), &args)? {
+    for row in db.execute(&session_join_leave_events_sql(owner_filter.clause()), &args)? {
         rows.push(SessionEventRow {
             row_id: row_i64(&row, 0),
             event_type: row_string(&row, 1),
@@ -573,7 +612,7 @@ pub fn get_session_events_for_range(
             video_id: None,
         });
     }
-    for row in db.execute(&session_video_events_sql(), &args)? {
+    for row in db.execute(&session_video_events_sql(owner_filter.clause()), &args)? {
         rows.push(SessionEventRow {
             row_id: row_i64(&row, 0),
             event_type: "VideoPlay".to_string(),
@@ -594,6 +633,15 @@ pub fn get_session_player_duration_rows(
     owner_user_id: &OwnerId,
     locations: &[String],
 ) -> Result<Vec<SessionPlayerDurationRow>, Error> {
+    get_session_player_duration_rows_for_owners(db, std::slice::from_ref(owner_user_id), locations)
+}
+
+/// 跨账号的玩家时长行（按 owner 列表合并）。
+pub fn get_session_player_duration_rows_for_owners(
+    db: &DatabaseService,
+    owner_user_ids: &[OwnerId],
+    locations: &[String],
+) -> Result<Vec<SessionPlayerDurationRow>, Error> {
     ensure_game_log_tables(db)?;
     let locations = locations
         .iter()
@@ -604,7 +652,9 @@ pub fn get_session_player_duration_rows(
         return Ok(Vec::new());
     }
 
-    let mut params = owner_params(db, owner_user_id)?;
+    let owner_filter = owner_id_filter(db, owner_user_ids)?;
+    let owner_clause = owner_filter.clause();
+    let mut params = owner_filter.params();
     let mut placeholders = Vec::with_capacity(locations.len());
     for (index, location) in locations.into_iter().enumerate() {
         let key = format!("location{index}");
@@ -615,7 +665,7 @@ pub fn get_session_player_duration_rows(
         &format!(
             "SELECT location, display_name, user_id, time, created_at
              FROM gamelog_join_leave
-             WHERE owner_id IN (0, @ownerId)
+             WHERE {owner_clause}
                AND type = 'OnPlayerLeft'
                AND location IN ({})
              ORDER BY created_at ASC, id ASC",
@@ -846,6 +896,104 @@ mod tests {
             rows.iter().map(|row| row.id).collect::<Vec<_>>(),
             vec![3, 5, 9, 1, 7]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn session_queries_merge_across_owners() -> Result<(), Error> {
+        use crate::game_log::{
+            write_batch, GameLogJoinLeaveEntry, GameLogLocationEntry, GameLogVideoPlayEntry,
+            GameLogWriteBatch,
+        };
+
+        let dir = TestDir::new("gamelog-session-multi-owner");
+        let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+        let location = |created_at: &str, location: &str| GameLogLocationEntry {
+            created_at: created_at.into(),
+            location: location.into(),
+            world_id: "wrld_a".into(),
+            world_name: "World A".into(),
+            time: 60_000,
+            group_name: String::new(),
+        };
+        let join_leave = |created_at: &str, event_type: &str| GameLogJoinLeaveEntry {
+            created_at: created_at.into(),
+            event_type: event_type.into(),
+            display_name: "Friend".into(),
+            location: "wrld_a:1".into(),
+            user_id: "usr_friend".into(),
+            world_name: String::new(),
+            time: 60_000,
+        };
+        let video_play = |created_at: &str, video_name: &str| GameLogVideoPlayEntry {
+            created_at: created_at.into(),
+            video_url: format!("https://example.com/{video_name}"),
+            video_name: video_name.into(),
+            video_id: format!("vid_{video_name}"),
+            location: "wrld_a:1".into(),
+            display_name: "Friend".into(),
+            user_id: "usr_friend".into(),
+        };
+        write_batch(
+            &db,
+            &OwnerId::new("usr_a"),
+            &GameLogWriteBatch {
+                locations: vec![location("2026-07-01T10:00:00Z", "wrld_a:1")],
+                join_leave: vec![join_leave("2026-07-01T10:01:00Z", "OnPlayerJoined")],
+                video_plays: vec![video_play("2026-07-01T10:02:00Z", "Video A")],
+                ..GameLogWriteBatch::default()
+            },
+        )?;
+        write_batch(
+            &db,
+            &OwnerId::new("usr_b"),
+            &GameLogWriteBatch {
+                locations: vec![location("2026-07-01T11:00:00Z", "wrld_a:2")],
+                join_leave: vec![join_leave("2026-07-01T11:01:00Z", "OnPlayerLeft")],
+                video_plays: vec![video_play("2026-07-01T11:02:00Z", "Video B")],
+                ..GameLogWriteBatch::default()
+            },
+        )?;
+        let owners = [OwnerId::new("usr_a"), OwnerId::new("usr_b")];
+
+        let segments = get_session_location_segments_for_owners(&db, &owners, None, 10)?;
+        assert_eq!(segments.len(), 2);
+        assert_eq!(segments[0].created_at, "2026-07-01T11:00:00Z");
+        assert_eq!(segments[1].created_at, "2026-07-01T10:00:00Z");
+
+        let ranged = get_session_location_segments_by_date_range_for_owners(
+            &db,
+            &owners,
+            "2026-07-01T00:00:00Z",
+            "2026-07-02T00:00:00Z",
+            10,
+        )?;
+        assert_eq!(ranged.len(), 2);
+
+        let events = get_session_events_for_range_for_owners(
+            &db,
+            &owners,
+            "2026-07-01T00:00:00Z",
+            "2026-07-02T00:00:00Z",
+        )?;
+        assert_eq!(events.len(), 4);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|event| event.event_type == "VideoPlay")
+                .count(),
+            2
+        );
+
+        let durations =
+            get_session_player_duration_rows_for_owners(&db, &owners, &["wrld_a:1".to_string()])?;
+        assert_eq!(durations.len(), 1);
+        assert_eq!(durations[0].user_id, "usr_friend");
+
+        // 单账号入口只出自己的行（旧行为）。
+        let single = get_session_location_segments(&db, &OwnerId::new("usr_a"), None, 10)?;
+        assert_eq!(single.len(), 1);
+        assert_eq!(single[0].created_at, "2026-07-01T10:00:00Z");
         Ok(())
     }
 }

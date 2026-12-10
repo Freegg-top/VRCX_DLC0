@@ -115,7 +115,10 @@ describe('accountPresenceService', () => {
 
         await refreshAccountPresences();
 
-        expect(mocks.appWorldSummariesGet).toHaveBeenCalledWith(['wrld_x']);
+        expect(mocks.appWorldSummariesGet).toHaveBeenCalledWith(
+            ['wrld_x'],
+            null
+        );
         expect(getAccountPresenceSnapshot().usr_other?.worldName).toBe(
             'Cached World'
         );

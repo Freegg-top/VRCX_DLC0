@@ -117,9 +117,24 @@ function readFriendNames(): Map<string, string> {
     return names;
 }
 
-function collectTargets(force: boolean): string[] {
+/**
+ * 本轮使用的名册名称表。
+ *
+ * 页面是账号绑定页面：聚焦非活跃账号时成员展开与好友计数要用**该账号**的名册，
+ * 由调用方传入（合并名册的聚焦路径）；缺省回退活跃账号的内存名册。
+ */
+function resolveFriendNames(
+    names: ReadonlyMap<string, string> | null | undefined
+): ReadonlyMap<string, string> {
+    return names ?? readFriendNames();
+}
+
+function collectTargets(
+    force: boolean,
+    names: ReadonlyMap<string, string>
+): string[] {
     const ids: string[] = [];
-    for (const id of readFriendNames().keys()) {
+    for (const id of names.keys()) {
         if (!force && resolvedUserIds.has(id)) {
             continue;
         }
@@ -164,7 +179,10 @@ async function persistSnapshot(
     }
 }
 
-async function runSnapshotFetch(targets: readonly string[]): Promise<void> {
+async function runSnapshotFetch(
+    targets: readonly string[],
+    names: ReadonlyMap<string, string>
+): Promise<void> {
     if (fetchLoopRunning || !targets.length) {
         return;
     }
@@ -209,7 +227,7 @@ async function runSnapshotFetch(targets: readonly string[]): Promise<void> {
                 .filter((group) => Boolean(group.id));
             applyFriendSnapshot(groupsById, {
                 userId,
-                displayName: readFriendNames().get(userId) || userId,
+                displayName: names.get(userId) || userId,
                 groups: refs
             });
             // users/{id}/groups 已带 memberCount：顺手种进内存，省掉后面 1 群/秒的补拉。
@@ -260,19 +278,21 @@ async function runSnapshotFetch(targets: readonly string[]): Promise<void> {
 }
 
 /** 快照里没有的好友：后台补拉一轮（已跑着就不重复起）。 */
-function startMissingSnapshotFetch(): void {
+function startMissingSnapshotFetch(names: ReadonlyMap<string, string>): void {
     if (fetchLoopRunning || !isSessionActive()) {
         return;
     }
-    const targets = collectTargets(false);
+    const targets = collectTargets(false, names);
     if (!targets.length) {
         return;
     }
-    void runSnapshotFetch(targets);
+    void runSnapshotFetch(targets, names);
 }
 
 /** 读取快照并重建群组列表；缺快照的好友在后台补拉。 */
-export async function loadFriendGroups(): Promise<void> {
+export async function loadFriendGroups(
+    names?: ReadonlyMap<string, string> | null
+): Promise<void> {
     const nextOwner = currentUserId();
     if (!nextOwner) {
         return;
@@ -282,6 +302,7 @@ export async function loadFriendGroups(): Promise<void> {
     }
     ownerUserId = nextOwner;
     const epochAtStart = epoch;
+    const friendNames = resolveFriendNames(names);
     setState({ loading: true, snapshotError: '' });
 
     try {
@@ -295,7 +316,7 @@ export async function loadFriendGroups(): Promise<void> {
         }
         groupsById = buildFriendGroups({
             snapshots: rows,
-            friendNames: readFriendNames()
+            friendNames
         });
         bumpGroups();
         setState({ loaded: true, loading: false });
@@ -312,7 +333,7 @@ export async function loadFriendGroups(): Promise<void> {
         });
     }
 
-    startMissingSnapshotFetch();
+    startMissingSnapshotFetch(friendNames);
 }
 
 /**
@@ -320,7 +341,9 @@ export async function loadFriendGroups(): Promise<void> {
  *
  * 不等待完成 —— 确认框已经提示过预计耗时，界面用 fetchRunning/fetchDone 展示进度。
  */
-export function refreshFriendGroups(): void {
+export function refreshFriendGroups(
+    names?: ReadonlyMap<string, string> | null
+): void {
     const nextOwner = currentUserId();
     if (!nextOwner) {
         return;
@@ -329,6 +352,7 @@ export function refreshFriendGroups(): void {
         resetFriendGroups();
     }
     ownerUserId = nextOwner;
+    const friendNames = resolveFriendNames(names);
     // 打断正在跑的旧轮（旧循环醒来后按 token 退出）。
     fetchToken += 1;
     fetchLoopRunning = false;
@@ -338,7 +362,7 @@ export function refreshFriendGroups(): void {
     resolvedUserIds.clear();
     bumpGroups();
     bumpMemberCounts();
-    void runSnapshotFetch(collectTargets(true));
+    void runSnapshotFetch(collectTargets(true, friendNames), friendNames);
 }
 
 /**

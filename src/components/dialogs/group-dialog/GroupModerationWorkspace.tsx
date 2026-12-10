@@ -2,6 +2,7 @@ import { UploadIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import { FreezeWhenHidden } from '@/components/FreezeWhenHidden';
 import type { GroupProfileRecord } from '@/domain/entities/group';
 import type { EntityRecord } from '@/domain/entities/shared';
@@ -49,6 +50,9 @@ export function GroupModerationWorkspace({
     endpoint: string;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：批量导入封禁要用某个账号的管理权限。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const [activeTab, setActiveTab] = useState<GroupModerationTabValue | ''>(
         'members'
     );
@@ -315,6 +319,8 @@ export function GroupModerationWorkspace({
                                             type="button"
                                             size="sm"
                                             variant="outline"
+                                            title={lockHint || undefined}
+                                            disabled={accountActionsLocked}
                                             onClick={() =>
                                                 setBanImportOpen(true)
                                             }

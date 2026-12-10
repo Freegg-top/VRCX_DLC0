@@ -8,10 +8,13 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use crate::accounts::ActingAccountClient;
 use crate::remote::VrchatRequestPort;
 use crate::scope_gate::{execute_vrchat_mutation, RemoteMutationOutcome, ScopeGate};
 use vrcx_0_application_core::{AuthenticatedMutationContext, Error, Result, RuntimeEventBus};
 use vrcx_0_core::OwnerId;
+
+use super::membership_batch::validate_acting_mutation_response;
 
 const GATE: ScopeGate = ScopeGate::new("Group moderation batch");
 
@@ -87,6 +90,9 @@ pub struct GroupModerationBatchInput {
     pub action: GroupModerationBatchAction,
     #[serde(default)]
     pub targets: Vec<GroupModerationBatchTarget>,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq, specta::Type)]
@@ -300,6 +306,156 @@ impl GroupModerationBatchActions for VrchatGroupModerationBatchActions<'_> {
             self.mutation.pace(GROUP_MODERATION_REMOTE_INTERVAL).await;
         })
     }
+}
+
+/// 动作身份的批量群组管理操作（`actingUserId` = 其他已保存账号）。
+///
+/// 与主会话路径的区别：不校验主会话 scope / expectedOwnerUserId，也不占用
+/// 主会话 mutation gate；每个请求由该账号的隔离客户端执行（250ms 全局限速）。
+pub struct VrchatGroupModerationBatchActingActions<'a> {
+    acting: &'a dyn ActingAccountClient,
+    owner: &'a OwnerId,
+    endpoint: String,
+    event_bus: RuntimeEventBus,
+}
+
+impl<'a> VrchatGroupModerationBatchActingActions<'a> {
+    pub fn new(
+        acting: &'a dyn ActingAccountClient,
+        owner: &'a OwnerId,
+        endpoint: String,
+        event_bus: RuntimeEventBus,
+    ) -> Self {
+        Self {
+            acting,
+            owner,
+            endpoint,
+            event_bus,
+        }
+    }
+
+    pub fn owner(&self) -> &OwnerId {
+        self.owner
+    }
+}
+
+impl GroupModerationBatchActions for VrchatGroupModerationBatchActingActions<'_> {
+    fn execute<'a>(
+        &'a self,
+        operation: GroupModerationOperation<'a>,
+    ) -> BoxFuture<'a, Result<RemoteMutationOutcome>> {
+        Box::pin(async move {
+            let (request, action) = match operation {
+                GroupModerationOperation::Kick { group_id, user_id } => {
+                    let request = vrcx_0_vrchat_protocol::groups::member_kick_input(
+                        self.endpoint.clone(),
+                        group_id.to_string(),
+                        user_id.to_string(),
+                    )?
+                    .2;
+                    (request, "group member kick")
+                }
+                GroupModerationOperation::Ban { group_id, user_id } => {
+                    let request = vrcx_0_vrchat_protocol::groups::member_ban_input(
+                        self.endpoint.clone(),
+                        group_id.to_string(),
+                        user_id.to_string(),
+                    )?
+                    .2;
+                    (request, "group member ban")
+                }
+                GroupModerationOperation::Unban { group_id, user_id } => {
+                    let request = vrcx_0_vrchat_protocol::groups::member_unban_input(
+                        group_id.to_string(),
+                        user_id.to_string(),
+                    )?
+                    .2;
+                    (request, "group member unban")
+                }
+                GroupModerationOperation::SaveNote {
+                    group_id,
+                    user_id,
+                    note,
+                } => {
+                    let request = vrcx_0_vrchat_protocol::groups::member_props_set_input(
+                        self.endpoint.clone(),
+                        group_id.to_string(),
+                        user_id.to_string(),
+                        vrcx_0_vrchat_protocol::groups::GroupMemberPatch {
+                            manager_notes: Some(note.to_string()),
+                            ..vrcx_0_vrchat_protocol::groups::GroupMemberPatch::default()
+                        },
+                    )?
+                    .2;
+                    (request, "group member note update")
+                }
+                GroupModerationOperation::AddRole {
+                    group_id,
+                    user_id,
+                    role_id,
+                } => {
+                    let request = vrcx_0_vrchat_protocol::groups::member_role_add_input(
+                        group_id.to_string(),
+                        user_id.to_string(),
+                        role_id.to_string(),
+                    )?
+                    .3;
+                    (request, "group member role add")
+                }
+                GroupModerationOperation::RemoveRole {
+                    group_id,
+                    user_id,
+                    role_id,
+                } => {
+                    let request = vrcx_0_vrchat_protocol::groups::member_role_remove_input(
+                        group_id.to_string(),
+                        user_id.to_string(),
+                        role_id.to_string(),
+                    )?
+                    .3;
+                    (request, "group member role remove")
+                }
+            };
+            let response = self
+                .acting
+                .send(
+                    self.owner,
+                    request,
+                    vrcx_0_contracts::vrchat_api::VrchatScope::Vrchat,
+                )
+                .await?;
+            validate_acting_mutation_response(&response, action)
+        })
+    }
+
+    fn scope_matches(&self) -> bool {
+        // 隔离客户端不受主会话切换影响。
+        true
+    }
+
+    fn current_user_id(&self) -> &str {
+        self.owner.as_str()
+    }
+
+    fn current_endpoint(&self) -> &str {
+        &self.endpoint
+    }
+
+    fn report_progress(&self, progress: GroupModerationBatchProgress) {
+        self.event_bus.emit(progress);
+    }
+}
+
+/// 以指定已保存账号身份执行批量群组管理操作（`actingUserId` 语义）。
+pub async fn run_group_moderation_batch_as(
+    coordinator: &GroupModerationBatchCoordinator,
+    actions: &VrchatGroupModerationBatchActingActions<'_>,
+    input: GroupModerationBatchInput,
+) -> Result<GroupModerationBatchResult> {
+    // expectedOwnerUserId / expectedEndpoint 由 actingUserId 覆盖：
+    // 聚焦副号时前端仍会传活跃账号的 expected 值，这里不再按它校验。
+    let _guard = coordinator.try_begin(actions.owner(), input.group_id.trim())?;
+    run_group_moderation_batch_with_actions(actions, input).await
 }
 
 pub async fn run_group_moderation_batch(

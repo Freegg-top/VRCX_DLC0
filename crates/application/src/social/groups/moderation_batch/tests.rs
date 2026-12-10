@@ -103,6 +103,7 @@ fn input(
         group_id: "grp_test".into(),
         action,
         targets,
+        acting_user_id: None,
     }
 }
 
@@ -240,6 +241,7 @@ fn input_rejects_more_than_the_operation_limit() {
             user_id: "usr_target".into(),
             role_ids,
         }],
+        acting_user_id: None,
     });
 
     assert!(result.is_err());
@@ -261,4 +263,97 @@ fn coordinator_rejects_overlapping_batches_for_the_same_owner_and_group() {
     assert!(coordinator
         .try_begin(&OwnerId::new("usr_self"), "grp_other")
         .is_ok());
+}
+
+struct ActingFake {
+    calls: Mutex<Vec<(String, String)>>,
+}
+
+impl crate::accounts::ActingAccountClient for ActingFake {
+    fn send<'a>(
+        &'a self,
+        acting_user_id: &'a OwnerId,
+        request: vrcx_0_contracts::vrchat_api::VrchatRequest,
+        _scope: vrcx_0_contracts::vrchat_api::VrchatScope,
+    ) -> crate::accounts::ActingAccountFuture<'a> {
+        self.calls.lock().unwrap().push((
+            acting_user_id.as_str().to_string(),
+            request.path.unwrap_or_default(),
+        ));
+        Box::pin(async {
+            Ok(vrcx_0_contracts::vrchat_api::VrchatResponse {
+                status: 200,
+                data: "{}".into(),
+            })
+        })
+    }
+
+    fn endpoint(&self, _acting_user_id: &OwnerId) -> Result<String> {
+        Ok("https://api.example.test/api/1".into())
+    }
+}
+
+#[tokio::test]
+async fn acting_actions_use_the_isolated_client_and_skip_the_main_scope() {
+    let acting = ActingFake {
+        calls: Mutex::new(Vec::new()),
+    };
+    let owner = OwnerId::new("usr_other");
+    let actions = VrchatGroupModerationBatchActingActions::new(
+        &acting,
+        &owner,
+        "https://api.example.test/api/1".into(),
+        RuntimeEventBus::new(),
+    );
+
+    assert_eq!(actions.current_user_id(), "usr_other");
+    assert!(actions.scope_matches());
+
+    let outcome = actions
+        .execute(GroupModerationOperation::Unban {
+            group_id: "grp_1",
+            user_id: "usr_target",
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(outcome, RemoteMutationOutcome::Applied);
+    let calls = acting.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "usr_other");
+}
+
+#[tokio::test]
+async fn acting_batch_run_bypasses_the_stale_expected_owner() {
+    let acting = ActingFake {
+        calls: Mutex::new(Vec::new()),
+    };
+    let owner = OwnerId::new("usr_other");
+    let actions = VrchatGroupModerationBatchActingActions::new(
+        &acting,
+        &owner,
+        "https://api.example.test/api/1".into(),
+        RuntimeEventBus::new(),
+    );
+    let coordinator = GroupModerationBatchCoordinator::default();
+    let input = GroupModerationBatchInput {
+        // 前端在聚焦副号时仍会传活跃账号的 expected 值。
+        expected_owner_user_id: OwnerId::new("usr_self"),
+        expected_endpoint: "https://api.vrchat.cloud/api/1".into(),
+        group_id: "grp_1".into(),
+        action: GroupModerationBatchAction::Kick,
+        targets: vec![GroupModerationBatchTarget {
+            user_id: "usr_target".into(),
+            role_ids: Vec::new(),
+        }],
+        acting_user_id: Some(owner.clone()),
+    };
+
+    let result = run_group_moderation_batch_as(&coordinator, &actions, input)
+        .await
+        .unwrap();
+
+    assert_eq!(result.owner_user_id.as_str(), "usr_other");
+    assert_eq!(result.succeeded, 1);
+    assert_eq!(acting.calls.lock().unwrap().len(), 1);
 }

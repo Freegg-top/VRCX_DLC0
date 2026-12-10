@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { Spinner } from '@/ui/shadcn/spinner';
 
 const MutualFriendsPageImpl = lazy(() =>
@@ -22,8 +23,10 @@ function ChartPageFallback() {
 
 export function MutualFriendsPage() {
     return (
-        <Suspense fallback={<ChartPageFallback />}>
-            <MutualFriendsPageImpl />
-        </Suspense>
+        <AccountBoundPageGate>
+            <Suspense fallback={<ChartPageFallback />}>
+                <MutualFriendsPageImpl />
+            </Suspense>
+        </AccountBoundPageGate>
     );
 }

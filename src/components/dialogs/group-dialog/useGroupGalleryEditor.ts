@@ -6,8 +6,13 @@ import type {
     GroupGallerySummary
 } from '@/domain/entities/group';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
-import { commands } from '@/platform/tauri/bindings';
-import { unwrapVrchatResponse } from '@/repositories/vrchatRequest';
+import {
+    addGroupGalleryImage,
+    createGroupGallery,
+    deleteGroupGallery,
+    deleteGroupGalleryImage,
+    editGroupGallery
+} from '@/services/groupMutationService';
 import { toast } from '@/services/toastService';
 import { useModalStore } from '@/state/modalStore';
 
@@ -34,7 +39,6 @@ export function useGroupGalleryEditor({
         useState<GroupGallerySummary | null>(null);
     const [imageFileId, setImageFileId] = useState('');
     const [saving, setSaving] = useState(false);
-    const groupPath = `groups/${encodeURIComponent(groupId)}/galleries`;
 
     useEffect(() => {
         setForm(null);
@@ -81,23 +85,14 @@ export function useGroupGalleryEditor({
             'dialog.group.gallery.save_failed',
             async () => {
                 if (next.galleryId) {
-                    unwrapVrchatResponse(
-                        await commands.appVrchatGroupGalleryEdit({
-                            groupId,
-                            galleryId: next.galleryId,
-                            params
-                        }),
-                        `${groupPath}/${encodeURIComponent(next.galleryId)}`
-                    );
+                    await editGroupGallery({
+                        groupId,
+                        galleryId: next.galleryId,
+                        params
+                    });
                     return 'dialog.group.gallery.saved';
                 }
-                unwrapVrchatResponse(
-                    await commands.appVrchatGroupGalleryCreate({
-                        groupId,
-                        params
-                    }),
-                    groupPath
-                );
+                await createGroupGallery({ groupId, params });
                 return 'dialog.group.gallery.created';
             }
         );
@@ -123,13 +118,7 @@ export function useGroupGalleryEditor({
         const deleted = await run(
             'dialog.group.gallery.delete_failed',
             async () => {
-                unwrapVrchatResponse(
-                    await commands.appVrchatGroupGalleryDelete({
-                        groupId,
-                        galleryId: gallery.id
-                    }),
-                    `${groupPath}/${encodeURIComponent(gallery.id)}`
-                );
+                await deleteGroupGallery({ groupId, galleryId: gallery.id });
                 return 'dialog.group.gallery.deleted';
             }
         );
@@ -147,14 +136,11 @@ export function useGroupGalleryEditor({
         const added = await run(
             'dialog.group.gallery.save_failed',
             async () => {
-                const response = unwrapVrchatResponse<{ approved?: boolean }>(
-                    await commands.appVrchatGroupGalleryImageAdd({
-                        groupId,
-                        galleryId,
-                        fileId
-                    }),
-                    `${groupPath}/${encodeURIComponent(galleryId)}/images`
-                );
+                const response = await addGroupGalleryImage({
+                    groupId,
+                    galleryId,
+                    fileId
+                });
                 return response.json?.approved === false
                     ? 'dialog.group.gallery.image_pending_approval'
                     : 'dialog.group.gallery.image_added';
@@ -184,14 +170,7 @@ export function useGroupGalleryEditor({
         const deleted = await run(
             'dialog.group.gallery.delete_failed',
             async () => {
-                unwrapVrchatResponse(
-                    await commands.appVrchatGroupGalleryImageDelete({
-                        groupId,
-                        galleryId,
-                        imageId
-                    }),
-                    `${groupPath}/${encodeURIComponent(galleryId)}/images/${encodeURIComponent(imageId)}`
-                );
+                await deleteGroupGalleryImage({ groupId, galleryId, imageId });
                 return 'dialog.group.gallery.image_deleted';
             }
         );

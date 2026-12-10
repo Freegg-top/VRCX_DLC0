@@ -1,6 +1,10 @@
 import { Fragment, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import type { GroupProfileRecord } from '@/domain/entities/group';
 import type { GroupProfileUpdate } from '@/platform/tauri/bindings';
 import { Button } from '@/ui/shadcn/button';
@@ -61,6 +65,9 @@ export function GroupProfileEditDialog({
     onSave: (params: GroupProfileUpdate) => void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：改群组资料要用某个账号的管理权限（弹窗可能已在聚焦切换前打开）。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const [draft, setDraft] = useState(() =>
         groupProfileUpdateFromGroup(group)
     );
@@ -261,23 +268,31 @@ export function GroupProfileEditDialog({
                     >
                         {t('common.actions.cancel')}
                     </Button>
-                    <Button
-                        type="button"
-                        disabled={saving || !nameValid || !shortCodeValid}
-                        onClick={() =>
-                            onSave({
-                                ...draft,
-                                name: draft.name.trim(),
-                                description: draft.description.trim(),
-                                rules: draft.rules.trim(),
-                                links: draft.links
-                                    .map((link) => link.trim())
-                                    .filter(Boolean)
-                            })
-                        }
-                    >
-                        {t('common.actions.save')}
-                    </Button>
+                    <AccountBoundActionTooltip locked={accountActionsLocked}>
+                        <Button
+                            type="button"
+                            title={lockHint || undefined}
+                            disabled={
+                                saving ||
+                                accountActionsLocked ||
+                                !nameValid ||
+                                !shortCodeValid
+                            }
+                            onClick={() =>
+                                onSave({
+                                    ...draft,
+                                    name: draft.name.trim(),
+                                    description: draft.description.trim(),
+                                    rules: draft.rules.trim(),
+                                    links: draft.links
+                                        .map((link) => link.trim())
+                                        .filter(Boolean)
+                                })
+                            }
+                        >
+                            {t('common.actions.save')}
+                        </Button>
+                    </AccountBoundActionTooltip>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

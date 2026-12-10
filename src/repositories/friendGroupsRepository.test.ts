@@ -106,10 +106,14 @@ describe('friendGroupsRepository', () => {
             ]
         });
 
-        expect(mocks.snapshotSave).toHaveBeenCalledWith({
-            userId: 'usr_a',
-            groups: [{ id: 'grp_1', name: 'Group One' }]
-        });
+        expect(mocks.snapshotSave).toHaveBeenCalledWith(
+            {
+                userId: 'usr_a',
+                groups: [{ id: 'grp_1', name: 'Group One' }]
+            },
+            // 聚合态/单账号没有单一归属账号 → 缺省（活跃会话）。
+            null
+        );
     });
 
     it('skips saving without a user id', async () => {
@@ -171,10 +175,14 @@ describe('friendGroupsRepository', () => {
                 groups: [{ id: 'grp_1', name: 'Group One' }]
             });
 
-            expect(mocks.snapshotSave).toHaveBeenCalledWith({
-                userId: 'usr_a',
-                groups: [{ id: 'grp_1', name: 'Group One' }]
-            });
+            expect(mocks.snapshotSave).toHaveBeenCalledWith(
+                {
+                    userId: 'usr_a',
+                    groups: [{ id: 'grp_1', name: 'Group One' }]
+                },
+                // 聚合态没有单一归属账号 → 缺省（活跃会话）。
+                null
+            );
         });
     });
 });

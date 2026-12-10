@@ -1,4 +1,9 @@
 import { commands } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { VRCHAT_API_DEFAULT_PAGE_SIZE } from '@/shared/constants/pagination';
 
 import {
@@ -16,6 +21,8 @@ import {
 } from './shared';
 
 export async function kickGroupMember({ groupId, userId }: GroupUserInput) {
+    // 聚合态只读：踢人要用某个账号的管理权限。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     const normalizedUserId = normalizeEntityId(userId);
     if (!normalizedGroupId || !normalizedUserId) {
@@ -27,13 +34,16 @@ export async function kickGroupMember({ groupId, userId }: GroupUserInput) {
     return unwrapVrchatGroupResponse(
         await commands.appVrchatGroupMemberKick({
             groupId: normalizedGroupId,
-            userId: normalizedUserId
+            userId: normalizedUserId,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/members/${encodeURIComponent(normalizedUserId)}`
     );
 }
 
 export async function banGroupMember({ groupId, userId }: GroupUserInput) {
+    // 聚合态只读：封禁要用某个账号的管理权限。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     const normalizedUserId = normalizeEntityId(userId);
     if (!normalizedGroupId || !normalizedUserId) {
@@ -45,13 +55,16 @@ export async function banGroupMember({ groupId, userId }: GroupUserInput) {
     return unwrapVrchatGroupResponse(
         await commands.appVrchatGroupMemberBan({
             groupId: normalizedGroupId,
-            userId: normalizedUserId
+            userId: normalizedUserId,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/bans`
     );
 }
 
 export async function unbanGroupMember({ groupId, userId }: GroupUserInput) {
+    // 聚合态只读：解封要用某个账号的管理权限。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     const normalizedUserId = normalizeEntityId(userId);
     if (!normalizedGroupId || !normalizedUserId) {
@@ -63,7 +76,8 @@ export async function unbanGroupMember({ groupId, userId }: GroupUserInput) {
     return unwrapVrchatGroupResponse(
         await commands.appVrchatGroupMemberUnban({
             groupId: normalizedGroupId,
-            userId: normalizedUserId
+            userId: normalizedUserId,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/bans/${encodeURIComponent(normalizedUserId)}`
     );
@@ -74,6 +88,8 @@ export async function addGroupMemberRole({
     userId,
     roleId
 }: GroupUserRoleInput) {
+    // 聚合态只读：改角色要用某个账号的管理权限。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     const normalizedUserId = normalizeEntityId(userId);
     const normalizedRoleId = normalizeEntityId(roleId);
@@ -87,7 +103,8 @@ export async function addGroupMemberRole({
         await commands.appVrchatGroupMemberRoleAdd({
             groupId: normalizedGroupId,
             userId: normalizedUserId,
-            roleId: normalizedRoleId
+            roleId: normalizedRoleId,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/members/${encodeURIComponent(normalizedUserId)}/roles/${encodeURIComponent(normalizedRoleId)}`
     );
@@ -98,6 +115,8 @@ export async function removeGroupMemberRole({
     userId,
     roleId
 }: GroupUserRoleInput) {
+    // 聚合态只读：改角色要用某个账号的管理权限。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     const normalizedUserId = normalizeEntityId(userId);
     const normalizedRoleId = normalizeEntityId(roleId);
@@ -111,7 +130,8 @@ export async function removeGroupMemberRole({
         await commands.appVrchatGroupMemberRoleRemove({
             groupId: normalizedGroupId,
             userId: normalizedUserId,
-            roleId: normalizedRoleId
+            roleId: normalizedRoleId,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/members/${encodeURIComponent(normalizedUserId)}/roles/${encodeURIComponent(normalizedRoleId)}`
     );
@@ -121,6 +141,8 @@ export async function deleteSentGroupInvite({
     groupId,
     userId
 }: GroupUserInput) {
+    // 聚合态只读：撤回邀请要撤某个账号发出的邀请。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     const normalizedUserId = normalizeEntityId(userId);
     if (!normalizedGroupId || !normalizedUserId) {
@@ -132,7 +154,8 @@ export async function deleteSentGroupInvite({
     return unwrapVrchatGroupResponse(
         await commands.appVrchatGroupInviteDelete({
             groupId: normalizedGroupId,
-            userId: normalizedUserId
+            userId: normalizedUserId,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/invites/${encodeURIComponent(normalizedUserId)}`
     );
@@ -144,6 +167,8 @@ export async function respondGroupJoinRequest({
     action,
     block = false
 }: GroupJoinRequestResponseInput) {
+    // 聚合态只读：审批入群申请要用某个账号的管理权限。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     const normalizedUserId = normalizeEntityId(userId);
     if (!normalizedGroupId || !normalizedUserId) {
@@ -157,7 +182,8 @@ export async function respondGroupJoinRequest({
             groupId: normalizedGroupId,
             userId: normalizedUserId,
             action,
-            block
+            block,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/requests/${encodeURIComponent(normalizedUserId)}`
     );
@@ -263,6 +289,8 @@ export async function getAllGroupJoinRequests({
 }
 
 export async function blockGroup({ groupId }: GroupIdInput) {
+    // 聚合态只读：拉黑群组要落到某个账号的拉黑名单上。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     if (!normalizedGroupId) {
         throw new Error(
@@ -272,13 +300,16 @@ export async function blockGroup({ groupId }: GroupIdInput) {
 
     return unwrapVrchatGroupResponse(
         await commands.appVrchatGroupBlock({
-            groupId: normalizedGroupId
+            groupId: normalizedGroupId,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/block`
     );
 }
 
 export async function unblockGroup({ groupId, userId }: GroupUserInput) {
+    // 聚合态只读：解除拉黑要改某个账号的拉黑名单。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     const normalizedUserId = normalizeEntityId(userId);
     if (!normalizedGroupId || !normalizedUserId) {
@@ -290,7 +321,8 @@ export async function unblockGroup({ groupId, userId }: GroupUserInput) {
     return unwrapVrchatGroupResponse(
         await commands.appVrchatGroupUnblock({
             groupId: normalizedGroupId,
-            userId: normalizedUserId
+            userId: normalizedUserId,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/members/${encodeURIComponent(normalizedUserId)}`
     );

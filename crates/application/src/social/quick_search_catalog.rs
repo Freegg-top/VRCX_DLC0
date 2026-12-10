@@ -457,6 +457,7 @@ async fn load_quick_search_remote_catalog(
         remote: runtime.avatar_remote.as_ref(),
         auth_scope: &runtime.auth_scope,
         expected_scope: scope.clone(),
+        acting: None,
     };
     let own_avatars = get_my_avatars(&my_avatars_deps, MyAvatarsInput::default());
     let own_worlds = collect_pages(

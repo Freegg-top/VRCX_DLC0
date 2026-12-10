@@ -19,6 +19,11 @@ import { recordRecentBoopEmoji } from '@/services/boopRecentService';
  *
  * 调用方用 `resolveActingUserId()`（services/actingIdentityService）取值，
  * 不要自己读 scope store，避免各处判定漂移。
+ *
+ * 聚合态规则（用户定案）：**身份显式给出 → 允许；身份缺失 → 锁定**。
+ * 聚合视图里的行动作（feed）会显式传该行的 ownerUserId —— 身份由数据行唯一确定，
+ * 此时跳过聚合锁并严格以该账号执行；既有调用方在聚合态一律不传身份，
+ * 行为不变（仍然被 `blockAccountBoundAction` 拦下，绝不悄悄落到活跃会话账号）。
  */
 
 interface SendInviteToLocationInput {
@@ -29,7 +34,10 @@ interface SendInviteToLocationInput {
     messageSlot?: number | null;
     imageData?: string;
     rsvp?: boolean | null;
-    /** 动作身份：缺省 = 活跃会话（不传字段）。 */
+    /**
+     * 动作身份：缺省 = 活跃会话（不传字段，聚合态锁定）；
+     * 显式给出（行 owner）= 严格以该账号执行，聚合态也放行。
+     */
     actingUserId?: string;
 }
 
@@ -44,19 +52,34 @@ interface SendRequestInviteToUserInput {
     receiverUserId?: string;
     requestSlot?: number | null;
     imageData?: string;
-    /** 动作身份：缺省 = 活跃会话（不传字段）。 */
+    /**
+     * 动作身份：缺省 = 活跃会话（不传字段，聚合态锁定）；
+     * 显式给出（行 owner）= 严格以该账号执行，聚合态也放行。
+     */
     actingUserId?: string;
 }
 
 interface SendBoopToUserInput {
     userId?: string;
     emoji?: BoopEmojiChoice | null;
-    /** 动作身份：缺省 = 活跃会话（不传字段）。 */
+    /**
+     * 动作身份：缺省 = 活跃会话（不传字段，聚合态锁定）；
+     * 显式给出（行 owner）= 严格以该账号执行，聚合态也放行。
+     */
     actingUserId?: string;
 }
 
 function normalizeText(value?: string | null): string {
     return value?.trim() ?? '';
+}
+
+/**
+ * 聚合态拦截：身份显式给出（非空）→ 放行；身份缺失 → 维持聚合态只读。
+ *
+ * 空白串按「缺失」处理 —— 调用方传脏数据时不能因此绕过聚合锁。
+ */
+function blockWithoutExplicitIdentity(actingUserId?: string): boolean {
+    return !normalizeText(actingUserId) && blockAccountBoundAction();
 }
 
 export async function sendInvitesToLocation({
@@ -87,8 +110,8 @@ export async function sendInviteToLocation({
     rsvp,
     actingUserId
 }: SendInviteToLocationInput = {}) {
-    // 聚合态只读：邀请必须以某个账号的身份发出，聚合时没有答案。
-    if (blockAccountBoundAction()) {
+    // 聚合态：身份缺失才锁（邀请必须以某个账号的身份发出，聚合时没有答案）。
+    if (blockWithoutExplicitIdentity(actingUserId)) {
         return null;
     }
     const normalizedReceiverUserId = normalizeText(receiverUserId);
@@ -110,7 +133,9 @@ export async function sendInviteToLocation({
         messageSlot,
         imageData: normalizeText(imageData),
         rsvp,
-        ...(actingUserId ? { actingUserId } : {})
+        ...(normalizeText(actingUserId)
+            ? { actingUserId: normalizeText(actingUserId) }
+            : {})
     });
     if (outcome.status === 'remoteFailed') {
         throw new Error(
@@ -126,7 +151,7 @@ export async function sendRequestInviteToUser({
     imageData = '',
     actingUserId
 }: SendRequestInviteToUserInput = {}) {
-    if (blockAccountBoundAction()) {
+    if (blockWithoutExplicitIdentity(actingUserId)) {
         return null;
     }
     const normalizedReceiverUserId = normalizeText(receiverUserId);
@@ -139,20 +164,24 @@ export async function sendRequestInviteToUser({
         params.requestSlot = requestSlot;
     }
 
+    const normalizedActingUserId = normalizeText(actingUserId);
+    const actingFields = normalizedActingUserId
+        ? { actingUserId: normalizedActingUserId }
+        : {};
     const normalizedImageData = normalizeText(imageData);
     if (normalizedImageData) {
         return notificationPersistenceRepository.sendRequestInvitePhoto({
             receiverUserId: normalizedReceiverUserId,
             params,
             imageData: normalizedImageData,
-            ...(actingUserId ? { actingUserId } : {})
+            ...actingFields
         });
     }
 
     return notificationPersistenceRepository.sendRequestInvite({
         receiverUserId: normalizedReceiverUserId,
         params,
-        ...(actingUserId ? { actingUserId } : {})
+        ...actingFields
     });
 }
 
@@ -161,7 +190,7 @@ export async function sendBoopToUser({
     emoji = null,
     actingUserId
 }: SendBoopToUserInput = {}) {
-    if (blockAccountBoundAction()) {
+    if (blockWithoutExplicitIdentity(actingUserId)) {
         return null;
     }
     const normalizedUserId = normalizeText(userId);
@@ -172,7 +201,9 @@ export async function sendBoopToUser({
     const response = await notificationPersistenceRepository.sendBoop({
         userId: normalizedUserId,
         ...toBoopEmojiSendParams(emoji),
-        ...(actingUserId ? { actingUserId } : {})
+        ...(normalizeText(actingUserId)
+            ? { actingUserId: normalizeText(actingUserId) }
+            : {})
     });
     if (emoji) {
         await recordRecentBoopEmoji(emoji).catch(() => {});

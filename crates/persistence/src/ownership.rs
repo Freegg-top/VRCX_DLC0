@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use serde_json::Value;
 pub(crate) use vrcx_0_core::OwnerId;
 
-use crate::common::{normalize_text, row_i64, DbWriteTarget, ParamsBuilder};
+use crate::common::{normalize_text, row_i64, row_string, DbWriteTarget, ParamsBuilder};
 use crate::database::DatabaseService;
 use crate::Error;
 
@@ -147,6 +147,44 @@ pub(crate) fn owner_id_filter(
         format!("owner_id IN (0, {placeholders})")
     };
     Ok(OwnerIdFilter { clause, row_ids })
+}
+
+/// 批量把 owner 字典 id 反查成 user_id（`owners` 表不存在时返回空映射）。
+///
+/// 多账号聚合的行需要回填来源账号时使用：行里只带 `owner_id`（字典行 id），
+/// 展示层要的是 `usr_…`。`owner_id = 0` 的历史行没有归属账号，不参与映射。
+pub(crate) fn owner_user_ids_by_row_id(
+    db: &DatabaseService,
+    row_ids: &[i64],
+) -> Result<HashMap<i64, String>, Error> {
+    let mut distinct = row_ids
+        .iter()
+        .copied()
+        .filter(|row_id| *row_id > 0)
+        .collect::<Vec<_>>();
+    distinct.sort_unstable();
+    distinct.dedup();
+    if distinct.is_empty() || !owner_table_exists(db)? {
+        return Ok(HashMap::new());
+    }
+    let mut params = ParamsBuilder::new();
+    let mut placeholders = Vec::with_capacity(distinct.len());
+    for (index, row_id) in distinct.iter().enumerate() {
+        let name = format!("owner_row_id_{index}");
+        params = params.set(&name, *row_id);
+        placeholders.push(format!("@{name}"));
+    }
+    Ok(db
+        .execute(
+            &format!(
+                "SELECT id, user_id FROM owners WHERE id IN ({})",
+                placeholders.join(", ")
+            ),
+            &params.build(),
+        )?
+        .into_iter()
+        .map(|row| (row_i64(&row, 0), row_string(&row, 1)))
+        .collect())
 }
 
 fn owner_row_id_lookup(

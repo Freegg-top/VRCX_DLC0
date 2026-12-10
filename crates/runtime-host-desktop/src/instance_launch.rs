@@ -26,6 +26,8 @@ pub(crate) struct InstanceLaunchRuntimeDeps {
     pub auth_scope: RuntimeAuthScope,
     pub remote_mutations: Arc<RemoteMutationGate>,
     pub db: Arc<DatabaseService>,
+    /// 动作身份（多账号）：`actingUserId` 指向其他已保存账号时用其隔离客户端。
+    pub acting: Arc<dyn vrcx_0_application::accounts::ActingAccountClient>,
 }
 
 pub(crate) fn build_instance_launch_runtime(
@@ -36,11 +38,12 @@ pub(crate) fn build_instance_launch_runtime(
             web: deps.web,
             diagnostics: deps.diagnostics,
             sync: deps.sync,
-            auth_scope: deps.auth_scope,
+            auth_scope: deps.auth_scope.clone(),
             remote_mutations: deps.remote_mutations,
         }),
         Arc::new(DesktopInstanceLaunchPipe { db: deps.db }),
     )
+    .with_acting(deps.auth_scope, deps.acting)
 }
 
 struct DesktopInstanceLaunchHttpClient {

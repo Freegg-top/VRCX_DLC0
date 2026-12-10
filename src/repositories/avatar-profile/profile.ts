@@ -8,6 +8,7 @@ import {
     commands,
     type VrchatAvatarListByUserInput
 } from '@/platform/tauri/bindings';
+import { resolveActingUserId } from '@/services/actingIdentityService';
 import { VRCHAT_API_DEFAULT_PAGE_SIZE } from '@/shared/constants/pagination';
 import { DEFAULT_VRCHAT_API_ENDPOINT } from '@/shared/vrchatEndpoint';
 
@@ -228,7 +229,9 @@ export async function getAvatarStyles({
         force,
         queryFn: async () => {
             const response = unwrapVrchatAvatarResponse<AvatarStyleRecord[]>(
-                await commands.appVrchatAvatarStylesGet(),
+                await commands.appVrchatAvatarStylesGet(
+                    resolveActingUserId() ?? null
+                ),
                 'avatarStyles'
             );
             return Array.isArray(response.json) ? response.json : [];

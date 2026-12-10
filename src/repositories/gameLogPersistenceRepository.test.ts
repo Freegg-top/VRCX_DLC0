@@ -12,7 +12,10 @@ const tauriMock = vi.hoisted(() => ({
         appGameLogQuery: vi.fn(),
         appGameLogPreviousInstancesByGroupId: vi.fn(),
         appGameLogPreviousInstancesByWorldId: vi.fn(),
-        appInstanceHistoryQuery: vi.fn()
+        appInstanceHistoryQuery: vi.fn(),
+        appGameLogEntryDelete: vi.fn(),
+        appGameLogInstanceDelete: vi.fn(),
+        appGameLogInstanceDeleteByLocation: vi.fn()
     }
 }));
 
@@ -52,7 +55,8 @@ describe('gameLogPersistenceRepository', () => {
                 dateFrom: '',
                 dateTo: '',
                 limit: 0
-            }
+            },
+            null
         );
     });
 
@@ -71,7 +75,8 @@ describe('gameLogPersistenceRepository', () => {
                 dateFrom: '2026-06-03T12:00:00.000Z',
                 dateTo: '2026-07-03T12:00:00.000Z',
                 limit: 0
-            }
+            },
+            null
         );
     });
 
@@ -87,7 +92,8 @@ describe('gameLogPersistenceRepository', () => {
                 dateFrom: '',
                 dateTo: '',
                 limit: 50
-            }
+            },
+            null
         );
     });
 
@@ -234,12 +240,15 @@ describe('gameLogPersistenceRepository', () => {
             ).toHaveBeenCalledWith('wrld_a', null);
             expect(
                 tauriMock.commands.appInstanceHistoryQuery
-            ).toHaveBeenCalledWith({
-                userId: 'usr_a',
-                dateFrom: '',
-                dateTo: '',
-                limit: 0
-            });
+            ).toHaveBeenCalledWith(
+                {
+                    userId: 'usr_a',
+                    dateFrom: '',
+                    dateTo: '',
+                    limit: 0
+                },
+                null
+            );
         });
 
         it('appends every account for the merged view', async () => {
@@ -273,12 +282,15 @@ describe('gameLogPersistenceRepository', () => {
             ).toHaveBeenCalledWith('wrld_a', merged);
             expect(
                 tauriMock.commands.appInstanceHistoryQuery
-            ).toHaveBeenCalledWith({
-                userId: 'usr_a',
-                dateFrom: '',
-                dateTo: '',
-                limit: 0
-            });
+            ).toHaveBeenCalledWith(
+                {
+                    userId: 'usr_a',
+                    dateFrom: '',
+                    dateTo: '',
+                    limit: 0
+                },
+                merged
+            );
         });
 
         it('appends only the focused account', async () => {
@@ -306,5 +318,76 @@ describe('gameLogPersistenceRepository', () => {
                 tauriMock.commands.appGameLogPreviousInstancesByWorldId
             ).toHaveBeenCalledWith('wrld_a', null);
         });
+    });
+});
+
+describe('gameLogPersistenceRepository delete guard', () => {
+    beforeEach(() => {
+        tauriMock.commands.appGameLogEntryDelete.mockReset();
+        tauriMock.commands.appGameLogEntryDelete.mockResolvedValue(undefined);
+        tauriMock.commands.appGameLogInstanceDelete.mockReset();
+        tauriMock.commands.appGameLogInstanceDelete.mockResolvedValue(
+            undefined
+        );
+        tauriMock.commands.appGameLogInstanceDeleteByLocation.mockReset();
+        tauriMock.commands.appGameLogInstanceDeleteByLocation.mockResolvedValue(
+            undefined
+        );
+        resetOwnerScopeStores();
+    });
+
+    afterEach(() => {
+        resetOwnerScopeStores();
+    });
+
+    it('deletes for single-account users', async () => {
+        await gameLogRepository.deleteGameLogEntry({
+            type: 'VideoPlay',
+            rowId: 1
+        } as never);
+
+        expect(tauriMock.commands.appGameLogEntryDelete).toHaveBeenCalled();
+    });
+
+    it('deletes when an account is focused', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+
+        await gameLogRepository.deleteGameLogEntry({
+            type: 'VideoPlay',
+            rowId: 1
+        } as never);
+
+        expect(tauriMock.commands.appGameLogEntryDelete).toHaveBeenCalled();
+    });
+
+    it('refuses to delete in aggregate mode', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+
+        await expect(
+            gameLogRepository.deleteGameLogEntry({
+                type: 'VideoPlay',
+                rowId: 1
+            } as never)
+        ).rejects.toThrow();
+        expect(() =>
+            gameLogRepository.deleteGameLogInstance({
+                location: 'wrld_x:1',
+                events: [1, 2]
+            } as never)
+        ).toThrow();
+        expect(() =>
+            gameLogRepository.deleteGameLogInstanceByInstanceId({
+                location: 'wrld_x:1'
+            } as never)
+        ).toThrow();
+
+        expect(tauriMock.commands.appGameLogEntryDelete).not.toHaveBeenCalled();
+        expect(
+            tauriMock.commands.appGameLogInstanceDelete
+        ).not.toHaveBeenCalled();
+        expect(
+            tauriMock.commands.appGameLogInstanceDeleteByLocation
+        ).not.toHaveBeenCalled();
     });
 });

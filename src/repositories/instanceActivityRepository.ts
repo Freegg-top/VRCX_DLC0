@@ -3,6 +3,8 @@ import {
     type InstanceActivityRowOutput,
     type WorldSummaryOutput
 } from '@/platform/tauri/bindings';
+import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 export interface InstanceActivityRow {
     id: number;
@@ -36,7 +38,11 @@ async function getAvailableDates(userId: string): Promise<string[]> {
         return [];
     }
 
-    const rows = await commands.appInstanceActivityDatesGet(normalizedUserId);
+    const rows = await callWithOptionalOwnerScope(
+        commands.appInstanceActivityDatesGet,
+        getOwnerDataScope(),
+        normalizedUserId
+    );
     return rows.filter(Boolean);
 }
 
@@ -44,7 +50,12 @@ async function getInstanceActivityRows(
     startDate: string,
     endDate: string
 ): Promise<InstanceActivityRow[]> {
-    const rows = await commands.appInstanceActivityRowsGet(startDate, endDate);
+    const rows = await callWithOptionalOwnerScope(
+        commands.appInstanceActivityRowsGet,
+        getOwnerDataScope(),
+        startDate,
+        endDate
+    );
 
     return rows.map((row) => normalizeInstanceActivityRow(row));
 }
@@ -59,7 +70,11 @@ async function getWorldSummariesByIds(
         return {};
     }
 
-    const rows = await commands.appWorldSummariesGet(ids);
+    const rows = await callWithOptionalOwnerScope(
+        commands.appWorldSummariesGet,
+        getOwnerDataScope(),
+        ids
+    );
 
     const map: Record<string, WorldSummary> = {};
     for (const [worldId, row] of Object.entries(rows)) {

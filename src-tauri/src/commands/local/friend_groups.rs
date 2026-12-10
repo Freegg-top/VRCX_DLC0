@@ -27,15 +27,19 @@ pub async fn app__friend_groups_snapshot_get(
 }
 
 /// 保存一份好友分组快照；`updatedAt` 由后端写入，返回 null。
+///
+/// `ownerUserId` 显式给出时写到该账号的分表（聚焦非活跃账号的保存）；
+/// None = 当前活跃会话（旧行为）。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__friend_groups_snapshot_save(
     state: State<'_, AppState>,
     input: FriendGroupSnapshotSaveInput,
+    owner_user_id: Option<OwnerId>,
 ) -> Result<(), AppError> {
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("friend groups snapshot save", move || {
-        local_data.friend_groups_snapshot_save(input)
+        local_data.friend_groups_snapshot_save(input, owner_user_id)
     })
     .await
 }

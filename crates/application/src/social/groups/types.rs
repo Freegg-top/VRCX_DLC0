@@ -4,13 +4,16 @@ pub use vrcx_0_contracts::vrchat_requests::{
     GroupPostMutation, GroupPostVisibility, GroupProfileJoinState, GroupProfileUpdate,
     GroupRoleMutation,
 };
-use vrcx_0_core::GroupJoinRequestAction;
+use vrcx_0_core::{GroupJoinRequestAction, OwnerId};
 
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VrchatGroupIdInput {
     #[serde(default)]
     pub group_id: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -20,6 +23,9 @@ pub struct VrchatGroupProfileInput {
     pub group_id: String,
     #[serde(default = "default_true")]
     pub include_roles: bool,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -27,6 +33,9 @@ pub struct VrchatGroupProfileInput {
 pub struct VrchatGroupUserGroupsInput {
     #[serde(default)]
     pub user_id: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
@@ -55,6 +64,9 @@ pub struct VrchatGroupMembershipListInput {
     #[serde(default)]
     pub user_id: String,
     pub status: GroupMembershipListStatus,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -68,6 +80,9 @@ pub struct VrchatGroupPagedInput {
     #[specta(type = i32)]
     #[serde(default, deserialize_with = "deserialize_nonnegative_i32")]
     pub offset: i32,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -85,6 +100,9 @@ pub struct VrchatGroupMembersInput {
     pub sort: GroupMemberSort,
     #[serde(default)]
     pub role_id: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -100,6 +118,9 @@ pub struct VrchatGroupMembersSearchInput {
     pub offset: i32,
     #[serde(default)]
     pub query: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -115,6 +136,9 @@ pub struct VrchatGroupGalleryInput {
     #[specta(type = i32)]
     #[serde(default, deserialize_with = "deserialize_nonnegative_i32")]
     pub offset: i32,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -130,6 +154,9 @@ pub struct VrchatGroupJoinRequestsInput {
     pub offset: i32,
     #[serde(default)]
     pub blocked: bool,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -151,6 +178,9 @@ pub struct VrchatGroupLogsInput {
     pub end_date: String,
     #[serde(default)]
     pub target_ids: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -159,6 +189,9 @@ pub struct VrchatGroupUpdateInput {
     #[serde(default)]
     pub group_id: String,
     pub params: GroupProfileUpdate,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -167,6 +200,9 @@ pub struct VrchatGroupGalleryCreateInput {
     #[serde(default)]
     pub group_id: String,
     pub params: GroupGalleryMutation,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -177,6 +213,9 @@ pub struct VrchatGroupGalleryEditInput {
     #[serde(default)]
     pub gallery_id: String,
     pub params: GroupGalleryMutation,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -186,6 +225,9 @@ pub struct VrchatGroupGalleryDeleteInput {
     pub group_id: String,
     #[serde(default)]
     pub gallery_id: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -197,6 +239,9 @@ pub struct VrchatGroupGalleryImageAddInput {
     pub gallery_id: String,
     #[serde(default)]
     pub file_id: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -208,6 +253,9 @@ pub struct VrchatGroupGalleryImageDeleteInput {
     pub gallery_id: String,
     #[serde(default)]
     pub image_id: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -216,6 +264,9 @@ pub struct VrchatGroupPostCreateInput {
     #[serde(default)]
     pub group_id: String,
     pub params: GroupPostMutation,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -226,6 +277,9 @@ pub struct VrchatGroupPostEditInput {
     #[serde(default)]
     pub post_id: String,
     pub params: GroupPostMutation,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -235,6 +289,9 @@ pub struct VrchatGroupPostDeleteInput {
     pub group_id: String,
     #[serde(default)]
     pub post_id: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -244,6 +301,9 @@ pub struct VrchatGroupUserInput {
     pub group_id: String,
     #[serde(default)]
     pub user_id: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -255,6 +315,9 @@ pub struct VrchatGroupMemberRoleInput {
     pub user_id: String,
     #[serde(default)]
     pub role_id: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -267,6 +330,9 @@ pub struct VrchatGroupJoinRequestRespondInput {
     pub action: GroupJoinRequestAction,
     #[serde(default)]
     pub block: bool,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -275,6 +341,9 @@ pub struct VrchatGroupRoleCreateInput {
     #[serde(default)]
     pub group_id: String,
     pub params: GroupRoleMutation,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -285,6 +354,9 @@ pub struct VrchatGroupRoleUpdateInput {
     #[serde(default)]
     pub role_id: String,
     pub params: GroupRoleMutation,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -294,6 +366,9 @@ pub struct VrchatGroupRoleInput {
     pub group_id: String,
     #[serde(default)]
     pub role_id: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -303,6 +378,9 @@ pub struct VrchatGroupRepresentationInput {
     pub group_id: String,
     #[serde(default)]
     pub is_representing: bool,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -313,6 +391,9 @@ pub struct VrchatGroupMemberPropsInput {
     #[serde(default)]
     pub user_id: String,
     pub params: GroupMemberPatch,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 fn default_true() -> bool {

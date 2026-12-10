@@ -208,6 +208,10 @@ pub struct DesktopRuntimeHostState {
     room_mutual_counts_source: Arc<vrcx_0_outbound_adapters::LocalRoomMutualCountsSource>,
     vrchat_requests: vrcx_0_outbound_adapters::VrchatRequestAdapter,
     world_names: vrcx_0_outbound_adapters::CachedWorldNameResolver,
+    /// 动作身份（多账号）：批量命令按账号执行。
+    acting: Arc<dyn vrcx_0_application::accounts::ActingAccountClient>,
+    /// 好友资料的「动作身份」批量水合（聚焦非活跃账号）。
+    friend_profile_acting: crate::friend_profile_acting::FriendProfileActingLoadRuntime,
     translation: vrcx_0_outbound_adapters::LocalTranslationAdapter,
     webhook_transport: vrcx_0_outbound_adapters::LocalNotificationWebhookTransport,
 }
@@ -306,12 +310,24 @@ impl DesktopRuntimeHostState {
             &game,
             &desktop,
             &wiring.profile_config,
+            Arc::clone(&remote.acting),
         );
         assembly::desktop::attach_desktop_realtime(
             &runtime,
             &desktop,
             wiring.integration_api_input,
         );
+        // 好友资料的「动作身份」批量水合（聚焦非活跃账号）：独立于 realtime 加载器。
+        let friend_profile_acting =
+            crate::friend_profile_acting::FriendProfileActingLoadRuntime::new(
+                wiring.backend_status.clone(),
+                Arc::new(vrcx_0_outbound_adapters::PersistenceRealtimeStore::new(
+                    Arc::clone(runtime.database()),
+                )),
+                Arc::clone(&remote.acting),
+                Arc::clone(runtime.database()),
+                runtime.desktop_assembly().tasks().clone(),
+            );
 
         Ok(Self {
             runtime,
@@ -348,6 +364,8 @@ impl DesktopRuntimeHostState {
             room_mutual_counts_source: local.room_mutual_counts_source,
             vrchat_requests: remote.vrchat_requests,
             world_names: remote.world_names,
+            acting: remote.acting,
+            friend_profile_acting,
             translation: local.translation,
             webhook_transport: remote.webhook_transport,
         })

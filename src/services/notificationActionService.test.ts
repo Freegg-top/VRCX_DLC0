@@ -421,4 +421,37 @@ describe('notificationActionService', () => {
         expect(mocks.appNotificationBoopReply).not.toHaveBeenCalled();
         expect(mocks.appNotificationInviteResponseSend).not.toHaveBeenCalled();
     });
+    it('accepts a friend request as the notification owner account', async () => {
+        const { acceptFriendRequestNotification } =
+            await import('./notificationActionService');
+
+        await acceptFriendRequestNotification({
+            notification,
+            ownerUserId: 'usr_owner'
+        });
+
+        expect(
+            mocks.appSocialFriendRequestNotificationAccept
+        ).toHaveBeenCalledWith({
+            notificationId: 'notif_target',
+            targetUserId: 'usr_sender',
+            targetDisplayName: 'Sender',
+            actingUserId: 'usr_owner'
+        });
+    });
+
+    it('omits actingUserId when no owner account is given', async () => {
+        const { acceptFriendRequestNotification } =
+            await import('./notificationActionService');
+
+        await acceptFriendRequestNotification({ notification });
+
+        expect(
+            mocks.appSocialFriendRequestNotificationAccept
+        ).toHaveBeenCalledWith({
+            notificationId: 'notif_target',
+            targetUserId: 'usr_sender',
+            targetDisplayName: 'Sender'
+        });
+    });
 });

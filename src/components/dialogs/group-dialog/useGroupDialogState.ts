@@ -5,16 +5,18 @@ import type { GroupInstanceRecord } from '@/domain/entities/group';
 import type { EntityRecord } from '@/domain/entities/shared';
 import type { LoadStatus } from '@/domain/shared/types';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
-import { commands } from '@/platform/tauri/bindings';
 import type {
     GroupMemberPatch,
     GroupProfileUpdate
 } from '@/platform/tauri/bindings';
 import gameLogRepository from '@/repositories/gameLogRepository';
 import groupProfileRepository from '@/repositories/groupProfileRepository';
-import { unwrapVrchatResponse } from '@/repositories/vrchatRequest';
 import { enrichEntityDialogHistory } from '@/services/dialogService';
 import { recordLocationHintsFromInstances } from '@/services/domainIngestionService';
+import {
+    deleteGroup as deleteGroupCommand,
+    updateGroupProfile as updateGroupProfileCommand
+} from '@/services/groupMutationService';
 import { toast } from '@/services/toastService';
 import { normalizeString } from '@/shared/utils/string';
 import { useDialogStore } from '@/state/dialogStore';
@@ -453,12 +455,7 @@ export function useGroupDialogState({
         }
 
         try {
-            unwrapVrchatResponse(
-                await commands.appVrchatGroupDelete({
-                    groupId: normalizedGroupId
-                }),
-                `groups/${encodeURIComponent(normalizedGroupId)}`
-            );
+            await deleteGroupCommand({ groupId: normalizedGroupId });
             bumpMyGroupsRevision();
             toast.add({
                 type: 'success',
@@ -682,13 +679,10 @@ export function useGroupDialogState({
         actionStatusRef.current = 'profile';
         setActionStatus('profile');
         try {
-            const response = unwrapVrchatResponse(
-                await commands.appVrchatGroupUpdate({
-                    groupId: normalizedGroupId,
-                    params
-                }),
-                `groups/${encodeURIComponent(normalizedGroupId)}`
-            );
+            const response = await updateGroupProfileCommand({
+                groupId: normalizedGroupId,
+                params
+            });
             await refreshGroupProfile().catch(() => {
                 commitGroupSnapshot(response.json);
             });

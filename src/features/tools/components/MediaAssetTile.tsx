@@ -46,6 +46,8 @@ export type MediaAssetAction = {
     icon?: LucideIcon;
     destructive?: boolean;
     disabled?: boolean;
+    /** 原生提示（聚合态锁定时用「聚焦账号后可用」）。 */
+    title?: string;
     variant?: ComponentProps<typeof Button>['variant'];
     onClick?: () => void;
     onSelect?: () => void;
@@ -115,6 +117,7 @@ function TileActionsMenu({
                             variant={
                                 action.destructive ? 'destructive' : 'default'
                             }
+                            title={action.title}
                             disabled={action.disabled}
                             closeOnClick={false}
                             onClick={(event) => {
@@ -376,6 +379,7 @@ export function MediaAssetTile({
                             variant={resolvedPrimaryAction.variant || 'outline'}
                             size="sm"
                             className="shrink-0"
+                            title={resolvedPrimaryAction.title}
                             disabled={resolvedPrimaryAction.disabled}
                             onClick={resolvedPrimaryAction.onClick}
                         >

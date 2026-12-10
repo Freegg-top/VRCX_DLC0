@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
 
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { hasGroupModerationPermission } from '@/components/dialogs/group-dialog/groupDialogUtils';
 import { GroupModerationWorkspace } from '@/components/dialogs/group-dialog/GroupModerationWorkspace';
 import { GroupMemberCount } from '@/components/groups/GroupMemberCount';
@@ -239,6 +240,15 @@ function GroupModerationMain({
 }
 
 export function GroupModerationPage() {
+    // 聚合态整页不可用：踢 / 封 / 解封 / 改角色 / 审批 / 邀请都要用某个账号的管理权限。
+    return (
+        <AccountBoundPageGate>
+            <GroupModerationPageContent />
+        </AccountBoundPageGate>
+    );
+}
+
+function GroupModerationPageContent() {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const { groupId = '' } = useParams();

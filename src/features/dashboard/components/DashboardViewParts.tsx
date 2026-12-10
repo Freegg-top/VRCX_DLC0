@@ -10,7 +10,6 @@ import type {
 import { FEED_FILTER_TYPES } from '@/repositories/feedRepository';
 import { GAME_LOG_FILTER_TYPES } from '@/repositories/gameLogRepository';
 import { useFavoriteStore } from '@/state/favoriteStore';
-import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useVrcNotificationStore } from '@/state/vrcNotificationStore';
 import { Button } from '@/ui/shadcn/button';
 import {
@@ -43,6 +42,7 @@ import {
     getDashboardPanelDescription,
     getDashboardPanelLabel
 } from '../dashboardRegistry';
+import { useDashboardFriendRoster } from '../useDashboardFriendRoster';
 import {
     DashboardPanelPreview,
     type DashboardPanelFrameMode
@@ -331,12 +331,10 @@ export function DashboardPanelSelectorDialog({
 }
 
 function useDashboardPagePreviewMetrics(): DashboardPageMetrics {
-    const { friendCount, onlineCount } = useFriendRosterStore(
-        useShallow((state) => ({
-            friendCount: state.orderedFriendIds.length,
-            onlineCount: state.onlineIds.length
-        }))
-    );
+    // 好友计数取当前视角账号的名册（仪表板是账号绑定页面）。
+    const roster = useDashboardFriendRoster();
+    const friendCount = roster.orderedFriendIds.length;
+    const onlineCount = roster.onlineIds.length;
     const { favoriteFriendCount, favoriteWorldCount, favoriteAvatarCount } =
         useFavoriteStore(
             useShallow((state) => ({

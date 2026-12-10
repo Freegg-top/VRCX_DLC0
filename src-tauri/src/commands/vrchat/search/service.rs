@@ -20,7 +20,7 @@ pub async fn app__vrchat_search_worlds_get(
     state
         .runtime_host()
         .vrchat_remote()
-        .search_worlds(input.params, input.option)
+        .search_worlds(input.params, input.option, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -34,7 +34,7 @@ pub async fn app__vrchat_search_users_get(
     state
         .runtime_host()
         .vrchat_remote()
-        .search_users(input.params)
+        .search_users(input.params, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -48,7 +48,7 @@ pub async fn app__vrchat_search_groups_get(
     state
         .runtime_host()
         .vrchat_remote()
-        .search_groups(input.params)
+        .search_groups(input.params, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -62,7 +62,7 @@ pub async fn app__vrchat_search_groups_strict_get(
     state
         .runtime_host()
         .vrchat_remote()
-        .search_groups_strict(input.params)
+        .search_groups_strict(input.params, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }

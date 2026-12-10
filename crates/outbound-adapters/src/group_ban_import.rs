@@ -16,6 +16,7 @@ impl GroupBanImportActions for LocalGroupBanImportActions {
                 VrchatGroupUserInput {
                     group_id: group_id.to_string(),
                     user_id: user_id.to_string(),
+                    acting_user_id: None,
                 },
             )
             .await?;

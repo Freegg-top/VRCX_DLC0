@@ -135,11 +135,16 @@ async function saveAnalysis(
     if (!userId) {
         return;
     }
-    await commands.appFriendNetworkAnalysisSave({
-        userId,
-        friendIds: stringList(input.friendIds),
-        optedOut: input.optedOut === true
-    });
+    // 反查结果写归属账号：聚焦时写该账号，聚合/单账号缺省（活跃会话）。
+    const scope = getOwnerDataScope();
+    await commands.appFriendNetworkAnalysisSave(
+        {
+            userId,
+            friendIds: stringList(input.friendIds),
+            optedOut: input.optedOut === true
+        },
+        scope && scope.length === 1 ? scope[0] : null
+    );
 }
 
 const friendNetworkRepository = Object.freeze({

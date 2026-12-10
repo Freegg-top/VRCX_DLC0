@@ -97,6 +97,8 @@ impl McpMutualGraphPort for TestMcpMutualGraphAdapter {
             Arc::new(vrcx_0_outbound_adapters::VrchatRequestAdapter::new(
                 Arc::clone(&self.web),
             )),
+            // 测试支撑不装配按账号隔离的 acting 客户端（单会话维度）。
+            None,
             self.auth_scope.clone(),
             self.tasks.clone(),
         )

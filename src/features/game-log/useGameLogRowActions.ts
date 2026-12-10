@@ -10,6 +10,7 @@ import {
 } from '@/components/game-log/gameLogRows';
 import type { GameLogRow } from '@/components/game-log/gameLogTypes';
 import gameLogRepository from '@/repositories/gameLogRepository';
+import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
 import { copyTextToClipboard } from '@/services/clipboardService';
 import { toast } from '@/services/toastService';
 import { useModalStore } from '@/state/modalStore';
@@ -35,6 +36,10 @@ export function useGameLogRowActions({
             { skipConfirm = false }: DeleteOptions = {}
         ) => {
             if (!canDeleteGameLogRow(row)) {
+                return;
+            }
+            // 聚合态只读：删除的是某个账号的游戏日志（仓储层还有一道兜底）。
+            if (blockAccountBoundAction()) {
                 return;
             }
             const rowKey = getGameLogRowKey(row);

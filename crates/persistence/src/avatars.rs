@@ -11,6 +11,7 @@ use crate::cache_entities::{upsert_cache_entities, upsert_cache_entity, CacheEnt
 use crate::common::{affected_count, normalize_text, row_i64, row_string, ParamsBuilder};
 use crate::database::schema::{ensure_global_store_tables, ensure_user_store_tables};
 use crate::database::{DatabaseService, DatabaseWriteTransaction};
+use crate::ownership::{normalized_owner_user_ids, OwnerId};
 use crate::realtime::{
     ensure_realtime_tables, normalize_user_table_prefix, AvatarHistoryUpsert, AvatarTimeSpentUpsert,
 };
@@ -305,6 +306,8 @@ pub fn avatar_history_clear(db: &DatabaseService, user_id: String) -> Result<(),
 /// 封面图与换装次数；`current_user_id` 是本账号（表前缀归属者）。
 /// 仅含 VRCX 运行期间观察到的换装，历史无法回溯。
 /// 传 `friend_user_id` 只取该好友的行（空则返回全部好友的行）。
+///
+/// 多账号聚合见 [`friend_avatar_usage_list_for_owners`]。
 pub fn friend_avatar_usage_list(
     db: &DatabaseService,
     current_user_id: String,
@@ -312,8 +315,92 @@ pub fn friend_avatar_usage_list(
 ) -> Result<Vec<FriendAvatarUsageRow>, Error> {
     let current_user_id = normalize_text(current_user_id);
     let user_prefix = normalize_user_table_prefix(&current_user_id)?;
-    ensure_realtime_tables(db, &user_prefix)?;
     let friend_user_id = normalize_text(friend_user_id);
+    friend_avatar_usage_rows_for_owner(db, &user_prefix, &friend_user_id)
+}
+
+/// 跨账号的「好友的模型」聚合：各账号 `feed_avatar` 分表的行按
+/// (user_id, owner_id, avatar_name) 合并——同一好友穿同一模型只出一行，
+/// 换装次数求和，首/末时间取最早/最晚，展示名与封面取最近一次观察到的
+/// 非空值；输出按最近使用时间倒序（同时间按好友、模型名稳定排序）。
+pub fn friend_avatar_usage_list_for_owners(
+    db: &DatabaseService,
+    owner_user_ids: &[OwnerId],
+    friend_user_id: String,
+) -> Result<Vec<FriendAvatarUsageRow>, Error> {
+    let friend_user_id = normalize_text(friend_user_id);
+    let mut merged = std::collections::HashMap::<String, FriendAvatarUsageRow>::new();
+    let mut order = Vec::<String>::new();
+    for owner in normalized_owner_user_ids(owner_user_ids) {
+        let user_prefix = normalize_user_table_prefix(&owner)?;
+        for row in friend_avatar_usage_rows_for_owner(db, &user_prefix, &friend_user_id)? {
+            // `\u{1}` 不会出现在 user_id / owner_id / 模型名里，作为复合键分隔符。
+            let key = format!(
+                "{}\u{1}{}\u{1}{}",
+                row.user_id, row.owner_id, row.avatar_name
+            );
+            match merged.get_mut(&key) {
+                Some(existing) => {
+                    existing.use_count = existing.use_count.saturating_add(row.use_count);
+                    if is_earlier_timestamp(&row.first_seen_at, &existing.first_seen_at) {
+                        existing.first_seen_at = row.first_seen_at;
+                    }
+                    if is_later_timestamp(&row.last_seen_at, &existing.last_seen_at) {
+                        existing.last_seen_at = row.last_seen_at;
+                        if !row.display_name.trim().is_empty() {
+                            existing.display_name = row.display_name;
+                        }
+                        if !row.thumbnail_url.trim().is_empty() {
+                            existing.thumbnail_url = row.thumbnail_url;
+                        }
+                        if !row.image_url.trim().is_empty() {
+                            existing.image_url = row.image_url;
+                        }
+                    } else {
+                        if existing.display_name.trim().is_empty()
+                            && !row.display_name.trim().is_empty()
+                        {
+                            existing.display_name = row.display_name;
+                        }
+                        if existing.thumbnail_url.trim().is_empty()
+                            && !row.thumbnail_url.trim().is_empty()
+                        {
+                            existing.thumbnail_url = row.thumbnail_url;
+                        }
+                        if existing.image_url.trim().is_empty() && !row.image_url.trim().is_empty()
+                        {
+                            existing.image_url = row.image_url;
+                        }
+                    }
+                }
+                None => {
+                    order.push(key.clone());
+                    merged.insert(key, row);
+                }
+            }
+        }
+    }
+
+    let mut rows = order
+        .into_iter()
+        .filter_map(|key| merged.remove(&key))
+        .collect::<Vec<_>>();
+    rows.sort_by(|left, right| {
+        right
+            .last_seen_at
+            .cmp(&left.last_seen_at)
+            .then_with(|| left.user_id.cmp(&right.user_id))
+            .then_with(|| left.avatar_name.cmp(&right.avatar_name))
+    });
+    Ok(rows)
+}
+
+fn friend_avatar_usage_rows_for_owner(
+    db: &DatabaseService,
+    user_prefix: &str,
+    friend_user_id: &str,
+) -> Result<Vec<FriendAvatarUsageRow>, Error> {
+    ensure_realtime_tables(db, user_prefix)?;
     let friend_filter = if friend_user_id.is_empty() {
         String::new()
     } else {
@@ -348,6 +435,42 @@ pub fn friend_avatar_usage_list(
             use_count: row_i64(&row, 8),
         })
         .collect())
+}
+
+fn parse_iso_timestamp_ms(value: &str) -> Option<i64> {
+    chrono::DateTime::parse_from_rfc3339(value.trim())
+        .ok()
+        .map(|value| value.timestamp_millis())
+}
+
+fn is_earlier_timestamp(candidate: &str, current: &str) -> bool {
+    if candidate.trim().is_empty() {
+        return false;
+    }
+    match (
+        parse_iso_timestamp_ms(candidate),
+        parse_iso_timestamp_ms(current),
+    ) {
+        (Some(candidate_ms), Some(current_ms)) => candidate_ms < current_ms,
+        (Some(_), None) => true,
+        (None, Some(_)) => false,
+        (None, None) => candidate.trim() < current.trim(),
+    }
+}
+
+fn is_later_timestamp(candidate: &str, current: &str) -> bool {
+    if candidate.trim().is_empty() {
+        return false;
+    }
+    match (
+        parse_iso_timestamp_ms(candidate),
+        parse_iso_timestamp_ms(current),
+    ) {
+        (Some(candidate_ms), Some(current_ms)) => candidate_ms > current_ms,
+        (Some(_), None) => true,
+        (None, Some(_)) => false,
+        (None, None) => candidate.trim() > current.trim(),
+    }
 }
 
 /// 好友的模型页：读取已缓存的删除探测结果。

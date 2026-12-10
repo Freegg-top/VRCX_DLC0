@@ -3,6 +3,7 @@
 use tauri::State;
 use vrcx_0_application::remote::AvatarListByUserQuery;
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
+use vrcx_0_core::OwnerId;
 
 use crate::error::AppError;
 use crate::state::AppState;
@@ -54,11 +55,12 @@ pub async fn app__vrchat_avatar_list_by_user_get(
 #[specta::specta]
 pub async fn app__vrchat_avatar_styles_get(
     state: State<'_, AppState>,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<VrchatResponse, AppError> {
     state
         .runtime_host()
         .vrchat_remote()
-        .avatar_styles()
+        .avatar_styles(acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -80,7 +82,7 @@ pub async fn app__vrchat_avatar_select(
     Ok(state
         .runtime_host()
         .avatars()
-        .select(input.avatar_id)
+        .select(input.avatar_id, input.acting_user_id.as_ref())
         .await?)
 }
 
@@ -93,7 +95,7 @@ pub async fn app__vrchat_avatar_select_fallback(
     Ok(state
         .runtime_host()
         .avatars()
-        .select_fallback(input.avatar_id)
+        .select_fallback(input.avatar_id, input.acting_user_id.as_ref())
         .await?)
 }
 
@@ -106,7 +108,7 @@ pub async fn app__vrchat_avatar_save(
     Ok(state
         .runtime_host()
         .avatars()
-        .save(input.avatar_id, input.params)
+        .save(input.avatar_id, input.params, input.acting_user_id.as_ref())
         .await?)
 }
 
@@ -119,7 +121,7 @@ pub async fn app__vrchat_avatar_delete(
     Ok(state
         .runtime_host()
         .avatars()
-        .delete(input.avatar_id)
+        .delete(input.avatar_id, None)
         .await?)
 }
 
@@ -132,7 +134,7 @@ pub async fn app__vrchat_avatar_impostor_create(
     Ok(state
         .runtime_host()
         .avatars()
-        .create_impostor(input.avatar_id)
+        .create_impostor(input.avatar_id, input.acting_user_id.as_ref())
         .await?)
 }
 
@@ -145,7 +147,7 @@ pub async fn app__vrchat_avatar_impostor_delete(
     Ok(state
         .runtime_host()
         .avatars()
-        .delete_impostor(input.avatar_id)
+        .delete_impostor(input.avatar_id, None)
         .await?)
 }
 
@@ -158,7 +160,7 @@ pub async fn app__vrchat_avatar_moderation_send(
     Ok(state
         .runtime_host()
         .avatars()
-        .send_moderation(input.avatar_id)
+        .send_moderation(input.avatar_id, None)
         .await?)
 }
 
@@ -171,6 +173,6 @@ pub async fn app__vrchat_avatar_moderation_delete(
     Ok(state
         .runtime_host()
         .avatars()
-        .delete_moderation(input.avatar_id)
+        .delete_moderation(input.avatar_id, None)
         .await?)
 }

@@ -145,6 +145,7 @@ async fn accept_friend_request_rejects_stale_auth_scope_with_zero_side_effects()
         notification_id: "not_1".into(),
         target_user_id: "usr_target".into(),
         target_display_name: "Target".into(),
+        acting_user_id: None,
     };
 
     let result = accept_friend_request(fixture.deps(), input).await;
@@ -514,5 +515,134 @@ async fn no_acting_identity_keeps_the_main_session_request_path() {
     assert_eq!(
         history_rows(&fixture.runtime, "usr_self", "usr_target", "Unfriend"),
         1
+    );
+}
+
+#[tokio::test]
+async fn friend_request_accept_without_acting_identity_stays_on_the_main_session() {
+    let fixture = active_fixture("friend-accept-main-session");
+    let input = SocialFriendRequestAcceptInput {
+        notification_id: "notif_1".into(),
+        target_user_id: "usr_target".into(),
+        target_display_name: "Target".into(),
+        acting_user_id: None,
+    };
+
+    let output = accept_friend_request_notification(fixture.deps(), input)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        output.status,
+        super::super::types::SocialFriendRequestNotificationAcceptStatus::Accepted
+    );
+    assert!(fixture
+        .acting
+        .requests
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .is_empty());
+}
+
+#[tokio::test]
+async fn friend_request_accept_with_acting_identity_uses_the_isolated_client() {
+    let fixture = active_fixture("friend-accept-acting-identity");
+    let input = SocialFriendRequestAcceptInput {
+        notification_id: "notif_1".into(),
+        target_user_id: "usr_target".into(),
+        target_display_name: "Target".into(),
+        acting_user_id: Some(vrcx_0_core::OwnerId::new("usr_other")),
+    };
+
+    let output = accept_friend_request_notification(fixture.deps(), input)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        output.status,
+        super::super::types::SocialFriendRequestNotificationAcceptStatus::Accepted
+    );
+    let requests = fixture
+        .acting
+        .requests
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    // 接受通知 + 资料补全都走该账号的隔离客户端。
+    assert_eq!(requests.len(), 2);
+    assert!(requests.iter().all(|(owner, _)| owner == "usr_other"));
+    assert_eq!(requests[0].1.method.as_deref(), Some("PUT"));
+    assert!(requests[0]
+        .1
+        .path
+        .as_deref()
+        .unwrap_or_default()
+        .contains("/accept"));
+}
+
+use super::super::batch::{
+    unfriend_selection, SocialUnfriendBatchInput, SocialUnfriendBatchTarget,
+};
+
+fn unfriend_batch_target(user_id: &str) -> SocialUnfriendBatchTarget {
+    SocialUnfriendBatchTarget {
+        user_id: user_id.into(),
+        display_name: user_id.into(),
+    }
+}
+
+#[tokio::test]
+async fn unfriend_selection_without_acting_identity_stays_on_the_main_session() {
+    let fixture = active_fixture("unfriend-selection-main-session");
+    let input = SocialUnfriendBatchInput {
+        targets: vec![unfriend_batch_target("usr_target")],
+        acting_user_id: None,
+    };
+
+    let result = unfriend_selection(fixture.deps(), input).await.unwrap();
+
+    assert_eq!(result.owner_user_id.as_str(), "usr_self");
+    assert_eq!(result.succeeded, 1);
+    assert!(fixture
+        .acting
+        .requests
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .is_empty());
+}
+
+#[tokio::test]
+async fn unfriend_selection_with_acting_identity_uses_the_isolated_client() {
+    let fixture = active_fixture("unfriend-selection-acting");
+    let input = SocialUnfriendBatchInput {
+        targets: vec![
+            unfriend_batch_target("usr_a"),
+            unfriend_batch_target("usr_b"),
+        ],
+        acting_user_id: Some(vrcx_0_core::OwnerId::new("usr_other")),
+    };
+
+    let result = unfriend_selection(fixture.deps(), input).await.unwrap();
+
+    assert_eq!(result.owner_user_id.as_str(), "usr_other");
+    assert_eq!(result.succeeded, 2);
+    let requests = fixture
+        .acting
+        .requests
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    assert_eq!(requests.len(), 2);
+    assert!(requests.iter().all(|(owner, _)| owner == "usr_other"));
+    assert!(requests
+        .iter()
+        .all(|(_, request)| request.method.as_deref() == Some("DELETE")));
+    drop(requests);
+    // 本地镜像写副号自己的 owner 分表。
+    assert_eq!(
+        history_rows(&fixture.runtime, "usr_other", "usr_a", "Unfriend"),
+        1
+    );
+    assert_eq!(
+        history_rows(&fixture.runtime, "usr_self", "usr_a", "Unfriend"),
+        0
     );
 }

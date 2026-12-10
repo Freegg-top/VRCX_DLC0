@@ -1,6 +1,7 @@
 import { HistoryIcon, SearchXIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import {
     EmptyState,
     LoadingState,
@@ -17,6 +18,14 @@ import { useFriendLogPageController } from './useFriendLogPageController';
 export function FriendLogPage({
     embedded = false
 }: { embedded?: boolean } = {}) {
+    return (
+        <AccountBoundPageGate>
+            <FriendLogPageBody embedded={embedded} />
+        </AccountBoundPageGate>
+    );
+}
+
+function FriendLogPageBody({ embedded }: { embedded: boolean }) {
     const { t } = useTranslation();
     const {
         filters,

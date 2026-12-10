@@ -68,6 +68,8 @@ pub struct MutualGraphRequestDeps<'a> {
     pub(crate) store: &'a dyn MutualGraphStore,
     pub(crate) remote: &'a dyn VrchatRequestPort,
     pub auth_scope: &'a RuntimeAuthScope,
+    /// 动作身份端口（多账号）：ownerUserId 指向副号时用该账号隔离客户端。
+    pub(crate) acting: Option<&'a dyn crate::accounts::ActingAccountClient>,
 }
 
 impl<'a> MutualGraphRequestDeps<'a> {
@@ -80,7 +82,14 @@ impl<'a> MutualGraphRequestDeps<'a> {
             store,
             remote,
             auth_scope,
+            acting: None,
         }
+    }
+
+    /// 装配动作身份端口；缺省不装配时非活跃 owner 会得到原有错误文案。
+    pub fn with_acting(mut self, acting: &'a dyn crate::accounts::ActingAccountClient) -> Self {
+        self.acting = Some(acting);
+        self
     }
 }
 

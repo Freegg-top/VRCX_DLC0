@@ -1,3 +1,7 @@
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import { groupIdForRow } from '@/components/dialogs/user-dialog/userDialogGroupRows';
 import { EntityAvatar } from '@/components/EntityAvatar';
 import { GroupMemberCount } from '@/components/groups/GroupMemberCount';
@@ -23,6 +27,9 @@ export function MyGroupMembershipCard({
     disabled: boolean;
     actions: MembershipAction[];
 }) {
+    // 聚合态只读：接受 / 拒绝邀请、取消申请、拉黑 / 解拉黑都要落到某个账号上。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const groupId = groupIdForRow(group);
     const iconUrl = group.iconUrl
         ? convertFileUrlToImageUrl(group.iconUrl, 128)
@@ -61,16 +68,21 @@ export function MyGroupMembershipCard({
             </button>
             <div className="flex flex-wrap justify-end gap-1.5">
                 {actions.map((action) => (
-                    <Button
+                    <AccountBoundActionTooltip
                         key={action.label}
-                        type="button"
-                        size="xs"
-                        variant={action.variant ?? 'outline'}
-                        disabled={disabled}
-                        onClick={action.onClick}
+                        locked={accountActionsLocked}
                     >
-                        {action.label}
-                    </Button>
+                        <Button
+                            type="button"
+                            size="xs"
+                            variant={action.variant ?? 'outline'}
+                            title={lockHint || undefined}
+                            disabled={disabled || accountActionsLocked}
+                            onClick={action.onClick}
+                        >
+                            {action.label}
+                        </Button>
+                    </AccountBoundActionTooltip>
                 ))}
             </div>
         </TileShell>

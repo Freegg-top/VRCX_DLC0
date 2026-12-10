@@ -5,6 +5,11 @@ import {
     queryKeys
 } from '@/lib/entityQueryCache';
 import { commands } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { VRCHAT_API_DEFAULT_PAGE_SIZE } from '@/shared/constants/pagination';
 import { DEFAULT_VRCHAT_API_ENDPOINT } from '@/shared/vrchatEndpoint';
 
@@ -104,6 +109,8 @@ export async function getAllGroupMembers({
 }
 
 export async function joinGroup({ groupId }: GroupIdInput) {
+    // 聚合态只读：加入群组要落到某个账号的成员身份上。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     if (!normalizedGroupId) {
         throw new Error(
@@ -113,13 +120,16 @@ export async function joinGroup({ groupId }: GroupIdInput) {
 
     return unwrapVrchatGroupResponse(
         await commands.appVrchatGroupJoin({
-            groupId: normalizedGroupId
+            groupId: normalizedGroupId,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/join`
     );
 }
 
 export async function leaveGroup({ groupId }: GroupIdInput) {
+    // 聚合态只读：退出群组要落到某个账号的成员身份上。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     if (!normalizedGroupId) {
         throw new Error(
@@ -129,13 +139,16 @@ export async function leaveGroup({ groupId }: GroupIdInput) {
 
     return unwrapVrchatGroupResponse(
         await commands.appVrchatGroupLeave({
-            groupId: normalizedGroupId
+            groupId: normalizedGroupId,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/leave`
     );
 }
 
 export async function cancelGroupRequest({ groupId }: GroupIdInput) {
+    // 聚合态只读：取消入群申请要撤某个账号的申请。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     if (!normalizedGroupId) {
         throw new Error(
@@ -145,13 +158,16 @@ export async function cancelGroupRequest({ groupId }: GroupIdInput) {
 
     return unwrapVrchatGroupResponse(
         await commands.appVrchatGroupRequestCancel({
-            groupId: normalizedGroupId
+            groupId: normalizedGroupId,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/requests`
     );
 }
 
 export async function sendGroupInvite({ groupId, userId }: GroupUserInput) {
+    // 聚合态只读：发群组邀请要以某个账号的身份发出。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     const normalizedUserId = normalizeEntityId(userId);
     if (!normalizedGroupId || !normalizedUserId) {
@@ -163,7 +179,8 @@ export async function sendGroupInvite({ groupId, userId }: GroupUserInput) {
     return unwrapVrchatGroupResponse(
         await commands.appVrchatGroupInviteSend({
             groupId: normalizedGroupId,
-            userId: normalizedUserId
+            userId: normalizedUserId,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/invites`
     );
@@ -173,6 +190,8 @@ export async function setGroupRepresentation({
     groupId,
     isRepresenting
 }: GroupRepresentationInput) {
+    // 聚合态只读：代表群组要改某个账号的资料展示。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     if (!normalizedGroupId) {
         throw new Error(
@@ -183,7 +202,8 @@ export async function setGroupRepresentation({
     return unwrapVrchatGroupResponse(
         await commands.appVrchatGroupRepresentationSet({
             groupId: normalizedGroupId,
-            isRepresenting
+            isRepresenting,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/representation`
     );
@@ -194,6 +214,8 @@ export async function setGroupMemberProps({
     userId,
     params = {}
 }: GroupMemberPropsInput) {
+    // 聚合态只读：改成员属性（备注 / 可见性）要落到某个账号的管理权限上。
+    throwIfAccountBoundActionLocked();
     const normalizedGroupId = normalizeEntityId(groupId);
     const normalizedUserId = normalizeEntityId(userId);
     if (!normalizedGroupId || !normalizedUserId) {
@@ -206,7 +228,8 @@ export async function setGroupMemberProps({
         await commands.appVrchatGroupMemberPropsSet({
             groupId: normalizedGroupId,
             userId: normalizedUserId,
-            params
+            params,
+            ...actingUserIdFields(resolveActingUserId())
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}/members/${encodeURIComponent(normalizedUserId)}`
     );

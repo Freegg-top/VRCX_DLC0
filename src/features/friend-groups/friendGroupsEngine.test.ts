@@ -144,6 +144,72 @@ describe('friendGroupsEngine', () => {
         expect(useFriendGroupsStore.getState().fetchRunning).toBe(false);
     });
 
+    it('expands members from the injected roster names instead of the active roster', async () => {
+        mocks.getSnapshots.mockResolvedValue([
+            {
+                userId: 'usr_focused',
+                groups: [{ id: 'grp_1', name: 'Group One' }],
+                updatedAt: ''
+            },
+            {
+                userId: 'usr_active_only',
+                groups: [{ id: 'grp_2', name: 'Active Only' }],
+                updatedAt: ''
+            }
+        ]);
+        setRoster({
+            usr_active_only: { id: 'usr_active_only', displayName: 'Active' }
+        } as unknown as FriendRosterById);
+
+        await loadFriendGroups(new Map([['usr_focused', 'Focused Friend']]));
+
+        expect([...getFriendGroups().keys()]).toEqual(['grp_1']);
+        expect(getFriendGroups().get('grp_1')?.friends).toEqual([
+            { userId: 'usr_focused', displayName: 'Focused Friend' }
+        ]);
+        // 快照已覆盖当前视角账号的全部好友：不需要再打接口。
+        expect(mocks.getUserGroups).not.toHaveBeenCalled();
+    });
+
+    it('fetches only the injected roster friends in the background', async () => {
+        mocks.getSnapshots.mockResolvedValue([]);
+        mocks.getUserGroups.mockResolvedValue([group('grp_1', 'Group One')]);
+        setRoster({
+            usr_active_only: { id: 'usr_active_only', displayName: 'Active' }
+        } as unknown as FriendRosterById);
+
+        await loadFriendGroups(new Map([['usr_focused', 'Focused Friend']]));
+
+        await vi.waitFor(() =>
+            expect(mocks.getUserGroups).toHaveBeenCalledTimes(1)
+        );
+        expect(mocks.getUserGroups).toHaveBeenCalledWith({
+            userId: 'usr_focused',
+            force: true
+        });
+        expect(getFriendGroups().get('grp_1')?.friends).toEqual([
+            { userId: 'usr_focused', displayName: 'Focused Friend' }
+        ]);
+    });
+
+    it('force refreshes the injected roster instead of the active roster', async () => {
+        mocks.getSnapshots.mockResolvedValue([]);
+        mocks.getUserGroups.mockResolvedValue([group('grp_2', 'Group Two')]);
+        setRoster({
+            usr_active_only: { id: 'usr_active_only', displayName: 'Active' }
+        } as unknown as FriendRosterById);
+
+        refreshFriendGroups(new Map([['usr_focused', 'Focused Friend']]));
+
+        await vi.waitFor(() =>
+            expect(mocks.getUserGroups).toHaveBeenCalledWith({
+                userId: 'usr_focused',
+                force: true
+            })
+        );
+        expect(mocks.getUserGroups).toHaveBeenCalledTimes(1);
+    });
+
     it('degrades to an empty list with an error when reading snapshots fails', async () => {
         mocks.getSnapshots.mockRejectedValue(new Error('command not found'));
         setRoster({} as unknown as FriendRosterById);

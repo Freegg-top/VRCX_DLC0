@@ -10,6 +10,11 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import {
+    AccountBoundActionsHint,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
+import {
     DateTimeRangePicker,
     type DateTimeRangeValue
 } from '@/components/date-time-range-picker/DateTimeRangePicker';
@@ -41,8 +46,13 @@ import {
     type BrowseHistoryEntityKind,
     type BrowseHistoryItemOutput
 } from '@/platform/tauri/bindings';
+import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
 import { toast } from '@/services/toastService';
 import { useModalStore } from '@/state/modalStore';
+import {
+    useOwnerDataScope,
+    useOwnerDataScopeKey
+} from '@/state/ownerDataScope';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { Button } from '@/ui/shadcn/button';
 import { DropdownMenuGroup, DropdownMenuItem } from '@/ui/shadcn/dropdown-menu';
@@ -62,9 +72,27 @@ const CARD_MIN_WIDTH = 232;
 type HistoryFilter = 'all' | BrowseHistoryEntityKind;
 
 export function BrowseHistoryPage() {
+    return (
+        <AccountBoundPageGate>
+            <BrowseHistoryPageBody />
+        </AccountBoundPageGate>
+    );
+}
+
+function BrowseHistoryPageBody() {
     const { t } = useTranslation();
     const todayDate = useTodayDate();
-    const ownerUserId = useRuntimeStore((state) => state.auth.currentUserId);
+    const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
+    // 数据范围：聚焦 = 只查聚焦账号的浏览记录；聚合态整页被门拦下（不渲染主体）；
+    // 单账号 / 总开关关时范围为 null → 走活跃账号（零回归）。
+    const ownerScope = useOwnerDataScope();
+    const ownerScopeKey = useOwnerDataScopeKey();
+    const ownerUserId =
+        (ownerScope?.length === 1 ? ownerScope[0] : '') ||
+        (currentUserId ?? '');
+    // 聚合态只读：删除 / 清空要落到某个账号的浏览记录上。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const confirm = useModalStore((state) => state.confirm);
     const [filter, setFilter] = useState<HistoryFilter>('all');
     const [search, setSearch] = useState('');
@@ -142,6 +170,7 @@ export function BrowseHistoryPage() {
         dateTo,
         deferredSearch,
         entityKind,
+        ownerScopeKey,
         ownerUserId,
         reloadNonce,
         resetScrollTop
@@ -258,6 +287,10 @@ export function BrowseHistoryPage() {
             if (!ownerUserId) {
                 return Promise.resolve(false);
             }
+            // 聚合态只读：服务层兜底，UI 已禁用按钮。
+            if (blockAccountBoundAction()) {
+                return Promise.resolve(false);
+            }
             return commands
                 .appBrowseHistoryDelete(
                     ownerUserId,
@@ -287,6 +320,10 @@ export function BrowseHistoryPage() {
 
     const clearHistory = useCallback(async () => {
         if (!ownerUserId || !items.length) {
+            return;
+        }
+        // 聚合态只读：服务层兜底，UI 已禁用菜单项。
+        if (blockAccountBoundAction()) {
             return;
         }
         const result = await confirm({
@@ -391,10 +428,17 @@ export function BrowseHistoryPage() {
                                 disabled={!ownerUserId}
                             />
                             <ToolbarOverflowMenu>
+                                <AccountBoundActionsHint
+                                    locked={accountActionsLocked}
+                                />
                                 <DropdownMenuGroup>
                                     <DropdownMenuItem
                                         variant="destructive"
-                                        disabled={!items.length}
+                                        disabled={
+                                            !items.length ||
+                                            accountActionsLocked
+                                        }
+                                        title={lockHint || undefined}
                                         onClick={() => void clearHistory()}
                                     >
                                         <Trash2Icon data-icon="inline-start" />
@@ -490,6 +534,10 @@ export function BrowseHistoryPage() {
                                                     <BrowseHistoryCard
                                                         key={`${item.entityKind}:${item.entityId}`}
                                                         item={item}
+                                                        locked={
+                                                            accountActionsLocked
+                                                        }
+                                                        lockHint={lockHint}
                                                         onRemove={removeItem}
                                                     />
                                                 )

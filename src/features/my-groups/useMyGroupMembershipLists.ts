@@ -11,6 +11,11 @@ import {
 } from '@/platform/tauri/bindings';
 import groupProfileRepository from '@/repositories/groupProfileRepository';
 import { unwrapVrchatResponse } from '@/repositories/vrchatRequest';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { toast } from '@/services/toastService';
 import { isRecord } from '@/shared/utils/record';
 import { useModalStore } from '@/state/modalStore';
@@ -157,10 +162,14 @@ export function useMyGroupMembershipLists(currentUserId: string | null) {
         return runAction(
             row,
             async (groupId) => {
+                // 聚合态只读：拒绝邀请要撤某个账号收到的邀请。
+                throwIfAccountBoundActionLocked();
                 unwrapVrchatResponse(
                     await commands.appVrchatGroupInviteDecline({
                         groupId,
-                        userId: currentUserId
+                        userId: currentUserId,
+                        // 聚焦非活跃账号 → 以该账号身份拒绝；缺省不带字段（零回归）。
+                        ...actingUserIdFields(resolveActingUserId())
                     }),
                     `groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(currentUserId)}`
                 );

@@ -6,8 +6,13 @@ import instanceActivityRepository from '@/repositories/instanceActivityRepositor
 import worldProfileRepository from '@/repositories/worldProfileRepository';
 import { parseLocation } from '@/shared/utils/location';
 import { isRecord } from '@/shared/utils/record';
+import { useOwnerDataScopeKey } from '@/state/ownerDataScope';
 
 import { getLocalDayBounds } from './instanceActivityRows';
+import {
+    queryInstanceActivityDates,
+    queryInstanceActivityRows
+} from './instanceActivityScopedQueries';
 import type {
     InstanceActivityRawRow,
     WorldDetailsById
@@ -84,8 +89,11 @@ export function useInstanceActivityData({
     reloadToken,
     selectedDate
 }: UseInstanceActivityDataOptions) {
+    // 数据范围（聚焦账号）由查询层现算；范围键进查询键，聚焦切换时按新范围重查，
+    // 否则页面会继续显示上一个账号的按日活动。
+    const ownerScopeKey = useOwnerDataScopeKey();
     const availableDatesQueryKey = currentUserId
-        ? `${currentEndpoint}\u0000${currentUserId}\u0000${reloadToken}`
+        ? `${currentEndpoint}\u0000${currentUserId}\u0000${reloadToken}\u0000${ownerScopeKey}`
         : '';
     const activityDataQueryKey =
         currentUserId && selectedDate
@@ -142,8 +150,7 @@ export function useInstanceActivityData({
             error: ''
         });
 
-        instanceActivityRepository
-            .getAvailableDates(currentUserId)
+        queryInstanceActivityDates(currentUserId)
             .then((rows) => {
                 if (!active) {
                     return;
@@ -199,8 +206,7 @@ export function useInstanceActivityData({
             error: ''
         });
 
-        instanceActivityRepository
-            .getInstanceActivityRows(start.toISOString(), end.toISOString())
+        queryInstanceActivityRows(start.toISOString(), end.toISOString())
             .then(async (rows) => {
                 if (!active) {
                     return;

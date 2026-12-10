@@ -12,6 +12,11 @@ import { useState, type HTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
+    AccountBoundActionsHint,
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
+import {
     defaultOccurrenceIndex,
     weeklySlotStart
 } from '@/components/group-event/groupCalendarModel';
@@ -73,6 +78,10 @@ export function GroupEventRow({
     onDelete?(event: GroupCalendarEventRecord): void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：关注 / 取消关注活动、改活动、删活动都要绑定账号身份；
+    // 复制链接 / 导出日历 / 下载 ics 是纯浏览，不锁。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const [nowMs] = useState(() => Date.now());
     const [selectedIndex, setSelectedIndex] = useState(() =>
         defaultOccurrenceIndex(events, nowMs)
@@ -260,22 +269,26 @@ export function GroupEventRow({
                     onClick={(clickEvent) => clickEvent.stopPropagation()}
                     onKeyDown={(keyEvent) => keyEvent.stopPropagation()}
                 >
-                    <HintTooltip label={followLabel}>
-                        <Button
-                            type="button"
-                            size="icon-xs"
-                            variant="secondary"
-                            aria-pressed={isFollowing}
-                            onClick={() => onToggleFollow(event)}
-                        >
-                            <StarIcon
-                                className={cn(
-                                    isFollowing &&
-                                        'fill-current text-[var(--status-askme)]'
-                                )}
-                            />
-                        </Button>
-                    </HintTooltip>
+                    <AccountBoundActionTooltip locked={accountActionsLocked}>
+                        <HintTooltip label={followLabel}>
+                            <Button
+                                type="button"
+                                size="icon-xs"
+                                variant="secondary"
+                                aria-pressed={isFollowing}
+                                title={lockHint || undefined}
+                                disabled={accountActionsLocked}
+                                onClick={() => onToggleFollow(event)}
+                            >
+                                <StarIcon
+                                    className={cn(
+                                        isFollowing &&
+                                            'fill-current text-[var(--status-askme)]'
+                                    )}
+                                />
+                            </Button>
+                        </HintTooltip>
+                    </AccountBoundActionTooltip>
                     <DropdownMenu>
                         <HintTooltip label={t('accessibility.more')}>
                             <DropdownMenuTrigger
@@ -291,6 +304,9 @@ export function GroupEventRow({
                             />
                         </HintTooltip>
                         <DropdownMenuContent align="end" className="w-48">
+                            <AccountBoundActionsHint
+                                locked={accountActionsLocked}
+                            />
                             <DropdownMenuItem
                                 onClick={() => {
                                     copyEventLink(event, t);
@@ -323,7 +339,11 @@ export function GroupEventRow({
                                 <DropdownMenuSeparator />
                             ) : null}
                             {onEdit ? (
-                                <DropdownMenuItem onClick={() => onEdit(event)}>
+                                <DropdownMenuItem
+                                    title={lockHint || undefined}
+                                    disabled={accountActionsLocked}
+                                    onClick={() => onEdit(event)}
+                                >
                                     <PencilIcon />
                                     {t('dialog.group_event_edit.edit_header')}
                                 </DropdownMenuItem>
@@ -331,6 +351,8 @@ export function GroupEventRow({
                             {onDelete ? (
                                 <DropdownMenuItem
                                     variant="destructive"
+                                    title={lockHint || undefined}
+                                    disabled={accountActionsLocked}
                                     onClick={() => onDelete(event)}
                                 >
                                     <Trash2Icon />

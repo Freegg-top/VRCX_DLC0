@@ -3,6 +3,7 @@ use vrcx_0_application_core::{RequestPacer, Result};
 use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
 use vrcx_0_core::json::RawJson;
 use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::instances::{
     active_instances_get_input, discover_instances_get_input, instance_calendar_link_input,
     instance_categories_get_input, instance_category_options, instance_close_input,
@@ -92,6 +93,7 @@ impl VrchatRemoteFacade {
         world_id: String,
         instance_id: String,
         short_name: String,
+        acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (world_id, instance_id, request) = instance_self_invite_input(
             VRCHAT_API_DEFAULT_ENDPOINT.into(),
@@ -99,11 +101,12 @@ impl VrchatRemoteFacade {
             instance_id,
             short_name,
         )?;
-        self.execute(
+        self.execute_as(
             "app__vrchat_instance_self_invite",
             format!("Sending self invite for {world_id}:{instance_id}."),
             request,
             VrchatScope::Vrchat,
+            acting_user_id,
         )
         .await
     }
@@ -172,10 +175,10 @@ impl VrchatRemoteFacade {
         .await
     }
 
-    pub async fn active_instances(&self) -> Result<Vec<RawJson>> {
+    pub async fn active_instances(&self, acting_user_id: Option<&OwnerId>) -> Result<Vec<RawJson>> {
         let pacer = RequestPacer::new(INSTANCE_LIST_REQUEST_SPACING);
         let rows = load_paced_pages(&pacer, ACTIVE_INSTANCE_MAX_PAGES, |offset| {
-            self.execute(
+            self.execute_as(
                 "app__vrchat_instances_active_get",
                 format!("Getting active instances from offset {offset}."),
                 active_instances_get_input(
@@ -184,16 +187,20 @@ impl VrchatRemoteFacade {
                     offset,
                 ),
                 VrchatScope::Vrchat,
+                acting_user_id,
             )
         })
         .await?;
         Ok(rows.into_iter().map(RawJson::from).collect())
     }
 
-    pub async fn discover_instances(&self) -> Result<Vec<RawJson>> {
+    pub async fn discover_instances(
+        &self,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<Vec<RawJson>> {
         let pacer = RequestPacer::new(INSTANCE_LIST_REQUEST_SPACING);
         let payload = send_paced(&pacer, || {
-            self.execute(
+            self.execute_as(
                 "app__vrchat_instances_discover_get",
                 "Discovering instances.",
                 discover_instances_get_input(
@@ -201,6 +208,7 @@ impl VrchatRemoteFacade {
                     INSTANCE_LIST_PAGE_SIZE,
                 ),
                 VrchatScope::Vrchat,
+                acting_user_id,
             )
         })
         .await?;

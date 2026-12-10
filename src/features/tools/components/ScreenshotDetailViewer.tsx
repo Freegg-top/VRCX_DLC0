@@ -17,6 +17,10 @@ import {
 import type { ComponentProps, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionsHint,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import { KeyboardShortcut } from '@/components/keyboard/KeyboardShortcut';
 import { useFullscreenImageTransform } from '@/components/media/useFullscreenImageTransform';
 import { useProgressiveImageSource } from '@/components/media/useProgressiveImageSource';
@@ -273,6 +277,9 @@ export function ScreenshotDetailViewer({
     onDeleteFile: () => void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：把截图上传到 VRChat 相册要写进某个账号（本机浏览 / 复制 / 打印不受影响）。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const hasFile = Boolean(metadata?.filePath);
     const favoriteLabel = t(
         isFavorite
@@ -390,9 +397,15 @@ export function ScreenshotDetailViewer({
                         />
                     </HintTooltip>
                     <DropdownMenuContent align="end" className="w-auto">
+                        <AccountBoundActionsHint
+                            locked={accountActionsLocked}
+                        />
                         <DropdownMenuItem
+                            title={lockHint || undefined}
                             disabled={
-                                !isVrcPlusSupporter || isUploadingScreenshot
+                                accountActionsLocked ||
+                                !isVrcPlusSupporter ||
+                                isUploadingScreenshot
                             }
                             onClick={onUpload}
                         >

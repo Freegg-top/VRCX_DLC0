@@ -28,7 +28,6 @@ import { mergeFeedRowsWithSnapshot } from '@/services/feedLiveMergeService';
 import { normalizeString } from '@/shared/utils/string';
 import { useFavoriteStore } from '@/state/favoriteStore';
 import { useFeedLiveStore } from '@/state/feedLiveStore';
-import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSessionStore } from '@/state/sessionStore';
@@ -44,6 +43,7 @@ import {
 } from '@/ui/shadcn/dropdown-menu';
 import { Spinner } from '@/ui/shadcn/spinner';
 
+import { useDashboardFriendRoster } from '../../useDashboardFriendRoster';
 import { FeedEntryContent, getFeedRowKey } from './DashboardFeedEntryContent';
 import { DashboardWidgetEmptyState } from './DashboardWidgetEmptyState';
 import { DashboardWidgetHeader } from './DashboardWidgetHeader';
@@ -93,7 +93,7 @@ export function DashboardFeedWidget({
     const isFavoritesLoaded = useSessionStore(
         (state) => state.isFavoritesLoaded
     );
-    const friendsById = useFriendRosterStore((state) => state.friendsById);
+    const friendsById = useDashboardFriendRoster().friendsById;
     const feedPersistenceDisabled = usePreferencesStore(
         (state) => state.feedPersistenceDisabled
     );

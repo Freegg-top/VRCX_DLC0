@@ -65,7 +65,12 @@ pub async fn app__vrchat_tools_group_event_follow(
     state
         .runtime_host()
         .vrchat_remote()
-        .follow_group_event(input.group_id, input.event_id, input.is_following)
+        .follow_group_event(
+            input.group_id,
+            input.event_id,
+            input.is_following,
+            input.acting_user_id.as_ref(),
+        )
         .await
         .map_err(AppError::from)
 }
@@ -79,7 +84,7 @@ pub async fn app__vrchat_tools_group_event_create(
     state
         .runtime_host()
         .vrchat_remote()
-        .create_group_event(input.group_id, input.event)
+        .create_group_event(input.group_id, input.event, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -93,7 +98,12 @@ pub async fn app__vrchat_tools_group_event_update(
     state
         .runtime_host()
         .vrchat_remote()
-        .update_group_event(input.group_id, input.event_id, input.event)
+        .update_group_event(
+            input.group_id,
+            input.event_id,
+            input.event,
+            input.acting_user_id.as_ref(),
+        )
         .await
         .map_err(AppError::from)
 }
@@ -107,7 +117,11 @@ pub async fn app__vrchat_tools_group_event_delete(
     state
         .runtime_host()
         .vrchat_remote()
-        .delete_group_event(input.group_id, input.event_id)
+        .delete_group_event(
+            input.group_id,
+            input.event_id,
+            input.acting_user_id.as_ref(),
+        )
         .await
         .map_err(AppError::from)
 }

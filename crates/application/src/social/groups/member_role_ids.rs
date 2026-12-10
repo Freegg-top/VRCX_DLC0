@@ -25,8 +25,8 @@ pub async fn get_member_role_ids(
         "Getting roles of member {} in group {}.",
         input.user_id, input.group_id
     );
-    let request = GroupRemoteRequest::GetMember(input).build()?.request;
-    let (deps, detail, request) = (&deps, &detail, &request);
+    let built = GroupRemoteRequest::GetMember(input).build()?;
+    let (deps, detail, built) = (&deps, &detail, &built);
     let response = MEMBER_ROLE_LOOKUP_BACKOFF
         .retry(
             || async move {
@@ -38,7 +38,7 @@ pub async fn get_member_role_ids(
                     deps,
                     MEMBER_ROLE_LOOKUP_COMMAND,
                     detail.clone(),
-                    request.clone(),
+                    built.clone(),
                 )
                 .await
             },
@@ -173,6 +173,7 @@ mod tests {
         VrchatGroupUserInput {
             group_id: "grp_1".into(),
             user_id: user_id.into(),
+            acting_user_id: None,
         }
     }
 

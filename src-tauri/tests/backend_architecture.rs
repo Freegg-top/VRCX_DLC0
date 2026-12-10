@@ -1306,6 +1306,8 @@ fn desktop_runtime_host_reaches_infrastructure_only_through_listed_modules() {
         "assistant_adapters.rs",
         "data_dir.rs",
         "feed_logger.rs",
+        // 好友资料按账号加载器：单一持久化查询（该账号名册），显式豁免。
+        "friend_profile_acting.rs",
         "game_log.rs",
         "game_log_import.rs",
         "game_state_store.rs",

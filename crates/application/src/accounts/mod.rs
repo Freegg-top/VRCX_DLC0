@@ -19,8 +19,8 @@ mod warm_sync;
 pub const MULTI_ACCOUNT_ENABLED_CONFIG_KEY: &str = "multiAccountEnabled";
 
 pub use acting::{
-    acting_client_unavailable, acting_target, ActingAccountClient, ActingAccountFuture,
-    ACTING_ACCOUNT_CREDENTIALS_EXPIRED,
+    acting_client_unavailable, acting_target, resolve_acting, ActingAccountClient,
+    ActingAccountFuture, ActingRequest, ACTING_ACCOUNT_CREDENTIALS_EXPIRED,
 };
 pub use secondary_realtime::{
     account_realtime_enabled, SavedCredentialRealtimeAccountSource, SecondaryGroupInstancesFuture,

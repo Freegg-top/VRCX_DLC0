@@ -3,6 +3,7 @@ import {
     type SocialUnfriendBatchItemResult,
     type SocialUnfriendBatchResult
 } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
 import { resolveActingUserId } from '@/services/actingIdentityService';
 import { signalFriendLogChanged } from '@/services/friendLogMutationService';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -77,6 +78,11 @@ async function deleteFriend({
     if (!normalizedUserId) {
         throw new Error('deleteFriend requires a friend user id.');
     }
+
+    // 聚合态只读：删好友必须以某个账号的身份执行，聚合时没有答案。
+    // 两个调用方（好友列表 / 用户资料卡）都已有 catch → toast error.message 的链路，
+    // 拦下时用户看到的就是「聚焦账号后可用」。
+    throwIfAccountBoundActionLocked();
 
     // 聚焦非活跃账号 → 以该账号身份删好友；合流 / 聚焦活跃账号 → 不传字段。
     const actingUserId = resolveActingUserId();
@@ -165,6 +171,8 @@ async function deleteFriends({
     if (!targets.length) {
         throw new Error('deleteFriends requires at least one friend user id.');
     }
+    // 聚合态只读：批量删除只能走主会话，聚合时没有「以谁的身份」这个答案。
+    throwIfAccountBoundActionLocked();
     const outcome = await commands.appSocialUnfriendSelection({
         targets
     });

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate, useParams } from 'react-router';
 
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import {
     DATA_TABLE_CONTROL_CELL_CLASS_NAME,
     DataTableCell,
@@ -129,7 +130,26 @@ function openRowDialog(kind: ImportKind, row: FavoriteImportRow): void {
     }
 }
 
+/**
+ * 收藏导入页（账号绑定页面）。
+ *
+ * 导入是把收藏写进某个账号的写流程，聚合态下「写给谁」没有答案 —— 整页不可用：
+ * 门（AccountBoundPageGate）不渲染 children，页面主体的 hooks / 导入会话
+ * （openFavoriteImportDialog → 之后的 appFavoriteImportStart）全部不跑；
+ * 聚焦某个账号后以该账号身份正常导入；单账号用户零变化。
+ *
+ * 门必须包在主体**外面**：openFavoriteImportDialog 是主体里的 mount effect，
+ * 包在里面的话锁定态下导入会话照样会被打开。
+ */
 export function FavoriteImportPage() {
+    return (
+        <AccountBoundPageGate>
+            <FavoriteImportPageContent />
+        </AccountBoundPageGate>
+    );
+}
+
+function FavoriteImportPageContent() {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const params = useParams();

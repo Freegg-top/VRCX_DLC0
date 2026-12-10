@@ -14,6 +14,7 @@ use vrcx_0_contracts::{
     AvatarTimeSpentOutput, AvatarUsageRow, AvatarWearSegment, FriendAvatarDeletedStatus,
     FriendAvatarUsageRow,
 };
+use vrcx_0_core::OwnerId;
 use vrcx_0_runtime_host_desktop::local_data::AvatarGetInput;
 
 #[tauri::command]
@@ -114,15 +115,17 @@ pub async fn app__avatar_wear_segments(
 
 /// 好友的模型页：按好友聚合换模动态（feed_avatar）。
 /// `friend_user_id` 为空返回全部好友；当前账号取认证快照，不由前端传入。
+/// `ownerUserIds` 显式给出时跨账号合并（None / 空 = 当前活跃会话）。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__friend_avatar_usage(
     state: State<'_, AppState>,
     friend_user_id: String,
+    owner_user_ids: Option<Vec<OwnerId>>,
 ) -> Result<Vec<FriendAvatarUsageRow>, AppError> {
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("friend avatar usage", move || {
-        local_data.friend_avatar_usage(friend_user_id)
+        local_data.friend_avatar_usage(friend_user_id, owner_user_ids)
     })
     .await
 }

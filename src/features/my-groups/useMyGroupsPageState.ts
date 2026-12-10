@@ -11,6 +11,8 @@ import type { LoadStatus } from '@/domain/shared/types';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
 import { commands } from '@/platform/tauri/bindings';
 import groupProfileRepository from '@/repositories/groupProfileRepository';
+import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
+import { resolveActingUserId } from '@/services/actingIdentityService';
 import { toast } from '@/services/toastService';
 import { useMyGroupsRevisionStore } from '@/state/myGroupsRevisionStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -145,7 +147,9 @@ export function useMyGroupsPageState() {
             return;
         }
         try {
-            const order = await commands.appVrchatGroupOrderGet();
+            const order = await commands.appVrchatGroupOrderGet(
+                resolveActingUserId() ?? null
+            );
             if (orderRefreshSequenceRef.current !== sequence) {
                 return;
             }
@@ -251,6 +255,10 @@ export function useMyGroupsPageState() {
         if (!orderEditable || orderSaving) {
             return;
         }
+        // 聚合态只读：群组排序要改某个账号的展示顺序。
+        if (blockAccountBoundAction()) {
+            return;
+        }
         const toIndex = normalizedOrder.indexOf(overGroupId);
         const nextOrder = moveGroupInOrder(normalizedOrder, groupId, toIndex);
         if (!nextOrder) {
@@ -261,7 +269,10 @@ export function useMyGroupsPageState() {
         setInGameOrder(nextOrder);
         setOrderSaving(true);
         try {
-            await commands.appVrchatGroupOrderSet(nextOrder);
+            await commands.appVrchatGroupOrderSet(
+                nextOrder,
+                resolveActingUserId() ?? null
+            );
         } catch (saveError) {
             setInGameOrder(previousOrder);
             toast.add({

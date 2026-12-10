@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { flexRender } from '@tanstack/react-table';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppTable } from '@/components/data-table/appTable';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 import type { FriendListRow } from '../friendListRows';
 import { FriendListSelectedIdsContext } from '../friendListSelectionContext';
@@ -110,5 +116,85 @@ describe('FriendListColumns friendNumber（好友序号重编排）', () => {
             remapped.get(row.id as string)
         );
         expect(values).toEqual([3, 1, 2]);
+    });
+});
+
+function UnfriendHarness() {
+    const columns = useFriendListColumns({
+        bulkUnfriendMode: false,
+        currentUserId: 'usr_owner',
+        deletingFriendIds: new Set<string>(),
+        onConfirmDeleteFriend,
+        onToggleSelectedFriend,
+        randomUserColours: false,
+        randomUserColourStyle: 'classic',
+        remappedFriendNumbers: null
+    });
+    const table = useAppTable({
+        data: rosterRows,
+        columns,
+        getRowId: (row) => String(row.id)
+    });
+
+    return (
+        <FriendListSelectedIdsContext value={new Set<string>()}>
+            <table>
+                <tbody>
+                    {table.getRowModel().rows.map((row) =>
+                        row
+                            .getVisibleCells()
+                            .filter((cell) => cell.column.id === 'unfriend')
+                            .map((cell) => (
+                                <tr key={row.id}>
+                                    <td>
+                                        {flexRender(
+                                            cell.column.columnDef.cell,
+                                            cell.getContext()
+                                        )}
+                                    </td>
+                                </tr>
+                            ))
+                    )}
+                </tbody>
+            </table>
+        </FriendListSelectedIdsContext>
+    );
+}
+
+describe('FriendListColumns 删好友入口', () => {
+    beforeEach(() => {
+        resetOwnerScopeStores();
+        onConfirmDeleteFriend.mockClear();
+    });
+
+    afterEach(() => {
+        cleanup();
+        resetOwnerScopeStores();
+    });
+
+    it('disables the unfriend button in the aggregate view', () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+
+        render(<UnfriendHarness />);
+
+        const buttons = screen.getAllByRole('button');
+        expect(buttons).toHaveLength(rosterRows.length);
+        for (const button of buttons) {
+            expect(button.hasAttribute('disabled')).toBe(true);
+        }
+        fireEvent.click(buttons[0]);
+        expect(onConfirmDeleteFriend).not.toHaveBeenCalled();
+    });
+
+    it('enables the unfriend button while an account is focused', () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+
+        render(<UnfriendHarness />);
+
+        const buttons = screen.getAllByRole('button');
+        expect(buttons[0].hasAttribute('disabled')).toBe(false);
+        fireEvent.click(buttons[0]);
+        expect(onConfirmDeleteFriend).toHaveBeenCalledWith(rosterRows[0]);
     });
 });

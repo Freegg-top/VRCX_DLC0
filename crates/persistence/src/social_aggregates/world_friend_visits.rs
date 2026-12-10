@@ -6,7 +6,7 @@ use vrcx_0_contracts::feed::{
 
 use crate::common::{row_i64, row_string, DbParams, ParamsBuilder};
 use crate::database::DatabaseService;
-use crate::ownership::OwnerId;
+use crate::ownership::{normalized_owner_user_ids, OwnerId};
 use crate::realtime::normalize_user_table_prefix;
 use crate::Error;
 
@@ -98,22 +98,64 @@ pub fn get_world_recent_friend_counts(
     world_ids: &[String],
     since: &str,
 ) -> Result<Vec<WorldRecentFriendCountRow>, Error> {
-    let owner = owner_user_id.as_str().trim();
+    get_world_recent_friend_counts_for_owners(
+        db,
+        std::slice::from_ref(owner_user_id),
+        world_ids,
+        since,
+    )
+}
+
+/// 跨账号的「最近 7 天好友数」：各账号分表的好友取并集——同一位好友在多个
+/// 账号下都访问过同一个世界时只算一次，聚合视图不会把好友数翻倍。
+pub fn get_world_recent_friend_counts_for_owners(
+    db: &DatabaseService,
+    owner_user_ids: &[OwnerId],
+    world_ids: &[String],
+    since: &str,
+) -> Result<Vec<WorldRecentFriendCountRow>, Error> {
     let wanted = world_ids
         .iter()
         .map(|world_id| world_id.trim())
         .filter(|world_id| world_id.starts_with("wrld_"))
         .take(WORLD_RECENT_FRIEND_COUNT_WORLD_LIMIT)
         .collect::<BTreeSet<_>>();
-    if wanted.is_empty() || owner.is_empty() {
+    if wanted.is_empty() {
         return Ok(Vec::new());
     }
 
-    let user_prefix = normalize_user_table_prefix(owner)?;
-    let gps_table = format!("{user_prefix}_feed_gps");
-    if !table_exists(db, &gps_table)? {
-        return Ok(Vec::new());
+    let mut friends_by_world = BTreeMap::<String, BTreeSet<String>>::new();
+    for owner in normalized_owner_user_ids(owner_user_ids) {
+        let user_prefix = normalize_user_table_prefix(&owner)?;
+        let gps_table = format!("{user_prefix}_feed_gps");
+        if !table_exists(db, &gps_table)? {
+            continue;
+        }
+        for (world_id, friends) in recent_friend_ids_by_world(db, &user_prefix, &wanted, since)? {
+            friends_by_world
+                .entry(world_id)
+                .or_default()
+                .extend(friends);
+        }
     }
+
+    Ok(friends_by_world
+        .into_iter()
+        .map(|(world_id, friends)| WorldRecentFriendCountRow {
+            world_id,
+            friend_count: friends.len() as i64,
+        })
+        .collect())
+}
+
+/// 单个账号分表里「世界 → 访问过的好友集合」。
+fn recent_friend_ids_by_world(
+    db: &DatabaseService,
+    user_prefix: &str,
+    wanted: &BTreeSet<&str>,
+    since: &str,
+) -> Result<BTreeMap<String, BTreeSet<String>>, Error> {
+    let gps_table = format!("{user_prefix}_feed_gps");
     let online_offline_table = format!("{user_prefix}_feed_online_offline");
     let friends_table = format!("{user_prefix}_friend_log_current");
 
@@ -133,23 +175,17 @@ pub fn get_world_recent_friend_counts(
     let params = ParamsBuilder::new().set("since", since).build();
     let rows = db.execute(&sql, &params)?;
 
-    let mut friends_by_world = BTreeMap::<&str, BTreeSet<String>>::new();
+    let mut friends_by_world = BTreeMap::<String, BTreeSet<String>>::new();
     for row in &rows {
         let location = row_string(row, 1);
         let world_id = location.split(':').next().unwrap_or_default();
-        if let Some(world_id) = wanted.get(world_id) {
+        if wanted.contains(world_id) {
             friends_by_world
-                .entry(world_id)
+                .entry(world_id.to_string())
                 .or_default()
                 .insert(row_string(row, 0));
         }
     }
 
-    Ok(friends_by_world
-        .into_iter()
-        .map(|(world_id, friends)| WorldRecentFriendCountRow {
-            world_id: world_id.to_string(),
-            friend_count: friends.len() as i64,
-        })
-        .collect())
+    Ok(friends_by_world)
 }

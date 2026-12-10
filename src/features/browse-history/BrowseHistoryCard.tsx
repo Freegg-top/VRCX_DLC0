@@ -9,6 +9,7 @@ import {
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountBoundActionTooltip } from '@/components/accounts/accountBoundActionLock';
 import { FadeInImage } from '@/components/media/FadeInImage';
 import { formatClock } from '@/lib/dateTime';
 import { cn } from '@/lib/utils';
@@ -72,9 +73,14 @@ function openHistoryItem(item: BrowseHistoryItemOutput) {
 
 export const BrowseHistoryCard = memo(function BrowseHistoryCard({
     item,
+    locked = false,
+    lockHint = '',
     onRemove
 }: {
     item: BrowseHistoryItemOutput;
+    /** 聚合态锁定：删除要落到某个账号的浏览记录上。 */
+    locked?: boolean;
+    lockHint?: string;
     onRemove: (item: BrowseHistoryItemOutput) => Promise<boolean>;
 }) {
     const { t } = useTranslation();
@@ -134,27 +140,37 @@ export const BrowseHistoryCard = memo(function BrowseHistoryCard({
                 </div>
             </button>
             <div className="absolute inset-y-0 right-1 z-10 flex items-center">
-                <HintTooltip label={t('browse_history.actions.remove')}>
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className={cn(
-                            'object-row__context-action',
-                            'text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive'
-                        )}
-                        onClick={() => {
-                            setRemoving(true);
-                            void onRemove(item).then((removed) => {
-                                if (!removed) {
-                                    setRemoving(false);
-                                }
-                            });
-                        }}
+                <AccountBoundActionTooltip locked={locked}>
+                    <HintTooltip
+                        label={
+                            locked
+                                ? lockHint
+                                : t('browse_history.actions.remove')
+                        }
                     >
-                        <XIcon className="size-3.5" />
-                    </Button>
-                </HintTooltip>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            disabled={locked}
+                            title={lockHint || undefined}
+                            className={cn(
+                                'object-row__context-action',
+                                'text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive'
+                            )}
+                            onClick={() => {
+                                setRemoving(true);
+                                void onRemove(item).then((removed) => {
+                                    if (!removed) {
+                                        setRemoving(false);
+                                    }
+                                });
+                            }}
+                        >
+                            <XIcon className="size-3.5" />
+                        </Button>
+                    </HintTooltip>
+                </AccountBoundActionTooltip>
             </div>
         </div>
     );

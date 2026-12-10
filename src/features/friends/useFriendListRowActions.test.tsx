@@ -96,7 +96,14 @@ vi.mock('@/services/mutualGraphFetchService', () => ({
     startMutualGraphFetch: vi.fn()
 }));
 
+import { startFriendProfileLoad } from '@/services/friendProfileLoadService';
+import { startMutualGraphFetch } from '@/services/mutualGraphFetchService';
 import { useFriendStatsStore } from '@/state/friendStatsStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 import { useFriendListRowActions } from './useFriendListRowActions';
 
@@ -155,6 +162,7 @@ function renderActions() {
 describe('useFriendListRowActions', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        resetOwnerScopeStores();
         useFriendStatsStore.getState().reset();
         mocks.runtimeState.auth.currentUserId = 'usr_self';
         mocks.runtimeState.auth.currentUserEndpoint =
@@ -181,6 +189,102 @@ describe('useFriendListRowActions', () => {
 
         expect(mocks.deleteFriend).not.toHaveBeenCalled();
         expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    });
+
+    it('does not confirm or unfriend in the aggregate view', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        mocks.confirm.mockResolvedValue({ ok: true, value: undefined });
+        const { result } = renderActions();
+
+        await act(async () => result.current.confirmDeleteFriend(friend));
+
+        expect(mocks.confirm).not.toHaveBeenCalled();
+        expect(mocks.deleteFriend).not.toHaveBeenCalled();
+    });
+
+    it('does not start a bulk unfriend in the aggregate view', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        mocks.confirm.mockResolvedValue({ ok: true, value: undefined });
+        const { result } = renderActions();
+
+        await act(async () => result.current.bulkUnfriendSelected());
+
+        expect(mocks.confirm).not.toHaveBeenCalled();
+        expect(mocks.deleteFriends).not.toHaveBeenCalled();
+    });
+
+    it('blocks a bulk unfriend while a non-active account is focused', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+        mocks.confirm.mockResolvedValue({ ok: true, value: undefined });
+        const { result } = renderActions();
+
+        await act(async () => result.current.bulkUnfriendSelected());
+
+        // 批量命令没有 actingUserId：只能走活跃会话，聚焦副号时必须拦下。
+        expect(mocks.confirm).not.toHaveBeenCalled();
+        expect(mocks.deleteFriends).not.toHaveBeenCalled();
+        expect(mocks.toastWarning).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: 'warning',
+                title: 'accounts.only_active_actions'
+            })
+        );
+    });
+
+    it('blocks active-account-only loaders while a non-active account is focused', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+        const { result } = renderActions();
+
+        await act(async () => {
+            result.current.loadMutualFriends();
+            result.current.loadFriendUserDetails();
+        });
+
+        expect(vi.mocked(startMutualGraphFetch)).not.toHaveBeenCalled();
+        expect(vi.mocked(startFriendProfileLoad)).not.toHaveBeenCalled();
+        expect(mocks.toastWarning).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: 'warning',
+                title: 'accounts.only_active_actions'
+            })
+        );
+    });
+
+    it('unfriends again once an account is focused', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+        mocks.confirm.mockResolvedValue({ ok: true, value: undefined });
+        mocks.deleteFriend.mockResolvedValue({ stale: false });
+        const { result } = renderActions();
+
+        await act(async () => result.current.confirmDeleteFriend(friend));
+
+        expect(mocks.deleteFriend).toHaveBeenCalledWith({
+            friend,
+            userId: 'usr_friend',
+            endpoint: 'https://api.vrchat.cloud/api/1',
+            currentUserId: 'usr_self'
+        });
+    });
+
+    it('unfriends a focused-account row that is missing from the active roster', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+        mocks.friendState.friendsById = {};
+        mocks.confirm.mockResolvedValue({ ok: true, value: undefined });
+        mocks.deleteFriend.mockResolvedValue({ stale: false });
+        const { result } = renderActions();
+
+        await act(async () => result.current.confirmDeleteFriend(friend));
+
+        expect(mocks.deleteFriend).toHaveBeenCalledWith({
+            friend,
+            userId: 'usr_friend',
+            endpoint: 'https://api.vrchat.cloud/api/1',
+            currentUserId: 'usr_self'
+        });
     });
 
     it('locks the row, removes the selection, and warns on partial success', async () => {

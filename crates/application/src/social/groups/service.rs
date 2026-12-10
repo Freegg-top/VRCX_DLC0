@@ -18,6 +18,9 @@ use vrcx_0_application_core::{
 };
 use vrcx_0_application_core::{RuntimeAuthScope, RuntimeDiagnostics};
 use vrcx_0_contracts::vrchat_api::{VrchatRequest, VrchatResponse, VrchatScope};
+use vrcx_0_core::OwnerId;
+
+use crate::accounts::{resolve_acting, ActingAccountClient, ActingRequest};
 
 pub enum GroupRemoteRequest {
     GetGroup(VrchatGroupProfileInput),
@@ -67,11 +70,14 @@ pub enum GroupRemoteRequest {
     DeleteRole(VrchatGroupRoleInput),
 }
 
+#[derive(Clone)]
 pub struct GroupBuiltRequest {
     pub primary_id: String,
     pub secondary_id: Option<String>,
     pub tertiary_id: Option<String>,
     pub request: VrchatRequest,
+    /// 动作身份（来自命令 input）；`None` = 主会话（零回归）。
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone)]
@@ -81,6 +87,8 @@ pub struct GroupApiDeps {
     pub sync: RuntimeSyncEngine,
     pub auth_scope: RuntimeAuthScope,
     pub remote_mutations: Arc<RemoteMutationGate>,
+    /// 动作身份端口（多账号）：`actingUserId` 指定的副账号走隔离客户端。
+    acting: Option<Arc<dyn ActingAccountClient>>,
 }
 
 impl GroupApiDeps {
@@ -97,7 +105,46 @@ impl GroupApiDeps {
             sync,
             auth_scope,
             remote_mutations,
+            acting: None,
         }
+    }
+
+    /// 装配动作身份端口；缺省不装配时 `actingUserId` 会得到明确错误。
+    pub fn with_acting(mut self, acting: Arc<dyn ActingAccountClient>) -> Self {
+        self.acting = Some(acting);
+        self
+    }
+
+    pub(super) fn acting_client(&self) -> Option<&dyn ActingAccountClient> {
+        self.acting.as_deref()
+    }
+
+    /// 解析该次请求的动作身份（`Some` = 隔离客户端；`None` = 主会话）。
+    pub(super) fn resolve_acting<'a>(
+        &'a self,
+        acting_user_id: Option<&'a OwnerId>,
+    ) -> Result<Option<ActingRequest<'a>>> {
+        let active_user_id = self.auth_scope.snapshot().current_user_id;
+        resolve_acting(self.acting_client(), acting_user_id, &active_user_id)
+    }
+}
+
+/// 按动作身份执行已构造的群组请求：
+///
+/// - 缺省 / 与活跃账号相同 → 主会话（`execute_group_api_raw`，与改造前逐字节一致）；
+/// - 其他已保存账号 → 该账号的隔离客户端（不经过主会话 mutation gate / cookie jar）。
+async fn execute_group_api_built(
+    deps: &GroupApiDeps,
+    built: GroupBuiltRequest,
+) -> Result<VrchatResponse> {
+    let GroupBuiltRequest {
+        request,
+        acting_user_id,
+        ..
+    } = built;
+    match deps.resolve_acting(acting_user_id.as_ref())? {
+        Some(acting) => acting.send(request, VrchatScope::Vrchat).await,
+        None => execute_group_api_raw(deps, request).await,
     }
 }
 
@@ -127,11 +174,11 @@ pub(super) async fn execute_group_api(
     deps: &GroupApiDeps,
     command: &str,
     detail: impl Into<String>,
-    input: VrchatRequest,
+    built: GroupBuiltRequest,
 ) -> Result<VrchatResponse> {
     deps.diagnostics
         .record_command(command, RuntimeOperationStatus::Running, detail.into());
-    let result = execute_group_api_raw(deps, input).await;
+    let result = execute_group_api_built(deps, built).await;
     match &result {
         Ok(response) => {
             deps.diagnostics.record_command(
@@ -172,7 +219,7 @@ pub async fn get_group(
         &deps,
         "app__vrchat_group_get",
         format!("Getting group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -186,7 +233,7 @@ pub async fn get_user_groups(
         &deps,
         "app__vrchat_group_user_groups_get",
         format!("Getting groups for user {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -205,7 +252,7 @@ pub async fn get_membership_list(
             status.as_str(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -216,7 +263,7 @@ pub async fn get_posts(deps: GroupApiDeps, input: VrchatGroupPagedInput) -> Resu
         &deps,
         "app__vrchat_group_posts_get",
         format!("Getting posts for group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -230,7 +277,7 @@ pub async fn get_members(
         &deps,
         "app__vrchat_group_members_get",
         format!("Getting members for group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -244,7 +291,7 @@ pub async fn search_members(
         &deps,
         "app__vrchat_group_members_search",
         format!("Searching members for group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -262,7 +309,7 @@ pub async fn get_gallery(
             built.secondary_id.as_deref().unwrap_or_default(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -276,7 +323,7 @@ pub async fn create_gallery(
         &deps,
         "app__vrchat_group_gallery_create",
         format!("Creating gallery in group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -294,7 +341,7 @@ pub async fn edit_gallery(
             built.secondary_id.as_deref().unwrap_or_default(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -312,7 +359,7 @@ pub async fn delete_gallery(
             built.secondary_id.as_deref().unwrap_or_default(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -330,7 +377,7 @@ pub async fn add_gallery_image(
             built.secondary_id.as_deref().unwrap_or_default(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -349,7 +396,7 @@ pub async fn delete_gallery_image(
             built.secondary_id.as_deref().unwrap_or_default(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -360,7 +407,7 @@ pub async fn get_bans(deps: GroupApiDeps, input: VrchatGroupPagedInput) -> Resul
         &deps,
         "app__vrchat_group_bans_get",
         format!("Getting bans for group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -374,7 +421,7 @@ pub async fn get_invites(
         &deps,
         "app__vrchat_group_invites_get",
         format!("Getting invites for group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -388,7 +435,7 @@ pub async fn get_join_requests(
         &deps,
         "app__vrchat_group_join_requests_get",
         format!("Getting join requests for group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -402,7 +449,7 @@ pub async fn get_audit_log_types(
         &deps,
         "app__vrchat_group_audit_log_types_get",
         format!("Getting audit log types for group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -413,7 +460,7 @@ pub async fn get_logs(deps: GroupApiDeps, input: VrchatGroupLogsInput) -> Result
         &deps,
         "app__vrchat_group_logs_get",
         format!("Getting logs for group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -427,7 +474,7 @@ pub async fn get_user_instances(
         &deps,
         "app__vrchat_group_user_instances_get",
         format!("Getting group instances for user {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -441,7 +488,7 @@ pub async fn update_group(
         &deps,
         "app__vrchat_group_update",
         format!("Updating group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -452,7 +499,7 @@ pub async fn delete_group(deps: GroupApiDeps, input: VrchatGroupIdInput) -> Resu
         &deps,
         "app__vrchat_group_delete",
         format!("Deleting group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -466,7 +513,7 @@ pub async fn create_post(
         &deps,
         "app__vrchat_group_post_create",
         format!("Creating post in group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -484,7 +531,7 @@ pub async fn edit_post(
             built.secondary_id.as_deref().unwrap_or_default(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -502,7 +549,7 @@ pub async fn delete_post(
             built.secondary_id.as_deref().unwrap_or_default(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -513,7 +560,7 @@ pub async fn join_group(deps: GroupApiDeps, input: VrchatGroupIdInput) -> Result
         &deps,
         "app__vrchat_group_join",
         format!("Joining group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -524,7 +571,7 @@ pub async fn leave_group(deps: GroupApiDeps, input: VrchatGroupIdInput) -> Resul
         &deps,
         "app__vrchat_group_leave",
         format!("Leaving group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -538,7 +585,7 @@ pub async fn cancel_request(
         &deps,
         "app__vrchat_group_request_cancel",
         format!("Canceling group request for {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -556,7 +603,7 @@ pub async fn send_invite(
             built.primary_id,
             built.secondary_id.as_deref().unwrap_or_default()
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -574,7 +621,7 @@ pub async fn kick_member(
             built.secondary_id.as_deref().unwrap_or_default(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -589,7 +636,7 @@ pub async fn ban_member(deps: GroupApiDeps, input: VrchatGroupUserInput) -> Resu
             built.secondary_id.as_deref().unwrap_or_default(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -607,7 +654,7 @@ pub async fn unban_member(
             built.secondary_id.as_deref().unwrap_or_default(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -626,7 +673,7 @@ pub async fn add_member_role(
             built.secondary_id.as_deref().unwrap_or_default(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -645,7 +692,7 @@ pub async fn remove_member_role(
             built.secondary_id.as_deref().unwrap_or_default(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -663,7 +710,7 @@ pub async fn delete_invite(
             built.primary_id,
             built.secondary_id.as_deref().unwrap_or_default()
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -681,7 +728,7 @@ pub async fn respond_join_request(
             built.primary_id,
             built.secondary_id.as_deref().unwrap_or_default()
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -695,7 +742,7 @@ pub async fn set_representation(
         &deps,
         "app__vrchat_group_representation_set",
         format!("Setting group {} representation.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -713,7 +760,7 @@ pub async fn set_member_props(
             built.primary_id,
             built.secondary_id.as_deref().unwrap_or_default()
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -724,7 +771,7 @@ pub async fn block_group(deps: GroupApiDeps, input: VrchatGroupIdInput) -> Resul
         &deps,
         "app__vrchat_group_block",
         format!("Blocking group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -742,7 +789,7 @@ pub async fn unblock_group(
             built.primary_id,
             built.secondary_id.as_deref().unwrap_or_default()
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -756,7 +803,7 @@ pub async fn decline_invite(
         &deps,
         "app__vrchat_group_invite_decline",
         format!("Declining invite to group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -767,7 +814,7 @@ pub async fn get_roles(deps: GroupApiDeps, input: VrchatGroupIdInput) -> Result<
         &deps,
         "app__vrchat_group_roles_get",
         format!("Getting roles for group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -781,7 +828,7 @@ pub async fn get_permissions(
         &deps,
         "app__vrchat_group_permissions_get",
         format!("Getting permissions for group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -795,7 +842,7 @@ pub async fn create_role(
         &deps,
         "app__vrchat_group_role_create",
         format!("Creating a role in group {}.", built.primary_id),
-        built.request,
+        built,
     )
     .await
 }
@@ -813,7 +860,7 @@ pub async fn update_role(
             built.secondary_id.as_deref().unwrap_or_default(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
 }
@@ -831,7 +878,138 @@ pub async fn delete_role(
             built.secondary_id.as_deref().unwrap_or_default(),
             built.primary_id
         ),
-        built.request,
+        built,
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use super::*;
+    use vrcx_0_application_core::RuntimeAuthScope;
+
+    #[derive(Default)]
+    struct RecordingPort {
+        requests: Mutex<Vec<VrchatRequest>>,
+    }
+
+    impl VrchatRequestPort for RecordingPort {
+        fn send(
+            &self,
+            input: VrchatRequest,
+            _scope: VrchatScope,
+        ) -> crate::remote::VrchatRequestFuture<'_> {
+            self.requests.lock().unwrap().push(input);
+            Box::pin(async {
+                Ok(VrchatResponse {
+                    status: 200,
+                    data: "{}".into(),
+                })
+            })
+        }
+    }
+
+    struct FakeActing {
+        owner_calls: Mutex<Vec<(String, VrchatRequest)>>,
+    }
+
+    impl crate::accounts::ActingAccountClient for FakeActing {
+        fn send<'a>(
+            &'a self,
+            acting_user_id: &'a OwnerId,
+            request: VrchatRequest,
+            _scope: VrchatScope,
+        ) -> crate::accounts::ActingAccountFuture<'a> {
+            self.owner_calls
+                .lock()
+                .unwrap()
+                .push((acting_user_id.as_str().to_string(), request));
+            Box::pin(async {
+                Ok(VrchatResponse {
+                    status: 200,
+                    data: "{}".into(),
+                })
+            })
+        }
+
+        fn endpoint(&self, _acting_user_id: &OwnerId) -> Result<String> {
+            Ok("https://api.example.test/api/1".into())
+        }
+    }
+
+    fn deps(port: Arc<RecordingPort>, acting: Arc<FakeActing>, user_id: &str) -> GroupApiDeps {
+        let auth_scope = RuntimeAuthScope::new();
+        auth_scope.set(user_id, "https://api.vrchat.cloud/api/1");
+        GroupApiDeps::new(
+            port,
+            RuntimeDiagnostics::new(),
+            RuntimeSyncEngine::new(),
+            auth_scope,
+            Arc::new(RemoteMutationGate::default()),
+        )
+        .with_acting(acting)
+    }
+
+    fn group_input(acting_user_id: Option<&str>) -> VrchatGroupProfileInput {
+        VrchatGroupProfileInput {
+            group_id: "grp_1".into(),
+            include_roles: true,
+            acting_user_id: acting_user_id.map(OwnerId::new),
+        }
+    }
+
+    #[tokio::test]
+    async fn group_request_without_acting_identity_stays_on_the_main_session() {
+        let port = Arc::new(RecordingPort::default());
+        let acting = Arc::new(FakeActing {
+            owner_calls: Mutex::new(Vec::new()),
+        });
+        get_group(
+            deps(Arc::clone(&port), Arc::clone(&acting), "usr_main"),
+            group_input(None),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(port.requests.lock().unwrap().len(), 1);
+        assert!(acting.owner_calls.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn group_request_with_another_account_uses_the_isolated_client() {
+        let port = Arc::new(RecordingPort::default());
+        let acting = Arc::new(FakeActing {
+            owner_calls: Mutex::new(Vec::new()),
+        });
+        get_group(
+            deps(Arc::clone(&port), Arc::clone(&acting), "usr_main"),
+            group_input(Some("usr_other")),
+        )
+        .await
+        .unwrap();
+
+        assert!(port.requests.lock().unwrap().is_empty());
+        let calls = acting.owner_calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0, "usr_other");
+    }
+
+    #[tokio::test]
+    async fn matching_acting_identity_keeps_the_main_session() {
+        let port = Arc::new(RecordingPort::default());
+        let acting = Arc::new(FakeActing {
+            owner_calls: Mutex::new(Vec::new()),
+        });
+        get_group(
+            deps(Arc::clone(&port), Arc::clone(&acting), "usr_main"),
+            group_input(Some("usr_main")),
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(port.requests.lock().unwrap().len(), 1);
+        assert!(acting.owner_calls.lock().unwrap().is_empty());
+    }
 }

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::Result;
 use serde_json::Value;
+use vrcx_0_application::accounts::{resolve_acting, ActingAccountClient};
 use vrcx_0_application::avatars::{
     self as application, AvatarModerationDeps, AvatarModerationRuntime, AvatarRemote,
     AvatarRemoteMutation, AvatarRemoteMutationDeps, AvatarSelectionMutationOutcome,
@@ -13,6 +14,7 @@ use vrcx_0_application_core::{
 };
 use vrcx_0_application_realtime::RealtimeHostRuntime;
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
+use vrcx_0_core::OwnerId;
 
 #[derive(Clone)]
 pub struct DesktopAvatarRuntime {
@@ -23,22 +25,34 @@ pub struct DesktopAvatarRuntime {
     pub(crate) avatar_moderation: AvatarModerationRuntime,
     pub(crate) auth_scope: RuntimeAuthScope,
     pub(crate) remote_mutations: Arc<RemoteMutationGate>,
+    /// 动作身份（多账号）：以指定已保存账号执行「我的模型」读写。
+    pub(crate) acting: Arc<dyn ActingAccountClient>,
 }
 
 impl DesktopAvatarRuntime {
-    fn mutation_deps(&self) -> Result<AvatarRemoteMutationDeps<'_>> {
-        Ok(AvatarRemoteMutationDeps::new(
+    fn mutation_deps<'a>(
+        &'a self,
+        acting_user_id: Option<&'a OwnerId>,
+    ) -> Result<AvatarRemoteMutationDeps<'a>> {
+        let mutation = AuthenticatedMutationContext::capture(
+            &self.auth_scope,
+            &self.remote_mutations,
+            "Avatar mutation",
+        )?;
+        let deps = AvatarRemoteMutationDeps::new(
             &self.application_adapter,
             self.remote.as_ref(),
             &self.realtime,
             &self.avatar_cache,
             &self.avatar_moderation,
-            AuthenticatedMutationContext::capture(
-                &self.auth_scope,
-                &self.remote_mutations,
-                "Avatar mutation",
-            )?,
-        ))
+            mutation,
+        );
+        // 缺省 / 与活跃账号相同 → 主会话（零回归）；其他账号 → 隔离客户端。
+        let active_user_id = self.auth_scope.snapshot().current_user_id;
+        match resolve_acting(Some(self.acting.as_ref()), acting_user_id, &active_user_id)? {
+            Some(acting) => Ok(deps.with_acting(acting)),
+            None => Ok(deps),
+        }
     }
 
     pub async fn moderations(&self) -> Result<VrchatResponse> {
@@ -51,8 +65,12 @@ impl DesktopAvatarRuntime {
         .await?)
     }
 
-    pub async fn select(&self, avatar_id: String) -> Result<AvatarSelectionMutationOutcome> {
-        let deps = self.mutation_deps()?;
+    pub async fn select(
+        &self,
+        avatar_id: String,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<AvatarSelectionMutationOutcome> {
+        let deps = self.mutation_deps(acting_user_id)?;
         let avatar_id = avatar_id.trim().to_string();
         Ok(application::select_avatar(
             &deps,
@@ -69,8 +87,9 @@ impl DesktopAvatarRuntime {
     pub async fn select_fallback(
         &self,
         avatar_id: String,
+        acting_user_id: Option<&OwnerId>,
     ) -> Result<AvatarSelectionMutationOutcome> {
-        let deps = self.mutation_deps()?;
+        let deps = self.mutation_deps(acting_user_id)?;
         let avatar_id = avatar_id.trim().to_string();
         Ok(application::select_avatar(
             &deps,
@@ -88,8 +107,9 @@ impl DesktopAvatarRuntime {
         &self,
         avatar_id: String,
         params: AvatarUpdateRequest,
+        acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
-        let deps = self.mutation_deps()?;
+        let deps = self.mutation_deps(acting_user_id)?;
         let avatar_id = avatar_id.trim().to_string();
         Ok(application::save_avatar(
             &deps,
@@ -100,8 +120,12 @@ impl DesktopAvatarRuntime {
         .await?)
     }
 
-    pub async fn delete(&self, avatar_id: String) -> Result<VrchatResponse> {
-        let deps = self.mutation_deps()?;
+    pub async fn delete(
+        &self,
+        avatar_id: String,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        let deps = self.mutation_deps(acting_user_id)?;
         let avatar_id = avatar_id.trim().to_string();
         Ok(application::delete_avatar(
             &deps,
@@ -115,8 +139,12 @@ impl DesktopAvatarRuntime {
         .await?)
     }
 
-    pub async fn create_impostor(&self, avatar_id: String) -> Result<VrchatResponse> {
-        let deps = self.mutation_deps()?;
+    pub async fn create_impostor(
+        &self,
+        avatar_id: String,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        let deps = self.mutation_deps(acting_user_id)?;
         let avatar_id = avatar_id.trim().to_string();
         Ok(application::execute_avatar_remote_mutation(
             &deps,
@@ -127,8 +155,12 @@ impl DesktopAvatarRuntime {
         .await?)
     }
 
-    pub async fn delete_impostor(&self, avatar_id: String) -> Result<VrchatResponse> {
-        let deps = self.mutation_deps()?;
+    pub async fn delete_impostor(
+        &self,
+        avatar_id: String,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        let deps = self.mutation_deps(acting_user_id)?;
         let avatar_id = avatar_id.trim().to_string();
         Ok(application::execute_avatar_remote_mutation(
             &deps,
@@ -139,8 +171,12 @@ impl DesktopAvatarRuntime {
         .await?)
     }
 
-    pub async fn send_moderation(&self, avatar_id: String) -> Result<VrchatResponse> {
-        let deps = self.mutation_deps()?;
+    pub async fn send_moderation(
+        &self,
+        avatar_id: String,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        let deps = self.mutation_deps(acting_user_id)?;
         let avatar_id = avatar_id.trim().to_string();
         Ok(application::execute_avatar_moderation_mutation(
             &deps,
@@ -151,8 +187,12 @@ impl DesktopAvatarRuntime {
         .await?)
     }
 
-    pub async fn delete_moderation(&self, avatar_id: String) -> Result<VrchatResponse> {
-        let deps = self.mutation_deps()?;
+    pub async fn delete_moderation(
+        &self,
+        avatar_id: String,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        let deps = self.mutation_deps(acting_user_id)?;
         let avatar_id = avatar_id.trim().to_string();
         Ok(application::execute_avatar_moderation_mutation(
             &deps,
@@ -176,7 +216,8 @@ impl DesktopAvatarRuntime {
             self.remote.as_ref(),
             &self.auth_scope,
             expected_scope,
-        ))
+        )
+        .with_acting(self.acting.as_ref()))
     }
 
     pub async fn my_avatars(&self, input: MyAvatarsInput) -> Result<Vec<Value>> {

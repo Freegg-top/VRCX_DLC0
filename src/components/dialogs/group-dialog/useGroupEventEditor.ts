@@ -3,9 +3,12 @@ import { useTranslation } from 'react-i18next';
 
 import type { GroupProfileRecord } from '@/domain/entities/group';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
-import { commands } from '@/platform/tauri/bindings';
-import { unwrapVrchatResponse } from '@/repositories/vrchatRequest';
 import type { GroupCalendarEventRecord } from '@/repositories/vrchatToolsRepository';
+import {
+    createGroupEvent,
+    deleteGroupEvent,
+    updateGroupEvent
+} from '@/services/groupMutationService';
 import { toast } from '@/services/toastService';
 import type { useModalStore } from '@/state/modalStore';
 
@@ -58,22 +61,13 @@ export function useGroupEventEditor({
         try {
             const event = groupEventMutation(nextForm);
             if (nextForm.mode === 'edit') {
-                unwrapVrchatResponse(
-                    await commands.appVrchatToolsGroupEventUpdate({
-                        groupId,
-                        eventId: nextForm.eventId,
-                        event
-                    }),
-                    `calendar/${encodeURIComponent(groupId)}/${encodeURIComponent(nextForm.eventId)}/event`
-                );
+                await updateGroupEvent({
+                    groupId,
+                    eventId: nextForm.eventId,
+                    event
+                });
             } else {
-                unwrapVrchatResponse(
-                    await commands.appVrchatToolsGroupEventCreate({
-                        groupId,
-                        event
-                    }),
-                    `calendar/${encodeURIComponent(groupId)}/event`
-                );
+                await createGroupEvent({ groupId, event });
             }
             toast.add({
                 type: 'success',
@@ -114,13 +108,7 @@ export function useGroupEventEditor({
         }
         setSaving(true);
         try {
-            unwrapVrchatResponse(
-                await commands.appVrchatToolsGroupEventDelete({
-                    groupId,
-                    eventId
-                }),
-                `calendar/${encodeURIComponent(groupId)}/${encodeURIComponent(eventId)}`
-            );
+            await deleteGroupEvent({ groupId, eventId });
             toast.add({
                 type: 'success',
                 title: t('dialog.group_event_edit.delete_success')

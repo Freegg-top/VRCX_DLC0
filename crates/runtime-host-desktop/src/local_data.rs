@@ -18,8 +18,8 @@ use vrcx_0_application_core::{
     WorldCache,
 };
 use vrcx_0_application_game::{
-    GameLogSessionDto, GameLogSessionsQueryInput, InstanceHistoryEntryOutput,
-    InstanceHistoryQueryInput,
+    GameLogSessionDto, GameLogSessionQueries, GameLogSessionsQueryInput,
+    InstanceHistoryEntryOutput, InstanceHistoryQueries, InstanceHistoryQueryInput,
 };
 use vrcx_0_application_realtime::RealtimeHostRuntime;
 use vrcx_0_contracts::account::AccountOverview;
@@ -49,7 +49,8 @@ use vrcx_0_contracts::friend_network::{
 };
 use vrcx_0_contracts::game_log::{
     GameLogEntryDeleteKind, GameLogPreviousInstanceGroupOutput, GameLogPreviousInstanceWorldOutput,
-    GameLogWriteKind,
+    GameLogWriteKind, PreviousInstanceEventRow, SessionEventRow, SessionLocationSegmentRow,
+    SessionPlayerDurationRow,
 };
 use vrcx_0_contracts::game_log_query::{GameLogQuery, GameLogQueryOutput};
 use vrcx_0_contracts::hot_worlds::{HotWorldFriendDetailOutput, HotWorldOutput};
@@ -115,6 +116,8 @@ pub struct LocalDataRuntime {
     pub(crate) mutual_graph_fetch: MutualGraphFetchRuntime,
     pub(crate) mutual_graph_store: Arc<vrcx_0_outbound_adapters::LocalMutualGraphStore>,
     pub(crate) mutual_graph_remote: Arc<vrcx_0_outbound_adapters::VrchatRequestAdapter>,
+    /// 动作身份（多账号）：共同好友抓取在 ownerUserId 非活跃账号时用该账号的隔离客户端。
+    pub(crate) acting: Arc<dyn vrcx_0_application::accounts::ActingAccountClient>,
     /// 好友的模型页：feed_avatar 聚合 + 删除探测的本地存储（数据库适配器）。
     pub(crate) friend_avatar_usage_store:
         Arc<vrcx_0_outbound_adapters::LocalAvatarApplicationAdapter>,
@@ -320,6 +323,7 @@ impl LocalDataRuntime {
             input,
             self.mutual_graph_store.clone(),
             self.mutual_graph_remote.clone(),
+            Some(self.acting.clone()),
             self.auth_scope.clone(),
             self.tasks.clone(),
         )
@@ -334,7 +338,8 @@ impl LocalDataRuntime {
                 self.mutual_graph_store.as_ref(),
                 self.mutual_graph_remote.as_ref(),
                 &self.auth_scope,
-            ),
+            )
+            .with_acting(self.acting.as_ref()),
             input,
         )
         .await
@@ -420,17 +425,30 @@ impl LocalDataRuntime {
     }
 
     /// 好友的模型页：按好友聚合换模动态（`friend_user_id` 为空则返回全部好友）。
-    /// 当前用户取认证快照，避免前端传错账号造成跨账号读取。
-    pub fn friend_avatar_usage(&self, friend_user_id: String) -> Result<Vec<FriendAvatarUsageRow>> {
-        let current_user_id = self.auth_scope.snapshot().current_user_id;
-        if current_user_id.trim().is_empty() {
-            return Ok(Vec::new());
+    /// 当前用户取认证快照，避免前端传错账号造成跨账号读取；
+    /// `owner_user_ids` 为 None / 空列表时沿用当前活跃会话，Some(列表) 时
+    /// 各账号 `feed_avatar` 分表按 (好友, 模型) 合并（次数求和、时间取极值）。
+    pub fn friend_avatar_usage(
+        &self,
+        friend_user_id: String,
+        owner_user_ids: Option<Vec<OwnerId>>,
+    ) -> Result<Vec<FriendAvatarUsageRow>> {
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            let current_user_id = owners[0].as_str().trim().to_string();
+            if current_user_id.is_empty() {
+                return Ok(Vec::new());
+            }
+            vrcx_0_application::avatars::FriendAvatarUsageStore::friend_avatar_usage(
+                self.friend_avatar_usage_store.as_ref(),
+                current_user_id,
+                friend_user_id,
+            )
+        } else {
+            // 跨账号查询经由 outbound 适配器（桌面宿主不直连持久化查询）。
+            self.store
+                .friend_avatar_usage_list_for_owners(&owners, friend_user_id)
         }
-        vrcx_0_application::avatars::FriendAvatarUsageStore::friend_avatar_usage(
-            self.friend_avatar_usage_store.as_ref(),
-            current_user_id,
-            friend_user_id,
-        )
     }
 
     /// 好友的模型页：读取已缓存的删除探测结论。
@@ -774,44 +792,81 @@ impl LocalDataRuntime {
             .world_friend_visits(&self.current_owner(), world_id)
     }
 
+    /// 最近 7 天各世界的好友数；`owner_user_ids` 为 None / 空列表时沿用
+    /// 当前活跃会话，Some(列表) 时各账号好友合并去重。
     pub fn world_recent_friend_counts(
         &self,
         world_ids: Vec<String>,
+        owner_user_ids: Option<Vec<OwnerId>>,
     ) -> Result<Vec<WorldRecentFriendCountRow>> {
-        self.store
-            .world_recent_friend_counts(&self.current_owner(), world_ids)
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            self.store.world_recent_friend_counts(&owners[0], world_ids)
+        } else {
+            self.store
+                .world_recent_friend_counts_for_owners(&owners, world_ids)
+        }
     }
 
     /// 「好友的世界」：按好友 × 世界聚合游玩时长与次数（owner 取当前已认证账号）。
+    /// `owner_user_ids` 为 None / 空列表时沿用当前活跃会话，Some(列表) 时
+    /// 逐账号聚合后按 world_id 合并（时长/次数求和）。
     pub fn friend_worlds(
         &self,
         user_id: String,
         sort: FriendWorldsSort,
+        owner_user_ids: Option<Vec<OwnerId>>,
     ) -> Result<FriendWorldsOutput> {
-        self.store
-            .friend_worlds(&self.current_owner(), user_id, sort)
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            self.store.friend_worlds(&owners[0], user_id, sort)
+        } else {
+            self.store.friend_worlds_for_owners(&owners, user_id, sort)
+        }
     }
 
+    /// 游戏日志会话视图；`owner_user_ids` 为 None / 空列表时沿用当前活跃会话。
     pub fn game_log_sessions_query(
         &self,
         input: GameLogSessionsQueryInput,
+        owner_user_ids: Option<Vec<OwnerId>>,
     ) -> Result<Vec<GameLogSessionDto>> {
-        vrcx_0_application_game::game_log_sessions_query(
-            &self.game_state_store(),
-            &self.current_owner(),
-            input,
-        )
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            vrcx_0_application_game::game_log_sessions_query(
+                &self.game_state_store(),
+                &owners[0],
+                input,
+            )
+        } else {
+            let adapter = MultiOwnerGameLogSessionQueries {
+                store: &self.store,
+                owners: &owners,
+            };
+            vrcx_0_application_game::game_log_sessions_query(&adapter, &owners[0], input)
+        }
     }
 
+    /// 实例历史；`owner_user_ids` 为 None / 空列表时沿用当前活跃会话。
     pub fn instance_history_query(
         &self,
         input: InstanceHistoryQueryInput,
+        owner_user_ids: Option<Vec<OwnerId>>,
     ) -> Result<Vec<InstanceHistoryEntryOutput>> {
-        vrcx_0_application_game::instance_history_query(
-            &self.game_state_store(),
-            &self.current_owner(),
-            input,
-        )
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            vrcx_0_application_game::instance_history_query(
+                &self.game_state_store(),
+                &owners[0],
+                input,
+            )
+        } else {
+            let adapter = MultiOwnerInstanceHistoryQueries {
+                store: &self.store,
+                owners: &owners,
+            };
+            vrcx_0_application_game::instance_history_query(&adapter, &owners[0], input)
+        }
     }
 
     pub fn local_moderation_get(
@@ -855,11 +910,14 @@ impl LocalDataRuntime {
     }
 
     /// 保存一次反查结果；未登录时报错（不允许把结果写到空账号下）。
+    /// `owner_user_id` 显式给出时写到该账号的分表（聚焦非活跃账号的保存），
+    /// None 时沿用当前活跃会话（旧行为）。
     pub fn friend_network_analysis_save(
         &self,
         input: FriendNetworkAnalysisSaveInput,
+        owner_user_id: Option<OwnerId>,
     ) -> Result<()> {
-        let owner = self.current_owner();
+        let owner = self.resolve_owner_user_id(owner_user_id);
         if owner.is_empty() {
             return Err(vrcx_0_application_core::Error::Custom(
                 "Saving friend network analysis requires an authenticated session.".into(),
@@ -916,8 +974,14 @@ impl LocalDataRuntime {
     }
 
     /// 保存好友分组快照；未登录时报错（不允许把快照写到空账号下）。
-    pub fn friend_groups_snapshot_save(&self, input: FriendGroupSnapshotSaveInput) -> Result<()> {
-        let owner = self.current_owner();
+    /// `owner_user_id` 显式给出时写到该账号的分表（聚焦非活跃账号的保存），
+    /// None 时沿用当前活跃会话（旧行为）。
+    pub fn friend_groups_snapshot_save(
+        &self,
+        input: FriendGroupSnapshotSaveInput,
+        owner_user_id: Option<OwnerId>,
+    ) -> Result<()> {
+        let owner = self.resolve_owner_user_id(owner_user_id);
         if owner.is_empty() {
             return Err(vrcx_0_application_core::Error::Custom(
                 "Saving friend group snapshots requires an authenticated session.".into(),
@@ -1078,25 +1142,135 @@ impl LocalDataRuntime {
         self.store.notification_v2_mark_seen(user_id, id)
     }
 
-    pub fn instance_activity_dates_get(&self, user_id: String) -> Result<Vec<String>> {
-        self.store
-            .instance_activity_dates_get(&self.current_owner(), user_id)
+    /// 某位玩家的活动日期列表；`owner_user_ids` 为 None / 空列表时沿用
+    /// 当前活跃会话，Some(列表) 时各账号日期取并集。
+    pub fn instance_activity_dates_get(
+        &self,
+        user_id: String,
+        owner_user_ids: Option<Vec<OwnerId>>,
+    ) -> Result<Vec<String>> {
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            self.store.instance_activity_dates_get(&owners[0], user_id)
+        } else {
+            self.store
+                .instance_activity_dates_get_for_owners(&owners, user_id)
+        }
     }
 
+    /// 好友的活动行；`owner_user_ids` 为 None / 空列表时沿用当前活跃会话，
+    /// Some(列表) 时各账号行去重合流（行携带来源账号 `ownerUserId`）。
     pub fn instance_activity_rows_get(
         &self,
         start_date: String,
         end_date: String,
+        owner_user_ids: Option<Vec<OwnerId>>,
     ) -> Result<Vec<InstanceActivityRowOutput>> {
-        self.store
-            .instance_activity_rows_get(&self.current_owner(), start_date, end_date)
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            self.store
+                .instance_activity_rows_get(&owners[0], start_date, end_date)
+        } else {
+            self.store
+                .instance_activity_rows_get_for_owners(&owners, start_date, end_date)
+        }
     }
 
+    /// 世界摘要（本地缓存 + 世界名日志回退）；`owner_user_ids` 为 None / 空
+    /// 列表时沿用当前活跃会话，Some(列表) 时世界名回退取各账号最新日志行。
     pub fn world_summaries_get(
         &self,
         world_ids: Vec<String>,
+        owner_user_ids: Option<Vec<OwnerId>>,
     ) -> Result<HashMap<String, WorldSummaryOutput>> {
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            self.store.world_summaries_get(&owners[0], world_ids)
+        } else {
+            self.store
+                .world_summaries_get_for_owners(&owners, world_ids)
+        }
+    }
+}
+
+/// 跨账号的游戏日志会话查询端口。
+///
+/// application-game 的会话构建逻辑只认「单 owner」端口；聚合模式下把 owner
+/// 列表透传给 persistence 的 `*_for_owners` 实现，trait 方法自带的
+/// `_owner` 参数在该模式下不再使用（查询覆盖整个列表）。
+struct MultiOwnerGameLogSessionQueries<'a> {
+    store: &'a LocalDataStore,
+    owners: &'a [OwnerId],
+}
+
+impl GameLogSessionQueries for MultiOwnerGameLogSessionQueries<'_> {
+    fn session_location_segments(
+        &self,
+        _owner: &OwnerId,
+        before_id: Option<i64>,
+        limit: i64,
+    ) -> Result<Vec<SessionLocationSegmentRow>> {
         self.store
-            .world_summaries_get(&self.current_owner(), world_ids)
+            .session_location_segments_for_owners(self.owners, before_id, limit)
+    }
+
+    fn session_location_segments_by_date_range(
+        &self,
+        _owner: &OwnerId,
+        after_date: &str,
+        before_date: &str,
+        limit: i64,
+    ) -> Result<Vec<SessionLocationSegmentRow>> {
+        self.store
+            .session_location_segments_by_date_range_for_owners(
+                self.owners,
+                after_date,
+                before_date,
+                limit,
+            )
+    }
+
+    fn session_events_for_range(
+        &self,
+        _owner: &OwnerId,
+        after_date: &str,
+        before_date: &str,
+    ) -> Result<Vec<SessionEventRow>> {
+        self.store
+            .session_events_for_range_for_owners(self.owners, after_date, before_date)
+    }
+
+    fn session_player_duration_rows(
+        &self,
+        _owner: &OwnerId,
+        locations: &[String],
+    ) -> Result<Vec<SessionPlayerDurationRow>> {
+        self.store
+            .session_player_duration_rows_for_owners(self.owners, locations)
+    }
+}
+
+/// 跨账号的实例历史查询端口（owner 列表合并，trait 自带的 owner 参数忽略）。
+struct MultiOwnerInstanceHistoryQueries<'a> {
+    store: &'a LocalDataStore,
+    owners: &'a [OwnerId],
+}
+
+impl InstanceHistoryQueries for MultiOwnerInstanceHistoryQueries<'_> {
+    fn previous_instance_events(
+        &self,
+        _owner: &OwnerId,
+        user_id: &str,
+        date_from: &str,
+        date_to: &str,
+        limit: usize,
+    ) -> Result<Vec<PreviousInstanceEventRow>> {
+        self.store.previous_instance_events_for_owners(
+            self.owners,
+            user_id,
+            date_from,
+            date_to,
+            limit,
+        )
     }
 }

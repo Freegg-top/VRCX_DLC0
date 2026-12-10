@@ -2,7 +2,10 @@ import type { WorldProfileRecord } from '@/domain/entities/world';
 import type { FriendRecord } from '@/domain/friends/types';
 import { commands } from '@/platform/tauri/bindings';
 import worldProfileRepository from '@/repositories/worldProfileRepository';
+import { resolveActingUserId } from '@/services/actingIdentityService';
+import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { isRecord } from '@/shared/utils/record';
+import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 export type SearchHotMode = 'active' | 'discover';
 
@@ -52,8 +55,8 @@ export function aggregateHotWorlds(instances: unknown[]): SearchHotWorld[] {
 
 export function loadHotInstances(mode: SearchHotMode): Promise<unknown[]> {
     return mode === 'active'
-        ? commands.appVrchatInstancesActiveGet()
-        : commands.appVrchatInstancesDiscoverGet();
+        ? commands.appVrchatInstancesActiveGet(resolveActingUserId() ?? null)
+        : commands.appVrchatInstancesDiscoverGet(resolveActingUserId() ?? null);
 }
 
 export function hotWorldIdOfFriend(
@@ -92,7 +95,9 @@ export function groupFriendsByWorld<T extends Pick<FriendRecord, '$presence'>>(
 export async function loadRecentFriendCounts(
     worlds: readonly SearchHotWorld[]
 ): Promise<Record<string, number>> {
-    const rows = await commands.appWorldRecentFriendCounts(
+    const rows = await callWithOptionalOwnerScope(
+        commands.appWorldRecentFriendCounts,
+        getOwnerDataScope(),
         worlds.map((entry) => entry.world.id)
     );
     return Object.fromEntries(

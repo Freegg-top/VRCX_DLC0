@@ -4,14 +4,19 @@ import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const repositoryMock = vi.hoisted(() => ({
-    getAvailableDates: vi.fn(),
-    getInstanceActivityRows: vi.fn(),
     getWorldSummariesByIds: vi.fn()
+}));
+
+const scopedQueriesMock = vi.hoisted(() => ({
+    queryInstanceActivityDates: vi.fn(),
+    queryInstanceActivityRows: vi.fn()
 }));
 
 vi.mock('@/repositories/instanceActivityRepository', () => ({
     default: repositoryMock
 }));
+
+vi.mock('./instanceActivityScopedQueries', () => scopedQueriesMock);
 
 vi.mock('@/repositories/worldProfileRepository', () => ({
     default: {
@@ -37,10 +42,10 @@ afterEach(() => {
 
 describe('useInstanceActivityData', () => {
     it('hides rows and dates from the previous query as soon as the target changes', async () => {
-        repositoryMock.getAvailableDates
+        scopedQueriesMock.queryInstanceActivityDates
             .mockResolvedValueOnce(['2026-07-01T10:00:00Z'])
             .mockImplementationOnce(() => new Promise(() => {}));
-        repositoryMock.getInstanceActivityRows
+        scopedQueriesMock.queryInstanceActivityRows
             .mockResolvedValueOnce([firstRow])
             .mockImplementationOnce(() => new Promise(() => {}));
         repositoryMock.getWorldSummariesByIds.mockResolvedValue({
@@ -79,10 +84,12 @@ describe('useInstanceActivityData', () => {
     });
 
     it('reports available-date failures independently from selected-day data', async () => {
-        repositoryMock.getAvailableDates.mockRejectedValue(
+        scopedQueriesMock.queryInstanceActivityDates.mockRejectedValue(
             new Error('date query failed')
         );
-        repositoryMock.getInstanceActivityRows.mockResolvedValue([firstRow]);
+        scopedQueriesMock.queryInstanceActivityRows.mockResolvedValue([
+            firstRow
+        ]);
         repositoryMock.getWorldSummariesByIds.mockResolvedValue({
             wrld_a: { id: 'wrld_a', name: 'World A' }
         });

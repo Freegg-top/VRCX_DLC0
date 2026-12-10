@@ -4,6 +4,7 @@ import type {
     AvatarTagsPatchInput,
     JsonValue
 } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
 
 interface AvatarTag {
     tag?: string;
@@ -141,6 +142,8 @@ async function patchAvatarTags(
     previousEntries: AvatarTag[] = [],
     nextEntries: AvatarTag[] = []
 ) {
+    // 聚合态只读：模型标签按账号隔离，聚合态下没有「以谁的身份改」。
+    throwIfAccountBoundActionLocked();
     const patch: AvatarTagsPatchInput = {
         previousEntries: previousEntries.map(normalizeAvatarTagInput),
         nextEntries: nextEntries.map(normalizeAvatarTagInput)

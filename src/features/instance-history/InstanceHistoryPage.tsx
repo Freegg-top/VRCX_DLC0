@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import {
     DateTimeRangePicker,
     type DateTimeRangeValue
@@ -106,10 +107,34 @@ type TargetOption = {
 
 const CHART_LOADING_INDICATOR_DELAY_MS = 150;
 
+/**
+ * 实例历史页（账号绑定页面）。
+ *
+ * 实例历史与按日活动都读某个确定账号自己的分表 —— 聚合态整页不可用
+ * （门挡住，页面主体的 hooks / 查询全部不跑）；聚焦某个账号后显示该账号的
+ * 历史。路由与导航项保持可见可点。薄壳页（好友的活动记录）自动继承这层门。
+ */
 export function InstanceHistoryPage({
     embedded = false,
     defaultMode
 }: { embedded?: boolean; defaultMode?: InstanceHistoryMode } = {}) {
+    return (
+        <AccountBoundPageGate>
+            <InstanceHistoryPageContent
+                embedded={embedded}
+                defaultMode={defaultMode}
+            />
+        </AccountBoundPageGate>
+    );
+}
+
+function InstanceHistoryPageContent({
+    embedded,
+    defaultMode
+}: {
+    embedded: boolean;
+    defaultMode?: InstanceHistoryMode;
+}) {
     const { t } = useTranslation();
     const [searchParams, setSearchParams] = useSearchParams();
     const todayDate = useTodayDate();

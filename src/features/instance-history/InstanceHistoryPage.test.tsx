@@ -7,6 +7,11 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppToastOptions } from '@/services/toastService';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 import type { InstanceHistoryEntryRow } from './instance-activity/instanceActivityTypes';
 
@@ -14,7 +19,7 @@ const mocks = vi.hoisted(() => ({
     changeMode: vi.fn(),
     confirm: vi.fn(),
     deleteGameLogInstance: vi.fn(),
-    getPreviousInstancesByUserId: vi.fn(),
+    queryInstanceHistoryRows: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
     runtimeState: {
@@ -52,9 +57,12 @@ vi.mock('@/services/toastService', () => ({
 
 vi.mock('@/repositories/gameLogRepository', () => ({
     default: {
-        deleteGameLogInstance: mocks.deleteGameLogInstance,
-        getPreviousInstancesByUserId: mocks.getPreviousInstancesByUserId
+        deleteGameLogInstance: mocks.deleteGameLogInstance
     }
+}));
+
+vi.mock('./instanceHistoryScopedQueries', () => ({
+    queryInstanceHistoryRows: mocks.queryInstanceHistoryRows
 }));
 
 vi.mock('@/state/modalStore', () => ({
@@ -75,6 +83,19 @@ vi.mock('@/state/userFactsStore', () => ({
 }));
 
 vi.mock('@/components/layout/PageScaffold', () => ({
+    // 账号绑定门（聚合态锁定态）用的空态组件。
+    EmptyState: ({
+        title,
+        children
+    }: {
+        title?: ReactNode;
+        children?: ReactNode;
+    }) => (
+        <div data-testid="locked-state">
+            <span>{title}</span>
+            {children}
+        </div>
+    ),
     PageBody: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
     PageScaffold: ({ children }: { children?: ReactNode }) => (
         <div>{children}</div>
@@ -390,17 +411,64 @@ function expectSearchMode() {
 describe('InstanceHistoryPage', () => {
     afterEach(() => {
         cleanup();
+        resetOwnerScopeStores();
     });
 
     beforeEach(() => {
+        resetOwnerScopeStores();
         mocks.confirm.mockReset();
         mocks.deleteGameLogInstance.mockReset();
-        mocks.getPreviousInstancesByUserId.mockReset();
+        mocks.queryInstanceHistoryRows.mockReset();
         mocks.toastError.mockReset();
         mocks.toastSuccess.mockReset();
         mocks.confirm.mockResolvedValue({ ok: true, reason: 'ok' });
         mocks.deleteGameLogInstance.mockResolvedValue(undefined);
-        mocks.getPreviousInstancesByUserId.mockResolvedValue([]);
+        mocks.queryInstanceHistoryRows.mockResolvedValue([]);
+    });
+
+    it('locks the page in the aggregate view without mounting the page body', () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+
+        renderPage();
+
+        expect(
+            document.querySelector('[data-account-bound-page-gate]')
+        ).not.toBeNull();
+        expect(
+            screen.getByText('accounts.aggregate.actions_locked')
+        ).not.toBeNull();
+        // 页面主体的 hooks 一个都不跑：历史查询不会以任何账号的身份发出。
+        expect(mocks.queryInstanceHistoryRows).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('history-list')).toBeNull();
+    });
+
+    it('renders the page body once an account is focused', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+
+        renderPage();
+
+        await waitFor(() =>
+            expect(mocks.queryInstanceHistoryRows).toHaveBeenCalledTimes(1)
+        );
+        expect(screen.getByTestId('history-list')).not.toBeNull();
+        expect(
+            document.querySelector('[data-account-bound-page-gate]')
+        ).toBeNull();
+    });
+
+    it('renders the page body unchanged for single-account users', async () => {
+        seedOwnerScopeAccounts(['usr_self']);
+
+        renderPage();
+
+        await waitFor(() =>
+            expect(mocks.queryInstanceHistoryRows).toHaveBeenCalledTimes(1)
+        );
+        expect(screen.getByTestId('history-list')).not.toBeNull();
+        expect(
+            document.querySelector('[data-account-bound-page-gate]')
+        ).toBeNull();
     });
 
     it('ignores stale failures after a user switch and stale successes after a range switch', async () => {
@@ -409,7 +477,7 @@ describe('InstanceHistoryPage', () => {
         const otherRequest = deferred<InstanceHistoryEntryRow[]>();
         const firstRangeRequest = deferred<InstanceHistoryEntryRow[]>();
         const secondRangeRequest = deferred<InstanceHistoryEntryRow[]>();
-        mocks.getPreviousInstancesByUserId
+        mocks.queryInstanceHistoryRows
             .mockImplementationOnce(() => selfRequest.promise)
             .mockImplementationOnce(() => otherRequest.promise)
             .mockImplementationOnce(() => firstRangeRequest.promise)
@@ -417,12 +485,12 @@ describe('InstanceHistoryPage', () => {
 
         renderPage();
         await waitFor(() =>
-            expect(mocks.getPreviousInstancesByUserId).toHaveBeenCalledTimes(1)
+            expect(mocks.queryInstanceHistoryRows).toHaveBeenCalledTimes(1)
         );
 
         await user.click(screen.getByRole('button', { name: 'Other User' }));
         await waitFor(() =>
-            expect(mocks.getPreviousInstancesByUserId).toHaveBeenCalledTimes(2)
+            expect(mocks.queryInstanceHistoryRows).toHaveBeenCalledTimes(2)
         );
         await act(async () => {
             otherRequest.resolve([row('wrld_other:1')]);
@@ -434,11 +502,11 @@ describe('InstanceHistoryPage', () => {
 
         await user.click(screen.getByRole('button', { name: 'range one' }));
         await waitFor(() =>
-            expect(mocks.getPreviousInstancesByUserId).toHaveBeenCalledTimes(3)
+            expect(mocks.queryInstanceHistoryRows).toHaveBeenCalledTimes(3)
         );
         await user.click(screen.getByRole('button', { name: 'range two' }));
         await waitFor(() =>
-            expect(mocks.getPreviousInstancesByUserId).toHaveBeenCalledTimes(4)
+            expect(mocks.queryInstanceHistoryRows).toHaveBeenCalledTimes(4)
         );
         await act(async () => {
             secondRangeRequest.resolve([row('wrld_newest:1')]);
@@ -458,9 +526,7 @@ describe('InstanceHistoryPage', () => {
     it('confirms before deleting and requires event ids', async () => {
         const user = userEvent.setup();
         const rowWithoutEvents = row('wrld_without_events:1', []);
-        mocks.getPreviousInstancesByUserId.mockResolvedValue([
-            rowWithoutEvents
-        ]);
+        mocks.queryInstanceHistoryRows.mockResolvedValue([rowWithoutEvents]);
 
         renderPage();
         await user.click(
@@ -484,7 +550,7 @@ describe('InstanceHistoryPage', () => {
         const user = userEvent.setup();
         const confirmation = deferred<{ ok: boolean; reason: string }>();
         mocks.confirm.mockReturnValue(confirmation.promise);
-        mocks.getPreviousInstancesByUserId.mockResolvedValue([
+        mocks.queryInstanceHistoryRows.mockResolvedValue([
             row('wrld_delete:1', [41, 42])
         ]);
 
@@ -515,7 +581,7 @@ describe('InstanceHistoryPage', () => {
 
     it('keeps the row when persistence fails', async () => {
         const user = userEvent.setup();
-        mocks.getPreviousInstancesByUserId.mockResolvedValue([
+        mocks.queryInstanceHistoryRows.mockResolvedValue([
             row('wrld_keep:1', [9])
         ]);
         mocks.deleteGameLogInstance.mockRejectedValue(

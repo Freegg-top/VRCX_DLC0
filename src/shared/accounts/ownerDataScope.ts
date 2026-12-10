@@ -109,14 +109,13 @@ export function callWithOwnerScope<Args extends unknown[], Result>(
 /**
  * 过渡调用：给「后端正在加 `ownerUserIds`、bindings 还没重生成」的命令用。
  *
- * 与 callWithOwnerScope 的差别只在 `null` 的处理：
- * - 范围为 `null`（单账号 / 总开关关）→ **不追加实参**，逐字节走今天的签名
- *   （既有「toHaveBeenCalledWith('avatar')」这类断言与后端缺省语义都不变）；
- * - 范围非空 → 追加末位 `ownerUserIds`。bindings 重生成前，生成的绑定函数会
- *   忽略这个多余实参（行为与今天一致）；重生成后自动生效。
+ * **实现与 callWithOwnerScope 完全相同**（末尾追加 `scope ?? null`）——早期版本
+ * 曾是「null 时不追加实参」，bindings 重生成后签名要求显式传参，改为始终追加，
+ * 语义等价（Rust 侧 `Option<Vec<OwnerId>>` 把 null 与缺省都视为 None）。
  *
- * 调用处用 `as ScopedCommand` 之外的方式无法通过类型检查（当前 bindings 的
- * 签名还没有这个参数），因此这里在内部做一次受控断言。
+ * 唯一的差别是**类型**：命令签名还没带末位 `ownerUserIds` 时，`Args` 会被推成
+ * `[]`，调用点需要自己 `as ScopedCommand<...>` 断言一次；bindings 重生成后
+ * 断言可删。运行期无影响——当前生成的绑定包装会忽略多余实参。
  */
 export function callWithOptionalOwnerScope<Args extends unknown[], Result>(
     command: ScopedCommand<Args, Result>,

@@ -44,6 +44,8 @@ pub(crate) struct RemoteRuntimes {
     pub(crate) vrchat_requests: VrchatRequestAdapter,
     pub(crate) world_names: CachedWorldNameResolver,
     pub(crate) webhook_transport: LocalNotificationWebhookTransport,
+    /// 动作身份（多账号）：供批量命令按账号执行。
+    pub(crate) acting: Arc<dyn vrcx_0_application::accounts::ActingAccountClient>,
 }
 
 pub(crate) fn build_remote_runtimes(
@@ -52,6 +54,12 @@ pub(crate) fn build_remote_runtimes(
     telemetry: &TelemetryRuntime,
 ) -> RemoteRuntimes {
     let context = runtime.desktop_assembly();
+    // 动作身份：按账号缓存隔离客户端（saved cookies），供社交动作、实例自助邀请等复用。
+    let acting: Arc<dyn vrcx_0_application::accounts::ActingAccountClient> =
+        Arc::new(VrchatActingAccountRemote::new(
+            Arc::clone(context.web_client()),
+            context.auth_credentials_shared(),
+        ));
     let instance_launch = build_instance_launch_runtime(InstanceLaunchRuntimeDeps {
         web: Arc::clone(context.web_client()),
         diagnostics: context.diagnostics().clone(),
@@ -59,6 +67,7 @@ pub(crate) fn build_remote_runtimes(
         auth_scope: context.auth_scope().clone(),
         remote_mutations: Arc::clone(context.remote_mutations()),
         db: Arc::clone(context.database()),
+        acting: Arc::clone(&acting),
     });
     let current_user_mutations = CurrentUserMutationRuntime::new(
         context.auth_scope().clone(),
@@ -70,12 +79,6 @@ pub(crate) fn build_remote_runtimes(
             Arc::clone(runtime.realtime_runtime()),
         )),
     );
-    // 动作身份：按账号缓存隔离客户端（saved cookies），供社交动作与自身状态修改复用。
-    let acting: Arc<dyn vrcx_0_application::accounts::ActingAccountClient> =
-        Arc::new(VrchatActingAccountRemote::new(
-            Arc::clone(context.web_client()),
-            context.auth_credentials_shared(),
-        ));
     let current_user_mutations = current_user_mutations.with_acting(Arc::clone(&acting));
     let avatars = DesktopAvatarRuntime {
         application_adapter: LocalAvatarApplicationAdapter::new(Arc::clone(runtime.database())),
@@ -89,6 +92,7 @@ pub(crate) fn build_remote_runtimes(
         avatar_moderation: context.avatar_moderation().clone(),
         auth_scope: context.auth_scope().clone(),
         remote_mutations: Arc::clone(context.remote_mutations()),
+        acting: Arc::clone(&acting),
     };
     let external_api = ExternalApiRuntime::new(
         Arc::clone(runtime.web_client()),
@@ -102,6 +106,7 @@ pub(crate) fn build_remote_runtimes(
         context.sync().clone(),
         context.auth_scope().clone(),
         Arc::clone(context.remote_mutations()),
+        Arc::clone(&acting),
     );
     let social = DesktopSocialRuntime {
         db: Arc::clone(runtime.database()),
@@ -140,6 +145,7 @@ pub(crate) fn build_remote_runtimes(
         auth_scope: context.auth_scope().clone(),
         remote_mutations: Arc::clone(context.remote_mutations()),
         diagnostics: context.diagnostics().clone(),
+        acting: Arc::clone(&acting),
     };
     let vrchat_api = VrchatApiRuntime::new(
         context.auth_scope().clone(),
@@ -228,5 +234,6 @@ pub(crate) fn build_remote_runtimes(
         vrchat_requests: VrchatRequestAdapter::new(Arc::clone(runtime.web_client())),
         world_names: CachedWorldNameResolver::new(Arc::clone(context.world_cache())),
         webhook_transport: LocalNotificationWebhookTransport::new(Arc::clone(runtime.web_client())),
+        acting,
     }
 }

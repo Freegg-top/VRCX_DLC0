@@ -8,6 +8,21 @@ use super::LocalDataStore;
 use crate::Result;
 
 impl LocalDataStore {
+    /// 跨账号好友模型用量（聚合视图）：桌面宿主只经由适配器访问持久化查询。
+    pub fn friend_avatar_usage_list_for_owners(
+        &self,
+        owners: &[vrcx_0_core::OwnerId],
+        friend_user_id: String,
+    ) -> Result<Vec<vrcx_0_contracts::FriendAvatarUsageRow>> {
+        Ok(
+            vrcx_0_persistence::avatars::friend_avatar_usage_list_for_owners(
+                self.db.as_ref(),
+                owners,
+                friend_user_id,
+            )?,
+        )
+    }
+
     pub fn avatar_history_clear(&self, user_id: String) -> Result<()> {
         Ok(vrcx_0_persistence::avatars::avatar_history_clear(
             self.db.as_ref(),

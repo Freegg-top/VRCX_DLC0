@@ -519,18 +519,23 @@ export function openVrcNotificationCenter(): void {
     setVrcNotificationCenterOpen(true);
 }
 
-/** 通知行的归属账号：优先用 store 里记录的 owner，回落活跃会话账号。 */
-function ownerUserIdOf(
-    notification: NotificationRow,
-    fallbackUserId: string
-): string {
+/**
+ * 通知行的归属账号：只认 store 里记录的 owner。
+ *
+ * 解析不出就返回 null——**绝不回落活跃会话账号**（那会以错误账号执行已读/忽略
+ * 这类写操作）。调用方遇到 null 必须拒绝该行。
+ */
+function ownerUserIdOf(notification: NotificationRow): string | null {
     return (
         resolveNotificationOwnerUserId(
             useVrcNotificationStore.getState(),
             notification?.id
-        ) ?? fallbackUserId
+        ) ?? null
     );
 }
+
+const NOTIFICATION_OWNER_UNRESOLVED_MESSAGE =
+    'Notification owner account could not be resolved; refresh and try again.';
 
 export function upsertVrcNotification(
     notification: NotificationRow,
@@ -607,7 +612,13 @@ export async function markVrcNotificationRead(
     ) {
         return { remoteFailed: false, message: '' };
     }
-    const ownerUserId = ownerUserIdOf(notification, scope.currentUserId);
+    const ownerUserId = ownerUserIdOf(notification);
+    if (!ownerUserId) {
+        return {
+            remoteFailed: true,
+            message: NOTIFICATION_OWNER_UNRESOLVED_MESSAGE
+        };
+    }
     const result = await runMarkReadBatch(scope, [item], ownerUserId);
     const failed = result.items.find(
         (resultItem) => resultItem.state === 'remoteFailed'
@@ -641,13 +652,20 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
     }[] = [];
     const readRows: { notification: NotificationRow; ownerUserId: string }[] =
         [];
+    /** 归属账号解析不出的行：整批拒绝（绝不以活跃账号代劳），计入失败。 */
+    const unresolvedOwnerIds: string[] = [];
     for (const notification of targetRows) {
         const response =
             isUnseenNotification(notification) ||
             isRecentDismissible(notification, recentCutoff)
                 ? getDismissResponse(notification.responses)
                 : null;
-        const ownerUserId = ownerUserIdOf(notification, scope.currentUserId);
+        const ownerUserId = ownerUserIdOf(notification);
+        if (!ownerUserId) {
+            // 归属不明的行整批拒绝（绝不以活跃账号代劳），计入失败让 UI 可见。
+            unresolvedOwnerIds.push(normalizeNotificationId(notification.id));
+            continue;
+        }
         if (response) {
             dismissTargets.push({ notification, response, ownerUserId });
         } else {
@@ -787,10 +805,10 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
         }
     } finally {
         if (isCurrentNotificationScope(scope)) {
-            store.finishMarkAllSeen(failedIds);
+            store.finishMarkAllSeen([...failedIds, ...unresolvedOwnerIds]);
         }
     }
-    return { failedCount: failedIds.length };
+    return { failedCount: failedIds.length + unresolvedOwnerIds.length };
 }
 
 export function resetVrcNotificationState(): void {

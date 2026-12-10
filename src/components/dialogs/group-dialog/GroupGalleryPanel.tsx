@@ -8,6 +8,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import { FadeInImage } from '@/components/media/FadeInImage';
 import type {
     GroupGalleryPhotoRow,
@@ -66,6 +67,9 @@ export function GroupGalleryPanel({
     onImagesChanged: () => void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：建 / 改 / 删相册与增删图片都要用某个账号的管理权限；预览图片不锁。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const editor = useGroupGalleryEditor({
         groupId: group.id,
         onGalleriesChanged,
@@ -86,7 +90,8 @@ export function GroupGalleryPanel({
             size="sm"
             variant="ghost"
             className="ml-auto flex-none"
-            disabled={editor.saving}
+            title={lockHint || undefined}
+            disabled={editor.saving || accountActionsLocked}
             onClick={editor.openCreate}
         >
             <PlusIcon />
@@ -171,7 +176,11 @@ export function GroupGalleryPanel({
                                         type="button"
                                         size="sm"
                                         variant="ghost"
-                                        disabled={editor.saving}
+                                        title={lockHint || undefined}
+                                        disabled={
+                                            editor.saving ||
+                                            accountActionsLocked
+                                        }
                                         onClick={() =>
                                             editor.openAddImage(gallery)
                                         }
@@ -185,7 +194,11 @@ export function GroupGalleryPanel({
                                         type="button"
                                         size="sm"
                                         variant="ghost"
-                                        disabled={editor.saving}
+                                        title={lockHint || undefined}
+                                        disabled={
+                                            editor.saving ||
+                                            accountActionsLocked
+                                        }
                                         onClick={() => editor.openEdit(gallery)}
                                     >
                                         <PencilIcon />
@@ -198,7 +211,11 @@ export function GroupGalleryPanel({
                                         size="sm"
                                         variant="ghost"
                                         className="text-destructive"
-                                        disabled={editor.saving}
+                                        title={lockHint || undefined}
+                                        disabled={
+                                            editor.saving ||
+                                            accountActionsLocked
+                                        }
                                         onClick={() => {
                                             void editor.removeGallery(gallery);
                                         }}
@@ -261,8 +278,13 @@ export function GroupGalleryPanel({
                                                             size="icon-sm"
                                                             variant="secondary"
                                                             className="text-destructive absolute top-1.5 right-1.5 opacity-0 transition-opacity group-hover/photo:opacity-100 focus-visible:opacity-100"
+                                                            title={
+                                                                lockHint ||
+                                                                undefined
+                                                            }
                                                             disabled={
-                                                                editor.saving
+                                                                editor.saving ||
+                                                                accountActionsLocked
                                                             }
                                                             onClick={() => {
                                                                 void editor.removeImage(
@@ -384,7 +406,12 @@ export function GroupGalleryPanel({
                             </Button>
                             <Button
                                 type="button"
-                                disabled={editor.saving || !form.name.trim()}
+                                title={lockHint || undefined}
+                                disabled={
+                                    editor.saving ||
+                                    accountActionsLocked ||
+                                    !form.name.trim()
+                                }
                                 onClick={() => {
                                     void editor.submit(form);
                                 }}
@@ -431,8 +458,11 @@ export function GroupGalleryPanel({
                         </Button>
                         <Button
                             type="button"
+                            title={lockHint || undefined}
                             disabled={
-                                editor.saving || !editor.imageFileId.trim()
+                                editor.saving ||
+                                accountActionsLocked ||
+                                !editor.imageFileId.trim()
                             }
                             onClick={() => {
                                 void editor.addImage();

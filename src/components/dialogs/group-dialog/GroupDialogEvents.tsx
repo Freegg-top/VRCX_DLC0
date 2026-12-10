@@ -2,6 +2,10 @@ import { CalendarIcon, CalendarPlusIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import { buildEventSeries } from '@/components/group-event/groupCalendarModel';
 import { getEventId } from '@/components/group-event/groupEventFormat';
 import { GroupEventRow } from '@/components/group-event/GroupEventRow';
@@ -222,6 +226,8 @@ export function GroupEventsTab({
     onDelete: (event: GroupCalendarEventRecord) => void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：建活动要用某个账号的管理权限（刷新不锁）。
+    const { locked: accountActionsLocked } = useAccountBoundActionLock();
     const rows = Array.isArray(events) ? events : [];
     const { upcoming, past } = splitGroupEvents(rows);
     const loading = status === 'running';
@@ -237,11 +243,16 @@ export function GroupEventsTab({
                 </ToolbarStatus>
                 <ToolbarActions>
                     {canManage ? (
-                        <ToolbarIconButton
-                            icon={CalendarPlusIcon}
-                            label={t('dialog.group.actions.create_event')}
-                            onClick={onCreate}
-                        />
+                        <AccountBoundActionTooltip
+                            locked={accountActionsLocked}
+                        >
+                            <ToolbarIconButton
+                                icon={CalendarPlusIcon}
+                                label={t('dialog.group.actions.create_event')}
+                                disabled={accountActionsLocked}
+                                onClick={onCreate}
+                            />
+                        </AccountBoundActionTooltip>
                     ) : null}
                     <ToolbarRefreshButton
                         loading={loading}

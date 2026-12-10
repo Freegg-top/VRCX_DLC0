@@ -37,9 +37,13 @@ vi.mock('@/services/mutualGraphFetchService', () => ({
     startMutualGraphFetch: mocks.startMutualGraphFetch
 }));
 
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
 import { useRoomMutualScanStore } from '@/state/roomMutualScanStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
+import { useSecondaryFriendRosterStore } from '@/state/secondaryFriendRosterStore';
 
 import { useMutualFriendsGraphFetch } from './useMutualFriendsGraphFetch';
 
@@ -195,5 +199,73 @@ describe('useMutualFriendsGraphFetch', () => {
 
         expect(mocks.startMutualGraphFetch).not.toHaveBeenCalled();
         expect(mocks.toastError).not.toHaveBeenCalled();
+    });
+    it('fetches for the focused account using its own roster', async () => {
+        setLoadedFriendRoster();
+        useSecondaryFriendRosterStore.setState({
+            rostersByOwner: {
+                usr_other: {
+                    rowsById: {
+                        usr_other_friend: {
+                            userId: 'usr_other_friend',
+                            displayName: 'Other Friend',
+                            presence: null
+                        }
+                    },
+                    lastGeneration: 1,
+                    revision: 1
+                }
+            }
+        });
+        useMultiAccountStore.setState({ enabled: true });
+        useAccountRegistryStore.setState({
+            accounts: [
+                { userId: 'usr_self' },
+                { userId: 'usr_other' }
+            ] as never,
+            order: ['usr_self', 'usr_other']
+        });
+        useAccountScopeStore.setState({ focusedUserId: 'usr_other' });
+        const { result } = renderHook(() =>
+            useMutualFriendsGraphFetch({
+                currentUserId: 'usr_other',
+                reloadSnapshot: vi.fn(),
+                setDetail: vi.fn()
+            })
+        );
+
+        await act(async () => {
+            await result.current.handleFetchGraph();
+        });
+
+        expect(mocks.bootstrapFriendRoster).not.toHaveBeenCalled();
+        expect(mocks.startMutualGraphFetch).toHaveBeenCalledWith({
+            ownerUserId: 'usr_other',
+            endpoint: '',
+            friendIds: ['usr_other_friend']
+        });
+        useAccountScopeStore.setState({ focusedUserId: null });
+        useAccountRegistryStore.setState({ accounts: [], order: [] });
+    });
+
+    it('does not start a fetch in aggregate mode', async () => {
+        setLoadedFriendRoster();
+        useMultiAccountStore.setState({ enabled: true });
+        useAccountRegistryStore.setState({
+            accounts: [
+                { userId: 'usr_self' },
+                { userId: 'usr_other' }
+            ] as never,
+            order: ['usr_self', 'usr_other']
+        });
+        useAccountScopeStore.setState({ focusedUserId: null });
+        const { result } = renderGraphFetch();
+
+        await act(async () => {
+            await result.current.handleFetchGraph();
+        });
+
+        expect(mocks.startMutualGraphFetch).not.toHaveBeenCalled();
+        useAccountRegistryStore.setState({ accounts: [], order: [] });
     });
 });

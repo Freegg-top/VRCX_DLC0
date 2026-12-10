@@ -3,6 +3,7 @@
 use serde_json::Value;
 use tauri::State;
 use vrcx_0_application_core::FriendProfileLoadStatusPayload;
+use vrcx_0_core::OwnerId;
 
 use crate::error::AppError;
 use crate::state::AppState;
@@ -37,8 +38,11 @@ pub fn app__ingest_user_facts(
 #[specta::specta]
 pub async fn app__friend_profile_load_start(
     state: State<'_, AppState>,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<FriendProfileLoadStatusPayload, AppError> {
-    Ok(state.runtime_host().start_friend_profile_bulk_load()?)
+    Ok(state
+        .runtime_host()
+        .start_friend_profile_bulk_load_as(acting_user_id.as_ref())?)
 }
 
 #[tauri::command(async)]

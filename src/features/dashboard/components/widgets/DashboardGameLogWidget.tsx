@@ -27,7 +27,6 @@ import { openUserDialog } from '@/services/dialogService';
 import { openExternalLink } from '@/services/entityMediaService';
 import { normalizeString } from '@/shared/utils/string';
 import { useFavoriteStore } from '@/state/favoriteStore';
-import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { HintTooltip } from '@/ui/hint-tooltip';
 import { Button } from '@/ui/shadcn/button';
@@ -42,6 +41,7 @@ import {
 import { Spinner } from '@/ui/shadcn/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/shadcn/tooltip';
 
+import { useDashboardFriendRoster } from '../../useDashboardFriendRoster';
 import { DashboardWidgetEmptyState } from './DashboardWidgetEmptyState';
 import { DashboardWidgetHeader } from './DashboardWidgetHeader';
 import { DashboardWidgetTimelineRow } from './DashboardWidgetTimeline';
@@ -293,7 +293,7 @@ export function DashboardGameLogWidget({
     const localFriendFavorites = useFavoriteStore(
         (state) => state.localFriendFavorites
     );
-    const friendsById = useFriendRosterStore((state) => state.friendsById);
+    const friendsById = useDashboardFriendRoster().friendsById;
 
     const [rows, setRows] = useState<DashboardGameLogRow[]>([]);
     const [loadStatus, setLoadStatus] =

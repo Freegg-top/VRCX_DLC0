@@ -2,6 +2,10 @@ import { Trash2Icon, XIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionsHint,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import type { GroupProfileRecord } from '@/domain/entities/group';
 import type { EntityRecord } from '@/domain/entities/shared';
 import { HintTooltip } from '@/ui/hint-tooltip';
@@ -56,6 +60,9 @@ export function GroupModerationBulkPanel({
     onRemoveRoles?: (roleIds: string[]) => void;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：批量踢 / 封 / 解封 / 改角色 / 存备注都要用某个账号的管理权限。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const [note, setNote] = useState('');
     const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
 
@@ -224,13 +231,16 @@ export function GroupModerationBulkPanel({
             ) : null}
 
             <div className="flex flex-wrap items-center gap-2">
+                <AccountBoundActionsHint locked={accountActionsLocked} />
                 {tabValue === 'members' ? (
                     <>
                         <Button
                             type="button"
                             size="sm"
                             variant="outline"
+                            title={lockHint || undefined}
                             disabled={
+                                accountActionsLocked ||
                                 busy ||
                                 !selectedRoleIds.length ||
                                 !canAssignRoles
@@ -243,7 +253,9 @@ export function GroupModerationBulkPanel({
                             type="button"
                             size="sm"
                             variant="secondary"
+                            title={lockHint || undefined}
                             disabled={
+                                accountActionsLocked ||
                                 busy ||
                                 !selectedRoleIds.length ||
                                 !canAssignRoles
@@ -256,7 +268,12 @@ export function GroupModerationBulkPanel({
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={busy || !canManageMembers}
+                            title={lockHint || undefined}
+                            disabled={
+                                accountActionsLocked ||
+                                busy ||
+                                !canManageMembers
+                            }
                             onClick={() => onSaveNote?.(note)}
                         >
                             {t('dialog.group_member_moderation.save_note')}
@@ -265,7 +282,12 @@ export function GroupModerationBulkPanel({
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={busy || !canRemoveMembers}
+                            title={lockHint || undefined}
+                            disabled={
+                                accountActionsLocked ||
+                                busy ||
+                                !canRemoveMembers
+                            }
                             onClick={onKick}
                         >
                             {t('dialog.group_member_moderation.kick')}
@@ -274,7 +296,10 @@ export function GroupModerationBulkPanel({
                             type="button"
                             size="sm"
                             variant="outline"
-                            disabled={busy || !canManageBans}
+                            title={lockHint || undefined}
+                            disabled={
+                                accountActionsLocked || busy || !canManageBans
+                            }
                             onClick={onBan}
                         >
                             {t('dialog.group_member_moderation.ban')}
@@ -285,7 +310,10 @@ export function GroupModerationBulkPanel({
                         type="button"
                         size="sm"
                         variant="outline"
-                        disabled={busy || !canManageBans}
+                        title={lockHint || undefined}
+                        disabled={
+                            accountActionsLocked || busy || !canManageBans
+                        }
                         onClick={onUnban}
                     >
                         {t('dialog.group_member_moderation.unban')}

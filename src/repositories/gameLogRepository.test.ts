@@ -54,7 +54,8 @@ describe('gameLogRepository', () => {
             expect.objectContaining({
                 dateFrom: '2026-07-04T07:00:00.000Z',
                 dateTo: '2026-07-05T06:59:59.999Z'
-            })
+            }),
+            null
         );
     });
 

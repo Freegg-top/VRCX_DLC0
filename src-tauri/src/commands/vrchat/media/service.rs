@@ -54,7 +54,7 @@ pub async fn app__vrchat_media_files_get(
     state
         .runtime_host()
         .vrchat_remote()
-        .media_files(input.params)
+        .media_files(input.params, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -68,7 +68,7 @@ pub async fn app__vrchat_media_file_delete(
     state
         .runtime_host()
         .vrchat_remote()
-        .delete_media_file(input.file_id)
+        .delete_media_file(input.file_id, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -82,7 +82,7 @@ pub async fn app__vrchat_media_gallery_image_upload(
     state
         .runtime_host()
         .vrchat_remote()
-        .upload_gallery_image(input.image_data)
+        .upload_gallery_image(input.image_data, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -124,7 +124,7 @@ pub async fn app__vrchat_media_vrc_plus_icon_upload(
     state
         .runtime_host()
         .vrchat_remote()
-        .upload_vrc_plus_icon(input.image_data)
+        .upload_vrc_plus_icon(input.image_data, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -138,7 +138,11 @@ pub async fn app__vrchat_media_emoji_upload(
     state
         .runtime_host()
         .vrchat_remote()
-        .upload_emoji(input.image_data, input.params)
+        .upload_emoji(
+            input.image_data,
+            input.params,
+            input.acting_user_id.as_ref(),
+        )
         .await
         .map_err(AppError::from)
 }
@@ -152,7 +156,7 @@ pub async fn app__vrchat_media_sticker_upload(
     state
         .runtime_host()
         .vrchat_remote()
-        .upload_sticker(input.image_data)
+        .upload_sticker(input.image_data, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -166,7 +170,12 @@ pub async fn app__vrchat_media_print_upload(
     state
         .runtime_host()
         .vrchat_remote()
-        .upload_print(input.image_data, input.crop_white_border, input.params)
+        .upload_print(
+            input.image_data,
+            input.crop_white_border,
+            input.params,
+            input.acting_user_id.as_ref(),
+        )
         .await
         .map_err(AppError::from)
 }
@@ -241,10 +250,11 @@ pub async fn app__vrchat_prints_favorite_set(
     state: State<'_, AppState>,
     input: VrchatPrintFavoriteSetInput,
 ) -> Result<PrintFavoriteState, AppError> {
-    Ok(state
-        .runtime_host()
-        .media()
-        .set_print_favorite(&input.print_id, input.favorite)?)
+    Ok(state.runtime_host().media().set_print_favorite(
+        &input.print_id,
+        input.favorite,
+        input.acting_user_id.as_ref(),
+    )?)
 }
 
 #[tauri::command]
@@ -253,10 +263,11 @@ pub async fn app__vrchat_prints_favorites_set(
     state: State<'_, AppState>,
     input: VrchatPrintFavoritesSetInput,
 ) -> Result<PrintFavoriteBulkResult, AppError> {
-    Ok(state
-        .runtime_host()
-        .media()
-        .set_print_favorites(&input.print_ids, input.favorite)?)
+    Ok(state.runtime_host().media().set_print_favorites(
+        &input.print_ids,
+        input.favorite,
+        input.acting_user_id.as_ref(),
+    )?)
 }
 
 #[tauri::command]
@@ -268,7 +279,7 @@ pub async fn app__vrchat_media_inventory_items_get(
     state
         .runtime_host()
         .vrchat_remote()
-        .inventory_items(input.params)
+        .inventory_items(input.params, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -295,7 +306,7 @@ pub async fn app__vrchat_media_inventory_template_get(
     state
         .runtime_host()
         .vrchat_remote()
-        .inventory_template(input.inventory_template_id)
+        .inventory_template(input.inventory_template_id, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -309,7 +320,7 @@ pub async fn app__vrchat_media_cosmetics_index_get(
     state
         .runtime_host()
         .vrchat_remote()
-        .cosmetics_index(input.item_type)
+        .cosmetics_index(input.item_type, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -323,7 +334,11 @@ pub async fn app__vrchat_media_profile_decoration_equip(
     state
         .runtime_host()
         .vrchat_remote()
-        .equip_profile_decoration(input.inventory_id, input.equip_slot)
+        .equip_profile_decoration(
+            input.inventory_id,
+            input.equip_slot,
+            input.acting_user_id.as_ref(),
+        )
         .await
         .map_err(AppError::from)
 }
@@ -337,7 +352,7 @@ pub async fn app__vrchat_media_profile_decoration_unequip(
     state
         .runtime_host()
         .vrchat_remote()
-        .unequip_profile_decoration(input.equip_slot)
+        .unequip_profile_decoration(input.equip_slot, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -365,7 +380,11 @@ pub async fn app__vrchat_media_inventory_item_update(
     state
         .runtime_host()
         .vrchat_remote()
-        .update_inventory_item(input.inventory_id, input.params)
+        .update_inventory_item(
+            input.inventory_id,
+            input.params,
+            input.acting_user_id.as_ref(),
+        )
         .await
         .map_err(AppError::from)
 }
@@ -379,7 +398,7 @@ pub async fn app__vrchat_media_inventory_bundle_consume(
     state
         .runtime_host()
         .vrchat_remote()
-        .consume_inventory_bundle(input.inventory_id)
+        .consume_inventory_bundle(input.inventory_id, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -393,7 +412,7 @@ pub async fn app__vrchat_media_reward_redeem(
     state
         .runtime_host()
         .vrchat_remote()
-        .redeem_reward(input.code)
+        .redeem_reward(input.code, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }

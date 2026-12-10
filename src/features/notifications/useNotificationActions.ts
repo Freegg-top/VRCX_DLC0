@@ -54,6 +54,13 @@ type InviteResponseSlotPayload = {
     row: { slot: number };
 };
 
+/**
+ * 行 owner 解析不出来时的拒绝文案（红线：绝不回退到活跃会话账号）。
+ * 与好友日志的同类保护一致，用直白英文，不新增 i18n 键。
+ */
+const NOTIFICATION_OWNER_UNRESOLVED_MESSAGE =
+    'Notification owner account could not be resolved; refresh and try again.';
+
 export function useNotificationActions({
     canInviteFromCurrentLocation,
     currentInviteLocation,
@@ -108,18 +115,24 @@ export function useNotificationActions({
     }, []);
 
     /**
-     * 动作身份：合流视图里的行可能属于副账号。
+     * 动作身份：通知行的归属账号（红线）。
      *
-     * 通知动作命令都带 `ownerUserId`，因此按行的归属账号发；
-     * 找不到归属（行不在 store 里）时回落当前会话账号 —— 单账号行为不变。
+     * 聚合视图里的行来自不同账号，回信必须以**该行所属账号**的身份发出 ——
+     * 不需要先聚焦。行的 owner 解析不出来（缺失 / 脏数据）时**拒绝执行**，
+     * 绝不回退到活跃会话账号（那正是「隐藏特权」）。
      */
-    const ownerUserIdOf = useCallback(
-        (notification: NotificationRow) =>
-            resolveNotificationOwnerUserId(
+    const requireOwnerUserIdOf = useCallback(
+        (notification: NotificationRow) => {
+            const ownerUserId = resolveNotificationOwnerUserId(
                 useVrcNotificationStore.getState(),
                 notification?.id
-            ) ?? currentUserId,
-        [currentUserId]
+            );
+            if (!ownerUserId) {
+                throw new Error(NOTIFICATION_OWNER_UNRESOLVED_MESSAGE);
+            }
+            return ownerUserId;
+        },
+        []
     );
 
     const openNotificationLink = useCallback((link: unknown) => {
@@ -211,6 +224,8 @@ export function useNotificationActions({
     const markSeen = useCallback(
         async (notification: NotificationRow) => {
             try {
+                // 身份红线：行 owner 解析不出来就拒绝，绝不用活跃会话账号标记。
+                requireOwnerUserIdOf(notification);
                 const result = await markVrcNotificationRead(notification);
                 if (result.remoteFailed) {
                     toast.add({
@@ -233,18 +248,30 @@ export function useNotificationActions({
                 });
             }
         },
-        [t]
+        [requireOwnerUserIdOf, t]
     );
 
-    const markAllSeen = useCallback(
-        () =>
-            markAllNotificationsSeenWithFeedback(
-                t(
-                    'host.vrc_notification_center.toast.failed_to_mark_notifications_as_seen'
-                )
-            ),
-        [t]
-    );
+    const markAllSeen = useCallback(() => {
+        // 身份红线：视图里只要有一行解析不出 owner 就整批拒绝 ——
+        // 否则服务层会拿活跃会话账号去标记别人的通知。
+        const state = useVrcNotificationStore.getState();
+        if (
+            state.rows.some(
+                (row) => !resolveNotificationOwnerUserId(state, row?.id)
+            )
+        ) {
+            toast.add({
+                type: 'error',
+                title: NOTIFICATION_OWNER_UNRESOLVED_MESSAGE
+            });
+            return;
+        }
+        return markAllNotificationsSeenWithFeedback(
+            t(
+                'host.vrc_notification_center.toast.failed_to_mark_notifications_as_seen'
+            )
+        );
+    }, [t]);
 
     const deleteNotification = useCallback(
         async (
@@ -276,7 +303,7 @@ export function useNotificationActions({
                             typeof notification.id === 'string'
                                 ? notification.id
                                 : '',
-                        userId: ownerUserIdOf(notification)
+                        userId: requireOwnerUserIdOf(notification)
                     });
                     await reload();
                     toast.add({
@@ -298,7 +325,14 @@ export function useNotificationActions({
                 });
             }
         },
-        [confirm, notificationTypeLabel, ownerUserIdOf, reload, runExclusive, t]
+        [
+            confirm,
+            notificationTypeLabel,
+            requireOwnerUserIdOf,
+            reload,
+            runExclusive,
+            t
+        ]
     );
 
     const acceptFriendRequest = useCallback(
@@ -318,7 +352,9 @@ export function useNotificationActions({
                 }
                 await runExclusive(notification, async () => {
                     const acceptResult = await acceptFriendRequestNotification({
-                        notification
+                        notification,
+                        // 身份红线：以该通知所属账号的身份接受好友请求。
+                        ownerUserId: requireOwnerUserIdOf(notification)
                     });
                     await reload();
                     if (acceptResult.status === 'not-found') {
@@ -353,7 +389,7 @@ export function useNotificationActions({
                 });
             }
         },
-        [confirm, reload, runExclusive, t]
+        [confirm, reload, requireOwnerUserIdOf, runExclusive, t]
     );
 
     const hideNotification = useCallback(
@@ -401,7 +437,7 @@ export function useNotificationActions({
                 }
                 await runExclusive(notification, async () => {
                     await hideRemoteAndExpireNotification({
-                        currentUserId: ownerUserIdOf(notification),
+                        currentUserId: requireOwnerUserIdOf(notification),
                         notification
                     });
                     await reload();
@@ -428,7 +464,14 @@ export function useNotificationActions({
                 });
             }
         },
-        [confirm, notificationTypeLabel, ownerUserIdOf, reload, runExclusive, t]
+        [
+            confirm,
+            notificationTypeLabel,
+            requireOwnerUserIdOf,
+            reload,
+            runExclusive,
+            t
+        ]
     );
 
     const acceptRequestInvite = useCallback(
@@ -476,7 +519,7 @@ export function useNotificationActions({
                 }
                 await runExclusive(notification, async () => {
                     await acceptRequestInviteNotification({
-                        currentUserId: ownerUserIdOf(notification),
+                        currentUserId: requireOwnerUserIdOf(notification),
                         instanceId: currentInviteLocation,
                         notification,
                         worldId: parsedLocation.worldId
@@ -503,7 +546,7 @@ export function useNotificationActions({
             canInviteFromCurrentLocation,
             confirm,
             currentInviteLocation,
-            ownerUserIdOf,
+            requireOwnerUserIdOf,
             reload,
             runExclusive,
             t
@@ -537,7 +580,7 @@ export function useNotificationActions({
                 );
             }
             const result = await sendInviteResponseNotification({
-                currentUserId: ownerUserIdOf(notification),
+                currentUserId: requireOwnerUserIdOf(notification),
                 imageData,
                 notification,
                 responseSlot: row.slot,
@@ -551,7 +594,7 @@ export function useNotificationActions({
                     : t('view.notifications.toast.invite_response_sent')
             });
         },
-        [currentUserId, ownerUserIdOf, reload, t]
+        [currentUserId, requireOwnerUserIdOf, reload, t]
     );
 
     const sendBoopReply = useCallback(
@@ -563,7 +606,7 @@ export function useNotificationActions({
                 return;
             }
             await sendBoopReplyNotification({
-                currentUserId: ownerUserIdOf(notification),
+                currentUserId: requireOwnerUserIdOf(notification),
                 emoji,
                 notification
             });
@@ -573,7 +616,7 @@ export function useNotificationActions({
                 title: t('view.notification.success.boop_sent')
             });
         },
-        [ownerUserIdOf, reload, t]
+        [requireOwnerUserIdOf, reload, t]
     );
 
     const sendNotificationResponse = useCallback(
@@ -592,7 +635,7 @@ export function useNotificationActions({
                 }
                 await runExclusive(notification, async () => {
                     await sendNotificationButtonResponse({
-                        currentUserId: ownerUserIdOf(notification),
+                        currentUserId: requireOwnerUserIdOf(notification),
                         notification,
                         response
                     });
@@ -619,7 +662,7 @@ export function useNotificationActions({
         },
         [
             openNotificationLink,
-            ownerUserIdOf,
+            requireOwnerUserIdOf,
             reload,
             runExclusive,
             setBoopReplyRequest,

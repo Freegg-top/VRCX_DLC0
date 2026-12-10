@@ -10,6 +10,10 @@ import type {
 } from '@/components/feed/feedTypes';
 import { useCurrentInviteContext } from '@/lib/useCurrentInviteContext';
 import {
+    getAccountPresenceSnapshot,
+    refreshAccountPresences
+} from '@/services/accountPresenceService';
+import {
     actionErrorTitle,
     resolveActingUserId
 } from '@/services/actingIdentityService';
@@ -25,12 +29,19 @@ import {
     removeFeedHiddenUserPreference
 } from '@/services/preferencesService';
 import { toast } from '@/services/toastService';
-import { checkCanInviteSelf } from '@/shared/utils/invite';
+import { checkCanInvite, checkCanInviteSelf } from '@/shared/utils/invite';
 import { parseLocation } from '@/shared/utils/location';
+import { useAccountBoundActionsLocked } from '@/state/aggregateActionPolicy';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useModalStore } from '@/state/modalStore';
 import { usePreferencesStore } from '@/state/preferencesStore';
+import { resolveActiveAccountUserId } from '@/state/runtimeSessionStateStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
+
+import {
+    FEED_ROW_OWNER_UNRESOLVED_MESSAGE,
+    resolveFeedRowOwnerUserId
+} from './feedRowActionIdentity';
 
 function resolveActionFriendId(friend: FeedFriendActionTarget) {
     return normalizeId(friend?.id || friend?.userId);
@@ -60,6 +71,75 @@ export function useFeedFriendActions(): FeedFriendActions {
         canInviteFromCurrentLocation,
         canSendInvite: canSendInviteFromFeed
     } = useCurrentInviteContext();
+    // 聚合态（多账号 UI 可见且未聚焦）：动作身份必须由数据行唯一确定。
+    const aggregateActionsLocked = useAccountBoundActionsLocked();
+
+    /**
+     * 行级动作身份（用户定案）。
+     *
+     * 聚合态：行的 ownerUserId 就是唯一答案 —— 显式传下去，严格以该账号执行；
+     * 行 owner 缺失 / 为空时**拒绝执行**（绝不回退到活跃会话账号，那正是「隐藏特权」）。
+     * 聚焦态 / 单账号：返回空身份，由调用方回落到 actingIdentityService
+     * （聚焦非活跃账号 = 聚焦账号；聚焦活跃账号 / 单账号 = 不传字段）。
+     */
+    const resolveRowIdentity = useCallback(
+        (friend: FeedFriendActionTarget) => {
+            if (!aggregateActionsLocked) {
+                return { ok: true as const, actingUserId: undefined };
+            }
+            const rowOwnerUserId = resolveFeedRowOwnerUserId(friend);
+            if (!rowOwnerUserId) {
+                return { ok: false as const, actingUserId: undefined };
+            }
+            return { ok: true as const, actingUserId: rowOwnerUserId };
+        },
+        [aggregateActionsLocked]
+    );
+
+    const refuseUnresolvedRowOwner = useCallback(() => {
+        toast.add({
+            type: 'error',
+            title: FEED_ROW_OWNER_UNRESOLVED_MESSAGE
+        });
+    }, []);
+
+    /**
+     * 邀请的发出位置：必须与动作身份同属一个账号。
+     *
+     * 聚合态的行 owner、聚焦态的聚焦账号都可能不是会话账号 —— 拿活跃会话的
+     * 「当前实例」发邀请，等于用别人的房间替该账号发命令。所以非会话账号一律用它
+     * 自己的在场位置（accountPresence 快照，触发时现拉一次，避免用 30 秒前的旧位置）；
+     * 查不到就拒绝（调用方 toast），不做任何跨账号借用。
+     * 会话账号（聚焦活跃账号 / 单账号 / 行 owner 就是会话账号）沿用原上下文，零回归。
+     */
+    const resolveInviteContext = useCallback(
+        async (actingUserId: string | undefined) => {
+            const sessionUserId = normalizeId(
+                resolveActiveAccountUserId() ?? currentUserId
+            );
+            if (!actingUserId || actingUserId === sessionUserId) {
+                return {
+                    location: currentInviteLocation,
+                    canInvite: canInviteFromCurrentLocation
+                };
+            }
+            await refreshAccountPresences();
+            const presence = getAccountPresenceSnapshot()[actingUserId];
+            const location = normalizeId(presence?.location);
+            if (!location) {
+                return null;
+            }
+            return {
+                location,
+                canInvite: checkCanInvite(location, {
+                    currentUserId: actingUserId,
+                    lastLocationStr: location,
+                    cachedInstances: null
+                })
+            };
+        },
+        [canInviteFromCurrentLocation, currentInviteLocation, currentUserId]
+    );
 
     const isFeedUserHidden = useCallback(
         (userId: string) => hiddenUserIdSet.has(normalizeId(userId)),
@@ -120,6 +200,13 @@ export function useFeedFriendActions(): FeedFriendActions {
         [friendIdSet, normalizedCurrentUserId]
     );
 
+    /**
+     * 邀请自己（自我邀请）。
+     *
+     * 刻意**不传行 owner**：自我邀请走的后端命令没有 `actingUserId` 字段，
+     * 传了也无法以该账号执行 —— launchService 会拒绝（绝不悄悄落到活跃会话账号）。
+     * 因此聚合态下这一项仍由服务层的聚合锁拦下，UI 侧保持禁用 + 提示。
+     */
     const selfInviteFeedFriendLocation = useCallback(
         async (location: string) => {
             const normalizedLocation = normalizeId(location);
@@ -155,11 +242,22 @@ export function useFeedFriendActions(): FeedFriendActions {
 
     const sendFeedFriendInvite = useCallback(
         async (friend: FeedFriendActionTarget) => {
-            const friendId = resolveActionFriendId(friend);
-            if (!friendId || friendId === normalizedCurrentUserId) {
+            const identity = resolveRowIdentity(friend);
+            if (!identity.ok) {
+                refuseUnresolvedRowOwner();
                 return;
             }
-            if (!currentInviteLocation) {
+            // 聚合态 → 行 owner；聚焦非活跃账号 → 聚焦账号（与聚合态同款显式传下去）；
+            // 聚焦活跃账号 / 单账号 → 不传字段（零回归）。
+            const actingUserId = identity.actingUserId || resolveActingUserId();
+            const friendId = resolveActionFriendId(friend);
+            // 「自己」按动作身份判定：聚合态以行 owner 为准，聚焦态以聚焦账号为准。
+            const selfUserId = actingUserId || normalizedCurrentUserId;
+            if (!friendId || friendId === selfUserId) {
+                return;
+            }
+            const inviteContext = await resolveInviteContext(actingUserId);
+            if (!inviteContext?.location) {
                 toast.add({
                     type: 'error',
                     title: t(
@@ -168,7 +266,7 @@ export function useFeedFriendActions(): FeedFriendActions {
                 });
                 return;
             }
-            if (!canInviteFromCurrentLocation) {
+            if (!inviteContext.canInvite) {
                 toast.add({
                     type: 'error',
                     title: t(
@@ -177,7 +275,7 @@ export function useFeedFriendActions(): FeedFriendActions {
                 });
                 return;
             }
-            const parsedLocation = parseLocation(currentInviteLocation);
+            const parsedLocation = parseLocation(inviteContext.location);
             if (!parsedLocation.worldId || !parsedLocation.instanceId) {
                 toast.add({
                     type: 'error',
@@ -201,9 +299,9 @@ export function useFeedFriendActions(): FeedFriendActions {
             }
             try {
                 const inviteLocation =
-                    parsedLocation.tag || currentInviteLocation;
-                // 聚焦非活跃账号 → 以该账号身份发邀请；合流 / 聚焦活跃账号 → 不传字段。
-                const actingUserId = resolveActingUserId();
+                    parsedLocation.tag || inviteContext.location;
+                // 位置与身份同属一个账号（聚合态行 owner / 聚焦账号），
+                // 会话账号时两者都是主会话的当前实例（零回归）。
                 await sendInviteToLocation({
                     receiverUserId: friendId,
                     instanceId: inviteLocation,
@@ -218,39 +316,58 @@ export function useFeedFriendActions(): FeedFriendActions {
                     title: actionErrorTitle(
                         error,
                         t('view.feed.toast.failed_to_send_invite'),
-                        resolveActingUserId()
+                        actingUserId
                     )
                 });
             }
         },
         [
-            canInviteFromCurrentLocation,
             confirm,
-            currentInviteLocation,
             normalizedCurrentUserId,
+            refuseUnresolvedRowOwner,
+            resolveInviteContext,
+            resolveRowIdentity,
             t
         ]
     );
 
     const requestFeedFriendInvite = useCallback(
-        (friend: FeedFriendActionTarget) =>
-            requestInviteFromFriend({
+        async (friend: FeedFriendActionTarget) => {
+            const identity = resolveRowIdentity(friend);
+            if (!identity.ok) {
+                refuseUnresolvedRowOwner();
+                return;
+            }
+            await requestInviteFromFriend({
                 id: resolveActionFriendId(friend),
                 label:
                     typeof friend?.displayName === 'string'
                         ? friend.displayName
-                        : ''
-            }),
-        []
+                        : '',
+                ...(identity.actingUserId
+                    ? { actingUserId: identity.actingUserId }
+                    : {})
+            });
+        },
+        [refuseUnresolvedRowOwner, resolveRowIdentity]
     );
 
     const sendFeedFriendBoop = useCallback(
-        (friend: FeedFriendActionTarget) =>
-            boopFriend({
+        async (friend: FeedFriendActionTarget) => {
+            const identity = resolveRowIdentity(friend);
+            if (!identity.ok) {
+                refuseUnresolvedRowOwner();
+                return;
+            }
+            await boopFriend({
                 id: resolveActionFriendId(friend),
-                label: normalizeId(friend?.displayName || friend?.username)
-            }),
-        []
+                label: normalizeId(friend?.displayName || friend?.username),
+                ...(identity.actingUserId
+                    ? { actingUserId: identity.actingUserId }
+                    : {})
+            });
+        },
+        [refuseUnresolvedRowOwner, resolveRowIdentity]
     );
 
     const openFeedNewInstance = useCallback(

@@ -21,11 +21,13 @@ import { useMutualFriendsExclusionStore } from '@/lib/mutual-friends/useMutualFr
 import { useMutualFriendsLayoutSettings } from '@/lib/mutual-friends/useMutualFriendsLayoutSettings';
 import { useMutualFriendsSigmaLifecycle } from '@/lib/mutual-friends/useMutualFriendsSigmaLifecycle';
 import { commands } from '@/platform/tauri/bindings';
+import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
 import { openUserDialog } from '@/services/dialogService';
 import { userImage } from '@/services/entityMediaService';
 import { toast } from '@/services/toastService';
 import { useModalStore } from '@/state/modalStore';
 import { useMutualGraphRevisionStore } from '@/state/mutualGraphRevisionStore';
+import { useOwnerDataScope } from '@/state/ownerDataScope';
 
 import { useMutualFriendsGraphFetch } from './useMutualFriendsGraphFetch';
 import { useMutualFriendsRuntime } from './useMutualFriendsRuntime';
@@ -44,7 +46,13 @@ export function useMutualFriendsPageState() {
         orderedFriendIds,
         resolvedTheme
     } = useMutualFriendsRuntime();
-    const currentUserIdRef = useRef(currentUserId);
+    // 图谱归属账号：聚焦 = 聚焦账号（`appMutualGraphSnapshotGet` /
+    // `appMutualGraphFetchStart` 的 ownerUserId）；聚合态整页被门拦下；
+    // 单账号 / 总开关关 → 活跃账号（零回归）。
+    const ownerScope = useOwnerDataScope();
+    const ownerUserId =
+        (ownerScope?.length === 1 ? ownerScope[0] : '') || currentUserId;
+    const currentUserIdRef = useRef(ownerUserId);
     const [selectedNodeId, setSelectedNodeId] = useState('');
     const selectedNodeIdRef = useRef('');
     const excludedFriendIds = useMutualFriendsExclusionStore(
@@ -59,7 +67,7 @@ export function useMutualFriendsPageState() {
     const [nodeRefreshId, setNodeRefreshId] = useState('');
     const [reloadToken, setReloadToken] = useState(0);
     const backfillRevision = useMutualGraphRevisionStore((state) =>
-        state.ownerUserId === currentUserId ? state.revision : 0
+        state.ownerUserId === ownerUserId ? state.revision : 0
     );
     const { layoutSettings, resetLayoutSettings, setLayoutSetting } =
         useMutualFriendsLayoutSettings();
@@ -74,11 +82,11 @@ export function useMutualFriendsPageState() {
     } = useMutualFriendsViewFilters();
 
     useEffect(() => {
-        currentUserIdRef.current = currentUserId;
-    }, [currentUserId]);
+        currentUserIdRef.current = ownerUserId;
+    }, [ownerUserId]);
 
     const snapshot = useMutualFriendsSnapshot({
-        currentUserId,
+        currentUserId: ownerUserId,
         currentUserIdRef,
         reloadToken: reloadToken + backfillRevision
     });
@@ -218,16 +226,19 @@ export function useMutualFriendsPageState() {
 
     const { fetchProgress, handleCancelFetch, handleFetchGraph } =
         useMutualFriendsGraphFetch({
-            currentUserId,
+            currentUserId: ownerUserId,
             reloadSnapshot: snapshot.reloadSnapshot,
             setDetail: snapshot.setDetail
         });
 
     async function handleRefreshSelectedNode() {
-        if (!currentUserId || !selectedNode?.id || nodeRefreshId) {
+        if (!ownerUserId || !selectedNode?.id || nodeRefreshId) {
             return;
         }
-        const ownerUserId = currentUserId;
+        // 聚合态只读：单节点刷新要以某个账号的身份去 VRChat 抓（UI 已禁用按钮）。
+        if (blockAccountBoundAction()) {
+            return;
+        }
 
         if (!friendsById[selectedNode.id]) {
             const result = await confirm({
@@ -318,7 +329,7 @@ export function useMutualFriendsPageState() {
             communities,
             communityIndexById,
             coverage,
-            currentUserId,
+            currentUserId: ownerUserId,
             detail: snapshot.detail,
             edgeCount: filteredGraph.links.length,
             friendCount: orderedFriendIds.length,

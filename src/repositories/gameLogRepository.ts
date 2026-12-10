@@ -1,5 +1,7 @@
 import { commands } from '@/platform/tauri/bindings';
+import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { normalizeString } from '@/shared/utils/string';
+import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 import configRepository from './configRepository';
 import gameLogPersistenceRepository, {
@@ -160,20 +162,26 @@ async function queryLatestSessions({
         configRepository.getInt('searchLimit', 0)
     ]);
 
-    return commands.appGameLogSessionsQuery({
-        search: search.trim(),
-        filters: Array.from(new Set(filters)),
-        favoriteUserIds: Array.from(
-            new Set(
-                favoriteUserIds.map((userId) => userId.trim()).filter(Boolean)
-            )
-        ),
-        dateFrom: normalizeDateBoundary(dateFrom, 'start'),
-        dateTo: normalizeDateBoundary(dateTo, 'end'),
-        limit: normalizeSessionLimit(limit),
-        maxTableSize: maxTableSizeValue,
-        searchLimit: searchLimitValue
-    });
+    return callWithOptionalOwnerScope(
+        commands.appGameLogSessionsQuery,
+        getOwnerDataScope(),
+        {
+            search: search.trim(),
+            filters: Array.from(new Set(filters)),
+            favoriteUserIds: Array.from(
+                new Set(
+                    favoriteUserIds
+                        .map((userId) => userId.trim())
+                        .filter(Boolean)
+                )
+            ),
+            dateFrom: normalizeDateBoundary(dateFrom, 'start'),
+            dateTo: normalizeDateBoundary(dateTo, 'end'),
+            limit: normalizeSessionLimit(limit),
+            maxTableSize: maxTableSizeValue,
+            searchLimit: searchLimitValue
+        }
+    );
 }
 
 async function deleteGameLogEntry(row: GameLogDatabaseRow) {

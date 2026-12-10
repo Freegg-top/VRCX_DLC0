@@ -1,3 +1,4 @@
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { PageScaffold } from '@/components/layout/PageScaffold';
 import { Tabs, TabsContent } from '@/ui/shadcn/tabs';
 
@@ -6,11 +7,25 @@ import { FriendsLocationsVirtualList } from './components/FriendsLocationsVirtua
 import { isFriendsLocationsSegment } from './friendsLocationsConfig';
 import { useFriendsLocationsPageController } from './useFriendsLocationsPageController';
 
+/**
+ * 好友位置页（账号绑定页面）。
+ *
+ * 聚合模式整页不可用（门挡住，页面主体的 hooks 全部不跑）；聚焦某个账号后
+ * 显示**该账号**的好友位置。路由与导航项保持可见可点。
+ */
 export function FriendsLocationsPage({
     embedded = false
 }: {
     embedded?: boolean;
 } = {}) {
+    return (
+        <AccountBoundPageGate>
+            <FriendsLocationsPageContent embedded={embedded} />
+        </AccountBoundPageGate>
+    );
+}
+
+function FriendsLocationsPageContent({ embedded }: { embedded: boolean }) {
     const { actions, derived, filters, load, preferences, runtime, scroll } =
         useFriendsLocationsPageController();
 

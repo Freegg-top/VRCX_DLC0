@@ -7,6 +7,11 @@ import {
     type GroupMemberVisibility,
     type GroupMembershipBatchAction
 } from '@/platform/tauri/bindings';
+import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { toast } from '@/services/toastService';
 import { useModalStore } from '@/state/modalStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -96,6 +101,10 @@ export function useMyGroupsBatchController({
         if (busy || !targets.length) {
             return;
         }
+        // 聚合态只读：批量退群 / 改成员可见性都要落到某个账号上（命令层另有兜底拦截）。
+        if (blockAccountBoundAction()) {
+            return;
+        }
         if (confirmation) {
             const result = await confirm({
                 ...confirmation,
@@ -137,7 +146,9 @@ export function useMyGroupsBatchController({
                 action,
                 expectedEndpoint: batchEndpoint,
                 expectedOwnerUserId: batchOwnerUserId,
-                groupIds: targets.map((target) => target.groupId)
+                groupIds: targets.map((target) => target.groupId),
+                // 聚焦非活跃账号 → 以该账号身份执行；缺省不带字段（零回归）。
+                ...actingUserIdFields(resolveActingUserId())
             });
             if (
                 !isCurrentBatchRun() ||

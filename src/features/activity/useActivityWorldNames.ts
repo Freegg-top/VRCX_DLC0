@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { commands } from '@/platform/tauri/bindings';
 import worldProfileRepository from '@/repositories/worldProfileRepository';
+import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 import { resolveMissingEntities } from './resolveMissingEntities';
 
@@ -34,8 +36,11 @@ export function useActivityWorldNames(
             setSummaries((previous) => new Map(previous).set(id, value));
         };
 
-        void commands
-            .appWorldSummariesGet(ids)
+        void callWithOptionalOwnerScope(
+            commands.appWorldSummariesGet,
+            getOwnerDataScope(),
+            ids
+        )
             .then((localRows) => {
                 if (!active) {
                     return;

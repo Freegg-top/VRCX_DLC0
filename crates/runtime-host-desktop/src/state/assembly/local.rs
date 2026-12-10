@@ -43,6 +43,7 @@ pub(crate) fn build_local_runtimes(
     game: &GameRuntimeBundle,
     desktop: &DesktopRuntimeBundle,
     profile_config: &Arc<dyn ProfileConfigStore>,
+    acting: Arc<dyn vrcx_0_application::accounts::ActingAccountClient>,
 ) -> LocalRuntimes {
     let context = runtime.desktop_assembly();
     let local_data = LocalDataRuntime {
@@ -66,6 +67,7 @@ pub(crate) fn build_local_runtimes(
         mutual_graph_fetch: context.mutual_graph_fetch().clone(),
         mutual_graph_store: Arc::new(LocalMutualGraphStore::new(Arc::clone(runtime.database()))),
         mutual_graph_remote: Arc::new(VrchatRequestAdapter::new(Arc::clone(runtime.web_client()))),
+        acting,
         friend_avatar_usage_store: Arc::new(LocalAvatarApplicationAdapter::new(Arc::clone(
             runtime.database(),
         ))),

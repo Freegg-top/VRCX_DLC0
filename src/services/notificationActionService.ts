@@ -12,6 +12,7 @@ import notificationPersistenceRepository, {
     type NotificationResponse,
     type NotificationRow
 } from '@/repositories/notificationPersistenceRepository';
+import { actingUserIdFields } from '@/services/actingIdentityService';
 import { recordRecentBoopEmoji } from '@/services/boopRecentService';
 
 type NotificationRecord = Partial<
@@ -35,6 +36,13 @@ interface NotificationActionInput {
 interface FriendRequestNotificationInput {
     notification?: NotificationRecord | null;
     targetUser?: { displayName?: string } | null;
+    /**
+     * 该通知所属账号（行 owner）。
+     *
+     * 通知动作的身份红线：回信必须以**通知所属账号**的身份发出。
+     * 缺省时不带 `actingUserId`（走活跃会话）—— 用户资料卡等既有单账号路径不变。
+     */
+    ownerUserId?: string;
 }
 
 interface AcceptRequestInviteInput extends NotificationActionInput {
@@ -152,7 +160,8 @@ export async function hideRemoteAndExpireNotification({
 
 export async function acceptFriendRequestNotification({
     notification,
-    targetUser = null
+    targetUser = null,
+    ownerUserId = ''
 }: FriendRequestNotificationInput): Promise<
     | { status: 'accepted'; outcome: SocialFriendMutationOutcome }
     | { status: 'not-found' }
@@ -166,7 +175,10 @@ export async function acceptFriendRequestNotification({
     const result = await commands.appSocialFriendRequestNotificationAccept({
         notificationId: normalizeText(target.id),
         targetUserId,
-        targetDisplayName
+        targetDisplayName,
+        // 后端正在给这条命令加可选 actingUserId（bindings 未重生成）：
+        // 传行 owner，重生成后自动以该账号身份接受好友请求。
+        ...actingUserIdFields(normalizeText(ownerUserId) || undefined)
     });
     if (result.status === 'notFound') {
         return { status: 'not-found' };

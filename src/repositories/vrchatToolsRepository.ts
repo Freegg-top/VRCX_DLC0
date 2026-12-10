@@ -11,6 +11,11 @@ import {
     type InviteMessageType,
     type ModerationReportType
 } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { DEFAULT_VRCHAT_API_ENDPOINT } from '@/shared/vrchatEndpoint';
 
 import { unwrapVrchatResponse } from './vrchatRequest';
@@ -158,10 +163,14 @@ async function followGroupEvent({
     eventId,
     isFollowing
 }: GroupCalendarEventIdentity & { isFollowing: boolean }) {
+    // 聚合态只读：关注 / 取消关注活动要落到某个账号的关注列表上。
+    throwIfAccountBoundActionLocked();
     const response = await commands.appVrchatToolsGroupEventFollow({
         groupId,
         eventId,
-        isFollowing
+        isFollowing,
+        // 聚焦非活跃账号 → 以该账号身份关注；缺省不带字段（零回归）。
+        ...actingUserIdFields(resolveActingUserId())
     });
     invalidateEntityQueries(['calendar']);
     return unwrapVrchatToolsResponse<GroupCalendarEventRecord>(

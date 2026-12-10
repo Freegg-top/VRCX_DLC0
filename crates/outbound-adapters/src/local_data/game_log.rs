@@ -3,7 +3,8 @@ use std::collections::HashMap;
 use serde_json::Value;
 use vrcx_0_contracts::game_log::{
     GameLogEntryDeleteKind, GameLogPreviousInstanceGroupOutput, GameLogPreviousInstanceWorldOutput,
-    GameLogWriteKind,
+    GameLogWriteKind, PreviousInstanceEventRow, SessionEventRow, SessionLocationSegmentRow,
+    SessionPlayerDurationRow,
 };
 use vrcx_0_contracts::game_log_query::{GameLogQuery, GameLogQueryOutput};
 use vrcx_0_contracts::player_list::InstanceActivityRowOutput;
@@ -191,5 +192,141 @@ impl LocalDataStore {
             owner,
             world_ids,
         )?)
+    }
+
+    /// 跨账号的实例历史事件行（owner 列表合并）。
+    pub fn previous_instance_events_for_owners(
+        &self,
+        owners: &[OwnerId],
+        user_id: &str,
+        date_from: &str,
+        date_to: &str,
+        limit: usize,
+    ) -> Result<Vec<PreviousInstanceEventRow>> {
+        Ok(
+            vrcx_0_persistence::game_log::previous_instance_event_rows_query_for_owners(
+                self.db.as_ref(),
+                owners,
+                user_id,
+                date_from,
+                date_to,
+                limit,
+            )?,
+        )
+    }
+
+    /// 跨账号的会话分段（游标翻页）。
+    pub fn session_location_segments_for_owners(
+        &self,
+        owners: &[OwnerId],
+        before_id: Option<i64>,
+        limit: i64,
+    ) -> Result<Vec<SessionLocationSegmentRow>> {
+        Ok(
+            vrcx_0_persistence::game_log::get_session_location_segments_for_owners(
+                self.db.as_ref(),
+                owners,
+                before_id,
+                limit,
+            )?,
+        )
+    }
+
+    /// 跨账号的会话分段（日期范围）。
+    pub fn session_location_segments_by_date_range_for_owners(
+        &self,
+        owners: &[OwnerId],
+        after_date: &str,
+        before_date: &str,
+        limit: i64,
+    ) -> Result<Vec<SessionLocationSegmentRow>> {
+        Ok(
+            vrcx_0_persistence::game_log::get_session_location_segments_by_date_range_for_owners(
+                self.db.as_ref(),
+                owners,
+                after_date,
+                before_date,
+                limit,
+            )?,
+        )
+    }
+
+    /// 跨账号的会话事件（加入/离开 + 视频播放）。
+    pub fn session_events_for_range_for_owners(
+        &self,
+        owners: &[OwnerId],
+        after_date: &str,
+        before_date: &str,
+    ) -> Result<Vec<SessionEventRow>> {
+        Ok(
+            vrcx_0_persistence::game_log::get_session_events_for_range_for_owners(
+                self.db.as_ref(),
+                owners,
+                after_date,
+                before_date,
+            )?,
+        )
+    }
+
+    /// 跨账号的玩家时长行。
+    pub fn session_player_duration_rows_for_owners(
+        &self,
+        owners: &[OwnerId],
+        locations: &[String],
+    ) -> Result<Vec<SessionPlayerDurationRow>> {
+        Ok(
+            vrcx_0_persistence::game_log::get_session_player_duration_rows_for_owners(
+                self.db.as_ref(),
+                owners,
+                locations,
+            )?,
+        )
+    }
+
+    /// 跨账号的活动日期列表（并集去重）。
+    pub fn instance_activity_dates_get_for_owners(
+        &self,
+        owners: &[OwnerId],
+        user_id: String,
+    ) -> Result<Vec<String>> {
+        Ok(
+            vrcx_0_persistence::player_list::instance_activity_dates_get_for_owners(
+                self.db.as_ref(),
+                owners,
+                user_id,
+            )?,
+        )
+    }
+
+    /// 跨账号的好友活动行（去重合流，行携带来源账号）。
+    pub fn instance_activity_rows_get_for_owners(
+        &self,
+        owners: &[OwnerId],
+        start_date: String,
+        end_date: String,
+    ) -> Result<Vec<InstanceActivityRowOutput>> {
+        Ok(
+            vrcx_0_persistence::player_list::instance_activity_rows_get_for_owners(
+                self.db.as_ref(),
+                owners,
+                start_date,
+                end_date,
+            )?,
+        )
+    }
+
+    /// 跨账号的世界摘要（世界名回退取各账号最新日志行）。
+    pub fn world_summaries_get_for_owners(
+        &self,
+        owners: &[OwnerId],
+        world_ids: Vec<String>,
+    ) -> Result<HashMap<String, WorldSummaryOutput>> {
+        Ok(
+            vrcx_0_persistence::player_list::world_summaries_get_for_owners(
+                self.db.as_ref(),
+                owners,
+                world_ids,
+            )?,
+        )
     }
 }

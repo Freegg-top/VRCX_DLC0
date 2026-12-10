@@ -96,6 +96,11 @@ vi.mock('@/services/entityMediaService', () => ({
     openExternalLink: vi.fn()
 }));
 
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
+import { useVrcNotificationStore } from '@/state/vrcNotificationStore';
+
 import { useNotificationActions } from './useNotificationActions';
 
 const notification: NotificationRow = {
@@ -104,6 +109,27 @@ const notification: NotificationRow = {
     senderUsername: 'Friend',
     version: 3
 };
+
+/** 把通知行登记到 store 的 owner 桶里（行 owner 是动作身份的唯一来源）。 */
+function seedNotificationOwner(
+    ownerUserId: string,
+    row: NotificationRow = notification
+) {
+    useVrcNotificationStore.setState({
+        rowsByOwner: { [ownerUserId]: [row] }
+    });
+}
+
+function seedMultiAccount({
+    focusedUserId = null
+}: { focusedUserId?: string | null } = {}) {
+    useMultiAccountStore.setState({ enabled: true });
+    useAccountRegistryStore.setState({
+        accounts: [{ userId: 'usr_self' }, { userId: 'usr_other' }] as never,
+        order: ['usr_self', 'usr_other']
+    });
+    useAccountScopeStore.setState({ focusedUserId });
+}
 
 function renderActions() {
     return renderHook(() =>
@@ -122,6 +148,14 @@ function renderActions() {
 describe('useNotificationActions', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        // 默认：单账号 + 行归属活跃账号（既有行为）。
+        useMultiAccountStore.setState({ enabled: true });
+        useAccountRegistryStore.setState({
+            accounts: [],
+            order: []
+        });
+        useAccountScopeStore.setState({ focusedUserId: null });
+        seedNotificationOwner('usr_self');
     });
 
     it('leaves a notification untouched when delete confirmation is cancelled', async () => {
@@ -248,6 +282,10 @@ describe('useNotificationActions', () => {
     it('reports a sent invite response as sent when the follow-up refresh fails', async () => {
         mocks.sendInviteResponse.mockResolvedValue({ sentPhoto: false });
         mocks.reload.mockRejectedValue(new Error('sync failed'));
+        seedNotificationOwner('usr_self', {
+            id: 'not_request',
+            type: 'requestInvite'
+        } as NotificationRow);
         const { result } = renderActions();
 
         await act(async () =>
@@ -299,5 +337,78 @@ describe('useNotificationActions', () => {
             await first;
         });
         expect(result.current.pendingNotificationKeys.has('not_1')).toBe(false);
+    });
+    it('replies as the notification owner account in aggregate mode', async () => {
+        mocks.confirm.mockResolvedValue({ ok: true, value: undefined });
+        mocks.hideRemote.mockResolvedValue(undefined);
+        seedMultiAccount();
+        seedNotificationOwner('usr_other');
+        const { result } = renderActions();
+
+        await act(async () => result.current.hideNotification(notification));
+
+        expect(mocks.hideRemote).toHaveBeenCalledWith(
+            expect.objectContaining({ currentUserId: 'usr_other' })
+        );
+    });
+
+    it('accepts a friend request as the notification owner account', async () => {
+        mocks.confirm.mockResolvedValue({ ok: true, value: undefined });
+        mocks.acceptFriendRequest.mockResolvedValue({
+            status: 'accepted',
+            outcome: { status: 'applied' }
+        });
+        seedMultiAccount();
+        seedNotificationOwner('usr_other');
+        const { result } = renderActions();
+
+        await act(async () => result.current.acceptFriendRequest(notification));
+
+        expect(mocks.acceptFriendRequest).toHaveBeenCalledWith({
+            notification,
+            ownerUserId: 'usr_other'
+        });
+    });
+
+    it('refuses to act when the row owner cannot be resolved', async () => {
+        mocks.confirm.mockResolvedValue({ ok: true, value: undefined });
+        useVrcNotificationStore.setState({ rowsByOwner: {} });
+        const { result } = renderActions();
+
+        await act(async () => result.current.hideNotification(notification));
+
+        expect(mocks.hideRemote).not.toHaveBeenCalled();
+        expect(mocks.toastError).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: 'error',
+                title: expect.stringContaining('owner account')
+            })
+        );
+    });
+
+    it('refuses to mark a row read when the row owner cannot be resolved', async () => {
+        useVrcNotificationStore.setState({ rowsByOwner: {} });
+        const { result } = renderActions();
+
+        await act(async () => result.current.markSeen(notification));
+
+        expect(mocks.markSeen).not.toHaveBeenCalled();
+        expect(mocks.toastError).toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'error' })
+        );
+    });
+
+    it('keeps using the row owner when an account is focused', async () => {
+        mocks.confirm.mockResolvedValue({ ok: true, value: undefined });
+        mocks.hideRemote.mockResolvedValue(undefined);
+        seedMultiAccount({ focusedUserId: 'usr_self' });
+        seedNotificationOwner('usr_other');
+        const { result } = renderActions();
+
+        await act(async () => result.current.hideNotification(notification));
+
+        expect(mocks.hideRemote).toHaveBeenCalledWith(
+            expect.objectContaining({ currentUserId: 'usr_other' })
+        );
     });
 });

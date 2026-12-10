@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import { FadeInImage } from '@/components/media/FadeInImage';
 import { TranslatableText } from '@/components/translation/TranslatableText';
 import type {
@@ -201,6 +202,9 @@ function PostCard({
     canManagePosts: boolean;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：改帖 / 删帖要用某个账号的管理权限；看帖 / 翻译 / 展开不锁。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
     const image = getGroupRowRawImage(post);
     const title = post.title || 'Post';
     const roleNames = (post.roleIds ?? []).map(
@@ -304,6 +308,8 @@ function PostCard({
                                                 type="button"
                                                 size="icon-sm"
                                                 variant="ghost"
+                                                title={lockHint || undefined}
+                                                disabled={accountActionsLocked}
                                                 onClick={() =>
                                                     onEditPost?.(post)
                                                 }
@@ -319,6 +325,8 @@ function PostCard({
                                                 size="icon-sm"
                                                 variant="ghost"
                                                 className="text-destructive"
+                                                title={lockHint || undefined}
+                                                disabled={accountActionsLocked}
                                                 onClick={() =>
                                                     onDeletePost?.(post)
                                                 }

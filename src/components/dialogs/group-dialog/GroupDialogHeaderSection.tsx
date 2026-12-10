@@ -32,6 +32,11 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    AccountBoundActionsHint,
+    AccountBoundActionTooltip,
+    useAccountBoundActionLock
+} from '@/components/accounts/accountBoundActionLock';
 import type { GroupProfileRecord } from '@/domain/entities/group';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
 import type { GroupMemberVisibility } from '@/platform/tauri/bindings';
@@ -145,6 +150,10 @@ export function GroupDialogHeaderSection({
     headerCommands: GroupHeaderCommands;
 }) {
     const { t } = useTranslation();
+    // 聚合态只读：加入 / 退群 / 取消申请 / 拉黑 / 代表群组 / 订阅公告 / 成员可见性 /
+    // 改资料 / 邀请 / 发帖 / 建活动 / 删群 都要绑定账号身份；刷新 / 复制 / 打开链接不锁。
+    const { locked: accountActionsLocked, lockHint } =
+        useAccountBoundActionLock();
 
     const {
         actionStatus,
@@ -217,7 +226,8 @@ export function GroupDialogHeaderSection({
             ? {
                   icon: XIcon,
                   label: t('dialog.group.actions.cancel_join_request_tooltip'),
-                  disabled: actionStatus === 'cancel-request',
+                  disabled:
+                      accountActionsLocked || actionStatus === 'cancel-request',
                   onClick: onCancelRequest,
                   variant: 'outline'
               }
@@ -225,7 +235,10 @@ export function GroupDialogHeaderSection({
               ? {
                     icon: LogInIcon,
                     label: t('dialog.group.actions.join_group_tooltip'),
-                    disabled: !canJoin || actionStatus === 'join',
+                    disabled:
+                        accountActionsLocked ||
+                        !canJoin ||
+                        actionStatus === 'join',
                     onClick: onJoin,
                     variant: 'default'
                 }
@@ -237,6 +250,7 @@ export function GroupDialogHeaderSection({
                             : 'dialog.group.actions.represent_tooltip'
                     ),
                     disabled:
+                        accountActionsLocked ||
                         actionStatus === 'represent' ||
                         (!isRepresenting && isPrivateGroup),
                     onClick: onRepresentToggle,
@@ -330,21 +344,25 @@ export function GroupDialogHeaderSection({
                 ) : null}
             </div>
             <div className="flex items-center gap-2">
-                <Button
-                    type="button"
-                    size="lg"
-                    className="min-w-0 flex-1"
-                    variant={primaryAction.variant}
-                    disabled={primaryAction.disabled}
-                    onClick={primaryAction.onClick}
-                >
-                    <PrimaryIcon data-icon="inline-start" />
-                    <span className="truncate">{primaryAction.label}</span>
-                </Button>
+                <AccountBoundActionTooltip locked={accountActionsLocked}>
+                    <Button
+                        type="button"
+                        size="lg"
+                        className="min-w-0 flex-1"
+                        variant={primaryAction.variant}
+                        title={lockHint || undefined}
+                        disabled={primaryAction.disabled}
+                        onClick={primaryAction.onClick}
+                    >
+                        <PrimaryIcon data-icon="inline-start" />
+                        <span className="truncate">{primaryAction.label}</span>
+                    </Button>
+                </AccountBoundActionTooltip>
                 {group.id ? (
                     <SavedGroupFavoriteButton groupId={group.id} />
                 ) : null}
                 <EntityActionDropdown busy={actionStatus !== 'idle'}>
+                    <AccountBoundActionsHint locked={accountActionsLocked} />
                     <EntityActionItem
                         icon={RefreshCwIcon}
                         disabled={actionStatus === 'refresh'}
@@ -383,7 +401,9 @@ export function GroupDialogHeaderSection({
                             <EntityActionSeparator />
                             <EntityActionItem
                                 icon={TagIcon}
+                                title={lockHint || undefined}
                                 disabled={
+                                    accountActionsLocked ||
                                     actionStatus === 'represent' ||
                                     isPrivateGroup
                                 }
@@ -401,7 +421,11 @@ export function GroupDialogHeaderSection({
                                         ? BellOffIcon
                                         : BellIcon
                                 }
-                                disabled={actionStatus === 'member-props'}
+                                title={lockHint || undefined}
+                                disabled={
+                                    accountActionsLocked ||
+                                    actionStatus === 'member-props'
+                                }
                                 onClick={onSubscribeToggle}
                             >
                                 {t(
@@ -414,14 +438,22 @@ export function GroupDialogHeaderSection({
                                 <>
                                     <EntityActionItem
                                         icon={PencilIcon}
-                                        disabled={actionStatus === 'profile'}
+                                        title={lockHint || undefined}
+                                        disabled={
+                                            accountActionsLocked ||
+                                            actionStatus === 'profile'
+                                        }
                                         onClick={onEditProfile}
                                     >
                                         {t('dialog.group.actions.edit_profile')}
                                     </EntityActionItem>
                                     <EntityActionItem
                                         icon={ImageIcon}
-                                        disabled={actionStatus === 'profile'}
+                                        title={lockHint || undefined}
+                                        disabled={
+                                            accountActionsLocked ||
+                                            actionStatus === 'profile'
+                                        }
                                         onClick={onEditProfileMedia}
                                     >
                                         {t(
@@ -433,6 +465,8 @@ export function GroupDialogHeaderSection({
                             {canInviteToGroup ? (
                                 <EntityActionItem
                                     icon={MessageSquareIcon}
+                                    title={lockHint || undefined}
+                                    disabled={accountActionsLocked}
                                     onClick={() => {
                                         onInviteUserToGroup();
                                     }}
@@ -443,7 +477,10 @@ export function GroupDialogHeaderSection({
                             {canManagePosts ? (
                                 <EntityActionItem
                                     icon={TicketIcon}
-                                    disabled={postsLoading}
+                                    title={lockHint || undefined}
+                                    disabled={
+                                        accountActionsLocked || postsLoading
+                                    }
                                     onClick={() => {
                                         onCreateGroupPost();
                                     }}
@@ -454,6 +491,8 @@ export function GroupDialogHeaderSection({
                             {canManageCalendar ? (
                                 <EntityActionItem
                                     icon={CalendarPlusIcon}
+                                    title={lockHint || undefined}
+                                    disabled={accountActionsLocked}
                                     onClick={onCreateGroupEvent}
                                 >
                                     {t('dialog.group.actions.create_event')}
@@ -461,6 +500,14 @@ export function GroupDialogHeaderSection({
                             ) : null}
                             <EntityActionItem
                                 icon={KeyRoundIcon}
+                                title={
+                                    canManageRoles
+                                        ? lockHint || undefined
+                                        : undefined
+                                }
+                                disabled={
+                                    accountActionsLocked && canManageRoles
+                                }
                                 onClick={onOpenRoles}
                             >
                                 {t(
@@ -486,6 +533,7 @@ export function GroupDialogHeaderSection({
                                             'dialog.group.actions.visibility'
                                         )}
                                         disabled={
+                                            accountActionsLocked ||
                                             actionStatus === 'member-props'
                                         }
                                     >
@@ -494,6 +542,7 @@ export function GroupDialogHeaderSection({
                                                 memberVisibility === 'visible'
                                             }
                                             disabled={
+                                                accountActionsLocked ||
                                                 actionStatus === 'member-props'
                                             }
                                             onCheckedChange={(checked) => {
@@ -513,6 +562,7 @@ export function GroupDialogHeaderSection({
                                                 memberVisibility === 'friends'
                                             }
                                             disabled={
+                                                accountActionsLocked ||
                                                 actionStatus === 'member-props'
                                             }
                                             onCheckedChange={(checked) => {
@@ -532,6 +582,7 @@ export function GroupDialogHeaderSection({
                                                 memberVisibility === 'hidden'
                                             }
                                             disabled={
+                                                accountActionsLocked ||
                                                 actionStatus === 'member-props'
                                             }
                                             onCheckedChange={(checked) => {
@@ -557,7 +608,9 @@ export function GroupDialogHeaderSection({
                                             canDelete ? Trash2Icon : LogOutIcon
                                         }
                                         destructive
+                                        title={lockHint || undefined}
                                         disabled={
+                                            accountActionsLocked ||
                                             actionStatus === 'leave' ||
                                             actionStatus === 'delete'
                                         }
@@ -578,7 +631,11 @@ export function GroupDialogHeaderSection({
                             <EntityActionItem
                                 icon={isBlocked ? ShieldIcon : ShieldOffIcon}
                                 destructive={isBlocked}
-                                disabled={actionStatus === 'block'}
+                                title={lockHint || undefined}
+                                disabled={
+                                    accountActionsLocked ||
+                                    actionStatus === 'block'
+                                }
                                 onClick={onBlockToggle}
                             >
                                 {t(

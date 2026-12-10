@@ -24,7 +24,7 @@ pub use companions::get_companions_of;
 pub use copresence::get_copresence_summary;
 pub use fading::get_fading_friends;
 pub use friend_log::{get_friend_log, get_friend_log_first_created_at};
-pub use friend_worlds::get_friend_worlds;
+pub use friend_worlds::{get_friend_worlds, get_friend_worlds_for_owners};
 pub use graph::{get_friend_circles, get_social_graph};
 pub use helpers::normalize_access_bucket;
 pub(crate) use helpers::{
@@ -56,7 +56,10 @@ pub use vrcx_0_contracts::feed::{
 pub use vrcx_0_contracts::social_aggregates::{
     FriendWorldRow, FriendWorldsOutput, FriendWorldsSort,
 };
-pub use world_friend_visits::{get_world_friend_visits, get_world_recent_friend_counts};
+pub use world_friend_visits::{
+    get_world_friend_visits, get_world_recent_friend_counts,
+    get_world_recent_friend_counts_for_owners,
+};
 pub use worlds::{
     favorite_local, find_visited_worlds, search_worlds_visited, top_visited_worlds,
     world_visit_history,

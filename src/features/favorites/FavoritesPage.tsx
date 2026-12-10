@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { PageScaffold } from '@/components/layout/PageScaffold';
 import type { FavoriteKind } from '@/domain/favorites/types';
 import { commands } from '@/platform/tauri/bindings';
@@ -276,14 +277,37 @@ type FavoriteRoutePageProps = {
     embedded?: boolean;
 };
 
+/**
+ * 收藏页（账号绑定页面）。
+ *
+ * 聚合模式整页不可用：门（AccountBoundPageGate）不渲染 children，
+ * FavoritesPage 里的 useFavoritesPageController 等 hooks / 收藏查询全部不跑；
+ * 聚焦某个账号后显示**该账号**的收藏（ownerUserIds = [focusedUserId] 的范围链照常）。
+ * 路由与导航项保持可见可点；单账号用户零变化。
+ *
+ * 门必须包在 FavoritesPage **外面** —— 控制器 hook 在 FavoritesPage 函数体第一行，
+ * 包在里面的话锁定态下查询与副作用照样会跑。
+ */
 export function FavoriteFriendsPage(props: FavoriteRoutePageProps) {
-    return <FavoritesPage kind="friend" {...props} />;
+    return (
+        <AccountBoundPageGate>
+            <FavoritesPage kind="friend" {...props} />
+        </AccountBoundPageGate>
+    );
 }
 
 export function FavoriteWorldsPage(props: FavoriteRoutePageProps) {
-    return <FavoritesPage kind="world" {...props} />;
+    return (
+        <AccountBoundPageGate>
+            <FavoritesPage kind="world" {...props} />
+        </AccountBoundPageGate>
+    );
 }
 
 export function FavoriteAvatarsPage(props: FavoriteRoutePageProps) {
-    return <FavoritesPage kind="avatar" {...props} />;
+    return (
+        <AccountBoundPageGate>
+            <FavoritesPage kind="avatar" {...props} />
+        </AccountBoundPageGate>
+    );
 }

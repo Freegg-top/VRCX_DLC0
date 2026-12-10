@@ -1,4 +1,9 @@
 import { commands, type GroupBanImportStatus } from '@/platform/tauri/bindings';
+import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 
 type GroupBanImportStatusListener = (status: GroupBanImportStatus) => void;
 
@@ -25,11 +30,17 @@ export function isGroupBanImportActive(status: GroupBanImportStatus): boolean {
     return status.status === 'running' || status.status === 'cancelling';
 }
 
-export function startGroupBanImport(
+export async function startGroupBanImport(
     groupId: string,
     userIds: string[]
 ): Promise<GroupBanImportStatus> {
-    return commands.appGroupBanImportStart({ groupId, userIds });
+    // 聚合态只读：批量封禁要用某个账号的管理权限。
+    throwIfAccountBoundActionLocked();
+    return commands.appGroupBanImportStart({
+        groupId,
+        userIds,
+        ...actingUserIdFields(resolveActingUserId())
+    });
 }
 
 export function getGroupBanImportStatus(): Promise<GroupBanImportStatus> {

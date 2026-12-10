@@ -5,10 +5,12 @@ use vrcx_0_core::text::normalize_text;
 use serde_json::Value;
 use vrcx_0_application_core::RuntimeAuthScope;
 use vrcx_0_application_core::{Error, Result};
-use vrcx_0_contracts::vrchat_api::VrchatRequest;
+use vrcx_0_contracts::vrchat_api::{VrchatRequest, VrchatScope};
 use vrcx_0_contracts::VrchatJsonResponse;
 use vrcx_0_core::json::{object_scalar_text, result_rows};
 use vrcx_0_core::GroupPermission;
+
+use crate::accounts::ActingRequest;
 
 use super::super::permissions::{parse_permission_map, permissions_for_group};
 use super::super::service::{execute_group_api_raw, GroupApiDeps};
@@ -69,24 +71,37 @@ async fn load_user_groups_overview(
     deps: UserGroupsOverviewDeps,
     input: UserGroupsOverviewInput,
 ) -> Result<UserGroupsOverviewOutput> {
-    let current_user_id = normalize_text(input.current_user_id);
-    if current_user_id.is_empty() {
-        return Err(Error::Custom(
-            "User groups overview requires currentUserId.".into(),
-        ));
-    }
-    let endpoint = normalize_endpoint(&input.endpoint);
-    if !auth_scope_matches(&deps, &current_user_id, &endpoint) {
-        return Ok(UserGroupsOverviewOutput {
-            current_user_id,
-            groups: Vec::new(),
-            permissions_degraded: false,
-        });
-    }
+    // 动作身份：Some(其他账号) 时用该账号隔离客户端、以该账号为查询主体
+    // （聚焦副号看副号的群组），不校验主会话 scope。
+    let acting = deps.groups.resolve_acting(input.acting_user_id.as_ref())?;
+    let (current_user_id, endpoint) = match &acting {
+        Some(acting) => (
+            acting.owner.as_str().to_string(),
+            normalize_endpoint(&acting.endpoint()?),
+        ),
+        None => {
+            let current_user_id = normalize_text(&input.current_user_id);
+            if current_user_id.is_empty() {
+                return Err(Error::Custom(
+                    "User groups overview requires currentUserId.".into(),
+                ));
+            }
+            let endpoint = normalize_endpoint(&input.endpoint);
+            if !auth_scope_matches(&deps, &current_user_id, &endpoint) {
+                return Ok(UserGroupsOverviewOutput {
+                    current_user_id,
+                    groups: Vec::new(),
+                    permissions_degraded: false,
+                });
+            }
+            (current_user_id, endpoint)
+        }
+    };
 
     let group_rows = result_rows(
         &execute_vrchat_json_request(
             &deps,
+            acting.as_ref(),
             vrcx_0_vrchat_protocol::groups::user_groups_get_input(
                 endpoint.clone(),
                 current_user_id.clone(),
@@ -99,6 +114,7 @@ async fn load_user_groups_overview(
 
     let (permission_map, permissions_degraded) = match execute_vrchat_json_request(
         &deps,
+        acting.as_ref(),
         vrcx_0_vrchat_protocol::groups::user_group_permissions_get_input(
             endpoint.clone(),
             current_user_id.clone(),
@@ -170,10 +186,11 @@ fn group_overview_from_value(
 
 async fn execute_vrchat_json_request(
     deps: &UserGroupsOverviewDeps,
+    acting: Option<&ActingRequest<'_>>,
     request: VrchatRequest,
     fallback: &str,
 ) -> Result<Value> {
-    let response = execute_vrchat_api(deps, request).await?;
+    let response = execute_vrchat_api(deps, acting, request).await?;
     if let Some(failure) = response.failure_or(fallback) {
         return Err(failure.into());
     }
@@ -182,9 +199,13 @@ async fn execute_vrchat_json_request(
 
 async fn execute_vrchat_api(
     deps: &UserGroupsOverviewDeps,
+    acting: Option<&ActingRequest<'_>>,
     request: VrchatRequest,
 ) -> Result<VrchatJsonResponse> {
-    let response = execute_group_api_raw(&deps.groups, request).await?;
+    let response = match acting {
+        Some(acting) => acting.send(request, VrchatScope::Vrchat).await?,
+        None => execute_group_api_raw(&deps.groups, request).await?,
+    };
     Ok(VrchatJsonResponse::from(&response))
 }
 

@@ -8,6 +8,7 @@ use crate::state::AppState;
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
 use vrcx_0_contracts::vrchat_requests::InstanceCreateOptions;
 use vrcx_0_core::json::RawJson;
+use vrcx_0_core::OwnerId;
 
 use super::types::{
     VrchatInstanceCalendarLinkInput, VrchatInstanceCloseInput, VrchatInstanceCreateInput,
@@ -79,7 +80,12 @@ pub async fn app__vrchat_instance_self_invite(
     state
         .runtime_host()
         .vrchat_remote()
-        .instance_self_invite(input.world_id, input.instance_id, input.short_name)
+        .instance_self_invite(
+            input.world_id,
+            input.instance_id,
+            input.short_name,
+            input.acting_user_id.as_ref(),
+        )
         .await
         .map_err(AppError::from)
 }
@@ -129,11 +135,12 @@ pub async fn app__vrchat_instance_count_get(
 #[specta::specta]
 pub async fn app__vrchat_instances_active_get(
     state: State<'_, AppState>,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<Vec<RawJson>, AppError> {
     state
         .runtime_host()
         .vrchat_remote()
-        .active_instances()
+        .active_instances(acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -142,11 +149,12 @@ pub async fn app__vrchat_instances_active_get(
 #[specta::specta]
 pub async fn app__vrchat_instances_discover_get(
     state: State<'_, AppState>,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<Vec<RawJson>, AppError> {
     state
         .runtime_host()
         .vrchat_remote()
-        .discover_instances()
+        .discover_instances(acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
