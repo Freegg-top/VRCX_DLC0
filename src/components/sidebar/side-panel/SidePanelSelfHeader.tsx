@@ -40,6 +40,7 @@ import { presenceLocationTag, presenceOf } from '@/domain/friends/presence';
 import { useNowMs } from '@/lib/useNowMs';
 import { cn } from '@/lib/utils';
 import type { AccountPresence } from '@/platform/tauri/bindings';
+import { userImage } from '@/services/entityMediaService';
 import type {
     AccountIdentity,
     AccountRecord
@@ -231,6 +232,8 @@ export function SidePanelSelfHeader() {
     // 聚焦非活跃账号时的「自账号行」：注册表记录 + presence 快照。
     // presence 契约只给 online/idle/offline，不带 VRChat 状态（active/busy…），
     // 因此 status 留空：菜单里不预选任何状态项，签名 / 位置用 presence 的真实值。
+    // 档案装扮（头像框 / 铭牌 / 横幅 / 资料特效 / 徽章）同样取自 presence：
+    // 字段名与活跃自卡（currentUser 快照）、好友行完全同款，自卡与资料卡种子直接消费。
     const focusedSelfRow = useMemo<SidebarFriendRecord | null>(() => {
         if (
             !focusedAccount ||
@@ -247,9 +250,20 @@ export function SidePanelSelfHeader() {
                 focusedAccount.username ||
                 focusedAccount.userId,
             username: focusedAccount.username,
-            iconUrl: focusedAccount.avatarUrl ?? undefined,
+            // 头像优先用 presence 的 iconUrl（第二通道自身事件，比注册表概览新），
+            // 缺失时回退注册表头像。
+            iconUrl: presence?.iconUrl || focusedAccount.avatarUrl || undefined,
             status: '',
-            statusDescription: presence?.statusDescription ?? ''
+            statusDescription: presence?.statusDescription ?? '',
+            // 「字段存在则用」：presence 没带的装扮不填（undefined），
+            // 显式 null 也按空处理（后端 None 时直接省略键）。
+            iconFrame: presence?.iconFrame ?? undefined,
+            nameplateEffect: presence?.nameplateEffect ?? undefined,
+            profileEffect: presence?.profileEffect ?? undefined,
+            bannerUrl: presence?.bannerUrl ?? undefined,
+            bannerType: presence?.bannerType ?? undefined,
+            bannerColor: presence?.bannerColor ?? undefined,
+            badges: presence?.badges ?? undefined
         };
     }, [currentUserId, focusedAccount, focusedUserId, presences]);
     // 自账号动作：聚焦非活跃账号时整组动作切到该账号身份（带 actingUserId）；
@@ -357,6 +371,15 @@ export function SidePanelSelfHeader() {
         // 实时在场副行（位置 / 状态描述），与真实单账号卡的副行同构。
         const focusedPresence = presences[focusedAccount.userId] ?? null;
         const focusedPresenceText = accountPresenceLine(t, focusedPresence);
+        // 个性装扮与活跃自卡同款：头像框 / 铭牌同样受侧栏装扮开关控制。
+        const focusedIconFrameId = showSidebarAvatarFrame
+            ? focusedSelfRow.iconFrame?.trim()
+            : '';
+        const focusedNameplateId = showSidebarNameplate
+            ? focusedSelfRow.nameplateEffect?.trim()
+            : '';
+        // 头像走 userImage（与活跃自卡 / 好友行同一条 URL 归一化链路）。
+        const focusedImageUrl = userImage(focusedSelfRow, 64);
         const openFocusedProfile = () => openFriend(focusedSelfRow);
         const renderFocusedActionItems = (
             slots: typeof CONTEXT_MENU_SLOTS | typeof DROPDOWN_MENU_SLOTS
@@ -374,7 +397,10 @@ export function SidePanelSelfHeader() {
             />
         );
         return (
-            <div className="vrcx-0-side-panel-self flex shrink-0 items-center pt-4 pr-1.5 pb-2 pl-0.5">
+            <div
+                className="vrcx-0-side-panel-self flex shrink-0 items-center pt-4 pr-1.5 pb-2 pl-0.5"
+                {...decorationHover.hoverProps}
+            >
                 <ContextMenu>
                     <ContextMenuTrigger
                         render={
@@ -385,6 +411,13 @@ export function SidePanelSelfHeader() {
                                 }
                                 className="relative isolate mr-1.5 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5"
                             >
+                                {/* 铭牌特效：与活跃自卡同款，铺在卡片右侧底层 */}
+                                {focusedNameplateId ? (
+                                    <ProfileNameplate
+                                        templateId={focusedNameplateId}
+                                        active={decorationHover.active}
+                                    />
+                                ) : null}
                                 {/* 头像可点：以聚焦账号身份查看资料 */}
                                 <button
                                     type="button"
@@ -394,8 +427,18 @@ export function SidePanelSelfHeader() {
                                 >
                                     <UserStatusAvatar
                                         size="lg"
-                                        imageUrl={
-                                            focusedAccount.avatarUrl || ''
+                                        imageUrl={focusedImageUrl}
+                                        frame={
+                                            focusedIconFrameId ? (
+                                                <ProfileAvatarFrame
+                                                    templateId={
+                                                        focusedIconFrameId
+                                                    }
+                                                    active={
+                                                        decorationHover.active
+                                                    }
+                                                />
+                                            ) : null
                                         }
                                     />
                                 </button>

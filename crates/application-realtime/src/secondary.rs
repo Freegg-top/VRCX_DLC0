@@ -18,7 +18,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use vrcx_0_application_core::FileCache;
 use vrcx_0_contracts::feed_live::FeedLiveEntry;
 use vrcx_0_core::derived_keys;
@@ -26,7 +26,7 @@ use vrcx_0_core::friends::{
     normalize_user_id, FriendBaselineEntry, FriendBaselinePresence, FriendRecord,
     FriendRosterBaseline,
 };
-use vrcx_0_core::json::{text_of, JsonExt};
+use vrcx_0_core::json::{text_of, JsonExt, RawJson};
 use vrcx_0_core::location::{is_real_instance, parse_location};
 use vrcx_0_core::presence::is_offline_location_proof;
 use vrcx_0_core::realtime::RealtimeWsMessagePayload;
@@ -65,7 +65,7 @@ pub struct SecondaryRosterEntry {
 /// - `location` / `world_id` / `world_name`：当前位置。
 ///
 /// 通道停止或被认证拒绝时由应用层清空（见 `clear_presence`）。
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct SecondaryPresenceSnapshot {
     pub state: String,
     pub status: String,
@@ -73,6 +73,27 @@ pub struct SecondaryPresenceSnapshot {
     pub location: String,
     pub world_id: String,
     pub world_name: String,
+    // ---- 自卡装扮 ----------------------------------------------------------
+    // 来源是该账号自己的完整用户档案（第二通道 `GET /users/{self}`，活跃账号
+    // 则是主通道 currentUser 快照）。键集与好友侧 `friend_profile_json` 的
+    // 装扮子集一致；None = 还没拉到，前端按缺失处理。
+    /// 头像框（inventory template id）。
+    pub icon_frame: Option<String>,
+    /// 铭牌特效（inventory template id）。
+    pub nameplate_effect: Option<String>,
+    /// 资料页特效（inventory template id）。
+    pub profile_effect: Option<String>,
+    /// 资料横幅图片 URL。
+    pub banner_url: Option<String>,
+    /// 横幅类型（`color` / `image` / `avatarBanner` 等）。
+    pub banner_type: Option<String>,
+    /// 横幅纯色（六位十六进制，无 `#`）。
+    pub banner_color: Option<String>,
+    /// 资料图 URL（`iconUrl`）。
+    pub icon_url: Option<String>,
+    /// 勋章数组（原样保存载荷里的徽章对象，结构未知；
+    /// 架构边界：公开 JSON 载荷在类型上用 RawJson 显式标注）。
+    pub badges: Option<Vec<RawJson>>,
 }
 
 impl SecondaryPresenceSnapshot {
@@ -83,6 +104,60 @@ impl SecondaryPresenceSnapshot {
             && self.location.trim().is_empty()
             && self.world_id.trim().is_empty()
             && self.world_name.trim().is_empty()
+            && !self.has_decoration()
+    }
+
+    /// 是否持有任何装扮字段（自卡装扮来自档案补拉，与在场字段互不覆盖）。
+    fn has_decoration(&self) -> bool {
+        self.icon_frame.is_some()
+            || self.nameplate_effect.is_some()
+            || self.profile_effect.is_some()
+            || self.banner_url.is_some()
+            || self.banner_type.is_some()
+            || self.banner_color.is_some()
+            || self.icon_url.is_some()
+            || self.badges.is_some()
+    }
+
+    /// 用一份完整用户对象刷新自卡装扮子集，返回快照是否因此变化。
+    ///
+    /// 数据来源有两条，共用这一份提取规则，保证活跃账号与副账号的自卡表现
+    /// 一致：副账号是第二通道的 `GET /users/{self}`，活跃账号是主通道
+    /// currentUser 快照（登录 / 定时刷新时的完整用户对象）。
+    ///
+    /// 键集与好友侧 [`vrcx_0_core::friends::friend_profile_json`] 的装扮子集
+    /// 一致（iconFrame / nameplateEffect / profileEffect / bannerUrl /
+    /// bannerType / bannerColor / iconUrl / badges）。整组替换而不是合并：
+    /// 完整档案里没有的键说明该装扮已被卸下，旧值必须清掉。
+    /// 不碰 state / status / location 等在场字段——REST 往返可能比 WS 正在
+    /// 维护的实时在场更旧，回填会把自卡冲回过去。
+    pub fn apply_self_profile_value(&mut self, value: &Value) -> bool {
+        let Some(object) = value.as_object() else {
+            return false;
+        };
+        let mut changed = false;
+        changed |= replace_profile_string(&mut self.icon_frame, object, "iconFrame");
+        changed |= replace_profile_string(&mut self.nameplate_effect, object, "nameplateEffect");
+        changed |= replace_profile_string(&mut self.profile_effect, object, "profileEffect");
+        changed |= replace_profile_string(&mut self.banner_url, object, "bannerUrl");
+        changed |= replace_profile_string(&mut self.banner_type, object, "bannerType");
+        changed |= replace_profile_string(&mut self.banner_color, object, "bannerColor");
+        changed |= replace_profile_string(&mut self.icon_url, object, "iconUrl");
+        let badges = object
+            .get("badges")
+            .and_then(Value::as_array)
+            .filter(|badges| !badges.is_empty())
+            .map(|badges| {
+                badges
+                    .iter()
+                    .map(|badge| RawJson::from(badge.clone()))
+                    .collect::<Vec<_>>()
+            });
+        if self.badges != badges {
+            self.badges = badges;
+            changed = true;
+        }
+        changed
     }
 
     /// 应用一条**自身用户**事件（user-update / user-location）；非自身事件返回 false。
@@ -161,6 +236,25 @@ impl SecondaryPresenceSnapshot {
             _ => false,
         }
     }
+}
+
+/// 用用户对象里的字符串字段整份替换目标值；缺键 / 空串 / 类型不符都当「没有」。
+fn replace_profile_string(
+    target: &mut Option<String>,
+    object: &Map<String, Value>,
+    key: &str,
+) -> bool {
+    let next = object
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    if *target == next {
+        return false;
+    }
+    *target = next;
+    true
 }
 
 /// 单个非活跃账号的实时事件处理器（好友事件 + 自身在场事件）。
@@ -339,6 +433,42 @@ impl SecondaryRealtimeChannel {
         self.lock_presence().clone()
     }
 
+    /// 应用一次自身完整档案（`GET /users/{self}`），只刷新自卡装扮字段。
+    ///
+    /// 返回装扮变化后的新快照（无变化 = None）：应用层据此发一次
+    /// `secondarySelfUpdate`，前端自卡立刻换上头像框 / 横幅 / 徽章。
+    /// 在场字段（state / location）不动——档案里的位置可能比 WS 正在维护的
+    /// 实时位置旧。
+    pub fn apply_self_profile(&self, profile: &Value) -> Option<SecondaryPresenceSnapshot> {
+        let mut presence = self.lock_presence();
+        presence
+            .apply_self_profile_value(profile)
+            .then(|| presence.clone())
+    }
+
+    /// 这条消息是否可能是自卡装扮变化的信号（本账号的 user-update）。
+    ///
+    /// VRChat 的 user-update 常常只带增量字段，装扮未必齐全；应用层据此按
+    /// 60 秒节流补拉自己的完整档案。user-location 只动位置，好友事件不带
+    /// 本人档案，一律返回 false。
+    pub fn own_profile_update(&self, payload: &RealtimeWsMessagePayload) -> bool {
+        let Some(event_kind) = RealtimeWsEventKind::from_payload(payload) else {
+            return false;
+        };
+        if !matches!(event_kind, RealtimeWsEventKind::UserUpdate) {
+            return false;
+        }
+        let content = payload.json.get("content").unwrap_or(&Value::Null);
+        let Some(user) = content.get("user").and_then(Value::as_object) else {
+            return false;
+        };
+        let event_user_id = normalize_user_id(&first_owned([
+            user.text_field("id"),
+            content.text_field("userId"),
+        ]));
+        !event_user_id.is_empty() && event_user_id == self.owner_user_id.as_str()
+    }
+
     /// WS 连接建立：没有明确 state 时按在线兜底（通道本身即是在线证据）。
     pub fn mark_connected(&self) {
         let mut presence = self.lock_presence();
@@ -423,7 +553,7 @@ mod tests {
     use serde_json::{json, Value};
     use vrcx_0_core::realtime::RealtimeWsMessagePayload;
 
-    use super::{SecondaryRealtimeChannel, SecondaryRosterEntry};
+    use super::{SecondaryPresenceSnapshot, SecondaryRealtimeChannel, SecondaryRosterEntry};
     use crate::InstanceDwellRegistry;
 
     fn channel() -> SecondaryRealtimeChannel {
@@ -916,5 +1046,146 @@ mod tests {
         })));
 
         assert!(channel.presence_snapshot().location.is_empty());
+    }
+
+    fn own_profile() -> Value {
+        json!({
+            "id": "usr_owner",
+            "state": "offline",
+            "location": "wrld_9:9",
+            "status": "busy",
+            "statusDescription": "rest",
+            "iconFrame": "frame_1",
+            "nameplateEffect": " nameplate_1 ",
+            "profileEffect": "effect_1",
+            "bannerUrl": "https://images.example/banner.png",
+            "bannerType": "userBanner",
+            "bannerColor": "112233",
+            "iconUrl": "",
+            "badges": [{ "badgeId": "bdg_1" }]
+        })
+    }
+
+    #[test]
+    fn self_profile_fills_only_the_decoration_fields() {
+        let channel = presence_channel();
+
+        let snapshot = channel
+            .apply_self_profile(&own_profile())
+            .expect("decoration changes the snapshot");
+
+        assert_eq!(snapshot.icon_frame.as_deref(), Some("frame_1"));
+        assert_eq!(snapshot.nameplate_effect.as_deref(), Some("nameplate_1"));
+        assert_eq!(snapshot.profile_effect.as_deref(), Some("effect_1"));
+        assert_eq!(
+            snapshot.banner_url.as_deref(),
+            Some("https://images.example/banner.png")
+        );
+        assert_eq!(snapshot.banner_type.as_deref(), Some("userBanner"));
+        assert_eq!(snapshot.banner_color.as_deref(), Some("112233"));
+        assert_eq!(snapshot.icon_url, None, "空串按「没有这个装扮」处理");
+        // badges 是 RawJson（架构边界），按解包后的 Value 比较。
+        assert_eq!(
+            snapshot
+                .badges
+                .as_ref()
+                .and_then(|badges| badges.first())
+                .map(|badge| badge.0.clone()),
+            Some(json!({ "badgeId": "bdg_1" }))
+        );
+        // 档案里的旧在在场字段不能覆盖 WS 正在维护的实时状态。
+        assert!(snapshot.state.is_empty());
+        assert!(snapshot.location.is_empty());
+        assert!(snapshot.status.is_empty());
+
+        // 同一份档案再应用一次：快照没变 → 不产生投影。
+        assert!(channel.apply_self_profile(&own_profile()).is_none());
+    }
+
+    #[test]
+    fn self_profile_replaces_removed_decoration_fields() {
+        let channel = presence_channel();
+        channel
+            .apply_self_profile(&json!({
+                "id": "usr_owner",
+                "iconFrame": "frame_1",
+                "bannerUrl": "https://images.example/banner-1.png"
+            }))
+            .expect("first decoration");
+
+        // 用户卸下头像框、换横幅：完整档案里没有 iconFrame，旧值必须清掉。
+        let snapshot = channel
+            .apply_self_profile(&json!({
+                "id": "usr_owner",
+                "bannerUrl": "https://images.example/banner-2.png"
+            }))
+            .expect("changed decoration");
+        assert_eq!(snapshot.icon_frame, None);
+        assert_eq!(
+            snapshot.banner_url.as_deref(),
+            Some("https://images.example/banner-2.png")
+        );
+    }
+
+    #[test]
+    fn own_events_keep_the_fetched_decoration() {
+        let channel = presence_channel();
+        channel
+            .apply_self_profile(&json!({ "id": "usr_owner", "iconFrame": "frame_1" }))
+            .expect("decoration");
+
+        channel.apply_message(&payload(json!({
+            "type": "user-update",
+            "content": {
+                "userId": "usr_owner",
+                "user": { "id": "usr_owner", "state": "online", "location": "wrld_1:1" }
+            }
+        })));
+
+        let presence = channel.presence_snapshot();
+        assert_eq!(presence.state, "online");
+        assert_eq!(presence.icon_frame.as_deref(), Some("frame_1"));
+    }
+
+    #[test]
+    fn clear_presence_drops_the_decoration_too() {
+        let channel = presence_channel();
+        channel
+            .apply_self_profile(&json!({ "id": "usr_owner", "iconFrame": "frame_1" }))
+            .expect("decoration");
+
+        channel.clear_presence();
+
+        assert_eq!(
+            channel.presence_snapshot(),
+            SecondaryPresenceSnapshot::default()
+        );
+    }
+
+    #[test]
+    fn own_profile_update_flags_only_the_own_user_update() {
+        let channel = presence_channel();
+
+        assert!(channel.own_profile_update(&payload(json!({
+            "type": "user-update",
+            "content": {
+                "userId": "usr_owner",
+                "user": { "id": "usr_owner", "iconFrame": "frame_1" }
+            }
+        }))));
+        // 好友 / 别的账号的 user-update 不是本人档案信号。
+        assert!(!channel.own_profile_update(&payload(json!({
+            "type": "user-update",
+            "content": { "userId": "usr_friend", "user": { "id": "usr_friend" } }
+        }))));
+        // 位置事件只动位置，不带档案。
+        assert!(!channel.own_profile_update(&payload(json!({
+            "type": "user-location",
+            "content": { "userId": "usr_owner", "location": "wrld_1:1" }
+        }))));
+        assert!(!channel.own_profile_update(&payload(json!({
+            "type": "friend-online",
+            "content": { "userId": "usr_owner", "user": { "id": "usr_owner" } }
+        }))));
     }
 }

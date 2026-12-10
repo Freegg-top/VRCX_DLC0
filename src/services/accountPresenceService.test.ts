@@ -21,8 +21,6 @@ vi.mock('@/repositories/configRepository', () => ({
     default: { getString: configMocks.getString }
 }));
 
-import type { AccountPresence } from '@/platform/tauri/bindings';
-
 import {
     applyAccountSelfProjection,
     getAccountPresenceSnapshot,
@@ -30,12 +28,13 @@ import {
     registerAccountSelfProjectionHandler,
     resetAccountPresenceWatch,
     startAccountPresenceWatch,
-    subscribeAccountPresences
+    subscribeAccountPresences,
+    type AccountPresenceRecord
 } from './accountPresenceService';
 
 function presenceRow(
-    overrides: Partial<AccountPresence> = {}
-): AccountPresence {
+    overrides: Partial<AccountPresenceRecord> = {}
+): AccountPresenceRecord {
     return {
         ownerUserId: 'usr_other',
         state: 'online',
@@ -227,12 +226,116 @@ describe('accountPresenceService', () => {
 
         expect(getAccountPresenceSnapshot()).toBe(before);
     });
+
+    // —— 档案装扮字段（头像框 / 铭牌 / 横幅 / 资料特效 / 徽章）——
+    // 聚焦态自卡靠它们显示该账号自己的个性装扮，因此白名单收什么、丢什么必须钉死。
+
+    it('keeps the profile decoration fields the backend sends', async () => {
+        mocks.appAccountPresenceList.mockResolvedValue([
+            {
+                ...presenceRow(),
+                iconFrame: ' frame_x ',
+                nameplateEffect: 'plate_x',
+                profileEffect: 'effect_x',
+                bannerUrl: 'https://example.com/banner.png',
+                bannerType: 'banner',
+                bannerColor: '#ff00ff',
+                iconUrl: 'https://example.com/avatar.png',
+                badges: [{ id: 'bdg_1', name: 'Badge' }]
+            }
+        ]);
+
+        await refreshAccountPresences();
+        const row = getAccountPresenceSnapshot().usr_other;
+
+        expect(row).toMatchObject({
+            // 文本两端空白按契约归一化（与在场字段同款）。
+            iconFrame: 'frame_x',
+            nameplateEffect: 'plate_x',
+            profileEffect: 'effect_x',
+            bannerUrl: 'https://example.com/banner.png',
+            bannerType: 'banner',
+            bannerColor: '#ff00ff',
+            iconUrl: 'https://example.com/avatar.png'
+        });
+        expect(row?.badges).toEqual([{ id: 'bdg_1', name: 'Badge' }]);
+    });
+
+    it('drops profile fields whose type does not match', async () => {
+        mocks.appAccountPresenceList.mockResolvedValue([
+            {
+                ...presenceRow(),
+                iconFrame: 42,
+                nameplateEffect: { id: 'plate_x' },
+                profileEffect: true,
+                bannerUrl: ['https://example.com/banner.png'],
+                bannerType: 0,
+                bannerColor: null,
+                iconUrl: 12,
+                badges: 'bdg_1'
+            }
+        ]);
+
+        await refreshAccountPresences();
+        const row = getAccountPresenceSnapshot().usr_other;
+
+        // 脏数据整字段丢弃（键都不写），不让它污染自卡装扮。
+        expect(row).not.toHaveProperty('iconFrame');
+        expect(row).not.toHaveProperty('nameplateEffect');
+        expect(row).not.toHaveProperty('profileEffect');
+        expect(row).not.toHaveProperty('bannerUrl');
+        expect(row).not.toHaveProperty('bannerType');
+        expect(row).not.toHaveProperty('iconUrl');
+        expect(row).not.toHaveProperty('badges');
+        // 显式 null 是合法值（后端明确「没装备」），照收。
+        expect(row?.bannerColor).toBeNull();
+        // 在场字段不受影响。
+        expect(row?.state).toBe('online');
+    });
+
+    it('normalizes an empty decoration string to null and keeps only badge objects', async () => {
+        mocks.appAccountPresenceList.mockResolvedValue([
+            {
+                ...presenceRow(),
+                iconFrame: '   ',
+                nameplateEffect: 'plate_x',
+                badges: [{ id: 'bdg_1' }, 'bdg_2', 3, null, ['bdg_3']]
+            }
+        ]);
+
+        await refreshAccountPresences();
+        const row = getAccountPresenceSnapshot().usr_other;
+
+        expect(row?.iconFrame).toBeNull();
+        expect(row?.nameplateEffect).toBe('plate_x');
+        expect(row?.badges).toEqual([{ id: 'bdg_1' }]);
+    });
+
+    it('publishes a new snapshot reference when only the decorations change', async () => {
+        mocks.appAccountPresenceList.mockResolvedValue([presenceRow()]);
+        await refreshAccountPresences();
+        const first = getAccountPresenceSnapshot();
+
+        mocks.appAccountPresenceList.mockResolvedValue([
+            presenceRow({ iconFrame: 'frame_x' })
+        ]);
+        await refreshAccountPresences();
+
+        // 装扮也要进指纹：否则自卡要等下一次在场变化才会刷新。
+        expect(getAccountPresenceSnapshot()).not.toBe(first);
+        expect(getAccountPresenceSnapshot().usr_other?.iconFrame).toBe(
+            'frame_x'
+        );
+    });
 });
 
 describe('applyAccountSelfProjection (per-owner 自身实时投影接线位)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         resetAccountPresenceWatch();
+        // 显式回到「空快照」：clearAllMocks 不清实现，
+        // 上一组用例留下的 mockResolvedValue 会漏进这里。
+        mocks.appAccountPresenceList.mockResolvedValue([]);
         mocks.appWorldSummariesGet.mockResolvedValue({});
         configMocks.getString.mockResolvedValue('[]');
     });
@@ -291,5 +394,62 @@ describe('applyAccountSelfProjection (per-owner 自身实时投影接线位)', (
             'usr_a',
             'usr_b'
         ]);
+    });
+
+    // —— 投影与档案装扮 ——
+    // 投影载荷只保证在场字段；装扮字段缺失时必须沿用旧值，
+    // 否则一次在场变化就会把聚焦自卡的头像框 / 铭牌闪掉。
+
+    it('carries the decorations a projection sends', () => {
+        applyAccountSelfProjection(
+            presenceRow({
+                iconFrame: 'frame_x',
+                nameplateEffect: 'plate_x'
+            })
+        );
+
+        expect(getAccountPresenceSnapshot().usr_other).toMatchObject({
+            iconFrame: 'frame_x',
+            nameplateEffect: 'plate_x'
+        });
+    });
+
+    it('keeps the previous decorations when a projection omits them', async () => {
+        mocks.appAccountPresenceList.mockResolvedValue([
+            presenceRow({
+                iconFrame: 'frame_x',
+                nameplateEffect: 'plate_x'
+            })
+        ]);
+        await refreshAccountPresences();
+
+        // 载荷只带在场字段（装扮键整体缺失）。
+        applyAccountSelfProjection(
+            presenceRow({ statusDescription: '实时签名' })
+        );
+        const row = getAccountPresenceSnapshot().usr_other;
+
+        expect(row?.statusDescription).toBe('实时签名');
+        expect(row?.iconFrame).toBe('frame_x');
+        expect(row?.nameplateEffect).toBe('plate_x');
+    });
+
+    it('clears a decoration when a projection explicitly says none', async () => {
+        mocks.appAccountPresenceList.mockResolvedValue([
+            presenceRow({
+                iconFrame: 'frame_x',
+                nameplateEffect: 'plate_x'
+            })
+        ]);
+        await refreshAccountPresences();
+
+        applyAccountSelfProjection(
+            presenceRow({ iconFrame: null, nameplateEffect: 'plate_x' })
+        );
+        const row = getAccountPresenceSnapshot().usr_other;
+
+        // 显式 null = 后端明确「没装备」：照收，不继承旧值。
+        expect(row?.iconFrame).toBeNull();
+        expect(row?.nameplateEffect).toBe('plate_x');
     });
 });

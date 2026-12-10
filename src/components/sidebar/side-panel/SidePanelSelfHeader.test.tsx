@@ -48,10 +48,15 @@ vi.mock('@/components/location/useLocationMetadata', () => ({
     useLocationMetadata: () => null
 }));
 
-// 头像装饰（相框/铭牌）：避免 vrchatMediaRepository 链。
+// 头像装饰（相框/铭牌）：避免 vrchatMediaRepository 链；
+// 渲染成带 templateId 的标记，聚焦态装扮渲染才能断言。
 vi.mock('@/components/ProfileDecorations', () => ({
-    ProfileAvatarFrame: () => null,
-    ProfileNameplate: () => null,
+    ProfileAvatarFrame: ({ templateId }: { templateId: string }) => (
+        <span data-avatar-frame={templateId} />
+    ),
+    ProfileNameplate: ({ templateId }: { templateId: string }) => (
+        <span data-nameplate={templateId} />
+    ),
     useDecorationHover: () => ({ hoverProps: {}, active: false })
 }));
 
@@ -102,7 +107,7 @@ vi.mock('@/services/entityMediaService', () => ({
 // 这里用内存快照替身；个别用例通过 presenceMocks.setRows 覆盖。
 const presenceMocks = vi.hoisted(() => {
     const listeners = new Set<() => void>();
-    let snapshot: Record<string, AccountPresence> = {};
+    let snapshot: Record<string, AccountPresenceRecord> = {};
     return {
         startAccountPresenceWatch: vi.fn(() => () => {}),
         subscribeAccountPresences: (listener: () => void) => {
@@ -113,7 +118,7 @@ const presenceMocks = vi.hoisted(() => {
         },
         getAccountPresenceSnapshot: () => snapshot,
         /** 测试用：替换快照并通知订阅者。 */
-        setRows(rows: AccountPresence[]) {
+        setRows(rows: AccountPresenceRecord[]) {
             snapshot = Object.fromEntries(
                 rows.map((row) => [row.ownerUserId, row])
             );
@@ -159,11 +164,12 @@ vi.mock('@/repositories/configRepository', () => ({
     )
 }));
 
-import type { AccountPresence } from '@/platform/tauri/bindings';
+import type { AccountPresenceRecord } from '@/services/accountPresenceService';
 import type { AccountRecord } from '@/shared/accounts/identity';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useMultiAccountStore } from '@/state/multiAccountStore';
+import { usePreferencesStore } from '@/state/preferencesStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
 import { SidePanelSelfHeader } from './SidePanelSelfHeader';
@@ -245,6 +251,11 @@ describe('SidePanelSelfHeader 多账号聚焦', () => {
         useAccountRegistryStore.getState().resetAccountRegistry();
         useAccountScopeStore.getState().restoreMergedView();
         useMultiAccountStore.getState().resetMultiAccountSettings();
+        // 侧栏装扮开关回到默认（开），避免用例间串味。
+        usePreferencesStore.setState({
+            showSidebarAvatarFrame: true,
+            showSidebarNameplate: true
+        });
         useRuntimeStore.setState((state) => ({
             auth: {
                 ...state.auth,
@@ -739,6 +750,113 @@ describe('SidePanelSelfHeader 多账号聚焦', () => {
         expect(
             screen.getByText('dialog.user.action.edit_social_status')
         ).toBeTruthy();
+    });
+
+    // —— 聚焦态：显示该账号自己的个性装扮（与活跃自卡同款渲染）——
+    // 数据源是 presence 的档案装扮字段；渲染链路与活跃自卡一致
+    // （ProfileAvatarFrame 挂在头像上、ProfileNameplate 铺在卡片右侧底层）。
+    const decoratedPresence = {
+        ownerUserId: 'usr_friend',
+        state: 'online' as const,
+        statusDescription: '摸鱼中',
+        location: 'wrld_x:12345',
+        worldId: 'wrld_x',
+        worldName: 'Some World',
+        iconFrame: 'frame_x',
+        nameplateEffect: 'plate_x',
+        profileEffect: 'effect_x',
+        bannerUrl: 'https://example.com/banner.png',
+        bannerType: 'banner',
+        bannerColor: '#ff00ff',
+        iconUrl: 'https://example.com/avatar.png',
+        badges: [{ id: 'bdg_1', name: 'Badge' }]
+    };
+
+    it('聚焦态 + presence 带档案装扮：渲染该账号的头像框 / 铭牌，档案字段带进自账号行', async () => {
+        seedTwoOnlineAccounts();
+        presenceMocks.setRows([decoratedPresence]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_friend');
+
+        const { container } = render(<SidePanelSelfHeader />);
+
+        // 装扮挂在聚焦卡内部：铭牌铺在卡片里、头像框套在可点的头像上
+        // （与活跃自卡同一套结构，不是另起一层）。
+        const focusView = container.querySelector('[data-self-focus-view]');
+        expect(
+            focusView?.querySelector('[data-nameplate="plate_x"]')
+        ).not.toBeNull();
+        expect(
+            focusView?.querySelector('button [data-avatar-frame="frame_x"]')
+        ).not.toBeNull();
+
+        // 自账号行（动作身份 + 资料卡种子）带上同款档案字段。
+        const input =
+            selfActionsMocks.useFriendsSidebarActions.mock.calls.at(-1)?.[0];
+        const currentUser = input?.currentUser as
+            | Record<string, unknown>
+            | undefined;
+        expect(currentUser).toMatchObject({
+            id: 'usr_friend',
+            iconFrame: 'frame_x',
+            nameplateEffect: 'plate_x',
+            profileEffect: 'effect_x',
+            bannerUrl: 'https://example.com/banner.png',
+            bannerType: 'banner',
+            bannerColor: '#ff00ff',
+            iconUrl: 'https://example.com/avatar.png'
+        });
+        expect(currentUser?.badges).toEqual([{ id: 'bdg_1', name: 'Badge' }]);
+
+        // 点头像看资料：种子行同样带装扮。
+        await userEvent.click(
+            screen.getByRole('button', { name: /虚夢.*view_profile/ })
+        );
+        expect(selfActionsMocks.actions.openFriend).toHaveBeenCalledWith(
+            expect.objectContaining({
+                id: 'usr_friend',
+                iconFrame: 'frame_x',
+                nameplateEffect: 'plate_x'
+            })
+        );
+    });
+
+    it('聚焦态：presence 不带装扮字段（离线 / 旧契约）时不渲染头像框 / 铭牌', () => {
+        seedTwoOnlineAccounts();
+        presenceMocks.setRows([
+            {
+                ownerUserId: 'usr_friend',
+                state: 'online',
+                statusDescription: '摸鱼中',
+                location: 'wrld_x:12345',
+                worldId: 'wrld_x',
+                worldName: 'Some World'
+            }
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_friend');
+
+        const html = render(<SidePanelSelfHeader />).container.innerHTML;
+
+        expect(html).not.toContain('data-avatar-frame');
+        expect(html).not.toContain('data-nameplate');
+    });
+
+    it('聚焦态：侧栏装扮开关关闭时不渲染头像框 / 铭牌（与活跃自卡同一组开关）', () => {
+        seedTwoOnlineAccounts();
+        presenceMocks.setRows([decoratedPresence]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_friend');
+        usePreferencesStore.setState({
+            showSidebarAvatarFrame: false,
+            showSidebarNameplate: false
+        });
+
+        const html = render(<SidePanelSelfHeader />).container.innerHTML;
+
+        expect(html).not.toContain('data-avatar-frame');
+        expect(html).not.toContain('data-nameplate');
+        // 行数据仍带装扮（开关只管渲染），资料卡种子照常有。
+        const input =
+            selfActionsMocks.useFriendsSidebarActions.mock.calls.at(-1)?.[0];
+        expect(input?.currentUser).toMatchObject({ iconFrame: 'frame_x' });
     });
 
     it('合流态：自账号动作不带 actingUserId（主会话原路径）', () => {

@@ -2993,6 +2993,10 @@ export type AccountOverview = {
  *  - 活跃账号取自主 realtime runtime 的 currentUser 投影；
  *  - 非活跃账号取各自第二通道的内存快照；
  *  - 没有通道 / 通道未连接时返回 `offline` + 空字段。
+ *
+ *  装扮字段（iconFrame 起）来自账号自己的完整用户档案：副账号由第二通道
+ *  连接后补拉 `GET /users/{self}`，活跃账号从 currentUser 快照提取。拉不到
+ *  （无通道 / 通道刚连上档案还没回来）时为 None，前端按缺失处理。
  */
 export type AccountPresence = {
     ownerUserId: OwnerId;
@@ -3001,6 +3005,22 @@ export type AccountPresence = {
     location: string;
     worldId: string | null;
     worldName: string | null;
+    /**  头像框（inventory template id）。 */
+    iconFrame?: string | null;
+    /**  铭牌特效（inventory template id）。 */
+    nameplateEffect?: string | null;
+    /**  资料页特效（inventory template id）。 */
+    profileEffect?: string | null;
+    /**  资料横幅图片 URL。 */
+    bannerUrl?: string | null;
+    /**  横幅类型（`color` / `image` / `avatarBanner` 等）。 */
+    bannerType?: string | null;
+    /**  横幅纯色（六位十六进制，无 `#`）。 */
+    bannerColor?: string | null;
+    /**  资料图 URL（`iconUrl`）。 */
+    iconUrl?: string | null;
+    /**  勋章数组（原样保存 VRChat 载荷里的徽章对象；结构未知）。 */
+    badges?: JsonValue[] | null;
 };
 
 /**
@@ -8727,6 +8747,9 @@ export type ScreenshotWindowImages = {
  *  前端要等 30 秒轮询 `accountPresenceList` 才能看到变化。这个投影在快照
  *  **变化时**立刻推送，payload 与主通道 currentUser 投影的字段语义一致，
  *  `ownerUserId` 让前端把更新落到对应账号的自卡上。
+ *
+ *  装扮字段（iconFrame 起）是可选的：第二通道连接后补拉一次自己的完整档案
+ *  （`GET /users/{self}`），拉回来才带上；None 不序列化，前端保留现值。
  */
 export type SecondarySelfUpdateProjection = {
     ownerUserId: OwnerId;
@@ -8738,6 +8761,22 @@ export type SecondarySelfUpdateProjection = {
     location: string;
     worldId: string;
     worldName: string;
+    /**  头像框（inventory template id）。 */
+    iconFrame?: string | null;
+    /**  铭牌特效（inventory template id）。 */
+    nameplateEffect?: string | null;
+    /**  资料页特效（inventory template id）。 */
+    profileEffect?: string | null;
+    /**  资料横幅图片 URL。 */
+    bannerUrl?: string | null;
+    /**  横幅类型（`color` / `image` / `avatarBanner` 等）。 */
+    bannerType?: string | null;
+    /**  横幅纯色（六位十六进制，无 `#`）。 */
+    bannerColor?: string | null;
+    /**  资料图 URL（`iconUrl`）。 */
+    iconUrl?: string | null;
+    /**  勋章数组（原样保存 VRChat 载荷里的徽章对象；结构未知）。 */
+    badges?: JsonValue[] | null;
     /**  产生本投影的时间（RFC3339）。 */
     updatedAt: string;
 };

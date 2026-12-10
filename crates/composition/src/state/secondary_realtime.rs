@@ -5,6 +5,7 @@ use vrcx_0_application::accounts::{
     AccountSyncStatus, SecondaryRealtimeAccountStatus, SecondaryRealtimeRuntime,
 };
 use vrcx_0_application_core::Error as ApplicationError;
+use vrcx_0_application_realtime::SecondaryPresenceSnapshot;
 use vrcx_0_core::location::parse_location;
 
 use crate::{Error, Result};
@@ -188,14 +189,59 @@ fn aggregate_account_presences<'a>(
 }
 
 fn offline_presence(owner_user_id: &str) -> AccountPresence {
+    presence_without_decoration(
+        owner_user_id,
+        AccountPresenceState::Offline,
+        String::new(),
+        String::new(),
+        None,
+        None,
+    )
+}
+
+/// 组装一条不带装扮的在场快照（装扮字段全部 None = 前端按缺失处理）。
+fn presence_without_decoration(
+    owner_user_id: &str,
+    state: AccountPresenceState,
+    status_description: String,
+    location: String,
+    world_id: Option<String>,
+    world_name: Option<String>,
+) -> AccountPresence {
     AccountPresence {
         owner_user_id: vrcx_0_core::OwnerId::new(owner_user_id),
-        state: AccountPresenceState::Offline,
-        status_description: String::new(),
-        location: String::new(),
-        world_id: None,
-        world_name: None,
+        state,
+        status_description,
+        location,
+        world_id,
+        world_name,
+        icon_frame: None,
+        nameplate_effect: None,
+        profile_effect: None,
+        banner_url: None,
+        banner_type: None,
+        banner_color: None,
+        icon_url: None,
+        badges: None,
     }
+}
+
+/// 把一份在场快照里的自卡装扮字段平铺到聚合卡。
+///
+/// 装扮是账号自己的资料属性，与在线状态无关：即使账号当前是 offline
+/// （刚收到离线位置、通道还没断），已拉到的装扮也应该继续显示。
+fn apply_decoration(presence: &mut AccountPresence, decoration: &SecondaryPresenceSnapshot) {
+    presence.icon_frame = decoration.icon_frame.clone();
+    presence.nameplate_effect = decoration.nameplate_effect.clone();
+    presence.profile_effect = decoration.profile_effect.clone();
+    presence.banner_url = decoration.banner_url.clone();
+    presence.banner_type = decoration.banner_type.clone();
+    presence.banner_color = decoration.banner_color.clone();
+    presence.icon_url = decoration.icon_url.clone();
+    presence.badges = decoration
+        .badges
+        .as_ref()
+        .map(|badges| badges.iter().map(|badge| badge.clone().0).collect());
 }
 
 /// 活跃账号：从主 realtime runtime 的 currentUser 投影提取。
@@ -207,15 +253,19 @@ fn presence_from_current_user_snapshot(
         snapshot.get("id").and_then(serde_json::Value::as_str) == Some(owner_user_id)
     }) else {
         // 活跃会话存在但投影还没建立：按在线兜底（登录态本身即在线证据）。
-        return AccountPresence {
-            owner_user_id: vrcx_0_core::OwnerId::new(owner_user_id),
-            state: AccountPresenceState::Online,
-            status_description: String::new(),
-            location: String::new(),
-            world_id: None,
-            world_name: None,
-        };
+        return presence_without_decoration(
+            owner_user_id,
+            AccountPresenceState::Online,
+            String::new(),
+            String::new(),
+            None,
+            None,
+        );
     };
+    // 自卡装扮来自 currentUser 快照（登录 / 刷新时的完整用户对象）。与副账号
+    // 的第二通道补拉共用同一份提取规则，两条通道的自卡表现保持一致。
+    let mut decoration = SecondaryPresenceSnapshot::default();
+    decoration.apply_self_profile_value(snapshot);
     let text = |key: &str| {
         snapshot
             .get(key)
@@ -237,25 +287,28 @@ fn presence_from_current_user_snapshot(
     let state = AccountPresenceState::from_pipeline_state(&text("state"))
         // 有活跃会话即在线；currentUser 投影里没有 state 字段时按 online 兜底。
         .unwrap_or(AccountPresenceState::Online);
-    if state == AccountPresenceState::Offline {
+    let mut presence = if state == AccountPresenceState::Offline {
         // offline 账号不携带位置（与「无通道 = offline 空字段」保持一致）。
-        return AccountPresence {
-            owner_user_id: vrcx_0_core::OwnerId::new(owner_user_id),
+        presence_without_decoration(
+            owner_user_id,
             state,
-            status_description: text("statusDescription"),
-            location: String::new(),
-            world_id: None,
-            world_name: None,
-        };
-    }
-    AccountPresence {
-        owner_user_id: vrcx_0_core::OwnerId::new(owner_user_id),
-        state,
-        status_description: text("statusDescription"),
-        location,
-        world_id: (!world_id.is_empty()).then_some(world_id),
-        world_name: (!world_name.is_empty()).then_some(world_name),
-    }
+            text("statusDescription"),
+            String::new(),
+            None,
+            None,
+        )
+    } else {
+        presence_without_decoration(
+            owner_user_id,
+            state,
+            text("statusDescription"),
+            location,
+            (!world_id.is_empty()).then_some(world_id),
+            (!world_name.is_empty()).then_some(world_name),
+        )
+    };
+    apply_decoration(&mut presence, &decoration);
+    presence
 }
 
 /// 副账号：从第二通道的自身用户事件快照提取。
@@ -266,26 +319,30 @@ fn presence_from_secondary_snapshot(
     let state = AccountPresenceState::from_pipeline_state(&presence.state)
         .unwrap_or(AccountPresenceState::Online);
     let status_description = presence.status_description.trim().to_string();
-    if state == AccountPresenceState::Offline {
-        return AccountPresence {
-            owner_user_id: vrcx_0_core::OwnerId::new(owner_user_id),
+    let mut account = if state == AccountPresenceState::Offline {
+        presence_without_decoration(
+            owner_user_id,
             state,
             status_description,
-            location: String::new(),
-            world_id: None,
-            world_name: None,
-        };
-    }
-    let world_id = presence.world_id.trim().to_string();
-    let world_name = presence.world_name.trim().to_string();
-    AccountPresence {
-        owner_user_id: vrcx_0_core::OwnerId::new(owner_user_id),
-        state,
-        status_description,
-        location: presence.location.trim().to_string(),
-        world_id: (!world_id.is_empty()).then_some(world_id),
-        world_name: (!world_name.is_empty()).then_some(world_name),
-    }
+            String::new(),
+            None,
+            None,
+        )
+    } else {
+        let world_id = presence.world_id.trim().to_string();
+        let world_name = presence.world_name.trim().to_string();
+        presence_without_decoration(
+            owner_user_id,
+            state,
+            status_description,
+            presence.location.trim().to_string(),
+            (!world_id.is_empty()).then_some(world_id),
+            (!world_name.is_empty()).then_some(world_name),
+        )
+    };
+    // 装扮是资料属性：offline 也保留（账号仍连着，只是位置为离线）。
+    apply_decoration(&mut account, presence);
+    account
 }
 
 #[cfg(test)]
@@ -318,6 +375,8 @@ mod tests {
                     location: "wrld_2:2".into(),
                     world_id: "wrld_2".into(),
                     world_name: "World Two".into(),
+                    icon_frame: Some("frame_secondary".into()),
+                    ..SecondaryPresenceSnapshot::default()
                 })
             },
         );
@@ -331,6 +390,8 @@ mod tests {
         assert_eq!(presences[1].state, AccountPresenceState::Online);
         assert_eq!(presences[1].status_description, "secondary");
         assert_eq!(presences[1].world_id.as_deref(), Some("wrld_2"));
+        // 聚合命令透传第二通道快照里的自卡装扮。
+        assert_eq!(presences[1].icon_frame.as_deref(), Some("frame_secondary"));
 
         // 没有通道的账号 = offline + 空字段。
         assert_eq!(presences[2].owner_user_id.as_str(), "usr_no_channel");
@@ -338,6 +399,7 @@ mod tests {
         assert!(presences[2].location.is_empty());
         assert_eq!(presences[2].world_id, None);
         assert_eq!(presences[2].world_name, None);
+        assert_eq!(presences[2].icon_frame, None);
     }
 
     #[test]
@@ -388,6 +450,7 @@ mod tests {
                 location: "wrld_2:2".into(),
                 world_id: "wrld_2".into(),
                 world_name: "World Two".into(),
+                ..SecondaryPresenceSnapshot::default()
             },
         );
         assert_eq!(presence.state, AccountPresenceState::Idle);
@@ -408,6 +471,7 @@ mod tests {
                 location: "offline:offline".into(),
                 world_id: "wrld_2".into(),
                 world_name: "World Two".into(),
+                ..SecondaryPresenceSnapshot::default()
             },
         );
         assert_eq!(presence.state, AccountPresenceState::Offline);
@@ -415,5 +479,123 @@ mod tests {
         assert!(presence.location.is_empty());
         assert_eq!(presence.world_id, None);
         assert_eq!(presence.world_name, None);
+    }
+
+    fn secondary_snapshot_with_decoration(state: &str) -> SecondaryPresenceSnapshot {
+        SecondaryPresenceSnapshot {
+            state: state.into(),
+            status: "active".into(),
+            status_description: "with look".into(),
+            location: "wrld_2:2".into(),
+            world_id: "wrld_2".into(),
+            world_name: "World Two".into(),
+            icon_frame: Some("frame_1".into()),
+            nameplate_effect: Some("nameplate_1".into()),
+            profile_effect: Some("effect_1".into()),
+            banner_url: Some("https://images.example/banner.png".into()),
+            banner_type: Some("userBanner".into()),
+            banner_color: Some("112233".into()),
+            icon_url: Some("https://images.example/icon.png".into()),
+            badges: Some(vec![json!({ "badgeId": "bdg_1" }).into()]),
+        }
+    }
+
+    #[test]
+    fn secondary_presence_passes_the_decoration_through() {
+        let presence = presence_from_secondary_snapshot(
+            "usr_other",
+            &secondary_snapshot_with_decoration("online"),
+        );
+
+        assert_eq!(presence.icon_frame.as_deref(), Some("frame_1"));
+        assert_eq!(presence.nameplate_effect.as_deref(), Some("nameplate_1"));
+        assert_eq!(presence.profile_effect.as_deref(), Some("effect_1"));
+        assert_eq!(
+            presence.banner_url.as_deref(),
+            Some("https://images.example/banner.png")
+        );
+        assert_eq!(presence.banner_type.as_deref(), Some("userBanner"));
+        assert_eq!(presence.banner_color.as_deref(), Some("112233"));
+        assert_eq!(
+            presence.icon_url.as_deref(),
+            Some("https://images.example/icon.png")
+        );
+        assert_eq!(
+            presence.badges.as_ref().and_then(|badges| badges.first()),
+            Some(&json!({ "badgeId": "bdg_1" }))
+        );
+
+        // 契约序列化：camelCase 平铺（前端自卡直接读 presence.iconFrame）。
+        let value = serde_json::to_value(&presence).expect("serialize account presence");
+        assert_eq!(value["iconFrame"], json!("frame_1"));
+        assert_eq!(value["nameplateEffect"], json!("nameplate_1"));
+        assert_eq!(value["bannerColor"], json!("112233"));
+        assert_eq!(value["badges"][0]["badgeId"], json!("bdg_1"));
+    }
+
+    #[test]
+    fn offline_secondary_presence_keeps_the_decoration() {
+        // 装扮是资料属性：账号刚收到离线位置、通道还在，自卡不该丢掉装扮。
+        let presence = presence_from_secondary_snapshot(
+            "usr_other",
+            &secondary_snapshot_with_decoration("offline"),
+        );
+        assert_eq!(presence.state, AccountPresenceState::Offline);
+        assert!(presence.location.is_empty());
+        assert_eq!(presence.icon_frame.as_deref(), Some("frame_1"));
+        assert_eq!(
+            presence.banner_url.as_deref(),
+            Some("https://images.example/banner.png")
+        );
+    }
+
+    #[test]
+    fn active_account_presence_extracts_the_decoration_from_the_current_user_snapshot() {
+        let snapshot = json!({
+            "id": "usr_self",
+            "state": "online",
+            "iconFrame": "frame_1",
+            "nameplateEffect": "nameplate_1",
+            "profileEffect": "effect_1",
+            "bannerUrl": "https://images.example/banner.png",
+            "bannerType": "userBanner",
+            "bannerColor": "112233",
+            "iconUrl": "https://images.example/icon.png",
+            "badges": [{ "badgeId": "bdg_1" }]
+        });
+
+        let presence = presence_from_current_user_snapshot("usr_self", Some(&snapshot));
+
+        assert_eq!(presence.icon_frame.as_deref(), Some("frame_1"));
+        assert_eq!(presence.nameplate_effect.as_deref(), Some("nameplate_1"));
+        assert_eq!(presence.profile_effect.as_deref(), Some("effect_1"));
+        assert_eq!(
+            presence.banner_url.as_deref(),
+            Some("https://images.example/banner.png")
+        );
+        assert_eq!(presence.banner_type.as_deref(), Some("userBanner"));
+        assert_eq!(presence.banner_color.as_deref(), Some("112233"));
+        assert_eq!(
+            presence.icon_url.as_deref(),
+            Some("https://images.example/icon.png")
+        );
+        assert_eq!(
+            presence.badges.as_ref().and_then(|badges| badges.first()),
+            Some(&json!({ "badgeId": "bdg_1" }))
+        );
+    }
+
+    #[test]
+    fn active_account_presence_without_profile_fields_has_no_decoration() {
+        // 旧投影 / 精简载荷里没有装扮键：保持 None 且不序列化，前端按缺失处理。
+        let snapshot = json!({ "id": "usr_self", "state": "online" });
+        let presence = presence_from_current_user_snapshot("usr_self", Some(&snapshot));
+        assert_eq!(presence.icon_frame, None);
+        assert_eq!(presence.badges, None);
+
+        let value = serde_json::to_value(&presence).expect("serialize account presence");
+        assert!(value.get("iconFrame").is_none());
+        assert!(value.get("bannerUrl").is_none());
+        assert!(value.get("badges").is_none());
     }
 }

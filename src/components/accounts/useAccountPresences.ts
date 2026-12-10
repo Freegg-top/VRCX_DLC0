@@ -1,10 +1,10 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
-import type { AccountPresence } from '@/platform/tauri/bindings';
 import {
     getAccountPresenceSnapshot,
     startAccountPresenceWatch,
-    subscribeAccountPresences
+    subscribeAccountPresences,
+    type AccountPresenceMap
 } from '@/services/accountPresenceService';
 
 /**
@@ -15,8 +15,10 @@ import {
  * 后续消费者复用同一份快照；全部卸载后停表。
  *
  * 组件侧只消费这份 userId → presence 映射，不关心数据怎么来。
+ * 映射值是服务层的 `AccountPresenceRecord`（在场字段 + 该账号的档案装扮字段），
+ * 聚焦态自卡据此渲染该账号自己的头像框 / 铭牌。
  */
-export function useAccountPresences(): Record<string, AccountPresence> {
+export function useAccountPresences(): AccountPresenceMap {
     useEffect(() => startAccountPresenceWatch(), []);
 
     return useSyncExternalStore(

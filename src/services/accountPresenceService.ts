@@ -1,10 +1,11 @@
 import {
     commands,
-    type AccountPresence,
+    type AccountPresence as AccountPresenceContract,
     type AccountPresenceState
 } from '@/platform/tauri/bindings';
 import { readRemovedAccountIds } from '@/services/removedAccountsService';
 import { SECOND_MS } from '@/shared/constants/time';
+import { isRecord } from '@/shared/utils/record';
 
 /**
  * 各账号实时在场（B 线契约 `appAccountPresenceList`）。
@@ -19,6 +20,10 @@ import { SECOND_MS } from '@/shared/constants/time';
  *
  * 已移除账号（配置 removedAccounts）的在场记录整条丢弃：聚合卡 / 聚焦卡
  * 不会再显示它们的实时状态。
+ *
+ * presence 还带该账号自己的档案装扮字段（头像框 / 铭牌 / 横幅 / 资料特效…），
+ * 供聚焦态自卡显示该账号的个性装扮（活跃自卡走 currentUser 快照，两者同款字段名）。
+ * 字段可选：类型对得上才收，脏数据丢弃 —— 消费方按「字段存在则用」处理。
  */
 
 /** presence 轮询间隔：通道快照无推送事件，30 秒拉一次足够新鲜。 */
@@ -30,8 +35,46 @@ const PRESENCE_STATES: readonly AccountPresenceState[] = [
     'offline'
 ];
 
+/**
+ * presence 附带的档案装扮字段（后端契约新增，可选、camelCase、空缺省）。
+ *
+ * bindings 尚未重生成时先按后端约定的字段名在本地声明；重生成后
+ * `AccountPresenceRecord` 与契约取交集，同名同型即可无缝对齐，
+ * 消费方（聚焦自卡 / 资料卡种子）不需要再改。
+ */
+export type AccountPresenceProfileFields = {
+    iconFrame?: string | null;
+    nameplateEffect?: string | null;
+    profileEffect?: string | null;
+    bannerUrl?: string | null;
+    bannerType?: string | null;
+    bannerColor?: string | null;
+    iconUrl?: string | null;
+    badges?: unknown[] | null;
+};
+
+/** 服务层内部使用的在场记录：契约字段 + 档案装扮字段。 */
+export type AccountPresenceRecord = AccountPresenceContract &
+    AccountPresenceProfileFields;
+
 /** userId → presence 映射（组件只消费这份快照）。 */
-export type AccountPresenceMap = Record<string, AccountPresence>;
+export type AccountPresenceMap = Record<string, AccountPresenceRecord>;
+
+/** 档案装扮里的文本字段白名单（类型对得上才收）。 */
+const PROFILE_TEXT_FIELDS = [
+    'bannerColor',
+    'bannerType',
+    'bannerUrl',
+    'iconFrame',
+    'iconUrl',
+    'nameplateEffect',
+    'profileEffect'
+] as const;
+
+type ProfileTextField = (typeof PROFILE_TEXT_FIELDS)[number];
+
+/** 参与快照指纹 / 投影继承的全部档案字段。 */
+const PROFILE_FIELD_KEYS = [...PROFILE_TEXT_FIELDS, 'badges'] as const;
 
 const EMPTY_SNAPSHOT: AccountPresenceMap = Object.freeze({});
 
@@ -50,8 +93,37 @@ function normalizeState(value: unknown): AccountPresenceState {
         : 'offline';
 }
 
+/**
+ * 清洗单个档案文本字段；`undefined` = 该字段不收（缺失或脏数据）。
+ *
+ * - 缺失 / 类型不符（数字、对象、布尔…）→ 不收：脏数据直接丢弃，
+ *   不让它污染自卡装扮（消费方按「字段存在则用」处理）。
+ * - 显式 null / 空串 → null：后端明确表示「没装备」。
+ */
+function sanitizeProfileText(
+    row: Record<string, unknown>,
+    key: ProfileTextField
+): string | null | undefined {
+    const raw = row[key];
+    if (raw === undefined || (raw !== null && typeof raw !== 'string')) {
+        return undefined;
+    }
+    return raw === null ? null : normalizeNullableText(raw);
+}
+
+/**
+ * 清洗徽章数组；非数组一律不收，数组里只保留对象条目
+ * （渲染方 `isRenderableBadge` 也只认对象，脏条目在这里先滤掉）。
+ */
+function sanitizeProfileBadges(value: unknown): unknown[] | null | undefined {
+    if (value === undefined || (value !== null && !Array.isArray(value))) {
+        return undefined;
+    }
+    return value === null ? null : value.filter(isRecord);
+}
+
 /** 清洗单条在场记录；缺 ownerUserId 的脏数据直接丢弃。 */
-function sanitizePresence(value: unknown): AccountPresence | null {
+function sanitizePresence(value: unknown): AccountPresenceRecord | null {
     if (!value || typeof value !== 'object') {
         return null;
     }
@@ -60,7 +132,7 @@ function sanitizePresence(value: unknown): AccountPresence | null {
     if (!ownerUserId) {
         return null;
     }
-    return {
+    const base: AccountPresenceContract = {
         ownerUserId,
         state: normalizeState(row.state),
         statusDescription: normalizeText(row.statusDescription),
@@ -68,6 +140,21 @@ function sanitizePresence(value: unknown): AccountPresence | null {
         worldId: normalizeNullableText(row.worldId),
         worldName: normalizeNullableText(row.worldName)
     };
+    const profile: AccountPresenceProfileFields = {};
+    for (const key of PROFILE_TEXT_FIELDS) {
+        const text = sanitizeProfileText(row, key);
+        if (text !== undefined) {
+            profile[key] = text;
+        }
+    }
+    const badges = sanitizeProfileBadges(row.badges);
+    if (badges !== undefined) {
+        profile.badges = badges;
+    }
+    // 断言而非直接标注：bindings 重生成后契约可能把档案字段声明成必填
+    //（Rust `Option<T>` → `T | null`），而这里按「字段存在才写」构造，
+    // 用断言让两种契约形态都能通过类型检查。
+    return { ...base, ...profile } as AccountPresenceRecord;
 }
 
 /**
@@ -77,8 +164,8 @@ function sanitizePresence(value: unknown): AccountPresence | null {
  * 不为了一个名字去打 VRChat 接口。
  */
 async function resolveWorldNames(
-    presences: AccountPresence[]
-): Promise<AccountPresence[]> {
+    presences: AccountPresenceRecord[]
+): Promise<AccountPresenceRecord[]> {
     const pendingIds = Array.from(
         new Set(
             presences
@@ -120,13 +207,15 @@ async function resolveWorldNames(
  * 失败时调用方保留上一份快照：副行不会闪回同步状态文案。
  * 读到的记录按「已移除账号」名单过滤（名单读失败时不过滤，保持原有展示）。
  */
-async function fetchAccountPresences(): Promise<AccountPresence[] | null> {
+async function fetchAccountPresences(): Promise<
+    AccountPresenceRecord[] | null
+> {
     try {
         const rows = await commands.appAccountPresenceList();
         if (!Array.isArray(rows)) {
             return [];
         }
-        const presences: AccountPresence[] = [];
+        const presences: AccountPresenceRecord[] = [];
         for (const row of rows) {
             const presence = sanitizePresence(row);
             if (presence) {
@@ -159,8 +248,13 @@ let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let pollSubscribers = 0;
 const snapshotListeners = new Set<() => void>();
 
-/** 快照内容指纹：内容没变就不换引用（useSyncExternalStore 要求引用稳定）。 */
-function presenceKey(presences: AccountPresence[]): string {
+/**
+ * 快照内容指纹：内容没变就不换引用（useSyncExternalStore 要求引用稳定）。
+ *
+ * 档案装扮字段也要进指纹：该账号换上 / 换下头像框、铭牌时快照必须换引用，
+ * 自卡才会立刻重渲染（否则要等下一次在场变化才刷新）。
+ */
+function presenceKey(presences: AccountPresenceRecord[]): string {
     return JSON.stringify(
         presences.map((presence) => [
             presence.ownerUserId,
@@ -168,12 +262,13 @@ function presenceKey(presences: AccountPresence[]): string {
             presence.statusDescription,
             presence.location,
             presence.worldId,
-            presence.worldName
+            presence.worldName,
+            ...PROFILE_FIELD_KEYS.map((key) => presence[key] ?? null)
         ])
     );
 }
 
-function buildSnapshot(presences: AccountPresence[]): AccountPresenceMap {
+function buildSnapshot(presences: AccountPresenceRecord[]): AccountPresenceMap {
     const next: AccountPresenceMap = {};
     for (const presence of presences) {
         next[presence.ownerUserId] = presence;
@@ -264,9 +359,11 @@ export function getAccountPresenceSnapshot(): AccountPresenceMap {
 // 不必等下一轮 30 秒轮询 —— 自卡（聚合卡 / 聚焦卡）因此能实时跟随。
 //
 // payload 复用轮询快照的字段（ownerUserId / state / statusDescription /
-// location / worldId / worldName）；缺 ownerUserId 的脏载荷直接丢弃。
+// location / worldId / worldName）+ 档案装扮字段（可选）；缺 ownerUserId 的脏载荷直接丢弃。
 
-export type AccountSelfProjectionHandler = (presence: AccountPresence) => void;
+export type AccountSelfProjectionHandler = (
+    presence: AccountPresenceRecord
+) => void;
 
 const selfProjectionHandlers = new Set<AccountSelfProjectionHandler>();
 
@@ -280,8 +377,35 @@ export function registerAccountSelfProjectionHandler(
     };
 }
 
+/**
+ * 投影载荷里「整字段缺失」的档案装扮沿用上一份快照的值。
+ *
+ * 后端契约对装扮字段是 `Option` + `skip_serializing_if`（None 不序列化，
+ * 契约注释明确写「前端保留现值」）；事件投影也可能来自档案还没拉到的快照。
+ * 整条替换会让自卡在下一次在场变化时把头像框 / 铭牌闪掉。
+ * 显式 null / 空串（载荷明确说「没装备」）照收，不继承；
+ * 轮询快照是完整状态，走 buildSnapshot 整条替换，不经过这里。
+ */
+function inheritMissingProfileFields(
+    previous: AccountPresenceRecord | undefined,
+    next: AccountPresenceRecord
+): AccountPresenceRecord {
+    if (!previous) {
+        return next;
+    }
+    let merged: AccountPresenceRecord | null = null;
+    for (const key of PROFILE_FIELD_KEYS) {
+        if (next[key] !== undefined || previous[key] === undefined) {
+            continue;
+        }
+        merged ??= { ...next };
+        (merged as Record<string, unknown>)[key] = previous[key];
+    }
+    return merged ?? next;
+}
+
 /** 把一条 presence 并入当前快照；内容没变时不换引用（useSyncExternalStore 要求稳定）。 */
-function applyPresenceToSnapshot(presence: AccountPresence): boolean {
+function applyPresenceToSnapshot(presence: AccountPresenceRecord): boolean {
     const next: AccountPresenceMap = {
         ...snapshot,
         [presence.ownerUserId]: presence
@@ -302,10 +426,15 @@ function applyPresenceToSnapshot(presence: AccountPresence): boolean {
  * @returns 快照是否发生变化（脏载荷返回 false）。
  */
 export function applyAccountSelfProjection(payload: unknown): boolean {
-    const presence = sanitizePresence(payload);
-    if (!presence) {
+    const sanitized = sanitizePresence(payload);
+    if (!sanitized) {
         return false;
     }
+    // 载荷没带的档案装扮字段沿用旧值（见 inheritMissingProfileFields）。
+    const presence = inheritMissingProfileFields(
+        snapshot[sanitized.ownerUserId],
+        sanitized
+    );
     const changed = applyPresenceToSnapshot(presence);
     for (const handler of selfProjectionHandlers) {
         try {

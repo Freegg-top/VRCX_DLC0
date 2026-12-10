@@ -151,6 +151,11 @@ enum ScriptStep {
     EmitAndWait(Value),
     /// 连续投递多条消息后挂起（测节流：同一批事件里重复的档案信号）。
     EmitManyAndWait(Vec<Value>),
+    /// 连接后先等一段再连续投递（测按时间窗口的自身档案节流）。
+    EmitAfterDelayAndWait {
+        delay: Duration,
+        values: Vec<Value>,
+    },
     Wait,
 }
 
@@ -161,8 +166,8 @@ struct TestRemote {
     profiles: Arc<Mutex<HashMap<String, Value>>>,
     /// 每次补拉请求的 user_id 记录（含失败）。
     profile_fetches: Arc<Mutex<Vec<String>>>,
-    /// 下一次补拉在返回前等待的闸门（测通道停止竞态用）。
-    profile_gate: Arc<Mutex<Option<tokio::sync::oneshot::Receiver<()>>>>,
+    /// 指定 user_id 的下一次补拉在返回前等待的闸门（测通道停止竞态用）。
+    profile_gates: Arc<Mutex<HashMap<String, tokio::sync::oneshot::Receiver<()>>>>,
     /// 群组实例轮询返回的行 + 调用次数。
     group_instances: Mutex<Vec<Value>>,
     group_instance_fetches: AtomicUsize,
@@ -175,7 +180,7 @@ impl TestRemote {
             steps: Mutex::new(steps.into_iter().collect()),
             profiles: Arc::new(Mutex::new(HashMap::new())),
             profile_fetches: Arc::new(Mutex::new(Vec::new())),
-            profile_gate: Arc::new(Mutex::new(None)),
+            profile_gates: Arc::new(Mutex::new(HashMap::new())),
             group_instances: Mutex::new(Vec::new()),
             group_instance_fetches: AtomicUsize::new(0),
         }
@@ -210,13 +215,21 @@ impl TestRemote {
             .clone()
     }
 
-    /// 让下一次补拉在返回前等待信号；返回放行句柄。
-    fn hold_next_profile_fetch(&self) -> tokio::sync::oneshot::Sender<()> {
+    /// 某个用户的补拉请求次数（好友补拉与自身档案补拉走同一个端口）。
+    fn profile_fetches_for(&self, user_id: &str) -> Vec<String> {
+        self.profile_fetches()
+            .into_iter()
+            .filter(|fetched| fetched == user_id)
+            .collect()
+    }
+
+    /// 让指定用户的下一次补拉在返回前等待信号；返回放行句柄。
+    fn hold_next_profile_fetch_for(&self, user_id: &str) -> tokio::sync::oneshot::Sender<()> {
         let (gate_tx, gate_rx) = tokio::sync::oneshot::channel();
-        *self
-            .profile_gate
+        self.profile_gates
             .lock()
-            .unwrap_or_else(|error| error.into_inner()) = Some(gate_rx);
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(user_id.to_string(), gate_rx);
         gate_tx
     }
 }
@@ -282,6 +295,20 @@ impl SecondaryRealtimeRemote for TestRemote {
                     wait_for_cancel(cancel_rx, generation).await;
                     RealtimeTransportTermination::Stopped
                 }
+                ScriptStep::EmitAfterDelayAndWait { delay, values } => {
+                    sink.handle_realtime_transport_status(
+                        generation,
+                        0,
+                        &session,
+                        RealtimeWsStatus::Connected,
+                    );
+                    tokio::time::sleep(delay).await;
+                    for value in values {
+                        emit(&sink, generation, &session, value);
+                    }
+                    wait_for_cancel(cancel_rx, generation).await;
+                    RealtimeTransportTermination::Stopped
+                }
             }
         })
     }
@@ -298,10 +325,10 @@ impl SecondaryRealtimeRemote for TestRemote {
         // future 必须 'static：把共享状态与闸门都克隆进来。
         let profiles = Arc::clone(&self.profiles);
         let gate = self
-            .profile_gate
+            .profile_gates
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .take();
+            .remove(&user_id);
         Box::pin(async move {
             if let Some(gate) = gate {
                 let _ = gate.await;
@@ -378,6 +405,22 @@ fn harness_with_trigger(
     input: impl IntoIterator<Item = ScriptStep>,
     sync_trigger: Option<Arc<dyn SecondaryRealtimeSyncTrigger>>,
 ) -> Harness {
+    build_harness(input, sync_trigger, None)
+}
+
+/// 自身档案补拉节流窗口更短的 harness（真实 60s 窗口测试等不起）。
+fn harness_with_self_profile_throttle(
+    input: impl IntoIterator<Item = ScriptStep>,
+    throttle: Duration,
+) -> Harness {
+    build_harness(input, None, Some(throttle))
+}
+
+fn build_harness(
+    input: impl IntoIterator<Item = ScriptStep>,
+    sync_trigger: Option<Arc<dyn SecondaryRealtimeSyncTrigger>>,
+    self_profile_throttle: Option<Duration>,
+) -> Harness {
     let config = MemoryConfigStore::default();
     let store = Arc::new(TestStore::default());
     let event_bus = RuntimeEventBus::new();
@@ -398,6 +441,9 @@ fn harness_with_trigger(
     .with_group_instance_interval(Duration::from_millis(50));
     if let Some(sync_trigger) = sync_trigger {
         deps = deps.with_sync_trigger(sync_trigger);
+    }
+    if let Some(throttle) = self_profile_throttle {
+        deps = deps.with_self_profile_refresh_throttle(throttle);
     }
     let runtime = Arc::new(SecondaryRealtimeRuntime::new(deps));
     Harness {
@@ -1057,13 +1103,13 @@ async fn profile_refetches_are_throttled_per_user() {
 
     assert!(harness.runtime.start_account(OWNER));
     wait_until(
-        || !harness.remote.profile_fetches().is_empty(),
+        || !harness.remote.profile_fetches_for("usr_friend").is_empty(),
         "first profile refetch",
     )
     .await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(
-        harness.remote.profile_fetches(),
+        harness.remote.profile_fetches_for("usr_friend"),
         vec!["usr_friend".to_string()],
         "same friend must not be refetched twice within the throttle window"
     );
@@ -1152,7 +1198,7 @@ async fn stopping_the_channel_discards_an_in_flight_profile_refetch() {
     harness
         .remote
         .set_profile("usr_friend", fetched_friend_profile());
-    let gate = harness.remote.hold_next_profile_fetch();
+    let gate = harness.remote.hold_next_profile_fetch_for("usr_friend");
     harness
         .config
         .set_bool(ENABLED_KEY, true)
@@ -1160,7 +1206,7 @@ async fn stopping_the_channel_discards_an_in_flight_profile_refetch() {
 
     assert!(harness.runtime.start_account(OWNER));
     wait_until(
-        || !harness.remote.profile_fetches().is_empty(),
+        || !harness.remote.profile_fetches_for("usr_friend").is_empty(),
         "refetch in flight",
     )
     .await;
@@ -1316,4 +1362,186 @@ async fn self_update_emits_an_owner_scoped_projection_only_when_the_snapshot_cha
         "连接成功即在线证据也要投影"
     );
     harness.runtime.stop_all();
+}
+
+/// 该账号自己的完整档案（`GET /users/{self}` 的载荷，带全套装扮字段）。
+fn own_fetched_profile() -> Value {
+    json!({
+        "id": OWNER,
+        "displayName": "Other",
+        // 档案里的在场字段比 WS 旧：不能覆盖实时状态。
+        "state": "offline",
+        "status": "join me",
+        "statusDescription": "own signature",
+        "iconFrame": "self-frame",
+        "nameplateEffect": "self-nameplate",
+        "profileEffect": "self-effect",
+        "bannerUrl": "https://images.example/self-banner.png",
+        "bannerType": "userBanner",
+        "bannerColor": "aabbcc",
+        "iconUrl": "https://images.example/self-icon.png",
+        "badges": [{ "badgeId": "bdg_self" }]
+    })
+}
+
+fn own_user_update_event() -> Value {
+    json!({
+        "type": "user-update",
+        "content": {
+            "userId": OWNER,
+            "user": {
+                "id": OWNER,
+                "state": "online",
+                "status": "active",
+                "location": "wrld_3:3"
+            }
+        }
+    })
+}
+
+#[tokio::test]
+async fn channel_connect_fetches_the_own_profile_and_projects_the_decoration() {
+    let harness = harness([ScriptStep::Wait]);
+    harness.remote.set_profile(OWNER, own_fetched_profile());
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(
+        || {
+            harness
+                .event_bus
+                .take_events_for_test()
+                .iter()
+                .any(|event| {
+                    event.name == "secondarySelfUpdate"
+                        && event.payload["ownerUserId"] == OWNER
+                        && event.payload["iconFrame"] == "self-frame"
+                        && event.payload["nameplateEffect"] == "self-nameplate"
+                        && event.payload["profileEffect"] == "self-effect"
+                        && event.payload["bannerUrl"] == "https://images.example/self-banner.png"
+                        && event.payload["bannerType"] == "userBanner"
+                        && event.payload["bannerColor"] == "aabbcc"
+                        && event.payload["iconUrl"] == "https://images.example/self-icon.png"
+                        && event.payload["badges"][0]["badgeId"] == "bdg_self"
+                })
+        },
+        "self profile decoration projection",
+    )
+    .await;
+
+    // 连接成功只拉一次（时间戳在排程时写入，失败也不会重试风暴）。
+    assert_eq!(
+        harness.remote.profile_fetches_for(OWNER),
+        vec![OWNER.to_string()]
+    );
+    // 聚合命令的数据源（在场快照）也带上了装扮；档案里的旧在场字段没有覆盖它。
+    let presence = harness
+        .runtime
+        .presence_snapshot(OWNER)
+        .expect("presence snapshot");
+    assert_eq!(presence.icon_frame.as_deref(), Some("self-frame"));
+    assert_eq!(presence.banner_color.as_deref(), Some("aabbcc"));
+    assert_eq!(
+        presence.state, "online",
+        "档案里的 offline 不能覆盖实时在线"
+    );
+    assert!(presence.location.is_empty());
+
+    harness.runtime.stop_all();
+}
+
+#[tokio::test]
+async fn own_user_update_within_the_throttle_window_does_not_refetch_the_profile() {
+    // 连接拉一次；紧接着两条自身 user-update 都落在节流窗口内：不再补拉。
+    // 窗口取 1s（远大于事件投递时延），避免调度抖动把事件推到窗口外。
+    let harness = harness_with_self_profile_throttle(
+        [ScriptStep::EmitManyAndWait(vec![
+            own_user_update_event(),
+            own_user_update_event(),
+        ])],
+        Duration::from_secs(1),
+    );
+    harness.remote.set_profile(OWNER, own_fetched_profile());
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(
+        || !harness.remote.profile_fetches_for(OWNER).is_empty(),
+        "connect self profile fetch",
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    assert_eq!(
+        harness.remote.profile_fetches_for(OWNER),
+        vec![OWNER.to_string()],
+        "节流窗口内的自身 user-update 不再补拉档案"
+    );
+
+    harness.runtime.stop_all();
+}
+
+#[tokio::test]
+async fn own_user_update_after_the_throttle_window_refetches_the_profile() {
+    // 节流窗口 100ms，事件在连接 250ms 后才到：触发第二次自身档案补拉。
+    let harness = harness_with_self_profile_throttle(
+        [ScriptStep::EmitAfterDelayAndWait {
+            delay: Duration::from_millis(250),
+            values: vec![own_user_update_event()],
+        }],
+        Duration::from_millis(100),
+    );
+    harness.remote.set_profile(OWNER, own_fetched_profile());
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(
+        || harness.remote.profile_fetches_for(OWNER).len() >= 2,
+        "self profile refetch after the throttle window",
+    )
+    .await;
+
+    harness.runtime.stop_all();
+}
+
+#[tokio::test]
+async fn stopping_the_channel_discards_an_in_flight_self_profile_fetch() {
+    let harness = harness([ScriptStep::Wait]);
+    harness.remote.set_profile(OWNER, own_fetched_profile());
+    let gate = harness.remote.hold_next_profile_fetch_for(OWNER);
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(
+        || !harness.remote.profile_fetches_for(OWNER).is_empty(),
+        "self profile fetch in flight",
+    )
+    .await;
+
+    harness.runtime.stop_all();
+    let _ = gate.send(());
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    let seen = harness.event_bus.take_events_for_test();
+    assert!(
+        seen.iter()
+            .all(|event| event.payload.get("iconFrame").is_none()),
+        "停通道后回来的自身档案不得再投影（换代丢弃）"
+    );
+    assert!(
+        harness.runtime.presence_snapshot(OWNER).is_none(),
+        "通道停止后在场快照清空，装扮也一起丢弃"
+    );
 }

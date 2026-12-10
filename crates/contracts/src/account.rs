@@ -216,6 +216,10 @@ impl AccountPresenceState {
 /// - 活跃账号取自主 realtime runtime 的 currentUser 投影；
 /// - 非活跃账号取各自第二通道的内存快照；
 /// - 没有通道 / 通道未连接时返回 `offline` + 空字段。
+///
+/// 装扮字段（iconFrame 起）来自账号自己的完整用户档案：副账号由第二通道
+/// 连接后补拉 `GET /users/{self}`，活跃账号从 currentUser 快照提取。拉不到
+/// （无通道 / 通道刚连上档案还没回来）时为 None，前端按缺失处理。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountPresence {
@@ -225,6 +229,30 @@ pub struct AccountPresence {
     pub location: String,
     pub world_id: Option<String>,
     pub world_name: Option<String>,
+    /// 头像框（inventory template id）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_frame: Option<String>,
+    /// 铭牌特效（inventory template id）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nameplate_effect: Option<String>,
+    /// 资料页特效（inventory template id）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile_effect: Option<String>,
+    /// 资料横幅图片 URL。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub banner_url: Option<String>,
+    /// 横幅类型（`color` / `image` / `avatarBanner` 等）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub banner_type: Option<String>,
+    /// 横幅纯色（六位十六进制，无 `#`）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub banner_color: Option<String>,
+    /// 资料图 URL（`iconUrl`）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_url: Option<String>,
+    /// 勋章数组（原样保存 VRChat 载荷里的徽章对象；结构未知）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub badges: Option<Vec<serde_json::Value>>,
 }
 
 /// 多账号总开关（configs `multiAccountEnabled`，默认开）。

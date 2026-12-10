@@ -27,6 +27,12 @@
 //!   聚合；快照**变化时**同时 emit `secondarySelfUpdate`
 //!   （[`SecondarySelfUpdateProjection`]），前端自卡不用再等 30 秒轮询；
 //!   通道停止时快照清空；
+//! - 通道连接成功后立刻用该账号隔离客户端拉一次自己的完整档案
+//!   （`GET /users/{self}`），把头像框 / 铭牌 / 资料特效 / 横幅 / 资料图 /
+//!   徽章写进在场快照并发一次 `secondarySelfUpdate`：前端聚焦副账号时，
+//!   自卡显示的也是该账号自己的个性装扮（与活跃账号 currentUser 路径对齐）。
+//!   在线期间自身 user-update 到达时按 60 秒节流补拉（常量
+//!   `SECONDARY_SELF_PROFILE_REFRESH_THROTTLE`），通道停止 / 换代后结果丢弃；
 //! - 通道存活期间每 300 秒用该账号隔离客户端刷新一次群组实例
 //!   （[`SecondaryRealtimeRemote::group_instances`]），投影的 `userId` 是
 //!   本通道账号；前端按 payload 的 userId 分流各账号的群组实例列表。
@@ -102,6 +108,12 @@ const SECONDARY_PROFILE_REFETCH_THROTTLE_MS: i64 = 10_000;
 /// 跨账号全局的档案补拉并发上限（与主通道 `USER_BATCH_CONCURRENCY` 对齐）：
 /// 多账号同时收到档案变化信号时也不能一次性打出几十个 GET。
 const SECONDARY_PROFILE_REFETCH_CONCURRENCY: usize = 3;
+/// 自身完整档案（自卡装扮）补拉的节流间隔：每条通道 60 秒最多一次。
+///
+/// 通道连接成功后总会立刻拉一次（自卡的装扮只能来自这里）；之后的补拉只为
+/// 「在线期间改资料」兜底（自身 user-update 是唯一信号）。装扮变化比好友档案
+/// 信号稀疏得多，60 秒窗口足以覆盖，又不会让改一次资料连打几个 GET。
+const SECONDARY_SELF_PROFILE_REFRESH_THROTTLE: Duration = Duration::from_secs(60);
 
 /// 一个可以从 saved credentials 恢复的第二通道账号。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -334,7 +346,10 @@ pub struct SecondaryRealtimeAccountStatus {
 /// 前端要等 30 秒轮询 `accountPresenceList` 才能看到变化。这个投影在快照
 /// **变化时**立刻推送，payload 与主通道 currentUser 投影的字段语义一致，
 /// `ownerUserId` 让前端把更新落到对应账号的自卡上。
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, specta::Type)]
+///
+/// 装扮字段（iconFrame 起）是可选的：第二通道连接后补拉一次自己的完整档案
+/// （`GET /users/{self}`），拉回来才带上；None 不序列化，前端保留现值。
+#[derive(Clone, Debug, PartialEq, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SecondarySelfUpdateProjection {
     pub owner_user_id: OwnerId,
@@ -346,6 +361,31 @@ pub struct SecondarySelfUpdateProjection {
     pub location: String,
     pub world_id: String,
     pub world_name: String,
+    /// 头像框（inventory template id）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_frame: Option<String>,
+    /// 铭牌特效（inventory template id）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nameplate_effect: Option<String>,
+    /// 资料页特效（inventory template id）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile_effect: Option<String>,
+    /// 资料横幅图片 URL。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub banner_url: Option<String>,
+    /// 横幅类型（`color` / `image` / `avatarBanner` 等）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub banner_type: Option<String>,
+    /// 横幅纯色（六位十六进制，无 `#`）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub banner_color: Option<String>,
+    /// 资料图 URL（`iconUrl`）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_url: Option<String>,
+    /// 勋章数组（原样保存 VRChat 载荷里的徽章对象；结构未知；
+    /// 架构边界：公开 JSON 载荷在类型上用 RawJson 显式标注）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub badges: Option<Vec<vrcx_0_core::json::RawJson>>,
     /// 产生本投影的时间（RFC3339）。
     pub updated_at: String,
 }
@@ -366,6 +406,8 @@ pub struct SecondaryRealtimeRuntimeDeps {
     reconnect_max: Duration,
     /// 群组实例轮询间隔（生产 300s；测试注入更短的节奏）。
     group_instance_interval: Duration,
+    /// 自身档案补拉的节流窗口（生产 60s；测试注入更短的窗口）。
+    self_profile_refresh_throttle: Duration,
     /// 群组顺序来源（宿主注入；缺失 = 投影带 None）。
     group_order: Option<Arc<dyn SecondaryGroupOrderSource>>,
     /// 通道首次启动时的即时同步（None = 不触发，测试 / 精简宿主）。
@@ -393,6 +435,7 @@ impl SecondaryRealtimeRuntimeDeps {
             reconnect_initial: SECONDARY_REALTIME_RECONNECT_INITIAL,
             reconnect_max: SECONDARY_REALTIME_RECONNECT_MAX,
             group_instance_interval: SECONDARY_GROUP_INSTANCE_CADENCE,
+            self_profile_refresh_throttle: SECONDARY_SELF_PROFILE_REFRESH_THROTTLE,
             group_order: None,
             sync_trigger: None,
         }
@@ -408,6 +451,12 @@ impl SecondaryRealtimeRuntimeDeps {
     /// 测试用：覆盖群组实例轮询节奏。
     pub fn with_group_instance_interval(mut self, interval: Duration) -> Self {
         self.group_instance_interval = interval;
+        self
+    }
+
+    /// 测试用：覆盖自身档案补拉的节流窗口。
+    pub fn with_self_profile_refresh_throttle(mut self, throttle: Duration) -> Self {
+        self.self_profile_refresh_throttle = throttle;
         self
     }
 
@@ -452,6 +501,11 @@ struct SecondaryRealtimeLiveState {
     profile_refetch_at: HashMap<(String, String), i64>,
     /// 在途档案补拉任务数（跨账号全局并发上限）。
     profile_refetch_in_flight: usize,
+    /// owner → 上次自身完整档案补拉的毫秒时间戳（60 秒节流）。
+    ///
+    /// 与好友侧补拉同样在排程时写入（失败不重试）。通道停止 / 换代时随
+    /// 通道一起清掉：重新上线必须先拉一次，自卡不能空着等 60 秒。
+    self_profile_fetch_at: HashMap<String, i64>,
     next_generation: u64,
 }
 
@@ -483,6 +537,7 @@ pub struct SecondaryRealtimeRuntime {
     reconnect_initial: Duration,
     reconnect_max: Duration,
     group_instance_interval: Duration,
+    self_profile_refresh_throttle: Duration,
     /// 可后置注入（组装时拿不到宿主的分组顺序源）。
     group_order: Mutex<Option<Arc<dyn SecondaryGroupOrderSource>>>,
     sync_trigger: Option<Arc<dyn SecondaryRealtimeSyncTrigger>>,
@@ -502,6 +557,7 @@ impl SecondaryRealtimeRuntime {
             reconnect_initial: deps.reconnect_initial,
             reconnect_max: deps.reconnect_max,
             group_instance_interval: deps.group_instance_interval,
+            self_profile_refresh_throttle: deps.self_profile_refresh_throttle,
             group_order: Mutex::new(deps.group_order),
             sync_trigger: deps.sync_trigger,
             live: Mutex::new(SecondaryRealtimeLiveState::default()),
@@ -923,11 +979,11 @@ impl SecondaryRealtimeRuntime {
     }
 
     fn stop_account(&self, user_id: &str) {
-        let handle = self
-            .live
-            .lock()
-            .ok()
-            .and_then(|mut live| live.channels.remove(user_id.trim()));
+        let handle = self.live.lock().ok().and_then(|mut live| {
+            // 通道拆掉时清掉自身档案节流痕迹：重新上线必须立刻再拉一次。
+            live.self_profile_fetch_at.remove(user_id.trim());
+            live.channels.remove(user_id.trim())
+        });
         if let Some(handle) = handle {
             handle.context.connected.store(false, Ordering::Release);
             // 通道停止：清空该账号的在场快照（聚合卡立刻回到 offline）。
@@ -1106,6 +1162,8 @@ impl SecondaryRealtimeRuntime {
                     .get(owner_user_id)
                     .is_some_and(|handle| handle.generation == generation);
                 if matches {
+                    // 通道正常退出（非 stop_account 路径）同样清掉节流痕迹。
+                    live.self_profile_fetch_at.remove(owner_user_id);
                     if let Some(handle) = live.channels.remove(owner_user_id) {
                         handle
                             .context
@@ -1151,17 +1209,24 @@ impl SecondaryRealtimeRuntime {
             self.apply_notification_output(owner_user_id, generation, output);
             return;
         }
-        let (output, presence) = {
+        let (output, presence, profile_update) = {
             let channel = context
                 .channel
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            channel.apply_message_tracking_presence(payload)
+            // 自身 user-update 是「自卡装扮可能变了」的唯一信号（VRChat 的
+            // user-update 常常只带增量字段），交给 60 秒节流的档案补拉兜底。
+            let profile_update = channel.own_profile_update(payload);
+            let (output, presence) = channel.apply_message_tracking_presence(payload);
+            (output, presence, profile_update)
         };
         // 自身状态变化：立即投影（前端自卡秒级响应，不再等 30 秒轮询）。
         // 通道已停止 / 换代时不推，避免停通道后仍出现滞后事件。
         if let Some(snapshot) = presence {
             self.emit_self_update(owner_user_id, generation, &snapshot);
+        }
+        if profile_update {
+            self.schedule_self_profile_fetch(context, generation);
         }
         if let Some(output) = output {
             self.apply_friend_output(owner_user_id, generation, context, output);
@@ -1186,8 +1251,124 @@ impl SecondaryRealtimeRuntime {
             location: snapshot.location.clone(),
             world_id: snapshot.world_id.clone(),
             world_name: snapshot.world_name.clone(),
+            icon_frame: snapshot.icon_frame.clone(),
+            nameplate_effect: snapshot.nameplate_effect.clone(),
+            profile_effect: snapshot.profile_effect.clone(),
+            banner_url: snapshot.banner_url.clone(),
+            banner_type: snapshot.banner_type.clone(),
+            banner_color: snapshot.banner_color.clone(),
+            icon_url: snapshot.icon_url.clone(),
+            badges: snapshot.badges.clone(),
             updated_at: Utc::now().to_rfc3339(),
         });
+    }
+
+    /// 安排一次自身完整档案补拉（自卡装扮），节流见
+    /// [`SECONDARY_SELF_PROFILE_REFRESH_THROTTLE`]。
+    ///
+    /// 触发点两处：通道连接成功（自卡装扮只能来自档案，连上就该拉）与自身
+    /// user-update（在线期间改资料）。时间戳在排程时就写入（与好友侧补拉
+    /// 一致）：失败等下一个 user-update / 重连，不做重试风暴。
+    fn schedule_self_profile_fetch(
+        self: &Arc<Self>,
+        context: &Arc<ChannelContext>,
+        generation: u64,
+    ) {
+        let owner_user_id = context.owner_user_id.clone();
+        let now_ms = Utc::now().timestamp_millis();
+        let throttle_ms =
+            i64::try_from(self.self_profile_refresh_throttle.as_millis()).unwrap_or(i64::MAX);
+        {
+            let mut live = match self.live.lock() {
+                Ok(live) => live,
+                Err(error) => {
+                    tracing::warn!("secondary realtime live lock failed: {error}");
+                    return;
+                }
+            };
+            // 锁内复查通道代：与 stop_account / finish_channel 的移除串行化，
+            // 换代后旧任务不再排新请求。
+            if !live
+                .channels
+                .get(owner_user_id.as_str())
+                .is_some_and(|handle| handle.generation == generation)
+            {
+                return;
+            }
+            if live
+                .self_profile_fetch_at
+                .get(owner_user_id.as_str())
+                .is_some_and(|last_ms| now_ms.saturating_sub(*last_ms) < throttle_ms)
+            {
+                return;
+            }
+            live.self_profile_fetch_at
+                .insert(owner_user_id.as_str().to_string(), now_ms);
+        }
+        let runtime = Arc::clone(self);
+        let context = Arc::clone(context);
+        let outcome = self.tasks.spawn(async move {
+            runtime.refetch_self_profile(context, generation).await;
+        });
+        if outcome != TaskSpawnOutcome::Scheduled {
+            tracing::warn!(
+                user_id = owner_user_id.as_str(),
+                "secondary realtime self profile fetch could not be scheduled"
+            );
+        }
+    }
+
+    /// 拉取该通道账号自己的完整档案（`GET /users/{self}`），刷新自卡装扮快照
+    /// 并发一次 `secondarySelfUpdate`。
+    ///
+    /// 通道停止 / 换代后结果整份丢弃（与好友侧补拉同策略）。
+    async fn refetch_self_profile(self: Arc<Self>, context: Arc<ChannelContext>, generation: u64) {
+        let owner_user_id = context.owner_user_id.clone();
+        let user_id = owner_user_id.as_str().to_string();
+        let result = self
+            .remote
+            .fetch_user_profile(context.account.clone(), user_id.clone())
+            .await;
+        if !self.is_current_generation(&owner_user_id, generation) {
+            return;
+        }
+        let profile = match result {
+            Ok(profile) => profile,
+            Err(error) => {
+                tracing::warn!(
+                    user_id = %user_id,
+                    error = %error,
+                    "secondary realtime self profile fetch failed"
+                );
+                return;
+            }
+        };
+        // cookie 快照串号保护：返回的必须就是本通道账号自己。
+        let profile_user_id = profile
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        if profile_user_id != user_id {
+            tracing::warn!(
+                expected_user_id = %user_id,
+                profile_user_id = %profile_user_id,
+                "secondary realtime self profile fetch returned a different user"
+            );
+            return;
+        }
+        let snapshot = {
+            let channel = context
+                .channel
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            channel.apply_self_profile(&profile)
+        };
+        // 装扮与上次拉回的一样：不发投影（避免同一快照重复刷屏）。
+        let Some(snapshot) = snapshot else {
+            return;
+        };
+        self.emit_self_update(&owner_user_id, generation, &snapshot);
     }
 
     /// 第二通道通知落库 + 投影发射。
@@ -1674,7 +1855,7 @@ impl RealtimeMessageSink for SecondaryRealtimeMessageSink {
                 // 兜底改变了快照（空 → online）时同样投影，前端自卡在连上的
                 // 瞬间就能亮起来，不必等第一条 user-update。
                 let snapshot = {
-                    let mut channel = self
+                    let channel = self
                         .context
                         .channel
                         .lock()
@@ -1693,6 +1874,9 @@ impl RealtimeMessageSink for SecondaryRealtimeMessageSink {
                             &snapshot,
                         );
                     }
+                    // 自卡装扮只能来自该账号自己的完整档案（WS 自身事件不带
+                    // 完整装扮）：连上就补拉一次，60 秒节流防重连风暴。
+                    runtime.schedule_self_profile_fetch(&self.context, generation);
                 }
             }
             RealtimeWsStatus::Idle
