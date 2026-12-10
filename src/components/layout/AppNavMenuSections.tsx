@@ -1,4 +1,9 @@
-import { PanelLeftIcon, SettingsIcon, PlusIcon } from 'lucide-react';
+import {
+    PanelLeftIcon,
+    SettingsIcon,
+    PlusIcon,
+    CircleHelpIcon
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { ShortcutKey } from '@/components/keyboard/ShortcutHintPanel';
@@ -65,8 +70,45 @@ function AppNavCreateDashboardHeader({
     );
 }
 
+// 旧版布局迁移过来时，未移植功能的条目 key 会被丢弃。这里给一个禁用态的弱化条目，
+// 悬停 title 里列出被忽略的 key，避免用户完全无感。
+function AppNavUnsupportedNotice({
+    unsupportedKeys
+}: {
+    unsupportedKeys: string[];
+}) {
+    const { t } = useTranslation();
+
+    if (!unsupportedKeys.length) {
+        return null;
+    }
+
+    return (
+        <SidebarMenuItem>
+            <SidebarMenuButton
+                type="button"
+                disabled
+                title={unsupportedKeys.join('\n')}
+                className={cn(
+                    // 禁用态默认 pointer-events-none，会让原生 title 无法悬停出现，这里恢复悬停；
+                    // 按钮本身仍是 disabled，点击不会触发任何行为。
+                    'text-sidebar-foreground/45 pointer-events-auto! cursor-not-allowed [&_.lucide]:opacity-50'
+                )}
+            >
+                <CircleHelpIcon />
+                <span>
+                    {t('nav.unsupported_items', {
+                        count: unsupportedKeys.length
+                    })}
+                </span>
+            </SidebarMenuButton>
+        </SidebarMenuItem>
+    );
+}
+
 function AppNavMenuContent({
     menuItems,
+    unsupportedKeys,
     isCollapsed,
     shortcutHintsVisible,
     shortcutPositionByIndex,
@@ -83,6 +125,7 @@ function AppNavMenuContent({
     onOpenCustomNav
 }: NavMenuActionHandlers & {
     menuItems: NavMenuItem[];
+    unsupportedKeys: string[];
     isCollapsed: boolean;
     shortcutHintsVisible: boolean;
     shortcutPositionByIndex: ReadonlyMap<string, number>;
@@ -168,6 +211,9 @@ function AppNavMenuContent({
                                     />
                                 );
                             })}
+                            <AppNavUnsupportedNotice
+                                unsupportedKeys={unsupportedKeys}
+                            />
                         </SidebarMenu>
                     </SidebarGroupContent>
                 </SidebarGroup>
@@ -251,4 +297,9 @@ function AppNavFooter({
     );
 }
 
-export { AppNavCreateDashboardHeader, AppNavFooter, AppNavMenuContent };
+export {
+    AppNavCreateDashboardHeader,
+    AppNavFooter,
+    AppNavMenuContent,
+    AppNavUnsupportedNotice
+};

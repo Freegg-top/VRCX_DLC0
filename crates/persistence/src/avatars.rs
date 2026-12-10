@@ -1,6 +1,7 @@
 use serde_json::Value;
 pub use vrcx_0_contracts::{
     AvatarCacheOutput, AvatarTagOutput, AvatarTimeSpentOutput, AvatarUsageRow, AvatarWearSegment,
+    FriendAvatarDeletedStatus, FriendAvatarUsageRow,
 };
 use vrcx_0_contracts::{AvatarTagInput, AvatarTagsPatchInput};
 
@@ -10,7 +11,9 @@ use crate::cache_entities::{upsert_cache_entities, upsert_cache_entity, CacheEnt
 use crate::common::{affected_count, normalize_text, row_i64, row_string, ParamsBuilder};
 use crate::database::schema::{ensure_global_store_tables, ensure_user_store_tables};
 use crate::database::{DatabaseService, DatabaseWriteTransaction};
-use crate::realtime::{normalize_user_table_prefix, AvatarHistoryUpsert, AvatarTimeSpentUpsert};
+use crate::realtime::{
+    ensure_realtime_tables, normalize_user_table_prefix, AvatarHistoryUpsert, AvatarTimeSpentUpsert,
+};
 use crate::Error;
 
 #[cfg(test)]
@@ -294,6 +297,171 @@ pub fn avatar_history_clear(db: &DatabaseService, user_id: String) -> Result<(),
         &Default::default(),
     )?;
     Ok(())
+}
+
+/// 好友的模型页：按好友聚合 feed_avatar 换模动态。
+///
+/// 同一 (user_id, owner_id, avatar_name) 合并为一条，附首次/最近使用时间、
+/// 封面图与换装次数；`current_user_id` 是本账号（表前缀归属者）。
+/// 仅含 VRCX 运行期间观察到的换装，历史无法回溯。
+/// 传 `friend_user_id` 只取该好友的行（空则返回全部好友的行）。
+pub fn friend_avatar_usage_list(
+    db: &DatabaseService,
+    current_user_id: String,
+    friend_user_id: String,
+) -> Result<Vec<FriendAvatarUsageRow>, Error> {
+    let current_user_id = normalize_text(current_user_id);
+    let user_prefix = normalize_user_table_prefix(&current_user_id)?;
+    ensure_realtime_tables(db, &user_prefix)?;
+    let friend_user_id = normalize_text(friend_user_id);
+    let friend_filter = if friend_user_id.is_empty() {
+        String::new()
+    } else {
+        "AND user_id = @friend_user_id".to_string()
+    };
+    Ok(db
+        .execute(
+            &format!(
+                "SELECT user_id, MAX(display_name), owner_id, avatar_name,
+                        MAX(COALESCE(NULLIF(current_avatar_thumbnail_image_url, ''), NULLIF(current_avatar_image_url, ''))),
+                        MAX(COALESCE(NULLIF(current_avatar_image_url, ''), NULLIF(current_avatar_thumbnail_image_url, ''))),
+                        MIN(created_at), MAX(created_at), COUNT(*)
+                 FROM {user_prefix}_feed_avatar
+                 WHERE avatar_name IS NOT NULL AND avatar_name != '' {friend_filter}
+                 GROUP BY user_id, owner_id, avatar_name
+                 ORDER BY MAX(created_at) DESC"
+            ),
+            &ParamsBuilder::new()
+                .set("friend_user_id", friend_user_id)
+                .build(),
+        )?
+        .into_iter()
+        .map(|row| FriendAvatarUsageRow {
+            user_id: row_string(&row, 0),
+            display_name: row_string(&row, 1),
+            owner_id: row_string(&row, 2),
+            avatar_name: row_string(&row, 3),
+            thumbnail_url: row_string(&row, 4),
+            image_url: row_string(&row, 5),
+            first_seen_at: row_string(&row, 6),
+            last_seen_at: row_string(&row, 7),
+            use_count: row_i64(&row, 8),
+        })
+        .collect())
+}
+
+/// 好友的模型页：读取已缓存的删除探测结果。
+///
+/// 探测键是 avatarId（`avtr_…`）或封面 fileId（`file_…`）；结果持久化在
+/// configs 表（key 带 `friendAvatarDeleted:` 前缀），懒探测后写入。
+pub fn friend_avatar_deleted_list(
+    db: &DatabaseService,
+    probe_keys: &[String],
+) -> Result<Vec<FriendAvatarDeletedStatus>, Error> {
+    crate::config::ensure_config_table(db)?;
+    let probe_keys = probe_keys
+        .iter()
+        .map(|key| normalize_text(key.clone()))
+        .filter(|key| !key.is_empty())
+        .collect::<Vec<_>>();
+    if probe_keys.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut params = ParamsBuilder::new();
+    let placeholders = probe_keys
+        .iter()
+        .enumerate()
+        .map(|(index, probe_key)| {
+            let param = format!("probe_key_{index}");
+            params = std::mem::take(&mut params).set(&param, friend_avatar_deleted_key(probe_key));
+            format!("@{param}")
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    Ok(db
+        .execute(
+            &format!("SELECT key, value FROM configs WHERE key IN ({placeholders})"),
+            &params.build(),
+        )?
+        .into_iter()
+        .filter_map(|row| {
+            let key = row_string(&row, 0);
+            let value = row.get(1).cloned().unwrap_or(Value::Null);
+            parse_friend_avatar_deleted_value(&key, &value)
+        })
+        .collect())
+}
+
+/// 好友的模型页：写入/删除一条删除探测结果。`deleted = false` 表示该键
+/// 暂不可判定（比如网络错误），此时直接删除条目，下次可重新探测。
+pub fn friend_avatar_deleted_store(
+    db: &DatabaseService,
+    status: FriendAvatarDeletedStatus,
+) -> Result<(), Error> {
+    crate::config::ensure_config_table(db)?;
+    let probe_key = normalize_text(status.probe_key);
+    if probe_key.is_empty() {
+        return Ok(());
+    }
+    let key = friend_avatar_deleted_key(&probe_key);
+    let stored = serde_json::json!({
+        "kind": status.probe_kind,
+        "deleted": status.deleted,
+        "probedAt": status.probed_at,
+    });
+    if status.deleted {
+        db.execute_non_query(
+            "INSERT INTO configs (key, value) VALUES (@key, @value) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            &ParamsBuilder::new()
+                .set("key", key)
+                .set("value", stored.to_string())
+                .build(),
+        )?;
+    } else {
+        db.execute_non_query(
+            "DELETE FROM configs WHERE key = @key",
+            &ParamsBuilder::new().set("key", key).build(),
+        )?;
+    }
+    Ok(())
+}
+
+/// configs 表里的探测键：`friendAvatarDeleted:<probe_key>`。
+pub fn friend_avatar_deleted_key(probe_key: &str) -> String {
+    format!("friendAvatarDeleted:{}", normalize_text(probe_key))
+}
+
+/// 解析 configs 里持久化的探测结果（坏数据静默跳过，视为未判定）。
+pub(crate) fn parse_friend_avatar_deleted_value(
+    key: &str,
+    value: &Value,
+) -> Option<FriendAvatarDeletedStatus> {
+    // strip_prefix 得到 Option<&str>，map(normalize_text) 得 Option<String>，
+    // 再用 Option::filter 跳过空探测键。
+    let probe_key = key
+        .strip_prefix("friendAvatarDeleted:")
+        .map(normalize_text)
+        .filter(|key: &String| !key.is_empty())?;
+    let text = value.as_str()?;
+    let parsed: Value = serde_json::from_str(text).ok()?;
+    let probe_kind = if parsed.get("kind").and_then(Value::as_str) == Some("file") {
+        "file"
+    } else {
+        "avatar"
+    };
+    Some(FriendAvatarDeletedStatus {
+        probe_key,
+        probe_kind: probe_kind.to_string(),
+        deleted: parsed
+            .get("deleted")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        probed_at: parsed
+            .get("probedAt")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
+    })
 }
 
 pub fn avatar_tag_add(

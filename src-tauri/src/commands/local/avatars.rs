@@ -11,7 +11,8 @@ use crate::state::AppState;
 
 use vrcx_0_contracts::{
     AvatarCacheOutput, AvatarTagInput, AvatarTagOutput, AvatarTagsPatchInput,
-    AvatarTimeSpentOutput, AvatarUsageRow, AvatarWearSegment,
+    AvatarTimeSpentOutput, AvatarUsageRow, AvatarWearSegment, FriendAvatarDeletedStatus,
+    FriendAvatarUsageRow,
 };
 use vrcx_0_runtime_host_desktop::local_data::AvatarGetInput;
 
@@ -109,6 +110,51 @@ pub async fn app__avatar_wear_segments(
         local_data.avatar_wear_segments(user_id, from_ms, to_ms)
     })
     .await
+}
+
+/// 好友的模型页：按好友聚合换模动态（feed_avatar）。
+/// `friend_user_id` 为空返回全部好友；当前账号取认证快照，不由前端传入。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__friend_avatar_usage(
+    state: State<'_, AppState>,
+    friend_user_id: String,
+) -> Result<Vec<FriendAvatarUsageRow>, AppError> {
+    let local_data = state.runtime_host().local_data().clone();
+    run_blocking("friend avatar usage", move || {
+        local_data.friend_avatar_usage(friend_user_id)
+    })
+    .await
+}
+
+/// 好友的模型页：读取已缓存的删除探测结论（懒探测的结果持久化在本地）。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__friend_avatar_deleted(
+    state: State<'_, AppState>,
+    probe_keys: Vec<String>,
+) -> Result<Vec<FriendAvatarDeletedStatus>, AppError> {
+    let local_data = state.runtime_host().local_data().clone();
+    run_blocking("friend avatar deleted status", move || {
+        local_data.friend_avatar_deleted(probe_keys)
+    })
+    .await
+}
+
+/// 好友的模型页：懒探测一条删除状态（主信号 avatar 404，兜底 file 404）。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__friend_avatar_probe_deletion(
+    state: State<'_, AppState>,
+    probe_key: String,
+    probe_kind: String,
+) -> Result<FriendAvatarDeletedStatus, AppError> {
+    state
+        .runtime_host()
+        .local_data()
+        .friend_avatar_probe_deletion(probe_key, probe_kind)
+        .await
+        .map_err(AppError::from)
 }
 
 #[tauri::command(async)]

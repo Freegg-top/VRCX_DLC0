@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
 const commandMocks = vi.hoisted(() => ({
@@ -23,16 +26,42 @@ vi.mock('@/services/friendLogMutationService', () => ({
 
 import { deleteFriend, deleteFriends } from './friendRelationshipService';
 
+/** 预置两个已保存账号（多账号 UI 可见），活跃会话为 usr_self。 */
+function seedTwoAccounts() {
+    useAccountRegistryStore.getState().setAccountRegistry({
+        accounts: ['usr_self', 'usr_other'].map((userId) => ({
+            userId,
+            displayName: userId,
+            username: userId,
+            avatarUrl: null,
+            session: 'warm' as const,
+            friendCount: null,
+            feedCount: null,
+            unreadNotificationCount: null
+        })),
+        identities: [],
+        order: ['usr_self', 'usr_other']
+    });
+}
+
 describe('friendRelationshipService.deleteFriend', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         useRuntimeStore.getState().resetRuntimeState();
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountScopeStore.getState().restoreMergedView();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
         useRuntimeStore.getState().setAuthBootstrap({
             currentUserId: 'usr_self',
             currentUserEndpoint: 'https://api.example.test',
             currentUserSnapshot: {
                 friends: ['usr_target']
             }
+        });
+        commandMocks.unfriend.mockResolvedValue({
+            status: 'applied',
+            targetUserId: 'usr_target',
+            localError: null
         });
     });
 
@@ -92,6 +121,86 @@ describe('friendRelationshipService.deleteFriend', () => {
         ).toMatchObject({
             friends: []
         });
+    });
+
+    // —— 动作身份（actingUserId）三态 ——
+    it('omits actingUserId in the merged view', async () => {
+        seedTwoAccounts();
+
+        await deleteFriend({
+            currentUserId: 'usr_self',
+            endpoint: 'https://api.example.test',
+            userId: 'usr_target',
+            friend: { id: 'usr_target', displayName: 'Target' }
+        });
+
+        expect(commandMocks.unfriend).toHaveBeenCalledWith({
+            targetUserId: 'usr_target',
+            targetDisplayName: 'Target'
+        });
+    });
+
+    it('omits actingUserId when the focused account is the active one', async () => {
+        seedTwoAccounts();
+        useAccountScopeStore.getState().setFocusedUserId('usr_self');
+
+        await deleteFriend({
+            currentUserId: 'usr_self',
+            endpoint: 'https://api.example.test',
+            userId: 'usr_target',
+            friend: { id: 'usr_target', displayName: 'Target' }
+        });
+
+        expect(commandMocks.unfriend).toHaveBeenCalledWith({
+            targetUserId: 'usr_target',
+            targetDisplayName: 'Target'
+        });
+    });
+
+    it('unfriends as the focused account without touching the main session mirror', async () => {
+        seedTwoAccounts();
+        useAccountScopeStore.getState().setFocusedUserId('usr_other');
+
+        const result = await deleteFriend({
+            currentUserId: 'usr_self',
+            endpoint: 'https://api.example.test',
+            userId: 'usr_target',
+            friend: { id: 'usr_target', displayName: 'Target' }
+        });
+
+        expect(commandMocks.unfriend).toHaveBeenCalledWith({
+            targetUserId: 'usr_target',
+            targetDisplayName: 'Target',
+            actingUserId: 'usr_other'
+        });
+        // 副号的好友关系不进主会话快照，也不发主会话的好友日志信号。
+        expect(result).toEqual({
+            stale: false,
+            userId: 'usr_target',
+            localError: undefined
+        });
+        expect(
+            useRuntimeStore.getState().auth.currentUserSnapshot
+        ).toMatchObject({
+            friends: ['usr_target']
+        });
+        expect(friendLogMocks.signalChanged).not.toHaveBeenCalled();
+    });
+
+    it('rethrows a focused-account failure so the caller can show the backend message', async () => {
+        seedTwoAccounts();
+        useAccountScopeStore.getState().setFocusedUserId('usr_other');
+        const error = new Error('该账号凭据已过期，请重新登录');
+        commandMocks.unfriend.mockRejectedValue(error);
+
+        await expect(
+            deleteFriend({
+                currentUserId: 'usr_self',
+                endpoint: 'https://api.example.test',
+                userId: 'usr_target'
+            })
+        ).rejects.toBe(error);
+        expect(friendLogMocks.signalChanged).not.toHaveBeenCalled();
     });
 });
 

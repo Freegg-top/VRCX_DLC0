@@ -32,7 +32,7 @@ pub fn friend_log_current_list(
     ensure_realtime_tables(db, &user_prefix)?;
     Ok(db
         .execute(
-            &format!("SELECT user_id, display_name, trust_level, friend_number FROM {user_prefix}_friend_log_current ORDER BY friend_number ASC, display_name COLLATE NOCASE ASC, user_id ASC"),
+            &format!("SELECT user_id, display_name, trust_level, friend_number, COALESCE(avatar_url, '') FROM {user_prefix}_friend_log_current ORDER BY friend_number ASC, display_name COLLATE NOCASE ASC, user_id ASC"),
             &Default::default(),
         )?
         .into_iter()
@@ -41,6 +41,7 @@ pub fn friend_log_current_list(
             display_name: row_string(&row, 1),
             trust_level: row_string(&row, 2),
             friend_number: row_i64(&row, 3),
+            avatar_url: row_string(&row, 4),
         })
         .filter(|row| !row.user_id.trim().is_empty())
         .collect())
@@ -215,12 +216,13 @@ pub fn friend_log_replace_current(
                 continue;
             }
             tx.execute_non_query(
-                &format!("INSERT OR REPLACE INTO {user_prefix}_friend_log_current (user_id, display_name, trust_level, friend_number) VALUES (@user_id, @display_name, @trust_level, @friend_number)"),
+                &format!("INSERT OR REPLACE INTO {user_prefix}_friend_log_current (user_id, display_name, trust_level, friend_number, avatar_url) VALUES (@user_id, @display_name, @trust_level, @friend_number, @avatar_url)"),
                 &ParamsBuilder::new()
                     .set("user_id", target_user_id)
                     .set("display_name", entry.display_name.clone())
                     .set("trust_level", current_friend_trust_level(entry))
                     .set("friend_number", value_as_i64(&entry.friend_number))
+                    .set("avatar_url", entry.avatar_url.clone())
                     .build(),
             )?;
         }
@@ -319,6 +321,7 @@ pub fn friend_log_upsert_current(
                 display_name: &entry.display_name,
                 trust_level: entry.trust_level.as_deref().unwrap_or_default(),
                 friend_number: value_as_i64(&entry.friend_number),
+                avatar_url: &entry.avatar_url,
                 force_history: options.force_history,
             },
         )?
@@ -469,7 +472,7 @@ pub(crate) fn write_friend_log_current(
     }
     let existing_rows = tx.execute(
         &format!(
-            "SELECT user_id, display_name, trust_level, friend_number FROM {user_prefix}_friend_log_current WHERE user_id = @user_id LIMIT 1"
+            "SELECT user_id, display_name, trust_level, friend_number, COALESCE(avatar_url, '') FROM {user_prefix}_friend_log_current WHERE user_id = @user_id LIMIT 1"
         ),
         &ParamsBuilder::new().set("user_id", target_user_id).build(),
     )?;
@@ -482,6 +485,7 @@ pub(crate) fn write_friend_log_current(
             display_name: &existing.display_name,
             trust_level: &existing.trust_level,
             friend_number: existing.friend_number,
+            avatar_url: &existing.avatar_url,
         }),
         || next_friend_number(tx, user_prefix),
     )?
@@ -493,19 +497,22 @@ pub(crate) fn write_friend_log_current(
         .set("display_name", plan.display_name.clone())
         .set("trust_level", plan.trust_level.clone())
         .set("friend_number", plan.friend_number)
+        .set("avatar_url", plan.avatar_url.clone())
         .build();
     let insert_count = tx.execute_non_query(
         &format!(
-            "INSERT OR IGNORE INTO {user_prefix}_friend_log_current (user_id, display_name, trust_level, friend_number) VALUES (@user_id, @display_name, @trust_level, @friend_number)"
+            "INSERT OR IGNORE INTO {user_prefix}_friend_log_current (user_id, display_name, trust_level, friend_number, avatar_url) VALUES (@user_id, @display_name, @trust_level, @friend_number, @avatar_url)"
         ),
         &params,
     )?;
     let inserted = insert_count > 0;
     let mut affected = affected_count(insert_count);
     if !inserted {
+        // 头像空串不覆盖：plan 已在合并阶段沿用旧值，这里再用 CASE 防御
+        // 直接调用方传入的空串，避免把已有头像清掉。
         affected = affected.saturating_add(affected_count(tx.execute_non_query(
             &format!(
-                "UPDATE {user_prefix}_friend_log_current SET display_name = @display_name, trust_level = @trust_level, friend_number = CASE WHEN @friend_number > 0 THEN @friend_number ELSE friend_number END WHERE user_id = @user_id"
+                "UPDATE {user_prefix}_friend_log_current SET display_name = @display_name, trust_level = @trust_level, friend_number = CASE WHEN @friend_number > 0 THEN @friend_number ELSE friend_number END, avatar_url = CASE WHEN @avatar_url <> '' THEN @avatar_url ELSE avatar_url END WHERE user_id = @user_id"
             ),
             &params,
         )?));
@@ -532,6 +539,7 @@ pub(crate) fn upsert_friend_log_current(
             display_name: &entry.display_name,
             trust_level: &entry.trust_level,
             friend_number: entry.friend_number,
+            avatar_url: &entry.avatar_url,
             force_history: entry.force_history,
         },
     )?
@@ -568,7 +576,7 @@ pub(crate) fn delete_friend_log_current(
     }
     let existing_rows = tx.execute(
         &format!(
-            "SELECT user_id, display_name, trust_level, friend_number FROM {user_prefix}_friend_log_current WHERE user_id = @user_id LIMIT 1"
+            "SELECT user_id, display_name, trust_level, friend_number, COALESCE(avatar_url, '') FROM {user_prefix}_friend_log_current WHERE user_id = @user_id LIMIT 1"
         ),
         &ParamsBuilder::new().set("user_id", target_user_id.clone()).build(),
     )?;
@@ -666,6 +674,11 @@ fn existing_friend_log_row(row: &[Value]) -> FriendLogCurrentOutput {
             .unwrap_or("Visitor")
             .to_string(),
         friend_number: row.get(3).and_then(value_to_i64).unwrap_or(0),
+        avatar_url: row
+            .get(4)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
     }
 }
 

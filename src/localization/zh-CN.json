@@ -1,73 +1,4 @@
 {
-    "empty_state": {
-        "dashboard_title": "搭建你的仪表板",
-        "dashboard_description": "把常看的页面加进来，之后就能在一个地方快速查看重要信息。",
-        "theme_catalog_title": "暂时没有可用主题",
-        "theme_catalog_description": "主题目录可用后，社区主题会显示在这里。",
-        "app_launcher_title": "选择随 VRChat 一起启动的内容",
-        "app_launcher_description": "添加应用或快捷方式，并选择希望它在什么时候启动。",
-        "app_launcher_selection_title": "选择应用或快捷方式",
-        "app_launcher_selection_description": "选择一个应用，设置它何时启动。",
-        "feed_title": "还没有好友动态",
-        "feed_description": "VRCX-0 运行期间，好友上线、切换世界或更新资料时会显示在这里。",
-        "game_log_title": "还没有 VRChat 活动",
-        "game_log_description": "保持 VRCX-0 运行并启动 VRChat，游玩时访问的世界、遇到的玩家以及其他活动会显示在这里。",
-        "game_log_disabled_description": "游戏日志记录已关闭，新的活动不会被保存。",
-        "game_log_enable_action": "前往设置开启",
-        "game_log_unavailable_description": "VRCX-0 没有在这台电脑上找到 VRChat 的日志文件夹，暂时无法记录新的活动。你仍然可以手动导入日志文件。",
-        "game_log_unsupported_description": "当前系统不支持读取 VRChat 日志，因此无法在这里记录游戏活动。",
-        "my_avatars_title": "还没有上传过模型",
-        "my_avatars_description": "你上传到 VRChat 的模型会显示在这里。",
-        "search_no_results": "没有找到结果",
-        "search_try_another": "试试其他名称，或放宽搜索条件。",
-        "search_user_title": "查找用户",
-        "search_user_description": "按昵称搜索用户，并打开对方的个人资料。",
-        "search_world_title": "查找世界",
-        "search_world_description": "按名称搜索，或选择分类发现新的世界。",
-        "search_group_title": "查找群组",
-        "search_group_description": "按群组名称搜索感兴趣的社区。",
-        "search_avatar_title": "查找模型",
-        "search_avatar_description": "输入至少 3 个字符即可搜索模型。",
-        "search_avatar_provider_description": "开始搜索前，请先选择模型搜索服务。",
-        "clear_search": "清除搜索",
-        "set_up_avatar_search": "设置模型搜索",
-        "favorite_remote_groups_title": "还没有 VRChat 收藏分组",
-        "favorite_remote_groups_description": "VRChat 账号中的收藏分组会显示在这里。",
-        "favorite_local_groups_title": "还没有本地分组",
-        "favorite_local_groups_description": "新建本地分组，按自己的方式整理收藏。",
-        "avatar_history_title": "还没有模型使用记录",
-        "avatar_history_description": "最近使用过的模型会显示在这里，方便你快速再次打开。",
-        "favorite_choose_group_description": "选择一个分组，查看其中保存的收藏。",
-        "favorite_friends_title": "这个分组里还没有收藏好友",
-        "favorite_friends_description": "你添加到这个收藏分组的用户会显示在这里。",
-        "favorite_worlds_title": "这个分组里还没有收藏世界",
-        "favorite_worlds_description": "你保存到这个收藏分组的世界会显示在这里。",
-        "favorite_avatars_title": "这个分组里还没有收藏模型",
-        "favorite_avatars_description": "你保存到这个收藏分组的模型会显示在这里。",
-        "find_more_friends": "查找用户",
-        "find_more_worlds": "浏览世界",
-        "find_more_avatars": "查找模型",
-        "friend_history_title": "还没有好友历史",
-        "friend_history_description": "新增或移除好友、好友请求以及个人资料变化会显示在这里。",
-        "notifications_title": "还没有通知",
-        "notifications_description": "邀请、好友请求、群组动态以及其他 VRChat 通知会显示在这里。",
-        "notifications_filter_description": "试试其他搜索内容，或显示更多通知类型。",
-        "clear_search_and_filters": "清除搜索和筛选",
-        "mutual_friends_title": "看看你的好友彼此如何相连",
-        "mutual_friends_description": "加载共同好友后，就能用关系图查看好友列表中的不同圈子。",
-        "load_mutual_friends": "加载共同好友",
-        "gallery_images_title": "这里还没有图片",
-        "gallery_images_description": "你上传到 VRChat 的图片会显示在这里。",
-        "inventory_title": "库存里还没有内容",
-        "inventory_description": "VRChat 库存中的物品和礼物会显示在这里。",
-        "prints_title": "还没有 VRChat 拍立得",
-        "prints_description": "你在 VRChat 中制作的拍立得会显示在这里。",
-        "world_screenshots_description": "你在这个世界中拍摄的截图会显示在这里。",
-        "schedule_rules_title": "还没有时间规则",
-        "schedule_rules_description": "添加时间规则，让状态、签名或人称代词在指定时间自动变化。",
-        "context_rules_title": "还没有房间规则",
-        "context_rules_description": "添加规则，根据所在房间、世界或身边好友自动调整状态。"
-    },
     "browse_history": {
         "title": "浏览记录",
         "description": "最近查看过的用户、世界、模型和群组。",
@@ -117,6 +48,24 @@
         },
         "clear_failed": "无法清空浏览记录。",
         "remove_failed": "无法从浏览记录中移除此项目。"
+    },
+    "watchedUsers": {
+        "title": "关注名单",
+        "description": "你关注的非好友玩家列表。受 VRChat 平台限制，无法观测其上线状态；其模型、状态文案与简介的变化会进入动态流。",
+        "search_placeholder": "搜索关注的玩家",
+        "loading": "正在加载关注名单",
+        "load_error": "无法加载关注名单。",
+        "empty_title": "还没有关注任何玩家",
+        "empty_description": "打开任意非好友玩家的档案，从菜单中选择「关注」即可添加到这里。",
+        "no_results_title": "没有匹配的玩家",
+        "no_results_description": "换个显示名称再试试。",
+        "added_at": "关注时间",
+        "unknown_date": "未知时间",
+        "remove_failed": "无法取消关注该玩家。",
+        "actions": {
+            "open_profile": "打开 {name} 的玩家档案",
+            "unwatch": "取消关注"
+        }
     },
     "assistant": {
         "title": "AI 助手",
@@ -353,7 +302,6 @@
             "unknown_author": "未知作者"
         }
     },
-    "language": "中文（简体）(zh-CN)",
     "data_dir_migration": {
         "title": "更换数据文件夹",
         "description": "选择在新文件夹中使用哪些数据。",
@@ -978,6 +926,9 @@
             }
         }
     },
+    "nav": {
+        "unsupported_items": "{count} 项待支持"
+    },
     "nav_tooltip": {
         "friends_locations": "好友位置",
         "feed": "好友动态",
@@ -991,6 +942,8 @@
         "favorite_avatars": "模型收藏",
         "favorite_import": "导入收藏",
         "my_avatars": "我的模型",
+        "friend_avatars": "好友的模型",
+        "friend_worlds": "好友的世界",
         "social": "社交",
         "friend_log": "好友日志",
         "moderation": "玩家管理",
@@ -1208,7 +1161,8 @@
             "screenshots": "截图详情",
             "image_viewer": "全屏图片查看",
             "selection": "截图与收藏多选",
-            "gallery_inventory": "相册与库存"
+            "gallery_inventory": "相册与库存",
+            "accounts": "账号"
         },
         "navigation_items": "打开第 1～9 个导航项",
         "hold_for_hints": "显示快捷键提示（长按）",
@@ -1230,6 +1184,7 @@
         },
         "action": {
             "lock": "锁定",
+            "lock_tooltip": "锁定应用",
             "unlock": "解锁",
             "forgot": "忘记锁定密码？",
             "back": "返回",
@@ -1258,7 +1213,7 @@
         },
         "settings": {
             "label": "隐私锁定",
-            "description": "用锁定密码遮住窗口，同时 VRCX-0 继续记录。可从托盘菜单或侧边栏的账号菜单锁定。",
+            "description": "用锁定密码遮住窗口，同时 VRCX-0 继续记录。可从托盘菜单或侧边栏顶部的锁定按钮锁定。",
             "status_set": "已设置密码",
             "status_unset": "未设置密码"
         },
@@ -1320,8 +1275,6 @@
         "filter_groups": "筛选群组",
         "filter_instances": "筛选房间",
         "filter_no_results": "没有匹配项",
-        "self_more_actions": "更多",
-        "switch_account": "切换账号",
         "favorite": "已分组的好友",
         "same_instance": "同一房间",
         "you_are_here": "你在这里",
@@ -1474,8 +1427,7 @@
                 "with_password_hint": "点击直接登录",
                 "without_password": "未保存密码",
                 "without_password_hint": "点击后输入密码或扫码",
-                "requires_login": "需登录",
-                "switch_requires_login": "未保存密码 · 点击回到登录页"
+                "requires_login": "需登录"
             },
             "expired_account": {
                 "title": "{name} 的会话已失效",
@@ -1508,7 +1460,12 @@
                 "Offline": "下线",
                 "Status": "状态/签名变动",
                 "Avatar": "模型变动",
-                "Bio": "简介变更"
+                "Bio": "简介变更",
+                "GroupChange": "群组变动"
+            },
+            "group_change": {
+                "joined": "加入",
+                "left": "离开"
             },
             "toolbar": {
                 "all_types": "全部",
@@ -1614,6 +1571,110 @@
                 "unhide_user": "在动态中显示位置变动",
                 "hide_user_all": "在动态中隐藏",
                 "unhide_user_all": "在动态中显示"
+            },
+            "cloud_lookup": {
+                "header": "云端查询",
+                "description": "独立保存查询目标，只读查看云端历史，并在明确确认后执行历史回溯。",
+                "license_required_title": "需要 DLCX 授权",
+                "license_required_description": "请先配置有效的 DLCX 卡密，再查询云端历史。",
+                "configure_license": "前往 DLCX 设置",
+                "license_key_label": "DLCX 卡密",
+                "api_base_label": "云端 API 根地址",
+                "save_config": "保存配置",
+                "probe_ok": "卡密有效。",
+                "probe_invalid": "卡密无效，请检查后重试。",
+                "probe_expired": "卡密已吊销或过期。",
+                "probe_offline": "无法连接云端服务，请检查网络或 API 根地址。",
+                "input_label": "玩家名称、用户 ID 或资料链接",
+                "input_placeholder": "玩家名称、usr_... ID 或 VRChat 资料链接",
+                "input_hint": "回车、添加目标和选择候选仅添加目标，绝不会创建云端搜索。",
+                "input_not_found": "未找到匹配的玩家，请改用 usr_... ID 或 VRChat 资料链接。",
+                "input_ambiguous": "该名称匹配到多个玩家，请改用 usr_... ID 或资料链接。",
+                "input_self": "仅支持查询其他玩家。",
+                "add_target": "添加目标",
+                "added_toast": "已添加云端查询目标",
+                "targets_empty_title": "暂无查询目标",
+                "targets_empty_description": "添加玩家后可在此独立查看其云端历史，不会加入关注名单。",
+                "recent_activity": "最近云端活动",
+                "backfill": "云端历史回溯",
+                "backfill_confirm_title": "开始云端历史回溯？",
+                "backfill_confirm_description": "这将为 {name} 消耗一次搜索额度，开始前有 {count} 次剩余额度。",
+                "remove_target": "从云端查询移除 {name}",
+                "open_profile": "打开 {name} 的资料",
+                "no_quota": "云端搜索额度已用完，未创建搜索。",
+                "quota_unavailable": "额度状态暂不可用，请稍后重试。未创建搜索。",
+                "backfill_quota": "云端因剩余额度不足拒绝了本次回溯。未重复创建搜索。",
+                "backfill_busy": "该目标已有进行中的云端搜索。请从记录区继续使用现有搜索，不要重复创建。",
+                "backfill_failed": "云端未能开始本次历史回溯。",
+                "search_failed": "云端搜索在检查历史时报告失败。",
+                "poll_failed": "多次重试后仍无法查询搜索状态。",
+                "search_unknown_status": "搜索返回未知终态，已停止轮询。",
+                "continue_query": "继续查询",
+                "search_cancelled": "云端历史回溯已在本地停止。",
+                "confirm_replaced": "上一个确认框已被替换。如需继续，请重新发起历史回溯。",
+                "search_pending": "正在进行云端历史回溯",
+                "cancel": "取消",
+                "history_loading": "正在加载最近历史...",
+                "history_loading_more": "正在加载更多...",
+                "history_loaded": "已加载 {count} 条",
+                "history_empty": "暂无该玩家的云端活动记录。",
+                "segment_observations": "{count} 次观测",
+                "previous_names_title": "观测到的曾用名",
+                "previous_names_description": "以下区间为观测到该昵称的大致时间，并非精确的改名时间。",
+                "previous_name_period": "大致观测区间：{start} – {end}",
+                "previous_name_observations": "观测到 {count} 次",
+                "unknown_location": "未知位置",
+                "instance": "实例",
+                "access_region": "接入区域",
+                "recorded": "最新实际记录时间",
+                "platform": "平台",
+                "client": "客户端",
+                "details": "详情",
+                "detail_nickname": "昵称",
+                "detail_statusDescription": "状态描述",
+                "detail_inVR": "是否在 VR 中",
+                "detail_platform": "平台",
+                "detail_avatarId": "模型 ID",
+                "detail_iconUrl": "图标 URL",
+                "detail_tags": "标签",
+                "detail_userId": "用户 ID",
+                "yes": "是",
+                "no": "否",
+                "load_more": "加载更多",
+                "retry": "重试",
+                "archive_offline": "冷归档当前离线，仍展示已获取的记录。",
+                "network_error": "无法连接云端服务，请检查网络后重试。",
+                "authorization_error": "云端授权缺失、无效或已过期，请检查 DLCX 设置后重试。",
+                "query_error": "云端历史加载失败，已有记录会保留，可重试。",
+                "lookup_title": "全量回溯",
+                "lookup_submit": "发起全量回溯",
+                "lookup_confirm_title": "开始全量历史回溯？",
+                "lookup_confirm_description": "将为 {name} 提交一份全量回溯工单，完成后结果会出现在云端历史区块。",
+                "lookup_running": "全量回溯进行中",
+                "lookup_progress": "进度：{scanned} / {total}",
+                "lookup_done": "全量回溯完成，正在刷新云端历史…",
+                "lookup_busy": "该目标已有进行中的回溯工单。",
+                "lookup_failed": "云端未能受理本次回溯工单。",
+                "lookup_unknown_status": "回溯工单返回未知状态，已停止轮询。",
+                "companions_title": "高频同行玩家",
+                "companions_co_seen": "同处 {count} 次",
+                "companions_last_seen": "最后同处 {time}",
+                "companions_loading": "加载中…",
+                "companions_empty": "暂无云端同行数据",
+                "companions_error": "加载失败",
+                "companions_first_seen": "首次同处 {time}",
+                "isolation_unavailable": "隔离名单暂不可用，云端同行数据保持隐藏。",
+                "roster_title": "实例名册",
+                "roster_input_label": "实例 location",
+                "roster_input_placeholder": "wrld_...:12345",
+                "roster_input_invalid": "请输入完整 location，例如 wrld_...:12345。",
+                "roster_query": "查询",
+                "roster_loading": "正在加载名册…",
+                "roster_empty": "该实例暂无观测记录。",
+                "roster_error": "名册加载失败，可重试。",
+                "remove_confirm_title": "移除云端查询目标",
+                "remove_confirm_description": "确定移除对 {name} 的云端查询吗？移除后不再显示其云端活动与同行数据。本地云端观测数据不受影响。",
+                "removed_toast": "已移除 {name} 的云端查询"
             }
         },
         "friends_locations": {
@@ -1845,6 +1906,70 @@
                 "avatar_image_updated_for_value": "{value} 的模型图片已更新",
                 "open_value": "打开 {value}"
             }
+        },
+        "friend_avatars": {
+            "header": "好友的模型",
+            "description": "查看每个好友使用过的模型，区分公开模型与私模。数据来自运行期间观察到的换装记录，历史无法回溯。",
+            "select_hint_title": "选择好友",
+            "select_hint": "选择一位好友查看 TA 使用过的模型。",
+            "select_friend": "选择好友…",
+            "search_avatar": "搜索模型…",
+            "no_friend_matches": "没有匹配的好友",
+            "no_results_title": "没有匹配的模型",
+            "no_results": "当前搜索或筛选条件下没有模型。",
+            "summary": "{name} 使用过的模型 {total}",
+            "empty_title": "暂无模型记录",
+            "empty": "暂无该好友的模型记录。运行期间观察到的换装会出现在这里。",
+            "loading": "正在加载…",
+            "current_badge": "当前",
+            "public_badge": "公开模型",
+            "private_badge": "私模",
+            "deleted_badge": "已删除",
+            "public_count": "公开 {count}",
+            "private_count": "私模 {count}",
+            "seen_range": "使用于 {first} ~ {last}",
+            "show_more": "显示更多",
+            "filter": {
+                "all": "全部"
+            }
+        },
+        "friend_worlds": {
+            "header": "好友的世界",
+            "description": "查看每个好友游玩过的所有世界，含时长与次数统计。数据来自运行期间的观察记录，历史无法回溯。",
+            "select_friend": "选择好友…",
+            "no_matches": "没有匹配的好友",
+            "sort_time": "按时长",
+            "sort_count": "按次数",
+            "summary": "{name} 玩过的世界 {total} 个 · 总时长 {time}",
+            "select_hint": "选择一位好友查看 TA 玩过的世界",
+            "empty": "暂无该好友的世界记录",
+            "loading": "正在加载…",
+            "error": "无法加载世界记录。",
+            "current_badge": "当前",
+            "visits": "{count} 次",
+            "col_last": "最近：",
+            "show_more": "显示更多"
+        },
+        "friend_groups": {
+            "header": "群组中的好友",
+            "description": "统计你的好友加入的群组，按人数排序查看哪些群组比较热门。",
+            "load": "加载",
+            "refresh": "刷新",
+            "refreshing": "刷新中…",
+            "refresh_confirm": "即将刷新「群组中的好友」：在后台重新拉取 {count} 位好友的群组（1人/秒），预计约 {minutes} 分钟。确定继续吗？",
+            "search": "搜索群组…",
+            "loading": "正在加载…",
+            "empty": "暂无数据，后台逐个拉取好友群组后自动显示（1人/秒）。",
+            "friends_count": "好友 {count}",
+            "members_total": "成员 {count}",
+            "friend_tag": "好友",
+            "no_players": "该群组暂无已知成员",
+            "page_info": "第 {page} / {total} 页",
+            "sort_friends": "按好友数",
+            "sort_members": "按成员数",
+            "fetch_progress": "正在拉取好友群组… {done}/{total}",
+            "snapshot_error": "读取已保存的群组快照失败，仅显示本次会话的数据。",
+            "toggle_members": "展开成员"
         },
         "search": {
             "search_placeholder": "搜索",
@@ -2329,6 +2454,9 @@
                 "open_value": "打开 {value}"
             },
             "bulk_selected": "已选 {count} 项",
+            "friend_number_toggle": "切换好友序号模式",
+            "friend_number_label_official": "官方序号",
+            "friend_number_label_remapped": "压缩序号",
             "search_scope": "搜索范围"
         },
         "charts": {
@@ -2342,6 +2470,47 @@
                     "show_solo_instance": "显示“只有一人”的房间",
                     "show_no_friend_instance": "显示没有好友的房间"
                 }
+            },
+            "friend_activity": {
+                "header": "好友的活动记录",
+                "description": "展示该好友当天的动态世界记录与和你同框的实例",
+                "intro": "选择好友查看 TA 每天的活动图表。使用页内目标选择器切换。",
+                "select": "选择好友查看活动记录…",
+                "select_hint": "在上方选择一位好友，即可按与「活动记录」相同的方式查看 TA 当天在场的实例。",
+                "no_matches": "没有匹配的好友"
+            },
+            "hot_worlds": {
+                "tab_label": "热门世界",
+                "header": "热门世界",
+                "refresh": "刷新",
+                "sorted_by": "按唯一好友数排序",
+                "tips": {
+                    "description": "显示你的好友访问最多的世界。按访问过该世界的不同好友人数排序。趋势比较所选周期的前半段与后半段。"
+                },
+                "period": {
+                    "days_7": "最近7天",
+                    "days_30": "最近30天",
+                    "days_90": "最近90天"
+                },
+                "trend": {
+                    "rising": "上升",
+                    "cooling": "下降"
+                },
+                "stats_line": {
+                    "friends": "{count} 位好友",
+                    "visits": "{count} 次访问"
+                },
+                "stats": {
+                    "top_friends": "访问最多的好友",
+                    "total_visits": "总访问次数",
+                    "rising": "上升",
+                    "cooling": "下降"
+                },
+                "sheet": {
+                    "friends_who_visited": "访问过的好友"
+                },
+                "no_friend_data": "没有好友访问数据",
+                "friend_visits": "{count} 次访问"
             },
             "mutual_friend": {
                 "tab_label": "好友关系图",
@@ -3544,6 +3713,10 @@
                     "header": "好友日志",
                     "hide_unfriends": "隐藏 “删除好友” （或被删好友）事件",
                     "show_notification_dot": "显示好友日志通知红点"
+                },
+                "player_list": {
+                    "show_mutual_friends_badge": "显示共同好友角标",
+                    "show_mutual_friends_badge_description": "在当前房间的玩家列表中显示与你的共同好友和共同群组数量。查询已限速并缓存。"
                 }
             },
             "notifications": {
@@ -4158,6 +4331,10 @@
                 "requery": "再次查询",
                 "show": "显示结果",
                 "hide": "隐藏"
+            },
+            "mutual_badges": {
+                "mutual_friends": "{count} 位共同好友",
+                "mutual_groups": "{count} 个共同群组"
             }
         },
         "auth": {
@@ -4756,6 +4933,8 @@
                 "decline_friend_request": "拒绝好友申请",
                 "cancel_friend_request": "取消好友申请",
                 "send_friend_request": "发送好友申请",
+                "watch": "关注",
+                "unwatch": "取消关注",
                 "show_avatar_author": "显示模型信息",
                 "show_fallback_avatar": "显示备用模型信息",
                 "show_previous_instances": "显示一起加入过的房间",
@@ -5160,6 +5339,7 @@
                 "friend": "好友",
                 "request_received": "收到好友申请",
                 "request_sent": "已发送好友申请",
+                "watched": "已关注",
                 "avatar_hidden": "已隐藏模型",
                 "interaction_off": "已关闭模型互动",
                 "chatbox_muted": "已屏蔽聊天气泡"
@@ -8078,6 +8258,7 @@
             "moderation_history_table": "玩家管理历史表。",
             "my_avatars": "我的模型",
             "my_avatars_browser_with_grid_and_table_modes": "带网格和表格模式的我的模型浏览器。",
+            "each_friends_observed_avatar_history_backed_by_lo": "每位好友被观察到的模型使用历史。",
             "notification": "通知",
             "notification_center_table": "通知中心表格。",
             "friends": "好友",
@@ -8141,5 +8322,171 @@
             "clear": "清除",
             "cleared": "已清除保存的密码"
         }
+    },
+    "accounts": {
+        "welcome": {
+            "title": "欢迎使用 VRCX_DLC",
+            "description": "添加一个 VRChat 账号开始使用",
+            "add_account": "添加账号"
+        },
+        "add_account": "添加账号",
+        "add": {
+            "title": "添加账号",
+            "intro": "正在为 VRCX_DLC 添加第 {index} 个账号。",
+            "intro_refresh": "正在刷新 {name} 的凭据。当前会话不受影响。",
+            "current_prefix": "当前账号",
+            "current_suffix": "保持登录，不会被登出。",
+            "tab_password": "账号密码",
+            "tab_qr": "扫码",
+            "field": {
+                "username": "用户名",
+                "password": "密码",
+                "save_credentials": "保存凭据"
+            },
+            "hint": {
+                "already_in_list": "该账号已在列表中，继续登录将刷新其凭据。"
+            },
+            "validation": {
+                "username_required": "请输入用户名",
+                "password_required": "请输入密码",
+                "code_invalid": "请输入 6 位验证码"
+            },
+            "login": "登录",
+            "signing_in": "正在登录…",
+            "qr": {
+                "hint": "用 VRChat App 扫描·有效期 2 分钟",
+                "start": "获取二维码",
+                "retry": "重新获取二维码"
+            },
+            "two_factor": {
+                "title": "需要两步验证",
+                "totp": "输入身份验证器应用生成的 6 位验证码。",
+                "emailOtp": "输入发送到邮箱的 6 位验证码。",
+                "verify": "验证",
+                "verifying": "正在验证…",
+                "back": "返回"
+            },
+            "error": {
+                "login_failed": "登录失败，请重试。",
+                "code_invalid": "验证码不正确，请重试。",
+                "device_failed": "扫码登录失败，请重试。",
+                "expired": "二维码已过期，请重新获取。"
+            },
+            "toast": {
+                "added": "已添加 {name}",
+                "updated": "已更新 {name}"
+            },
+            "confirm_cancel": {
+                "title": "取消登录？",
+                "description": "登录流程正在进行中，取消后需要重新开始。",
+                "confirm": "取消登录",
+                "cancel": "继续登录"
+            }
+        },
+        "focus_account": "聚焦到 {name}",
+        "restore_merged": "恢复合流",
+        "restore_merged_button": "回到聚合模式",
+        "account_settings": "账号设置…",
+        "remove_from_list": "从列表移除…",
+        "remove_confirm": {
+            "title": "移除 {name}？",
+            "description": "该账号将不再显示，保存的登录信息将被删除。历史数据会保留，重新添加即可恢复。",
+            "confirm": "移除"
+        },
+        "remove_failed": "移除账号失败，请稍后重试",
+        "acting_as": "操作以 {name} 身份执行",
+        "only_active_actions": "仅活跃账号可操作",
+        "status": {
+            "live": "实时",
+            "syncing": "同步中…",
+            "offline_history": "离线 · 仅历史数据",
+            "realtime": "实时"
+        },
+        "realtime": {
+            "toggle_label": "在线",
+            "set_online": "设为在线",
+            "set_offline": "设为离线"
+        },
+        "sync": {
+            "syncing": "同步中…",
+            "synced_ago": "同步于 {minutes} 分钟前",
+            "synced_ago_hours": "同步于 {hours} 小时前",
+            "never_synced": "尚未同步",
+            "stale_credentials": "凭据过期，请重新登录",
+            "logged_out": "已下线（保留账号数据）"
+        },
+        "settings": {
+            "header": "账号",
+            "description": "各已保存账号的本地数据量。",
+            "refresh": "刷新账号",
+            "empty": "暂无已保存的账号。",
+            "master_toggle_label": "多账号模式",
+            "master_toggle_description": "保存两个及以上账号时，显示合流视图、账号聚焦与每账号「在线」开关。",
+            "master_toggle_disabled_hint": "已关闭：全应用按单账号显示（无合流视图、聚焦与在线开关）。"
+        },
+        "summary": {
+            "friends": "好友 {count}",
+            "feed": "动态 {count}",
+            "unread": "未读 {count}"
+        },
+        "overflow_tooltip": "还有 {count} 个账号",
+        "source_column": "来源",
+        "source_column_mode": {
+            "label": "来源列",
+            "auto": "自动（账号 ≥2）",
+            "always": "始终显示",
+            "never": "从不显示"
+        },
+        "accounts_column": "账号",
+        "shared_accounts": "{count} 个账号共友",
+        "shortcuts": {
+            "focus_account": "聚焦第 1–9 个账号",
+            "restore_merged": "恢复合流"
+        },
+        "aggregate": {
+            "label": "在线账号",
+            "focus_account": "聚焦 {name}",
+            "presence": {
+                "online": "在线",
+                "idle": "闲置",
+                "offline": "离线"
+            }
+        },
+        "relogin": "重新登录"
+    },
+    "friend_network": {
+        "header": "好友的好友",
+        "description": "从游戏日志加载你遇到过的玩家，然后选择一位好友，即可看到 TA 的好友中你在房间里见过的人。",
+        "search_friend": "搜索好友…",
+        "clear": "取消选择",
+        "no_matches": "没有匹配的好友",
+        "querying": "查询中…",
+        "select_hint": "在上方选择一位好友，即可看到 TA 的好友中你见过的人。",
+        "instances_together": "见过 · 同房 {count} 次",
+        "last_met": "上次同房：{time}",
+        "met_header": "遇到过的玩家",
+        "met_description": "读取日志中你同房遇到过、且还不是好友的玩家，并自动反查 TA 是你哪些好友的好友。分析在后台自动进行直至覆盖全部，结果保存到数据库，游玩时遇到的玩家也会自动记录。",
+        "met_description_local": "读取日志中你同房遇到过、且还不是好友的玩家，并自动反查 TA 是你哪些好友的好友。分析在后台自动进行直至覆盖全部，结果保存到数据库。",
+        "met_load": "加载遇到过的玩家",
+        "met_load_failed": "无法从本地游戏日志读取遇到过的玩家，请重试。",
+        "refresh": "刷新（强制重新分析）",
+        "refresh_confirm": "即将强制重新分析 {count} 位玩家（1人/秒），预计约 {minutes} 分钟，期间可继续使用其他页面。确定继续吗？",
+        "met_lookup_progress": "反查共同好友中… {done}/{total}",
+        "met_empty": "日志里还没有遇到过的玩家。",
+        "met_instances": "同房 {count} 次",
+        "met_pool_count": "共 {count} 位遇到过的玩家",
+        "met_analyzed": "已分析 {done}/{total}",
+        "met_need_pool": "请先点击「加载遇到过的玩家」，再选择好友。",
+        "metfof_summary": "与 {name} 相关的本地及云端预测好友共 {total} 位",
+        "metfof_summary_local": "{name} 的好友中你见过的共 {total} 位",
+        "metfof_empty": "还没有分析到结果。分析会随时间推进，请稍后再试。",
+        "page_size": "每页",
+        "page_info": "第 {page} / {total} 页",
+        "owner_signal": "实例房主",
+        "cloud_badge": "云端",
+        "cloud_seen": "云端同处 {count} 次",
+        "cloud_predict_badge": "云端预测",
+        "cloud_predict_note": "云端预测好友来自对齐玩家所在房间的云端观测：与该好友同处一个房间的次数越多，越可能也是好友。数据仅供参考。",
+        "cloud_predict_last": "最后同处 {time}"
     }
 }

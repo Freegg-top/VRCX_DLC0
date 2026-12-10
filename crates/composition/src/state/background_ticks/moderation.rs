@@ -41,6 +41,7 @@ pub(in crate::state) async fn run_background_moderation_refresh(
         &remote,
         &runtime_context.auth_scope,
         runtime_context.remote_mutations.as_ref(),
+        None,
     );
     match force_refresh_player_moderations(
         &runtime_context.moderation_sync,

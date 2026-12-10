@@ -7,6 +7,7 @@ use crate::error::AppError;
 use crate::state::AppState;
 
 use vrcx_0_contracts::feed::{WorldFriendVisitsOutput, WorldRecentFriendCountRow};
+use vrcx_0_contracts::social_aggregates::{FriendWorldsOutput, FriendWorldsSort};
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
 use vrcx_0_runtime_host_desktop::local_data::WorldGetInput;
 
@@ -46,6 +47,21 @@ pub async fn app__world_recent_friend_counts(
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("world recent friend counts", move || {
         local_data.world_recent_friend_counts(world_ids)
+    })
+    .await
+}
+
+/// 「好友的世界」：返回指定好友游玩过的世界统计（时长/次数），owner 隔离。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__friend_worlds(
+    state: State<'_, AppState>,
+    user_id: String,
+    sort: FriendWorldsSort,
+) -> Result<FriendWorldsOutput, AppError> {
+    let local_data = state.runtime_host().local_data().clone();
+    run_blocking("friend worlds", move || {
+        local_data.friend_worlds(user_id, sort)
     })
     .await
 }

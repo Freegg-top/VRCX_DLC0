@@ -1,0 +1,240 @@
+use std::path::PathBuf;
+
+use vrcx_0_contracts::account::{AccountOverview, AccountSyncStatus};
+use vrcx_0_core::OwnerId;
+
+use super::{account_friend_roster_rows, account_overview_get, account_overview_list};
+use crate::database::DatabaseService;
+use crate::realtime::{ensure_realtime_tables, normalize_user_table_prefix};
+use crate::Error;
+
+struct TestDir {
+    path: PathBuf,
+}
+
+impl TestDir {
+    fn new(name: &str) -> Self {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path =
+            std::env::temp_dir().join(format!("vrcx-0-{name}-{}-{nonce}", std::process::id()));
+        std::fs::create_dir_all(&path).unwrap();
+        Self { path }
+    }
+}
+
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+fn seed_account_one(db: &DatabaseService, owner_user_id: &str) -> Result<(), Error> {
+    let prefix = normalize_user_table_prefix(owner_user_id)?;
+    ensure_realtime_tables(db, &prefix)?;
+    for (user_id, display_name, friend_number, avatar_url) in [
+        (
+            "usr_friend_a",
+            "Friend A",
+            1,
+            "https://images.example/friend-a-thumb.png",
+        ),
+        ("usr_friend_b", "Friend B", 2, ""),
+    ] {
+        db.execute_non_query(
+            &format!(
+                "INSERT INTO {prefix}_friend_log_current (user_id, display_name, trust_level, friend_number, avatar_url) VALUES (@user_id, @display_name, '', @friend_number, @avatar_url)"
+            ),
+            &crate::common::ParamsBuilder::new()
+                .set("user_id", user_id)
+                .set("display_name", display_name)
+                .set("friend_number", friend_number)
+                .set("avatar_url", avatar_url)
+                .build(),
+        )?;
+    }
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_gps (created_at, user_id, display_name, location) VALUES ('2026-05-20T00:00:00Z', 'usr_friend_a', 'Friend A', 'wrld_a:1')"
+        ),
+        &Default::default(),
+    )?;
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_status (created_at, user_id, display_name, status) VALUES ('2026-05-20T00:00:01Z', 'usr_friend_a', 'Friend A', 'active')"
+        ),
+        &Default::default(),
+    )?;
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_avatar (created_at, user_id, display_name, owner_id, avatar_name) VALUES ('2026-05-20T00:00:02Z', 'usr_friend_a', 'Friend A', 'usr_friend_a', 'Avatar')"
+        ),
+        &Default::default(),
+    )?;
+    // v1：一条未读、一条已读。
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_notifications (id, created_at, type, expired, seen) VALUES ('v1_unread', '2026-05-20T00:00:00Z', 'invite', 0, 0)"
+        ),
+        &Default::default(),
+    )?;
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_notifications (id, created_at, type, expired, seen) VALUES ('v1_seen', '2026-05-20T00:00:01Z', 'invite', 0, 1)"
+        ),
+        &Default::default(),
+    )?;
+    // v2：一条未读且未过期、一条已读。
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_notifications_v2 (id, created_at, type, expires_at, seen) VALUES ('v2_unread', '2026-05-20T00:00:00Z', 'invite', '', 0)"
+        ),
+        &Default::default(),
+    )?;
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_notifications_v2 (id, created_at, type, expires_at, seen) VALUES ('v2_seen', '2026-05-20T00:00:01Z', 'invite', '', 1)"
+        ),
+        &Default::default(),
+    )?;
+    Ok(())
+}
+
+fn seed_account_two(db: &DatabaseService, owner_user_id: &str) -> Result<(), Error> {
+    let prefix = normalize_user_table_prefix(owner_user_id)?;
+    ensure_realtime_tables(db, &prefix)?;
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type) VALUES ('2026-05-20T00:00:00Z', 'usr_friend_c', 'Friend C', 'Offline')"
+        ),
+        &Default::default(),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn overview_counts_are_per_account_and_keep_empty_accounts_visible() -> Result<(), Error> {
+    let dir = TestDir::new("account-overview");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+    seed_account_two(&db, "usr_account_two")?;
+
+    let overviews = account_overview_list(
+        &db,
+        &[
+            OwnerId::new("usr_account_one"),
+            OwnerId::new("usr_account_two"),
+            OwnerId::new("usr_never_logged_in"),
+        ],
+    )?;
+    assert_eq!(overviews.len(), 3);
+    assert_eq!(
+        overviews[0],
+        AccountOverview {
+            owner_user_id: OwnerId::new("usr_account_one"),
+            friend_count: 2,
+            feed_count: 3,
+            unread_notification_count: 2,
+            last_synced_at: None,
+            sync_status: AccountSyncStatus::Idle,
+        }
+    );
+    assert_eq!(
+        overviews[1],
+        AccountOverview {
+            owner_user_id: OwnerId::new("usr_account_two"),
+            friend_count: 0,
+            feed_count: 1,
+            unread_notification_count: 0,
+            last_synced_at: None,
+            sync_status: AccountSyncStatus::Idle,
+        }
+    );
+    // 只有 saved credentials 里的账号才会查询；未登录过的新账号得到全零摘要，
+    // 但不会被跳过（前端仍能看到这个账号的条目）。
+    assert_eq!(overviews[2].owner_user_id.as_str(), "usr_never_logged_in");
+    assert_eq!(overviews[2].friend_count, 0);
+    assert_eq!(overviews[2].feed_count, 0);
+    assert_eq!(overviews[2].unread_notification_count, 0);
+    Ok(())
+}
+
+#[test]
+fn overview_get_is_scoped_to_the_requested_account() -> Result<(), Error> {
+    let dir = TestDir::new("account-overview-scope");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+
+    let second = account_overview_get(&db, "usr_account_two")?;
+    assert_eq!(second.friend_count, 0);
+    assert_eq!(second.feed_count, 0);
+    assert_eq!(second.unread_notification_count, 0);
+    Ok(())
+}
+
+#[test]
+fn roster_rows_carry_the_stored_avatar_urls() -> Result<(), Error> {
+    let dir = TestDir::new("account-roster-avatars");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+
+    let rows = account_friend_roster_rows(&db, "usr_account_one")?;
+    assert_eq!(rows.len(), 2);
+    let friend_a = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_a")
+        .expect("friend a row");
+    assert_eq!(friend_a.display_name, "Friend A");
+    assert_eq!(
+        friend_a.avatar_url,
+        "https://images.example/friend-a-thumb.png"
+    );
+    let friend_b = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_b")
+        .expect("friend b row");
+    assert_eq!(friend_b.avatar_url, "");
+
+    // 不存在的账号惰性建表后返回空名册（不报错、不串账号）。
+    assert!(account_friend_roster_rows(&db, "usr_other")?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn legacy_roster_tables_gain_an_empty_avatar_column() -> Result<(), Error> {
+    let dir = TestDir::new("account-roster-legacy");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    // 模拟升级前的库：friend_log_current 没有 avatar_url 列。
+    let prefix = normalize_user_table_prefix("usr_legacy")?;
+    db.execute_non_query(
+        &format!(
+            "CREATE TABLE {prefix}_friend_log_current (user_id TEXT PRIMARY KEY, display_name TEXT, trust_level TEXT, friend_number INTEGER)"
+        ),
+        &Default::default(),
+    )?;
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_friend_log_current (user_id, display_name, trust_level, friend_number) VALUES ('usr_friend', 'Legacy Friend', 'Known', 1)"
+        ),
+        &Default::default(),
+    )?;
+
+    // 读路径会先做幂等迁移（ALTER 补列），旧行头像按空串返回。
+    let rows = account_friend_roster_rows(&db, "usr_legacy")?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].display_name, "Legacy Friend");
+    assert_eq!(rows[0].avatar_url, "");
+
+    // 迁移后新写入的头像可正常带出。
+    db.execute_non_query(
+        &format!(
+            "UPDATE {prefix}_friend_log_current SET avatar_url = 'https://images.example/migrated.png' WHERE user_id = 'usr_friend'"
+        ),
+        &Default::default(),
+    )?;
+    let rows = account_friend_roster_rows(&db, "usr_legacy")?;
+    assert_eq!(rows[0].avatar_url, "https://images.example/migrated.png");
+    Ok(())
+}

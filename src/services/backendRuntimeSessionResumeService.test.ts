@@ -46,6 +46,7 @@ import { applyAuthenticatedSessionProjection } from './backendRuntimeSessionResu
 import { loadVrcNotificationsForCurrentUser } from './vrcNotificationService';
 
 const USER_ID = 'usr_owner';
+const ROTATED_USER_ID = 'usr_rotated';
 const ENDPOINT = 'https://api.vrchat.cloud/api/1';
 const WEBSOCKET = 'wss://pipeline.vrchat.cloud';
 
@@ -65,6 +66,21 @@ function authenticatedSession(
         },
         ...patch
     };
+}
+
+function rotatedSession(
+    patch: Partial<AuthenticatedSessionSnapshot> = {}
+): AuthenticatedSessionSnapshot {
+    return authenticatedSession({
+        userId: ROTATED_USER_ID,
+        displayName: 'Rotated User',
+        currentUserSnapshot: {
+            id: ROTATED_USER_ID,
+            displayName: 'Rotated User',
+            username: 'rotated_user'
+        },
+        ...patch
+    });
 }
 
 function sessionProjection(
@@ -221,6 +237,103 @@ describe('backendRuntimeSessionResumeService', () => {
         );
         expect(mocks.loadVrchatConfigSnapshot).toHaveBeenCalledTimes(1);
         expect(mocks.bootstrapAuthenticatedSession).not.toHaveBeenCalled();
+    });
+
+    it('silently follows a backend session rotation to another user while ready', async () => {
+        const loadNotifications = vi
+            .mocked(loadVrcNotificationsForCurrentUser)
+            .mockResolvedValue([]);
+        const rotated = rotatedSession();
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: USER_ID,
+            currentUserDisplayName: 'Current User',
+            currentUserEndpoint: ENDPOINT,
+            currentUserWebsocket: WEBSOCKET,
+            currentUserSnapshot: {
+                id: USER_ID,
+                displayName: 'Current User'
+            }
+        });
+        useSessionStore.getState().setSessionState({
+            isLoggedIn: true,
+            sessionPhase: 'ready'
+        });
+
+        await expect(
+            applyAuthenticatedSessionProjection(sessionProjection(rotated, 4))
+        ).resolves.toBe(true);
+
+        expect(useRuntimeStore.getState().auth).toMatchObject({
+            currentUserId: ROTATED_USER_ID,
+            currentUserDisplayName: 'Rotated User',
+            currentUserEndpoint: ENDPOINT,
+            currentUserWebsocket: WEBSOCKET,
+            currentUserSnapshot: rotated.currentUserSnapshot
+        });
+        expect(mocks.recordCurrentUserSnapshot).toHaveBeenCalledWith(
+            rotated.currentUserSnapshot,
+            { endpoint: ENDPOINT }
+        );
+        expect(mocks.bootstrapAuthenticatedSession).toHaveBeenCalledWith(
+            rotated.currentUserSnapshot,
+            expect.any(Number)
+        );
+        expect(mocks.loadVrchatConfigSnapshot).toHaveBeenCalledTimes(1);
+        expect(loadNotifications).toHaveBeenCalledOnce();
+        expect(
+            useRuntimeStore.getState().authenticatedSession.session?.userId
+        ).toBe(useRuntimeStore.getState().auth.currentUserId);
+    });
+
+    it('skips a newer projection that arrives while a rotation bootstrap runs', async () => {
+        const loadNotifications = vi
+            .mocked(loadVrcNotificationsForCurrentUser)
+            .mockResolvedValue([]);
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: USER_ID,
+            currentUserDisplayName: 'Current User',
+            currentUserEndpoint: ENDPOINT,
+            currentUserWebsocket: WEBSOCKET
+        });
+        useSessionStore.getState().setSessionState({
+            isLoggedIn: true,
+            sessionPhase: 'ready'
+        });
+
+        let releaseBootstrap: () => void = () => {};
+        mocks.bootstrapAuthenticatedSession.mockImplementationOnce(async () => {
+            useSessionStore.getState().setSessionPhase('bootstrapping');
+            await new Promise<void>((resolve) => {
+                releaseBootstrap = () => resolve();
+            });
+            useSessionStore.getState().setSessionPhase('ready');
+        });
+
+        const rotation = applyAuthenticatedSessionProjection(
+            sessionProjection(rotatedSession(), 4)
+        );
+        await vi.waitFor(() => {
+            expect(mocks.bootstrapAuthenticatedSession).toHaveBeenCalledTimes(
+                1
+            );
+        });
+
+        await expect(
+            applyAuthenticatedSessionProjection(
+                sessionProjection(
+                    rotatedSession({ displayName: 'Newer Rotated User' }),
+                    5
+                )
+            )
+        ).resolves.toBe(false);
+
+        expect(useSessionStore.getState().sessionPhase).toBe('bootstrapping');
+        expect(mocks.bootstrapAuthenticatedSession).toHaveBeenCalledTimes(1);
+        expect(mocks.recordCurrentUserSnapshot).toHaveBeenCalledTimes(1);
+
+        releaseBootstrap();
+        await expect(rotation).resolves.toBe(true);
+        expect(loadNotifications).toHaveBeenCalledOnce();
     });
 
     it('bootstraps a matching backend session when the frontend is not ready', async () => {

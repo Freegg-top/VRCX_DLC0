@@ -13,5 +13,8 @@ pub use runtime::{
     LoginRuntimeTransition, LoginSessionCancelInput, LoginSessionEnd, LoginSessionEndRequest,
     LoginSessionRespondInput, LoginSessionRuntime, LoginSessionStartInput,
 };
+pub(crate) use service::{
+    complete_device_login, respond_to_challenge, start_device_login, start_gui_basic_login,
+};
 pub use types::{AuthSessionCookies, LoginApi, LoginApiFuture, LoginRemoteOperation};
 pub use types::{LoginFailureKind, LoginSessionState, TwoFactorMethod};

@@ -392,7 +392,12 @@ fn record_profile_identity_change(
     ]);
     let trust_differs = trust_level_differs(&previous_trust_level, &trust_level);
     let trust_changed = trust_level_changed(&previous_trust_level, &trust_level);
-    if !name_changed && !trust_differs {
+    // 头像变化也要落库：否则名册头像会一直停在首次写入的旧图，
+    // 非活跃账号聚焦时看到的是过期 / 黑头像。空值（无头像信息）不算变化。
+    let next_avatar_url = vrcx_0_core::friends::avatar_url_from_value(patch);
+    let avatar_changed =
+        !next_avatar_url.trim().is_empty() && next_avatar_url.trim() != previous.avatar_url();
+    if !name_changed && !trust_differs && !avatar_changed {
         return;
     }
     let upsert = friend_log_upsert(user_id, patch, Some(previous), &now.iso);

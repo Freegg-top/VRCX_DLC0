@@ -1,7 +1,8 @@
 import type { PaginationState } from '@tanstack/react-table';
 import type { Dispatch, SetStateAction } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { useMultiAccountUi } from '@/components/accounts/useMultiAccountMode';
 import { usePersistedTableColumnSizing } from '@/components/data-table/dataTablePersistence';
 import type { FeedFilterType } from '@/components/feed/feedTypes';
 import configRepository from '@/repositories/configRepository';
@@ -11,15 +12,19 @@ import {
     getTablePageSizesPreference
 } from '@/services/preferencesService';
 import { safeJsonParse } from '@/shared/utils/json';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { usePreferencesStore } from '@/state/preferencesStore';
 
 import {
+    FEED_OWNER_COLUMN_ID,
     FEED_RESIZABLE_COLUMN_IDS,
     FEED_TABLE_DEFAULT_PAGE_SIZES as DEFAULT_PAGE_SIZES,
     readPersistedFeedTableState as readPersistedState,
+    resolveFeedOwnerColumnVisible,
     resolveFeedPageSize as resolvePageSize,
     sanitizeFeedColumnOrder,
     sanitizeFeedColumnVisibility,
+    sanitizeFeedOwnerColumnMode,
     sanitizeFeedPageSizes as sanitizePageSizes,
     sanitizeFeedSorting as sanitizeSorting,
     writePersistedFeedTableState as writePersistedState
@@ -66,8 +71,30 @@ export function useFeedTableState({
     const [sorting, setSorting] = useState(() =>
         sanitizeSorting(persistedState.sorting)
     );
-    const [columnVisibility, setColumnVisibility] = useState(() =>
+    const [columnVisibilityState, setColumnVisibility] = useState(() =>
         sanitizeFeedColumnVisibility(persistedState.columnVisibility)
+    );
+    const [ownerColumnMode, setOwnerColumnMode] = useState(() =>
+        sanitizeFeedOwnerColumnMode(persistedState.ownerColumnMode)
+    );
+    const accountCount = useAccountRegistryStore(
+        (state) => state.accounts.length
+    );
+    // 多账号 UI 不可见（单账号 / 总开关关）时按单账号算：
+    // auto 模式下来源列隐藏，与今天的单账号形态一致。
+    const multiAccountUi = useMultiAccountUi();
+    const effectiveAccountCount = multiAccountUi ? accountCount : 1;
+    const ownerColumnVisible = resolveFeedOwnerColumnVisible(
+        ownerColumnMode,
+        effectiveAccountCount
+    );
+    // 来源列的可见性由三态（auto/always/never）+ 账号数决定，不进通用布尔表。
+    const columnVisibility = useMemo(
+        () => ({
+            ...columnVisibilityState,
+            [FEED_OWNER_COLUMN_ID]: ownerColumnVisible
+        }),
+        [columnVisibilityState, ownerColumnVisible]
     );
     const [columnOrder, setColumnOrder] = useState(() =>
         sanitizeFeedColumnOrder(persistedState.columnOrder)
@@ -196,11 +223,19 @@ export function useFeedTableState({
             return;
         }
         writePersistedState({
-            columnVisibility: sanitizeFeedColumnVisibility(columnVisibility),
+            columnVisibility: sanitizeFeedColumnVisibility(
+                columnVisibilityState
+            ),
             columnOrder: sanitizeFeedColumnOrder(columnOrder),
-            columnOrderLocked
+            columnOrderLocked,
+            ownerColumnMode
         });
-    }, [columnOrder, columnOrderLocked, columnVisibility]);
+    }, [
+        columnOrder,
+        columnOrderLocked,
+        columnVisibilityState,
+        ownerColumnMode
+    ]);
 
     useEffect(() => {
         setPagination((current) => ({
@@ -222,6 +257,8 @@ export function useFeedTableState({
         columnSizing,
         columnVisibility,
         expanded,
+        ownerColumnMode,
+        ownerColumnVisible,
         pageSizes,
         pagination,
         preferencesReady,
@@ -230,6 +267,7 @@ export function useFeedTableState({
         setColumnSizing,
         setColumnVisibility,
         setExpanded,
+        setOwnerColumnMode,
         setPagination,
         setSorting,
         sorting

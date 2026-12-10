@@ -13,6 +13,11 @@ pub struct FriendLogUpsert {
     pub trust_level: String,
     pub friend_number: i64,
     pub created_at: String,
+    /// 好友名册头像 URL（缩略图尺寸，与前端列表渲染一致）。
+    ///
+    /// 空串表示本次事件没有头像信息：持久化层会保留已有值，不会被清空。
+    #[serde(default)]
+    pub avatar_url: String,
     #[serde(default)]
     pub force_history: bool,
 }

@@ -2,9 +2,11 @@ import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 
+import { isMultiAccountUiActive } from '@/components/accounts/useMultiAccountMode';
 import { isTextEntryTarget } from '@/components/keyboard/keyboardShortcutGuards';
 import {
     dispatchGlobalShortcut,
+    resolveShortcutDigit,
     useShortcutHandler
 } from '@/components/keyboard/shortcutDispatcher';
 import { toast } from '@/services/toastService';
@@ -14,6 +16,11 @@ import {
     runAfterRestoringNormalWindow
 } from '@/services/windowModeService';
 import { publishNavShortcutRequested } from '@/shared/events/navLayoutEvents';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import {
+    focusAccountScope,
+    restoreMergedAccountScope
+} from '@/state/accountScopeStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSessionStore } from '@/state/sessionStore';
 import { useShellStore } from '@/state/shellStore';
@@ -80,6 +87,38 @@ export function useGlobalKeyboardShortcuts() {
     );
 
     useShortcutHandler('friends-sidebar', toggleSidePanelOpen, sessionReady);
+
+    // 账号视角：Mod+Shift+1..9 聚焦第 N 个账号，Mod+Shift+0 恢复合流。
+    // 单账号 / 「多账号模式」总开关关时聚焦能力整体失效（多账号 UI 不可见）。
+    useShortcutHandler(
+        'account-focus',
+        (event) => {
+            if (!isMultiAccountUiActive()) {
+                return;
+            }
+            const digit = resolveShortcutDigit(event);
+            if (!digit) {
+                return;
+            }
+            const userId = useAccountRegistryStore.getState().order[digit - 1];
+            if (!userId) {
+                return;
+            }
+            focusAccountScope(userId);
+        },
+        sessionReady
+    );
+
+    useShortcutHandler(
+        'account-merge',
+        () => {
+            if (!isMultiAccountUiActive()) {
+                return;
+            }
+            restoreMergedAccountScope();
+        },
+        sessionReady
+    );
 
     useEffect(() => {
         const primaryModifierKey = isMacHost ? 'Meta' : 'Control';

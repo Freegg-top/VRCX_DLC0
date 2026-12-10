@@ -7,12 +7,14 @@ use vrcx_0_application_core::{
     AuthenticatedMutationContext, RemoteMutationGate, Result, RuntimeAuthScope,
     RuntimeAuthScopeSnapshot,
 };
-use vrcx_0_contracts::vrchat_api::VrchatResponse;
+use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
+use vrcx_0_core::OwnerId;
 
 use super::types::{
     VrchatCurrentUserBadgeInput, VrchatCurrentUserProfileUpdateInput, VrchatCurrentUserTagsInput,
     VrchatCurrentUserUpdateInput,
 };
+use crate::accounts::{acting_client_unavailable, acting_target, ActingAccountClient};
 use vrcx_0_contracts::vrchat_requests::{
     CurrentUserProfileUpdateRequest, CurrentUserUpdateRequest,
 };
@@ -53,6 +55,9 @@ pub struct CurrentUserMutationRuntime {
     auth_scope: RuntimeAuthScope,
     remote_mutations: Arc<RemoteMutationGate>,
     port: Arc<dyn CurrentUserMutationPort>,
+    /// 动作身份端口（多账号）：`update_user` 的 `actingUserId` 走它。
+    /// 缺省为 None，行为与引入动作身份前完全一致。
+    acting: Option<Arc<dyn ActingAccountClient>>,
 }
 
 impl CurrentUserMutationRuntime {
@@ -65,7 +70,14 @@ impl CurrentUserMutationRuntime {
             auth_scope,
             remote_mutations,
             port,
+            acting: None,
         }
+    }
+
+    /// 装配动作身份端口（生产接线；测试可省略）。
+    pub fn with_acting(mut self, acting: Arc<dyn ActingAccountClient>) -> Self {
+        self.acting = Some(acting);
+        self
     }
 
     pub async fn update_profile(
@@ -81,12 +93,39 @@ impl CurrentUserMutationRuntime {
     }
 
     pub async fn update_user(&self, input: VrchatCurrentUserUpdateInput) -> Result<VrchatResponse> {
+        // 动作身份：以另一个已保存账号执行 status / statusDescription 修改。
+        let active_user_id = self.auth_scope.snapshot().current_user_id;
+        if let Some(acting_user_id) = acting_target(input.acting_user_id.as_ref(), &active_user_id)
+        {
+            return self.update_user_as(acting_user_id, input.params).await;
+        }
+        let params = input.params;
         self.execute(
             "Current-user mutation",
-            CurrentUserMutationRequest::User(input.params),
+            CurrentUserMutationRequest::User(params),
             true,
         )
         .await
+    }
+
+    /// 以指定账号身份修改自身状态与签名（隔离客户端，不走主会话 mutation 门）。
+    async fn update_user_as(
+        &self,
+        acting_user_id: &OwnerId,
+        params: CurrentUserUpdateRequest,
+    ) -> Result<VrchatResponse> {
+        let Some(acting) = self.acting.as_ref() else {
+            return Err(acting_client_unavailable());
+        };
+        let endpoint = acting.endpoint(acting_user_id)?;
+        let (_, request) = vrcx_0_vrchat_protocol::users::current_user_update_input(
+            endpoint,
+            acting_user_id.as_str().to_string(),
+            params,
+        )?;
+        acting
+            .send(acting_user_id, request, VrchatScope::Vrchat)
+            .await
     }
 
     pub async fn update_badge(&self, input: VrchatCurrentUserBadgeInput) -> Result<VrchatResponse> {

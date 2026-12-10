@@ -6,16 +6,19 @@ import feedPersistenceRepository from './feedPersistenceRepository';
 import type { FeedCursor } from './feedPersistenceRepository';
 import userSessionRepository from './userSessionRepository';
 
-export const FEED_FILTER_TYPES: readonly FeedFilter[] = Object.freeze([
+// Rust 现在还暴露了 MutualFriend 过滤器，但共同好友事件按当前范围不进 Feed；
+// Feed UI 只认 GroupChange 及既有六类，后续接入时再扩这个活动子集。
+export type FeedFilterType = Exclude<FeedFilter, 'MutualFriend'>;
+
+export const FEED_FILTER_TYPES: readonly FeedFilterType[] = Object.freeze([
     'GPS',
     'Online',
     'Offline',
     'Status',
     'Avatar',
-    'Bio'
+    'Bio',
+    'GroupChange'
 ]);
-
-export type FeedFilterType = FeedFilter;
 
 export function isFeedFilterType(value: unknown): value is FeedFilterType {
     return FEED_FILTER_TYPES.some((filter) => filter === value);
@@ -24,7 +27,7 @@ export function isFeedFilterType(value: unknown): value is FeedFilterType {
 interface FeedQueryOptions {
     userId: string;
     search?: string;
-    filters?: FeedFilter[];
+    filters?: FeedFilterType[];
     favoriteUserIds?: string[];
     scopedUserIds?: readonly string[];
     excludedFavoriteUserIds?: string[];
@@ -34,11 +37,16 @@ interface FeedQueryOptions {
     maxEntries?: number;
     cursor?: FeedCursor | null;
     favoritesOnly?: boolean;
+    /**
+     * 合流范围：非空时只查这些账号各自的表，行上带 owner 归属。
+     * 空/缺省保持单账号语义（当前账号自己的表）。
+     */
+    ownerUserIds?: readonly string[];
 }
 
 interface FeedLatestQueryOptions {
     userId: string;
-    filters?: FeedFilter[];
+    filters?: FeedFilterType[];
     favoriteUserIds?: string[];
     scopedUserIds?: readonly string[];
     excludedFavoriteUserIds?: string[];
@@ -63,7 +71,7 @@ function normalizeUserIdList(value: readonly string[] = []): string[] {
     );
 }
 
-function normalizeFilterList(filters: FeedFilter[] = []): FeedFilterType[] {
+function normalizeFilterList(filters: FeedFilterType[] = []): FeedFilterType[] {
     return Array.from(new Set(filters));
 }
 
@@ -105,7 +113,8 @@ class FeedRepository {
         dateTo = '',
         maxEntries,
         cursor = null,
-        favoritesOnly = false
+        favoritesOnly = false,
+        ownerUserIds = []
     }: FeedQueryOptions): Promise<FeedRowOutput[]> {
         const { normalizedUserId, maxTableSize, searchLimit } =
             await this.#ensureReady(userId);
@@ -116,6 +125,7 @@ class FeedRepository {
             excludedFavoriteUserIds
         );
         const normalizedSearch = search.trim();
+        const normalizedOwnerUserIds = normalizeUserIdList(ownerUserIds);
 
         if (normalizedSearch || dateFrom || dateTo) {
             return feedPersistenceRepository.searchFeedDatabase(
@@ -129,7 +139,8 @@ class FeedRepository {
                 normalizedExcludedFavorites,
                 normalizedScoped,
                 favoritesOnly,
-                normalizeUserIdList(locationHiddenUserIds)
+                normalizeUserIdList(locationHiddenUserIds),
+                normalizedOwnerUserIds
             );
         }
 
@@ -142,7 +153,8 @@ class FeedRepository {
             cursor,
             normalizedExcludedFavorites,
             normalizedScoped,
-            normalizeUserIdList(locationHiddenUserIds)
+            normalizeUserIdList(locationHiddenUserIds),
+            normalizedOwnerUserIds
         );
     }
 

@@ -1,8 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use vrcx_0_application::accounts::{
+    SavedCredentialRealtimeAccountSource, SecondaryRealtimeRuntime, SecondaryRealtimeRuntimeDeps,
+    WarmSyncRuntime,
+};
 use vrcx_0_application::auth::{
-    AuthCredentialStore, AuthSessionCookies, LoginApi, LoginSessionRuntime,
+    AddAccountSession, AuthCredentialStore, AuthSessionCookies, LoginApi, LoginSessionRuntime,
     NonInteractiveAuthRuntime,
 };
 use vrcx_0_application::avatars::AvatarModerationRuntime;
@@ -66,6 +70,12 @@ pub(crate) struct RuntimeHostContext {
     pub(crate) auth_credentials: Arc<dyn AuthCredentialStore>,
     pub(crate) login_api: Arc<dyn LoginApi>,
     pub(crate) auth_cookies: Arc<dyn AuthSessionCookies>,
+    /// 添加账号通道：跑在独立 cookie jar 的隔离客户端上，绝不影响当前活跃会话。
+    pub(crate) add_account: Option<Arc<AddAccountSession>>,
+    /// 多账号阶段②：非活跃账号的温备同步 worker（隔离客户端 + owner 分表）。
+    pub(crate) warm_sync: Option<Arc<WarmSyncRuntime>>,
+    /// 多账号阶段③+：非活跃账号的第二实时 WS 通道（按账号手动开启）。
+    pub(crate) secondary_realtime: Option<Arc<SecondaryRealtimeRuntime>>,
     pub(crate) noninteractive_auth: NonInteractiveAuthRuntime,
     pub(crate) avatar_cache: Arc<AvatarCache>,
     pub(crate) avatar_moderation: AvatarModerationRuntime,
@@ -181,6 +191,21 @@ impl RuntimeHostDesktopAssemblyDeps {
         Arc::clone(&self.context.auth_credentials)
     }
 
+    /// 添加账号通道是否可用（取决于传输实现能否提供隔离 Web 客户端）。
+    pub fn add_account_channel_available(&self) -> bool {
+        self.context.add_account.is_some()
+    }
+
+    /// 温备同步 worker 句柄；命令层只读取状态 / 开关，不直接触发同步。
+    pub fn warm_sync_runtime(&self) -> Option<Arc<WarmSyncRuntime>> {
+        self.context.warm_sync.clone()
+    }
+
+    /// 第二实时通道句柄（非活跃账号的独立 WS 连接）。
+    pub fn secondary_realtime_runtime(&self) -> Option<Arc<SecondaryRealtimeRuntime>> {
+        self.context.secondary_realtime.clone()
+    }
+
     pub fn vrc_status(&self) -> &VrcStatusService {
         self.context.vrc_status()
     }
@@ -285,12 +310,37 @@ impl RuntimeHostContext {
         let auth_cookies: Arc<dyn AuthSessionCookies> = Arc::new(
             vrcx_0_outbound_adapters::WebAuthSessionCookies::new(Arc::clone(&web)),
         );
+        // 添加账号通道使用完全隔离的 Web 客户端（独立 cookie jar，cookie 不写回主会话存储）。
+        let add_account = web.isolated_client().map(|isolated| {
+            let isolated = Arc::new(isolated);
+            Arc::new(AddAccountSession::new(
+                Arc::new(vrcx_0_outbound_adapters::VrchatLoginApi::new(Arc::clone(
+                    &isolated,
+                ))),
+                Arc::new(vrcx_0_outbound_adapters::IsolatedAuthSessionCookies::new(
+                    isolated,
+                )),
+                Arc::clone(&auth_credentials),
+            ))
+        });
         let noninteractive_auth = NonInteractiveAuthRuntime::new(Arc::new(
             vrcx_0_outbound_adapters::LocalNonInteractiveAuthActions::new(
                 Arc::clone(&web),
                 Arc::clone(&auth_credentials),
             ),
         ));
+        // 温备同步 worker：每个非活跃账号用 saved credentials 的 cookie 快照
+        // 现开隔离客户端，数据只写进该账号自己的 owner 分表。
+        let warm_sync = Some(Arc::new(WarmSyncRuntime::new(
+            Arc::clone(&config_store),
+            Arc::clone(&auth_credentials),
+            Arc::new(vrcx_0_outbound_adapters::VrchatWarmSyncRemote::new(
+                Arc::clone(&web),
+            )),
+            Arc::new(vrcx_0_outbound_adapters::LocalWarmSyncStore::new(
+                Arc::clone(&db),
+            )),
+        )));
         let event_bus = RuntimeEventBus::new();
         let diagnostics = RuntimeDiagnostics::new();
         let sync = RuntimeSyncEngine::new();
@@ -317,6 +367,28 @@ impl RuntimeHostContext {
             Arc::clone(&web),
             FILE_CACHE_WORKING_CAPACITY,
         ));
+        // 多账号阶段③+：非活跃账号的第二实时 WS 通道。
+        // 每个账号的连接由 outbound 适配器现开隔离 Web 客户端（saved cookies），
+        // 事件落库复用实时链路的 owner 分表写入。
+        let secondary_realtime = Some(Arc::new(SecondaryRealtimeRuntime::new(
+            SecondaryRealtimeRuntimeDeps::new(
+                Arc::clone(&config_store),
+                Arc::new(SavedCredentialRealtimeAccountSource::new(Arc::clone(
+                    &auth_credentials,
+                ))),
+                Arc::new(
+                    vrcx_0_outbound_adapters::VrchatSecondaryRealtimeRemote::new(Arc::clone(&web)),
+                ),
+                Arc::new(vrcx_0_outbound_adapters::LocalSecondaryRealtimeStore::new(
+                    Arc::new(vrcx_0_outbound_adapters::PersistenceRealtimeStore::new(
+                        Arc::clone(&db),
+                    )),
+                )),
+                file_cache.clone(),
+                event_bus.clone(),
+                tasks.clone(),
+            ),
+        )));
         let activity_router = ActivityRouter::new();
         reload_activity_router(&activity_router, config_store.as_ref());
         let activity_sinks = ActivitySinkRegistry::default();
@@ -413,6 +485,9 @@ impl RuntimeHostContext {
             auth_credentials,
             login_api,
             auth_cookies,
+            add_account,
+            warm_sync,
+            secondary_realtime,
             noninteractive_auth,
             avatar_cache,
             avatar_moderation: AvatarModerationRuntime::new(),
@@ -434,6 +509,14 @@ impl RuntimeHostContext {
 
     pub fn database(&self) -> &Arc<DatabaseService> {
         &self.db
+    }
+
+    pub(crate) fn warm_sync_runtime(&self) -> Option<Arc<WarmSyncRuntime>> {
+        self.warm_sync.clone()
+    }
+
+    pub(crate) fn secondary_realtime_runtime(&self) -> Option<Arc<SecondaryRealtimeRuntime>> {
+        self.secondary_realtime.clone()
     }
 
     pub fn web_client(&self) -> &Arc<WebClient> {

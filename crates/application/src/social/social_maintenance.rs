@@ -6,7 +6,9 @@ use std::sync::{
 use std::time::{Duration, Instant};
 
 use futures_util::future::BoxFuture;
-use vrcx_0_application_core::{RuntimeBackgroundJobs, RuntimeOperationStatus, TaskSupervisor};
+use vrcx_0_application_core::{
+    RuntimeBackgroundJobs, RuntimeOperationStatus, TaskSpawnOutcome, TaskSupervisor,
+};
 
 use super::PROFILE_BIO_SCAN_INTERVAL;
 
@@ -18,12 +20,30 @@ pub const BACKGROUND_SOCIAL_BASELINE_REFRESH_JOB: &str = "backgroundSocialBaseli
 pub const BACKGROUND_MODERATION_REFRESH_JOB: &str = "backgroundModerationRefresh";
 pub const BACKGROUND_PRINT_CLEANUP_JOB: &str = "printAutoCleanup";
 pub const BACKGROUND_PROFILE_BIO_SCAN_JOB: &str = "backgroundProfileBioScan";
+pub const BACKGROUND_WATCHED_USER_REFRESH_JOB: &str = "backgroundWatchedUserRefresh";
+pub const BACKGROUND_WATCHED_MUTUAL_REFRESH_JOB: &str = "backgroundWatchedMutualRefresh";
+/// 多账号温备同步（非活跃账号好友名册 + 通知）。
+pub const BACKGROUND_WARM_ACCOUNT_SYNC_JOB: &str = "backgroundWarmAccountSync";
+/// 多账号第二实时通道生命周期对账（非活跃账号的独立 WS 开关）。
+pub const BACKGROUND_ACCOUNT_REALTIME_RECONCILE_JOB: &str = "backgroundAccountRealtimeReconcile";
 pub const BACKGROUND_GROUP_INSTANCE_CADENCE_SECONDS: u64 = 300;
 pub const BACKGROUND_GROUP_INSTANCE_NOTIFICATION_CADENCE_SECONDS: u64 = 120;
 pub const BACKGROUND_CURRENT_USER_CADENCE_SECONDS: u64 = 300;
 pub const BACKGROUND_SOCIAL_BASELINE_CADENCE_SECONDS: u64 = 3_600;
 pub const BACKGROUND_MODERATION_CADENCE_SECONDS: u64 = 30 * 60;
 pub const BACKGROUND_PRINT_CLEANUP_CADENCE_SECONDS: u64 = 30 * 60;
+/// 关注玩家轮询周期：对非好友档案接口保持限流友好的节奏。
+/// 取数走 LiveNonFriend 的 120 秒 TTL 缓存，实际出网频率更低。
+pub const BACKGROUND_WATCHED_USER_CADENCE_SECONDS: u64 = 90;
+/// 关注玩家共同好友比对周期：mutual 端点是 429 重灾区，低频访问
+/// （原版 30min 最旧优先、限速 1 人/秒；关注列表通常 <20 人）。
+pub const BACKGROUND_WATCHED_MUTUAL_CADENCE_SECONDS: u64 = 15 * 60;
+/// 温备同步周期：非活跃账号的数据按分钟~小时级保持新鲜；15 分钟起步。
+pub const BACKGROUND_WARM_ACCOUNT_SYNC_CADENCE_SECONDS: u64 = 15 * 60;
+/// 第二实时通道对账周期：登录后拉起已开启的通道、停掉已关闭/已变活跃的通道。
+pub const BACKGROUND_ACCOUNT_REALTIME_CADENCE_SECONDS: u64 = 60;
+/// 登录后先让主会话稳定下来，再开始第一轮温备同步。
+const BACKGROUND_WARM_ACCOUNT_SYNC_INITIAL_DELAY_SECONDS: u64 = 3 * 60;
 
 const SOCIAL_MAINTENANCE_SLEEP_CHUNK: Duration = Duration::from_secs(1);
 
@@ -50,6 +70,18 @@ pub trait SocialMaintenanceActions: Send + Sync {
 
     fn refresh_moderation(&self) -> BoxFuture<'_, ()>;
 
+    /// 轮询关注的非好友玩家档案，把变化写进动态流。
+    fn refresh_watched_users(&self) -> BoxFuture<'_, ()>;
+
+    /// 低频比对关注玩家与我的好友名册，把新成为的共同好友写进动态流。
+    fn refresh_watched_user_mutuals(&self) -> BoxFuture<'_, ()>;
+
+    /// 温备同步：非活跃账号的好友名册 + 通知（隔离客户端，不碰主会话）。
+    fn refresh_warm_accounts(&self) -> BoxFuture<'_, ()>;
+
+    /// 第二实时通道：按账号开关与当前活跃会话对账 WS 通道生命周期。
+    fn reconcile_account_realtime(&self) -> BoxFuture<'_, ()>;
+
     fn schedule_print_cleanup(&self);
 
     fn scan_profile_bio(&self) -> BoxFuture<'_, ()>;
@@ -64,6 +96,10 @@ struct SocialMaintenanceTickPlan {
     refresh_group_instance_notifications: bool,
     refresh_social_baseline: bool,
     refresh_moderation: bool,
+    refresh_watched_users: bool,
+    refresh_watched_user_mutuals: bool,
+    refresh_warm_accounts: bool,
+    reconcile_account_realtime: bool,
     schedule_print_cleanup: bool,
     scan_profile_bio: bool,
 }
@@ -77,6 +113,10 @@ struct SocialMaintenanceSchedule {
     next_group_instance_notifications: Instant,
     next_social: Instant,
     next_moderation: Instant,
+    next_watched_users: Instant,
+    next_watched_user_mutuals: Instant,
+    next_warm_accounts: Instant,
+    next_account_realtime: Instant,
     next_print_cleanup: Instant,
     next_profile_bio: Instant,
 }
@@ -96,6 +136,11 @@ impl SocialMaintenanceSchedule {
             next_group_instance_notifications: now,
             next_social: now + Duration::from_secs(BACKGROUND_SOCIAL_BASELINE_CADENCE_SECONDS),
             next_moderation: now,
+            next_watched_users: now,
+            next_watched_user_mutuals: now,
+            next_warm_accounts: now
+                + Duration::from_secs(BACKGROUND_WARM_ACCOUNT_SYNC_INITIAL_DELAY_SECONDS),
+            next_account_realtime: now,
             next_print_cleanup: now,
             next_profile_bio: now,
         }
@@ -117,6 +162,11 @@ impl SocialMaintenanceSchedule {
             self.next_social =
                 now + Duration::from_secs(BACKGROUND_SOCIAL_BASELINE_CADENCE_SECONDS);
             self.next_moderation = now;
+            self.next_watched_users = now;
+            self.next_watched_user_mutuals = now;
+            self.next_warm_accounts =
+                now + Duration::from_secs(BACKGROUND_WARM_ACCOUNT_SYNC_INITIAL_DELAY_SECONDS);
+            self.next_account_realtime = now;
             self.next_print_cleanup = now;
             self.next_profile_bio = now;
         }
@@ -152,6 +202,26 @@ impl SocialMaintenanceSchedule {
         if refresh_moderation {
             self.next_moderation = now + Duration::from_secs(BACKGROUND_MODERATION_CADENCE_SECONDS);
         }
+        let refresh_watched_users = now >= self.next_watched_users;
+        if refresh_watched_users {
+            self.next_watched_users =
+                now + Duration::from_secs(BACKGROUND_WATCHED_USER_CADENCE_SECONDS);
+        }
+        let refresh_watched_user_mutuals = now >= self.next_watched_user_mutuals;
+        if refresh_watched_user_mutuals {
+            self.next_watched_user_mutuals =
+                now + Duration::from_secs(BACKGROUND_WATCHED_MUTUAL_CADENCE_SECONDS);
+        }
+        let refresh_warm_accounts = now >= self.next_warm_accounts;
+        if refresh_warm_accounts {
+            self.next_warm_accounts =
+                now + Duration::from_secs(BACKGROUND_WARM_ACCOUNT_SYNC_CADENCE_SECONDS);
+        }
+        let reconcile_account_realtime = now >= self.next_account_realtime;
+        if reconcile_account_realtime {
+            self.next_account_realtime =
+                now + Duration::from_secs(BACKGROUND_ACCOUNT_REALTIME_CADENCE_SECONDS);
+        }
         let schedule_print_cleanup = now >= self.next_print_cleanup;
         if schedule_print_cleanup {
             self.next_print_cleanup =
@@ -170,6 +240,10 @@ impl SocialMaintenanceSchedule {
             refresh_group_instance_notifications,
             refresh_social_baseline,
             refresh_moderation,
+            refresh_watched_users,
+            refresh_watched_user_mutuals,
+            refresh_warm_accounts,
+            reconcile_account_realtime,
             schedule_print_cleanup,
             scan_profile_bio,
         }
@@ -201,10 +275,19 @@ impl SocialMaintenanceRuntime {
         }
     }
 
+    /// 启动常驻维护循环（幂等：已运行时为无操作）。
+    ///
+    /// 循环不要求调用时已有活跃会话：空壳启动（无会话启动）时先占位
+    /// 待命，会话一出现即按「会话刚建立」的节奏开始刷新。旧实现要求
+    /// `active_scope_key()` 立即返回 Some，导致 B 线空壳启动路径
+    /// （`mark_runtime_running_without_session`）的 start 变成无操作。
+    ///
+    /// 退出条件只有一个：TaskSupervisor 的 stop token（运行时关闭时
+    /// `stop_all()` 会置位并锁存 `accepting_tasks=false`）。会话缺失
+    /// （登录切换中 / 登出 / 空壳启动）只等待不退出——期间 phase 会短暂
+    /// 经过 Idle / Authenticating，不能用 `phase != Running` 之类当退出
+    /// 信号，否则循环会在正常登录瞬间自杀。
     pub fn start(&self) {
-        let Some(active_scope_key) = self.actions.active_scope_key() else {
-            return;
-        };
         if self.running.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -214,17 +297,26 @@ impl SocialMaintenanceRuntime {
         let actions = Arc::clone(&self.actions);
         let background_jobs = self.background_jobs.clone();
         let running = Arc::clone(&self.running);
-        self.tasks.spawn_cancellable(move |stop_token| async move {
+        let spawn_outcome = self.tasks.spawn_cancellable(move |stop_token| async move {
             let mut favorite_friend_groups_by_key = HashMap::new();
+            // 占位调度：首个真实会话出现时 plan() 会走 scope 切换重置，
+            // 把各刷新节奏初始化为「会话刚建立」（温备延后 3 分钟起步）。
             let mut schedule = SocialMaintenanceSchedule::new(
                 Instant::now(),
-                active_scope_key,
+                String::new(),
                 actions.group_instance_notification_group_ids(),
             );
 
             while !stop_token.is_stop_requested() {
                 let Some(scope_key) = actions.active_scope_key() else {
-                    break;
+                    // 没有会话（空壳启动 / 登录切换中 / 登出）：常驻等待，
+                    // 不退出。旧实现在这里 break——前端登录先用
+                    // begin_frontend_authentication 清投影、登录完成再重入
+                    // start()，旧循环若还在动作 / 睡眠中，running 尚未复位，
+                    // start() 不会重开，旧循环醒来看到投影缺失随即死亡：
+                    // 会话活着、全部后台任务（含温备同步）永久停摆。
+                    tokio::time::sleep(SOCIAL_MAINTENANCE_SLEEP_CHUNK).await;
+                    continue;
                 };
 
                 let notification_group_ids = actions.group_instance_notification_group_ids();
@@ -257,6 +349,18 @@ impl SocialMaintenanceRuntime {
                 if plan.refresh_moderation {
                     actions.refresh_moderation().await;
                 }
+                if plan.refresh_watched_users {
+                    actions.refresh_watched_users().await;
+                }
+                if plan.refresh_watched_user_mutuals {
+                    actions.refresh_watched_user_mutuals().await;
+                }
+                if plan.refresh_warm_accounts {
+                    actions.refresh_warm_accounts().await;
+                }
+                if plan.reconcile_account_realtime {
+                    actions.reconcile_account_realtime().await;
+                }
                 if plan.schedule_print_cleanup {
                     actions.schedule_print_cleanup();
                 }
@@ -267,9 +371,20 @@ impl SocialMaintenanceRuntime {
                 tokio::time::sleep(SOCIAL_MAINTENANCE_SLEEP_CHUNK).await;
             }
 
-            running.store(false, Ordering::Release);
+            // 先把 jobs 标记为停止再复位 running：反过来会有窗口——新线程
+            // 重入 start() 拉起新循环并重新注册 jobs，旧循环随后把同一批
+            // jobs 又标成 stopped，任务面板会错误显示已停止。
             mark_social_maintenance_jobs_stopped(&background_jobs);
+            running.store(false, Ordering::Release);
         });
+
+        // spawn 被拒绝 / 失败时没有任何东西会执行复位：这里必须主动回滚，
+        // 否则 running 永远卡在 true，之后的 start() 全部变成无操作。
+        if spawn_outcome == TaskSpawnOutcome::Rejected || spawn_outcome == TaskSpawnOutcome::Failed
+        {
+            mark_social_maintenance_jobs_stopped(&self.background_jobs);
+            self.running.store(false, Ordering::Release);
+        }
     }
 }
 
@@ -299,6 +414,26 @@ fn register_social_maintenance_jobs(background_jobs: &RuntimeBackgroundJobs) {
             BACKGROUND_MODERATION_REFRESH_JOB,
             BACKGROUND_MODERATION_CADENCE_SECONDS,
             "Background moderation refresh is scheduled.",
+        ),
+        (
+            BACKGROUND_WATCHED_USER_REFRESH_JOB,
+            BACKGROUND_WATCHED_USER_CADENCE_SECONDS,
+            "Background watched user refresh is scheduled.",
+        ),
+        (
+            BACKGROUND_WATCHED_MUTUAL_REFRESH_JOB,
+            BACKGROUND_WATCHED_MUTUAL_CADENCE_SECONDS,
+            "Background watched user mutual refresh is scheduled.",
+        ),
+        (
+            BACKGROUND_WARM_ACCOUNT_SYNC_JOB,
+            BACKGROUND_WARM_ACCOUNT_SYNC_CADENCE_SECONDS,
+            "Background warm account sync is scheduled.",
+        ),
+        (
+            BACKGROUND_ACCOUNT_REALTIME_RECONCILE_JOB,
+            BACKGROUND_ACCOUNT_REALTIME_CADENCE_SECONDS,
+            "Account realtime channel reconciliation is scheduled.",
         ),
         (
             BACKGROUND_PRINT_CLEANUP_JOB,
@@ -344,6 +479,22 @@ fn mark_social_maintenance_jobs_stopped(background_jobs: &RuntimeBackgroundJobs)
             "Background moderation refresh stopped.",
         ),
         (
+            BACKGROUND_WATCHED_USER_REFRESH_JOB,
+            "Background watched user refresh stopped.",
+        ),
+        (
+            BACKGROUND_WATCHED_MUTUAL_REFRESH_JOB,
+            "Background watched user mutual refresh stopped.",
+        ),
+        (
+            BACKGROUND_WARM_ACCOUNT_SYNC_JOB,
+            "Background warm account sync stopped.",
+        ),
+        (
+            BACKGROUND_ACCOUNT_REALTIME_RECONCILE_JOB,
+            "Account realtime channel reconciliation stopped.",
+        ),
+        (
             BACKGROUND_PRINT_CLEANUP_JOB,
             "Print auto cleanup fallback stopped.",
         ),
@@ -374,6 +525,9 @@ mod tests {
                 refresh_current_user: true,
                 refresh_group_instances: true,
                 refresh_moderation: true,
+                refresh_watched_users: true,
+                refresh_watched_user_mutuals: true,
+                reconcile_account_realtime: true,
                 schedule_print_cleanup: true,
                 scan_profile_bio: true,
                 ..Default::default()
@@ -446,7 +600,61 @@ mod tests {
         assert!(switched.refresh_group_instances);
         assert!(!switched.refresh_social_baseline);
         assert!(switched.refresh_moderation);
+        assert!(switched.refresh_watched_users);
+        assert!(switched.refresh_watched_user_mutuals);
         assert!(switched.schedule_print_cleanup);
+    }
+
+    #[test]
+    fn watched_user_refresh_keeps_its_own_ninety_second_cadence() {
+        let now = Instant::now();
+        let mut schedule = SocialMaintenanceSchedule::new(now, "scope-a".into(), Vec::new());
+        let initial = schedule.plan(now, "scope-a".into(), Vec::new());
+        assert!(initial.refresh_watched_users);
+
+        assert!(
+            !schedule
+                .plan(now + Duration::from_secs(89), "scope-a".into(), Vec::new())
+                .refresh_watched_users
+        );
+        assert!(
+            schedule
+                .plan(now + Duration::from_secs(90), "scope-a".into(), Vec::new())
+                .refresh_watched_users
+        );
+    }
+
+    #[test]
+    fn watched_user_mutual_refresh_keeps_its_own_fifteen_minute_cadence() {
+        let now = Instant::now();
+        let mut schedule = SocialMaintenanceSchedule::new(now, "scope-a".into(), Vec::new());
+        let initial = schedule.plan(now, "scope-a".into(), Vec::new());
+        assert!(initial.refresh_watched_user_mutuals);
+
+        // 90s 档案的快速档不会带动 mutual 比对。
+        assert!(
+            !schedule
+                .plan(now + Duration::from_secs(90), "scope-a".into(), Vec::new())
+                .refresh_watched_user_mutuals
+        );
+        assert!(
+            !schedule
+                .plan(
+                    now + Duration::from_secs(BACKGROUND_WATCHED_MUTUAL_CADENCE_SECONDS - 1),
+                    "scope-a".into(),
+                    Vec::new()
+                )
+                .refresh_watched_user_mutuals
+        );
+        assert!(
+            schedule
+                .plan(
+                    now + Duration::from_secs(BACKGROUND_WATCHED_MUTUAL_CADENCE_SECONDS),
+                    "scope-a".into(),
+                    Vec::new()
+                )
+                .refresh_watched_user_mutuals
+        );
     }
 
     #[test]
@@ -519,5 +727,272 @@ mod tests {
                 )
                 .refresh_group_instance_notifications
         );
+    }
+
+    #[test]
+    fn warm_account_sync_waits_for_the_initial_delay_then_keeps_its_own_cadence() {
+        let now = Instant::now();
+        let mut schedule = SocialMaintenanceSchedule::new(now, "scope-a".into(), Vec::new());
+        assert!(
+            !schedule
+                .plan(now, "scope-a".into(), Vec::new())
+                .refresh_warm_accounts
+        );
+        assert!(
+            !schedule
+                .plan(now + Duration::from_secs(179), "scope-a".into(), Vec::new())
+                .refresh_warm_accounts
+        );
+        // 主会话稳定 3 分钟后开始第一轮温备同步。
+        assert!(
+            schedule
+                .plan(now + Duration::from_secs(180), "scope-a".into(), Vec::new())
+                .refresh_warm_accounts
+        );
+        assert!(
+            !schedule
+                .plan(
+                    now + Duration::from_secs(1_079),
+                    "scope-a".into(),
+                    Vec::new()
+                )
+                .refresh_warm_accounts
+        );
+        assert!(
+            schedule
+                .plan(
+                    now + Duration::from_secs(1_080),
+                    "scope-a".into(),
+                    Vec::new()
+                )
+                .refresh_warm_accounts
+        );
+    }
+}
+
+/// 常驻循环生命周期的回归测试（温备同步停摆根因）。
+#[cfg(test)]
+mod runtime_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+    use std::sync::Mutex as StdMutex;
+
+    /// 可脚本化的维护动作桩：会话键可切换、动作带计数。
+    struct FakeMaintenanceActions {
+        scope: Arc<StdMutex<Option<String>>>,
+        current_user_refreshes: Arc<AtomicUsize>,
+    }
+
+    /// 测试把手：会话键 / current_user 刷新计数。
+    type FakeHandles = (Arc<StdMutex<Option<String>>>, Arc<AtomicUsize>);
+
+    impl FakeMaintenanceActions {
+        /// 返回（动作桩, 会话键把手, current_user 刷新计数）。
+        fn new() -> (Self, FakeHandles) {
+            let scope = Arc::new(StdMutex::new(None));
+            let current_user_refreshes = Arc::new(AtomicUsize::new(0));
+            (
+                Self {
+                    scope: Arc::clone(&scope),
+                    current_user_refreshes: Arc::clone(&current_user_refreshes),
+                },
+                (scope, current_user_refreshes),
+            )
+        }
+    }
+
+    impl SocialMaintenanceActions for FakeMaintenanceActions {
+        fn active_scope_key(&self) -> Option<String> {
+            self.scope
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clone()
+        }
+
+        fn favorite_friend_group_membership(&self) -> Option<HashMap<String, Vec<String>>> {
+            None
+        }
+
+        fn group_instance_notification_group_ids(&self) -> Vec<String> {
+            Vec::new()
+        }
+
+        fn refresh_current_user(&self) -> BoxFuture<'_, ()> {
+            Box::pin(async move {
+                self.current_user_refreshes
+                    .fetch_add(1, AtomicOrdering::AcqRel);
+            })
+        }
+
+        fn refresh_group_instances(&self) -> BoxFuture<'_, ()> {
+            Box::pin(async {})
+        }
+
+        fn refresh_group_instance_notifications<'a>(
+            &'a self,
+            _group_ids: &'a [String],
+        ) -> BoxFuture<'a, ()> {
+            Box::pin(async {})
+        }
+
+        fn refresh_social_baseline<'a>(
+            &'a self,
+            _favorite_friend_groups_by_key: &'a mut HashMap<String, Vec<String>>,
+        ) -> BoxFuture<'a, ()> {
+            Box::pin(async {})
+        }
+
+        fn refresh_moderation(&self) -> BoxFuture<'_, ()> {
+            Box::pin(async {})
+        }
+
+        fn refresh_watched_users(&self) -> BoxFuture<'_, ()> {
+            Box::pin(async {})
+        }
+
+        fn refresh_watched_user_mutuals(&self) -> BoxFuture<'_, ()> {
+            Box::pin(async {})
+        }
+
+        fn refresh_warm_accounts(&self) -> BoxFuture<'_, ()> {
+            Box::pin(async {})
+        }
+
+        fn reconcile_account_realtime(&self) -> BoxFuture<'_, ()> {
+            Box::pin(async {})
+        }
+
+        fn schedule_print_cleanup(&self) {}
+
+        fn scan_profile_bio(&self) -> BoxFuture<'_, ()> {
+            Box::pin(async {})
+        }
+    }
+
+    async fn wait_for(counter: &Arc<AtomicUsize>, expected: usize, context: &str) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while counter.load(AtomicOrdering::Acquire) < expected {
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for the maintenance loop ({context})"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    fn job_detail(background_jobs: &RuntimeBackgroundJobs, name: &str) -> String {
+        background_jobs
+            .snapshot()
+            .into_iter()
+            .find(|job| job.name == name)
+            .map(|job| job.last_detail)
+            .unwrap_or_default()
+    }
+
+    /// 空壳启动（无会话调用 start）：循环注册任务并待命，
+    /// 会话一出现立即按「会话刚建立」的节奏开始刷新。
+    #[tokio::test]
+    async fn start_without_a_session_waits_and_picks_up_the_first_session() {
+        let (actions, (scope, refreshes)) = FakeMaintenanceActions::new();
+        let background_jobs = RuntimeBackgroundJobs::default();
+        let tasks = TaskSupervisor::new();
+        let runtime = SocialMaintenanceRuntime::new(
+            Arc::new(actions),
+            background_jobs.clone(),
+            tasks.clone(),
+        );
+
+        runtime.start();
+        // 无会话：任务已注册（供面板观察），但一个动作都不执行。
+        assert_eq!(
+            job_detail(&background_jobs, BACKGROUND_WARM_ACCOUNT_SYNC_JOB),
+            "Background warm account sync is scheduled."
+        );
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(refreshes.load(AtomicOrdering::Acquire), 0);
+
+        // 会话出现：占位调度走 scope 切换重置，快速刷新立即开始。
+        *scope.lock().unwrap() = Some("gen:1:usr_a:https://api".into());
+        wait_for(&refreshes, 1, "first session tick").await;
+
+        scope.lock().unwrap().take();
+        tasks.stop_all();
+    }
+
+    /// 登录竞态回归：begin_frontend_authentication 清投影 → 登录完成重入
+    /// start()（running 尚未复位 → 无操作）→ 旧循环必须活着穿过会话间隙，
+    /// 带着新会话继续跑（旧实现在这里死亡，温备等后台任务永久停摆）。
+    #[tokio::test]
+    async fn the_loop_survives_a_session_gap_without_a_restart() {
+        let (actions, (scope, refreshes)) = FakeMaintenanceActions::new();
+        let tasks = TaskSupervisor::new();
+        let runtime = SocialMaintenanceRuntime::new(
+            Arc::new(actions),
+            RuntimeBackgroundJobs::default(),
+            tasks.clone(),
+        );
+
+        *scope.lock().unwrap() = Some("gen:1:usr_a:https://api".into());
+        runtime.start();
+        wait_for(&refreshes, 1, "initial session tick").await;
+
+        // 模拟前端登录：投影被清空，循环进入会话间隙。
+        scope.lock().unwrap().take();
+        tokio::time::sleep(Duration::from_millis(1_500)).await;
+
+        // 登录完成：新会话（换代）出现，但【不】再调用 start()。
+        *scope.lock().unwrap() = Some("gen:2:usr_a:https://api".into());
+        wait_for(&refreshes, 2, "loop picks up the new session").await;
+
+        scope.lock().unwrap().take();
+        tasks.stop_all();
+    }
+
+    /// 循环的退出条件只有 TaskSupervisor 的 stop token：`stop_all()` 置位
+    /// 并锁存（accepting_tasks=false），循环退出、jobs 标记停止，running
+    /// 复位后再次 start() 可以重新拉起。此前实现用 `phase != Running` 当
+    /// 停止信号，会把登录间隙的 Idle/Authenticating 误判成永久停止。
+    #[tokio::test]
+    async fn the_loop_exits_when_the_supervisor_stops_and_can_be_restarted() {
+        let (actions, (scope, _refreshes)) = FakeMaintenanceActions::new();
+        let background_jobs = RuntimeBackgroundJobs::default();
+        let tasks = TaskSupervisor::new();
+        let runtime = SocialMaintenanceRuntime::new(
+            Arc::new(actions),
+            background_jobs.clone(),
+            tasks.clone(),
+        );
+
+        // 无会话启动后立即 stop_all()：循环应退出并把 jobs 标记为停止。
+        runtime.start();
+        tasks.stop_all();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !job_detail(&background_jobs, BACKGROUND_WARM_ACCOUNT_SYNC_JOB).contains("stopped.") {
+            assert!(
+                Instant::now() < deadline,
+                "timed out waiting for the loop to stop"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+
+        // stop_all 已锁存：同一 supervisor 上再 start() 的 spawn 会被拒绝
+        // （不会拉起僵尸循环）。应用重启会换新 supervisor（下方 tasks2）。
+        *scope.lock().unwrap() = Some("gen:1:usr_a:https://api".into());
+        runtime.start();
+
+        // 会话出现：start() 能再次拉起常驻循环。
+        let (actions2, (scope2, refreshes2)) = FakeMaintenanceActions::new();
+        let tasks2 = TaskSupervisor::new();
+        let runtime2 = SocialMaintenanceRuntime::new(
+            Arc::new(actions2),
+            RuntimeBackgroundJobs::default(),
+            tasks2.clone(),
+        );
+        *scope2.lock().unwrap() = Some("gen:1:usr_a:https://api".into());
+        runtime2.start();
+        wait_for(&refreshes2, 1, "restarted loop tick").await;
+
+        scope2.lock().unwrap().take();
+        tasks2.stop_all();
     }
 }

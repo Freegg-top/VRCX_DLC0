@@ -14,6 +14,13 @@ type LoginAutoLoginOptions = {
     isLoading: boolean;
     isSubmitting: boolean;
     snapshot: SavedAuthSnapshot | null;
+    /**
+     * 额外的阻塞条件（已有会话 / 后端已恢复 / 手动登录进行中）。
+     *
+     * 主界面里的静默恢复用它在「已经有会话」时彻底不发起自动登录，
+     * 避免与后端启动恢复抢同一条会话。
+     */
+    blocked?: boolean;
 };
 
 function getAutoLoginSnapshotKey(snapshot: SavedAuthSnapshot | null): string {
@@ -39,6 +46,7 @@ function getAutoLoginSnapshotKey(snapshot: SavedAuthSnapshot | null): string {
 export function useLoginAutoLogin({
     activeSavedUserId,
     applySnapshot,
+    blocked = false,
     databaseReady,
     isLoading,
     isSubmitting,
@@ -55,6 +63,7 @@ export function useLoginAutoLogin({
         !databaseReady ||
         !backendRuntimeSnapshotHydrated ||
         isSubmitting ||
+        blocked ||
         Boolean(activeSavedUserId);
 
     function cancelPendingAutoLogin(): void {

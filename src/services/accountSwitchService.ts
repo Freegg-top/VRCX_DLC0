@@ -1,12 +1,9 @@
 import { type SavedCredentialRecord } from '@/repositories/authRepository';
 import { toast } from '@/services/toastService';
-import { usePendingLoginAccountStore } from '@/state/pendingLoginAccountStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
-import {
-    executeSavedCredentialLogin,
-    logoutFromReactShell
-} from './authExecutionService';
+import { loginAccount } from './accountLoginService';
+import { executeSavedCredentialLogin } from './authExecutionService';
 import i18n from './i18nService';
 
 function savedAccountId(entry: SavedCredentialRecord): string {
@@ -35,23 +32,30 @@ export function partitionSavedAccounts(
     return { switchable, requiresLogin };
 }
 
+/**
+ * 没有保存凭据的账号：打开软件内的「添加账号」对话框并预填该账号。
+ *
+ * 登录页已不存在（登录 = 软件内对话框），因此不再走「登出 → 跳登录页预填」：
+ * 多账号最终形态里所有账号平级，上线另一个账号不需要把当前账号下线。
+ */
 async function openLoginForSavedAccount(
     entry: SavedCredentialRecord
 ): Promise<void> {
-    const pendingLogin = usePendingLoginAccountStore.getState();
-    pendingLogin.request({ account: entry, reason: 'switch' });
+    const userId = savedAccountId(entry);
+    if (!userId) {
+        return;
+    }
     try {
-        if (!(await logoutFromReactShell())) {
-            pendingLogin.clear();
-        }
+        await loginAccount(userId);
     } catch (error) {
-        pendingLogin.clear();
         toast.add({
             type: 'error',
             title:
                 error instanceof Error && error.message
                     ? error.message
-                    : i18n.t('app_menu.messages.logout_failed')
+                    : i18n.t(
+                          'view.auth.toast.failed_to_restore_the_saved_account'
+                      )
         });
     }
 }

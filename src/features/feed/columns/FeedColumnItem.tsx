@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import type { FeedTimeDisplayModePreference } from '@/state/preferencesStore';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/shadcn/tooltip';
 
+import { FeedRowOwnerSigil } from '../components/FeedOwnerCell';
 import {
     FeedUserAvatarButton,
     FeedUserLink
@@ -175,6 +176,8 @@ export function FeedColumnItem(props: FeedColumnItemProps) {
                                     typeLabel={typeLabel}
                                 />
                             ) : null}
+                            {/* 来源纹章：位于类型标签与时间之间 */}
+                            <FeedRowOwnerSigil row={row} />
                             <FeedColumnTime
                                 mode={timeDisplayMode}
                                 value={row?.created_at}

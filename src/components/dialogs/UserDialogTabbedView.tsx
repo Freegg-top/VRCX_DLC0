@@ -13,6 +13,10 @@ import { useShallow } from 'zustand/react/shallow';
 import { shallow } from 'zustand/shallow';
 
 import { resolveSidebarStatusDotClassName } from '@/components/friends/friendStatusModel';
+import {
+    createRemappedFriendNumbers,
+    getRemappedFriendNumber
+} from '@/domain/friends/friendNumberRemap';
 import type { FriendRosterById } from '@/domain/friends/types';
 import type { InstanceRosterRow } from '@/domain/instances/instanceRoster';
 import { useStableCommands } from '@/lib/useStableCommands';
@@ -26,6 +30,7 @@ import { MINUTE_MS } from '@/shared/constants/time';
 import { vrchatUserUrl } from '@/shared/constants/vrchatWebUrls';
 import { parseLocation } from '@/shared/utils/location';
 import { replaceBioSymbols } from '@/shared/utils/string';
+import { useFriendNumberRemapStore } from '@/state/friendNumberRemapStore';
 import { usePreferencesStore } from '@/state/preferencesStore';
 
 import {
@@ -100,6 +105,8 @@ interface UserDialogTabbedViewProps {
         avatarOverrideState?: AvatarOverrideState;
         isCurrentUser: boolean;
         isFriend: boolean;
+        isWatched: boolean;
+        watchStatus: 'idle' | 'loading' | 'ready';
         isFavorite: boolean;
         friendRequestState: ReturnType<typeof resolveFriendRequestState>;
         friendsById: FriendRosterById;
@@ -149,6 +156,7 @@ interface UserDialogTabbedViewProps {
         onInviteRequestMessage: () => void;
         onBoop: () => void;
         onUnfriend: () => void;
+        onToggleWatch: () => void;
         onModeration: (type: ModerationType, enabled: boolean) => void;
         onExtendedModeration: (
             type: ExtendedModerationType,
@@ -278,6 +286,8 @@ export function UserDialogTabbedView({
         avatarOverrideState = DEFAULT_AVATAR_OVERRIDE_STATE,
         isCurrentUser,
         isFriend,
+        isWatched,
+        watchStatus,
         friendRequestState,
         friendsById
     } = relationship;
@@ -319,6 +329,7 @@ export function UserDialogTabbedView({
         onInviteRequestMessage,
         onBoop,
         onUnfriend,
+        onToggleWatch,
         onModeration,
         onExtendedModeration,
         onAvatarOverride,
@@ -498,6 +509,23 @@ export function UserDialogTabbedView({
             vrchatConfigConstants
         ]
     );
+    // 好友序号重编排：开启后好友的序号徽章改显压缩序号（1..N，按官方顺序）。
+    const friendNumberRemap = useFriendNumberRemapStore(
+        (state) => state.friendNumberRemap
+    );
+    const remappedFriendNumbers = useMemo(
+        () =>
+            friendNumberRemap
+                ? createRemappedFriendNumbers(Object.values(friendsById ?? {}))
+                : null,
+        [friendNumberRemap, friendsById]
+    );
+    const displayedFriendNumber = isFriend
+        ? getRemappedFriendNumber(
+              remappedFriendNumbers,
+              normalizedText(profile.id)
+          ) || friendNumber
+        : friendNumber;
     const statusDotClassName = resolveSidebarStatusDotClassName(profile, {
         hideNonFriend: false
     });
@@ -642,13 +670,15 @@ export function UserDialogTabbedView({
         detail,
         extendedModerationState,
         fallbackAvatarTarget,
-        friendNumber,
+        friendNumber: displayedFriendNumber,
         friendRequestState,
         bannerColor: resolveUserDialogBannerColor(profile),
         bannerFallbackUrl,
         imageUrl: bannerUrl,
         isCurrentUser,
         isFriend,
+        isWatched,
+        watchStatus,
         loadStatus,
         moderationState,
         platform,
@@ -728,6 +758,7 @@ export function UserDialogTabbedView({
         onToggleSelfBooping,
         onToggleSelfDiscordConnections,
         onToggleSelfSharedConnections,
+        onToggleWatch,
         onUnfriend
     });
     const tabsCommands = useStableCommands({

@@ -69,6 +69,10 @@ impl RuntimeHostState {
         self.shared_collection_import.cancel();
         self.note_export.cancel();
         let _ = self.runtime_context.mutual_graph_fetch.cancel_active();
+        // 登出 / 切换到其他会话：第二实时通道全部停止（登录后由对账 tick 重启）。
+        if let Some(secondary_realtime) = self.runtime_context.secondary_realtime_runtime() {
+            secondary_realtime.stop_all();
+        }
         self.clear_authenticated_session_projection();
         let snapshot = self.backend_runtime.clear_authentication();
         self.emit_backend_runtime_telemetry_snapshot(
@@ -181,7 +185,21 @@ impl RuntimeHostState {
             )
             .await
         } else {
-            self.authenticate_non_interactive().await
+            // 没有既有会话：按账号 order 静默认证第一个在线账号。
+            // 没有任何在线账号（首次使用 / 全部下线）时初始化空壳，
+            // 服务照常运行，不阻塞启动。
+            match self.authenticate_first_online_account().await {
+                Ok(Some(result)) => result,
+                Ok(None) => {
+                    return Ok(self.start_empty_runtime_session(
+                        "No online account is available; the runtime started without an internal session.",
+                    ));
+                }
+                Err(error) => {
+                    self.backend_runtime.set_auth_error(error.to_string());
+                    return Err(error);
+                }
+            }
         };
         let session = match auth_result {
             Ok(session) => session,
@@ -274,6 +292,11 @@ impl RuntimeHostState {
         self.establish_authenticated_session_projection(&session, auth_scope.generation);
         self.authenticated_runtime
             .start(session, auth_scope.clone())?;
+        // 登录完成后立即对账第二实时通道：拉起已开启的非活跃账号通道，
+        // 并确保当前活跃账号的通道不会重复连接。
+        if let Some(secondary_realtime) = self.runtime_context.secondary_realtime_runtime() {
+            secondary_realtime.reconcile(Some(&activity_warmup_user_id));
+        }
         self.activity_warmup
             .schedule(activity_warmup_user_id, auth_scope.generation);
         self.start_social_maintenance_loops();

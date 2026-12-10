@@ -518,6 +518,7 @@ async fn instance_invite_resolves_world_name_and_keeps_optional_fields() {
             message_slot: Some(4),
             image_data: String::new(),
             rsvp: Some(true),
+            acting_user_id: None,
         },
     )
     .await
@@ -572,4 +573,84 @@ async fn request_invite_send_failure_skips_cleanup() {
     assert_eq!(outcome.status, NotificationActionStatus::RemoteFailed);
     assert_eq!(actions.expired(), Vec::<String>::new());
     assert_eq!(actions.remote_calls().len(), 1);
+}
+
+/// 动作身份 fake：记录发往隔离客户端的请求。
+#[derive(Default)]
+struct FakeActing {
+    requests: Mutex<Vec<vrcx_0_contracts::vrchat_api::VrchatRequest>>,
+}
+
+impl crate::accounts::ActingAccountClient for FakeActing {
+    fn send<'a>(
+        &'a self,
+        _acting_user_id: &'a OwnerId,
+        request: vrcx_0_contracts::vrchat_api::VrchatRequest,
+        _scope: vrcx_0_contracts::vrchat_api::VrchatScope,
+    ) -> crate::accounts::ActingAccountFuture<'a> {
+        Box::pin(async move {
+            self.requests.lock().unwrap().push(request);
+            Ok(vrcx_0_contracts::vrchat_api::VrchatResponse {
+                status: 200,
+                data: "{}".into(),
+            })
+        })
+    }
+
+    fn endpoint(&self, _acting_user_id: &OwnerId) -> vrcx_0_application_core::Result<String> {
+        Ok("https://api.vrchat.cloud/api/1".into())
+    }
+}
+
+fn acting_invite_input(image_data: &str) -> NotificationInstanceInviteInput {
+    NotificationInstanceInviteInput {
+        endpoint: String::new(),
+        receiver_user_id: "usr_receiver".into(),
+        instance_id: "wrld_1:1234".into(),
+        world_id: "wrld_1".into(),
+        world_name: "World".into(),
+        message_slot: Some(3),
+        image_data: image_data.into(),
+        rsvp: None,
+        acting_user_id: Some(OwnerId::new("usr_other")),
+    }
+}
+
+#[tokio::test]
+async fn acting_instance_invite_uses_the_isolated_client_for_message_and_photo_variants() {
+    let acting = FakeActing::default();
+    let outcome = send_instance_invite_notification_as(
+        &acting,
+        &OwnerId::new("usr_other"),
+        acting_invite_input(""),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(outcome.status, NotificationActionStatus::Applied);
+    assert!(!outcome.sent_photo);
+    {
+        let requests = acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].method.as_deref(), Some("POST"));
+        assert_eq!(requests[0].path.as_deref(), Some("invite/usr%5Freceiver"));
+        let body = requests[0].body.as_json().expect("invite body");
+        assert_eq!(body.get("messageSlot"), Some(&serde_json::json!(3)));
+    }
+
+    let outcome = send_instance_invite_notification_as(
+        &acting,
+        &OwnerId::new("usr_other"),
+        acting_invite_input("image-data"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(outcome.status, NotificationActionStatus::Applied);
+    assert!(outcome.sent_photo);
+    let requests = acting.requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(
+        requests[1].path.as_deref(),
+        Some("invite/usr%5Freceiver/photo")
+    );
 }

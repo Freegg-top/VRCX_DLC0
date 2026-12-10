@@ -25,7 +25,11 @@ async function updateCurrentUser(
     input: UpdateCurrentUserInput
 ): Promise<CurrentUserProfile> {
     const profile = await userProfileRepository.updateCurrentUser(input);
-    recordCurrentUserProfile(profile);
+    // 切身份（聚焦副号）时不写主会话的 currentUser 事实：副号资料不能被标成
+    // 「当前用户」，否则好友 / Feed 的自我判定会被污染。副行由 presence 轮询刷新。
+    if (!input.actingUserId) {
+        recordCurrentUserProfile(profile);
+    }
     return profile;
 }
 

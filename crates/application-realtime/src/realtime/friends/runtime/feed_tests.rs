@@ -424,4 +424,56 @@ mod tests {
         )
         .is_empty());
     }
+
+    #[test]
+    fn friend_log_upsert_takes_the_thumbnail_and_falls_back_to_the_previous_record() {
+        let previous = FriendRecord {
+            id: "usr_friend".into(),
+            display_name: "Friend".into(),
+            extra: [
+                (
+                    "currentAvatarThumbnailImageUrl".to_string(),
+                    json!("https://images.example/old-thumb.png"),
+                ),
+                (
+                    "currentAvatarImageUrl".to_string(),
+                    json!("https://images.example/old-full.png"),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+            ..FriendRecord::default()
+        };
+
+        // 事件补丁里的缩略图优先。
+        let upsert = crate::realtime::friends::runtime::social_feed::friend_log_upsert(
+            "usr_friend",
+            &json!({
+                "displayName": "Friend",
+                "currentAvatarThumbnailImageUrl": "https://images.example/new-thumb.png",
+                "currentAvatarImageUrl": "https://images.example/new-full.png"
+            }),
+            Some(&previous),
+            "2026-05-15T00:00:00Z",
+        );
+        assert_eq!(upsert.avatar_url, "https://images.example/new-thumb.png");
+
+        // 补丁没有头像字段时沿用上一份记录（不被空串覆盖）。
+        let upsert = crate::realtime::friends::runtime::social_feed::friend_log_upsert(
+            "usr_friend",
+            &json!({"displayName": "Friend"}),
+            Some(&previous),
+            "2026-05-15T00:00:01Z",
+        );
+        assert_eq!(upsert.avatar_url, "https://images.example/old-thumb.png");
+
+        // 缩略图缺失时用全尺寸字段兜底。
+        let upsert = crate::realtime::friends::runtime::social_feed::friend_log_upsert(
+            "usr_friend",
+            &json!({"currentAvatarImageUrl": "https://images.example/full-only.png"}),
+            None,
+            "2026-05-15T00:00:02Z",
+        );
+        assert_eq!(upsert.avatar_url, "https://images.example/full-only.png");
+    }
 }

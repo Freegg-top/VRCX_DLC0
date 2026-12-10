@@ -35,6 +35,9 @@ pub struct FriendLogCurrentEntryInput {
     pub trust_level: Option<String>,
     #[serde(default)]
     pub friend_number: Value,
+    /// 名册头像 URL（缩略图尺寸）；空串不覆盖已有值。
+    #[serde(default)]
+    pub avatar_url: String,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -81,6 +84,8 @@ pub struct FriendLogCurrentOutput {
     pub display_name: String,
     pub trust_level: String,
     pub friend_number: i64,
+    /// 名册头像 URL（缩略图尺寸）；空串表示未记录。
+    pub avatar_url: String,
 }
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]

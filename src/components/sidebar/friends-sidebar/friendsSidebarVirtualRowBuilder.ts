@@ -22,6 +22,8 @@ export interface SidebarVirtualRow {
     title?: string;
     count?: number;
     open?: boolean;
+    /** 分组头 tooltip（合流态给出各账号拆分，例如「bgsxbz 12 · 虚夢 5」）。 */
+    tooltip?: string;
     label?: string;
     location?: string;
     friend?: SidebarFriendRecord;
@@ -29,6 +31,11 @@ export interface SidebarVirtualRow {
     isCurrentInstance?: boolean;
     isGroupByInstance?: boolean;
     instanceLocation?: string;
+    /**
+     * 归属账号 userId 列表（合并名册下发）；null 表示未提供，
+     * 行尾纹章继续走 useFriendAccountIdentities 的索引回查。
+     */
+    accountOwners?: readonly string[] | null;
     className?: string;
     text?: string;
 }
@@ -38,6 +45,8 @@ type SidebarSectionInput = {
     title: string;
     count?: number;
     open?: boolean;
+    /** 分组头 tooltip（合流态给出各账号拆分）。 */
+    tooltip?: string;
 };
 
 type SidebarFriendRowsOptions = {
@@ -45,6 +54,8 @@ type SidebarFriendRowsOptions = {
     isCurrentUser?: boolean;
     isGroupByInstance?: boolean;
     instanceLocation?: string;
+    /** friendId → 归属账号列表；null 为零改动路径（不下发归属）。 */
+    ownersByFriendId?: Record<string, readonly string[]> | null;
 };
 
 type FavoriteGroupSection = {
@@ -53,9 +64,12 @@ type FavoriteGroupSection = {
     rows: readonly SidebarFriendRecord[];
 };
 
+/** 空归属常量：保持引用稳定，避免好友行 memo 失效。 */
+const EMPTY_ACCOUNT_OWNERS: readonly string[] = [];
+
 function pushSection(
     nextRows: SidebarVirtualRow[],
-    { id, title, count, open }: SidebarSectionInput
+    { id, title, count, open, tooltip }: SidebarSectionInput
 ) {
     nextRows.push({
         type: 'section',
@@ -63,7 +77,8 @@ function pushSection(
         id,
         title,
         count,
-        open
+        open,
+        ...(tooltip ? { tooltip } : {})
     });
 }
 
@@ -75,7 +90,8 @@ function pushFriendRows(
         currentUserId,
         isCurrentUser = false,
         isGroupByInstance = false,
-        instanceLocation
+        instanceLocation,
+        ownersByFriendId = null
     }: SidebarFriendRowsOptions = {}
 ) {
     for (const friend of sectionRows) {
@@ -88,7 +104,10 @@ function pushFriendRows(
                 isCurrentUser || friendId === normalizeId(currentUserId)
             ),
             isGroupByInstance: Boolean(isGroupByInstance),
-            instanceLocation
+            instanceLocation,
+            accountOwners: ownersByFriendId
+                ? (ownersByFriendId[friendId] ?? EMPTY_ACCOUNT_OWNERS)
+                : null
         });
     }
 }
@@ -120,17 +139,22 @@ function buildFavoriteRows({
     currentUserId,
     favoriteGroupSections,
     favoriteRows,
+    ownersByFriendId,
     prefs
 }: {
     currentUserId?: string | null;
     favoriteGroupSections: FavoriteGroupSection[];
     favoriteRows: readonly SidebarFriendRecord[];
+    ownersByFriendId?: Record<string, readonly string[]> | null;
     prefs: SidebarPreferences;
 }) {
     const nextRows: SidebarVirtualRow[] = [];
 
     if (!prefs.isSidebarDivideByFriendGroup) {
-        pushFriendRows(nextRows, 'favorites', favoriteRows, { currentUserId });
+        pushFriendRows(nextRows, 'favorites', favoriteRows, {
+            currentUserId,
+            ownersByFriendId
+        });
         return nextRows;
     }
     for (const section of favoriteGroupSections) {
@@ -141,7 +165,8 @@ function buildFavoriteRows({
             count: section.rows.length
         });
         pushFriendRows(nextRows, `favorites:${section.key}`, section.rows, {
-            currentUserId
+            currentUserId,
+            ownersByFriendId
         });
     }
 
@@ -192,9 +217,11 @@ export function buildFriendsSidebarVirtualRows({
     offlineRows,
     onlineRows,
     openGroups,
+    ownersByFriendId = null,
     prefs,
     rowsLength,
     sameInstanceGroups,
+    sectionTooltips,
     t
 }: {
     activeRows: readonly SidebarFriendRecord[];
@@ -206,9 +233,13 @@ export function buildFriendsSidebarVirtualRows({
     offlineRows: readonly SidebarFriendRecord[];
     onlineRows: readonly SidebarFriendRecord[];
     openGroups: Partial<FriendsSidebarOpenGroups>;
+    /** 合流态的 friendId → 归属账号列表；其余路径为 null（不下发归属）。 */
+    ownersByFriendId?: Record<string, readonly string[]> | null;
     prefs: SidebarPreferences;
     rowsLength: number;
     sameInstanceGroups: SameInstanceGroup[];
+    /** 合流态分组头的各账号拆分文案；未提供时分组头无 tooltip。 */
+    sectionTooltips?: Partial<Record<'online' | 'active' | 'offline', string>>;
     t: (key: string) => string;
 }) {
     const nextRows: SidebarVirtualRow[] = [];
@@ -260,7 +291,8 @@ export function buildFriendsSidebarVirtualRows({
                 pushFriendRows(nextRows, entry.sectionKey, entry.group.rows, {
                     currentUserId,
                     isGroupByInstance: true,
-                    instanceLocation: entry.group.location
+                    instanceLocation: entry.group.location,
+                    ownersByFriendId
                 });
             });
         }
@@ -281,6 +313,7 @@ export function buildFriendsSidebarVirtualRows({
                     currentUserId,
                     favoriteGroupSections,
                     favoriteRows,
+                    ownersByFriendId,
                     prefs
                 })
             );
@@ -299,11 +332,15 @@ export function buildFriendsSidebarVirtualRows({
         id: 'online',
         title: t('side_panel.online'),
         count: onlineRows.length,
-        open: openGroups.online
+        open: openGroups.online,
+        tooltip: sectionTooltips?.online
     });
     if (openGroups.online) {
         nextRows.push(
-            ...buildFriendRows('online', onlineRows, { currentUserId })
+            ...buildFriendRows('online', onlineRows, {
+                currentUserId,
+                ownersByFriendId
+            })
         );
     }
 
@@ -311,11 +348,15 @@ export function buildFriendsSidebarVirtualRows({
         id: 'active',
         title: t('side_panel.active'),
         count: activeRows.length,
-        open: openGroups.active
+        open: openGroups.active,
+        tooltip: sectionTooltips?.active
     });
     if (openGroups.active) {
         nextRows.push(
-            ...buildFriendRows('active', activeRows, { currentUserId })
+            ...buildFriendRows('active', activeRows, {
+                currentUserId,
+                ownersByFriendId
+            })
         );
     }
 
@@ -323,11 +364,15 @@ export function buildFriendsSidebarVirtualRows({
         id: 'offline',
         title: t('side_panel.offline'),
         count: offlineRows.length,
-        open: openGroups.offline
+        open: openGroups.offline,
+        tooltip: sectionTooltips?.offline
     });
     if (openGroups.offline) {
         nextRows.push(
-            ...buildFriendRows('offline', offlineRows, { currentUserId })
+            ...buildFriendRows('offline', offlineRows, {
+                currentUserId,
+                ownersByFriendId
+            })
         );
     }
 

@@ -33,13 +33,43 @@ const PLAYER_LIST_SORTABLE_COLUMN_IDS = [
     'timer',
     'displayName',
     'rank',
-    'platform'
+    'platform',
+    'icon'
 ];
 
 export const PLAYER_LIST_MUTUAL_FRIENDS_COLUMN_ID = 'mutualFriends';
 export const PLAYER_LIST_GROUP_ROLES_COLUMN_ID = 'groupRoles';
+export const PLAYER_LIST_ICON_COLUMN_ID = 'icon';
 
-export const DEFAULT_PLAYER_LIST_SORTING = [{ id: 'timer', desc: true }];
+// 迁移原版：列表默认按图标权重排序（共同好友数多→少，好友优先级更高）
+export const DEFAULT_PLAYER_LIST_SORTING = [{ id: 'icon', desc: true }];
+
+/**
+ * 共同好友/共同群组角标对图标列排序权重的贡献
+ * （迁移自 VRCX_DLC fork 的 getInstanceIconWeight：共同好友数为主权重、共同群组数为次级）。
+ *
+ * 分档封顶保证好友档 (51-90) 全部高于群组档 (26-45)；好友行不参与共同好友计数。
+ * 角标未就绪（null：开关关闭、请求未返回或瞬态失败）时不参与权重计算，取中性值 0，
+ * 配合 useRoomMutualBadges 的「保留上一轮角标 + 单次退避重试」，避免进房后行反复跳序。
+ */
+export function playerListMutualBadgeWeight(row: {
+    isFriend?: boolean;
+    mutualBadges?: { friends: number; groups: number } | null;
+}): number {
+    if (row.isFriend || !row.mutualBadges) {
+        return 0;
+    }
+    const mutualFriends = row.mutualBadges.friends ?? 0;
+    const mutualGroups = row.mutualBadges.groups ?? 0;
+    let value = 0;
+    if (mutualFriends > 0) {
+        value += 50 + Math.min(mutualFriends, 40);
+    }
+    if (mutualGroups > 0) {
+        value += 25 + Math.min(mutualGroups, 20);
+    }
+    return value;
+}
 
 export function readPersistedPlayerListState() {
     return readPersistedTableState(PLAYER_LIST_STORAGE_KEY);

@@ -103,6 +103,8 @@ function createHeaderModel(effect?: InventoryItemRecord): UserHeaderModel {
         imageUrl: '',
         isCurrentUser: true,
         isFriend: false,
+        isWatched: false,
+        watchStatus: 'ready',
         loadStatus: 'ready',
         moderationState: {
             block: false,
@@ -170,6 +172,7 @@ function createHeaderCommands(): UserHeaderCommands {
         onToggleSelfBooping: noop,
         onToggleSelfDiscordConnections: noop,
         onToggleSelfSharedConnections: noop,
+        onToggleWatch: noop,
         onUnfriend: noop
     };
 }
@@ -462,6 +465,120 @@ describe('UserDialogHeaderSection friend actions', () => {
     });
 });
 
+describe('UserDialogHeaderSection watch action', () => {
+    it('offers watching a user and forwards the toggle command', async () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = false;
+        const headerCommands = createHeaderCommands();
+        headerCommands.onToggleWatch = vi.fn();
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={headerCommands}
+            />
+        );
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'common.actions.more_actions' })
+        );
+
+        const label = await screen.findByText('dialog.user.actions.watch');
+        fireEvent.click(label);
+
+        expect(headerCommands.onToggleWatch).toHaveBeenCalledOnce();
+        expect(screen.queryByText('dialog.user.actions.unwatch')).toBeNull();
+    });
+
+    it('shows the unwatch label for a watched user', async () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = false;
+        headerModel.isWatched = true;
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'common.actions.more_actions' })
+        );
+
+        expect(
+            await screen.findByText('dialog.user.actions.unwatch')
+        ).toBeTruthy();
+        expect(screen.queryByText('dialog.user.actions.watch')).toBeNull();
+    });
+
+    it('hides the watch action for the current user', async () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = true;
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'common.actions.more_actions' })
+        );
+
+        expect(await screen.findByText('common.actions.refresh')).toBeTruthy();
+        expect(screen.queryByText('dialog.user.actions.watch')).toBeNull();
+    });
+
+    it('hides the watch action for friends', async () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = false;
+        headerModel.isFriend = true;
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'common.actions.more_actions' })
+        );
+
+        expect(
+            await screen.findByText('dialog.user.actions.unfriend')
+        ).toBeTruthy();
+        expect(screen.queryByText('dialog.user.actions.watch')).toBeNull();
+        expect(screen.queryByText('dialog.user.actions.unwatch')).toBeNull();
+    });
+
+    it('disables the watch action until the watched list is ready', async () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = false;
+        headerModel.watchStatus = 'loading';
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'common.actions.more_actions' })
+        );
+
+        const label = await screen.findByText('dialog.user.actions.watch');
+        expect(
+            label
+                .closest('[data-slot="dropdown-menu-item"]')
+                ?.hasAttribute('data-disabled')
+        ).toBe(true);
+    });
+});
+
 describe('UserDialogHeaderSection incoming friend request', () => {
     it('accepts and declines from the header banner', () => {
         const headerModel = createHeaderModel();
@@ -547,6 +664,47 @@ describe('UserDialogHeaderSection relationship', () => {
         expect(
             screen.getByText('dialog.user.relationship.chatbox_muted')
         ).toBeTruthy();
+    });
+
+    it('shows the watched badge with the quiet friend styling', () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = false;
+        headerModel.isWatched = true;
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        const watchedBadge = screen
+            .getByText('dialog.user.relationship.watched')
+            .closest('[data-relationship-badge="watched"]');
+        expect(watchedBadge).not.toBeNull();
+        expect(watchedBadge?.className).toContain('bg-transparent');
+        expect(watchedBadge?.className).toContain('px-0');
+    });
+
+    it('prefers the friend badge over watched for friends', () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = false;
+        headerModel.isFriend = true;
+        headerModel.isWatched = true;
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        expect(
+            screen.getByText('dialog.user.relationship.friend')
+        ).toBeTruthy();
+        expect(
+            screen.queryByText('dialog.user.relationship.watched')
+        ).toBeNull();
     });
 });
 

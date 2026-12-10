@@ -37,7 +37,7 @@ pub use recall::{RecallEncounterInput, RecallEncounterOutput, RecallEncounterRow
 pub use resolve::{ResolveUserInput, ResolveUserOutput, ResolvedUserRow};
 pub use visits::{VisitRosterRow, VisitRow, VisitStint, VisitTimelineInput, VisitTimelineOutput};
 pub use worlds::{
-    FavoriteAction, FavoriteLocalInput, FavoriteOutput, SearchWorldsVisitedInput,
-    SearchWorldsVisitedOutput, TopVisitedWorldRow, TopVisitedWorldsInput, VisitedWorldMatch,
-    VisitedWorldRow, WorldVisitHistory,
+    FavoriteAction, FavoriteLocalInput, FavoriteOutput, FriendWorldRow, FriendWorldsOutput,
+    FriendWorldsSort, SearchWorldsVisitedInput, SearchWorldsVisitedOutput, TopVisitedWorldRow,
+    TopVisitedWorldsInput, VisitedWorldMatch, VisitedWorldRow, WorldVisitHistory,
 };

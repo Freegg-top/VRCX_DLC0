@@ -106,6 +106,7 @@ impl Drop for TestDir {
 struct MergeCase {
     rows: Vec<FeedRowOutput>,
     current_user_id: String,
+    owner_user_ids: Option<Vec<OwnerId>>,
     filters: Vec<FeedFilter>,
     search: String,
     date_from: String,
@@ -123,6 +124,7 @@ struct MergeCase {
 fn merge_case(input: MergeCase) -> FeedReadModelOutput {
     let context = FeedLiveQueryParts {
         current_user_id: &input.current_user_id,
+        owner_user_ids: input.owner_user_ids.as_deref(),
         filters: &input.filters,
         search: &input.search,
         date_from: &input.date_from,
@@ -147,6 +149,7 @@ fn live_feed_ignores_friend_relationship_events_without_active_filters() {
     let output = merge_case(MergeCase {
         rows: Vec::new(),
         current_user_id: "usr_self".into(),
+        owner_user_ids: None,
         filters: Vec::new(),
         search: String::new(),
         date_from: String::new(),
@@ -198,6 +201,7 @@ fn user_scope_drops_live_entries_and_existing_rows_outside_the_scope() {
             )),
         ],
         current_user_id: "usr_self".into(),
+        owner_user_ids: None,
         filters: Vec::new(),
         search: String::new(),
         date_from: String::new(),
@@ -245,6 +249,7 @@ fn merged_rows_carry_every_live_entry_field() {
     let output = merge_case(MergeCase {
         rows: Vec::new(),
         current_user_id: "usr_self".into(),
+        owner_user_ids: None,
         filters: Vec::new(),
         search: String::new(),
         date_from: String::new(),
@@ -354,6 +359,7 @@ fn latest_query_keeps_the_persisted_cursor_when_live_rows_fill_the_result(
         &db,
         FeedLatestQueryInput {
             user_id: "usr_self".into(),
+            owner_user_ids: None,
             filters: vec![FeedFilter::Gps],
             favorite_user_ids: Vec::new(),
             scoped_user_ids: Vec::new(),
@@ -399,6 +405,7 @@ fn location_hidden_users_drop_only_their_gps_rows() -> Result<(), crate::Error> 
         &db,
         FeedLatestQueryInput {
             user_id: "usr_self".into(),
+            owner_user_ids: None,
             filters: Vec::new(),
             favorite_user_ids: Vec::new(),
             scoped_user_ids: Vec::new(),
@@ -475,6 +482,7 @@ fn lookup_feed_pagination_uses_the_same_date_order_as_its_cursor() -> Result<(),
         &db,
         FeedRowsQueryInput {
             user_id: "usr_self".into(),
+            owner_user_ids: None,
             mode: FeedQueryMode::Lookup,
             search: String::new(),
             filters: vec![FeedFilter::Gps],
@@ -496,6 +504,7 @@ fn lookup_feed_pagination_uses_the_same_date_order_as_its_cursor() -> Result<(),
         &db,
         FeedRowsQueryInput {
             user_id: "usr_self".into(),
+            owner_user_ids: None,
             mode: FeedQueryMode::Lookup,
             search: String::new(),
             filters: vec![FeedFilter::Gps],
@@ -554,6 +563,7 @@ fn world_id_search_honors_the_date_window() -> Result<(), crate::Error> {
         &db,
         FeedRowsQueryInput {
             user_id: "usr_self".into(),
+            owner_user_ids: None,
             mode: FeedQueryMode::Search,
             search: "wrld_target".into(),
             filters: vec![FeedFilter::Gps],
@@ -605,6 +615,7 @@ fn private_avatar_search_applies_dates_to_every_match_branch() -> Result<(), cra
         &db,
         FeedRowsQueryInput {
             user_id: "usr_self".into(),
+            owner_user_ids: None,
             mode: FeedQueryMode::Search,
             search: "private".into(),
             filters: vec![FeedFilter::Avatar],
@@ -657,6 +668,7 @@ fn date_window_preserves_millisecond_boundaries() -> Result<(), crate::Error> {
         &db,
         FeedRowsQueryInput {
             user_id: "usr_self".into(),
+            owner_user_ids: None,
             mode: FeedQueryMode::Lookup,
             search: String::new(),
             filters: vec![FeedFilter::Status],
@@ -681,6 +693,7 @@ fn date_window_preserves_millisecond_boundaries() -> Result<(), crate::Error> {
         &db,
         FeedRowsQueryInput {
             user_id: "usr_self".into(),
+            owner_user_ids: None,
             mode: FeedQueryMode::Lookup,
             search: String::new(),
             filters: vec![FeedFilter::Status],
@@ -734,6 +747,7 @@ fn search_matches_previous_values_and_escapes_like_wildcards() -> Result<(), cra
             &db,
             FeedRowsQueryInput {
                 user_id: "usr_self".into(),
+                owner_user_ids: None,
                 mode: FeedQueryMode::Search,
                 search: text.into(),
                 filters: vec![FeedFilter::Bio],
@@ -768,6 +782,7 @@ fn lookup_page(
         db,
         FeedRowsQueryInput {
             user_id: "usr_self".into(),
+            owner_user_ids: None,
             mode: FeedQueryMode::Lookup,
             search: String::new(),
             filters: Vec::new(),
@@ -881,4 +896,510 @@ fn deep_cursor_page_costs_the_same_as_the_first_page_on_the_baseline_fixture(
     assert_eq!(deep_page[0].row_id, Some(999));
     assert!(deep_page_elapsed < std::time::Duration::from_millis(20));
     Ok(())
+}
+
+fn group_change_entry(
+    created_at: &str,
+    user_id: &str,
+    display_name: &str,
+    group_id: &str,
+    group_name: &str,
+    change_type: &str,
+) -> FeedLiveEntry {
+    FeedLiveEntry::GroupChange {
+        created_at: created_at.into(),
+        user_id: user_id.into(),
+        display_name: display_name.into(),
+        group_id: group_id.into(),
+        group_name: group_name.into(),
+        change_type: change_type.into(),
+        owner_user_id: String::new(),
+    }
+}
+
+#[test]
+fn group_change_rows_persist_and_read_back_across_query_modes() -> Result<(), crate::Error> {
+    let dir = TestDir::new("feed-group-change");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    write_realtime_batch(
+        &db,
+        &OwnerId::new("usr_self"),
+        &RealtimePersistenceBatch {
+            feed_entries: vec![
+                group_change_entry(
+                    "2026-05-20T00:00:01Z",
+                    "usr_watched",
+                    "Watched",
+                    "grp_alpha",
+                    "Alpha Club",
+                    "joined",
+                ),
+                group_change_entry(
+                    "2026-05-20T00:00:02Z",
+                    "usr_watched",
+                    "Watched",
+                    "grp_beta",
+                    "Beta Club",
+                    "left",
+                ),
+                gps_entry("2026-05-20T00:00:03Z", "usr_watched", "Watched", "wrld_1:1"),
+            ],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+
+    let query = |mode: FeedQueryMode, search: &str, filters: Vec<FeedFilter>| {
+        feed_rows_query(
+            &db,
+            FeedRowsQueryInput {
+                user_id: "usr_self".into(),
+                owner_user_ids: None,
+                mode,
+                search: search.into(),
+                filters,
+                vip_list: Vec::new(),
+                scoped_user_ids: Vec::new(),
+                excluded_user_ids: Vec::new(),
+                location_hidden_user_ids: Vec::new(),
+                max_entries: 10,
+                date_from: String::new(),
+                date_to: String::new(),
+                cursor: None,
+            },
+        )
+    };
+
+    // Lookup：无过滤默认包含群组变化；显式 GroupChange 过滤只剩群组行。
+    let all = query(FeedQueryMode::Lookup, "", vec![])?;
+    assert_eq!(all.len(), 3);
+    let groups_only = query(FeedQueryMode::Lookup, "", vec![FeedFilter::GroupChange])?;
+    assert_eq!(groups_only.len(), 2);
+    let joined = groups_only
+        .iter()
+        .find(|row| row.change_type.as_deref() == Some("joined"))
+        .expect("joined row survives the round-trip");
+    assert_eq!(joined.r#type.as_deref(), Some("GroupChange"));
+    assert_eq!(joined.location.as_deref(), Some("grp_alpha"));
+    assert_eq!(joined.group_name.as_deref(), Some("Alpha Club"));
+    let left = groups_only
+        .iter()
+        .find(|row| row.change_type.as_deref() == Some("left"))
+        .expect("left row survives the round-trip");
+    assert_eq!(left.location.as_deref(), Some("grp_beta"));
+
+    // 搜索：按玩家名与群组名都可命中。
+    assert_eq!(query(FeedQueryMode::Search, "alpha club", vec![])?.len(), 1);
+    assert_eq!(query(FeedQueryMode::Search, "watched", vec![])?.len(), 3);
+
+    // 实例搜索：grp_ 前缀按 group_id 命中群组变化行。
+    let by_group_id = query(FeedQueryMode::Search, "grp_beta", vec![])?;
+    assert_eq!(by_group_id.len(), 1);
+    assert_eq!(by_group_id[0].location.as_deref(), Some("grp_beta"));
+    assert_eq!(by_group_id[0].change_type.as_deref(), Some("left"));
+    Ok(())
+}
+
+#[test]
+fn live_group_change_entries_convert_into_unified_rows() {
+    let entry = group_change_entry(
+        "2026-05-20T00:00:01Z",
+        "usr_watched",
+        "Watched",
+        "grp_alpha",
+        "Alpha Club",
+        "joined",
+    );
+    let row = FeedRowOutput::from(&entry);
+    assert_eq!(row.r#type.as_deref(), Some("GroupChange"));
+    assert_eq!(row.user_id.as_deref(), Some("usr_watched"));
+    assert_eq!(row.display_name.as_deref(), Some("Watched"));
+    assert_eq!(row.location.as_deref(), Some("grp_alpha"));
+    assert_eq!(row.group_name.as_deref(), Some("Alpha Club"));
+    assert_eq!(row.change_type.as_deref(), Some("joined"));
+}
+
+fn mutual_friend_entry(
+    created_at: &str,
+    user_id: &str,
+    display_name: &str,
+    friend_id: &str,
+    friend_display_name: &str,
+) -> FeedLiveEntry {
+    FeedLiveEntry::MutualFriend {
+        created_at: created_at.into(),
+        user_id: user_id.into(),
+        display_name: display_name.into(),
+        friend_id: friend_id.into(),
+        friend_display_name: friend_display_name.into(),
+        owner_user_id: String::new(),
+    }
+}
+
+#[test]
+fn mutual_friend_rows_persist_and_read_back_across_query_modes() -> Result<(), crate::Error> {
+    let dir = TestDir::new("feed-mutual-friend");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    write_realtime_batch(
+        &db,
+        &OwnerId::new("usr_self"),
+        &RealtimePersistenceBatch {
+            feed_entries: vec![
+                mutual_friend_entry(
+                    "2026-05-20T00:00:01Z",
+                    "usr_watched",
+                    "Watched",
+                    "usr_friend",
+                    "Friend",
+                ),
+                mutual_friend_entry(
+                    "2026-05-20T00:00:02Z",
+                    "usr_watched",
+                    "Watched",
+                    "usr_other",
+                    "Other Friend",
+                ),
+                // GPS 行属于另一个玩家：用于验证 user 维度的排除过滤。
+                gps_entry("2026-05-20T00:00:03Z", "usr_player", "Player", "wrld_1:1"),
+            ],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+
+    let query = |mode: FeedQueryMode, search: &str, filters: Vec<FeedFilter>| {
+        feed_rows_query(
+            &db,
+            FeedRowsQueryInput {
+                user_id: "usr_self".into(),
+                owner_user_ids: None,
+                mode,
+                search: search.into(),
+                filters,
+                vip_list: Vec::new(),
+                scoped_user_ids: Vec::new(),
+                excluded_user_ids: Vec::new(),
+                location_hidden_user_ids: Vec::new(),
+                max_entries: 10,
+                date_from: String::new(),
+                date_to: String::new(),
+                cursor: None,
+            },
+        )
+    };
+
+    // Lookup：无过滤（默认视图）不再返回共同好友行；显式 MutualFriend 过滤才返回。
+    let all = query(FeedQueryMode::Lookup, "", vec![])?;
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].r#type.as_deref(), Some("GPS"));
+    assert!(all
+        .iter()
+        .all(|row| row.r#type.as_deref() != Some("MutualFriend")));
+    let mutuals_only = query(FeedQueryMode::Lookup, "", vec![FeedFilter::MutualFriend])?;
+    assert_eq!(mutuals_only.len(), 2);
+    let row = mutuals_only
+        .iter()
+        .find(|row| row.friend_id.as_deref() == Some("usr_friend"))
+        .expect("mutual row survives the round-trip");
+    assert_eq!(row.r#type.as_deref(), Some("MutualFriend"));
+    assert_eq!(row.user_id.as_deref(), Some("usr_watched"));
+    assert_eq!(row.display_name.as_deref(), Some("Watched"));
+    assert_eq!(row.friend_id.as_deref(), Some("usr_friend"));
+    assert_eq!(row.friend_display_name.as_deref(), Some("Friend"));
+    // location 列承载 friend_id：对齐统一行搜索/跳转路径。
+    assert_eq!(row.location.as_deref(), Some("usr_friend"));
+    // GroupChange 过滤不包含共同好友行，反之亦然。
+    let groups_only = query(FeedQueryMode::Lookup, "", vec![FeedFilter::GroupChange])?;
+    assert_eq!(groups_only.len(), 0);
+
+    // 搜索：无过滤同样不带共同好友行（默认视图不漏行）。
+    assert_eq!(query(FeedQueryMode::Search, "watched", vec![])?.len(), 0);
+    assert_eq!(query(FeedQueryMode::Search, "player", vec![])?.len(), 1);
+    assert_eq!(
+        query(FeedQueryMode::Search, "other friend", vec![])?.len(),
+        0
+    );
+    assert_eq!(query(FeedQueryMode::Search, "usr_other", vec![])?.len(), 0);
+    // 搜索：显式请求时按关注玩家名、好友名与好友 id 都可命中。
+    let mutual_filter = vec![FeedFilter::MutualFriend];
+    assert_eq!(
+        query(FeedQueryMode::Search, "watched", mutual_filter.clone())?.len(),
+        2
+    );
+    assert_eq!(
+        query(FeedQueryMode::Search, "other friend", mutual_filter.clone())?.len(),
+        1
+    );
+    assert_eq!(
+        query(FeedQueryMode::Search, "usr_other", mutual_filter)?.len(),
+        1
+    );
+    // 排除关注玩家后全部共同好友行消失。
+    let excluded = feed_rows_query(
+        &db,
+        FeedRowsQueryInput {
+            user_id: "usr_self".into(),
+            owner_user_ids: None,
+            mode: FeedQueryMode::Lookup,
+            filters: vec![FeedFilter::MutualFriend],
+            excluded_user_ids: vec!["usr_watched".into()],
+            ..feed_rows_lookup_base()
+        },
+    )?;
+    assert_eq!(excluded.len(), 0);
+    Ok(())
+}
+
+fn feed_rows_lookup_base() -> FeedRowsQueryInput {
+    FeedRowsQueryInput {
+        user_id: "usr_self".into(),
+        owner_user_ids: None,
+        mode: FeedQueryMode::Lookup,
+        search: String::new(),
+        filters: Vec::new(),
+        vip_list: Vec::new(),
+        scoped_user_ids: Vec::new(),
+        excluded_user_ids: Vec::new(),
+        location_hidden_user_ids: Vec::new(),
+        max_entries: 10,
+        date_from: String::new(),
+        date_to: String::new(),
+        cursor: None,
+    }
+}
+
+#[test]
+fn live_mutual_friend_entries_convert_into_unified_rows() {
+    let entry = mutual_friend_entry(
+        "2026-05-20T00:00:01Z",
+        "usr_watched",
+        "Watched",
+        "usr_friend",
+        "Friend",
+    );
+    let row = FeedRowOutput::from(&entry);
+    assert_eq!(row.r#type.as_deref(), Some("MutualFriend"));
+    assert_eq!(row.user_id.as_deref(), Some("usr_watched"));
+    assert_eq!(row.display_name.as_deref(), Some("Watched"));
+    assert_eq!(row.location.as_deref(), Some("usr_friend"));
+    assert_eq!(row.friend_id.as_deref(), Some("usr_friend"));
+    assert_eq!(row.friend_display_name.as_deref(), Some("Friend"));
+}
+
+#[test]
+fn owner_scoped_latest_query_unions_accounts_and_tags_each_row() -> Result<(), crate::Error> {
+    let dir = TestDir::new("feed-owner-merge-latest");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    write_realtime_batch(
+        &db,
+        &OwnerId::new("usr_self"),
+        &RealtimePersistenceBatch {
+            feed_entries: vec![gps_world_entry(
+                "2026-05-15T00:00:00Z",
+                "usr_self_friend",
+                "Self Friend",
+                "wrld_1:self",
+                "Self World",
+            )],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+    write_realtime_batch(
+        &db,
+        &OwnerId::new("usr_other"),
+        &RealtimePersistenceBatch {
+            feed_entries: vec![gps_world_entry(
+                "2026-05-15T00:00:02Z",
+                "usr_other_friend",
+                "Other Friend",
+                "wrld_1:other",
+                "Other World",
+            )],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+
+    let output = feed_latest_query(
+        &db,
+        FeedLatestQueryInput {
+            user_id: "usr_self".into(),
+            owner_user_ids: Some(vec![OwnerId::new("usr_self"), OwnerId::new("usr_other")]),
+            filters: vec![FeedFilter::Gps],
+            favorite_user_ids: Vec::new(),
+            scoped_user_ids: Vec::new(),
+            excluded_user_ids: Vec::new(),
+            location_hidden_user_ids: Vec::new(),
+            favorites_only: false,
+            max_rows: 10,
+        },
+        Vec::new(),
+        0,
+        true,
+    )?;
+
+    assert_eq!(output.rows.len(), 2);
+    assert_eq!(output.rows[0].user_id.as_deref(), Some("usr_other_friend"));
+    assert_eq!(output.rows[0].owner_user_id.as_deref(), Some("usr_other"));
+    assert_eq!(output.rows[1].user_id.as_deref(), Some("usr_self_friend"));
+    assert_eq!(output.rows[1].owner_user_id.as_deref(), Some("usr_self"));
+    // 合流查询不返回跨账号游标：翻页由前端按账号各自持游标、走单账号查询。
+    assert!(output.persisted_cursor.is_none());
+    assert!(!output.persisted_has_more);
+    Ok(())
+}
+
+#[test]
+fn owner_scoped_rows_query_sorts_across_accounts() -> Result<(), crate::Error> {
+    let dir = TestDir::new("feed-owner-merge-rows");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    for (owner_user_id, created_at, user_id) in [
+        ("usr_self", "2026-05-15T00:00:03Z", "usr_newest_self"),
+        ("usr_other", "2026-05-15T00:00:01Z", "usr_oldest_other"),
+    ] {
+        write_realtime_batch(
+            &db,
+            &OwnerId::new(owner_user_id),
+            &RealtimePersistenceBatch {
+                feed_entries: vec![gps_world_entry(
+                    created_at,
+                    user_id,
+                    user_id,
+                    "wrld_1:instance",
+                    "World",
+                )],
+                ..RealtimePersistenceBatch::default()
+            },
+        )?;
+    }
+
+    let rows = feed_rows_query(
+        &db,
+        FeedRowsQueryInput {
+            user_id: "usr_self".into(),
+            owner_user_ids: Some(vec![OwnerId::new("usr_self"), OwnerId::new("usr_other")]),
+            mode: FeedQueryMode::Lookup,
+            search: String::new(),
+            filters: vec![FeedFilter::Gps],
+            vip_list: Vec::new(),
+            scoped_user_ids: Vec::new(),
+            excluded_user_ids: Vec::new(),
+            location_hidden_user_ids: Vec::new(),
+            max_entries: 10,
+            date_from: String::new(),
+            date_to: String::new(),
+            cursor: None,
+        },
+    )?;
+
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].user_id.as_deref(), Some("usr_newest_self"));
+    assert_eq!(rows[0].owner_user_id.as_deref(), Some("usr_self"));
+    assert_eq!(rows[1].user_id.as_deref(), Some("usr_oldest_other"));
+    assert_eq!(rows[1].owner_user_id.as_deref(), Some("usr_other"));
+    Ok(())
+}
+
+#[test]
+fn single_account_rows_still_carry_no_owner_tag() -> Result<(), crate::Error> {
+    let dir = TestDir::new("feed-single-owner-tag");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    write_realtime_batch(
+        &db,
+        &OwnerId::new("usr_self"),
+        &RealtimePersistenceBatch {
+            feed_entries: vec![gps_world_entry(
+                "2026-05-15T00:00:00Z",
+                "usr_friend",
+                "Friend",
+                "wrld_1:instance",
+                "World",
+            )],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+
+    let rows = feed_rows_query(
+        &db,
+        FeedRowsQueryInput {
+            user_id: "usr_self".into(),
+            owner_user_ids: None,
+            mode: FeedQueryMode::Lookup,
+            search: String::new(),
+            filters: vec![FeedFilter::Gps],
+            vip_list: Vec::new(),
+            scoped_user_ids: Vec::new(),
+            excluded_user_ids: Vec::new(),
+            location_hidden_user_ids: Vec::new(),
+            max_entries: 10,
+            date_from: String::new(),
+            date_to: String::new(),
+            cursor: None,
+        },
+    )?;
+
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].owner_user_id, None);
+    Ok(())
+}
+
+#[test]
+fn live_owner_gate_drops_accounts_outside_the_requested_scope() {
+    let mut other_entry = gps_entry(
+        "2026-05-15T00:00:02Z",
+        "usr_other_friend",
+        "Other Friend",
+        "wrld_1:other",
+    );
+    other_entry.set_owner_user_id("usr_other".into());
+    let mut self_entry = gps_entry(
+        "2026-05-15T00:00:01Z",
+        "usr_self_friend",
+        "Self Friend",
+        "wrld_1:self",
+    );
+    self_entry.set_owner_user_id("usr_self".into());
+
+    let output = merge_case(MergeCase {
+        current_user_id: "usr_self".into(),
+        owner_user_ids: Some(vec![OwnerId::new("usr_self")]),
+        live_entries: vec![live(1, other_entry), live(2, self_entry)],
+        max_rows: 10,
+        ..MergeCase::default()
+    });
+
+    assert_eq!(output.rows.len(), 1);
+    assert_eq!(output.rows[0].user_id.as_deref(), Some("usr_self_friend"));
+}
+
+#[test]
+fn owner_scoped_keys_keep_same_event_from_two_accounts_distinct() {
+    let mut self_entry = gps_entry(
+        "2026-05-15T00:00:00Z",
+        "usr_friend",
+        "Friend",
+        "wrld_1:instance",
+    );
+    self_entry.set_owner_user_id("usr_self".into());
+    let mut other_entry = self_entry.clone();
+    other_entry.set_owner_user_id("usr_other".into());
+
+    let output = merge_case(MergeCase {
+        rows: vec![
+            persisted_row(1, 60, self_entry.clone()),
+            persisted_row(2, 60, other_entry.clone()),
+        ],
+        current_user_id: "usr_self".into(),
+        owner_user_ids: Some(vec![OwnerId::new("usr_self"), OwnerId::new("usr_other")]),
+        live_entries: vec![live(1, self_entry)],
+        max_rows: 10,
+        ..MergeCase::default()
+    });
+
+    // 同一事件在 A 的实时流里会替换 A 的持久化行，但不能把 B 的持久化行一起去重。
+    assert_eq!(output.rows.len(), 2);
+    assert_eq!(output.rows[0].row_id, None);
+    let owners = output
+        .rows
+        .iter()
+        .map(|row| row.owner_user_id.as_deref().unwrap_or_default())
+        .collect::<Vec<_>>();
+    assert_eq!(owners, vec!["usr_self", "usr_other"]);
 }

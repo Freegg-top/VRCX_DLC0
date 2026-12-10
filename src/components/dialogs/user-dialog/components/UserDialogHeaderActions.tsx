@@ -15,6 +15,7 @@ import {
     PencilIcon,
     RefreshCwIcon,
     RotateCcwIcon,
+    ScanEyeIcon,
     SettingsIcon,
     ShieldAlertIcon,
     ShieldIcon,
@@ -53,6 +54,8 @@ type UserActionMenuModel = Pick<
     | 'avatarOverrideState'
     | 'isCurrentUser'
     | 'isFriend'
+    | 'isWatched'
+    | 'watchStatus'
     | 'friendRequestState'
     | 'canInviteFromCurrentLocation'
     | 'currentUserAccountStanding'
@@ -85,6 +88,7 @@ type UserActionMenuCommands = Pick<
     | 'onExtendedModeration'
     | 'onReportUser'
     | 'onShowVrchatAccount'
+    | 'onToggleWatch'
 >;
 
 function AccountStandingAlertIcon() {
@@ -108,6 +112,8 @@ export function UserDialogHeaderActions({
         avatarOverrideState,
         isCurrentUser,
         isFriend,
+        isWatched,
+        watchStatus,
         friendRequestState,
         canInviteFromCurrentLocation,
         currentUserAccountStanding,
@@ -137,7 +143,8 @@ export function UserDialogHeaderActions({
         onAvatarOverride,
         onExtendedModeration,
         onReportUser,
-        onShowVrchatAccount
+        onShowVrchatAccount,
+        onToggleWatch
     } = commands;
     const isBusy = loadStatus === 'running' || actionStatus !== 'idle';
     const accountStandingAlert =
@@ -167,6 +174,24 @@ export function UserDialogHeaderActions({
                             entity={profile}
                             localOnly={!isFriend}
                         />
+                        {/* 仅非好友可关注；好友已由 friend 徽章表达关系。
+                            位于收藏子菜单正下方（用户定案 2026-12-08）。 */}
+                        {!isFriend ? (
+                            <EntityActionItem
+                                icon={ScanEyeIcon}
+                                // 关注列表未就绪（加载中/加载失败回到 idle）时禁用，防止把关注点反。
+                                disabled={
+                                    actionsDisabled || watchStatus !== 'ready'
+                                }
+                                onClick={onToggleWatch}
+                            >
+                                {t(
+                                    isWatched
+                                        ? 'dialog.user.actions.unwatch'
+                                        : 'dialog.user.actions.watch'
+                                )}
+                            </EntityActionItem>
+                        ) : null}
                         <EntityActionSeparator />
                     </>
                 ) : null}

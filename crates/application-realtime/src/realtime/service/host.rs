@@ -51,6 +51,7 @@ mod friend_profile_bulk_load_tests;
 mod game_process;
 mod group_changes;
 mod message_dispatch;
+mod mutual_watch;
 mod notification_apply;
 #[cfg(test)]
 mod notification_enrichment_tests;
@@ -59,6 +60,7 @@ mod state;
 pub mod test_support;
 #[cfg(test)]
 mod transport_lifecycle_tests;
+mod watched_users;
 mod world_cache;
 #[cfg(test)]
 mod world_cache_tests;

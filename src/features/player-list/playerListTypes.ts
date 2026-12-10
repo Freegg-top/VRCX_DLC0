@@ -13,6 +13,7 @@ import type { MutualFriendCommunity } from '@/lib/mutual-friends/mutualFriendsTy
 import type { LocalModerationOutput } from '@/platform/tauri/bindings';
 
 import type { PlayerGroupRole } from './playerListGroupRoles';
+import type { RoomMutualBadge } from './useRoomMutualBadges';
 
 export type PlayerListRecord = Record<string, unknown>;
 export type PlayerListRosterRow = Partial<CurrentInstanceRosterPlayer>;
@@ -88,6 +89,8 @@ export type PlayerListMutuals =
 export type PlayerListRow = PlayerListSourceRow & {
     groupRoles?: PlayerGroupRole[] | null;
     mutuals?: PlayerListMutuals | null;
+    /** 房内共同好友/共同群组角标数据（仅非好友玩家；开关关闭时为 null）。 */
+    mutualBadges?: RoomMutualBadge | null;
     displayName: string;
     userId: string;
     userRef: PlayerListProfileRecord | null;

@@ -207,6 +207,8 @@ export interface UserHeaderModel {
     imageUrl: string;
     isCurrentUser: boolean;
     isFriend: boolean;
+    isWatched: boolean;
+    watchStatus: 'idle' | 'loading' | 'ready';
     loadStatus: string;
     moderationState: ModerationState;
     platform: ReturnType<typeof resolvePlatformMeta>;
@@ -269,6 +271,7 @@ export interface UserHeaderCommands {
     onToggleSelfBooping: () => void;
     onToggleSelfDiscordConnections: () => void;
     onToggleSelfSharedConnections: () => void;
+    onToggleWatch: () => void;
     onUnfriend: () => void;
 }
 
@@ -571,6 +574,8 @@ export function UserDialogHeaderSection({
         imageUrl,
         isCurrentUser,
         isFriend,
+        isWatched,
+        watchStatus,
         loadStatus,
         moderationState,
         platform,
@@ -626,6 +631,7 @@ export function UserDialogHeaderSection({
         onToggleSelfBooping,
         onToggleSelfDiscordConnections,
         onToggleSelfSharedConnections,
+        onToggleWatch,
         onUnfriend
     } = commands;
     const actionMenuModel = {
@@ -640,6 +646,8 @@ export function UserDialogHeaderSection({
         friendRequestState,
         isCurrentUser,
         isFriend,
+        isWatched,
+        watchStatus,
         loadStatus,
         moderationState,
         profile,
@@ -666,6 +674,7 @@ export function UserDialogHeaderSection({
         onShowVrchatAccount,
         onShowAvatarAuthor,
         onShowInstanceHistory,
+        onToggleWatch,
         onUnfriend
     };
     const factsModel = {
@@ -730,6 +739,7 @@ export function UserDialogHeaderSection({
         ? []
         : deriveUserRelationshipBadges({
               isFriend,
+              isWatched,
               friendRequestState,
               moderationState,
               avatarOverrideState,

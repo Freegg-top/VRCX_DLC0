@@ -150,4 +150,71 @@ describe('friendsSidebarVirtualRowBuilder', () => {
             rows.find((row) => row.type === 'instance-header')
         ).toMatchObject({ count: 3 });
     });
+
+    it('hands the merged owners and section breakdowns to the rows', () => {
+        const rows = buildFriendsSidebarVirtualRows({
+            activeRows: [],
+            currentUser: null,
+            currentUserId: 'usr_me',
+            favoriteGroupSections: [],
+            favoriteRows: [],
+            loadStatus: 'ready',
+            offlineRows: [{ id: 'usr_only_other' }],
+            onlineRows: [{ id: 'usr_shared' }],
+            openGroups: { online: true, offline: true },
+            ownersByFriendId: {
+                usr_shared: ['usr_self', 'usr_other'],
+                usr_only_other: ['usr_other']
+            },
+            prefs: {},
+            rowsLength: 2,
+            sameInstanceGroups: [],
+            sectionTooltips: {
+                online: 'bgsxbz 1 · 虚夢 1',
+                offline: '虚夢 1'
+            },
+            t
+        });
+
+        expect(rows.find((row) => row.key === 'section:online')).toMatchObject({
+            tooltip: 'bgsxbz 1 · 虚夢 1'
+        });
+        expect(rows.find((row) => row.key === 'section:offline')).toMatchObject(
+            { tooltip: '虚夢 1' }
+        );
+        expect(
+            rows.find((row) => row.key === 'friend:online:usr_shared')
+        ).toMatchObject({ accountOwners: ['usr_self', 'usr_other'] });
+        expect(
+            rows.find((row) => row.key === 'friend:offline:usr_only_other')
+        ).toMatchObject({ accountOwners: ['usr_other'] });
+    });
+
+    it('leaves the owners unset on the untouched single account path', () => {
+        const rows = buildFriendsSidebarVirtualRows({
+            activeRows: [],
+            currentUser: null,
+            currentUserId: 'usr_me',
+            favoriteGroupSections: [],
+            favoriteRows: [],
+            loadStatus: 'ready',
+            offlineRows: [],
+            onlineRows: [{ id: 'usr_online' }],
+            openGroups: { online: true },
+            prefs: {},
+            rowsLength: 1,
+            sameInstanceGroups: [],
+            t
+        });
+
+        expect(
+            rows.find((row) => row.key === 'friend:online:usr_online')
+        ).toMatchObject({ accountOwners: null });
+        expect(rows.find((row) => row.key === 'section:online')).toMatchObject({
+            count: 1
+        });
+        expect(
+            rows.find((row) => row.key === 'section:online')?.tooltip
+        ).toBeUndefined();
+    });
 });

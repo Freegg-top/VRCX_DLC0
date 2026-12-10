@@ -118,6 +118,24 @@
         "clear_failed": "View history could not be cleared.",
         "remove_failed": "The item could not be removed from history."
     },
+    "watchedUsers": {
+        "title": "Watch List",
+        "description": "Players you watch. Due to VRChat platform limits, online status is not observable for non-friends; avatar, status and bio changes appear in the feed.",
+        "search_placeholder": "Search watched players",
+        "loading": "Loading watch list",
+        "load_error": "Watch list could not be loaded.",
+        "empty_title": "No watched players yet",
+        "empty_description": "Open any non-friend player's profile and choose Watch from the menu to add them here.",
+        "no_results_title": "No matching players",
+        "no_results_description": "Try another display name.",
+        "added_at": "Watched",
+        "unknown_date": "Unknown date",
+        "remove_failed": "The player could not be unwatched.",
+        "actions": {
+            "open_profile": "Open profile for {name}",
+            "unwatch": "Unwatch"
+        }
+    },
     "assistant": {
         "title": "Social AI",
         "new_chat": "New chat",
@@ -979,6 +997,9 @@
             }
         }
     },
+    "nav": {
+        "unsupported_items": "{count} items not supported yet"
+    },
     "nav_tooltip": {
         "friends_locations": "Friend Locations",
         "feed": "Feed",
@@ -992,6 +1013,8 @@
         "favorite_avatars": "Favorite Avatars",
         "favorite_import": "Import Favorites",
         "my_avatars": "My Avatars",
+        "friend_avatars": "Friends' Avatars",
+        "friend_worlds": "Friends' Worlds",
         "social": "Social",
         "friend_log": "Friend History",
         "moderation": "Moderation",
@@ -1209,7 +1232,8 @@
             "screenshots": "Screenshot details",
             "image_viewer": "Fullscreen image viewer",
             "selection": "Selection in screenshots and favorites",
-            "gallery_inventory": "Gallery and inventory"
+            "gallery_inventory": "Gallery and inventory",
+            "accounts": "Accounts"
         },
         "navigation_items": "Open navigation item 1–9",
         "hold_for_hints": "Show shortcut hints (hold)",
@@ -1231,6 +1255,7 @@
         },
         "action": {
             "lock": "Lock",
+            "lock_tooltip": "Lock the app",
             "unlock": "Unlock",
             "forgot": "Forgot the lock password?",
             "back": "Back",
@@ -1259,7 +1284,7 @@
         },
         "settings": {
             "label": "Privacy Lock",
-            "description": "Hide the window behind a lock password while VRCX-0 keeps recording. Lock from the tray menu or the account menu in the sidebar.",
+            "description": "Hide the window behind a lock password while VRCX-0 keeps recording. Lock from the tray menu or the lock button at the top of the sidebar.",
             "status_set": "Password set",
             "status_unset": "No password"
         },
@@ -1321,8 +1346,6 @@
         "filter_groups": "Filter groups",
         "filter_instances": "Filter instances",
         "filter_no_results": "No matches",
-        "self_more_actions": "More",
-        "switch_account": "Switch Account",
         "favorite": "Favorites",
         "same_instance": "Same instance",
         "you_are_here": "You are here",
@@ -1477,8 +1500,7 @@
                 "with_password_hint": "Click to sign in",
                 "without_password": "No password saved",
                 "without_password_hint": "Click to enter a password or scan a QR code",
-                "requires_login": "Sign-in needed",
-                "switch_requires_login": "No password saved · opens sign-in"
+                "requires_login": "Sign-in needed"
             },
             "expired_account": {
                 "title": "{name}'s session has expired",
@@ -1511,7 +1533,12 @@
                 "Offline": "Offline",
                 "Status": "Status",
                 "Avatar": "Avatar",
-                "Bio": "Bio"
+                "Bio": "Bio",
+                "GroupChange": "Group Change"
+            },
+            "group_change": {
+                "joined": "Joined",
+                "left": "Left"
             },
             "toolbar": {
                 "all_types": "All",
@@ -1617,6 +1644,110 @@
                 "unhide_user": "Show Location Changes in Feed",
                 "hide_user_all": "Hide from Feed",
                 "unhide_user_all": "Show in Feed"
+            },
+            "cloud_lookup": {
+                "header": "Cloud Lookup",
+                "description": "Keep an independent list of players for read-only cloud history and explicitly confirmed backfills.",
+                "license_required_title": "DLCX authorization required",
+                "license_required_description": "Configure a valid DLCX license before querying cloud history.",
+                "configure_license": "Open DLCX Settings",
+                "license_key_label": "DLCX license key",
+                "api_base_label": "Cloud API base URL",
+                "save_config": "Save configuration",
+                "probe_ok": "License verified.",
+                "probe_invalid": "License rejected. Check the key and retry.",
+                "probe_expired": "License is revoked or expired.",
+                "probe_offline": "Cloud service unreachable. Check your connection or the API base URL.",
+                "input_label": "Player name, user ID, or profile link",
+                "input_placeholder": "Player name, usr_... ID, or VRChat profile link",
+                "input_hint": "Enter, Add Target, and candidate selection only add a target. They never create a cloud search.",
+                "input_not_found": "No matching player found. Enter a usr_... ID or a VRChat profile link instead.",
+                "input_ambiguous": "Multiple players share this name. Enter a usr_... ID or a profile link instead.",
+                "input_self": "You can only look up other players.",
+                "add_target": "Add Target",
+                "added_toast": "Cloud lookup target added",
+                "targets_empty_title": "No lookup targets",
+                "targets_empty_description": "Add a player to keep their cloud history lookup here independently of the Watch List.",
+                "recent_activity": "Recent cloud activity",
+                "backfill": "Cloud history backfill",
+                "backfill_confirm_title": "Start cloud history backfill?",
+                "backfill_confirm_description": "This consumes one search for {name}. {count} searches remain before starting.",
+                "remove_target": "Remove {name} from Cloud Lookup",
+                "open_profile": "Open {name}'s profile",
+                "no_quota": "No cloud searches remain. No search was created.",
+                "quota_unavailable": "Quota status is temporarily unavailable. Please retry later; no search was created.",
+                "backfill_quota": "The cloud rejected this backfill because no searches remain. No new search was created.",
+                "backfill_busy": "This target already has an active cloud search. Reuse it from the record area instead of creating another.",
+                "backfill_failed": "The cloud could not start this history backfill.",
+                "search_failed": "The cloud search reported a failure while checking history.",
+                "poll_failed": "Search status could not be checked after several retries.",
+                "search_unknown_status": "The search returned an unknown final state and has stopped polling.",
+                "continue_query": "Continue query",
+                "search_cancelled": "Cloud history backfill was stopped locally.",
+                "confirm_replaced": "The previous confirmation was replaced. Start the backfill again to continue.",
+                "search_pending": "Cloud history backfill is running",
+                "cancel": "Cancel",
+                "history_loading": "Loading the latest history...",
+                "history_loading_more": "Loading more...",
+                "history_loaded": "Loaded {count} records",
+                "history_empty": "No cloud activity recorded for this player.",
+                "segment_observations": "{count} observations",
+                "previous_names_title": "Observed previous names",
+                "previous_names_description": "Date ranges show when each name was observed, not the exact time it changed.",
+                "previous_name_period": "Observed approximately {start} - {end}",
+                "previous_name_observations": "{count} observations",
+                "unknown_location": "Unknown location",
+                "instance": "Instance",
+                "access_region": "Access region",
+                "recorded": "Latest actual record",
+                "platform": "Platform",
+                "client": "Client",
+                "details": "Details",
+                "detail_nickname": "Nickname",
+                "detail_statusDescription": "Status description",
+                "detail_inVR": "In VR",
+                "detail_platform": "Platform",
+                "detail_avatarId": "Avatar ID",
+                "detail_iconUrl": "Icon URL",
+                "detail_tags": "Tags",
+                "detail_userId": "User ID",
+                "yes": "Yes",
+                "no": "No",
+                "load_more": "Load more",
+                "retry": "Retry",
+                "archive_offline": "The cold archive is offline; currently available records are still shown.",
+                "network_error": "The cloud service could not be reached. Check your connection and retry.",
+                "authorization_error": "Cloud authorization is missing, invalid, or expired. Check DLCX settings and retry.",
+                "query_error": "Cloud history could not be loaded. Existing records are preserved; you can retry.",
+                "lookup_title": "Full backfill",
+                "lookup_submit": "Start full backfill",
+                "lookup_confirm_title": "Start full history backfill?",
+                "lookup_confirm_description": "Submit a full backfill job for {name}. Results appear in the cloud history section once it completes.",
+                "lookup_running": "Full backfill is running",
+                "lookup_progress": "Progress: {scanned} / {total}",
+                "lookup_done": "Full backfill finished. Refreshing cloud history...",
+                "lookup_busy": "This target already has an active backfill job.",
+                "lookup_failed": "The cloud could not accept this backfill job.",
+                "lookup_unknown_status": "The backfill job returned an unknown state and has stopped polling.",
+                "companions_title": "Frequent companions",
+                "companions_co_seen": "Co-seen {count} times",
+                "companions_last_seen": "Last seen together {time}",
+                "companions_loading": "Loading companions...",
+                "companions_empty": "No cloud companion data yet.",
+                "companions_error": "Companions could not be loaded. You can retry.",
+                "companions_first_seen": "First seen together {time}",
+                "isolation_unavailable": "The isolated-user list is unavailable, so cloud companion data stays hidden.",
+                "roster_title": "Instance roster",
+                "roster_input_label": "Instance location",
+                "roster_input_placeholder": "wrld_...:12345",
+                "roster_input_invalid": "Enter a full location such as wrld_...:12345.",
+                "roster_query": "Query",
+                "roster_loading": "Loading roster...",
+                "roster_empty": "No observations recorded for this instance.",
+                "roster_error": "The roster could not be loaded. You can retry.",
+                "remove_confirm_title": "Remove cloud lookup target?",
+                "remove_confirm_description": "Remove cloud lookup for {name}? Their cloud activity and companion data will no longer be shown here. Local cloud observation data is unaffected.",
+                "removed_toast": "Removed cloud lookup for {name}"
             }
         },
         "friends_locations": {
@@ -1850,6 +1981,70 @@
                 "avatar_image_updated_for_value": "Avatar image updated for {value}",
                 "open_value": "Open {value}"
             }
+        },
+        "friend_avatars": {
+            "header": "Friends' Avatars",
+            "description": "Browse avatars each friend has been seen wearing, classified into public and private. Data only covers avatar changes observed while VRCX-0 was running.",
+            "select_hint_title": "Pick a friend",
+            "select_hint": "Select a friend to view the avatars they have worn.",
+            "select_friend": "Select a friend…",
+            "search_avatar": "Search avatars…",
+            "no_friend_matches": "No matching friends",
+            "no_results_title": "No matching avatars",
+            "no_results": "No avatars match the current search or filter.",
+            "summary": "{name} has worn {total} avatars",
+            "empty_title": "No avatar records",
+            "empty": "No avatar records for this friend yet. Avatar changes observed while VRCX-0 runs will appear here.",
+            "loading": "Loading avatars…",
+            "current_badge": "Current",
+            "public_badge": "Public",
+            "private_badge": "Private",
+            "deleted_badge": "Deleted",
+            "public_count": "Public {count}",
+            "private_count": "Private {count}",
+            "seen_range": "Worn {first} ~ {last}",
+            "show_more": "Show more",
+            "filter": {
+                "all": "All"
+            }
+        },
+        "friend_worlds": {
+            "header": "Friends' Worlds",
+            "description": "Browse the worlds each friend has been seen playing, with time spent and visit counts. Data only covers observations made while VRCX-0 was running.",
+            "select_friend": "Select a friend…",
+            "no_matches": "No matching friends",
+            "sort_time": "By time",
+            "sort_count": "By visits",
+            "summary": "{name}'s worlds: {total} · Total {time}",
+            "select_hint": "Select a friend to view the worlds they have played",
+            "empty": "No world records for this friend yet",
+            "loading": "Loading…",
+            "error": "World records could not be loaded.",
+            "current_badge": "Current",
+            "visits": "{count} visits",
+            "col_last": "Last: ",
+            "show_more": "Show more"
+        },
+        "friend_groups": {
+            "header": "Friends in Groups",
+            "description": "Groups your friends have joined, ranked by head count to spot the popular ones.",
+            "load": "Load",
+            "refresh": "Refresh",
+            "refreshing": "Refreshing…",
+            "refresh_confirm": "Refreshing 'Friends in Groups' will re-fetch the groups of {count} friends in the background (1/s), estimated ~{minutes} min. Continue?",
+            "search": "Search groups…",
+            "loading": "Loading…",
+            "empty": "No data yet. Groups are fetched for each friend in the background (1/s) and will appear here automatically.",
+            "friends_count": "{count} friends",
+            "members_total": "{count} members",
+            "friend_tag": "Friend",
+            "no_players": "No known members in this group",
+            "page_info": "Page {page} / {total}",
+            "sort_friends": "By friends",
+            "sort_members": "By members",
+            "fetch_progress": "Fetching friend groups… {done}/{total}",
+            "snapshot_error": "Saved group snapshots could not be read; showing this session's data only.",
+            "toggle_members": "Show members"
         },
         "search": {
             "search_placeholder": "Search",
@@ -2336,6 +2531,9 @@
                 "open_value": "Open {value}"
             },
             "bulk_selected": "{count} selected",
+            "friend_number_toggle": "Switch friend number mode",
+            "friend_number_label_official": "Official Number",
+            "friend_number_label_remapped": "Remapped Number",
             "search_scope": "Search in"
         },
         "charts": {
@@ -2349,6 +2547,47 @@
                     "show_solo_instance": "Show Solo Instances",
                     "show_no_friend_instance": "Show Instances Without Friends"
                 }
+            },
+            "friend_activity": {
+                "header": "Friends' Activity",
+                "description": "The friend's world records from the feed and instances shared with you on the selected day",
+                "intro": "Pick a friend to see their activity chart for each day. Use the target selector in this page's toolbar to switch.",
+                "select": "Select a friend to view their activity…",
+                "select_hint": "Pick a friend above to view, in the same style as Instance Activity, the instances they were in that day.",
+                "no_matches": "No matching friends"
+            },
+            "hot_worlds": {
+                "tab_label": "Hot Worlds",
+                "header": "Hot Worlds",
+                "refresh": "Refresh",
+                "sorted_by": "Sorted by unique friends",
+                "tips": {
+                    "description": "Shows which worlds your friends have been visiting the most. Ranked by the number of unique friends who visited. Trend compares the first half vs second half of the selected period."
+                },
+                "period": {
+                    "days_7": "Last 7d",
+                    "days_30": "Last 30d",
+                    "days_90": "Last 90d"
+                },
+                "trend": {
+                    "rising": "Rising",
+                    "cooling": "Cooling"
+                },
+                "stats_line": {
+                    "friends": "{count} friends",
+                    "visits": "{count} visits"
+                },
+                "stats": {
+                    "top_friends": "top friends",
+                    "total_visits": "total visits",
+                    "rising": "rising",
+                    "cooling": "cooling"
+                },
+                "sheet": {
+                    "friends_who_visited": "Friends who visited"
+                },
+                "no_friend_data": "No friend visit data",
+                "friend_visits": "{count} visits"
             },
             "mutual_friend": {
                 "tab_label": "Mutual Friend Graph",
@@ -3552,6 +3791,10 @@
                     "header": "Friend History",
                     "hide_unfriends": "Hide Unfriend Events",
                     "show_notification_dot": "Show Friend History Notification Dot"
+                },
+                "player_list": {
+                    "show_mutual_friends_badge": "Show mutual friends badge",
+                    "show_mutual_friends_badge_description": "Show how many mutual friends and mutual groups you share with players in the current instance. Requests are rate-limited and cached."
                 }
             },
             "notifications": {
@@ -4166,6 +4409,10 @@
                 "requery": "Check again",
                 "show": "Show results",
                 "hide": "Hide"
+            },
+            "mutual_badges": {
+                "mutual_friends": "{count} mutual friends",
+                "mutual_groups": "{count} mutual groups"
             }
         },
         "auth": {
@@ -4768,6 +5015,8 @@
                 "decline_friend_request": "Decline Friend Request",
                 "cancel_friend_request": "Cancel Friend Request",
                 "send_friend_request": "Send Friend Request",
+                "watch": "Watch",
+                "unwatch": "Unwatch",
                 "show_avatar_author": "Show Avatar Author",
                 "show_fallback_avatar": "Show Fallback Avatar Details",
                 "show_previous_instances": "Show Instance History",
@@ -5172,6 +5421,7 @@
                 "friend": "Friend",
                 "request_received": "Friend request received",
                 "request_sent": "Friend request sent",
+                "watched": "Watched",
                 "avatar_hidden": "Avatar hidden",
                 "interaction_off": "Avatar interaction off",
                 "chatbox_muted": "Chatbox muted"
@@ -8091,6 +8341,7 @@
             "moderation_history_table": "Moderation history table.",
             "my_avatars": "My Avatars",
             "my_avatars_browser_with_grid_and_table_modes": "My avatars browser with grid and table modes.",
+            "each_friends_observed_avatar_history_backed_by_lo": "Each friend's observed avatar history.",
             "notification": "Notification",
             "notification_center_table": "Notification center table.",
             "friends": "Friends",
@@ -8154,5 +8405,171 @@
             "clear": "Clear",
             "cleared": "Saved password cleared"
         }
+    },
+    "accounts": {
+        "welcome": {
+            "title": "Welcome to VRCX_DLC",
+            "description": "Add a VRChat account to get started",
+            "add_account": "Add account"
+        },
+        "add_account": "Add account",
+        "add": {
+            "title": "Add account",
+            "intro": "Adding account #{index} to VRCX_DLC.",
+            "intro_refresh": "Refreshing {name}'s credentials. The current session is unaffected.",
+            "current_prefix": "The current account",
+            "current_suffix": "stays signed in and will not be logged out.",
+            "tab_password": "Username & password",
+            "tab_qr": "QR code",
+            "field": {
+                "username": "Username",
+                "password": "Password",
+                "save_credentials": "Save credentials"
+            },
+            "hint": {
+                "already_in_list": "That account is already in the list. Continuing will refresh its credentials."
+            },
+            "validation": {
+                "username_required": "Enter a username",
+                "password_required": "Enter a password",
+                "code_invalid": "Enter the 6-digit code"
+            },
+            "login": "Log in",
+            "signing_in": "Logging in…",
+            "qr": {
+                "hint": "Scan with the VRChat app · valid for 2 minutes",
+                "start": "Get a QR code",
+                "retry": "Get a new QR code"
+            },
+            "two_factor": {
+                "title": "Two-step verification",
+                "totp": "Enter the 6-digit code from your authenticator app.",
+                "emailOtp": "Enter the 6-digit code sent to your email.",
+                "verify": "Verify",
+                "verifying": "Verifying…",
+                "back": "Back"
+            },
+            "error": {
+                "login_failed": "Login failed. Try again.",
+                "code_invalid": "That code is not correct. Try again.",
+                "device_failed": "QR login failed. Try again.",
+                "expired": "The QR code expired. Get a new one."
+            },
+            "toast": {
+                "added": "Added {name}",
+                "updated": "Updated {name}"
+            },
+            "confirm_cancel": {
+                "title": "Cancel this login?",
+                "description": "A login is in progress. Cancelling means starting over.",
+                "confirm": "Cancel login",
+                "cancel": "Keep logging in"
+            }
+        },
+        "focus_account": "Focus on {name}",
+        "restore_merged": "Restore merged view",
+        "restore_merged_button": "Back to merged view",
+        "account_settings": "Account settings…",
+        "remove_from_list": "Remove from list…",
+        "remove_confirm": {
+            "title": "Remove {name}?",
+            "description": "This account will no longer be shown and its saved login will be deleted. History is kept, so adding the account again restores it.",
+            "confirm": "Remove"
+        },
+        "remove_failed": "Failed to remove the account, please try again later",
+        "acting_as": "Actions run as {name}",
+        "only_active_actions": "Only available for the active account",
+        "status": {
+            "live": "Live",
+            "syncing": "Syncing…",
+            "offline_history": "Offline · history only",
+            "realtime": "Realtime"
+        },
+        "realtime": {
+            "toggle_label": "Online",
+            "set_online": "Set online",
+            "set_offline": "Set offline"
+        },
+        "sync": {
+            "syncing": "Syncing…",
+            "synced_ago": "Synced {minutes} min ago",
+            "synced_ago_hours": "Synced {hours} hr ago",
+            "never_synced": "Not synced yet",
+            "stale_credentials": "Credentials expired, log in again",
+            "logged_out": "Logged out (account data kept)"
+        },
+        "settings": {
+            "header": "Accounts",
+            "description": "Local data stored for each saved account.",
+            "refresh": "Refresh accounts",
+            "empty": "No saved accounts yet.",
+            "master_toggle_label": "Multi-account mode",
+            "master_toggle_description": "Shows merged views, account focus and the per-account online switch when two or more accounts are saved.",
+            "master_toggle_disabled_hint": "Turned off: the app shows a single-account view (no merged views, focus or online switches)."
+        },
+        "summary": {
+            "friends": "Friends {count}",
+            "feed": "Feed {count}",
+            "unread": "Unread {count}"
+        },
+        "overflow_tooltip": "{count} more accounts",
+        "source_column": "Source",
+        "source_column_mode": {
+            "label": "Source column",
+            "auto": "Auto (2+ accounts)",
+            "always": "Always show",
+            "never": "Never show"
+        },
+        "accounts_column": "Accounts",
+        "shared_accounts": "Shared with {count} accounts",
+        "shortcuts": {
+            "focus_account": "Focus account 1–9",
+            "restore_merged": "Restore merged view"
+        },
+        "aggregate": {
+            "label": "Online accounts",
+            "focus_account": "Focus on {name}",
+            "presence": {
+                "online": "Online",
+                "idle": "Idle",
+                "offline": "Offline"
+            }
+        },
+        "relogin": "Log in again"
+    },
+    "friend_network": {
+        "header": "Friends' Friends",
+        "description": "Load the players you have met from your game log, then pick a friend to see which of their friends you have met in person.",
+        "search_friend": "Search friends...",
+        "clear": "Clear",
+        "no_matches": "No matching friends",
+        "querying": "Querying...",
+        "select_hint": "Pick a friend above to see which of their friends you have met.",
+        "instances_together": "Met · {count} instances",
+        "last_met": "Last met: {time}",
+        "met_header": "Players you have met",
+        "met_description": "Reads players from your game log that you shared an instance with but are not friends with, then looks up which of your friends they are friends with. The analysis runs in the background until the whole pool is covered, results are saved to the database, and players met while playing are recorded automatically.",
+        "met_description_local": "Reads players from your game log that you shared an instance with but are not friends with, then looks up which of your friends they are friends with. The analysis runs in the background until the whole pool is covered, and the results are saved to the database.",
+        "met_load": "Load met players",
+        "met_load_failed": "Could not read the met players from the local game log. Try again.",
+        "refresh": "Refresh (force re-analyze)",
+        "refresh_confirm": "Force re-analyzing {count} players (1/s), estimated ~{minutes} min. You can keep using other pages meanwhile. Continue?",
+        "met_lookup_progress": "Looking up mutual friends... {done}/{total}",
+        "met_empty": "No met players found in the game log.",
+        "met_instances": "Instances together: {count}",
+        "met_pool_count": "{count} players met",
+        "met_analyzed": "Analyzed {done}/{total}",
+        "met_need_pool": "Load met players first, then pick a friend.",
+        "metfof_summary": "Local and cloud-predicted friends of {name}: {total}",
+        "metfof_summary_local": "Friends of {name} you have met: {total}",
+        "metfof_empty": "No results analyzed yet. The analysis progresses over time, please check back in a moment.",
+        "page_size": "Per page",
+        "page_info": "Page {page} / {total}",
+        "owner_signal": "Instance host",
+        "cloud_badge": "Cloud",
+        "cloud_seen": "Cloud: {count} times together",
+        "cloud_predict_badge": "Cloud prediction",
+        "cloud_predict_note": "Cloud-predicted friends come from cloud observations of rooms shared with this friend. The more often a player shares a room with them, the more likely they are also a friend. This data is for reference only.",
+        "cloud_predict_last": "Last together: {time}"
     }
 }

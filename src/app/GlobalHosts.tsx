@@ -10,6 +10,7 @@ import { PostUpdateChangelogToastHost } from '@/components/hosts/PostUpdateChang
 import { PreviousInstancesDialogHost } from '@/components/hosts/PreviousInstancesDialogHost';
 import { SystemDialogsHost } from '@/components/hosts/SystemDialogsHost';
 import { ToolsDialogsHost } from '@/components/hosts/ToolsDialogsHost';
+import { AddAccountDialog } from '@/features/accounts/AddAccountDialog';
 import { AnnualRecapHost } from '@/features/annual-recap/AnnualRecapHost';
 import { AssistantDialogHost } from '@/features/assistant/AssistantDialogHost';
 import { VrcNotificationCenterHost } from '@/features/notifications/VrcNotificationCenterHost';
@@ -26,6 +27,7 @@ export function GlobalHosts() {
             <BackgroundRouteResumeHost />
             <ModalHost />
             <DialogHost />
+            <AddAccountDialog />
             <LinuxRenderingTrialHost />
             <FriendProfileLoadHost />
             <VrcNotificationCenterHost />

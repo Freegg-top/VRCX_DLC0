@@ -116,6 +116,11 @@ pub fn user_tables_ensure(
     let user_prefix = normalize_user_table_prefix(&user_id)?;
     ensure_user_store_tables(db, &user_prefix)?;
     claim_legacy_ownership(db, &OwnerId::new(user_id.clone()))?;
+    // 旧版 VRCX 的全局 watched_user 表 → 当前账号分表的一次性搬运。
+    // 挂在登录建表链上（initialize_authenticated_session_storage →
+    // LocalAuthenticatedSessionStorage::ensure_user_scope → 此处），
+    // 无旧表时自动跳过，INSERT OR IGNORE 保证重复登录幂等。
+    crate::watched_users::backfill_from_legacy(db, &user_prefix, OwnerId::new(user_id.clone()))?;
     Ok(UserTableContextOutput {
         user_id,
         user_prefix,

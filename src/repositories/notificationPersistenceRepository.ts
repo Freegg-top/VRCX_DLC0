@@ -78,6 +78,8 @@ interface NotificationActionOptions {
     emojiId?: string;
     inventoryItemId?: string;
     params?: RequestInviteRequest;
+    /** 动作身份（多账号）：缺省 = 活跃会话，命令 input 不带该字段。 */
+    actingUserId?: string;
 }
 
 export type { NotificationListCursor };
@@ -289,7 +291,8 @@ async function expireNotification({
 
 async function sendRequestInvite({
     receiverUserId,
-    params = {}
+    params = {},
+    actingUserId
 }: NotificationActionOptions = {}) {
     const normalizedReceiverUserId = receiverUserId?.trim() ?? '';
     if (!normalizedReceiverUserId) {
@@ -298,7 +301,9 @@ async function sendRequestInvite({
 
     const input = {
         receiverUserId: normalizedReceiverUserId,
-        params
+        params,
+        // 缺省不带字段：主会话原路径（零回归）。
+        ...(actingUserId ? { actingUserId } : {})
     } satisfies VrchatRequestInviteSendInput;
     const response = await commands.appVrchatRequestInviteSend(input);
     return unwrapVrchatNotificationResponse(
@@ -310,7 +315,8 @@ async function sendRequestInvite({
 async function sendRequestInvitePhoto({
     receiverUserId,
     params = {},
-    imageData
+    imageData,
+    actingUserId
 }: NotificationActionOptions = {}) {
     const normalizedReceiverUserId = receiverUserId?.trim() ?? '';
     const normalizedImageData = imageData?.trim() ?? '';
@@ -321,7 +327,9 @@ async function sendRequestInvitePhoto({
     const input = {
         receiverUserId: normalizedReceiverUserId,
         params,
-        imageData: normalizedImageData
+        imageData: normalizedImageData,
+        // 缺省不带字段：主会话原路径（零回归）。
+        ...(actingUserId ? { actingUserId } : {})
     } satisfies VrchatRequestInvitePhotoSendInput;
     const response = await commands.appVrchatRequestInvitePhotoSend(input);
     return unwrapVrchatNotificationResponse(
@@ -333,7 +341,8 @@ async function sendRequestInvitePhoto({
 async function sendBoop({
     userId,
     emojiId = '',
-    inventoryItemId = ''
+    inventoryItemId = '',
+    actingUserId
 }: NotificationActionOptions = {}) {
     const normalizedUserId = userId?.trim() ?? '';
     if (!normalizedUserId) {
@@ -343,7 +352,9 @@ async function sendBoop({
     const input = {
         userId: normalizedUserId,
         emojiId: emojiId.trim(),
-        inventoryItemId: inventoryItemId.trim()
+        inventoryItemId: inventoryItemId.trim(),
+        // 缺省不带字段：主会话原路径（零回归）。
+        ...(actingUserId ? { actingUserId } : {})
     } satisfies VrchatBoopInput;
     const response = await commands.appVrchatBoopSend(input);
     return unwrapVrchatNotificationResponse(

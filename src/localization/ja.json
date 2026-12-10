@@ -1,73 +1,4 @@
 {
-    "empty_state": {
-        "dashboard_title": "自分用のダッシュボードを作りましょう",
-        "dashboard_description": "よく見る画面を追加して、必要な情報を一か所ですぐ確認できるようにしましょう。",
-        "theme_catalog_title": "現在利用できるテーマはありません",
-        "theme_catalog_description": "カタログが利用できるようになると、コミュニティテーマがここに表示されます。",
-        "app_launcher_title": "VRChat と一緒に起動するものを選びましょう",
-        "app_launcher_description": "アプリまたはショートカットを追加し、起動するタイミングを選びます。",
-        "app_launcher_selection_title": "アプリまたはショートカットを選択",
-        "app_launcher_selection_description": "アプリを選ぶと、起動タイミングを編集できます。",
-        "feed_title": "フレンドのアクティビティはまだありません",
-        "feed_description": "VRCX-0 の起動中は、フレンドのオンラインやワールド移動、プロフィールの更新などがここに表示されます。",
-        "game_log_title": "VRChat のアクティビティはまだありません",
-        "game_log_description": "VRCX-0 を起動したまま VRChat を始めると、訪れたワールドや一緒になったプレイヤーなどがここに表示されます。",
-        "game_log_disabled_description": "ゲームログの記録がオフのため、新しいアクティビティは保存されません。",
-        "game_log_enable_action": "設定でオンにする",
-        "game_log_unavailable_description": "この PC で VRChat のログフォルダが見つからないため、新しいアクティビティを記録できません。ログファイルを手動でインポートすることはできます。",
-        "game_log_unsupported_description": "このシステムでは VRChat のログを読み取れないため、ゲームのアクティビティは記録されません。",
-        "my_avatars_title": "アップロードしたアバターはまだありません",
-        "my_avatars_description": "VRChat にアップロードしたアバターがここに表示されます。",
-        "search_no_results": "検索結果がありません",
-        "search_try_another": "別の名前を試すか、検索条件を広げてください。",
-        "search_user_title": "ユーザーを探す",
-        "search_user_description": "表示名で検索して、ユーザーのプロフィールを開けます。",
-        "search_world_title": "ワールドを探す",
-        "search_world_description": "名前で検索するか、カテゴリから新しいワールドを見つけましょう。",
-        "search_group_title": "グループを探す",
-        "search_group_description": "グループ名で検索して、気になるコミュニティを見つけましょう。",
-        "search_avatar_title": "アバターを探す",
-        "search_avatar_description": "3文字以上入力するとアバターを検索できます。",
-        "search_avatar_provider_description": "検索を始める前に、アバター検索プロバイダーを選んでください。",
-        "clear_search": "検索をクリア",
-        "set_up_avatar_search": "アバター検索を設定",
-        "favorite_remote_groups_title": "VRChat のお気に入りグループはまだありません",
-        "favorite_remote_groups_description": "VRChat アカウントのお気に入りグループがここに表示されます。",
-        "favorite_local_groups_title": "ローカルグループはまだありません",
-        "favorite_local_groups_description": "ローカルグループを作成すると、お気に入りを好きな形で整理できます。",
-        "avatar_history_title": "アバター履歴はまだありません",
-        "avatar_history_description": "最近使用したアバターが、すぐ開けるようにここに表示されます。",
-        "favorite_choose_group_description": "グループを選ぶと、その中に保存したお気に入りを確認できます。",
-        "favorite_friends_title": "このグループにはお気に入りのフレンドがまだいません",
-        "favorite_friends_description": "このお気に入りグループに追加したユーザーがここに表示されます。",
-        "favorite_worlds_title": "このグループにはお気に入りのワールドがまだありません",
-        "favorite_worlds_description": "このお気に入りグループに保存したワールドがここに表示されます。",
-        "favorite_avatars_title": "このグループにはお気に入りのアバターがまだありません",
-        "favorite_avatars_description": "このお気に入りグループに保存したアバターがここに表示されます。",
-        "find_more_friends": "ユーザーを探す",
-        "find_more_worlds": "ワールドを探す",
-        "find_more_avatars": "アバターを探す",
-        "friend_history_title": "フレンドログはまだありません",
-        "friend_history_description": "フレンドの追加・解除、リクエスト、プロフィールの変更がここに表示されます。",
-        "notifications_title": "通知はまだありません",
-        "notifications_description": "招待、フレンドリクエスト、グループのお知らせなど、VRChat からの通知がここに表示されます。",
-        "notifications_filter_description": "別のキーワードを試すか、表示する通知の種類を増やしてください。",
-        "clear_search_and_filters": "検索とフィルターをクリア",
-        "mutual_friends_title": "フレンド同士のつながりを見てみましょう",
-        "mutual_friends_description": "共通のフレンドを読み込むと、フレンドリスト内のコミュニティをマップで確認できます。",
-        "load_mutual_friends": "共通のフレンドを読み込む",
-        "gallery_images_title": "画像はまだありません",
-        "gallery_images_description": "VRChat にアップロードした画像がここに表示されます。",
-        "inventory_title": "インベントリアイテムはまだありません",
-        "inventory_description": "VRChat のインベントリにあるアイテムやギフトがここに表示されます。",
-        "prints_title": "VRChat のプリントはまだありません",
-        "prints_description": "VRChat で作成したプリントがここに表示されます。",
-        "world_screenshots_description": "このワールドで撮影したスクリーンショットがここに表示されます。",
-        "schedule_rules_title": "時間ルールはまだありません",
-        "schedule_rules_description": "時間ルールを追加すると、ステータスやステータスメッセージ、代名詞を自動で変更できます。",
-        "context_rules_title": "インスタンスルールはまだありません",
-        "context_rules_description": "インスタンス、ワールド、一緒にいるフレンドに合わせてステータスを変えるルールを追加できます。"
-    },
     "browse_history": {
         "title": "閲覧履歴",
         "description": "最近開いたユーザー、ワールド、アバター、グループです。",
@@ -117,6 +48,24 @@
         },
         "clear_failed": "閲覧履歴を削除できませんでした。",
         "remove_failed": "履歴から項目を削除できませんでした。"
+    },
+    "watchedUsers": {
+        "title": "ウォッチリスト",
+        "description": "ウォッチ中のプレイヤー一覧。VRChat の仕様上、フレンド以外のオンライン状態は取得できません。アバター・ステータス・自己紹介の変化はフィードに表示されます。",
+        "search_placeholder": "ウォッチ中のプレイヤーを検索",
+        "loading": "ウォッチリストを読み込み中",
+        "load_error": "ウォッチリストを読み込めませんでした。",
+        "empty_title": "ウォッチ中のプレイヤーはいません",
+        "empty_description": "フレンド以外のプレイヤーのプロフィールを開き、メニューから「ウォッチ」を選ぶと追加されます。",
+        "no_results_title": "一致するプレイヤーがいません",
+        "no_results_description": "別の表示名で検索してください。",
+        "added_at": "ウォッチ日時",
+        "unknown_date": "日時不明",
+        "remove_failed": "プレイヤーのウォッチを解除できませんでした。",
+        "actions": {
+            "open_profile": "{name} のプロフィールを開く",
+            "unwatch": "ウォッチを解除"
+        }
     },
     "assistant": {
         "title": "ソーシャル AI",
@@ -353,7 +302,6 @@
             "unknown_author": "不明な作者"
         }
     },
-    "language": "日本語 (ja)",
     "data_dir_migration": {
         "title": "データの保存先を変更",
         "description": "新しい保存先で使うデータを選んでください。",
@@ -974,6 +922,9 @@
             }
         }
     },
+    "nav": {
+        "unsupported_items": "{count} 件はまだ対応していません"
+    },
     "nav_tooltip": {
         "friends_locations": "フレンドの現在地",
         "feed": "フィード",
@@ -987,6 +938,8 @@
         "favorite_avatars": "お気に入りのアバター",
         "favorite_import": "お気に入りのインポート",
         "my_avatars": "自分のアバター",
+        "friend_avatars": "フレンドのアバター",
+        "friend_worlds": "フレンドのワールド",
         "social": "ソーシャル",
         "friend_log": "フレンドログ",
         "moderation": "モデレーション",
@@ -1204,7 +1157,8 @@
             "screenshots": "スクリーンショットの詳細",
             "image_viewer": "全画面画像ビューアー",
             "selection": "スクリーンショット・お気に入りの選択",
-            "gallery_inventory": "ギャラリー・インベントリ"
+            "gallery_inventory": "ギャラリー・インベントリ",
+            "accounts": "アカウント"
         },
         "navigation_items": "ナビゲーションの1～9番目を開く",
         "hold_for_hints": "ショートカットのヒントを表示（長押し）",
@@ -1226,6 +1180,7 @@
         },
         "action": {
             "lock": "ロック",
+            "lock_tooltip": "アプリをロック",
             "unlock": "ロック解除",
             "forgot": "ロックパスワードを忘れた場合",
             "back": "戻る",
@@ -1254,7 +1209,7 @@
         },
         "settings": {
             "label": "プライバシーロック",
-            "description": "VRCX-0 が記録を続けたまま、ウィンドウをロックパスワードで隠します。トレイメニューかサイドバーのアカウントメニューからロックできます。",
+            "description": "VRCX-0 が記録を続けたまま、ウィンドウをロックパスワードで隠します。トレイメニューかサイドバー上部のロックボタンからロックできます。",
             "status_set": "パスワード設定済み",
             "status_unset": "パスワード未設定"
         },
@@ -1316,8 +1271,6 @@
         "filter_groups": "グループを絞り込み",
         "filter_instances": "インスタンスを絞り込み",
         "filter_no_results": "該当なし",
-        "self_more_actions": "その他",
-        "switch_account": "アカウントの切り替え",
         "favorite": "お気に入り",
         "same_instance": "同じインスタンス",
         "you_are_here": "現在地",
@@ -1470,8 +1423,7 @@
                 "with_password_hint": "クリックでログイン",
                 "without_password": "パスワード未保存",
                 "without_password_hint": "クリックしてパスワードまたは QR コードでログイン",
-                "requires_login": "要ログイン",
-                "switch_requires_login": "パスワード未保存・ログイン画面へ"
+                "requires_login": "要ログイン"
             },
             "expired_account": {
                 "title": "{name} のセッションが切れました",
@@ -1504,7 +1456,12 @@
                 "Offline": "オフライン",
                 "Status": "ステータス",
                 "Avatar": "アバター",
-                "Bio": "自己紹介"
+                "Bio": "自己紹介",
+                "GroupChange": "グループ変更"
+            },
+            "group_change": {
+                "joined": "参加",
+                "left": "退出"
             },
             "toolbar": {
                 "all_types": "すべて",
@@ -1841,6 +1798,49 @@
                 "avatar_image_updated_for_value": "{value} のアバター画像を更新しました",
                 "open_value": "{value} を開く"
             }
+        },
+        "friend_avatars": {
+            "header": "フレンドのアバター",
+            "description": "各フレンドが着用していたアバターを、公開・非公開に分けて表示します。データはアプリの起動中に観測された着替えのみに基づきます。",
+            "select_hint_title": "フレンドを選択",
+            "select_hint": "フレンドを選ぶと、そのフレンドが着用していたアバターが表示されます。",
+            "select_friend": "フレンドを選択…",
+            "search_avatar": "アバターを検索…",
+            "no_friend_matches": "一致するフレンドがいません",
+            "no_results_title": "一致するアバターがありません",
+            "no_results": "現在の検索またはフィルター条件に一致するアバターはありません。",
+            "summary": "{name} のアバター：{total}",
+            "empty_title": "アバターの記録なし",
+            "empty": "このフレンドのアバター記録はまだありません。起動中に観測された着替えがここに表示されます。",
+            "loading": "読み込み中…",
+            "current_badge": "着用中",
+            "public_badge": "公開",
+            "private_badge": "非公開",
+            "deleted_badge": "削除済み",
+            "public_count": "公開 {count}",
+            "private_count": "非公開 {count}",
+            "seen_range": "使用期間 {first} ~ {last}",
+            "show_more": "さらに表示",
+            "filter": {
+                "all": "すべて"
+            }
+        },
+        "friend_worlds": {
+            "header": "フレンドのワールド",
+            "description": "各フレンドが遊んだワールドを滞在時間と回数つきで確認できます。VRCX-0 の実行中に観測された記録のみが対象です。",
+            "select_friend": "フレンドを選択…",
+            "no_matches": "一致するフレンドがいません",
+            "sort_time": "時間順",
+            "sort_count": "回数順",
+            "summary": "{name} のワールド：{total} 件 · 合計 {time}",
+            "select_hint": "フレンドを選ぶと遊んだワールドが表示されます",
+            "empty": "このフレンドのワールド記録はまだありません",
+            "loading": "読み込み中…",
+            "error": "ワールド記録を読み込めませんでした。",
+            "current_badge": "現在",
+            "visits": "{count} 回",
+            "col_last": "最終：",
+            "show_more": "もっと表示"
         },
         "search": {
             "search_placeholder": "検索",
@@ -2322,6 +2322,9 @@
                 "open_value": "{value} を開く"
             },
             "bulk_selected": "{count} 件選択中",
+            "friend_number_toggle": "フレンド番号のモードを切り替え",
+            "friend_number_label_official": "公式番号",
+            "friend_number_label_remapped": "圧縮番号",
             "search_scope": "検索対象"
         },
         "charts": {
@@ -3537,6 +3540,10 @@
                     "header": "フレンドログ",
                     "hide_unfriends": "フレンド解除を非表示にする",
                     "show_notification_dot": "フレンドログの通知ドットを表示"
+                },
+                "player_list": {
+                    "show_mutual_friends_badge": "共通フレンドのバッジを表示",
+                    "show_mutual_friends_badge_description": "現在のインスタンスのプレイヤーと共有する共通フレンド数と共通グループ数を表示します。リクエストはレート制限されキャッシュされます。"
                 }
             },
             "notifications": {
@@ -4151,6 +4158,10 @@
                 "requery": "もう一度確認",
                 "show": "結果を表示",
                 "hide": "非表示"
+            },
+            "mutual_badges": {
+                "mutual_friends": "共通のフレンド {count} 人",
+                "mutual_groups": "共通のグループ {count} 個"
             }
         },
         "auth": {
@@ -4749,6 +4760,8 @@
                 "decline_friend_request": "フレンドリクエストを断る",
                 "cancel_friend_request": "フレンドリクエストをキャンセル",
                 "send_friend_request": "フレンドリクエストを送信",
+                "watch": "ウォッチ",
+                "unwatch": "ウォッチを解除",
                 "show_avatar_author": "アバター制作者を表示",
                 "show_fallback_avatar": "フォールバックアバターの詳細を表示",
                 "show_previous_instances": "インスタンス履歴を表示",
@@ -5153,6 +5166,7 @@
                 "friend": "フレンド",
                 "request_received": "フレンドリクエスト受信",
                 "request_sent": "フレンドリクエスト送信済み",
+                "watched": "ウォッチ中",
                 "avatar_hidden": "アバター非表示中",
                 "interaction_off": "アバターインタラクション無効",
                 "chatbox_muted": "チャットボックスをミュート中"
@@ -8048,6 +8062,7 @@
             "moderation_history_table": "モデレーション履歴テーブルです。",
             "my_avatars": "自分のアバター",
             "my_avatars_browser_with_grid_and_table_modes": "グリッドとテーブル表示を備えたマイアバターブラウザーです。",
+            "each_friends_observed_avatar_history_backed_by_lo": "各フレンドの観測されたアバター履歴。",
             "notification": "通知",
             "notification_center_table": "通知センターテーブルです。",
             "friends": "フレンド",
@@ -8111,5 +8126,136 @@
             "clear": "削除",
             "cleared": "保存済みのパスワードを削除しました"
         }
+    },
+    "accounts": {
+        "welcome": {
+            "title": "VRCX_DLC へようこそ",
+            "description": "VRChat アカウントを追加して始めましょう",
+            "add_account": "アカウントを追加"
+        },
+        "add_account": "アカウントを追加",
+        "add": {
+            "title": "アカウントを追加",
+            "intro": "VRCX_DLC に {index} 個目のアカウントを追加しています。",
+            "intro_refresh": "{name} の資格情報を更新しています。現在のセッションには影響しません。",
+            "current_prefix": "現在のアカウント",
+            "current_suffix": "はログインしたままです。ログアウトされません。",
+            "tab_password": "アカウントとパスワード",
+            "tab_qr": "QR コード",
+            "field": {
+                "username": "ユーザー名",
+                "password": "パスワード",
+                "save_credentials": "資格情報を保存"
+            },
+            "hint": {
+                "already_in_list": "このアカウントはすでにリストにあります。続行すると資格情報が更新されます。"
+            },
+            "validation": {
+                "username_required": "ユーザー名を入力してください",
+                "password_required": "パスワードを入力してください",
+                "code_invalid": "6 桁のコードを入力してください"
+            },
+            "login": "ログイン",
+            "signing_in": "ログイン中…",
+            "qr": {
+                "hint": "VRChat アプリでスキャン · 有効期限 2 分",
+                "start": "QR コードを取得",
+                "retry": "QR コードを再取得"
+            },
+            "two_factor": {
+                "title": "二段階認証が必要です",
+                "totp": "認証アプリに表示されている 6 桁のコードを入力してください。",
+                "emailOtp": "メールに送信された 6 桁のコードを入力してください。",
+                "verify": "確認",
+                "verifying": "確認中…",
+                "back": "戻る"
+            },
+            "error": {
+                "login_failed": "ログインに失敗しました。もう一度お試しください。",
+                "code_invalid": "コードが正しくありません。もう一度お試しください。",
+                "device_failed": "QR ログインに失敗しました。もう一度お試しください。",
+                "expired": "QR コードの有効期限が切れました。再取得してください。"
+            },
+            "toast": {
+                "added": "{name} を追加しました",
+                "updated": "{name} を更新しました"
+            },
+            "confirm_cancel": {
+                "title": "ログインをキャンセルしますか？",
+                "description": "ログイン処理中です。キャンセルすると最初からやり直しになります。",
+                "confirm": "ログインをキャンセル",
+                "cancel": "ログインを続ける"
+            }
+        },
+        "focus_account": "{name} にフォーカス",
+        "restore_merged": "統合表示に戻す",
+        "restore_merged_button": "統合表示に戻る",
+        "account_settings": "アカウント設定…",
+        "remove_from_list": "リストから削除…",
+        "remove_confirm": {
+            "title": "{name} を削除しますか？",
+            "description": "このアカウントは表示されなくなり、保存されたログイン情報は削除されます。履歴データは保持され、再追加すれば復元できます。",
+            "confirm": "削除"
+        },
+        "remove_failed": "アカウントの削除に失敗しました。後でもう一度お試しください",
+        "acting_as": "操作は {name} として実行されます",
+        "only_active_actions": "アクティブなアカウントのみ操作できます",
+        "status": {
+            "live": "リアルタイム",
+            "syncing": "同期中…",
+            "offline_history": "オフライン · 履歴データのみ",
+            "realtime": "リアルタイム"
+        },
+        "realtime": {
+            "toggle_label": "オンライン",
+            "set_online": "オンラインにする",
+            "set_offline": "オフラインにする"
+        },
+        "sync": {
+            "syncing": "同期中…",
+            "synced_ago": "{minutes} 分前に同期",
+            "synced_ago_hours": "{hours} 時間前に同期",
+            "never_synced": "未同期",
+            "stale_credentials": "認証情報の有効期限が切れました。再ログインしてください",
+            "logged_out": "ログアウト済み（アカウントデータは保持）"
+        },
+        "settings": {
+            "header": "アカウント",
+            "description": "保存済みアカウントごとのローカルデータ量。",
+            "refresh": "アカウントを再読み込み",
+            "empty": "保存されたアカウントはありません。",
+            "master_toggle_label": "マルチアカウントモード",
+            "master_toggle_description": "アカウントを2つ以上保存している場合、統合表示・アカウントのフォーカス・アカウントごとの「オンライン」スイッチを表示します。",
+            "master_toggle_disabled_hint": "オフ：アプリ全体を単一アカウント表示にします（統合表示・フォーカス・オンラインスイッチなし）。"
+        },
+        "summary": {
+            "friends": "フレンド {count}",
+            "feed": "フィード {count}",
+            "unread": "未読 {count}"
+        },
+        "overflow_tooltip": "他 {count} 件のアカウント",
+        "source_column": "ソース",
+        "source_column_mode": {
+            "label": "ソース列",
+            "auto": "自動（アカウント2件以上）",
+            "always": "常に表示",
+            "never": "表示しない"
+        },
+        "accounts_column": "アカウント",
+        "shared_accounts": "{count} 件のアカウントと共通",
+        "shortcuts": {
+            "focus_account": "アカウント 1〜9 にフォーカス",
+            "restore_merged": "統合表示に戻す"
+        },
+        "aggregate": {
+            "label": "オンラインのアカウント",
+            "focus_account": "{name} にフォーカス",
+            "presence": {
+                "online": "オンライン",
+                "idle": "アイドル",
+                "offline": "オフライン"
+            }
+        },
+        "relogin": "再ログイン"
     }
 }

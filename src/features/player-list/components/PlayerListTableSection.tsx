@@ -20,6 +20,7 @@ import type { PlayerListRow, PlayerListSourceRow } from '../playerListTypes';
 import { usePlayerListGroupRoles } from '../usePlayerListGroupRoles';
 import { usePlayerListMutuals } from '../usePlayerListMutuals';
 import { usePlayerListTableState } from '../usePlayerListTableState';
+import { useRoomMutualBadges } from '../useRoomMutualBadges';
 import { usePlayerListColumns } from './PlayerListColumns';
 import { PlayerListGroupSelector } from './PlayerListGroupSelector';
 import { PlayerListMutualScan } from './PlayerListMutualScan';
@@ -128,6 +129,22 @@ export function PlayerListTableSection({
         isGameRunning && groupRolesVisible
     );
     const mutuals = usePlayerListMutuals(filterContextKey, groupRoles.rows);
+    // 房内共同好友/共同群组角标（限速/TTL/失败不缓存在 Rust 侧）
+    const mutualBadgesById = useRoomMutualBadges(
+        filterContextKey,
+        mutuals.rows
+    );
+    const rowsWithBadges = useMemo(
+        () =>
+            mutuals.rows.map((row) => ({
+                ...row,
+                mutualBadges:
+                    !row.isCurrentUser && !row.isFriend
+                        ? (mutualBadgesById?.get(row.userId) ?? null)
+                        : null
+            })),
+        [mutualBadgesById, mutuals.rows]
+    );
     const tableColumns = usePlayerListColumns();
     const [query, setQuery] = useState('');
     const [filterScope, setFilterScope] =
@@ -143,8 +160,8 @@ export function PlayerListTableSection({
         [filteredRows]
     );
     const visibleRows = useMemo(
-        () => filterPlayerListRows(mutuals.rows, query, filterScope),
-        [filterScope, mutuals.rows, query]
+        () => filterPlayerListRows(rowsWithBadges, query, filterScope),
+        [filterScope, query, rowsWithBadges]
     );
     const mutualsVisible = mutuals.scan.visible;
     const columns = useMemo(

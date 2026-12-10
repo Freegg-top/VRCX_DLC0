@@ -4,10 +4,7 @@
     "version": "2.36.0",
     "identifier": "com.vrcx-0.app",
     "build": {
-        "frontendDist": "../dist",
-        "devUrl": "http://localhost:9000",
-        "beforeDevCommand": "npm run dev",
-        "beforeBuildCommand": "npm run build"
+        "frontendDist": "../dist"
     },
     "app": {
         "withGlobalTauri": false,

@@ -1,3 +1,4 @@
+mod acting_account;
 mod activity_page;
 mod activity_warmup;
 mod auth_credentials;
@@ -42,8 +43,10 @@ pub mod realtime_lifecycle_log;
 mod realtime_remote_requests;
 mod realtime_store;
 mod realtime_transport;
+mod room_mutual_counts;
 mod saved_group_favorites;
 pub mod screenshots;
+mod secondary_realtime;
 mod secret_startup;
 mod telemetry;
 mod translation;
@@ -53,12 +56,14 @@ mod vrc_status;
 mod vrchat_api_remote;
 mod vrchat_config;
 mod vrchat_request;
+mod warm_sync;
 mod web_client;
 mod world_cache;
 mod world_name_resolver;
 mod world_remote;
 mod ws_event_log;
 
+pub use acting_account::VrchatActingAccountRemote;
 pub use activity_page::LocalActivityPageStore;
 pub use activity_warmup::{LocalActivityPageWarmupStore, LocalActivitySessionWarmupStore};
 pub use authenticated_runtime::{
@@ -66,7 +71,9 @@ pub use authenticated_runtime::{
 };
 pub use authenticated_session_maintenance::LocalAuthenticatedSessionMaintenance;
 pub use authenticated_session_storage::LocalAuthenticatedSessionStorage;
-pub use avatar::{LocalAvatarApplicationAdapter, VrchatAvatarRemote};
+pub use avatar::{
+    LocalAvatarApplicationAdapter, VrchatAvatarRemote, VrchatFriendAvatarProbeRemote,
+};
 pub use avatar_cache::LocalAvatarCacheAdapter;
 pub use background_group_remote::VrchatBackgroundGroupRemote;
 pub use background_image_remote::ExternalBackgroundImageRemote;
@@ -85,7 +92,7 @@ pub use group_calendar_requests::VrchatGroupCalendarRemote;
 pub use image_cache::LocalImageCacheAdapter;
 pub use local_data::LocalDataStore;
 pub use local_world_details_remote::CachedLocalWorldDetailsRemote;
-pub use login_api::{VrchatLoginApi, WebAuthSessionCookies};
+pub use login_api::{IsolatedAuthSessionCookies, VrchatLoginApi, WebAuthSessionCookies};
 pub use media_upload::LocalMediaUploadAdapter;
 pub use moderation_sync::LocalModerationSyncStore;
 pub use mutual_graph::LocalMutualGraphStore;
@@ -106,7 +113,9 @@ pub use quick_search::LocalQuickSearchDetailStore;
 pub use realtime_remote_requests::VrchatRealtimeRemoteRequests;
 pub use realtime_store::PersistenceRealtimeStore;
 pub use realtime_transport::VrchatRealtimeTransport;
+pub use room_mutual_counts::LocalRoomMutualCountsSource;
 pub use saved_group_favorites::LocalSavedGroupFavoritesAdapter;
+pub use secondary_realtime::{LocalSecondaryRealtimeStore, VrchatSecondaryRealtimeRemote};
 pub use secret_startup::LocalSecretStartup;
 pub use telemetry::{HttpTelemetryTransport, LocalTelemetryEnvironment};
 pub use translation::LocalTranslationAdapter;
@@ -115,6 +124,7 @@ pub use vrc_status::VrcStatusRemoteAdapter;
 pub use vrchat_api_remote::VrchatApiRemote;
 pub use vrchat_config::VrchatConfigAdapter;
 pub use vrchat_request::VrchatRequestAdapter;
+pub use warm_sync::{LocalWarmSyncStore, VrchatWarmSyncRemote};
 pub use web_client::WebClient as LocalWebClientAdapter;
 pub use world_cache::LocalWorldCacheAdapter;
 pub use world_name_resolver::CachedWorldNameResolver;

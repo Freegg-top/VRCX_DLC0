@@ -205,10 +205,22 @@ function FeedTableMode({
         ]
     );
 
-    const { columnOrderLocked, columnVisibility } = tableModel;
+    const { columnOrderLocked, columnVisibility, ownerColumnMode } = tableModel;
     const columnLayout = useMemo(
-        () => ({ columnOrderLocked, columnVisibility, table }),
-        [columnOrderLocked, columnVisibility, table]
+        () => ({
+            columnOrderLocked,
+            columnVisibility,
+            table,
+            ownerColumnMode,
+            onOwnerColumnModeChange: tableModel.setOwnerColumnMode
+        }),
+        [
+            columnOrderLocked,
+            columnVisibility,
+            ownerColumnMode,
+            table,
+            tableModel.setOwnerColumnMode
+        ]
     );
 
     const emptyFilterModel = useMemo(

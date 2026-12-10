@@ -37,13 +37,16 @@ export function IntentTooltip({
 
 export function HintTooltip({
     label,
+    side,
     children
 }: {
     label: string;
+    /** 弹出的方向：贴右缘的控件（如侧栏 rail）必须往左弹，否则出屏。 */
+    side?: ComponentProps<typeof TooltipContent>['side'];
     children: ReactElement;
 }) {
     return (
-        <IntentTooltip content={label} aria-label={label}>
+        <IntentTooltip content={label} side={side} aria-label={label}>
             {children}
         </IntentTooltip>
     );

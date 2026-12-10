@@ -107,7 +107,7 @@ pub(super) async fn start_login(
     execute_basic_login(api, endpoint, operation).await
 }
 
-pub(super) async fn start_gui_basic_login(
+pub(crate) async fn start_gui_basic_login(
     api: &dyn LoginApi,
     endpoint: &str,
     username: String,
@@ -136,7 +136,7 @@ pub(super) async fn start_gui_basic_login(
     execute_basic_login(api, endpoint, operation).await
 }
 
-pub(super) async fn start_device_login(
+pub(crate) async fn start_device_login(
     api: &dyn LoginApi,
     endpoint: &str,
 ) -> std::result::Result<VrchatDeviceAuthorization, Box<LoginSessionState>> {
@@ -161,7 +161,7 @@ pub(super) async fn start_device_login(
         .map_err(|reason| Box::new(LoginSessionState::failed(reason, LoginFailureKind::Other)))
 }
 
-pub(super) async fn complete_device_login(api: &dyn LoginApi, endpoint: &str) -> LoginSessionState {
+pub(crate) async fn complete_device_login(api: &dyn LoginApi, endpoint: &str) -> LoginSessionState {
     let response = match execute_or_fail(
         api,
         LoginRemoteOperation::CurrentUser {
@@ -233,7 +233,7 @@ pub(super) async fn start_cookie_restore(
     }
 }
 
-pub(super) async fn respond_to_challenge(
+pub(crate) async fn respond_to_challenge(
     api: &dyn LoginApi,
     endpoint: &str,
     current_methods: Vec<TwoFactorMethod>,

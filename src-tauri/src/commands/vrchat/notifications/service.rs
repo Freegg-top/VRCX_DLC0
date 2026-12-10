@@ -18,7 +18,11 @@ pub async fn app__vrchat_request_invite_send(
     state
         .runtime_host()
         .vrchat_remote()
-        .request_invite(input.receiver_user_id, input.params)
+        .request_invite(
+            input.receiver_user_id,
+            input.params,
+            input.acting_user_id.as_ref(),
+        )
         .await
         .map_err(AppError::from)
 }
@@ -32,7 +36,12 @@ pub async fn app__vrchat_request_invite_photo_send(
     state
         .runtime_host()
         .vrchat_remote()
-        .request_invite_photo(input.receiver_user_id, input.params, input.image_data)
+        .request_invite_photo(
+            input.receiver_user_id,
+            input.params,
+            input.image_data,
+            input.acting_user_id.as_ref(),
+        )
         .await
         .map_err(AppError::from)
 }
@@ -46,7 +55,12 @@ pub async fn app__vrchat_boop_send(
     state
         .runtime_host()
         .vrchat_remote()
-        .boop(input.user_id, input.emoji_id, input.inventory_item_id)
+        .boop(
+            input.user_id,
+            input.emoji_id,
+            input.inventory_item_id,
+            input.acting_user_id.as_ref(),
+        )
         .await
         .map_err(AppError::from)
 }

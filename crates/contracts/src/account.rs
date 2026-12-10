@@ -1,0 +1,153 @@
+use serde::{Deserialize, Serialize};
+use vrcx_0_core::OwnerId;
+
+/// 温备同步状态（多账号阶段②）。
+///
+/// - `idle`：没有正在进行的同步，且凭据可用（`last_synced_at` 可能为空，
+///   表示该账号还没被后台 worker 同步过）。
+/// - `syncing`：worker 正在为这个账号拉取数据（仅在 worker 运行期间出现）。
+/// - `stale_credentials`：同步或实时连接时 VRChat 返回 401，账号的 cookie
+///   快照已失效，需要用户重新登录该账号；worker / 实时通道会跳过该账号
+///   直到凭据被更新。
+/// - `realtime`：该账号已开启实时通道且当前 WS 连接在线（多账号阶段③+）。
+/// - `logged_out`：用户对该账号执行「登出（保留凭据）」：`accountRealtime_<userId>`
+///   被显式写为 false，温备 worker 与第二实时通道都跳过该账号（UI 按离线
+///   展示）；saved credentials 保留，下次「设为在线」或重新登录后恢复。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum AccountSyncStatus {
+    #[default]
+    Idle,
+    Syncing,
+    StaleCredentials,
+    Realtime,
+    LoggedOut,
+}
+
+/// 单个已保存账号的本地数据量摘要。
+///
+/// `app__account_overview_list` 对 saved credentials 里的每个账号各查一次
+/// 自己的 `{prefix}_*` 表；这是显式的跨 owner 聚合（只做计数，不读取其他
+/// 账号的业务行），与 owner_scoped_queries ratchet 的 owner_id 表无关。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountOverview {
+    pub owner_user_id: OwnerId,
+    /// 当前好友名册行数（`{prefix}_friend_log_current`）。
+    pub friend_count: i64,
+    /// 持久化动态总条数（`{prefix}_feed_*` 七张表之和）。
+    pub feed_count: i64,
+    /// 未读通知数（v1 + v2 中 `seen = 0` 且未过期的条目）。
+    pub unread_notification_count: i64,
+    /// 本账号最近一次温备同步成功的时间（RFC3339）；从未同步过为 None。
+    pub last_synced_at: Option<String>,
+    /// 温备同步 worker 给出的实时状态。
+    pub sync_status: AccountSyncStatus,
+}
+
+/// 单个账号的「在线」开关（configs `accountRealtime_<userId>`）。
+///
+/// 所有账号平级：键缺失 = 默认在线（内部会话轮换按账号 order 选一个账号
+/// 提供内部会话，其余在线账号各走自己的第二实时通道）；键为 false
+/// = 该账号下线（历史数据照常可读，只是没有新数据）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountRealtimeSettings {
+    pub owner_user_id: OwnerId,
+    pub enabled: bool,
+}
+
+/// 内部会话状态（`app__runtime_session_state`）。
+///
+/// 内部会话是纯技术管道：为实时主通道 / 后备后台 tick 提供凭据，
+/// 不绑定账号、可轮换、可为空。前端用它区分「无会话空状态」与命令失败：
+/// `active_account_user_id == null` 即没有账号在提供内部会话。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RuntimeSessionState {
+    /// 当前提供内部会话的账号；None = 无会话（首次使用 / 全部账号下线）。
+    pub active_account_user_id: Option<String>,
+    /// 在线账号 id（`accountRealtime_<userId>` 为 true 或键缺失），按账号 order。
+    pub online_account_ids: Vec<String>,
+}
+
+/// 名册里的单个好友行（多账号好友合流显示用）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountFriendEntry {
+    pub user_id: String,
+    pub display_name: String,
+    /// 名册头像 URL（缩略图尺寸）；空串表示该账号未记录过头像。
+    pub avatar_url: String,
+}
+
+/// 单个账号的在场状态（聚合账号卡消费）。
+///
+/// 取值收敛为三态：`online` / `idle` / `offline`。pipeline 的 `active`
+/// （在游戏中）与 `online`（在线但不在游戏）都归一为 `online`。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum AccountPresenceState {
+    Online,
+    Idle,
+    #[default]
+    Offline,
+}
+
+impl AccountPresenceState {
+    /// 由 pipeline 的 `state` 原值归一化；空值 / 未知值返回 None，
+    /// 由调用方结合「通道是否在线」决定兜底值。
+    pub fn from_pipeline_state(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "online" | "active" => Some(Self::Online),
+            "idle" => Some(Self::Idle),
+            "offline" | "offline:offline" => Some(Self::Offline),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Online => "online",
+            Self::Idle => "idle",
+            Self::Offline => "offline",
+        }
+    }
+}
+
+/// 单个账号的实时在场快照（多账号聚合卡）。
+///
+/// - 活跃账号取自主 realtime runtime 的 currentUser 投影；
+/// - 非活跃账号取各自第二通道的内存快照；
+/// - 没有通道 / 通道未连接时返回 `offline` + 空字段。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountPresence {
+    pub owner_user_id: OwnerId,
+    pub state: AccountPresenceState,
+    pub status_description: String,
+    pub location: String,
+    pub world_id: Option<String>,
+    pub world_name: Option<String>,
+}
+
+/// 多账号总开关（configs `multiAccountEnabled`，默认开）。
+///
+/// 关闭后第二实时通道对账与温备同步 worker 都跳过（回到单账号模式），
+/// 主会话永远不受影响。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountMultiAccountSettings {
+    pub enabled: bool,
+}
+
+/// 某账号的好友名册快照（多账号好友归属与合流显示，Rust-D）。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountFriendRoster {
+    pub owner_user_id: OwnerId,
+    /// 该账号好友名册的全部 user_id（兼容既有归属索引消费方）。
+    pub friend_user_ids: Vec<String>,
+    /// 名册行（含显示名，用于合流视图渲染非活跃账号独有的好友）。
+    pub friends: Vec<AccountFriendEntry>,
+}

@@ -1,12 +1,19 @@
 use chrono::{Duration, SecondsFormat, Utc};
 use vrcx_0_contracts::feed::{WorldFriendVisitsOutput, WorldRecentFriendCountRow};
+use vrcx_0_contracts::friend_groups::{FriendGroupSnapshotOutput, FriendGroupSnapshotSaveInput};
 use vrcx_0_contracts::friend_log::{
     FriendLogCurrentOutput, FriendLogHistoryEntryInput, FriendLogHistoryOutput,
     FriendLogHistoryQueryInput,
 };
+use vrcx_0_contracts::friend_network::{
+    FriendNetworkAnalysisOutput, FriendNetworkAnalysisSaveInput, FriendNetworkMetUserOutput,
+};
+use vrcx_0_contracts::hot_worlds::{HotWorldFriendDetailOutput, HotWorldOutput};
 use vrcx_0_contracts::local_moderation::LocalModerationOutput;
 use vrcx_0_contracts::mutual_graph::MutualGraphSnapshotOutput;
 use vrcx_0_contracts::profile_bio::ProfileBioOutput;
+use vrcx_0_contracts::social_aggregates::{FriendWorldsOutput, FriendWorldsSort};
+use vrcx_0_contracts::watched_users::WatchedUser;
 use vrcx_0_core::OwnerId;
 
 use super::LocalDataStore;
@@ -72,6 +79,21 @@ impl LocalDataStore {
         )
     }
 
+    /// 「好友的世界」：按好友 × 世界聚合游玩时长与次数（owner 隔离）。
+    pub fn friend_worlds(
+        &self,
+        owner: &OwnerId,
+        user_id: String,
+        sort: FriendWorldsSort,
+    ) -> Result<FriendWorldsOutput> {
+        Ok(vrcx_0_persistence::social_aggregates::get_friend_worlds(
+            self.db.as_ref(),
+            owner,
+            &user_id,
+            sort,
+        )?)
+    }
+
     pub fn local_moderation_get(
         &self,
         owner_user_id: OwnerId,
@@ -105,6 +127,146 @@ impl LocalDataStore {
         Ok(vrcx_0_persistence::profile_bio::profile_bio_list(
             self.db.as_ref(),
             &owner_user_id,
+        )?)
+    }
+
+    /// 「好友的好友」日志池（按账号过滤的 gamelog 聚合）。
+    pub fn friend_network_met_users(
+        &self,
+        owner_user_id: OwnerId,
+    ) -> Result<Vec<FriendNetworkMetUserOutput>> {
+        Ok(
+            vrcx_0_persistence::friend_network::friend_network_met_users(
+                self.db.as_ref(),
+                owner_user_id,
+            )?,
+        )
+    }
+
+    /// 已持久化的「好友的好友」反查结果（按账号隔离）。
+    pub fn friend_network_analysis_list(
+        &self,
+        owner_user_id: OwnerId,
+    ) -> Result<Vec<FriendNetworkAnalysisOutput>> {
+        Ok(
+            vrcx_0_persistence::friend_network::friend_network_analysis_list(
+                self.db.as_ref(),
+                owner_user_id,
+            )?,
+        )
+    }
+
+    /// 保存一次反查结果；`last_fetched_at` 由后端写入。
+    pub fn friend_network_analysis_save(
+        &self,
+        owner_user_id: OwnerId,
+        input: FriendNetworkAnalysisSaveInput,
+    ) -> Result<()> {
+        Ok(
+            vrcx_0_persistence::friend_network::friend_network_analysis_save(
+                self.db.as_ref(),
+                owner_user_id,
+                input,
+            )?,
+        )
+    }
+
+    /// 「热门世界」榜单（按账号隔离，读 {prefix}_feed_gps 聚合）。
+    pub fn hot_worlds(&self, owner_user_id: OwnerId, days: i64) -> Result<Vec<HotWorldOutput>> {
+        Ok(vrcx_0_persistence::hot_worlds::hot_worlds(
+            self.db.as_ref(),
+            owner_user_id,
+            days,
+        )?)
+    }
+
+    /// 「热门世界」好友详情（某世界里访问过的好友名单）。
+    pub fn hot_world_friend_detail(
+        &self,
+        owner_user_id: OwnerId,
+        world_id: String,
+        days: i64,
+    ) -> Result<Vec<HotWorldFriendDetailOutput>> {
+        Ok(vrcx_0_persistence::hot_worlds::hot_world_friend_detail(
+            self.db.as_ref(),
+            owner_user_id,
+            &world_id,
+            days,
+        )?)
+    }
+
+    /// 好友分组快照（按账号隔离）。
+    pub fn friend_group_snapshot_list(
+        &self,
+        owner_user_id: OwnerId,
+    ) -> Result<Vec<FriendGroupSnapshotOutput>> {
+        Ok(
+            vrcx_0_persistence::friend_groups::friend_group_snapshot_list(
+                self.db.as_ref(),
+                owner_user_id,
+            )?,
+        )
+    }
+
+    /// 保存一份好友分组快照；`updated_at` 由后端写入。
+    pub fn friend_group_snapshot_save(
+        &self,
+        owner_user_id: OwnerId,
+        input: FriendGroupSnapshotSaveInput,
+    ) -> Result<()> {
+        Ok(
+            vrcx_0_persistence::friend_groups::friend_group_snapshot_save(
+                self.db.as_ref(),
+                owner_user_id,
+                input,
+            )?,
+        )
+    }
+
+    /// 关注的非好友玩家列表（按账号隔离）。
+    pub fn watched_users_list(&self, owner_user_id: OwnerId) -> Result<Vec<WatchedUser>> {
+        Ok(vrcx_0_persistence::watched_users::watched_users_list(
+            self.db.as_ref(),
+            owner_user_id,
+        )?)
+    }
+
+    /// 加入关注；重复添加仅刷新展示名。
+    pub fn watched_users_add(
+        &self,
+        owner_user_id: OwnerId,
+        user_id: String,
+        display_name: String,
+    ) -> Result<WatchedUser> {
+        Ok(vrcx_0_persistence::watched_users::watched_users_add(
+            self.db.as_ref(),
+            owner_user_id,
+            user_id,
+            display_name,
+        )?)
+    }
+
+    /// 取消关注；返回此前是否在关注列表中。
+    pub fn watched_users_remove(&self, owner_user_id: OwnerId, user_id: String) -> Result<bool> {
+        Ok(vrcx_0_persistence::watched_users::watched_users_remove(
+            self.db.as_ref(),
+            owner_user_id,
+            user_id,
+        )?)
+    }
+
+    /// 切换关注状态；返回切换后的关注状态。
+    pub fn watched_users_toggle(
+        &self,
+        owner_user_id: OwnerId,
+        user_id: String,
+        display_name: String,
+    ) -> Result<bool> {
+        Ok(vrcx_0_persistence::watched_users::watched_users_toggle(
+            self.db.as_ref(),
+            owner_user_id,
+            user_id,
+            display_name,
         )?)
     }
 }

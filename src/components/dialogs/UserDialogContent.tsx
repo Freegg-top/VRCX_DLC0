@@ -14,6 +14,10 @@ import { dialogTargetKey } from '@/services/userDialogSessionCacheService';
 import { isRecord } from '@/shared/utils/record';
 import { useDialogStore } from '@/state/dialogStore';
 import { useFriendLocationTimeStore } from '@/state/friendLocationTimeStore';
+import {
+    selectIsWatched,
+    useWatchedUsersStore
+} from '@/state/watchedUsersStore';
 
 import { UserDialogContentDialogs } from './user-dialog/components/UserDialogContentDialogs';
 import {
@@ -120,6 +124,21 @@ export function UserDialogContent({
     const [groupQuickModerationOpen, setGroupQuickModerationOpen] =
         useState(false);
     const [recentActionVersion, setRecentActionVersion] = useState(0);
+    // 关注状态在 store 中缓存，打开对话框时按需拉取一次。
+    // 判断时必须同时校验归属账号并按键存在性判断（展示名可能为空字符串）。
+    const isWatched = useWatchedUsersStore((state) =>
+        selectIsWatched(state, normalizedUserId, normalizedCurrentUserId)
+    );
+    const watchStatus = useWatchedUsersStore((state) =>
+        state.ownerId === normalizedCurrentUserId ? state.status : 'idle'
+    );
+    useEffect(() => {
+        if (normalizedCurrentUserId) {
+            useWatchedUsersStore
+                .getState()
+                .ensureLoaded(normalizedCurrentUserId);
+        }
+    }, [normalizedCurrentUserId]);
 
     const {
         activeUserTargetRef,
@@ -403,6 +422,8 @@ export function UserDialogContent({
                     avatarOverrideState,
                     isCurrentUser,
                     isFriend,
+                    isWatched,
+                    watchStatus,
                     isFavorite,
                     friendRequestState,
                     friendsById
@@ -475,6 +496,9 @@ export function UserDialogContent({
                     },
                     onUnfriend: () => {
                         userActions.unfriendUser();
+                    },
+                    onToggleWatch: () => {
+                        userActions.toggleWatch();
                     },
                     onModeration: (type: ModerationType, enabled: boolean) => {
                         userActions.setUserModeration(type, enabled);

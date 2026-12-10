@@ -54,6 +54,26 @@ pub fn record_login_success(
     cookies: &dyn AuthSessionCookies,
     input: LoginSuccessRecordInput,
 ) -> Result<SavedAuthSnapshot> {
+    record_login_success_with_last_user(config, cookies, input, true)
+}
+
+/// 添加账号（不切换当前活跃会话）场景下的登录凭据写入：
+/// 只更新账号凭据与 cookies，保留 `lastUserLoggedIn` 指向仍在活跃的账号，
+/// 避免下次启动自动登录到刚添加但尚未切换过去的账号。
+pub fn record_login_success_preserving_last_user(
+    config: &dyn AuthCredentialStore,
+    cookies: &dyn AuthSessionCookies,
+    input: LoginSuccessRecordInput,
+) -> Result<SavedAuthSnapshot> {
+    record_login_success_with_last_user(config, cookies, input, false)
+}
+
+fn record_login_success_with_last_user(
+    config: &dyn AuthCredentialStore,
+    cookies: &dyn AuthSessionCookies,
+    input: LoginSuccessRecordInput,
+    update_last_user_logged_in: bool,
+) -> Result<SavedAuthSnapshot> {
     let Some(user) = saved_credential_user_from_value(input.user.as_value(), "") else {
         return Err(Error::Custom(
             "VrchatAuthLoginSuccessRecord requires a user id.".into(),
@@ -104,7 +124,9 @@ pub fn record_login_success(
     }
 
     write_saved_credentials(config, &saved_credentials)?;
-    set_config_string(config, LAST_USER_LOGGED_IN_KEY, &user_id)?;
+    if update_last_user_logged_in {
+        set_config_string(config, LAST_USER_LOGGED_IN_KEY, &user_id)?;
+    }
     build_saved_auth_snapshot(config)
 }
 

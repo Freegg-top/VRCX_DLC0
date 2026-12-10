@@ -11,6 +11,7 @@ mod note_export;
 mod prints;
 mod profile_bio;
 mod quick_search_catalog;
+mod room_mutual_counts;
 mod saved_group_favorites;
 mod social_baseline_refresh;
 mod social_maintenance;
@@ -128,13 +129,14 @@ pub use notification_actions::{
 pub use notification_chains::{
     accept_request_invite_notification, dismiss_boop_notifications, hide_and_expire_notification,
     respond_and_expire_notification, send_boop_reply_notification,
-    send_instance_invite_notification, send_invite_response_notification, BoopNotificationRow,
-    NotificationActionOutcome, NotificationActionStatus, NotificationBoopDismissInput,
-    NotificationBoopReplyInput, NotificationChainActions, NotificationChainRemoteCall,
-    NotificationChainRemoteError, NotificationHideExpireInput, NotificationInstanceInviteInput,
-    NotificationInviteResponseInput, NotificationRequestInviteAcceptInput,
-    NotificationRespondInput, NotificationTarget,
+    send_instance_invite_notification, send_instance_invite_notification_as,
+    send_invite_response_notification, BoopNotificationRow, NotificationActionOutcome,
+    NotificationActionStatus, NotificationBoopDismissInput, NotificationBoopReplyInput,
+    NotificationChainActions, NotificationChainRemoteCall, NotificationChainRemoteError,
+    NotificationHideExpireInput, NotificationInstanceInviteInput, NotificationInviteResponseInput,
+    NotificationRequestInviteAcceptInput, NotificationRespondInput, NotificationTarget,
 };
+pub(crate) use notification_sync::{build_notification_sync_write, NotificationPages};
 pub use notification_sync::{
     sync_notifications, NotificationSyncDeps, NotificationSyncFuture, NotificationSyncOutcome,
     NotificationSyncPort, NotificationSyncSource, NotificationSyncWrite,
@@ -157,20 +159,28 @@ pub use quick_search_catalog::{
     QuickSearchQueryOutput, QuickSearchQueryStatus, QuickSearchResult, QuickSearchRuntime,
     QuickSearchSources,
 };
+pub use room_mutual_counts::{
+    RoomMutualCountsEntry, RoomMutualCountsInput, RoomMutualCountsRuntime, RoomMutualCountsSource,
+};
 pub use saved_group_favorites::{SavedGroupFavoritesPort, SavedGroupFavoritesRuntime};
 pub use social_baseline_refresh::{
     refresh_social_baseline, SocialBaselineFavoritesRefresh, SocialBaselineRefreshCore,
     SocialBaselineRefreshOutput,
 };
 pub use social_maintenance::{
-    SocialMaintenanceActions, SocialMaintenanceRuntime, BACKGROUND_CURRENT_USER_CADENCE_SECONDS,
-    BACKGROUND_CURRENT_USER_REFRESH_JOB, BACKGROUND_GROUP_INSTANCE_CADENCE_SECONDS,
+    SocialMaintenanceActions, SocialMaintenanceRuntime,
+    BACKGROUND_ACCOUNT_REALTIME_CADENCE_SECONDS, BACKGROUND_ACCOUNT_REALTIME_RECONCILE_JOB,
+    BACKGROUND_CURRENT_USER_CADENCE_SECONDS, BACKGROUND_CURRENT_USER_REFRESH_JOB,
+    BACKGROUND_GROUP_INSTANCE_CADENCE_SECONDS,
     BACKGROUND_GROUP_INSTANCE_NOTIFICATION_CADENCE_SECONDS,
     BACKGROUND_GROUP_INSTANCE_NOTIFICATION_REFRESH_JOB, BACKGROUND_GROUP_INSTANCE_REFRESH_JOB,
     BACKGROUND_MODERATION_CADENCE_SECONDS, BACKGROUND_MODERATION_REFRESH_JOB,
     BACKGROUND_PRINT_CLEANUP_CADENCE_SECONDS, BACKGROUND_PRINT_CLEANUP_JOB,
     BACKGROUND_PROFILE_BIO_SCAN_JOB, BACKGROUND_SOCIAL_BASELINE_CADENCE_SECONDS,
-    BACKGROUND_SOCIAL_BASELINE_REFRESH_JOB,
+    BACKGROUND_SOCIAL_BASELINE_REFRESH_JOB, BACKGROUND_WARM_ACCOUNT_SYNC_CADENCE_SECONDS,
+    BACKGROUND_WARM_ACCOUNT_SYNC_JOB, BACKGROUND_WATCHED_MUTUAL_CADENCE_SECONDS,
+    BACKGROUND_WATCHED_MUTUAL_REFRESH_JOB, BACKGROUND_WATCHED_USER_CADENCE_SECONDS,
+    BACKGROUND_WATCHED_USER_REFRESH_JOB,
 };
 pub use social_mutation::{
     accept_friend_request, accept_friend_request_notification, cancel_friend_request,

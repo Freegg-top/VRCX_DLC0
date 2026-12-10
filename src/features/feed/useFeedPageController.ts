@@ -101,6 +101,9 @@ export function useFeedPageController({
         scopedUserIds: filters.deferredScopedUserIds,
         preferencesReady: tableModel.preferencesReady
     });
+    // 行归属由 Rust 侧的 owner_user_id 直接给出：聚焦态只查聚焦账号、
+    // 合流态每账号查询后客户端归并，这里不再做客户端过滤。
+    const rows = feedRows.rows;
     const previousInstancesDialog = useFeedPreviousInstancesDialog();
     const friendActions = useFeedFriendActions();
     const feedTableMeta = useFeedTableMeta({
@@ -110,7 +113,7 @@ export function useFeedPageController({
         loadingPreviousInstancesKey: previousInstancesDialog.loadingKey,
         onOpenPreviousInstances:
             previousInstancesDialog.openPreviousInstancesForLocation,
-        rows: feedRows.rows
+        rows
     });
     const columns = useFeedColumns(feedTableMeta, feedRows.searchMode);
     const { pagination, setPagination, sorting } = tableModel;
@@ -122,11 +125,11 @@ export function useFeedPageController({
         : EMPTY_SORT_META;
     const sortedRows = useMemo(
         () =>
-            sortFeedTableRows(feedRows.rows, activeSorting, {
+            sortFeedTableRows(rows, activeSorting, {
                 knownUsersById,
                 friendLogNamesById
             }),
-        [feedRows.rows, activeSorting, knownUsersById, friendLogNamesById]
+        [rows, activeSorting, knownUsersById, friendLogNamesById]
     );
     const pageRows = useMemo(() => {
         const start = pagination.pageIndex * pagination.pageSize;
@@ -136,7 +139,7 @@ export function useFeedPageController({
     useEffect(() => {
         const maxPageIndex = Math.max(
             0,
-            Math.ceil(feedRows.rows.length / pagination.pageSize) - 1
+            Math.ceil(rows.length / pagination.pageSize) - 1
         );
         if (pagination.pageIndex > maxPageIndex) {
             setPagination((current) => ({
@@ -144,19 +147,14 @@ export function useFeedPageController({
                 pageIndex: maxPageIndex
             }));
         }
-    }, [
-        feedRows.rows.length,
-        pagination.pageIndex,
-        pagination.pageSize,
-        setPagination
-    ]);
+    }, [rows.length, pagination.pageIndex, pagination.pageSize, setPagination]);
 
     const table = useAppTable({
         data: pageRows,
         columns,
         manualPagination: true,
         manualSorting: true,
-        rowCount: feedRows.rows.length,
+        rowCount: rows.length,
         state: {
             columnOrder: tableModel.columnOrder,
             columnSizing: tableModel.columnSizing,
@@ -201,7 +199,7 @@ export function useFeedPageController({
         normalQueryKey: feedRows.normalQueryKey,
         previousInstancesDialog,
         resolvePageSize,
-        rows: feedRows.rows,
+        rows,
         reloadLatest: feedRows.reloadLatest,
         searchMode: feedRows.searchMode,
         setViewingLatest: feedRows.setViewingLatest,

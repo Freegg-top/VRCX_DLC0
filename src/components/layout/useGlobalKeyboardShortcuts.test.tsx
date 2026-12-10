@@ -20,6 +20,9 @@ import {
     VRCX_CSS_LAYER_ATTR
 } from '@/services/vrcx0CssLayerService';
 import { NAV_SHORTCUT_REQUESTED_EVENT } from '@/shared/events/navLayoutEvents';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSessionStore } from '@/state/sessionStore';
 import { useShellStore } from '@/state/shellStore';
@@ -58,12 +61,14 @@ describe('useGlobalKeyboardShortcuts', () => {
         useRuntimeStore.getState().resetRuntimeState();
         useSessionStore.getState().resetSessionState();
         useShellStore.setState({ shortcutHintsVisible: false });
+        useMultiAccountStore.getState().resetMultiAccountSettings();
     });
 
     afterEach(() => {
         cleanup();
         vi.useRealTimers();
         useShellStore.setState({ shortcutHintsVisible: false });
+        useMultiAccountStore.getState().resetMultiAccountSettings();
     });
 
     it('toggles the keyboard shortcuts dialog with Ctrl+/', () => {
@@ -164,7 +169,7 @@ describe('useGlobalKeyboardShortcuts', () => {
         captured.stop();
     });
 
-    it('leaves non-navigation digit chords untouched', () => {
+    it('leaves non-navigation digit chords untouched, except the account scope ones', () => {
         useSessionStore.getState().setSessionPhase('ready');
         renderHook(() => useGlobalKeyboardShortcuts(), { wrapper });
 
@@ -176,7 +181,8 @@ describe('useGlobalKeyboardShortcuts', () => {
         const shiftedShortcut = new KeyboardEvent('keydown', {
             cancelable: true,
             ctrlKey: true,
-            key: '1',
+            code: 'Digit1',
+            key: '!',
             shiftKey: true
         });
         const altShortcut = new KeyboardEvent('keydown', {
@@ -192,8 +198,139 @@ describe('useGlobalKeyboardShortcuts', () => {
         });
 
         expect(zeroShortcut.defaultPrevented).toBe(false);
-        expect(shiftedShortcut.defaultPrevented).toBe(false);
+        // Mod+Shift+1 现在归账号视角快捷键（聚焦第 1 个账号）。
+        expect(shiftedShortcut.defaultPrevented).toBe(true);
         expect(altShortcut.defaultPrevented).toBe(false);
+    });
+
+    it('focuses the Nth account with Mod+Shift+digit and merges with Mod+Shift+0', () => {
+        useSessionStore.getState().setSessionPhase('ready');
+        useAccountRegistryStore.getState().setAccountRegistry({
+            accounts: [
+                {
+                    userId: 'usr_a',
+                    displayName: 'A',
+                    username: 'a',
+                    avatarUrl: null,
+                    session: 'active',
+                    friendCount: null,
+                    feedCount: null,
+                    unreadNotificationCount: null
+                },
+                {
+                    userId: 'usr_b',
+                    displayName: 'B',
+                    username: 'b',
+                    avatarUrl: null,
+                    session: 'offline',
+                    friendCount: null,
+                    feedCount: null,
+                    unreadNotificationCount: null
+                }
+            ],
+            identities: [],
+            order: ['usr_a', 'usr_b']
+        });
+        renderHook(() => useGlobalKeyboardShortcuts(), { wrapper });
+
+        act(() => {
+            window.dispatchEvent(
+                new KeyboardEvent('keydown', {
+                    cancelable: true,
+                    code: 'Digit2',
+                    ctrlKey: true,
+                    key: '@',
+                    shiftKey: true
+                })
+            );
+        });
+        expect(useAccountScopeStore.getState().focusedUserId).toBe('usr_b');
+
+        act(() => {
+            window.dispatchEvent(
+                new KeyboardEvent('keydown', {
+                    cancelable: true,
+                    code: 'Digit0',
+                    ctrlKey: true,
+                    key: ')',
+                    shiftKey: true
+                })
+            );
+        });
+        expect(useAccountScopeStore.getState().focusedUserId).toBeNull();
+
+        useAccountRegistryStore.getState().resetAccountRegistry();
+    });
+
+    // —— 任务 6：聚焦快捷键在单账号 / 总开关关时失效 ——
+    function seedTwoAccounts() {
+        useAccountRegistryStore.getState().setAccountRegistry({
+            accounts: ['usr_a', 'usr_b'].map((userId, index) => ({
+                userId,
+                displayName: userId.toUpperCase(),
+                username: userId,
+                avatarUrl: null,
+                session:
+                    index === 0 ? ('active' as const) : ('offline' as const),
+                friendCount: null,
+                feedCount: null,
+                unreadNotificationCount: null
+            })),
+            identities: [],
+            order: ['usr_a', 'usr_b']
+        });
+    }
+
+    function dispatchFocusShortcut() {
+        act(() => {
+            window.dispatchEvent(
+                new KeyboardEvent('keydown', {
+                    cancelable: true,
+                    code: 'Digit2',
+                    ctrlKey: true,
+                    key: '@',
+                    shiftKey: true
+                })
+            );
+        });
+    }
+
+    it('ignores the focus shortcut when the multi-account master switch is off', () => {
+        useSessionStore.getState().setSessionPhase('ready');
+        seedTwoAccounts();
+        useMultiAccountStore.getState().setEnabled(false);
+        renderHook(() => useGlobalKeyboardShortcuts(), { wrapper });
+
+        dispatchFocusShortcut();
+
+        expect(useAccountScopeStore.getState().focusedUserId).toBeNull();
+        useAccountRegistryStore.getState().resetAccountRegistry();
+    });
+
+    it('ignores the focus shortcut for a single account', () => {
+        useSessionStore.getState().setSessionPhase('ready');
+        useAccountRegistryStore.getState().setAccountRegistry({
+            accounts: [
+                {
+                    userId: 'usr_a',
+                    displayName: 'A',
+                    username: 'a',
+                    avatarUrl: null,
+                    session: 'active',
+                    friendCount: null,
+                    feedCount: null,
+                    unreadNotificationCount: null
+                }
+            ],
+            identities: [],
+            order: ['usr_a']
+        });
+        renderHook(() => useGlobalKeyboardShortcuts(), { wrapper });
+
+        dispatchFocusShortcut();
+
+        expect(useAccountScopeStore.getState().focusedUserId).toBeNull();
+        useAccountRegistryStore.getState().resetAccountRegistry();
     });
 
     it('shows shortcut hints only after holding the primary modifier', () => {

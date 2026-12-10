@@ -214,6 +214,7 @@ fn sync_friend_snapshot_keeps_a_pending_offline_until_its_deadline() -> Result<(
             .database()
             .feed_rows(vrcx_0_contracts::feed::FeedRowsQueryInput {
                 user_id: active_session.user_id,
+                owner_user_ids: None,
                 mode: vrcx_0_contracts::feed::FeedQueryMode::Lookup,
                 search: String::new(),
                 filters: vec![vrcx_0_contracts::feed::FeedFilter::Offline],
@@ -487,6 +488,7 @@ fn causal_sync_returns_canonical_snapshot_after_newer_friend_delete() -> Result<
                 friend_number: 1,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -578,6 +580,7 @@ fn causal_watermark_rejects_baseline_after_local_friend_log_mutation() -> Result
                 friend_number: 1,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -621,6 +624,7 @@ fn seed_numbered_friend_log_with_unfriended_top_number(
         friend_number,
         created_at: "2026-05-15T00:00:00Z".into(),
         force_history: false,
+        avatar_url: String::new(),
     };
     write_realtime_batch(
         runtime.database(),
@@ -773,6 +777,7 @@ fn seeded_friend_log(target_user_id: &str) -> Result<TestRealtimeStore> {
                 friend_number: 1,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -971,6 +976,7 @@ fn reconcile_records_display_name_change_for_existing_friend() -> Result<()> {
                 friend_number: 1,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -1052,6 +1058,7 @@ fn reconcile_records_and_projects_trust_only_change_once() -> Result<()> {
                 friend_number: 7,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -1136,6 +1143,7 @@ fn reconcile_skips_placeholder_records() -> Result<()> {
                 friend_number: 7,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -1274,6 +1282,7 @@ fn reconcile_updates_legacy_equivalent_trust_without_history_or_feed() -> Result
                 friend_number: 7,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -1495,6 +1504,7 @@ fn active_baseline_trust_change_fans_out_after_atomic_persistence() -> Result<()
                 friend_number: 7,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -1557,6 +1567,7 @@ fn active_baseline_uses_runtime_feed_persistence_state() -> Result<()> {
                 friend_number: 7,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -1916,6 +1927,7 @@ fn repeated_friend_delete_retries_after_persistence_failure_without_duplicate_fe
                 friend_number: 1,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -1998,6 +2010,7 @@ fn disabled_feed_persistence_keeps_projection_and_other_batch_writes() -> Result
         friend_number: 1,
         created_at: "2026-06-21T00:00:00.000Z".into(),
         force_history: false,
+        avatar_url: String::new(),
     });
     runtime.runtime().apply_friend_output(output);
 
@@ -2093,5 +2106,55 @@ fn emit_friend_log_changed_carries_the_active_baseline_scope() -> Result<()> {
     assert_eq!(projection.payload["friendLogChanged"], true);
     assert_eq!(projection.payload["generation"], 7);
     assert_eq!(projection.payload["baselineRevision"], 1);
+    Ok(())
+}
+
+#[test]
+fn baseline_persists_and_refreshes_roster_avatar_urls() -> Result<()> {
+    let (_dir, runtime, active_session) = runtime_with_active_session("baseline-avatar")?;
+    let friend_with_avatar = |avatar_url: Option<&str>| {
+        let mut entry = api_ordered_friend("usr_friend", 1);
+        if let Some(avatar_url) = avatar_url {
+            entry
+                .record
+                .extra
+                .insert("currentAvatarThumbnailImageUrl".into(), json!(avatar_url));
+        }
+        entry
+    };
+    let sync = |avatar_url: Option<&str>| -> Result<()> {
+        let watermark = runtime.runtime().capture_friend_baseline_watermark()?;
+        let outcome = runtime.runtime().sync_friend_snapshot_with_watermark(
+            active_session.clone(),
+            watermark,
+            [("usr_friend".to_string(), friend_with_avatar(avatar_url))]
+                .into_iter()
+                .collect(),
+            verdict("usr_friend", true),
+        )?;
+        assert!(outcome.result.accepted);
+        Ok(())
+    };
+
+    // 首次基线初始化（friendLogInit 未置位）就要落头像，否则要等改名才会补。
+    sync(Some("https://images.example/old.png"))?;
+    let current = runtime
+        .database()
+        .friend_log_current_list(&active_session.user_id)?;
+    assert_eq!(current[0].avatar_url, "https://images.example/old.png");
+
+    // 只有头像变化（名字 / 信任等级不变）也会刷新名册行。
+    sync(Some("https://images.example/new.png"))?;
+    let current = runtime
+        .database()
+        .friend_log_current_list(&active_session.user_id)?;
+    assert_eq!(current[0].avatar_url, "https://images.example/new.png");
+
+    // 基线行没有头像字段时不触发撤头像。
+    sync(None)?;
+    let current = runtime
+        .database()
+        .friend_log_current_list(&active_session.user_id)?;
+    assert_eq!(current[0].avatar_url, "https://images.example/new.png");
     Ok(())
 }

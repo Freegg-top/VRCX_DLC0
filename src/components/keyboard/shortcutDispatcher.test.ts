@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
     dispatchGlobalShortcut,
-    registerShortcutHandler
+    registerShortcutHandler,
+    resolveShortcutDigit
 } from './shortcutDispatcher';
 
 let isMacHost = false;
@@ -171,6 +172,29 @@ describe('dispatchGlobalShortcut', () => {
 
     it('does not consume a chord whose handler is not registered', () => {
         expect(press({ ctrlKey: true, key: 'k' }).defaultPrevented).toBe(false);
+    });
+
+    it('routes Mod+Shift+digits to the account scope shortcuts', () => {
+        const focus = vi.fn();
+        const merge = vi.fn();
+        const navigate = vi.fn();
+        register('account-focus', focus);
+        register('account-merge', merge);
+        register('nav-position', navigate);
+
+        // Shift 按下时 event.key 是符号，靠物理键位匹配。
+        press({ ctrlKey: true, shiftKey: true, key: '!', code: 'Digit1' });
+        press({ ctrlKey: true, shiftKey: true, key: ')', code: 'Digit0' });
+        // 不带 Shift 的数字仍归导航快捷键。
+        press({ ctrlKey: true, key: '1', code: 'Digit1' });
+
+        expect(focus).toHaveBeenCalledOnce();
+        expect(merge).toHaveBeenCalledOnce();
+        expect(navigate).toHaveBeenCalledOnce();
+        expect(resolveShortcutDigit({ key: '!', code: 'Digit1' })).toBe(1);
+        expect(resolveShortcutDigit({ key: ')', code: 'Digit0' })).toBe(0);
+        expect(resolveShortcutDigit({ key: '3', code: 'Digit3' })).toBe(3);
+        expect(resolveShortcutDigit({ key: 'a', code: 'KeyA' })).toBeNull();
     });
 
     it('calls the most recent handler and falls back after it unregisters', () => {

@@ -26,6 +26,10 @@ describe('page reach telemetry', () => {
         expect(mod.normalizeRouteKey('/dashboard/abc-123')).toBe('dashboard');
         expect(mod.normalizeRouteKey('/social/friend-log')).toBe('friend_log');
         expect(mod.normalizeRouteKey('/charts/mutual')).toBe('charts_mutual');
+        expect(mod.normalizeRouteKey('/social/friend-worlds')).toBe(
+            'friend_worlds'
+        );
+        expect(mod.normalizeRouteKey('/watched-users')).toBe('watched_users');
         expect(mod.normalizeRouteKey('/unknown-page')).toBeNull();
     });
 

@@ -49,6 +49,7 @@ import { SETTINGS_DEFAULT_VALUES } from '../../settingsFieldState';
 import { useSettingsPageSection } from '../../SettingsPageStateContext';
 import { Field } from '../SettingsField';
 import { SettingsTabContent } from '../SettingsViewParts';
+import { SettingsAccountsCard } from './SettingsAccountsCard';
 
 type UserOption = {
     value: string;
@@ -151,6 +152,7 @@ export function SettingsSocialTab() {
 
     return (
         <SettingsTabContent value="social">
+            <SettingsAccountsCard />
             <SettingsCard
                 cardId="social.interaction"
                 title={t('view.settings.social.interaction.header')}

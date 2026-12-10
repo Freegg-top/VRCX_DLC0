@@ -2,6 +2,7 @@ import {
     BanIcon,
     CrownIcon,
     ExternalLinkIcon,
+    FlagIcon,
     HandIcon,
     HeartIcon,
     IdCardIcon,
@@ -11,6 +12,7 @@ import {
     StarIcon,
     TimerOffIcon,
     UserIcon,
+    UsersIcon,
     VolumeXIcon,
     type LucideIcon
 } from 'lucide-react';
@@ -46,6 +48,7 @@ import { Spinner } from '@/ui/shadcn/spinner';
 
 import { resolvePlatformMode, resolveStatusMeta } from '../playerListDisplay';
 import { playerGroupRoleOrder } from '../playerListGroupRoles';
+import { playerListMutualBadgeWeight } from '../playerListState';
 import type { PlayerListRow } from '../playerListTypes';
 import { SortButton } from './PlayerListViewParts';
 
@@ -226,6 +229,88 @@ function PlayerFlag({
     );
 }
 
+/**
+ * 图标列排序权重（迁移自 VRCX_DLC fork 的 getInstanceIconWeight）：
+ * 房主 > 管理员 > 好友 > 共同好友数 > 共同群组数；屏蔽/禁言降权。
+ * 共同好友数量为主排序权重, 共同群组数量为次级;
+ * 角标未就绪（null）的行取中性值，由 playerListMutualBadgeWeight 统一处理。
+ */
+export function playerListIconWeight(row: PlayerListRow): number {
+    let value = 0;
+    if (row.isMaster) {
+        value += 1000;
+    }
+    if (row.isModerator) {
+        value += 500;
+    }
+    if (row.isFriend) {
+        value += 200;
+    }
+    value += playerListMutualBadgeWeight(row);
+    if (row.isBlocked) {
+        value -= 100;
+    }
+    if (row.isMuted) {
+        value -= 50;
+    }
+    if (row.isAvatarInteractionDisabled) {
+        value -= 20;
+    }
+    if (row.isChatBoxMuted) {
+        value -= 10;
+    }
+    if (row.ageVerified) {
+        value += 5;
+    }
+    return value;
+}
+
+function MutualFriendsBadge({ row }: { row: AppRow<PlayerListRow> }) {
+    const { t } = useTranslation();
+    const badge = row.original.mutualBadges;
+    if (!badge || badge.friends <= 0) {
+        return null;
+    }
+    return (
+        <PlayerFlag
+            Icon={UsersIcon}
+            label={t('view.player_list.mutual_badges.mutual_friends', {
+                count: badge.friends
+            })}
+            className="text-muted-foreground"
+            iconClassName="size-3.5"
+            suffix={
+                <span className="font-mono text-[10px] leading-none tabular-nums">
+                    {badge.friends}
+                </span>
+            }
+        />
+    );
+}
+
+function MutualGroupsBadge({ row }: { row: AppRow<PlayerListRow> }) {
+    const { t } = useTranslation();
+    const badge = row.original.mutualBadges;
+    if (!badge || badge.groups <= 0) {
+        return null;
+    }
+    return (
+        <PlayerFlag
+            Icon={FlagIcon}
+            label={t('view.player_list.mutual_badges.mutual_groups', {
+                count: badge.groups
+            })}
+            className="text-muted-foreground"
+            iconClassName="size-3.5"
+            suffix={
+                <span className="font-mono text-[10px] leading-none tabular-nums">
+                    {badge.groups}
+                </span>
+            }
+        />
+    );
+}
+
 function PlayerIconCell({ row }: { row: AppRow<PlayerListRow> }) {
     const { t } = useTranslation();
     const favoriteGroupNames = useFavoriteFriendGroupNames(
@@ -312,6 +397,8 @@ function PlayerIconCell({ row }: { row: AppRow<PlayerListRow> }) {
                     filled
                 />
             ) : null}
+            {!row.original.isFriend ? <MutualFriendsBadge row={row} /> : null}
+            {!row.original.isFriend ? <MutualGroupsBadge row={row} /> : null}
             {row.original.ageVerified ? (
                 <PlayerFlag
                     Icon={IdCardIcon}
@@ -578,12 +665,15 @@ export function usePlayerListColumns(): AppColumnDef<PlayerListRow>[] {
                 id: 'icon',
                 size: 160,
                 meta: { label: t('table.playerList.icon') },
-                header: () => (
-                    <DataTableHeaderLabel>
-                        {t('table.playerList.icon')}
-                    </DataTableHeaderLabel>
+                // 迁移原版：列表默认按图标权重排序（共同好友数为主权重、好友优先级更高）
+                accessorFn: (row) => playerListIconWeight(row),
+                sortDescFirst: true,
+                header: ({ column }) => (
+                    <SortButton
+                        column={column}
+                        label={t('table.playerList.icon')}
+                    />
                 ),
-                enableSorting: false,
                 cell: ({ row }) => <PlayerIconCell row={row} />
             },
             {

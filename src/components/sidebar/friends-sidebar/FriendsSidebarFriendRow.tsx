@@ -1,6 +1,11 @@
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountSigilGroup } from '@/components/accounts/AccountSigilGroup';
+import {
+    useAccountIdentitiesByOwners,
+    useFriendAccountIdentities
+} from '@/components/accounts/useFriendAccountIdentities';
 import { DeferredContextMenu } from '@/components/DeferredContextMenu';
 import {
     FriendInstanceTimer,
@@ -45,7 +50,6 @@ import {
     DropdownMenuTrigger
 } from '@/ui/shadcn/dropdown-menu';
 
-import { AccountSwitcherPopover } from './AccountSwitcherPopover';
 import {
     CurrentUserActionItems,
     FriendActionItems,
@@ -107,6 +111,11 @@ type FriendRowModel = {
     isGroupByInstance?: boolean;
     instanceLocation?: string;
     locationTime?: FriendLocationTimeEntry | null;
+    /**
+     * 归属账号 userId 列表（合并名册下发）。给出时纹章直接按它解析；
+     * 缺省（null / 未传）时回退到 useFriendAccountIdentities 的索引回查。
+     */
+    accountOwners?: readonly string[] | null;
     canSendInvite?: boolean;
     canRequestInvite?: boolean;
     canBoop?: boolean;
@@ -163,6 +172,7 @@ export function FriendRow({
         isGroupByInstance = false,
         instanceLocation,
         locationTime,
+        accountOwners = null,
         canSendInvite,
         canRequestInvite,
         canBoop,
@@ -242,6 +252,17 @@ export function FriendRow({
     const subline = isPendingOffline
         ? t('side_panel.pending_offline')
         : String(displaySource?.statusDescription || '');
+    // 真实共友归属：各账号名册索引 + 活跃账号内存名册。
+    const indexAccountIdentities = useFriendAccountIdentities(
+        isCurrentUser ? null : friend.id
+    );
+    // 合并名册下发的归属与行同源，优先采用（免去逐行回查索引）。
+    const rowAccountIdentities = useAccountIdentitiesByOwners(
+        isCurrentUser ? null : accountOwners
+    );
+    const sharedAccountIdentities = accountOwners
+        ? rowAccountIdentities
+        : indexAccountIdentities;
 
     const podButton = (
         <button
@@ -372,22 +393,26 @@ export function FriendRow({
         </ContextMenuContent>
     );
 
+    // 行尾纹章组：哪些账号与该好友共友（真实名册归属）。
+    // 自己的行不挂任何账号切换入口：多账号形态下账号平级，
+    // 账号聚焦 / 在线开关 / 移除统一走侧栏账号区 AccountCluster。
+    const rowTrailing = isCurrentUser ? null : (
+        <AccountSigilGroup identities={sharedAccountIdentities} />
+    );
+    const rowTrigger = (
+        <div className="group flex w-full min-w-0 items-center gap-0.5">
+            <div className="min-w-0 flex-1">{rowButton}</div>
+            {rowTrailing}
+        </div>
+    );
+
     return isCurrentUser ? (
-        <DeferredContextMenu
-            trigger={
-                <div className="group flex w-full min-w-0 items-center gap-0.5">
-                    <div className="min-w-0 flex-1">{rowButton}</div>
-                    <AccountSwitcherPopover />
-                </div>
-            }
-        >
+        <DeferredContextMenu trigger={rowTrigger}>
             {menuContent}
         </DeferredContextMenu>
     ) : (
         <UserHoverCard userId={friend?.id} seed={friend}>
-            <DeferredContextMenu
-                trigger={sidebarWindowMode ? <div>{rowButton}</div> : podButton}
-            >
+            <DeferredContextMenu trigger={rowTrigger}>
                 {menuContent}
             </DeferredContextMenu>
         </UserHoverCard>

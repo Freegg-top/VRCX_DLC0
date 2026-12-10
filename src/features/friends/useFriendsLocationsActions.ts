@@ -10,6 +10,10 @@ import { useTranslation } from 'react-i18next';
 
 import type { FriendRecord } from '@/domain/friends/types';
 import {
+    actionErrorTitle,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
+import {
     openGroupDialog,
     openUserDialog,
     openWorldDialog
@@ -251,22 +255,26 @@ export function useFriendsLocationsActions({
         if (!result.ok) {
             return;
         }
+        // 聚焦非活跃账号 → 以该账号身份发邀请；合流 / 聚焦活跃账号 → 不传字段。
+        const actingUserId = resolveActingUserId();
         try {
             const inviteLocation = parsedLocation.tag || currentInviteLocation;
             await sendInviteToLocation({
                 receiverUserId: friendId,
                 instanceId: inviteLocation,
                 worldId: parsedLocation.worldId,
-                rsvp: true
+                rsvp: true,
+                ...(actingUserId ? { actingUserId } : {})
             });
             toast.add({ type: 'success', title: t('message.invite.sent') });
         } catch (error) {
             toast.add({
                 type: 'error',
-                title:
-                    error instanceof Error
-                        ? error.message
-                        : t('view.friends.toast.failed_to_send_invite')
+                title: actionErrorTitle(
+                    error,
+                    t('view.friends.toast.failed_to_send_invite'),
+                    actingUserId
+                )
             });
         }
     }

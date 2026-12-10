@@ -7,7 +7,12 @@ pub use vrcx_0_contracts::{LegacyVrcxDiscovery, LegacyVrcxMigrationStatus, Legac
 // Highest upstream VRCX schema generation VRCX-0 knows how to import directly.
 // This is intentionally separate from VRCX-0's own schema generation (see
 // `VRCX0_SCHEMA_VERSION`): the two version spaces must never be compared.
-pub const MAX_IMPORTABLE_UPSTREAM_VERSION: i64 = 18;
+//
+// 19 = VRCX_DLC fork 的自增迁移（2026-12-09 本机实证：config:vrcx_databaseversion=19）。
+// 与上游 18 的差异全部为**加列/加表**（feed_gps/feed_online_offline/gamelog_location
+// 加 group_name、friend_log 加 friend_number 等，见 VRCX-src tableAlter.js）——
+// 导入按表名+显式列清单取数，额外列自动忽略，故提升上限安全。
+pub const MAX_IMPORTABLE_UPSTREAM_VERSION: i64 = 19;
 
 pub fn discover_legacy_vrcx_migration(
     target_db: &Path,

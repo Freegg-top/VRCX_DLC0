@@ -173,6 +173,39 @@ pub enum FeedLiveEntry {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         owner_user_id: String,
     },
+    /// 玩家群组成员变化（VRCX_DLC 原版 groupChangeCoordinator 语义迁移）。
+    ///
+    /// `change_type` 为 `"joined"` / `"left"`：非好友视角区分不了主动退出与
+    /// 群组被隐藏，消失一律报 `"left"`。`group_id` 落在统一行的 location
+    /// 列，与既有 `grp_` 前缀的实例搜索/跳转路径对齐。
+    #[serde(rename_all = "camelCase")]
+    GroupChange {
+        #[serde(rename = "created_at")]
+        created_at: String,
+        user_id: String,
+        display_name: String,
+        group_id: String,
+        group_name: String,
+        change_type: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        owner_user_id: String,
+    },
+    /// 关注玩家与我的好友建立好友关系（VRCX_DLC 原版 mutualSyncCoordinator 语义迁移）。
+    ///
+    /// `user_id` 为被关注的非好友玩家，`friend_id` 为刚与其成为好友的我的好友：
+    /// 后台把关注玩家的 mutual 端点结果与我的好友名册比对，新出现的交集即
+    /// 产出本事件（一条即双向语义：双方档案的共同好友都会包含对方）。
+    #[serde(rename_all = "camelCase")]
+    MutualFriend {
+        #[serde(rename = "created_at")]
+        created_at: String,
+        user_id: String,
+        display_name: String,
+        friend_id: String,
+        friend_display_name: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        owner_user_id: String,
+    },
 }
 
 macro_rules! common_field {
@@ -189,7 +222,9 @@ macro_rules! common_field {
             | FeedLiveEntry::Friend { $field, .. }
             | FeedLiveEntry::Unfriend { $field, .. }
             | FeedLiveEntry::OnPlayerJoining { $field, .. }
-            | FeedLiveEntry::InstanceClosed { $field, .. } => $field,
+            | FeedLiveEntry::InstanceClosed { $field, .. }
+            | FeedLiveEntry::GroupChange { $field, .. }
+            | FeedLiveEntry::MutualFriend { $field, .. } => $field,
         }
     };
 }
@@ -209,6 +244,8 @@ impl FeedLiveEntry {
             Self::Unfriend { .. } => "Unfriend",
             Self::OnPlayerJoining { .. } => "OnPlayerJoining",
             Self::InstanceClosed { .. } => "instance.closed",
+            Self::GroupChange { .. } => "GroupChange",
+            Self::MutualFriend { .. } => "MutualFriend",
         }
     }
 
@@ -220,6 +257,8 @@ impl FeedLiveEntry {
             Self::Status { .. } => Some(FeedFilter::Status),
             Self::Bio { .. } => Some(FeedFilter::Bio),
             Self::Avatar { .. } => Some(FeedFilter::Avatar),
+            Self::GroupChange { .. } => Some(FeedFilter::GroupChange),
+            Self::MutualFriend { .. } => Some(FeedFilter::MutualFriend),
             Self::DisplayName { .. }
             | Self::TrustLevel { .. }
             | Self::Friend { .. }
@@ -253,7 +292,9 @@ impl FeedLiveEntry {
             | Self::TrustLevel { user_id, .. }
             | Self::Friend { user_id, .. }
             | Self::Unfriend { user_id, .. }
-            | Self::OnPlayerJoining { user_id, .. } => user_id,
+            | Self::OnPlayerJoining { user_id, .. }
+            | Self::GroupChange { user_id, .. }
+            | Self::MutualFriend { user_id, .. } => user_id,
             Self::InstanceClosed { .. } => "",
         }
     }
@@ -270,7 +311,9 @@ impl FeedLiveEntry {
             | Self::TrustLevel { display_name, .. }
             | Self::Friend { display_name, .. }
             | Self::Unfriend { display_name, .. }
-            | Self::OnPlayerJoining { display_name, .. } => display_name,
+            | Self::OnPlayerJoining { display_name, .. }
+            | Self::GroupChange { display_name, .. }
+            | Self::MutualFriend { display_name, .. } => display_name,
             Self::InstanceClosed { .. } => "",
         }
     }
@@ -287,7 +330,9 @@ impl FeedLiveEntry {
             | Self::TrustLevel { display_name, .. }
             | Self::Friend { display_name, .. }
             | Self::Unfriend { display_name, .. }
-            | Self::OnPlayerJoining { display_name, .. } => *display_name = value,
+            | Self::OnPlayerJoining { display_name, .. }
+            | Self::GroupChange { display_name, .. }
+            | Self::MutualFriend { display_name, .. } => *display_name = value,
             Self::InstanceClosed { .. } => {}
         }
     }
@@ -299,6 +344,12 @@ impl FeedLiveEntry {
             | Self::Gps { location, .. }
             | Self::OnPlayerJoining { location, .. }
             | Self::InstanceClosed { location, .. } => location,
+            // 群组变化的 location 列承载 group_id：对齐 grp_ 前缀的实例
+            // 搜索，并保证同轮多条群组动态的内容去重键互不相同。
+            Self::GroupChange { group_id, .. } => group_id,
+            // 共同好友事件的 location 列承载 friend_id：同轮多条共同好友
+            // 事件的内容去重键互不相同，并支持按好友 id 搜索。
+            Self::MutualFriend { friend_id, .. } => friend_id,
             Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
@@ -314,7 +365,9 @@ impl FeedLiveEntry {
             Self::Online { group_name, .. }
             | Self::Offline { group_name, .. }
             | Self::Gps { group_name, .. } => group_name,
-            Self::Status { .. }
+            Self::GroupChange { group_name, .. } => group_name,
+            Self::MutualFriend { .. }
+            | Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
             | Self::DisplayName { .. }
@@ -334,7 +387,9 @@ impl FeedLiveEntry {
             Self::OnPlayerJoining { world_name, .. } | Self::InstanceClosed { world_name, .. } => {
                 world_name.as_deref().unwrap_or_default()
             }
-            Self::Status { .. }
+            Self::GroupChange { .. }
+            | Self::MutualFriend { .. }
+            | Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
             | Self::DisplayName { .. }
@@ -352,7 +407,9 @@ impl FeedLiveEntry {
             Self::OnPlayerJoining { world_name, .. } | Self::InstanceClosed { world_name, .. } => {
                 *world_name = Some(value)
             }
-            Self::Status { .. }
+            Self::GroupChange { .. }
+            | Self::MutualFriend { .. }
+            | Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
             | Self::DisplayName { .. }
@@ -369,7 +426,9 @@ impl FeedLiveEntry {
             | Self::Gps { world_id, .. }
             | Self::OnPlayerJoining { world_id, .. }
             | Self::InstanceClosed { world_id, .. } => world_id.as_deref().unwrap_or_default(),
-            Self::Status { .. }
+            Self::GroupChange { .. }
+            | Self::MutualFriend { .. }
+            | Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
             | Self::DisplayName { .. }
@@ -386,7 +445,9 @@ impl FeedLiveEntry {
             | Self::Gps { world_id, .. }
             | Self::OnPlayerJoining { world_id, .. }
             | Self::InstanceClosed { world_id, .. } => *world_id = Some(value),
-            Self::Status { .. }
+            Self::GroupChange { .. }
+            | Self::MutualFriend { .. }
+            | Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
             | Self::DisplayName { .. }
@@ -413,7 +474,9 @@ impl FeedLiveEntry {
             | Self::InstanceClosed {
                 display_location, ..
             } => display_location.as_deref(),
-            Self::Status { .. }
+            Self::GroupChange { .. }
+            | Self::MutualFriend { .. }
+            | Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
             | Self::DisplayName { .. }
@@ -440,7 +503,9 @@ impl FeedLiveEntry {
             | Self::InstanceClosed {
                 display_location, ..
             } => *display_location = Some(value),
-            Self::Status { .. }
+            Self::GroupChange { .. }
+            | Self::MutualFriend { .. }
+            | Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
             | Self::DisplayName { .. }
@@ -460,6 +525,23 @@ impl FeedLiveEntry {
                 self.user_id(),
                 self.location()
             ),
+        }
+    }
+
+    /// 跨账号去重键：在 `correction_id()` 的格式前加上 owner_user_id。
+    ///
+    /// 仅用于后端合流/去重（持久化合并行 vs 实时条目），防止不同账号在同一时刻
+    /// 观察到同一事件时被误认为同一条。wire 上的 `correctionId` 保持
+    /// `correction_id()` 的旧格式（前端 `feedLiveMergeService` 以该格式做
+    /// patch 匹配），因此这里不替换旧键。owner 为空时退化为旧键，读取侧对
+    /// 旧数据（无 owner 标记）保持宽容。
+    pub fn owner_scoped_correction_id(&self) -> String {
+        let owner_user_id = self.owner_user_id().trim();
+        let correction_id = self.correction_id();
+        if owner_user_id.is_empty() {
+            correction_id
+        } else {
+            format!("{owner_user_id}|{correction_id}")
         }
     }
 
@@ -526,6 +608,16 @@ impl FeedLiveEntry {
                 message,
                 ..
             } => vec![world_name.as_deref().unwrap_or_default(), message],
+            Self::GroupChange {
+                display_name,
+                group_name,
+                ..
+            } => vec![display_name, group_name],
+            Self::MutualFriend {
+                display_name,
+                friend_display_name,
+                ..
+            } => vec![display_name, friend_display_name],
         }
     }
 
@@ -610,6 +702,27 @@ impl From<&FeedLiveEntry> for FeedRowOutput {
             | FeedLiveEntry::Unfriend { .. }
             | FeedLiveEntry::OnPlayerJoining { .. }
             | FeedLiveEntry::InstanceClosed { .. } => row,
+            FeedLiveEntry::GroupChange {
+                group_id,
+                group_name,
+                change_type,
+                ..
+            } => FeedRowOutput {
+                location: optional_text(group_id),
+                group_name: optional_text(group_name),
+                change_type: optional_text(change_type),
+                ..row
+            },
+            FeedLiveEntry::MutualFriend {
+                friend_id,
+                friend_display_name,
+                ..
+            } => FeedRowOutput {
+                location: optional_text(friend_id),
+                friend_id: optional_text(friend_id),
+                friend_display_name: optional_text(friend_display_name),
+                ..row
+            },
         }
     }
 }

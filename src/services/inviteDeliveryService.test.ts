@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     appInstanceInviteBatch: vi.fn(),
-    appNotificationInstanceInviteSend: vi.fn()
+    appNotificationInstanceInviteSend: vi.fn(),
+    sendRequestInvite: vi.fn(),
+    sendRequestInvitePhoto: vi.fn(),
+    sendBoop: vi.fn()
 }));
 
 vi.mock('@/platform/tauri/bindings', () => ({
@@ -13,15 +16,28 @@ vi.mock('@/platform/tauri/bindings', () => ({
     }
 }));
 
+vi.mock('@/repositories/notificationPersistenceRepository', () => ({
+    default: {
+        sendRequestInvite: mocks.sendRequestInvite,
+        sendRequestInvitePhoto: mocks.sendRequestInvitePhoto,
+        sendBoop: mocks.sendBoop
+    }
+}));
+
 import {
+    sendBoopToUser,
     sendInviteToLocation,
-    sendInvitesToLocation
+    sendInvitesToLocation,
+    sendRequestInviteToUser
 } from './inviteDeliveryService';
 
 describe('inviteDeliveryService', () => {
     beforeEach(() => {
         mocks.appInstanceInviteBatch.mockReset();
         mocks.appNotificationInstanceInviteSend.mockReset();
+        mocks.sendRequestInvite.mockReset();
+        mocks.sendRequestInvitePhoto.mockReset();
+        mocks.sendBoop.mockReset();
     });
 
     it('normalizes and sends one backend batch request', async () => {
@@ -79,6 +95,92 @@ describe('inviteDeliveryService', () => {
             messageSlot: 3,
             imageData: '',
             rsvp: true
+        });
+    });
+
+    // —— 动作身份透传（actingUserId）——
+    it('omits actingUserId by default so the main session path is unchanged', async () => {
+        mocks.appNotificationInstanceInviteSend.mockResolvedValue({
+            status: 'applied',
+            expiredIds: [],
+            sentPhoto: false,
+            remoteError: null,
+            localError: null
+        });
+
+        await sendInviteToLocation({
+            receiverUserId: 'usr_receiver',
+            instanceId: 'wrld_test:12345',
+            worldId: 'wrld_test',
+            rsvp: true
+        });
+        await sendRequestInviteToUser({ receiverUserId: 'usr_receiver' });
+        await sendBoopToUser({ userId: 'usr_receiver' });
+
+        expect(
+            mocks.appNotificationInstanceInviteSend.mock.calls[0]?.[0]
+        ).not.toHaveProperty('actingUserId');
+        expect(mocks.sendRequestInvite).toHaveBeenCalledWith({
+            receiverUserId: 'usr_receiver',
+            params: {}
+        });
+        expect(mocks.sendBoop).toHaveBeenCalledWith({
+            userId: 'usr_receiver',
+            emojiId: '',
+            inventoryItemId: ''
+        });
+    });
+
+    it('passes actingUserId through to every action wrapper', async () => {
+        mocks.appNotificationInstanceInviteSend.mockResolvedValue({
+            status: 'applied',
+            expiredIds: [],
+            sentPhoto: false,
+            remoteError: null,
+            localError: null
+        });
+
+        await sendInviteToLocation({
+            receiverUserId: 'usr_receiver',
+            instanceId: 'wrld_test:12345',
+            worldId: 'wrld_test',
+            rsvp: true,
+            actingUserId: 'usr_other'
+        });
+        await sendRequestInviteToUser({
+            receiverUserId: 'usr_receiver',
+            requestSlot: 2,
+            actingUserId: 'usr_other'
+        });
+        await sendRequestInviteToUser({
+            receiverUserId: 'usr_receiver',
+            imageData: ' data:image/png;base64,xxx ',
+            actingUserId: 'usr_other'
+        });
+        await sendBoopToUser({
+            userId: 'usr_receiver',
+            actingUserId: 'usr_other'
+        });
+
+        expect(mocks.appNotificationInstanceInviteSend).toHaveBeenCalledWith(
+            expect.objectContaining({ actingUserId: 'usr_other' })
+        );
+        expect(mocks.sendRequestInvite).toHaveBeenCalledWith({
+            receiverUserId: 'usr_receiver',
+            params: { requestSlot: 2 },
+            actingUserId: 'usr_other'
+        });
+        expect(mocks.sendRequestInvitePhoto).toHaveBeenCalledWith({
+            receiverUserId: 'usr_receiver',
+            params: {},
+            imageData: 'data:image/png;base64,xxx',
+            actingUserId: 'usr_other'
+        });
+        expect(mocks.sendBoop).toHaveBeenCalledWith({
+            userId: 'usr_receiver',
+            emojiId: '',
+            inventoryItemId: '',
+            actingUserId: 'usr_other'
         });
     });
 });

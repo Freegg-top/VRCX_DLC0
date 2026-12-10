@@ -44,6 +44,25 @@ pub trait WebClientPort: Send + Sync {
         scope: ExternalApiScope,
         max_response_bytes: usize,
     ) -> Result<ExternalApiExecuteResponse>;
+
+    /// 执行 VRChat API 请求，并在限流响应（429）时带回 `Retry-After` 秒数。
+    ///
+    /// 温备同步 worker 依赖它做全局退避；默认实现退化为普通 `execute_api`，
+    /// 不要求所有传输实现都暴露响应头。
+    async fn execute_api_with_retry_after(
+        &self,
+        input: VrchatRequest,
+        scope: VrchatScope,
+    ) -> Result<(VrchatResponse, Option<u64>)> {
+        Ok((self.execute_api(input, scope).await?, None))
+    }
+
+    /// 创建一个与当前客户端完全隔离的实例（独立 cookie jar、不写回主会话 cookie 存储）。
+    /// 添加账号等“不能影响已登录账号活跃会话”的认证流程必须跑在隔离客户端上。
+    /// 默认返回 None，表示当前传输实现不支持隔离实例。
+    fn isolated_client(&self) -> Option<Arc<dyn WebClientPort>> {
+        None
+    }
 }
 
 pub struct WebClient {
@@ -53,11 +72,17 @@ pub struct WebClient {
 
 impl WebClient {
     pub fn new(inner: impl WebClientPort + 'static) -> Self {
+        Self::from_port(Arc::new(inner))
+    }
+
+    fn from_port(inner: Arc<dyn WebClientPort>) -> Self {
         let proxy_url = inner.proxy_url();
-        Self {
-            inner: Arc::new(inner),
-            proxy_url,
-        }
+        Self { inner, proxy_url }
+    }
+
+    /// 返回一个独立 cookie jar 的客户端副本；传输实现不支持时返回 None。
+    pub fn isolated_client(&self) -> Option<Self> {
+        self.inner.isolated_client().map(Self::from_port)
     }
 
     pub fn save_cookies(&self) {
@@ -121,6 +146,14 @@ impl WebClient {
         scope: VrchatScope,
     ) -> Result<VrchatResponse> {
         self.inner.execute_api(input, scope).await
+    }
+
+    pub async fn execute_api_with_retry_after(
+        &self,
+        input: VrchatRequest,
+        scope: VrchatScope,
+    ) -> Result<(VrchatResponse, Option<u64>)> {
+        self.inner.execute_api_with_retry_after(input, scope).await
     }
 
     pub fn vrchat_config_snapshot(&self, endpoint: &str) -> Option<VrchatResponse> {

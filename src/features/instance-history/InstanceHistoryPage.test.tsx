@@ -11,6 +11,7 @@ import type { AppToastOptions } from '@/services/toastService';
 import type { InstanceHistoryEntryRow } from './instance-activity/instanceActivityTypes';
 
 const mocks = vi.hoisted(() => ({
+    changeMode: vi.fn(),
     confirm: vi.fn(),
     deleteGameLogInstance: vi.fn(),
     getPreviousInstancesByUserId: vi.fn(),
@@ -95,7 +96,24 @@ vi.mock('@/components/layout/ToolbarControls', () => ({
         <div>{trailing}</div>
     ),
     toolbarSearchDateRangeTrigger: () => null,
-    ToolbarTabs: () => null,
+    // 模式切换走真实的 changeMode：这里渲染成按钮，点击时调用 Tabs 捕获到的回调。
+    ToolbarTabs: ({
+        options
+    }: {
+        options: readonly { value: string; label: string }[];
+    }) => (
+        <div>
+            {options.map((option) => (
+                <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => mocks.changeMode(option.value)}
+                >
+                    {option.label}
+                </button>
+            ))}
+        </div>
+    ),
     ToolbarStatus: ({ children }: { children?: ReactNode }) => (
         <div data-testid="query-error">{children}</div>
     ),
@@ -103,6 +121,24 @@ vi.mock('@/components/layout/ToolbarControls', () => ({
         <div>{children}</div>
     ),
     ToolbarViews: ({ children }: { children?: ReactNode }) => (
+        <div>{children}</div>
+    )
+}));
+
+vi.mock('@/ui/shadcn/tabs', () => ({
+    Tabs: ({
+        children,
+        onValueChange
+    }: {
+        children?: ReactNode;
+        onValueChange?: (value: string) => void;
+    }) => {
+        mocks.changeMode.mockImplementation((value: string) =>
+            onValueChange?.(value)
+        );
+        return <div>{children}</div>;
+    },
+    TabsContent: ({ children }: { children?: ReactNode }) => (
         <div>{children}</div>
     )
 }));
@@ -325,6 +361,32 @@ function renderPage() {
     );
 }
 
+function renderPageWithDefaultMode(
+    defaultMode: 'search' | 'day',
+    entry = '/instance-history'
+) {
+    return render(
+        <MemoryRouter initialEntries={[entry]}>
+            <InstanceHistoryPage defaultMode={defaultMode} />
+        </MemoryRouter>
+    );
+}
+
+// 按日图表的「在线时长」标签只在 day 模式出现；搜索模式的日期区间控件只在 search 模式出现。
+function expectDayMode() {
+    expect(
+        screen.getByText('view.charts.instance_activity.online_time')
+    ).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'range one' })).toBeNull();
+}
+
+function expectSearchMode() {
+    expect(screen.getByRole('button', { name: 'range one' })).not.toBeNull();
+    expect(
+        screen.queryByText('view.charts.instance_activity.online_time')
+    ).toBeNull();
+}
+
 describe('InstanceHistoryPage', () => {
     afterEach(() => {
         cleanup();
@@ -474,5 +536,37 @@ describe('InstanceHistoryPage', () => {
             )
         );
         expect(screen.getByText('wrld_keep:1')).not.toBeNull();
+    });
+
+    it('stays in search mode when no default mode is given', () => {
+        renderPage();
+
+        expectSearchMode();
+    });
+
+    it('falls back to the default mode when the url has no mode', () => {
+        renderPageWithDefaultMode('day');
+
+        expectDayMode();
+    });
+
+    it('keeps an explicit url mode over the default mode', () => {
+        renderPageWithDefaultMode('day', '/instance-history?mode=search');
+
+        expectSearchMode();
+    });
+
+    it('keeps a manual mode switch instead of snapping back to the default mode', async () => {
+        const user = userEvent.setup();
+        renderPageWithDefaultMode('day');
+        expectDayMode();
+
+        await user.click(
+            screen.getByRole('button', {
+                name: 'view.instance_history.mode.search'
+            })
+        );
+
+        expectSearchMode();
     });
 });

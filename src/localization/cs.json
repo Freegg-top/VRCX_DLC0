@@ -1,73 +1,4 @@
 {
-    "empty_state": {
-        "dashboard_title": "Sestavte si vlastní přehled",
-        "dashboard_description": "Přidejte si nejčastěji používané přehledy, abyste je měli po ruce na jednom místě.",
-        "theme_catalog_title": "Momentálně nejsou dostupné žádné motivy",
-        "theme_catalog_description": "Komunitní motivy se zde zobrazí, jakmile bude katalog dostupný.",
-        "app_launcher_title": "Vyberte, co se spustí s VRChatem",
-        "app_launcher_description": "Přidejte aplikaci nebo zástupce a určete, kdy se má otevřít.",
-        "app_launcher_selection_title": "Vyberte aplikaci nebo zástupce",
-        "app_launcher_selection_description": "Vyberte aplikaci a upravte, kdy se spouští.",
-        "feed_title": "Zatím žádná aktivita přátel",
-        "feed_description": "Dokud běží VRCX-0, zobrazí se tu, když se přátelé připojí, změní svět nebo upraví profil.",
-        "game_log_title": "Zatím žádná aktivita ve VRChatu",
-        "game_log_description": "Nechte VRCX-0 spuštěné a zapněte VRChat. Navštívené světy, hráči a další aktivita se tu budou zobrazovat během hraní.",
-        "game_log_disabled_description": "Ukládání herního záznamu je vypnuté, takže se nová aktivita neukládá.",
-        "game_log_enable_action": "Zapnout v nastavení",
-        "game_log_unavailable_description": "VRCX-0 na tomto počítači nenašlo složku s logy VRChatu, takže se nová aktivita nezaznamenává. Logy ale můžete importovat ručně.",
-        "game_log_unsupported_description": "V tomto systému nelze číst logy VRChatu, takže se tu herní aktivita nemůže zaznamenávat.",
-        "my_avatars_title": "Zatím žádné nahrané avatary",
-        "my_avatars_description": "Avatary, které nahrajete do VRChatu, se zobrazí zde.",
-        "search_no_results": "Nebyly nalezeny žádné výsledky",
-        "search_try_another": "Zkuste jiný název nebo obecnější hledání.",
-        "search_user_title": "Najít uživatele",
-        "search_user_description": "Vyhledejte někoho podle zobrazovaného jména a otevřete jeho profil.",
-        "search_world_title": "Najít svět",
-        "search_world_description": "Hledejte podle názvu nebo si vyberte kategorii a objevte nové místo.",
-        "search_group_title": "Najít skupinu",
-        "search_group_description": "Vyhledejte komunitu podle názvu skupiny.",
-        "search_avatar_title": "Najít avatara",
-        "search_avatar_description": "Avatara vyhledáte zadáním alespoň tří znaků.",
-        "search_avatar_provider_description": "Než začnete hledat, vyberte poskytovatele vyhledávání avatarů.",
-        "clear_search": "Vymazat hledání",
-        "set_up_avatar_search": "Nastavit hledání avatarů",
-        "favorite_remote_groups_title": "Zatím žádné skupiny oblíbených z VRChatu",
-        "favorite_remote_groups_description": "Skupiny oblíbených z vašeho účtu VRChat se zobrazí zde.",
-        "favorite_local_groups_title": "Zatím žádné místní skupiny",
-        "favorite_local_groups_description": "Vytvořte si místní skupinu a uspořádejte oblíbené podle sebe.",
-        "avatar_history_title": "Zatím žádná historie avatarů",
-        "avatar_history_description": "Nedávno použité avatary se zde zobrazí pro rychlý přístup.",
-        "favorite_choose_group_description": "Vyberte skupinu a zobrazte oblíbené položky, které jsou v ní uložené.",
-        "favorite_friends_title": "V této skupině zatím nejsou oblíbení přátelé",
-        "favorite_friends_description": "Lidé, které přidáte do této skupiny oblíbených, se zobrazí zde.",
-        "favorite_worlds_title": "V této skupině zatím nejsou oblíbené světy",
-        "favorite_worlds_description": "Světy, které uložíte do této skupiny oblíbených, se zobrazí zde.",
-        "favorite_avatars_title": "V této skupině zatím nejsou oblíbení avataři",
-        "favorite_avatars_description": "Avataři, které uložíte do této skupiny oblíbených, se zobrazí zde.",
-        "find_more_friends": "Najít uživatele",
-        "find_more_worlds": "Procházet světy",
-        "find_more_avatars": "Najít avatary",
-        "friend_history_title": "Zatím žádná historie přátel",
-        "friend_history_description": "Zde se zobrazí nová přátelství, odebrání přátel, žádosti a změny profilů.",
-        "notifications_title": "Zatím žádná oznámení",
-        "notifications_description": "Zde se zobrazí pozvánky, žádosti o přátelství, novinky ze skupin a další oznámení z VRChatu.",
-        "notifications_filter_description": "Zkuste jiné hledání nebo zobrazte více typů oznámení.",
-        "clear_search_and_filters": "Vymazat hledání a filtry",
-        "mutual_friends_title": "Podívejte se, jak jsou vaši přátelé propojeni",
-        "mutual_friends_description": "Načtěte společné přátele a vytvořte mapu komunit ve svém seznamu přátel.",
-        "load_mutual_friends": "Načíst společné přátele",
-        "gallery_images_title": "Zatím zde nejsou žádné obrázky",
-        "gallery_images_description": "Obrázky nahrané do VRChatu se zobrazí zde.",
-        "inventory_title": "Zatím žádné položky v inventáři",
-        "inventory_description": "Položky a dárky z vašeho inventáře ve VRChatu se zobrazí zde.",
-        "prints_title": "Zatím žádné VRChat Prints",
-        "prints_description": "Printy vytvořené ve VRChatu se zobrazí zde.",
-        "world_screenshots_description": "Snímky obrazovky pořízené v tomto světě se zobrazí zde.",
-        "schedule_rules_title": "Zatím žádná časová pravidla",
-        "schedule_rules_description": "Přidejte časová pravidla pro automatickou změnu stavu, stavové zprávy nebo zájmen.",
-        "context_rules_title": "Zatím žádná pravidla pro instance",
-        "context_rules_description": "Přidejte pravidla, která upraví stav podle instance, světa nebo přítomných přátel."
-    },
     "browse_history": {
         "title": "Historie zobrazení",
         "description": "Nedávno zobrazení uživatelé, světy, avataři a skupiny.",
@@ -117,6 +48,24 @@
         },
         "clear_failed": "Historii se nepodařilo vymazat.",
         "remove_failed": "Položku se nepodařilo odebrat z historie."
+    },
+    "watchedUsers": {
+        "title": "Seznam sledovaných",
+        "description": "Sledovaní hráči. Kvůli omezením VRChat nelze u přátel sledovat online stav; změny avatara, statusu a bio se objeví ve feedu.",
+        "search_placeholder": "Hledat sledované hráče",
+        "loading": "Načítání seznamu sledovaných",
+        "load_error": "Seznam sledovaných se nepodařilo načíst.",
+        "empty_title": "Zatím nejsou sledováni žádní hráči",
+        "empty_description": "Otevřete profil libovolného hráče, který není přítel, a v nabídce zvolte 'Sledovat' pro přidání sem.",
+        "no_results_title": "Žádní odpovídající hráči",
+        "no_results_description": "Zkuste jiné zobrazované jméno.",
+        "added_at": "Sledováno",
+        "unknown_date": "Neznámé datum",
+        "remove_failed": "Sledování hráče se nepodařilo zrušit.",
+        "actions": {
+            "open_profile": "Otevřít profil hráče {name}",
+            "unwatch": "Přestat sledovat"
+        }
     },
     "assistant": {
         "title": "Sociální AI",
@@ -356,7 +305,6 @@
             "unknown_author": "Neznámý autor"
         }
     },
-    "language": "Čeština (cs)",
     "data_dir_migration": {
         "title": "Změnit složku s daty",
         "description": "Vyberte, která data chcete v nové složce používat.",
@@ -989,6 +937,9 @@
             }
         }
     },
+    "nav": {
+        "unsupported_items": "{count} položek zatím není podporováno"
+    },
     "nav_tooltip": {
         "friends_locations": "Lokace přátel",
         "feed": "Zdroj",
@@ -1002,6 +953,8 @@
         "favorite_avatars": "Oblíbení avataři",
         "favorite_import": "Import oblíbených",
         "my_avatars": "Moji avataři",
+        "friend_avatars": "Avatary přátel",
+        "friend_worlds": "Světy přátel",
         "social": "Sociální",
         "friend_log": "Záznam přátel",
         "moderation": "Moderace",
@@ -1219,7 +1172,8 @@
             "screenshots": "Podrobnosti snímku obrazovky",
             "image_viewer": "Prohlížeč obrázků na celou obrazovku",
             "selection": "Výběr ve snímcích a oblíbených",
-            "gallery_inventory": "Galerie a inventář"
+            "gallery_inventory": "Galerie a inventář",
+            "accounts": "Účty"
         },
         "navigation_items": "Otevřít položku navigace 1–9",
         "hold_for_hints": "Zobrazit klávesové zkratky (podržet)",
@@ -1241,6 +1195,7 @@
         },
         "action": {
             "lock": "Zamknout",
+            "lock_tooltip": "Zamknout aplikaci",
             "unlock": "Odemknout",
             "forgot": "Zapomněli jste heslo zámku?",
             "back": "Zpět",
@@ -1269,7 +1224,7 @@
         },
         "settings": {
             "label": "Zámek soukromí",
-            "description": "Skryje okno za heslo zámku, zatímco VRCX-0 dál zaznamenává. Zamknout lze z nabídky v oznamovací oblasti nebo z nabídky účtu v postranním panelu.",
+            "description": "Skryje okno za heslo zámku, zatímco VRCX-0 dál zaznamenává. Zamknout lze z nabídky v oznamovací oblasti nebo tlačítkem zámku nahoře v postranním panelu.",
             "status_set": "Heslo nastaveno",
             "status_unset": "Bez hesla"
         },
@@ -1331,8 +1286,6 @@
         "filter_groups": "Filtrovat skupiny",
         "filter_instances": "Filtrovat instance",
         "filter_no_results": "Žádné shody",
-        "self_more_actions": "Více",
-        "switch_account": "Přepnout účet",
         "favorite": "Oblíbení",
         "same_instance": "Stejná instance",
         "you_are_here": "Jste zde",
@@ -1491,8 +1444,7 @@
                 "with_password_hint": "Kliknutím se přihlásíte",
                 "without_password": "Heslo neuloženo",
                 "without_password_hint": "Kliknutím zadáte heslo nebo použijete QR kód",
-                "requires_login": "Nutné přihlášení",
-                "switch_requires_login": "Heslo neuloženo · otevře přihlášení"
+                "requires_login": "Nutné přihlášení"
             },
             "expired_account": {
                 "title": "Relace účtu {name} vypršela",
@@ -1525,7 +1477,12 @@
                 "Offline": "Offline",
                 "Status": "Status",
                 "Avatar": "Avatar",
-                "Bio": "Bio"
+                "Bio": "Bio",
+                "GroupChange": "Změna skupiny"
+            },
+            "group_change": {
+                "joined": "Připojen(a)",
+                "left": "Odešel(odešla)"
             },
             "toolbar": {
                 "all_types": "Vše",
@@ -1864,6 +1821,49 @@
                 "avatar_image_updated_for_value": "Obrázek avataru pro {value} aktualizován",
                 "open_value": "Otevřít {value}"
             }
+        },
+        "friend_avatars": {
+            "header": "Avatary přátel",
+            "description": "Procházejte avatary, které u každého přítele uvidíte nošené, rozdělené na veřejné a soukromé. Data zahrnují jen změny pozorované za běhu VRCX-0.",
+            "select_hint_title": "Vyberte přítele",
+            "select_hint": "Vyberte přítele a zobrazte avatary, které nosil.",
+            "select_friend": "Vybrat přítele…",
+            "search_avatar": "Hledat avatary…",
+            "no_friend_matches": "Žádní odpovídající přátelé",
+            "no_results_title": "Žádné odpovídající avatary",
+            "no_results": "Aktuálnímu hledání ani filtru neodpovídají žádné avatary.",
+            "summary": "{name} nosil avatarů: {total}",
+            "empty_title": "Žádné záznamy o avatarech",
+            "empty": "Pro tohoto přítele zatím nejsou žádné záznamy. Pozorované změny se zobrazí zde.",
+            "loading": "Načítání…",
+            "current_badge": "Aktuální",
+            "public_badge": "Veřejný",
+            "private_badge": "Soukromý",
+            "deleted_badge": "Smazán",
+            "public_count": "Veřejné {count}",
+            "private_count": "Soukromé {count}",
+            "seen_range": "Nošen {first} ~ {last}",
+            "show_more": "Zobrazit další",
+            "filter": {
+                "all": "Vše"
+            }
+        },
+        "friend_worlds": {
+            "header": "Světy přátel",
+            "description": "Prohlédněte si světy, v nichž každý přítel byl spatřen hrát, včetně stráveného času a počtu návštěv. Zahrnuje jen pozorování provedená za běhu VRCX-0.",
+            "select_friend": "Vyberte přítele…",
+            "no_matches": "Žádní odpovídající přátelé",
+            "sort_time": "Podle času",
+            "sort_count": "Podle návštěv",
+            "summary": "Světy uživatele {name}: {total} · Celkem {time}",
+            "select_hint": "Vyberte přítele a zobrazte světy, v nichž hrál",
+            "empty": "Zatím žádné záznamy světů tohoto přítele",
+            "loading": "Načítání…",
+            "error": "Záznamy světů se nepodařilo načíst.",
+            "current_badge": "Nyní",
+            "visits": "{count} návštěv",
+            "col_last": "Naposledy: ",
+            "show_more": "Zobrazit více"
         },
         "search": {
             "search_placeholder": "Vyhledat",
@@ -2358,6 +2358,9 @@
                 "open_value": "Otevřít {value}"
             },
             "bulk_selected": "Vybráno: {count}",
+            "friend_number_toggle": "Přepnout režim čísla přítele",
+            "friend_number_label_official": "Oficiální číslo",
+            "friend_number_label_remapped": "Komprimované číslo",
             "search_scope": "Hledat v"
         },
         "charts": {
@@ -3575,6 +3578,10 @@
                     "header": "Záznam přátel",
                     "hide_unfriends": "Skrýt odebrané přátele",
                     "show_notification_dot": "Zobrazit oznamovací tečku záznamu přátel"
+                },
+                "player_list": {
+                    "show_mutual_friends_badge": "Zobrazit odznak společných přátel",
+                    "show_mutual_friends_badge_description": "Zobrazuje, kolik společných přátel a skupin máte s hráči v aktuální instanci. Požadavky jsou omezeny rychlostí a ukládány do mezipaměti."
                 }
             },
             "notifications": {
@@ -4189,6 +4196,10 @@
                 "requery": "Zjistit znovu",
                 "show": "Zobrazit výsledky",
                 "hide": "Skrýt"
+            },
+            "mutual_badges": {
+                "mutual_friends": "{count} společných přátel",
+                "mutual_groups": "{count} společných skupin"
             }
         },
         "auth": {
@@ -4803,6 +4814,8 @@
                 "decline_friend_request": "Odmítnout žádost o přátelství",
                 "cancel_friend_request": "Zrušit žádost o přátelství",
                 "send_friend_request": "Poslat žádost o přátelství",
+                "watch": "Sledovat",
+                "unwatch": "Přestat sledovat",
                 "show_avatar_author": "Zobrazit autora avataru",
                 "show_fallback_avatar": "Zobrazit podrobnosti záložního avataru",
                 "show_previous_instances": "Zobrazit historii instancí",
@@ -5207,6 +5220,7 @@
                 "friend": "Přítel",
                 "request_received": "Přijatá žádost o přátelství",
                 "request_sent": "Odeslaná žádost o přátelství",
+                "watched": "Sledován",
                 "avatar_hidden": "Avatar skrytý",
                 "interaction_off": "Interakce s avatarem zakázána",
                 "chatbox_muted": "Chatbox ztlumen"
@@ -8039,6 +8053,7 @@
             "moderation_history_table": "Tabulka historie moderace.",
             "my_avatars": "Moji avataři",
             "my_avatars_browser_with_grid_and_table_modes": "Prohlížeč mých avatarů s režimem mřížky a tabulky.",
+            "each_friends_observed_avatar_history_backed_by_lo": "Historie pozorovaných avatarů každého přítele.",
             "notification": "Oznámení",
             "notification_center_table": "Tabulka centra oznámení.",
             "friends": "Přátelé",
@@ -8102,5 +8117,136 @@
             "clear": "Smazat",
             "cleared": "Uložené heslo bylo smazáno"
         }
+    },
+    "accounts": {
+        "welcome": {
+            "title": "Vítejte ve VRCX_DLC",
+            "description": "Přidejte účet VRChat a začněte",
+            "add_account": "Přidat účet"
+        },
+        "add_account": "Přidat účet",
+        "add": {
+            "title": "Přidat účet",
+            "intro": "Přidává se {index}. účet do VRCX_DLC.",
+            "intro_refresh": "Obnovují se přihlašovací údaje účtu {name}. Aktuální relace ovlivněna není.",
+            "current_prefix": "Aktuální účet",
+            "current_suffix": "zůstane přihlášený a nebude odhlášen.",
+            "tab_password": "Účet a heslo",
+            "tab_qr": "QR kód",
+            "field": {
+                "username": "Uživatelské jméno",
+                "password": "Heslo",
+                "save_credentials": "Uložit přihlašovací údaje"
+            },
+            "hint": {
+                "already_in_list": "Tento účet už v seznamu je. Pokračováním se obnoví jeho přihlašovací údaje."
+            },
+            "validation": {
+                "username_required": "Zadejte uživatelské jméno",
+                "password_required": "Zadejte heslo",
+                "code_invalid": "Zadejte 6místný kód"
+            },
+            "login": "Přihlášení",
+            "signing_in": "Přihlašování…",
+            "qr": {
+                "hint": "Naskenujte v aplikaci VRChat · platné 2 minuty",
+                "start": "Získat QR kód",
+                "retry": "Získat nový QR kód"
+            },
+            "two_factor": {
+                "title": "Je potřeba dvoufázové ověření",
+                "totp": "Zadejte 6místný kód z ověřovací aplikace.",
+                "emailOtp": "Zadejte 6místný kód odeslaný na e-mail.",
+                "verify": "Ověřit",
+                "verifying": "Ověřování…",
+                "back": "Zpět"
+            },
+            "error": {
+                "login_failed": "Přihlášení se nezdařilo. Zkuste to znovu.",
+                "code_invalid": "Kód není správný. Zkuste to znovu.",
+                "device_failed": "Přihlášení přes QR kód se nezdařilo. Zkuste to znovu.",
+                "expired": "Platnost QR kódu vypršela. Získejte nový."
+            },
+            "toast": {
+                "added": "Účet {name} byl přidán",
+                "updated": "Účet {name} byl aktualizován"
+            },
+            "confirm_cancel": {
+                "title": "Zrušit přihlášení?",
+                "description": "Přihlášení stále probíhá. Po zrušení začnete znovu.",
+                "confirm": "Zrušit přihlášení",
+                "cancel": "Pokračovat v přihlášení"
+            }
+        },
+        "focus_account": "Zaměřit na {name}",
+        "restore_merged": "Obnovit sloučené zobrazení",
+        "restore_merged_button": "Zpět na sloučené zobrazení",
+        "account_settings": "Nastavení účtu…",
+        "remove_from_list": "Odebrat ze seznamu…",
+        "remove_confirm": {
+            "title": "Odebrat {name}?",
+            "description": "Tento účet se již nebude zobrazovat a uložené přihlašovací údaje budou smazány. Historie zůstane zachována — účet stačí přidat znovu a obnoví se.",
+            "confirm": "Odebrat"
+        },
+        "remove_failed": "Nepodařilo se účet odebrat. Zkuste to prosím později",
+        "acting_as": "Akce se provádějí jako {name}",
+        "only_active_actions": "Akce jsou dostupné pouze pro aktivní účet",
+        "status": {
+            "live": "Živě",
+            "syncing": "Synchronizace…",
+            "offline_history": "Offline · pouze historie",
+            "realtime": "V reálném čase"
+        },
+        "realtime": {
+            "toggle_label": "Online",
+            "set_online": "Nastavit online",
+            "set_offline": "Nastavit offline"
+        },
+        "sync": {
+            "syncing": "Synchronizace…",
+            "synced_ago": "Synchronizováno před {minutes} min",
+            "synced_ago_hours": "Synchronizováno před {hours} h",
+            "never_synced": "Zatím nesynchronizováno",
+            "stale_credentials": "Přihlašovací údaje vypršely, přihlaste se znovu",
+            "logged_out": "Odhlášeno (data účtu zachována)"
+        },
+        "settings": {
+            "header": "Účty",
+            "description": "Množství lokálních dat pro každý uložený účet.",
+            "refresh": "Obnovit účty",
+            "empty": "Zatím žádné uložené účty.",
+            "master_toggle_label": "Režim více účtů",
+            "master_toggle_description": "Při uložení dvou a více účtů zobrazí sloučené zobrazení, zaměření účtu a přepínač „Online“ pro každý účet.",
+            "master_toggle_disabled_hint": "Vypnuto: aplikace se zobrazí jako jeden účet (bez sloučeného zobrazení, zaměření a přepínačů Online)."
+        },
+        "summary": {
+            "friends": "Přátelé {count}",
+            "feed": "Feed {count}",
+            "unread": "Nepřečtené {count}"
+        },
+        "overflow_tooltip": "Dalších účtů: {count}",
+        "source_column": "Zdroj",
+        "source_column_mode": {
+            "label": "Sloupec zdroje",
+            "auto": "Automaticky (2+ účty)",
+            "always": "Vždy zobrazit",
+            "never": "Nikdy nezobrazovat"
+        },
+        "accounts_column": "Účty",
+        "shared_accounts": "Společné s {count} účty",
+        "shortcuts": {
+            "focus_account": "Zaměřit účet 1–9",
+            "restore_merged": "Obnovit sloučené zobrazení"
+        },
+        "aggregate": {
+            "label": "Online účty",
+            "focus_account": "Zaměřit na {name}",
+            "presence": {
+                "online": "Online",
+                "idle": "Neaktivní",
+                "offline": "Offline"
+            }
+        },
+        "relogin": "Přihlásit znovu"
     }
 }

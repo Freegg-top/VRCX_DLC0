@@ -26,6 +26,8 @@ import {
 } from '@/ui/shadcn/dropdown-menu';
 
 import type { FeedViewMode } from '../feedColumnsState';
+import type { FeedOwnerColumnMode } from '../feedTableState';
+import { FeedOwnerColumnMenu } from './FeedOwnerColumnMenu';
 import { FeedSearchBox } from './FeedSearchBox';
 import { FeedViewModeToggle } from './FeedViewModeToggle';
 
@@ -34,6 +36,8 @@ type FeedToolbarProps = {
         columnOrderLocked: boolean;
         columnVisibility: Record<string, boolean>;
         table: FeedTableInstance;
+        ownerColumnMode: FeedOwnerColumnMode;
+        onOwnerColumnModeChange(mode: FeedOwnerColumnMode): void;
     };
     onViewModeChange(value: FeedViewMode): void;
     filterCommands: {
@@ -239,7 +243,17 @@ export const FeedToolbar = memo(function FeedToolbar({
                         <FeedPersistenceDisabledIndicator />
                     ) : null}
                     {columnLayout ? (
-                        <TableColumnVisibilityMenu table={columnLayout.table} />
+                        <>
+                            <FeedOwnerColumnMenu
+                                mode={columnLayout.ownerColumnMode}
+                                onModeChange={
+                                    columnLayout.onOwnerColumnModeChange
+                                }
+                            />
+                            <TableColumnVisibilityMenu
+                                table={columnLayout.table}
+                            />
+                        </>
                     ) : null}
                 </ToolbarActions>
             </PageToolbarRow>

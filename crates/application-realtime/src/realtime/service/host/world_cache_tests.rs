@@ -81,6 +81,26 @@ fn feed_entry_correction_id_matches_frontend_golden_vectors() {
 }
 
 #[test]
+fn owner_scoped_correction_id_prefixes_owner_and_degrades_for_old_data() {
+    let mut entry = gps_world_entry("wrld_world");
+    // 旧数据/旧缓存条目没有 owner：键退化为 correction_id()，读取侧保持宽容。
+    assert_eq!(
+        entry.owner_scoped_correction_id(),
+        "GPS:2026-06-21T00:00:00.000Z:usr_location:wrld_world:123:"
+    );
+
+    entry.set_owner_user_id("usr_account_a".into());
+    assert_eq!(
+        entry.owner_scoped_correction_id(),
+        "usr_account_a|GPS:2026-06-21T00:00:00.000Z:usr_location:wrld_world:123:"
+    );
+    assert_eq!(
+        entry.correction_id(),
+        "GPS:2026-06-21T00:00:00.000Z:usr_location:wrld_world:123:"
+    );
+}
+
+#[test]
 fn failed_world_name_warm_drains_pending_corrections_without_emit() -> Result<()> {
     let (_dir, runtime, _active_session) = runtime_with_active_session("world-warm-failure-drain")?;
     {

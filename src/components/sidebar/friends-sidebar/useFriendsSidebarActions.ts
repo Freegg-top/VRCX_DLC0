@@ -7,6 +7,11 @@ import type {
     CurrentUserUpdateRequest,
     UserStatus
 } from '@/platform/tauri/bindings';
+import { refreshAccountPresences } from '@/services/accountPresenceService';
+import {
+    actionErrorTitle,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import currentUserProfileService from '@/services/currentUserProfileService';
 import { openUserDialog } from '@/services/dialogService';
 import {
@@ -34,6 +39,12 @@ type FriendsSidebarActionsInput = {
     currentInviteLocation?: string;
     currentUser?: CurrentUserRecord | null;
     currentUserId?: string | null;
+    /**
+     * 动作身份（多账号）：聚焦非活跃账号时传该账号 userId，
+     * 自账号动作（改状态 / 改签名 / 状态预设）以该账号身份执行。
+     * 缺省 = 活跃会话，payload 与今天完全一致（零回归）。
+     */
+    actingUserId?: string;
 };
 
 type SaveCurrentUserPatchMessages = {
@@ -46,7 +57,8 @@ export function useFriendsSidebarActions({
     confirm,
     currentInviteLocation,
     currentUser,
-    currentUserId
+    currentUserId,
+    actingUserId
 }: FriendsSidebarActionsInput) {
     const { t } = useTranslation();
     const {
@@ -55,6 +67,9 @@ export function useFriendsSidebarActions({
     } = useCurrentUserSocialStatusDialog({
         profile: currentUser ?? null,
         currentUserSnapshot: currentUser ?? null,
+        // 聚焦副号：presence 契约不带 VRChat 状态，状态项不预选，保存前必须显式选择，
+        // 避免「只想改签名」时把账号状态静默改掉。缺省（主会话）保持原行为。
+        requireExplicitStatus: Boolean(actingUserId),
         onSave: (patch) =>
             saveCurrentUserPatch(patch, {
                 successMessage: t(
@@ -151,27 +166,31 @@ export function useFriendsSidebarActions({
             const inviteLocation =
                 normalizeId(parsedLocation.tag) ||
                 normalizeId(currentInviteLocation);
+            // 聚焦非活跃账号 → 以该账号身份发邀请；合流 / 聚焦活跃账号 → 不传字段。
+            const actingUserId = resolveActingUserId();
             await sendInviteToLocation({
                 receiverUserId: friendId,
                 instanceId: inviteLocation,
                 worldId: normalizeId(parsedLocation.worldId),
-                rsvp: true
+                rsvp: true,
+                ...(actingUserId ? { actingUserId } : {})
             });
             recordRecentAction(friendId, 'Invite');
             toast.add({ type: 'success', title: t('message.invite.sent') });
         } catch (error) {
             toast.add({
                 type: 'error',
-                title:
-                    error instanceof Error
-                        ? error.message
-                        : t(
-                              'component.friends_sidebar.toast.failed_to_send_invite'
-                          )
+                title: actionErrorTitle(
+                    error,
+                    t('component.friends_sidebar.toast.failed_to_send_invite'),
+                    resolveActingUserId()
+                )
             });
         }
     }
 
+    // 请求邀请 / Boop 的动作身份由 friendActionService 统一解析
+    // （services/actingIdentityService），这里不再重复传参。
     function requestFriendInvite(friend: SidebarFriendRecord) {
         return requestInviteFromFriend({
             id: friend?.id,
@@ -202,9 +221,15 @@ export function useFriendsSidebarActions({
         try {
             const nextUser = await currentUserProfileService.updateCurrentUser({
                 userId: currentUserId,
-                params: patch
+                params: patch,
+                // 聚焦副号：带动作身份；主会话缺省不带字段（零回归）。
+                ...(actingUserId ? { actingUserId } : {})
             });
-            if (nextUser?.id) {
+            if (actingUserId) {
+                // 副号的资料不进主会话快照（否则会污染活跃账号的 currentUser）；
+                // 副行的新状态 / 签名由 presence 轮询刷新，这里立刻催一次。
+                void refreshAccountPresences();
+            } else if (nextUser?.id) {
                 const previousUser =
                     useRuntimeStore.getState().auth.currentUserSnapshot;
                 const mergedUser = mergeCurrentUserPresenceFields(
@@ -224,7 +249,10 @@ export function useFriendsSidebarActions({
         } catch (error) {
             toast.add({
                 type: 'error',
-                title: userFacingErrorMessage(error, errorMessage)
+                title: actingUserId
+                    ? // 切身份时必须透出后端文案（凭据过期等）。
+                      actionErrorTitle(error, errorMessage, actingUserId)
+                    : userFacingErrorMessage(error, errorMessage)
             });
             return false;
         }

@@ -15,7 +15,50 @@ export const FEED_RESIZABLE_COLUMN_IDS = [
     'displayName',
     'detail'
 ];
-const FEED_DATA_COLUMN_IDS = ['created_at', 'displayName', 'type', 'detail'];
+const FEED_DATA_COLUMN_IDS = [
+    'created_at',
+    'displayName',
+    'type',
+    'detail',
+    'owner'
+];
+
+/** 来源列（账号归属）：28px 固定、不可调、不可排序，钉在 expander 之后。 */
+export const FEED_OWNER_COLUMN_ID = 'owner';
+export const FEED_OWNER_COLUMN_WIDTH = 28;
+
+/**
+ * 来源列可见性三态：
+ * - auto：账号数 ≥ 2 时显示（默认）
+ * - always / never：用户显式选择，尊重用户
+ */
+export type FeedOwnerColumnMode = 'auto' | 'always' | 'never';
+export const FEED_OWNER_COLUMN_MODES: readonly FeedOwnerColumnMode[] = [
+    'auto',
+    'always',
+    'never'
+];
+
+export function sanitizeFeedOwnerColumnMode(
+    value: unknown
+): FeedOwnerColumnMode {
+    return FEED_OWNER_COLUMN_MODES.includes(value as FeedOwnerColumnMode)
+        ? (value as FeedOwnerColumnMode)
+        : 'auto';
+}
+
+export function resolveFeedOwnerColumnVisible(
+    mode: FeedOwnerColumnMode,
+    accountCount: number
+): boolean {
+    if (mode === 'always') {
+        return true;
+    }
+    if (mode === 'never') {
+        return false;
+    }
+    return accountCount >= 2;
+}
 
 const STORAGE_KEY = getDataTableStorageKey('feed');
 
@@ -53,6 +96,10 @@ export function sanitizeFeedColumnVisibility(
     }
     const source = Object.fromEntries(Object.entries(value));
     for (const columnId of FEED_DATA_COLUMN_IDS) {
+        // 来源列走独立的三态（auto/always/never），不接受通用布尔可见性。
+        if (columnId === FEED_OWNER_COLUMN_ID) {
+            continue;
+        }
         if (typeof source[columnId] === 'boolean') {
             visibility[columnId] = source[columnId];
         }
@@ -72,7 +119,13 @@ export function sanitizeFeedColumnOrder(value: unknown): string[] {
     const missing = FEED_DATA_COLUMN_IDS.filter(
         (columnId) => !ordered.includes(columnId)
     );
-    return ['expander', ...ordered, ...missing];
+    // expander 与来源列都是固定列：来源列永远钉在 expander 之后。
+    return [
+        'expander',
+        FEED_OWNER_COLUMN_ID,
+        ...ordered.filter((columnId) => columnId !== FEED_OWNER_COLUMN_ID),
+        ...missing.filter((columnId) => columnId !== FEED_OWNER_COLUMN_ID)
+    ];
 }
 
 export function sanitizeFeedPageSizes(value: unknown): number[] {

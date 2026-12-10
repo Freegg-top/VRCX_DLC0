@@ -278,6 +278,7 @@ mod tests {
                 display_name: format!("{user_id} name"),
                 trust_level: None,
                 friend_number: friend_number.into(),
+                avatar_url: String::new(),
             },
             FriendLogUpsertOptionsInput::default(),
         )

@@ -1,3 +1,4 @@
+pub mod account;
 pub mod activity;
 pub mod activity_page;
 pub mod activity_view;
@@ -15,9 +16,12 @@ pub mod external_api;
 mod favorites;
 pub mod feed;
 pub mod feed_live;
+pub mod friend_groups;
 pub mod friend_log;
+pub mod friend_network;
 pub mod game_log;
 pub mod game_log_query;
+pub mod hot_worlds;
 mod legacy_migration;
 pub mod llm;
 pub mod local_moderation;
@@ -36,12 +40,13 @@ pub mod telemetry;
 mod translation;
 pub mod vrchat_api;
 pub mod vrchat_requests;
+pub mod watched_users;
 mod web;
 pub mod world_collections;
 
 pub use avatar::{
     AvatarTagInput, AvatarTagOutput, AvatarTagsPatchInput, AvatarTimeSpentOutput, AvatarUsageRow,
-    AvatarWearSegment,
+    AvatarWearSegment, FriendAvatarDeletedStatus, FriendAvatarUsageRow,
 };
 pub use community_theme::{
     CommunityThemeAuthor, CommunityThemeCatalog, CommunityThemeManifest, CommunityThemeStatsById,

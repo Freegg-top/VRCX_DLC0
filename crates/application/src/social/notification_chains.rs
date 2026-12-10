@@ -6,8 +6,11 @@ use vrcx_0_core::NotificationKind;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use vrcx_0_application_core::{Error, Result};
+use vrcx_0_contracts::vrchat_api::VrchatScope;
 use vrcx_0_core::json::RawJson;
 use vrcx_0_core::OwnerId;
+
+use crate::accounts::ActingAccountClient;
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -90,6 +93,9 @@ pub struct NotificationInstanceInviteInput {
     pub image_data: String,
     #[serde(default)]
     pub rsvp: Option<bool>,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
@@ -390,6 +396,94 @@ pub async fn send_instance_invite_notification(
         outcome.remote_error = Some(error.message);
     }
     Ok(outcome)
+}
+
+/// 以指定已保存账号身份发送实例邀请（邀请 / 带消息 / 带图变体）。
+///
+/// 与主会话路径的区别：
+/// - 不校验主会话 scope，不写主会话本地通知（通知表属于活跃账号）；
+/// - 请求构造复用 vrchat-protocol 的 `invite_send_input` / `invite_photo_input`；
+/// - 端点取自该账号 saved credentials（由 `ActingAccountClient` 重写）。
+pub async fn send_instance_invite_notification_as(
+    acting: &dyn ActingAccountClient,
+    acting_user_id: &OwnerId,
+    input: NotificationInstanceInviteInput,
+) -> Result<NotificationActionOutcome> {
+    let receiver_user_id = normalize_text(&input.receiver_user_id);
+    let instance_id = normalize_text(&input.instance_id);
+    let world_id = normalize_text(&input.world_id);
+    if receiver_user_id.is_empty() || instance_id.is_empty() || world_id.is_empty() {
+        return Err(Error::Custom(
+            "Instance invite requires receiverUserId, instanceId, and worldId.".into(),
+        ));
+    }
+    let provided_world_name = normalize_text(&input.world_name);
+    let world_name = if provided_world_name.is_empty() {
+        world_id.clone()
+    } else {
+        provided_world_name
+    };
+    let mut params = serde_json::Map::from_iter([
+        ("instanceId".into(), Value::String(instance_id)),
+        ("worldId".into(), Value::String(world_id)),
+        ("worldName".into(), Value::String(world_name)),
+    ]);
+    if let Some(message_slot) = input.message_slot {
+        params.insert("messageSlot".into(), Value::from(message_slot));
+    }
+    if let Some(rsvp) = input.rsvp {
+        params.insert("rsvp".into(), Value::Bool(rsvp));
+    }
+    let endpoint = acting.endpoint(acting_user_id)?;
+    let image_data = normalize_text(&input.image_data);
+    let sent_photo = !image_data.is_empty();
+    let request = if sent_photo {
+        vrcx_0_vrchat_protocol::notifications::invite_photo_input(
+            endpoint,
+            receiver_user_id,
+            Value::Object(params),
+            image_data,
+        )?
+        .1
+    } else {
+        vrcx_0_vrchat_protocol::notifications::invite_send_input(
+            endpoint,
+            receiver_user_id,
+            Value::Object(params),
+        )?
+        .1
+    };
+    let mut outcome = NotificationActionOutcome::new(NotificationActionStatus::Applied);
+    outcome.sent_photo = sent_photo;
+    let response = acting
+        .send(acting_user_id, request, VrchatScope::Vrchat)
+        .await?;
+    if !(200..300).contains(&response.status) {
+        outcome.status = NotificationActionStatus::RemoteFailed;
+        outcome.remote_error = Some(remote_failure_message(&response));
+    }
+    Ok(outcome)
+}
+
+/// 把非 2xx 响应压成一条可读错误（优先 JSON `error` / `message`）。
+fn remote_failure_message(response: &vrcx_0_contracts::VrchatResponse) -> String {
+    let detail = serde_json::from_str::<Value>(&response.data)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("error")
+                .or_else(|| value.get("message"))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .filter(|message| !message.trim().is_empty());
+    match detail {
+        Some(message) => format!(
+            "VRChat request failed with status {}: {message}",
+            response.status
+        ),
+        None => format!("VRChat request failed with status {}.", response.status),
+    }
 }
 
 pub async fn send_invite_response_notification(

@@ -26,6 +26,7 @@ fn deps(runtime: &TestRealtimeHostRuntime) -> SocialMutationDeps<'_> {
         auth_scope: runtime.auth_scope(),
         remote_mutations: REMOTE_MUTATIONS.get_or_init(RemoteMutationGate::default),
         realtime: runtime.runtime(),
+        acting: None,
     }
 }
 
@@ -42,6 +43,7 @@ fn seed_friend_log_current(runtime: &TestRealtimeHostRuntime, owner: &str, targe
                     friend_number: 1,
                     created_at: "2026-05-15T00:00:00Z".into(),
                     force_history: false,
+                    avatar_url: String::new(),
                 }],
                 ..RealtimePersistenceBatch::default()
             },

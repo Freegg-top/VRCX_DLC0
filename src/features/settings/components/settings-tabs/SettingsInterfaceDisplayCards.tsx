@@ -24,6 +24,7 @@ type SettingsInterfaceDisplayPrefs = Pick<
     PreferencesSnapshot,
     | 'showInstanceIdInLocation'
     | 'isAgeGatedInstancesVisible'
+    | 'showMutualFriendsBadge'
     | 'showNewDashboardButton'
     | 'dtHour12'
     | 'dtIsoFormat'
@@ -36,6 +37,7 @@ type SettingsInterfaceDisplayCardsProps = {
     InterfaceState,
     | 'onShowInstanceIdInLocationChange'
     | 'onAgeGatedInstancesVisibleChange'
+    | 'onShowMutualFriendsBadgeChange'
     | 'onShowNewDashboardButtonChange'
     | 'onOpenTablePageSizes'
     | 'onOpenTableLimits'
@@ -60,6 +62,7 @@ export function SettingsInterfaceDisplayCards({
     prefs,
     onShowInstanceIdInLocationChange,
     onAgeGatedInstancesVisibleChange,
+    onShowMutualFriendsBadgeChange,
     onShowNewDashboardButtonChange,
     onOpenTablePageSizes,
     onOpenTableLimits,
@@ -110,6 +113,26 @@ export function SettingsInterfaceDisplayCards({
                     <Switch
                         checked={prefs.isAgeGatedInstancesVisible}
                         onCheckedChange={onAgeGatedInstancesVisibleChange}
+                    />
+                </Field>
+
+                <Field
+                    settingId="interface.display.show-mutual-friends-badge"
+                    onReset={() =>
+                        onShowMutualFriendsBadgeChange(
+                            SETTINGS_DEFAULT_VALUES.showMutualFriendsBadge
+                        )
+                    }
+                    label={t(
+                        'view.settings.appearance.player_list.show_mutual_friends_badge'
+                    )}
+                    description={t(
+                        'view.settings.appearance.player_list.show_mutual_friends_badge_description'
+                    )}
+                >
+                    <Switch
+                        checked={prefs.showMutualFriendsBadge}
+                        onCheckedChange={onShowMutualFriendsBadgeChange}
                     />
                 </Field>
             </SettingsCard>

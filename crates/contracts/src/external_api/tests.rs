@@ -328,3 +328,108 @@ fn non_translation_scopes_reject_authorization_header() {
     )
     .is_err());
 }
+
+#[test]
+fn dlcx_contract_builds_get_request_with_bearer_authorization() {
+    let input = dlcx_request_input(
+        "https://api.freegg.top/v1/user/usr_abc/history?limit=200&offset=0",
+        "GET",
+        HashMap::from([(
+            "Authorization".to_string(),
+            "Bearer license-key".to_string(),
+        )]),
+        None,
+    )
+    .unwrap();
+
+    let request =
+        build_web_execute_request(input, ExternalApiScope::DlcxCloud).expect("dlcx request");
+
+    assert_eq!(
+        request.url,
+        "https://api.freegg.top/v1/user/usr_abc/history?limit=200&offset=0"
+    );
+    assert_eq!(request.method, "GET");
+    assert!(request.body.is_none());
+    assert!(request
+        .headers
+        .iter()
+        .any(|(name, value)| name == "Authorization" && value == "Bearer license-key"));
+}
+
+#[test]
+fn dlcx_contract_passes_raw_post_body_and_rejects_other_methods() {
+    let input = dlcx_request_input(
+        "https://api.freegg.top/v1/user/usr_abc/search",
+        "POST",
+        HashMap::from([
+            (
+                "Authorization".to_string(),
+                "Bearer license-key".to_string(),
+            ),
+            ("Content-Type".to_string(), "application/json".to_string()),
+        ]),
+        Some("{}".to_string()),
+    )
+    .unwrap();
+
+    let request =
+        build_web_execute_request(input, ExternalApiScope::DlcxCloud).expect("dlcx post request");
+
+    assert_eq!(request.method, "POST");
+    assert_eq!(request.body.as_deref(), Some("{}"));
+
+    assert!(dlcx_request_input(
+        "https://api.freegg.top/v1/user/usr_abc/search",
+        "PUT",
+        HashMap::new(),
+        None
+    )
+    .is_err());
+}
+
+#[test]
+fn dlcx_scope_requires_https_origins() {
+    let policy = ExternalApiPolicy;
+
+    let https_request = ExternalHttpRequestInput {
+        url: Some("https://api.example.test/v1/isolated".into()),
+        ..Default::default()
+    };
+    assert!(build_web_execute_request_with_policy(
+        https_request,
+        ExternalApiScope::DlcxCloud,
+        &policy,
+    )
+    .is_ok());
+
+    let http_request = ExternalHttpRequestInput {
+        url: Some("http://api.example.test/v1/isolated".into()),
+        ..Default::default()
+    };
+    assert!(build_web_execute_request_with_policy(
+        http_request,
+        ExternalApiScope::DlcxCloud,
+        &policy,
+    )
+    .is_err());
+}
+
+#[test]
+fn dlcx_scope_rejects_non_bearer_authorization() {
+    let request = ExternalHttpRequestInput {
+        url: Some("https://api.example.test/v1/isolated".into()),
+        headers: Some(HashMap::from([(
+            "Authorization".to_string(),
+            "Basic dXNlcjpwYXNz".to_string(),
+        )])),
+        ..Default::default()
+    };
+
+    assert!(build_web_execute_request_with_policy(
+        request,
+        ExternalApiScope::DlcxCloud,
+        &ExternalApiPolicy,
+    )
+    .is_err());
+}

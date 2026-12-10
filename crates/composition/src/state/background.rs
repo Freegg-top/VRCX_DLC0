@@ -2,10 +2,12 @@ use std::collections::HashMap;
 use std::sync::{atomic::AtomicBool, Arc, Mutex};
 
 use super::{
-    run_background_current_user_refresh, run_background_group_instance_notification_refresh,
-    run_background_group_instance_refresh, run_background_moderation_refresh,
-    run_background_print_cleanup, run_background_profile_bio_scan,
-    run_background_social_baseline_refresh, AuthenticatedSessionProjection, BackendRuntime,
+    run_background_account_realtime_reconcile, run_background_current_user_refresh,
+    run_background_group_instance_notification_refresh, run_background_group_instance_refresh,
+    run_background_moderation_refresh, run_background_print_cleanup,
+    run_background_profile_bio_scan, run_background_social_baseline_refresh,
+    run_background_warm_account_sync, run_background_watched_user_mutual_refresh,
+    run_background_watched_user_refresh, AuthenticatedSessionProjection, BackendRuntime,
     BackendRuntimePhase, BackendRuntimeSnapshot, BackendRuntimeTelemetryKind,
     BackgroundTickContext, DatabaseService, RealtimeHostRuntime, RuntimeBackgroundJobs,
     RuntimeHostContext, RuntimeHostState, SocialBaselineRefreshOutput, WebClient,
@@ -33,6 +35,9 @@ pub(super) struct RuntimeHostSocialMaintenanceActions {
     pub(super) background_jobs: RuntimeBackgroundJobs,
     pub(super) authenticated_runtime: AuthenticatedRuntimeOrchestrator,
     pub(super) group_instances_refresh_running: Arc<AtomicBool>,
+    pub(super) watched_users_refresh_running: Arc<AtomicBool>,
+    pub(super) watched_user_mutuals_refresh_running: Arc<AtomicBool>,
+    pub(super) warm_account_sync_running: Arc<AtomicBool>,
     pub(super) group_order_source: Arc<dyn GroupOrderSource>,
     pub(super) group_notification_group_ids: Mutex<Option<GroupNotificationGroupIds>>,
     pub(super) profile_bio_pacer: ProfileBioScanPacer,
@@ -195,6 +200,39 @@ impl SocialMaintenanceActions for RuntimeHostSocialMaintenanceActions {
             &self.backend_runtime,
             &self.background_jobs,
         ))
+    }
+
+    fn refresh_watched_users(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            let context = self.tick_context();
+            run_background_watched_user_refresh(&context, &self.watched_users_refresh_running)
+                .await;
+        })
+    }
+
+    fn refresh_watched_user_mutuals(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            let context = self.tick_context();
+            run_background_watched_user_mutual_refresh(
+                &context,
+                &self.watched_user_mutuals_refresh_running,
+            )
+            .await
+        })
+    }
+
+    fn refresh_warm_accounts(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            let context = self.tick_context();
+            run_background_warm_account_sync(&context, &self.warm_account_sync_running).await
+        })
+    }
+
+    fn reconcile_account_realtime(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            let context = self.tick_context();
+            run_background_account_realtime_reconcile(&context).await
+        })
     }
 
     fn schedule_print_cleanup(&self) {

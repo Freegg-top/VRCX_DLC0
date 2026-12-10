@@ -21,6 +21,11 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/ui/shadcn/button';
 
 import { getFeedTableSortValue } from '../feedTableRows';
+import {
+    FEED_OWNER_COLUMN_ID,
+    FEED_OWNER_COLUMN_WIDTH
+} from '../feedTableState';
+import { FeedRowOwnerSigil } from './FeedOwnerCell';
 import { FeedDetailCell, FeedUserLink, SortButton } from './FeedTableParts';
 
 function ExpanderCell({ row }: { row: AppRow<FeedRow> }) {
@@ -117,6 +122,26 @@ export function useFeedColumns(
                 },
                 header: () => null,
                 cell: ({ row }) => <ExpanderCell row={row} />
+            },
+            {
+                // 来源列：28px 固定、不可调、不可排序；可见性由三态控制（enableHiding: false）。
+                id: FEED_OWNER_COLUMN_ID,
+                size: FEED_OWNER_COLUMN_WIDTH,
+                minSize: FEED_OWNER_COLUMN_WIDTH,
+                maxSize: FEED_OWNER_COLUMN_WIDTH,
+                enableResizing: false,
+                enableSorting: false,
+                enableHiding: false,
+                meta: {
+                    label: t('accounts.source_column'),
+                    tableCellClassName: DATA_TABLE_CONTROL_CELL_CLASS_NAME
+                },
+                header: () => null,
+                cell: ({ row }) => (
+                    <div className="flex items-center justify-center">
+                        <FeedRowOwnerSigil row={row.original} />
+                    </div>
+                )
             },
             {
                 id: 'created_at',

@@ -128,6 +128,7 @@ export async function loadPreferenceSnapshot() {
         friendLogNotificationDot,
         hideUnfriends,
         profileBioScanEnabled,
+        showMutualFriendsBadge,
         randomUserColours,
         randomUserColourStyle,
         notificationIconDot,
@@ -292,6 +293,7 @@ export async function loadPreferenceSnapshot() {
         configRepository.getBool('friendLogNotificationDot', true),
         configRepository.getBool('hideUnfriends', false),
         configRepository.getBool('profileBioScanEnabled', false),
+        configRepository.getBool('showMutualFriendsBadge', true),
         configRepository.getBool('randomUserColours', false),
         configRepository.getString('randomUserColourStyle', 'classic'),
         configRepository.getBool('notificationIconDot', true),
@@ -526,6 +528,7 @@ export async function loadPreferenceSnapshot() {
         friendLogNotificationDot: Boolean(friendLogNotificationDot),
         hideUnfriends: Boolean(hideUnfriends),
         profileBioScanEnabled: Boolean(profileBioScanEnabled),
+        showMutualFriendsBadge: Boolean(showMutualFriendsBadge),
         randomUserColours: Boolean(randomUserColours),
         randomUserColourStyle: normalizeUserNameColourStyle(
             randomUserColourStyle

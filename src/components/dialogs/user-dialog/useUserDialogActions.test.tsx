@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,6 +10,8 @@ const mocks = vi.hoisted(() => ({
     acceptIncoming: vi.fn(),
     appSocialFriendRequestCancel: vi.fn(),
     appSocialFriendRequestSend: vi.fn(),
+    appWatchedUsersAdd: vi.fn(),
+    appWatchedUsersRemove: vi.fn(),
     bumpRevision: vi.fn(),
     findIncoming: vi.fn(),
     hideIncoming: vi.fn(),
@@ -18,6 +21,19 @@ const mocks = vi.hoisted(() => ({
     toastSuccess: vi.fn(),
     toastWarning: vi.fn()
 }));
+
+// 默认 setup 的 t 会丢掉插值参数，这里保留 value 以便断言失败兜底文案。
+vi.mock('react-i18next', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('react-i18next')>();
+    return {
+        ...actual,
+        useTranslation: () => ({
+            t: (key: string, options?: { value?: string }) =>
+                options?.value ? `${key}:${options.value}` : key,
+            i18n: { language: 'en', changeLanguage: () => Promise.resolve() }
+        })
+    };
+});
 
 vi.mock('@/services/toastService', () => ({
     toast: {
@@ -41,7 +57,9 @@ vi.mock('@/services/toastService', () => ({
 vi.mock('@/platform/tauri/bindings', () => ({
     commands: {
         appSocialFriendRequestCancel: mocks.appSocialFriendRequestCancel,
-        appSocialFriendRequestSend: mocks.appSocialFriendRequestSend
+        appSocialFriendRequestSend: mocks.appSocialFriendRequestSend,
+        appWatchedUsersAdd: mocks.appWatchedUsersAdd,
+        appWatchedUsersRemove: mocks.appWatchedUsersRemove
     }
 }));
 
@@ -82,7 +100,31 @@ vi.mock('./useUserModerationActions', () => ({
     })
 }));
 
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
+import { useRuntimeStore } from '@/state/runtimeStore';
+import { useWatchedUsersStore } from '@/state/watchedUsersStore';
+
 import { useUserDialogActions } from './useUserDialogActions';
+
+/** 预置两个已保存账号（多账号 UI 可见），活跃会话为 usr_self。 */
+function seedTwoAccounts() {
+    useAccountRegistryStore.getState().setAccountRegistry({
+        accounts: ['usr_self', 'usr_other'].map((userId) => ({
+            userId,
+            displayName: userId,
+            username: userId,
+            avatarUrl: null,
+            session: 'warm' as const,
+            friendCount: null,
+            feedCount: null,
+            unreadNotificationCount: null
+        })),
+        identities: [],
+        order: ['usr_self', 'usr_other']
+    });
+}
 
 type HookProps = Parameters<typeof useUserDialogActions>[0];
 type HookValue = ReturnType<typeof useUserDialogActions>;
@@ -96,6 +138,19 @@ function HookHarness({
 }) {
     onValue(useUserDialogActions(props));
     return null;
+}
+
+let queryClient: QueryClient;
+
+function renderHookHarness(
+    props: HookProps,
+    onValue: (value: HookValue) => void
+) {
+    return (
+        <QueryClientProvider client={queryClient}>
+            <HookHarness props={props} onValue={onValue} />
+        </QueryClientProvider>
+    );
 }
 
 function createProps(): HookProps {
@@ -136,8 +191,17 @@ describe('useUserDialogActions friend request mutations', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        queryClient = new QueryClient();
         current = null;
         props = createProps();
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountScopeStore.getState().restoreMergedView();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
+        // 活跃会话在 runtimeStore 里（动作身份靠它判定「聚焦的是不是活跃账号」）。
+        useRuntimeStore.getState().resetRuntimeState();
+        useRuntimeStore
+            .getState()
+            .setAuthBootstrap({ currentUserId: 'usr_self' });
         mocks.appSocialFriendRequestCancel.mockResolvedValue({
             status: 'applied',
             targetUserId: 'usr_target'
@@ -148,17 +212,15 @@ describe('useUserDialogActions friend request mutations', () => {
         });
         mocks.findIncoming.mockResolvedValue(null);
         render(
-            <HookHarness
-                onValue={(value) => {
-                    current = value;
-                }}
-                props={props}
-            />
+            renderHookHarness(props, (value) => {
+                current = value;
+            })
         );
     });
 
     afterEach(() => {
         cleanup();
+        queryClient.clear();
         vi.restoreAllMocks();
     });
 
@@ -249,5 +311,218 @@ describe('useUserDialogActions friend request mutations', () => {
         );
         expect(mocks.toastSuccess).not.toHaveBeenCalled();
         expect(mocks.toastError).not.toHaveBeenCalled();
+    });
+
+    // —— 动作身份（actingUserId）三态：仅「发送好友请求」切身份 ——
+    it('omits actingUserId when sending a request in the merged view', async () => {
+        seedTwoAccounts();
+
+        await act(() => actions().updateFriendRequest('send'));
+
+        expect(mocks.appSocialFriendRequestSend).toHaveBeenCalledWith({
+            targetUserId: 'usr_target',
+            targetDisplayName: 'Target'
+        });
+        expect(mocks.bumpRevision).toHaveBeenCalledTimes(1);
+    });
+
+    it('omits actingUserId when the focused account is the active one', async () => {
+        seedTwoAccounts();
+        useAccountScopeStore.getState().setFocusedUserId('usr_self');
+
+        await act(() => actions().updateFriendRequest('send'));
+
+        expect(mocks.appSocialFriendRequestSend).toHaveBeenCalledWith({
+            targetUserId: 'usr_target',
+            targetDisplayName: 'Target'
+        });
+        expect(mocks.bumpRevision).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends the request as the focused account and skips the main-session friend-log signal', async () => {
+        seedTwoAccounts();
+        useAccountScopeStore.getState().setFocusedUserId('usr_other');
+
+        await act(() => actions().updateFriendRequest('send'));
+
+        expect(mocks.appSocialFriendRequestSend).toHaveBeenCalledWith({
+            targetUserId: 'usr_target',
+            targetDisplayName: 'Target',
+            actingUserId: 'usr_other'
+        });
+        // 活跃账号的好友日志没变，不发主会话刷新信号。
+        expect(mocks.bumpRevision).not.toHaveBeenCalled();
+        expect(mocks.toastSuccess).toHaveBeenCalled();
+    });
+
+    it('keeps cancel / decline on the main session even while focusing another account', async () => {
+        seedTwoAccounts();
+        useAccountScopeStore.getState().setFocusedUserId('usr_other');
+
+        await act(() => actions().updateFriendRequest('cancel'));
+
+        expect(mocks.appSocialFriendRequestCancel).toHaveBeenCalledWith({
+            targetUserId: 'usr_target',
+            targetDisplayName: 'Target'
+        });
+    });
+});
+
+describe('useUserDialogActions watch toggling', () => {
+    let current: HookValue | null;
+    let props: HookProps;
+    let rerender: () => void;
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        queryClient = new QueryClient();
+        current = null;
+        props = createProps();
+        useWatchedUsersStore.setState({
+            ownerId: 'usr_self',
+            status: 'ready',
+            userIds: {}
+        });
+        mocks.appWatchedUsersAdd.mockResolvedValue({
+            userId: 'usr_target',
+            displayName: 'Target',
+            addedAt: '2026-01-01T00:00:00.000Z'
+        });
+        mocks.appWatchedUsersRemove.mockResolvedValue(true);
+        const view = render(
+            renderHookHarness(props, (value) => {
+                current = value;
+            })
+        );
+        rerender = () =>
+            view.rerender(
+                renderHookHarness(props, (value) => {
+                    current = value;
+                })
+            );
+    });
+
+    afterEach(() => {
+        cleanup();
+        queryClient.clear();
+        useWatchedUsersStore.getState().resetWatchedUsers();
+        vi.restoreAllMocks();
+    });
+
+    function actions() {
+        if (!current) {
+            throw new Error('Hook value is unavailable.');
+        }
+        return current.actions;
+    }
+
+    it('adds and removes explicitly based on the current watched state', async () => {
+        await act(() => actions().toggleWatch());
+
+        expect(mocks.appWatchedUsersAdd).toHaveBeenCalledWith(
+            'usr_target',
+            'Target'
+        );
+        expect(mocks.appWatchedUsersRemove).not.toHaveBeenCalled();
+        expect(useWatchedUsersStore.getState().userIds).toEqual({
+            usr_target: 'Target'
+        });
+        expect(mocks.toastError).not.toHaveBeenCalled();
+
+        await act(() => actions().toggleWatch());
+
+        expect(mocks.appWatchedUsersRemove).toHaveBeenCalledWith('usr_target');
+        expect(useWatchedUsersStore.getState().userIds).toEqual({});
+    });
+
+    it('invalidates the watched-users query after a successful toggle', async () => {
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+        await act(() => actions().toggleWatch());
+
+        expect(invalidateSpy).toHaveBeenCalledWith({
+            queryKey: ['watched-users']
+        });
+    });
+
+    it('falls back to the roster user id when the display name is empty', async () => {
+        props.profile = { id: 'usr_target', displayName: '' };
+        rerender();
+
+        await act(() => actions().toggleWatch());
+
+        expect(mocks.appWatchedUsersAdd).toHaveBeenCalledWith(
+            'usr_target',
+            'usr_target'
+        );
+        expect(useWatchedUsersStore.getState().userIds).toEqual({
+            usr_target: 'usr_target'
+        });
+    });
+
+    it('does nothing when the watched list is not ready or the target is a friend', async () => {
+        useWatchedUsersStore.setState({
+            ownerId: 'usr_self',
+            status: 'loading',
+            userIds: {}
+        });
+
+        await act(() => actions().toggleWatch());
+        expect(mocks.appWatchedUsersAdd).not.toHaveBeenCalled();
+        expect(mocks.appWatchedUsersRemove).not.toHaveBeenCalled();
+
+        useWatchedUsersStore.setState({
+            ownerId: 'usr_self',
+            status: 'ready',
+            userIds: {}
+        });
+        props.isFriend = true;
+        rerender();
+
+        await act(() => actions().toggleWatch());
+        expect(mocks.appWatchedUsersAdd).not.toHaveBeenCalled();
+        expect(mocks.appWatchedUsersRemove).not.toHaveBeenCalled();
+    });
+
+    it('shows an error toast without changing the cache when the command fails', async () => {
+        const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+        mocks.appWatchedUsersAdd.mockRejectedValue(new Error('watch failed'));
+
+        await act(() => actions().toggleWatch());
+
+        expect(useWatchedUsersStore.getState().userIds).toEqual({});
+        expect(mocks.toastError).toHaveBeenCalledWith(
+            expect.objectContaining({ title: 'watch failed' })
+        );
+        expect(invalidateSpy).not.toHaveBeenCalled();
+    });
+
+    it('uses the pre-action watch label in the fallback error text', async () => {
+        // 非 Error 异常走 fallback 文案；未关注时按 watch 键。
+        mocks.appWatchedUsersAdd.mockRejectedValue('network down');
+
+        await act(() => actions().toggleWatch());
+
+        expect(mocks.toastError).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                title: 'dialog.user.toast.value_failed:dialog.user.actions.watch'
+            })
+        );
+
+        // 已关注时按 unwatch 键。
+        useWatchedUsersStore.setState({
+            ownerId: 'usr_self',
+            status: 'ready',
+            userIds: { usr_target: 'Target' }
+        });
+        mocks.appWatchedUsersRemove.mockRejectedValue('network down');
+
+        await act(() => actions().toggleWatch());
+
+        expect(mocks.toastError).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                title: 'dialog.user.toast.value_failed:dialog.user.actions.unwatch'
+            })
+        );
     });
 });

@@ -7,6 +7,10 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    actionErrorTitle,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { openUserDialog } from '@/services/dialogService';
 import {
     openFriendProfileLoadDialog,
@@ -299,12 +303,14 @@ export function useFriendListRowActions({
                 }
                 toast.add({
                     type: 'error',
-                    title:
-                        error instanceof Error
-                            ? error.message
-                            : t('view.friends.toast.failed_to_unfriend_value', {
-                                  value: friend.displayName || normalizedUserId
-                              })
+                    title: actionErrorTitle(
+                        error,
+                        t('view.friends.toast.failed_to_unfriend_value', {
+                            value: friend.displayName || normalizedUserId
+                        }),
+                        // 聚焦副号删好友：透出后端文案（凭据过期等）。
+                        resolveActingUserId()
+                    )
                 });
                 return {
                     stale: false,

@@ -344,6 +344,14 @@ defineCard('interface', 'display', 'view.settings.appearance.display.header', [
         descriptionKey:
             'view.settings.appearance.appearance.age_gated_instances_description',
         prefKey: 'isAgeGatedInstancesVisible'
+    },
+    {
+        key: 'show-mutual-friends-badge',
+        labelKey:
+            'view.settings.appearance.player_list.show_mutual_friends_badge',
+        descriptionKey:
+            'view.settings.appearance.player_list.show_mutual_friends_badge_description',
+        prefKey: 'showMutualFriendsBadge'
     }
 ]);
 
@@ -460,6 +468,15 @@ defineCard(
         }
     ]
 );
+
+// 账号卡：标题栏头像右键菜单「账号设置…」的深链锚点（social.accounts.multi-account）。
+defineCard('social', 'accounts', 'accounts.settings.header', [
+    {
+        key: 'multi-account',
+        labelKey: 'accounts.settings.master_toggle_label',
+        descriptionKey: 'accounts.settings.master_toggle_description'
+    }
+]);
 
 defineCard('social', 'interaction', 'view.settings.social.interaction.header', [
     {

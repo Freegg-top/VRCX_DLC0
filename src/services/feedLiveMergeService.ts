@@ -14,6 +14,11 @@ import type {
 type FeedLiveMergeOptions = {
     rows: FeedRow[];
     userId: string;
+    /**
+     * 实时行的账号范围：缺省/空列表保持单账号语义（只放行当前账号）；
+     * 非空时只放行列表内账号（聚焦态 = 单个账号，合流态 = 全部账号）。
+     */
+    ownerUserIds?: readonly string[] | null;
     filters?: readonly FeedFilterType[];
     favoriteUserIds?: readonly string[];
     scopedUserIds?: readonly string[];
@@ -106,6 +111,13 @@ function liveEntryRow(entry: FeedLiveEntryPayload): FeedRow {
                 entry.previousCurrentAvatarImageUrl
             );
             break;
+        case 'GroupChange':
+            // 群组变更复用统一行的 location 列承载 groupId：
+            // 这是 correctionId/contentKey 去重键的一部分，不能丢弃。
+            row.location = optionalText(entry.groupId);
+            row.groupName = optionalText(entry.groupName);
+            row.changeType = optionalText(entry.changeType);
+            break;
         case 'OnPlayerJoining':
         case 'instance.closed':
             row.location = optionalText(entry.location);
@@ -117,6 +129,9 @@ function liveEntryRow(entry: FeedLiveEntryPayload): FeedRow {
     return row;
 }
 
+// 去重键（contentKey / correctionId）刻意不带 owner：跨账号去重由 Rust 侧合流
+// 查询的 owner 键负责（`feed_row_content_key(row, include_owner)`），前端这里
+// 只处理同账号内的实时增量，保持既有键格式零回归。
 function feedRowContentKey(row: FeedRow): string {
     return `${row.type ?? ''}:${row.created_at ?? ''}:${row.userId ?? ''}:${row.location ?? ''}`;
 }
@@ -155,6 +170,30 @@ function feedSearchMatches(row: FeedRow, search: string): boolean {
     ].some((value) => normalizeText(value).toUpperCase().includes(query));
 }
 
+/**
+ * 实时行的账号归属是否在本次范围里。
+ *
+ * 语义与 Rust 侧 `FeedLiveQueryMatcher::matches_owner` 对齐：
+ * - 无范围（单账号）：只放行当前账号，空 owner 的旧条目宽容放行；
+ * - 有范围：只放行列表内账号；空 owner 的旧条目仅当当前账号也在列表内时放行。
+ */
+function liveRowOwnerMatches(
+    rowOwnerUserId: string,
+    currentUserId: string,
+    scopeOwnerUserIds: readonly string[] | null | undefined
+): boolean {
+    const scope = (scopeOwnerUserIds ?? [])
+        .map(normalizeText)
+        .filter((userId) => Boolean(userId));
+    if (scope.length === 0) {
+        return !rowOwnerUserId || rowOwnerUserId === currentUserId;
+    }
+    if (!rowOwnerUserId) {
+        return scope.includes(currentUserId);
+    }
+    return scope.includes(rowOwnerUserId);
+}
+
 function liveRowMatches(
     row: FeedRow,
     options: FeedLiveMergeOptions,
@@ -167,9 +206,13 @@ function liveRowMatches(
     if (!isFeedFilterType(entryType)) {
         return false;
     }
-    const currentUserId = normalizeText(options.userId);
-    const ownerUserId = normalizeText(row.ownerUserId);
-    if (ownerUserId && ownerUserId !== currentUserId) {
+    if (
+        !liveRowOwnerMatches(
+            normalizeText(row.ownerUserId),
+            normalizeText(options.userId),
+            options.ownerUserIds
+        )
+    ) {
         return false;
     }
     if (options.filters?.length && !options.filters.includes(entryType)) {
@@ -243,6 +286,12 @@ function mergeFeedDeltas(
             continue;
         }
         const row = liveEntryRow(delta.entry.entry);
+        // 事件投影自带 owner 时以它为准；否则回落到推送时打上的账号归属
+        // （realtimePresenceService 用 projection 的 ownerUserId 标记整批增量）。
+        const entryOwnerUserId = normalizeText(delta.entry.ownerUserId);
+        if (entryOwnerUserId && !normalizeText(row.ownerUserId)) {
+            row.ownerUserId = entryOwnerUserId;
+        }
         if (
             !liveRowMatches(
                 row,

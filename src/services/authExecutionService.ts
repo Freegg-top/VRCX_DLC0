@@ -10,6 +10,7 @@ import authRepository, {
     type SavedAuthSnapshot,
     type SavedCredentialRecord
 } from '@/repositories/authRepository';
+import { reloadAccountRegistry } from '@/services/accountRegistryService';
 import { toast } from '@/services/toastService';
 import { clearUserDialogCaches } from '@/services/userDialogSessionCacheService';
 import { resetVrcNotificationState } from '@/services/vrcNotificationService';
@@ -21,6 +22,7 @@ import { useFavoriteRevisionStore } from '@/state/favoriteRevisionStore';
 import { useFavoriteStore } from '@/state/favoriteStore';
 import { useFeedLiveStore } from '@/state/feedLiveStore';
 import { useFriendLocationTimeStore } from '@/state/friendLocationTimeStore';
+import { useFriendNumberRemapStore } from '@/state/friendNumberRemapStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useModalStore } from '@/state/modalStore';
 import {
@@ -28,6 +30,7 @@ import {
     useRuntimeStore
 } from '@/state/runtimeStore';
 import { useSessionStore } from '@/state/sessionStore';
+import { useWatchedUsersStore } from '@/state/watchedUsersStore';
 
 import {
     beginAuthAttempt,
@@ -191,6 +194,10 @@ function resetCurrentUserRuntimeCaches() {
     useAssistantChatStore.getState().resetAssistantChatState();
     useFriendRosterStore.getState().resetRoster();
     useFriendLocationTimeStore.getState().reset();
+    // 好友序号重编排开关按账号隔离：登出/切换账号时复位，避免残留到下一个账号。
+    useFriendNumberRemapStore.getState().resetFriendNumberRemap();
+    // 关注列表按账号隔离，登出/切换账号时必须清空，避免残留到下一个账号。
+    useWatchedUsersStore.getState().resetWatchedUsers();
     useFavoriteStore.getState().resetFavorites();
     useFavoriteRevisionStore.getState().reset();
     useFeedLiveStore.getState().resetFeedLive();
@@ -435,6 +442,9 @@ export async function finalizeSuccessfulLogin(
         normalizedError.authSnapshot = resolved.snapshot;
         throw normalizedError;
     }
+    // 登录后重载账号注册表（真实账号列表来自 Rust 的 account overview）。
+    // 失败静默降级为当前账号单条记录，不影响登录流程。
+    void reloadAccountRegistry();
     closeAuthFailureToasts();
     return resolved.snapshot;
 }

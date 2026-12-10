@@ -10,7 +10,8 @@ import {
     SearchIcon,
     ShuffleIcon,
     SparklesIcon,
-    UnfoldHorizontalIcon
+    UnfoldHorizontalIcon,
+    UsersIcon
 } from 'lucide-react';
 import {
     type ComponentProps,
@@ -717,6 +718,20 @@ export function useTitleBarActions(
                                 id: 'titlebar-keyboard-shortcuts',
                                 keys: '/',
                                 label: t('app_menu.keyboard_shortcuts')
+                            }
+                        ],
+                        [
+                            {
+                                icon: <UsersIcon />,
+                                id: 'titlebar-account-focus',
+                                keys: ['Shift', '1–9'],
+                                label: t('accounts.shortcuts.focus_account')
+                            },
+                            {
+                                icon: <UsersIcon />,
+                                id: 'titlebar-account-merge',
+                                keys: ['Shift', '0'],
+                                label: t('accounts.shortcuts.restore_merged')
                             }
                         ]
                     ]}

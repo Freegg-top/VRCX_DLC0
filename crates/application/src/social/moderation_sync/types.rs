@@ -1,3 +1,4 @@
+use crate::accounts::ActingAccountClient;
 use crate::remote::VrchatRequestPort;
 use serde::{Deserialize, Serialize};
 use vrcx_0_application_core::RemoteMutationGate;
@@ -13,6 +14,8 @@ pub struct ModerationSyncDeps<'a> {
     pub(crate) remote: &'a dyn VrchatRequestPort,
     pub auth_scope: &'a RuntimeAuthScope,
     pub remote_mutations: &'a RemoteMutationGate,
+    /// 动作身份端口（多账号）：`actingUserId` 存在时用它执行远端请求。
+    pub(crate) acting: Option<&'a dyn ActingAccountClient>,
 }
 
 impl<'a> ModerationSyncDeps<'a> {
@@ -21,12 +24,14 @@ impl<'a> ModerationSyncDeps<'a> {
         remote: &'a dyn VrchatRequestPort,
         auth_scope: &'a RuntimeAuthScope,
         remote_mutations: &'a RemoteMutationGate,
+        acting: Option<&'a dyn ActingAccountClient>,
     ) -> Self {
         Self {
             store,
             remote,
             auth_scope,
             remote_mutations,
+            acting,
         }
     }
 }
@@ -98,6 +103,9 @@ pub struct ModerationSyncMutationInput {
     #[specta(type = String)]
     pub(super) r#type: ModerationMutationType,
     pub(super) enabled: bool,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]

@@ -117,12 +117,11 @@ impl FeedLiveCache {
         Some(self.sequence)
     }
 
-    fn snapshot_matching(
-        &self,
-        owner_user_id: &OwnerId,
-        matcher: &FeedLiveQueryMatcher,
-    ) -> (Vec<FeedLiveEntryInput>, i64) {
-        if &self.owner_user_id != owner_user_id {
+    /// 实时门：缓存只保留当前活动会话账号的条目，查询声明的 owner 范围若
+    /// 不含该账号则返回空；`None`（单账号语义）等价于"只含当前账号"。
+    /// 条目级 owner 过滤仍由 matcher 负责（多账号合流的列表门）。
+    fn snapshot_matching(&self, matcher: &FeedLiveQueryMatcher) -> (Vec<FeedLiveEntryInput>, i64) {
+        if !matcher.matches_owner(self.owner_user_id.as_str()) {
             return (Vec::new(), 0);
         }
         let mut entries = self
@@ -243,14 +242,10 @@ impl FeedLiveProjector {
             .reset();
     }
 
-    fn snapshot(
-        &self,
-        owner_user_id: &OwnerId,
-        matcher: &FeedLiveQueryMatcher,
-    ) -> Result<(Vec<FeedLiveEntryInput>, i64)> {
+    fn snapshot(&self, matcher: &FeedLiveQueryMatcher) -> Result<(Vec<FeedLiveEntryInput>, i64)> {
         self.cache
             .lock()
-            .map(|cache| cache.snapshot_matching(owner_user_id, matcher))
+            .map(|cache| cache.snapshot_matching(matcher))
             .map_err(|error| Error::Custom(format!("feed live cache lock: {error}")))
     }
 }
@@ -277,9 +272,7 @@ impl RealtimeHostRuntime {
 
     pub fn query_feed_latest(&self, query: FeedLatestQueryInput) -> Result<FeedReadModelOutput> {
         let matcher = FeedLiveQueryMatcher::for_latest(&query);
-        let (live_entries, watermark) = self
-            .feed
-            .snapshot(&OwnerId::new(query.user_id.clone()), &matcher)?;
+        let (live_entries, watermark) = self.feed.snapshot(&matcher)?;
         self.deps.store.feed_latest(
             query,
             live_entries,
@@ -290,9 +283,7 @@ impl RealtimeHostRuntime {
 
     pub fn query_feed_search(&self, query: FeedSearchQueryInput) -> Result<Vec<FeedRowOutput>> {
         let matcher = FeedLiveQueryMatcher::for_search(&query);
-        let (live_entries, watermark) = self
-            .feed
-            .snapshot(&OwnerId::new(query.user_id.clone()), &matcher)?;
+        let (live_entries, watermark) = self.feed.snapshot(&matcher)?;
         self.deps
             .store
             .feed_search(
@@ -376,6 +367,7 @@ mod tests {
     ) -> FeedLiveQueryMatcher {
         FeedLiveQueryMatcher::for_latest(&FeedLatestQueryInput {
             user_id: user_id.into(),
+            owner_user_ids: None,
             filters,
             favorite_user_ids: Vec::new(),
             scoped_user_ids: Vec::new(),
@@ -411,7 +403,7 @@ mod tests {
         assert_eq!(correction_sequence, Some(3));
 
         let matcher = latest_matcher("usr_self", Vec::new(), 10);
-        let (entries, watermark) = cache.snapshot_matching(&OwnerId::new("usr_self"), &matcher);
+        let (entries, watermark) = cache.snapshot_matching(&matcher);
         assert_eq!(watermark, 3);
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].sequence, 3);
@@ -432,16 +424,53 @@ mod tests {
             vec![gps_entry("2026-05-14T00:00:02Z")],
         );
         let matcher = latest_matcher("usr_second", Vec::new(), 10);
-        let (entries, watermark) = cache.snapshot_matching(&OwnerId::new("usr_second"), &matcher);
+        let (entries, watermark) = cache.snapshot_matching(&matcher);
 
         assert_eq!(upserts[0].sequence, 1);
         assert_eq!(watermark, 1);
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].entry.created_at(), "2026-05-14T00:00:02Z");
         assert!(cache
-            .snapshot_matching(&OwnerId::new("usr_first"), &matcher)
+            .snapshot_matching(&latest_matcher("usr_first", Vec::new(), 10))
             .0
             .is_empty());
+    }
+
+    #[test]
+    fn owner_scope_gate_admits_only_the_requested_accounts() {
+        let mut cache = FeedLiveCache::default();
+        cache.push_entries(
+            &OwnerId::new("usr_self"),
+            vec![gps_entry("2026-05-14T00:00:01Z")],
+        );
+
+        let matcher = FeedLiveQueryMatcher::for_latest(&FeedLatestQueryInput {
+            user_id: "usr_self".into(),
+            owner_user_ids: Some(vec![OwnerId::new("usr_other"), OwnerId::new("usr_self")]),
+            filters: Vec::new(),
+            favorite_user_ids: Vec::new(),
+            scoped_user_ids: Vec::new(),
+            excluded_user_ids: Vec::new(),
+            location_hidden_user_ids: Vec::new(),
+            favorites_only: false,
+            max_rows: 10,
+        });
+        let (entries, _) = cache.snapshot_matching(&matcher);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].entry.owner_user_id(), "usr_self");
+
+        let matcher = FeedLiveQueryMatcher::for_latest(&FeedLatestQueryInput {
+            user_id: "usr_self".into(),
+            owner_user_ids: Some(vec![OwnerId::new("usr_other")]),
+            filters: Vec::new(),
+            favorite_user_ids: Vec::new(),
+            scoped_user_ids: Vec::new(),
+            excluded_user_ids: Vec::new(),
+            location_hidden_user_ids: Vec::new(),
+            favorites_only: false,
+            max_rows: 10,
+        });
+        assert!(cache.snapshot_matching(&matcher).0.is_empty());
     }
 
     #[test]
@@ -458,7 +487,7 @@ mod tests {
         );
         let matcher = latest_matcher("usr_self", vec![FeedFilter::Gps], 2);
 
-        let (entries, watermark) = cache.snapshot_matching(&OwnerId::new("usr_self"), &matcher);
+        let (entries, watermark) = cache.snapshot_matching(&matcher);
 
         assert_eq!(watermark, 4);
         assert_eq!(entries.len(), 2);

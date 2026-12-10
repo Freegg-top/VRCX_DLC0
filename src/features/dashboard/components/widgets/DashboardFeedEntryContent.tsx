@@ -1,10 +1,15 @@
-import { MapPinIcon, PencilIcon, PersonStandingIcon } from 'lucide-react';
+import {
+    MapPinIcon,
+    PencilIcon,
+    PersonStandingIcon,
+    UsersIcon
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Location } from '@/components/Location';
 import type { FriendRecordInput } from '@/domain/friends/types';
 import { cn } from '@/lib/utils';
-import { openUserDialog } from '@/services/dialogService';
+import { openGroupDialog, openUserDialog } from '@/services/dialogService';
 import {
     SOLID_USER_STATUS_DOT_CLASS_NAMES,
     userStatusFromValue
@@ -27,6 +32,7 @@ type DashboardFeedRow = Record<string, unknown> & {
     location?: string | null;
     worldName?: string | null;
     groupName?: string | null;
+    changeType?: string | null;
     message?: string | null;
     status?: string | null;
     statusDescription?: string | null;
@@ -171,6 +177,27 @@ function FeedStatusDot({ status = '' }: { status?: string | null }) {
     );
 }
 
+// 群组变更徽标沿用 FeedDetailCell 的「状态点 + 文案」结构。
+function GroupChangeBadge({ changeType }: { changeType: 'joined' | 'left' }) {
+    const { t } = useTranslation();
+    return (
+        <span className="inline-flex min-w-0 shrink-0 items-center gap-1.5">
+            <span
+                aria-hidden="true"
+                className={cn(
+                    'size-2.5 shrink-0 rounded-full',
+                    changeType === 'joined'
+                        ? 'bg-[var(--status-online)]'
+                        : 'bg-slate-400'
+                )}
+            />
+            <span className="text-muted-foreground truncate">
+                {t(`view.feed.group_change.${changeType}`)}
+            </span>
+        </span>
+    );
+}
+
 export function FeedEntryContent({
     row,
     friend
@@ -243,6 +270,42 @@ export function FeedEntryContent({
                     </span>
                 </div>
             );
+        case 'GroupChange': {
+            // location 列约定承载 groupId（与 FeedDetailCell / 实时投影一致）。
+            const groupId = normalizeString(row?.location);
+            const groupName = normalizeString(row?.groupName) || groupId;
+            // 合同只有 joined/left 两种值，异常值按 joined 兜底。
+            const changeType = row?.changeType === 'left' ? 'left' : 'joined';
+
+            return (
+                <div className="flex min-w-0 items-center">
+                    <UsersIcon className="text-muted-foreground mr-1 size-3.5 shrink-0" />
+                    <FeedUserName row={row} friend={friend} />
+                    <span className="text-muted-foreground mx-1 shrink-0">
+                        →
+                    </span>
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            className="h-auto min-w-0 shrink cursor-pointer justify-start p-0 text-left font-normal"
+                            disabled={!groupId}
+                            onClick={() =>
+                                openGroupDialog({
+                                    groupId,
+                                    title: groupName || undefined
+                                })
+                            }
+                        >
+                            <span className="min-w-0 truncate">
+                                {groupName}
+                            </span>
+                        </Button>
+                        <GroupChangeBadge changeType={changeType} />
+                    </div>
+                </div>
+            );
+        }
         default:
             return (
                 <div className="flex min-w-0 items-center">

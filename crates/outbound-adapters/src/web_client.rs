@@ -40,6 +40,9 @@ pub struct WebClient {
     image_fetcher: Arc<ImageFetcher>,
     vrchat_config: VrchatConfigCache,
     drop_other_machine_cookies: AtomicBool,
+    app_version: String,
+    /// 隔离客户端（添加账号等认证流程专用）：cookie 只存在内存，绝不写回主会话的持久化 cookie。
+    isolated: bool,
 }
 
 struct VrchatConfigSnapshot {
@@ -104,10 +107,17 @@ impl WebClient {
             image_fetcher,
             vrchat_config: VrchatConfigCache::default(),
             drop_other_machine_cookies: AtomicBool::new(false),
+            app_version: app_version.to_string(),
+            isolated: false,
         })
     }
 
     pub fn save_cookies(&self) {
+        // 隔离客户端只服务单次认证流程，cookie 必须留在内存里由凭据存储加密落盘，
+        // 不能覆盖主会话持久化的 cookie。
+        if self.isolated {
+            return;
+        }
         let jar = self.inner.cookie_jar();
         let Some(maybe_b64) = jar.flush_if_dirty(transport::serialize_cookie_store) else {
             return;
@@ -218,7 +228,9 @@ impl WebClient {
         let request = self.build_api_request(input, scope)?;
         let (status, data) = self.execute(request).await?;
         if let Some(context) = field_log_context {
-            crate::user_api_field_log::record(self.db.db_path(), context, status, &data).await;
+            if !self.isolated {
+                crate::user_api_field_log::record(self.db.db_path(), context, status, &data).await;
+            }
         }
         let response = self.finish_api_request(status, data)?;
         if response.status == 200 {
@@ -231,6 +243,25 @@ impl WebClient {
 
     pub fn vrchat_config_snapshot(&self, endpoint: &str) -> Option<VrchatResponse> {
         self.vrchat_config.get(endpoint)
+    }
+
+    /// 同步执行 VRChat API 请求并带回 `Retry-After` 秒数（429 全局退避用）。
+    ///
+    /// 与 `execute_api` 的区别只有响应头元数据；不参与 `config` 快照缓存
+    /// （温备同步只拉好友/通知，不请求 config）。
+    pub async fn execute_api_with_retry_after(
+        &self,
+        input: VrchatRequest,
+        scope: VrchatScope,
+    ) -> Result<(VrchatResponse, Option<u64>)> {
+        let request = self.build_api_request(input, scope)?;
+        let (status, data, retry_after) = self.inner.execute_with_retry_after(request).await?;
+        // 隔离客户端上 save_cookies 是空操作，不会覆盖主会话 cookie。
+        self.save_cookies();
+        if status == -1 {
+            return Err(crate::Error::Custom(data));
+        }
+        Ok((vrchat_response(status, data), retry_after))
     }
 
     pub fn clear_vrchat_config_snapshot(&self) {
@@ -390,6 +421,14 @@ impl vrcx_0_application_core::WebClientPort for WebClient {
         WebClient::execute_api(self, input, scope).await
     }
 
+    async fn execute_api_with_retry_after(
+        &self,
+        input: VrchatRequest,
+        scope: VrchatScope,
+    ) -> crate::Result<(VrchatResponse, Option<u64>)> {
+        WebClient::execute_api_with_retry_after(self, input, scope).await
+    }
+
     fn vrchat_config_snapshot(&self, endpoint: &str) -> Option<VrchatResponse> {
         WebClient::vrchat_config_snapshot(self, endpoint)
     }
@@ -421,6 +460,23 @@ impl vrcx_0_application_core::WebClientPort for WebClient {
     ) -> crate::Result<ExternalApiExecuteResponse> {
         WebClient::execute_external_api_limited(self, input, scope, max_response_bytes).await
     }
+
+    fn isolated_client(&self) -> Option<Arc<dyn vrcx_0_application_core::WebClientPort>> {
+        let proxy_url = self.inner.proxy_url().map(ToOwned::to_owned);
+        let inner = transport::WebClient::new(proxy_url.clone(), None, &self.app_version).ok()?;
+        let image_fetcher =
+            ImageFetcher::new(inner.cookie_jar(), proxy_url.as_deref(), &self.app_version).ok()?;
+        Some(Arc::new(Self {
+            inner,
+            db: Arc::clone(&self.db),
+            realtime_origin: self.realtime_origin.clone(),
+            image_fetcher: Arc::new(image_fetcher),
+            vrchat_config: VrchatConfigCache::default(),
+            drop_other_machine_cookies: AtomicBool::new(false),
+            app_version: self.app_version.clone(),
+            isolated: true,
+        }))
+    }
 }
 
 fn external_request_to_transport(request: ExternalWebExecuteRequest) -> WebExecuteRequest {
@@ -437,11 +493,102 @@ fn external_request_to_transport(request: ExternalWebExecuteRequest) -> WebExecu
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+    use std::path::PathBuf;
 
+    use base64::engine::general_purpose::STANDARD as B64;
+    use base64::Engine as _;
     use serde_json::json;
+    use vrcx_0_application_core::WebClientPort;
     use vrcx_0_vrchat_protocol::auth::config_get_input;
 
     use super::*;
+
+    struct TestDir {
+        path: PathBuf,
+    }
+
+    impl TestDir {
+        fn new(name: &str) -> Self {
+            let nonce = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "vrcx-0-outbound-web-client-{name}-{}-{nonce}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&path).unwrap();
+            Self { path }
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.path);
+        }
+    }
+
+    fn legacy_cookies(name: &str, value: &str) -> String {
+        let entries = json!([{
+            "Name": name,
+            "Value": value,
+            "Domain": ".vrchat.cloud",
+            "Path": "/",
+        }]);
+        B64.encode(serde_json::to_vec(&entries).unwrap())
+    }
+
+    #[test]
+    fn isolated_client_has_its_own_jar_and_never_overwrites_the_main_cookies() {
+        let dir = TestDir::new("isolated-auth-client");
+        let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap());
+        let storage =
+            vrcx_0_persistence::storage::StorageService::new(&dir.path.join("storage.json"))
+                .unwrap();
+        let main = WebClient::new(
+            &storage,
+            Arc::clone(&db),
+            "wss://pipeline.vrchat.cloud".to_string(),
+            "test-version",
+        )
+        .unwrap();
+
+        main.set_cookies(&legacy_cookies("auth", "owner-session"))
+            .unwrap();
+        let owner_cookies = main.get_cookies();
+        assert!(!owner_cookies.is_empty());
+        main.save_cookies();
+        assert_eq!(
+            vrcx_0_persistence::cookies::get_default_cookies(db.as_ref())
+                .unwrap()
+                .as_deref(),
+            Some(owner_cookies.as_str())
+        );
+
+        let isolated = main
+            .isolated_client()
+            .expect("desktop transport supports isolated clients");
+        // 隔离客户端从空 jar 开始，看不到主会话的 cookies。
+        assert!(isolated.get_cookies().is_empty());
+
+        isolated
+            .set_cookies(&legacy_cookies("auth", "account-b"))
+            .unwrap();
+        // 隔离客户端的 save_cookies 是空操作：绝不写回主会话的持久化 cookie。
+        isolated.save_cookies();
+        assert_ne!(isolated.get_cookies(), owner_cookies);
+        assert_eq!(main.get_cookies(), owner_cookies);
+        assert_eq!(
+            vrcx_0_persistence::cookies::get_default_cookies(db.as_ref())
+                .unwrap()
+                .as_deref(),
+            Some(owner_cookies.as_str())
+        );
+
+        isolated.clear_cookies();
+        assert!(isolated.get_cookies().is_empty());
+        assert_eq!(main.get_cookies(), owner_cookies);
+    }
 
     #[test]
     fn config_snapshot_matching_is_limited_to_plain_vrchat_config_gets() {

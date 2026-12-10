@@ -6,6 +6,17 @@ import { commands, type RequestInviteRequest } from '@/platform/tauri/bindings';
 import notificationPersistenceRepository from '@/repositories/notificationPersistenceRepository';
 import { recordRecentBoopEmoji } from '@/services/boopRecentService';
 
+/**
+ * 邀请 / Boop 动作封装。
+ *
+ * 三个动作封装（sendInviteToLocation / sendRequestInviteToUser / sendBoopToUser）
+ * 都接受可选 `actingUserId` 并透传给对应命令：聚焦非活跃账号时以该账号身份执行，
+ * 缺省（合流态 / 聚焦活跃账号）时**不带这个字段**，走主会话原路径。
+ *
+ * 调用方用 `resolveActingUserId()`（services/actingIdentityService）取值，
+ * 不要自己读 scope store，避免各处判定漂移。
+ */
+
 interface SendInviteToLocationInput {
     receiverUserId?: string;
     instanceId?: string;
@@ -14,6 +25,8 @@ interface SendInviteToLocationInput {
     messageSlot?: number | null;
     imageData?: string;
     rsvp?: boolean | null;
+    /** 动作身份：缺省 = 活跃会话（不传字段）。 */
+    actingUserId?: string;
 }
 
 interface SendInvitesToLocationInput {
@@ -27,11 +40,15 @@ interface SendRequestInviteToUserInput {
     receiverUserId?: string;
     requestSlot?: number | null;
     imageData?: string;
+    /** 动作身份：缺省 = 活跃会话（不传字段）。 */
+    actingUserId?: string;
 }
 
 interface SendBoopToUserInput {
     userId?: string;
     emoji?: BoopEmojiChoice | null;
+    /** 动作身份：缺省 = 活跃会话（不传字段）。 */
+    actingUserId?: string;
 }
 
 function normalizeText(value?: string | null): string {
@@ -61,7 +78,8 @@ export async function sendInviteToLocation({
     worldName,
     messageSlot = null,
     imageData = '',
-    rsvp
+    rsvp,
+    actingUserId
 }: SendInviteToLocationInput = {}) {
     const normalizedReceiverUserId = normalizeText(receiverUserId);
     const normalizedInstanceId = normalizeText(instanceId);
@@ -81,7 +99,8 @@ export async function sendInviteToLocation({
         worldName: normalizeText(worldName),
         messageSlot,
         imageData: normalizeText(imageData),
-        rsvp
+        rsvp,
+        ...(actingUserId ? { actingUserId } : {})
     });
     if (outcome.status === 'remoteFailed') {
         throw new Error(
@@ -94,7 +113,8 @@ export async function sendInviteToLocation({
 export async function sendRequestInviteToUser({
     receiverUserId,
     requestSlot = null,
-    imageData = ''
+    imageData = '',
+    actingUserId
 }: SendRequestInviteToUserInput = {}) {
     const normalizedReceiverUserId = normalizeText(receiverUserId);
     if (!normalizedReceiverUserId) {
@@ -111,19 +131,22 @@ export async function sendRequestInviteToUser({
         return notificationPersistenceRepository.sendRequestInvitePhoto({
             receiverUserId: normalizedReceiverUserId,
             params,
-            imageData: normalizedImageData
+            imageData: normalizedImageData,
+            ...(actingUserId ? { actingUserId } : {})
         });
     }
 
     return notificationPersistenceRepository.sendRequestInvite({
         receiverUserId: normalizedReceiverUserId,
-        params
+        params,
+        ...(actingUserId ? { actingUserId } : {})
     });
 }
 
 export async function sendBoopToUser({
     userId,
-    emoji = null
+    emoji = null,
+    actingUserId
 }: SendBoopToUserInput = {}) {
     const normalizedUserId = normalizeText(userId);
     if (!normalizedUserId) {
@@ -132,7 +155,8 @@ export async function sendBoopToUser({
 
     const response = await notificationPersistenceRepository.sendBoop({
         userId: normalizedUserId,
-        ...toBoopEmojiSendParams(emoji)
+        ...toBoopEmojiSendParams(emoji),
+        ...(actingUserId ? { actingUserId } : {})
     });
     if (emoji) {
         await recordRecentBoopEmoji(emoji).catch(() => {});

@@ -133,6 +133,28 @@ impl ExternalApiRuntime {
         .await
     }
 
+    /// 通用外网请求 (DLCX 云端查询等用户自选 https 服务):
+    /// 仅允许 https, Bearer 授权头, GET/POST 与原始文本请求体。
+    pub async fn web_execute_external(
+        &self,
+        url: String,
+        method: String,
+        headers: HashMap<String, String>,
+        body: Option<String>,
+    ) -> Result<ExternalApiExecuteResponse> {
+        self.execute(
+            "app__web_execute_external",
+            "Executing an external web request.",
+            external_api::ExternalApiScope::DlcxCloud,
+            || {
+                let url = require_text(url, "WebExecuteExternal requires url.")?;
+                external_api::dlcx_request_input(&url, &method, headers, body)
+                    .map_err(|error| Error::Custom(error.to_string()))
+            },
+        )
+        .await
+    }
+
     async fn execute(
         &self,
         command: &'static str,

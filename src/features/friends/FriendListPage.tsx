@@ -1,4 +1,5 @@
 import { PageScaffold } from '@/components/layout/PageScaffold';
+import { useFriendNumberRemapStore } from '@/state/friendNumberRemapStore';
 
 import { FriendListTable } from './components/FriendListTable';
 import { FriendListToolbar } from './components/FriendListToolbar';
@@ -21,6 +22,12 @@ export function FriendListPage({
         table,
         tableState
     } = useFriendListPageController();
+    const friendNumberRemap = useFriendNumberRemapStore(
+        (state) => state.friendNumberRemap
+    );
+    const setFriendNumberRemap = useFriendNumberRemapStore(
+        (state) => state.setFriendNumberRemap
+    );
 
     return (
         <PageScaffold embedded={embedded}>
@@ -44,6 +51,7 @@ export function FriendListPage({
                     mutualProgress
                 }}
                 table={table}
+                friendNumberRemap={friendNumberRemap}
                 toolbarCommands={{
                     onBulkUnfriend: () => {
                         actions.bulkUnfriendSelected();
@@ -59,7 +67,10 @@ export function FriendListPage({
                     onSearchChange: filters.setSearchQuery,
                     onSearchFilterChange: filters.setActiveSearchFilterIds,
                     onToggleFavoritesOnly: () =>
-                        filters.setFavoritesOnly((current: boolean) => !current)
+                        filters.setFavoritesOnly(
+                            (current: boolean) => !current
+                        ),
+                    onToggleFriendNumberRemap: setFriendNumberRemap
                 }}
             />
 

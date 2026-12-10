@@ -31,6 +31,8 @@ interface FeedRowsQueryOptions {
     dateFrom?: string;
     dateTo?: string;
     cursor?: FeedCursor | null;
+    /** 合流范围：非空时按账号各自的表查询并带上 owner 归属。 */
+    ownerUserIds?: readonly string[];
 }
 
 interface FeedLatestQueryOptions {
@@ -44,7 +46,7 @@ interface FeedLatestQueryOptions {
     maxRows?: number;
 }
 
-function normalizeStringList(value: string[]): string[] {
+function normalizeStringList(value: readonly string[]): string[] {
     return value.map((entry) => entry.trim()).filter(Boolean);
 }
 
@@ -93,7 +95,8 @@ async function queryFeedRows({
     maxEntries = DEFAULT_MAX_TABLE_SIZE,
     dateFrom = '',
     dateTo = '',
-    cursor = null
+    cursor = null,
+    ownerUserIds = []
 }: FeedRowsQueryOptions): Promise<FeedRowOutput[]> {
     await ensureFeedTablesForUser(userId);
     const query = {
@@ -108,7 +111,8 @@ async function queryFeedRows({
         maxEntries,
         dateFrom,
         dateTo,
-        cursor
+        cursor,
+        ownerUserIds: normalizeStringList(ownerUserIds)
     } satisfies FeedRowsQueryInput;
     return commands.appFeedRowsQuery(query);
 }
@@ -127,7 +131,8 @@ const feed = {
         excludedUserIds: string[] = [],
         scopedUserIds: string[] = [],
         favoritesOnly: boolean = false,
-        locationHiddenUserIds: string[] = []
+        locationHiddenUserIds: string[] = [],
+        ownerUserIds: readonly string[] = []
     ) {
         await ensureFeedTablesForUser(userId);
         const query = {
@@ -141,7 +146,8 @@ const feed = {
             favoritesOnly,
             dateFrom,
             dateTo,
-            maxRows: maxEntries
+            maxRows: maxEntries,
+            ownerUserIds: normalizeStringList(ownerUserIds)
         } satisfies FeedSearchQueryInput;
         return commands.appFeedSearchQuery(query);
     },
@@ -178,7 +184,8 @@ const feed = {
         cursor: FeedCursor | null = null,
         excludedUserIds: string[] = [],
         scopedUserIds: string[] = [],
-        locationHiddenUserIds: string[] = []
+        locationHiddenUserIds: string[] = [],
+        ownerUserIds: readonly string[] = []
     ) {
         return queryFeedRows({
             userId,
@@ -189,7 +196,8 @@ const feed = {
             excludedUserIds,
             locationHiddenUserIds,
             maxEntries,
-            cursor
+            cursor,
+            ownerUserIds
         });
     },
 

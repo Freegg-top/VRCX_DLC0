@@ -7,6 +7,13 @@ pub enum Error {
     #[error(transparent)]
     Application(#[from] ApplicationError),
 
+    /// 没有任何账号在提供内部会话（首次使用 / 全部账号下线）。
+    ///
+    /// 与普通 `Application::Custom` 区分开，前端/命令层可以据此渲染
+    /// 「未登录任何账号」空状态，而不是把它当成命令失败。
+    #[error("{0}")]
+    NoActiveSession(String),
+
     #[error("{0}")]
     AuthInteractionRequired(String),
 

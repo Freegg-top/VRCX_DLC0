@@ -191,6 +191,8 @@ export function useUserHoverCardData({
         };
     }, [currentUserId, normalizedUserId]);
 
+    // TODO(P2-2): hover card 暂不展示 watched 徽章——需要把关注状态
+    // （watchedUsersStore + 当前 owner 校验）接入 hover card 数据链后再补。
     const relationshipBadges = useMemo(
         () =>
             normalizedUserId && normalizedUserId === normalizeId(currentUserId)

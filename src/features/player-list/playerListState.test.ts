@@ -4,6 +4,7 @@ import {
     PLAYER_LIST_COLUMN_IDS,
     DEFAULT_PLAYER_LIST_SORTING,
     PLAYER_LIST_STORAGE_KEY,
+    playerListMutualBadgeWeight,
     readPersistedPlayerListState,
     sanitizePlayerListColumnOrder,
     sanitizePlayerListColumnVisibility,
@@ -47,9 +48,14 @@ describe('playerListState', () => {
             ])
         ).toEqual([{ id: 'displayName', desc: false }]);
 
+        // icon 现为可排序列（迁移原版按共同好友数排序），合法选择应保留
         expect(sanitizePlayerListSorting([{ id: 'icon', desc: true }])).toEqual(
-            DEFAULT_PLAYER_LIST_SORTING
+            [{ id: 'icon', desc: true }]
         );
+
+        expect(
+            sanitizePlayerListSorting([{ id: 'unknownIcon', desc: true }])
+        ).toEqual(DEFAULT_PLAYER_LIST_SORTING);
 
         expect(
             sanitizePlayerListColumnVisibility({
@@ -120,5 +126,47 @@ describe('playerListState', () => {
         expect(saved.columnVisibility).toEqual({ avatar: false });
         expect(saved.columnOrder).toEqual(['avatar', 'timer']);
         expect(Number.isFinite(saved.updatedAt)).toBe(true);
+    });
+});
+
+describe('playerListMutualBadgeWeight', () => {
+    it('treats unresolved badges as a neutral contribution', () => {
+        // 角标未就绪（null）与「已知为 0」同档：不加分也不扣分，权重保持稳定。
+        expect(playerListMutualBadgeWeight({ mutualBadges: null })).toBe(0);
+        expect(playerListMutualBadgeWeight({})).toBe(0);
+        expect(
+            playerListMutualBadgeWeight({
+                mutualBadges: { friends: 0, groups: 0 }
+            })
+        ).toBe(0);
+    });
+
+    it('ranks mutual friends above mutual groups and caps both tiers', () => {
+        const withFriends = playerListMutualBadgeWeight({
+            mutualBadges: { friends: 1, groups: 0 }
+        });
+        const withGroups = playerListMutualBadgeWeight({
+            mutualBadges: { friends: 0, groups: 20 }
+        });
+        expect(withFriends).toBeGreaterThan(withGroups);
+        expect(
+            playerListMutualBadgeWeight({
+                mutualBadges: { friends: 40, groups: 20 }
+            })
+        ).toBe(90 + 45);
+        expect(
+            playerListMutualBadgeWeight({
+                mutualBadges: { friends: 400, groups: 400 }
+            })
+        ).toBe(90 + 45);
+    });
+
+    it('ignores mutual badges on friends', () => {
+        expect(
+            playerListMutualBadgeWeight({
+                isFriend: true,
+                mutualBadges: { friends: 30, groups: 10 }
+            })
+        ).toBe(0);
     });
 });

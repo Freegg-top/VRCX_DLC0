@@ -190,6 +190,7 @@ async fn friend_feed_search_resolves_target_pages_results_and_searches_global_hi
                 friend_number: 1,
                 created_at: "2026-08-01T00:00:00.000Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             ..RealtimePersistenceBatch::default()
         },

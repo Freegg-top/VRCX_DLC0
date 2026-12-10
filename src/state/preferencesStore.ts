@@ -343,6 +343,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     friendLogNotificationDot: true,
     hideUnfriends: false,
     profileBioScanEnabled: false,
+    showMutualFriendsBadge: true,
     randomUserColours: false,
     randomUserColourStyle: 'classic',
     notificationIconDot: true,
@@ -560,6 +561,7 @@ export function normalizePreferenceSnapshot(snapshot: unknown = {}) {
         friendLogNotificationDot: normalizeBool(next.friendLogNotificationDot),
         hideUnfriends: normalizeBool(next.hideUnfriends),
         profileBioScanEnabled: normalizeBool(next.profileBioScanEnabled),
+        showMutualFriendsBadge: normalizeBool(next.showMutualFriendsBadge),
         randomUserColours: normalizeBool(next.randomUserColours),
         randomUserColourStyle: normalizeUserNameColourStyle(
             next.randomUserColourStyle

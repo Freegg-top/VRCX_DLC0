@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use vrcx_0_application::accounts::{acting_target, ActingAccountClient};
 use vrcx_0_application::social::{
     self as application, AuthenticatedRuntimeOrchestrator, ModerationSyncDeps,
     ModerationSyncMutationInput, ModerationSyncMutationOutput, ModerationSyncRefreshInput,
@@ -41,6 +42,8 @@ pub struct DesktopSocialRuntime {
     pub(crate) world_cache: Arc<WorldCache>,
     pub(crate) moderation_sync: ModerationSyncRuntime,
     pub(crate) authenticated: AuthenticatedRuntimeOrchestrator,
+    /// 动作身份（多账号）：以指定已保存账号执行社交动作。
+    pub(crate) acting: Arc<dyn ActingAccountClient>,
 }
 
 impl DesktopSocialRuntime {
@@ -50,6 +53,7 @@ impl DesktopSocialRuntime {
             &self.remote,
             &self.auth_scope,
             self.remote_mutations.as_ref(),
+            Some(self.acting.as_ref()),
         )
     }
 
@@ -60,7 +64,16 @@ impl DesktopSocialRuntime {
             &self.auth_scope,
             &self.remote_mutations,
             &self.realtime,
+            Some(self.acting.as_ref()),
         )
+    }
+
+    /// 解析动作身份：None / 与活跃账号相同 → 主会话路径（零回归）。
+    fn acting_identity<'a>(
+        &self,
+        acting_user_id: Option<&'a vrcx_0_core::OwnerId>,
+    ) -> Option<&'a vrcx_0_core::OwnerId> {
+        acting_target(acting_user_id, &self.auth_scope.snapshot().current_user_id)
     }
 
     fn notification_actions(
@@ -526,6 +539,16 @@ impl DesktopSocialRuntime {
         &self,
         input: NotificationInstanceInviteInput,
     ) -> Result<NotificationActionOutcome> {
+        // 动作身份：以另一个已保存账号发送邀请（不写主会话本地通知）。
+        let acting_user_id = self.acting_identity(input.acting_user_id.as_ref()).cloned();
+        if let Some(acting_user_id) = acting_user_id {
+            return Ok(application::send_instance_invite_notification_as(
+                self.acting.as_ref(),
+                &acting_user_id,
+                input,
+            )
+            .await?);
+        }
         Ok(
             application::send_instance_invite_notification(&self.notification_actions()?, input)
                 .await?,

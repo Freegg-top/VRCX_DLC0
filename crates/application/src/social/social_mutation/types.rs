@@ -2,9 +2,11 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::accounts::ActingAccountClient;
 use crate::remote::VrchatRequestPort;
 use vrcx_0_application_core::RuntimeAuthScope;
 use vrcx_0_application_realtime::{RealtimeHostRuntime, SocialMutationStore};
+use vrcx_0_core::OwnerId;
 
 #[derive(Clone, Copy)]
 pub struct SocialMutationDeps<'a> {
@@ -13,6 +15,8 @@ pub struct SocialMutationDeps<'a> {
     pub auth_scope: &'a RuntimeAuthScope,
     pub remote_mutations: &'a vrcx_0_application_core::RemoteMutationGate,
     pub realtime: &'a Arc<RealtimeHostRuntime>,
+    /// 动作身份端口（多账号）：`actingUserId` 存在时用它执行远端请求。
+    pub(crate) acting: Option<&'a dyn ActingAccountClient>,
 }
 
 impl<'a> SocialMutationDeps<'a> {
@@ -22,6 +26,7 @@ impl<'a> SocialMutationDeps<'a> {
         auth_scope: &'a RuntimeAuthScope,
         remote_mutations: &'a vrcx_0_application_core::RemoteMutationGate,
         realtime: &'a Arc<RealtimeHostRuntime>,
+        acting: Option<&'a dyn ActingAccountClient>,
     ) -> Self {
         Self {
             store,
@@ -29,6 +34,7 @@ impl<'a> SocialMutationDeps<'a> {
             auth_scope,
             remote_mutations,
             realtime,
+            acting,
         }
     }
 }
@@ -39,6 +45,9 @@ pub struct SocialFriendMutationInput {
     pub target_user_id: String,
     #[serde(default)]
     pub target_display_name: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Debug, Deserialize, specta::Type)]

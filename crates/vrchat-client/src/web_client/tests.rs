@@ -475,3 +475,19 @@ fn clear_auth_cookies_drops_auth_keeps_two_factor() -> Result<()> {
     assert!(names.contains(&"twoFactorAuth"));
     Ok(())
 }
+
+#[test]
+fn retry_after_header_is_parsed_as_seconds() {
+    let mut headers = reqwest::header::HeaderMap::new();
+    assert_eq!(retry_after_seconds(&headers), None);
+
+    headers.insert(reqwest::header::RETRY_AFTER, "90".parse().unwrap());
+    assert_eq!(retry_after_seconds(&headers), Some(90));
+
+    // HTTP-date 形式不回退成猜测值，调用方使用默认退避。
+    headers.insert(
+        reqwest::header::RETRY_AFTER,
+        "Wed, 21 Oct 2015 07:28:00 GMT".parse().unwrap(),
+    );
+    assert_eq!(retry_after_seconds(&headers), None);
+}

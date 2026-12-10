@@ -16,7 +16,11 @@ import {
 export type { SocialStatusPreset } from './userProfileFields';
 
 export type SocialStatusDraft = {
-    status: UserStatus;
+    /**
+     * 当前状态；空串表示「未知 / 未选择」（聚焦副号时状态项不预选，
+     * 保存前必须显式选择，见 useCurrentUserSocialStatusDialog）。
+     */
+    status: UserStatus | '';
     statusDescription: string;
 };
 

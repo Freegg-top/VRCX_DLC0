@@ -6,6 +6,7 @@ use super::{
     LoginSessionRespondInput, LoginSessionStartInput, LoginSessionState, NonInteractiveAuthError,
     Result, RuntimeHostState, RuntimeRealtimeTransportEpoch, SavedAuthSnapshot,
 };
+use vrcx_0_application::auth::LoginFailureKind;
 
 impl RuntimeHostState {
     fn apply_login_transition(
@@ -44,6 +45,13 @@ impl RuntimeHostState {
 
     pub async fn start_auto_login(&self, input: AutoLoginStartInput) -> Result<AutoLoginOutcome> {
         self.web.clear_vrchat_config_snapshot();
+        let requested_user_id = input.user_id.trim().to_string();
+        if !requested_user_id.is_empty() && !self.is_account_online(&requested_user_id) {
+            // 用户点名的账号已经下线（「在线」开关为 false）：内部会话是纯
+            // 技术管道，按账号 order 静默认证第一个在线账号；没有在线账号
+            // 则返回 Cancelled（前端进入空状态，应用继续运行）。
+            return Ok(self.auto_login_via_online_accounts().await);
+        }
         self.runtime_context
             .login_session
             .auto_login_start(
@@ -55,6 +63,58 @@ impl RuntimeHostState {
             )
             .await
             .map_err(Into::into)
+    }
+
+    /// 自动登录降级：点名的账号已下线时，静默认证第一个在线账号。
+    ///
+    /// 只发生在启动自动恢复路径；手动登录 / 添加账号不受影响（登录成功
+    /// 会把自己的「在线」开关写回 true）。
+    async fn auto_login_via_online_accounts(&self) -> AutoLoginOutcome {
+        let session = match self.authenticate_first_online_account().await {
+            Ok(Some(Ok(session))) => session,
+            Ok(Some(Err(error))) => {
+                let reason = match error {
+                    NonInteractiveAuthError::InteractionRequired(reason) => reason,
+                    NonInteractiveAuthError::SessionInvalidated { reason, .. } => reason,
+                    NonInteractiveAuthError::Failed(reason) => reason,
+                };
+                tracing::warn!(
+                    reason,
+                    "no online account could be authenticated for auto-login"
+                );
+                return AutoLoginOutcome::Session(LoginSessionState::Failed {
+                    reason,
+                    kind: LoginFailureKind::Other,
+                    snapshot: None,
+                });
+            }
+            Ok(None) => {
+                tracing::info!("auto-login skipped because no account is online");
+                return AutoLoginOutcome::Session(LoginSessionState::Cancelled);
+            }
+            Err(error) => {
+                return AutoLoginOutcome::Session(LoginSessionState::Failed {
+                    reason: error.to_string(),
+                    kind: LoginFailureKind::Other,
+                    snapshot: None,
+                });
+            }
+        };
+        let snapshot = vrcx_0_application::auth::saved_snapshot(
+            self.runtime_context.auth_credentials.as_ref(),
+        )
+        .ok()
+        .map(Box::new);
+        match self.start_authenticated_runtime_session(session.clone()) {
+            Ok(_) => {
+                AutoLoginOutcome::Session(LoginSessionState::Authenticated { session, snapshot })
+            }
+            Err(error) => AutoLoginOutcome::Session(LoginSessionState::Failed {
+                reason: error.to_string(),
+                kind: LoginFailureKind::Other,
+                snapshot,
+            }),
+        }
     }
 
     pub async fn respond_login_session(
@@ -133,15 +193,7 @@ impl RuntimeHostState {
         )
     }
 
-    pub(super) async fn authenticate_non_interactive(
-        &self,
-    ) -> std::result::Result<AuthenticatedRuntimeSession, NonInteractiveAuthError> {
-        self.runtime_context
-            .noninteractive_auth
-            .authenticate_last_saved_user()
-            .await
-    }
-
+    /// 用某个已保存账号的凭据做静默认证（内部会话轮换 / 启动恢复共用）。
     pub(super) async fn authenticate_non_interactive_for_saved_user(
         &self,
         user_id: &str,

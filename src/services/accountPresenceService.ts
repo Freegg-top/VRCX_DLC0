@@ -1,0 +1,270 @@
+import {
+    commands,
+    type AccountPresence,
+    type AccountPresenceState
+} from '@/platform/tauri/bindings';
+import { readRemovedAccountIds } from '@/services/removedAccountsService';
+import { SECOND_MS } from '@/shared/constants/time';
+
+/**
+ * 各账号实时在场（B 线契约 `appAccountPresenceList`）。
+ *
+ * presence 是后端内存快照（活跃账号取主 realtime 投影，副号取第二通道快照），
+ * 没有前端事件可订阅，因此这里用「引用计数单例 + 定间隔轮询」把快照喂给 UI
+ * （样板：accountRegistryService 的温备同步状态轮询）。
+ *
+ * 副号快照常常只有 `worldId` 没有 `worldName`，这里用 worldId 查本地 world 缓存
+ * （`appWorldSummariesGet`，只读本地库、不发网络请求）补名；查不到就保持 null，
+ * 由副行文案回退到位置原文。
+ *
+ * 已移除账号（配置 removedAccounts）的在场记录整条丢弃：聚合卡 / 聚焦卡
+ * 不会再显示它们的实时状态。
+ */
+
+/** presence 轮询间隔：通道快照无推送事件，30 秒拉一次足够新鲜。 */
+const PRESENCE_POLL_INTERVAL_MS = 30 * SECOND_MS;
+
+const PRESENCE_STATES: readonly AccountPresenceState[] = [
+    'online',
+    'idle',
+    'offline'
+];
+
+/** userId → presence 映射（组件只消费这份快照）。 */
+export type AccountPresenceMap = Record<string, AccountPresence>;
+
+const EMPTY_SNAPSHOT: AccountPresenceMap = Object.freeze({});
+
+function normalizeText(value: unknown): string {
+    return typeof value === 'string' ? value.trim() : '';
+}
+
+function normalizeNullableText(value: unknown): string | null {
+    const text = normalizeText(value);
+    return text || null;
+}
+
+function normalizeState(value: unknown): AccountPresenceState {
+    return PRESENCE_STATES.includes(value as AccountPresenceState)
+        ? (value as AccountPresenceState)
+        : 'offline';
+}
+
+/** 清洗单条在场记录；缺 ownerUserId 的脏数据直接丢弃。 */
+function sanitizePresence(value: unknown): AccountPresence | null {
+    if (!value || typeof value !== 'object') {
+        return null;
+    }
+    const row = value as Record<string, unknown>;
+    const ownerUserId = normalizeText(row.ownerUserId);
+    if (!ownerUserId) {
+        return null;
+    }
+    return {
+        ownerUserId,
+        state: normalizeState(row.state),
+        statusDescription: normalizeText(row.statusDescription),
+        location: normalizeText(row.location),
+        worldId: normalizeNullableText(row.worldId),
+        worldName: normalizeNullableText(row.worldName)
+    };
+}
+
+/**
+ * 用本地 world 缓存补 `worldName`（只补缺名的那几条）。
+ *
+ * 缓存查不到时保持 null —— 调用方（accountPresenceLine）回退到位置原文，
+ * 不为了一个名字去打 VRChat 接口。
+ */
+async function resolveWorldNames(
+    presences: AccountPresence[]
+): Promise<AccountPresence[]> {
+    const pendingIds = Array.from(
+        new Set(
+            presences
+                .filter((presence) => presence.worldId && !presence.worldName)
+                .map((presence) => presence.worldId as string)
+        )
+    );
+    if (pendingIds.length === 0) {
+        return presences;
+    }
+    let summaries: Awaited<ReturnType<typeof commands.appWorldSummariesGet>>;
+    try {
+        summaries = await commands.appWorldSummariesGet(pendingIds);
+    } catch (error: unknown) {
+        console.warn('Failed to resolve presence world names:', error);
+        return presences;
+    }
+    const namesById = new Map<string, string>();
+    for (const worldId of pendingIds) {
+        const name = normalizeText(summaries?.[worldId]?.name);
+        if (name) {
+            namesById.set(worldId, name);
+        }
+    }
+    if (namesById.size === 0) {
+        return presences;
+    }
+    return presences.map((presence) => {
+        const name = presence.worldId
+            ? namesById.get(presence.worldId)
+            : undefined;
+        return name ? { ...presence, worldName: name } : presence;
+    });
+}
+
+/**
+ * 直调命令读一次快照；失败返回 null（区别于「读到空数组」）。
+ *
+ * 失败时调用方保留上一份快照：副行不会闪回同步状态文案。
+ * 读到的记录按「已移除账号」名单过滤（名单读失败时不过滤，保持原有展示）。
+ */
+async function fetchAccountPresences(): Promise<AccountPresence[] | null> {
+    try {
+        const rows = await commands.appAccountPresenceList();
+        if (!Array.isArray(rows)) {
+            return [];
+        }
+        const presences: AccountPresence[] = [];
+        for (const row of rows) {
+            const presence = sanitizePresence(row);
+            if (presence) {
+                presences.push(presence);
+            }
+        }
+        let removed: Set<string>;
+        try {
+            removed = new Set(await readRemovedAccountIds());
+        } catch (error: unknown) {
+            console.warn('Failed to read the removed account list:', error);
+            removed = new Set();
+        }
+        const visible = presences.filter(
+            (presence) => !removed.has(presence.ownerUserId)
+        );
+        return resolveWorldNames(visible);
+    } catch (error: unknown) {
+        console.warn('Failed to load account presences:', error);
+        return null;
+    }
+}
+
+// —— 引用计数轮询单例（多个组件共用一个定时器、一份快照） ——
+
+let snapshot: AccountPresenceMap = EMPTY_SNAPSHOT;
+let snapshotKey = '';
+let refreshPromise: Promise<void> | null = null;
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
+let pollSubscribers = 0;
+const snapshotListeners = new Set<() => void>();
+
+/** 快照内容指纹：内容没变就不换引用（useSyncExternalStore 要求引用稳定）。 */
+function presenceKey(presences: AccountPresence[]): string {
+    return JSON.stringify(
+        presences.map((presence) => [
+            presence.ownerUserId,
+            presence.state,
+            presence.statusDescription,
+            presence.location,
+            presence.worldId,
+            presence.worldName
+        ])
+    );
+}
+
+function buildSnapshot(presences: AccountPresence[]): AccountPresenceMap {
+    const next: AccountPresenceMap = {};
+    for (const presence of presences) {
+        next[presence.ownerUserId] = presence;
+    }
+    return next;
+}
+
+function notifySnapshotListeners(): void {
+    for (const listener of snapshotListeners) {
+        listener();
+    }
+}
+
+/** 立即刷新一次快照（并发调用合并成一次命令）。 */
+export function refreshAccountPresences(): Promise<void> {
+    if (!refreshPromise) {
+        refreshPromise = (async () => {
+            const rows = await fetchAccountPresences();
+            if (!rows) {
+                // 命令失败：保留上一份快照，避免副行闪回同步状态文案。
+                return;
+            }
+            const nextKey = presenceKey(rows);
+            if (nextKey === snapshotKey) {
+                return;
+            }
+            snapshotKey = nextKey;
+            snapshot = buildSnapshot(rows);
+            notifySnapshotListeners();
+        })().finally(() => {
+            refreshPromise = null;
+        });
+    }
+    return refreshPromise;
+}
+
+/** 调度下一轮轮询；订阅者全部退出、或已有新调度时不再续期。 */
+function schedulePresencePoll(): void {
+    pollTimer = globalThis.setTimeout(() => {
+        pollTimer = null;
+        void refreshAccountPresences().finally(() => {
+            if (pollSubscribers > 0 && pollTimer === null) {
+                schedulePresencePoll();
+            }
+        });
+    }, PRESENCE_POLL_INTERVAL_MS);
+}
+
+/**
+ * 订阅 presence 轮询（引用计数，聚合卡 / 聚焦卡等多个消费者共用同一个定时器）。
+ *
+ * 首个订阅者立即拉一次（挂载即有数据），之后每 30 秒一轮；
+ * 返回取消函数，最后一个订阅者退出时停表。
+ */
+export function startAccountPresenceWatch(): () => void {
+    pollSubscribers += 1;
+    if (pollSubscribers === 1) {
+        void refreshAccountPresences();
+        schedulePresencePoll();
+    }
+    return () => {
+        pollSubscribers = Math.max(0, pollSubscribers - 1);
+        if (pollSubscribers === 0 && pollTimer !== null) {
+            globalThis.clearTimeout(pollTimer);
+            pollTimer = null;
+        }
+    };
+}
+
+/** 订阅快照变化（useSyncExternalStore 用）。 */
+export function subscribeAccountPresences(listener: () => void): () => void {
+    snapshotListeners.add(listener);
+    return () => {
+        snapshotListeners.delete(listener);
+    };
+}
+
+/** 当前快照（内容不变时返回同一个引用）。 */
+export function getAccountPresenceSnapshot(): AccountPresenceMap {
+    return snapshot;
+}
+
+/** 测试用：停表并清空快照，让下一次订阅从干净状态开始。 */
+export function resetAccountPresenceWatch(): void {
+    if (pollTimer !== null) {
+        globalThis.clearTimeout(pollTimer);
+        pollTimer = null;
+    }
+    pollSubscribers = 0;
+    snapshotListeners.clear();
+    snapshot = EMPTY_SNAPSHOT;
+    snapshotKey = '';
+    refreshPromise = null;
+}

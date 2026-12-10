@@ -99,6 +99,11 @@ interface UserGroupsInput extends UserEndpointInput {
 
 interface CurrentUserUpdateInput extends UserEndpointInput {
     params?: CurrentUserUpdateRequest;
+    /**
+     * 动作身份（多账号）：以该已保存账号执行改状态 / 改签名。
+     * 缺省 = 活跃会话，命令 input 不带该字段（零回归）。
+     */
+    actingUserId?: string;
 }
 
 interface CurrentUserProfileUpdateInput {
@@ -383,7 +388,8 @@ async function getAllMutualFriends({ userId, signal }: MutualFriendsInput) {
 
 async function updateCurrentUser({
     userId,
-    params = {}
+    params = {},
+    actingUserId
 }: CurrentUserUpdateInput) {
     const normalizedUserId = userId?.trim() ?? '';
     if (!normalizedUserId) {
@@ -398,7 +404,9 @@ async function updateCurrentUser({
     );
     const cachedUser = getCachedQueryData(queryKey);
     const response = await commands.appVrchatCurrentUserUpdate({
-        params
+        params,
+        // 缺省不带字段：主会话原路径（零回归）。
+        ...(actingUserId ? { actingUserId } : {})
     });
     const json = unwrapVrchatUserResponse<UserRecord>(
         response,

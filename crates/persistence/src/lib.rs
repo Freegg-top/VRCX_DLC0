@@ -1,3 +1,4 @@
+pub mod account_overview;
 pub mod activity;
 pub mod activity_page;
 pub mod annual_recap;
@@ -14,8 +15,11 @@ mod error;
 pub mod favorites;
 pub mod feed;
 pub mod files;
+pub mod friend_groups;
+pub mod friend_network;
 pub mod friends;
 pub mod game_log;
+pub mod hot_worlds;
 pub mod legacy_migration;
 pub mod legacy_vrcx;
 pub mod local_moderation;
@@ -35,6 +39,7 @@ pub mod screenshot_favorites;
 pub mod secrets;
 pub mod social_aggregates;
 pub mod storage;
+pub mod watched_users;
 pub mod worlds;
 
 pub mod maintenance {

@@ -1,73 +1,4 @@
 {
-    "empty_state": {
-        "dashboard_title": "Stelle dein Dashboard zusammen",
-        "dashboard_description": "Füge die Ansichten hinzu, die du oft brauchst, damit alles Wichtige an einem Ort bereitsteht.",
-        "theme_catalog_title": "Zurzeit sind keine Themes verfügbar",
-        "theme_catalog_description": "Community-Themes erscheinen hier, sobald der Katalog verfügbar ist.",
-        "app_launcher_title": "Lege fest, was mit VRChat startet",
-        "app_launcher_description": "Füge eine App oder Verknüpfung hinzu und lege fest, wann sie geöffnet werden soll.",
-        "app_launcher_selection_title": "App oder Verknüpfung auswählen",
-        "app_launcher_selection_description": "App auswählen, um den Startzeitpunkt zu bearbeiten.",
-        "feed_title": "Noch keine Freundesaktivität",
-        "feed_description": "Solange VRCX-0 läuft, erscheint hier, wenn Freunde online gehen, die Welt wechseln oder ihr Profil ändern.",
-        "game_log_title": "Noch keine VRChat-Aktivität",
-        "game_log_description": "Lass VRCX-0 laufen und starte VRChat. Besuchte Welten, Spieler und andere Aktivitäten erscheinen hier, während du spielst.",
-        "game_log_disabled_description": "Das Speichern des Spielprotokolls ist ausgeschaltet, neue Aktivitäten werden nicht gespeichert.",
-        "game_log_enable_action": "In den Einstellungen einschalten",
-        "game_log_unavailable_description": "VRCX-0 hat den VRChat-Logordner auf diesem Computer nicht gefunden, daher werden keine neuen Aktivitäten aufgezeichnet. Du kannst Logdateien aber manuell importieren.",
-        "game_log_unsupported_description": "Auf diesem System können VRChat-Logs nicht gelesen werden, daher lassen sich hier keine Spielaktivitäten aufzeichnen.",
-        "my_avatars_title": "Noch keine hochgeladenen Avatare",
-        "my_avatars_description": "Avatare, die du in VRChat hochlädst, erscheinen hier.",
-        "search_no_results": "Keine Ergebnisse gefunden",
-        "search_try_another": "Versuche einen anderen Namen oder eine allgemeinere Suche.",
-        "search_user_title": "Personen finden",
-        "search_user_description": "Suche nach einem Anzeigenamen, um eine Person zu finden und ihr Profil zu öffnen.",
-        "search_world_title": "Eine Welt finden",
-        "search_world_description": "Suche nach einem Namen oder wähle eine Kategorie, um einen neuen Ort zu entdecken.",
-        "search_group_title": "Eine Gruppe finden",
-        "search_group_description": "Suche nach einem Gruppennamen, um eine Community zu entdecken.",
-        "search_avatar_title": "Einen Avatar finden",
-        "search_avatar_description": "Gib mindestens drei Zeichen ein, um nach einem Avatar zu suchen.",
-        "search_avatar_provider_description": "Wähle zuerst einen Anbieter für die Avatar-Suche aus.",
-        "clear_search": "Suche löschen",
-        "set_up_avatar_search": "Avatar-Suche einrichten",
-        "favorite_remote_groups_title": "Noch keine VRChat-Favoritengruppen",
-        "favorite_remote_groups_description": "Favoritengruppen aus deinem VRChat-Konto erscheinen hier.",
-        "favorite_local_groups_title": "Noch keine lokalen Gruppen",
-        "favorite_local_groups_description": "Erstelle eine lokale Gruppe, um deine Favoriten nach deinen Wünschen zu ordnen.",
-        "avatar_history_title": "Noch kein Avatarverlauf",
-        "avatar_history_description": "Kürzlich verwendete Avatare erscheinen hier für einen schnellen Zugriff.",
-        "favorite_choose_group_description": "Wähle eine Gruppe aus, um die darin gespeicherten Favoriten zu sehen.",
-        "favorite_friends_title": "Noch keine favorisierten Freunde in dieser Gruppe",
-        "favorite_friends_description": "Personen, die du dieser Favoritengruppe hinzufügst, erscheinen hier.",
-        "favorite_worlds_title": "Noch keine favorisierten Welten in dieser Gruppe",
-        "favorite_worlds_description": "Welten, die du in dieser Favoritengruppe speicherst, erscheinen hier.",
-        "favorite_avatars_title": "Noch keine favorisierten Avatare in dieser Gruppe",
-        "favorite_avatars_description": "Avatare, die du in dieser Favoritengruppe speicherst, erscheinen hier.",
-        "find_more_friends": "Personen finden",
-        "find_more_worlds": "Welten entdecken",
-        "find_more_avatars": "Avatare finden",
-        "friend_history_title": "Noch kein Freundesverlauf",
-        "friend_history_description": "Neue und entfernte Freunde, Anfragen und Profiländerungen erscheinen hier.",
-        "notifications_title": "Noch keine Benachrichtigungen",
-        "notifications_description": "Einladungen, Freundschaftsanfragen, Gruppenmeldungen und andere VRChat-Benachrichtigungen erscheinen hier.",
-        "notifications_filter_description": "Versuche eine andere Suche oder zeige weitere Benachrichtigungstypen an.",
-        "clear_search_and_filters": "Suche und Filter löschen",
-        "mutual_friends_title": "Sieh, wie deine Freunde verbunden sind",
-        "mutual_friends_description": "Lade gemeinsame Freunde, um die Communities in deiner Freundesliste als Karte darzustellen.",
-        "load_mutual_friends": "Gemeinsame Freunde laden",
-        "gallery_images_title": "Noch keine Bilder",
-        "gallery_images_description": "Bilder, die du in VRChat hochlädst, erscheinen hier.",
-        "inventory_title": "Noch keine Inventargegenstände",
-        "inventory_description": "Gegenstände und Geschenke aus deinem VRChat-Inventar erscheinen hier.",
-        "prints_title": "Noch keine VRChat Prints",
-        "prints_description": "Prints, die du in VRChat erstellst, erscheinen hier.",
-        "world_screenshots_description": "Screenshots, die du in dieser Welt aufnimmst, erscheinen hier.",
-        "schedule_rules_title": "Noch keine Zeitregeln",
-        "schedule_rules_description": "Füge Zeitregeln hinzu, die deinen Status, Statustext oder deine Pronomen automatisch ändern.",
-        "context_rules_title": "Noch keine Instanzregeln",
-        "context_rules_description": "Füge Regeln hinzu, die deinen Status passend zur Instanz, Welt oder zu anwesenden Freunden ändern."
-    },
     "browse_history": {
         "title": "Verlauf",
         "description": "Zuletzt angesehene Benutzer, Welten, Avatare und Gruppen.",
@@ -117,6 +48,24 @@
         },
         "clear_failed": "Der Verlauf konnte nicht gelöscht werden.",
         "remove_failed": "Der Eintrag konnte nicht aus dem Verlauf entfernt werden."
+    },
+    "watchedUsers": {
+        "title": "Beobachtungsliste",
+        "description": "Beobachtete Spieler. Aufgrund von VRChat-Plattformlimits ist der Online-Status von Nicht-Freunden nicht sichtbar; Avatar-, Status- und Bio-Änderungen erscheinen im Feed.",
+        "search_placeholder": "Beobachtete Spieler suchen",
+        "loading": "Beobachtungsliste wird geladen",
+        "load_error": "Die Beobachtungsliste konnte nicht geladen werden.",
+        "empty_title": "Noch keine beobachteten Spieler",
+        "empty_description": "Öffne das Profil eines Nicht-Freundes und wähle im Menü 'Beobachten', um ihn hier hinzuzufügen.",
+        "no_results_title": "Keine passenden Spieler",
+        "no_results_description": "Versuche es mit einem anderen Anzeigenamen.",
+        "added_at": "Beobachtet",
+        "unknown_date": "Unbekanntes Datum",
+        "remove_failed": "Die Beobachtung des Spielers konnte nicht beendet werden.",
+        "actions": {
+            "open_profile": "Profil von {name} öffnen",
+            "unwatch": "Nicht mehr beobachten"
+        }
     },
     "assistant": {
         "title": "Social AI",
@@ -354,7 +303,6 @@
             "unknown_author": "Unbekannter Autor"
         }
     },
-    "language": "Deutsch (de)",
     "data_dir_migration": {
         "title": "Datenordner ändern",
         "description": "Wähle, welche Daten du im neuen Ordner verwenden möchtest.",
@@ -979,6 +927,9 @@
             }
         }
     },
+    "nav": {
+        "unsupported_items": "{count} Einträge werden noch nicht unterstützt"
+    },
     "nav_tooltip": {
         "friends_locations": "Freundesstandorte",
         "feed": "Feed",
@@ -992,6 +943,8 @@
         "favorite_avatars": "Favoriten-Avatare",
         "favorite_import": "Favoriten-Import",
         "my_avatars": "Meine Avatare",
+        "friend_avatars": "Avatare der Freunde",
+        "friend_worlds": "Welten der Freunde",
         "social": "Sozial",
         "friend_log": "Freundschaftsverlauf",
         "moderation": "Moderation",
@@ -1209,7 +1162,8 @@
             "screenshots": "Screenshot-Details",
             "image_viewer": "Vollbild-Bildbetrachter",
             "selection": "Auswahl in Screenshots und Favoriten",
-            "gallery_inventory": "Galerie und Inventar"
+            "gallery_inventory": "Galerie und Inventar",
+            "accounts": "Konten"
         },
         "navigation_items": "Navigationseintrag 1–9 öffnen",
         "hold_for_hints": "Tastenkürzel anzeigen (gedrückt halten)",
@@ -1231,6 +1185,7 @@
         },
         "action": {
             "lock": "Sperren",
+            "lock_tooltip": "App sperren",
             "unlock": "Entsperren",
             "forgot": "Sperrpasswort vergessen?",
             "back": "Zurück",
@@ -1259,7 +1214,7 @@
         },
         "settings": {
             "label": "Privatsphäre-Sperre",
-            "description": "Verbirgt das Fenster hinter einem Sperrpasswort, während VRCX-0 weiter aufzeichnet. Sperren über das Tray-Menü oder das Kontomenü in der Seitenleiste.",
+            "description": "Verbirgt das Fenster hinter einem Sperrpasswort, während VRCX-0 weiter aufzeichnet. Sperren über das Tray-Menü oder die Sperr-Schaltfläche oben in der Seitenleiste.",
             "status_set": "Passwort festgelegt",
             "status_unset": "Kein Passwort"
         },
@@ -1321,8 +1276,6 @@
         "filter_groups": "Gruppen filtern",
         "filter_instances": "Instanzen filtern",
         "filter_no_results": "Keine Treffer",
-        "self_more_actions": "Mehr",
-        "switch_account": "Konto wechseln",
         "favorite": "Favoriten",
         "same_instance": "Gleiche Instanz",
         "you_are_here": "Du bist hier",
@@ -1477,8 +1430,7 @@
                 "with_password_hint": "Zum Anmelden klicken",
                 "without_password": "Kein Passwort gespeichert",
                 "without_password_hint": "Klicken, um Passwort oder QR-Code zu nutzen",
-                "requires_login": "Anmeldung nötig",
-                "switch_requires_login": "Kein Passwort gespeichert · öffnet die Anmeldung"
+                "requires_login": "Anmeldung nötig"
             },
             "expired_account": {
                 "title": "Sitzung von {name} abgelaufen",
@@ -1511,7 +1463,12 @@
                 "Offline": "Offline",
                 "Status": "Status",
                 "Avatar": "Avatar",
-                "Bio": "Bio"
+                "Bio": "Bio",
+                "GroupChange": "Gruppenänderung"
+            },
+            "group_change": {
+                "joined": "Beigetreten",
+                "left": "Verlassen"
             },
             "toolbar": {
                 "all_types": "Alle",
@@ -1848,6 +1805,49 @@
                 "avatar_image_updated_for_value": "Avatar-Bild für {value} aktualisiert",
                 "open_value": "{value} öffnen"
             }
+        },
+        "friend_avatars": {
+            "header": "Avatare der Freunde",
+            "description": "Sieh dir die Avatare an, die jeder Freund getragen hat, sortiert in öffentliche und private. Daten umfassen nur beobachtete Wechsel während VRCX-0 lief.",
+            "select_hint_title": "Freund wählen",
+            "select_hint": "Wähle einen Freund, um seine getragenen Avatare zu sehen.",
+            "select_friend": "Freund auswählen…",
+            "search_avatar": "Avatare suchen…",
+            "no_friend_matches": "Keine passenden Freunde",
+            "no_results_title": "Keine passenden Avatare",
+            "no_results": "Keine Avatare entsprechen der aktuellen Suche oder dem Filter.",
+            "summary": "{name} hat {total} Avatare getragen",
+            "empty_title": "Keine Avataraufzeichnungen",
+            "empty": "Noch keine Avataraufzeichnungen für diesen Freund. Beobachtete Wechsel erscheinen hier.",
+            "loading": "Lädt…",
+            "current_badge": "Aktuell",
+            "public_badge": "Öffentlich",
+            "private_badge": "Privat",
+            "deleted_badge": "Gelöscht",
+            "public_count": "Öffentlich {count}",
+            "private_count": "Privat {count}",
+            "seen_range": "Getragen {first} ~ {last}",
+            "show_more": "Mehr anzeigen",
+            "filter": {
+                "all": "Alle"
+            }
+        },
+        "friend_worlds": {
+            "header": "Welten der Freunde",
+            "description": "Welten, in denen jeder Freund beim Spielen gesehen wurde, mit Spielzeit und Anzahl der Besuche. Es zählen nur Beobachtungen während VRCX-0 lief.",
+            "select_friend": "Freund auswählen…",
+            "no_matches": "Keine passenden Freunde",
+            "sort_time": "Nach Zeit",
+            "sort_count": "Nach Besuchen",
+            "summary": "Welten von {name}: {total} · Insgesamt {time}",
+            "select_hint": "Wähle einen Freund, um seine Welten zu sehen",
+            "empty": "Noch keine Welt-Einträge für diesen Freund",
+            "loading": "Lädt…",
+            "error": "Welt-Einträge konnten nicht geladen werden.",
+            "current_badge": "Aktuell",
+            "visits": "{count} Besuche",
+            "col_last": "Zuletzt: ",
+            "show_more": "Mehr anzeigen"
         },
         "search": {
             "search_placeholder": "Suchen",
@@ -2332,6 +2332,9 @@
                 "open_value": "{value} öffnen"
             },
             "bulk_selected": "{count} ausgewählt",
+            "friend_number_toggle": "Modus der Freundesnummer wechseln",
+            "friend_number_label_official": "Offizielle Nummer",
+            "friend_number_label_remapped": "Komprimierte Nummer",
             "search_scope": "Suchen in"
         },
         "charts": {
@@ -3548,6 +3551,10 @@
                     "header": "Freundesverlauf",
                     "hide_unfriends": "Entfreundungen ausblenden",
                     "show_notification_dot": "Benachrichtigungspunkt für Freundesverlauf anzeigen"
+                },
+                "player_list": {
+                    "show_mutual_friends_badge": "Abzeichen für gemeinsame Freunde anzeigen",
+                    "show_mutual_friends_badge_description": "Zeigt an, wie viele gemeinsame Freunde und Gruppen du mit den Spielern der aktuellen Instanz teilst. Anfragen sind ratenlimitiert und werden zwischengespeichert."
                 }
             },
             "notifications": {
@@ -4162,6 +4169,10 @@
                 "requery": "Erneut abfragen",
                 "show": "Ergebnisse anzeigen",
                 "hide": "Ausblenden"
+            },
+            "mutual_badges": {
+                "mutual_friends": "{count} gemeinsame Freunde",
+                "mutual_groups": "{count} gemeinsame Gruppen"
             }
         },
         "auth": {
@@ -4764,6 +4775,8 @@
                 "decline_friend_request": "Freundschaftsanfrage ablehnen",
                 "cancel_friend_request": "Freundschaftsanfrage zurückziehen",
                 "send_friend_request": "Freundschaftsanfrage senden",
+                "watch": "Beobachten",
+                "unwatch": "Nicht mehr beobachten",
                 "show_avatar_author": "Avatar-Autor anzeigen",
                 "show_fallback_avatar": "Fallback-Avatar-Details anzeigen",
                 "show_previous_instances": "Instanzverlauf anzeigen",
@@ -5168,6 +5181,7 @@
                 "friend": "Freund",
                 "request_received": "Freundschaftsanfrage erhalten",
                 "request_sent": "Freundschaftsanfrage gesendet",
+                "watched": "Beobachtet",
                 "avatar_hidden": "Avatar ausgeblendet",
                 "interaction_off": "Avatar-Interaktion deaktiviert",
                 "chatbox_muted": "Chatbox stummgeschaltet"
@@ -7999,6 +8013,7 @@
             "moderation_history_table": "Tabelle für den Moderationsverlauf.",
             "my_avatars": "Meine Avatare",
             "my_avatars_browser_with_grid_and_table_modes": "Browser für eigene Avatare mit Raster- und Tabellenansicht.",
+            "each_friends_observed_avatar_history_backed_by_lo": "Beobachtete Avatar-Historie jedes Freundes.",
             "notification": "Benachrichtigung",
             "notification_center_table": "Tabelle für das Benachrichtigungscenter.",
             "friends": "Freunde",
@@ -8062,5 +8077,136 @@
             "clear": "Löschen",
             "cleared": "Gespeichertes Passwort gelöscht"
         }
+    },
+    "accounts": {
+        "welcome": {
+            "title": "Willkommen bei VRCX_DLC",
+            "description": "Füge ein VRChat-Konto hinzu, um loszulegen",
+            "add_account": "Konto hinzufügen"
+        },
+        "add_account": "Konto hinzufügen",
+        "add": {
+            "title": "Konto hinzufügen",
+            "intro": "Konto Nr. {index} wird zu VRCX_DLC hinzugefügt.",
+            "intro_refresh": "Die Anmeldedaten von {name} werden aktualisiert. Die aktuelle Sitzung bleibt davon unberührt.",
+            "current_prefix": "Das aktuelle Konto",
+            "current_suffix": "bleibt angemeldet und wird nicht abgemeldet.",
+            "tab_password": "Konto & Passwort",
+            "tab_qr": "QR-Code",
+            "field": {
+                "username": "Benutzername",
+                "password": "Passwort",
+                "save_credentials": "Zugangsdaten speichern"
+            },
+            "hint": {
+                "already_in_list": "Dieses Konto ist bereits in der Liste. Wenn du fortfährst, werden die Zugangsdaten aktualisiert."
+            },
+            "validation": {
+                "username_required": "Benutzernamen eingeben",
+                "password_required": "Passwort eingeben",
+                "code_invalid": "6-stelligen Code eingeben"
+            },
+            "login": "Anmelden",
+            "signing_in": "Anmeldung läuft…",
+            "qr": {
+                "hint": "Mit der VRChat-App scannen · 2 Minuten gültig",
+                "start": "QR-Code abrufen",
+                "retry": "Neuen QR-Code abrufen"
+            },
+            "two_factor": {
+                "title": "Bestätigung in zwei Schritten",
+                "totp": "Gib den 6-stelligen Code aus deiner Authentifizierungs-App ein.",
+                "emailOtp": "Gib den 6-stelligen Code aus der E-Mail ein.",
+                "verify": "Bestätigen",
+                "verifying": "Wird bestätigt…",
+                "back": "Zurück"
+            },
+            "error": {
+                "login_failed": "Anmeldung fehlgeschlagen. Versuche es erneut.",
+                "code_invalid": "Der Code ist nicht korrekt. Versuche es erneut.",
+                "device_failed": "QR-Anmeldung fehlgeschlagen. Versuche es erneut.",
+                "expired": "Der QR-Code ist abgelaufen. Rufe einen neuen ab."
+            },
+            "toast": {
+                "added": "{name} hinzugefügt",
+                "updated": "{name} aktualisiert"
+            },
+            "confirm_cancel": {
+                "title": "Anmeldung abbrechen?",
+                "description": "Die Anmeldung läuft noch. Beim Abbrechen musst du neu beginnen.",
+                "confirm": "Anmeldung abbrechen",
+                "cancel": "Weiter anmelden"
+            }
+        },
+        "focus_account": "Auf {name} fokussieren",
+        "restore_merged": "Zusammengeführte Ansicht wiederherstellen",
+        "restore_merged_button": "Zurück zur zusammengeführten Ansicht",
+        "account_settings": "Kontoeinstellungen…",
+        "remove_from_list": "Aus der Liste entfernen…",
+        "remove_confirm": {
+            "title": "{name} entfernen?",
+            "description": "Dieses Konto wird nicht mehr angezeigt und die gespeicherten Anmeldedaten werden gelöscht. Der Verlauf bleibt erhalten – füge das Konto erneut hinzu, um ihn wiederherzustellen.",
+            "confirm": "Entfernen"
+        },
+        "remove_failed": "Das Konto konnte nicht entfernt werden. Bitte später erneut versuchen",
+        "acting_as": "Aktionen werden als {name} ausgeführt",
+        "only_active_actions": "Nur für das aktive Konto verfügbar",
+        "status": {
+            "live": "Live",
+            "syncing": "Synchronisierung…",
+            "offline_history": "Offline · nur Verlauf",
+            "realtime": "Echtzeit"
+        },
+        "realtime": {
+            "toggle_label": "Online",
+            "set_online": "Online setzen",
+            "set_offline": "Offline setzen"
+        },
+        "sync": {
+            "syncing": "Synchronisierung…",
+            "synced_ago": "Synchronisiert vor {minutes} Min.",
+            "synced_ago_hours": "Synchronisiert vor {hours} Std.",
+            "never_synced": "Noch nicht synchronisiert",
+            "stale_credentials": "Zugangsdaten abgelaufen, bitte erneut anmelden",
+            "logged_out": "Abgemeldet (Kontodaten bleiben erhalten)"
+        },
+        "settings": {
+            "header": "Konten",
+            "description": "Lokale Datenmenge je gespeichertem Konto.",
+            "refresh": "Konten aktualisieren",
+            "empty": "Noch keine gespeicherten Konten.",
+            "master_toggle_label": "Mehrkontenmodus",
+            "master_toggle_description": "Zeigt bei zwei oder mehr gespeicherten Konten die zusammengeführte Ansicht, den Kontofokus und den Schalter „Online“ pro Konto.",
+            "master_toggle_disabled_hint": "Ausgeschaltet: Die App zeigt eine Einzelkonten-Ansicht (keine zusammengeführte Ansicht, kein Fokus, keine Online-Schalter)."
+        },
+        "summary": {
+            "friends": "Freunde {count}",
+            "feed": "Feed {count}",
+            "unread": "Ungelesen {count}"
+        },
+        "overflow_tooltip": "{count} weitere Konten",
+        "source_column": "Quelle",
+        "source_column_mode": {
+            "label": "Quellenspalte",
+            "auto": "Automatisch (2+ Konten)",
+            "always": "Immer anzeigen",
+            "never": "Nie anzeigen"
+        },
+        "accounts_column": "Konten",
+        "shared_accounts": "Mit {count} Konten gemeinsam",
+        "shortcuts": {
+            "focus_account": "Konto 1–9 fokussieren",
+            "restore_merged": "Zusammengeführte Ansicht wiederherstellen"
+        },
+        "aggregate": {
+            "label": "Online-Konten",
+            "focus_account": "Auf {name} fokussieren",
+            "presence": {
+                "online": "Online",
+                "idle": "Inaktiv",
+                "offline": "Offline"
+            }
+        },
+        "relogin": "Erneut anmelden"
     }
 }

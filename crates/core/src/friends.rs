@@ -162,6 +162,49 @@ impl FriendRecord {
         ])
         .to_string()
     }
+
+    /// 名册头像 URL：优先 WS 原始缩略图字段，其次全尺寸，最后渲染用的
+    /// `iconUrl`（VRChat 服务端给出的缩略图 / 资料图）。
+    ///
+    /// 返回空串表示该记录没有头像信息；持久化层对空串保留已有值。
+    pub fn avatar_url(&self) -> &str {
+        first_non_empty([
+            self.extra
+                .get(AVATAR_THUMBNAIL_URL_KEY)
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+            self.extra
+                .get(AVATAR_IMAGE_URL_KEY)
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+            self.icon_url.as_str(),
+        ])
+    }
+}
+
+/// 好友 / 用户 JSON 里的头像字段。
+///
+/// 列表渲染（`userImage` → `iconUrl`）走的是缩略图尺寸，因此名册落库也用
+/// `currentAvatarThumbnailImageUrl`，保证与非活跃账号的简行头像同源。
+pub const AVATAR_THUMBNAIL_URL_KEY: &str = "currentAvatarThumbnailImageUrl";
+pub const AVATAR_IMAGE_URL_KEY: &str = "currentAvatarImageUrl";
+
+/// 从用户 JSON 提取名册头像 URL（缩略图 → 全尺寸 → iconUrl，空串表示未知）。
+pub fn avatar_url_from_value(value: &Value) -> &str {
+    first_non_empty([
+        value
+            .get(AVATAR_THUMBNAIL_URL_KEY)
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+        value
+            .get(AVATAR_IMAGE_URL_KEY)
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+        value
+            .get("iconUrl")
+            .and_then(Value::as_str)
+            .unwrap_or_default(),
+    ])
 }
 
 pub const FRIEND_PRESENCE_KEYS: &[&str] = &[
@@ -326,10 +369,59 @@ pub fn meaningful_display_name(
 #[cfg(test)]
 mod tests {
     use super::{
-        meaningful_display_name, FriendBaselineEntry, FriendBaselinePresence, FriendRecord,
-        FriendRosterBaseline, FRIEND_PRESENCE_KEYS,
+        avatar_url_from_value, meaningful_display_name, FriendBaselineEntry,
+        FriendBaselinePresence, FriendRecord, FriendRosterBaseline, FRIEND_PRESENCE_KEYS,
     };
     use serde_json::{json, Value};
+
+    #[test]
+    fn avatar_url_prefers_the_thumbnail_and_falls_back_size_by_size() {
+        let value = json!({
+            "currentAvatarThumbnailImageUrl": " https://images.example/thumb.png ",
+            "currentAvatarImageUrl": "https://images.example/full.png",
+            "iconUrl": "https://images.example/icon.png"
+        });
+        assert_eq!(
+            avatar_url_from_value(&value),
+            "https://images.example/thumb.png"
+        );
+
+        let value = json!({
+            "currentAvatarImageUrl": "https://images.example/full.png",
+            "iconUrl": "https://images.example/icon.png"
+        });
+        assert_eq!(
+            avatar_url_from_value(&value),
+            "https://images.example/full.png"
+        );
+
+        let value = json!({"iconUrl": "https://images.example/icon.png"});
+        assert_eq!(
+            avatar_url_from_value(&value),
+            "https://images.example/icon.png"
+        );
+
+        let value = json!({"currentAvatarThumbnailImageUrl": "  "});
+        assert_eq!(avatar_url_from_value(&value), "");
+    }
+
+    #[test]
+    fn friend_record_avatar_url_reads_extra_before_the_named_icon_url() {
+        let record: FriendRecord = serde_json::from_value(json!({
+            "id": "usr_friend",
+            "iconUrl": "https://images.example/icon.png",
+            "currentAvatarThumbnailImageUrl": "https://images.example/thumb.png"
+        }))
+        .unwrap();
+        assert_eq!(record.avatar_url(), "https://images.example/thumb.png");
+
+        let record: FriendRecord = serde_json::from_value(json!({
+            "id": "usr_friend",
+            "iconUrl": "https://images.example/icon.png"
+        }))
+        .unwrap();
+        assert_eq!(record.avatar_url(), "https://images.example/icon.png");
+    }
 
     #[test]
     fn friend_record_owns_icon_url_as_a_named_field() {

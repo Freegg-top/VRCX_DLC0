@@ -3,6 +3,8 @@ import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountSigilGroup } from '@/components/accounts/AccountSigilGroup';
+import { useFriendAccountIdentities } from '@/components/accounts/useFriendAccountIdentities';
 import type { AppColumnDef } from '@/components/data-table/appTable';
 import { DataTableHeaderLabel } from '@/components/data-table/DataTableSortButton';
 import {
@@ -18,6 +20,7 @@ import { LanguageCodeBadge } from '@/components/language/LanguageCodeBadge';
 import { BioLinkFavicon } from '@/components/media/BioLinkFavicon';
 import { FadeInImage } from '@/components/media/FadeInImage';
 import { UserStatusDot } from '@/components/UserStatusDot';
+import { getRemappedFriendNumber } from '@/domain/friends/friendNumberRemap';
 import { timeToText } from '@/lib/dateTime';
 import { cn } from '@/lib/utils';
 import {
@@ -51,6 +54,11 @@ type FriendListColumnsOptions = {
     onToggleSelectedFriend(friendId: string): void;
     randomUserColours: boolean;
     randomUserColourStyle: UserNameColourStyle;
+    /**
+     * 好友序号重编排映射（用户 ID → 1..N 压缩序号）；
+     * 为 null 表示开关关闭，继续显示官方好友号。
+     */
+    remappedFriendNumbers: ReadonlyMap<string, number> | null;
 };
 
 function parseListNumber(value: unknown): number {
@@ -99,6 +107,12 @@ function bioLinks(row: FriendListRow): string[] {
         : [];
 }
 
+/** 「账号」列单元格：哪些账号与该好友共友（真实名册归属）。 */
+function FriendListAccountsCell({ friendId }: { friendId: string }) {
+    const identities = useFriendAccountIdentities(friendId);
+    return <AccountSigilGroup identities={identities} />;
+}
+
 export function useFriendListColumns({
     bulkUnfriendMode,
     currentUserId,
@@ -106,7 +120,8 @@ export function useFriendListColumns({
     onConfirmDeleteFriend,
     onToggleSelectedFriend,
     randomUserColours,
-    randomUserColourStyle
+    randomUserColourStyle,
+    remappedFriendNumbers
 }: FriendListColumnsOptions) {
     const { t } = useTranslation();
     const isDarkMode =
@@ -156,7 +171,12 @@ export function useFriendListColumns({
                     tableHeadClassName: DATA_TABLE_NUMERIC_HEADER_CLASS_NAME,
                     tableCellClassName: DATA_TABLE_NUMERIC_CELL_CLASS_NAME
                 },
+                // 开启重编排时按压缩序号取值/排序，顺序仍完全跟随官方号顺序。
                 accessorFn: (row) =>
+                    getRemappedFriendNumber(
+                        remappedFriendNumbers,
+                        normalizeId(row?.id)
+                    ) ||
                     parseListNumber(row?.$friendNumber ?? row?.friendNumber),
                 header: ({ column }) => (
                     <SortButton
@@ -167,7 +187,7 @@ export function useFriendListColumns({
                     />
                 ),
                 cell: ({ row }) => (
-                    <span>
+                    <span className="tabular-nums">
                         {parseListNumber(row.getValue('friendNumber')) || ''}
                     </span>
                 )
@@ -305,6 +325,29 @@ export function useFriendListColumns({
                         </span>
                     );
                 }
+            },
+            {
+                // 「账号」列：72px 固定、不可排序；数据为真实名册归属。
+                id: 'accounts',
+                size: 72,
+                minSize: 72,
+                maxSize: 72,
+                enableResizing: false,
+                enableSorting: false,
+                meta: {
+                    label: t('accounts.accounts_column'),
+                    tableCellClassName: DATA_TABLE_CONTROL_CELL_CLASS_NAME
+                },
+                header: () => (
+                    <DataTableHeaderLabel>
+                        {t('accounts.accounts_column')}
+                    </DataTableHeaderLabel>
+                ),
+                cell: ({ row }) => (
+                    <FriendListAccountsCell
+                        friendId={normalizeId(row.original?.id)}
+                    />
+                )
             },
             {
                 id: 'language',
@@ -604,6 +647,7 @@ export function useFriendListColumns({
             onToggleSelectedFriend,
             randomUserColours,
             randomUserColourStyle,
+            remappedFriendNumbers,
             t
         ]
     );

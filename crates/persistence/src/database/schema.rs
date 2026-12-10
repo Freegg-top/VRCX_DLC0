@@ -172,6 +172,34 @@ fn ensure_user_store_statements(db: &DatabaseService, user_prefix: &str) -> Resu
         format!(
             "CREATE TABLE IF NOT EXISTS {user_prefix}_mutual_graph_meta (friend_id TEXT PRIMARY KEY, last_fetched_at TEXT, opted_out INTEGER DEFAULT 0, total_count INTEGER)"
         ),
+        // 关注的非好友玩家列表：表名本身按账号（user_prefix）隔离，
+        // 所有查询都必须经由 user_prefix 拼接表名，从而天然带上 owner 过滤。
+        format!(
+            "CREATE TABLE IF NOT EXISTS {user_prefix}_watched_users (
+                user_id TEXT PRIMARY KEY,
+                display_name TEXT NOT NULL DEFAULT '',
+                added_at TEXT NOT NULL DEFAULT ''
+            )"
+        ),
+        // 「好友的好友」反查结果缓存：同样按账号分表。
+        // mutual_ids 存 JSON 字符串数组；last_fetched_at 由后端写 RFC3339。
+        format!(
+            "CREATE TABLE IF NOT EXISTS {user_prefix}_friend_network_user (
+                user_id TEXT PRIMARY KEY,
+                mutual_ids TEXT NOT NULL DEFAULT '[]',
+                last_fetched_at TEXT,
+                opted_out INTEGER NOT NULL DEFAULT 0
+            )"
+        ),
+        // 好友分组快照：同样按账号分表。
+        // group_ids 存 `[{"id","name"}]` 的 JSON 数组；updated_at 由后端写 RFC3339。
+        format!(
+            "CREATE TABLE IF NOT EXISTS {user_prefix}_friend_group_snapshot (
+                user_id TEXT PRIMARY KEY,
+                group_ids TEXT NOT NULL DEFAULT '[]',
+                updated_at TEXT
+            )"
+        ),
     ] {
         db.execute_non_query(&sql, &Default::default())?;
     }

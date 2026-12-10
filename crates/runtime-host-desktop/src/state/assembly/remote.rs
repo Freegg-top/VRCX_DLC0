@@ -14,8 +14,8 @@ use vrcx_0_outbound_adapters::{
     CachedWorldNameResolver, CachedWorldResponseProjection, LocalAvatarApplicationAdapter,
     LocalMediaUploadAdapter, LocalModerationSyncStore, LocalNotificationWebhookTransport,
     LocalPrintAdapter, LocalProfileBioStore, LocalQuickSearchDetailStore, PersistenceRealtimeStore,
-    VrchatApiRemote, VrchatAvatarRemote, VrchatCurrentUserMutationRemote, VrchatFavoriteRemote,
-    VrchatRequestAdapter, VrchatWorldRemote,
+    VrchatActingAccountRemote, VrchatApiRemote, VrchatAvatarRemote,
+    VrchatCurrentUserMutationRemote, VrchatFavoriteRemote, VrchatRequestAdapter, VrchatWorldRemote,
 };
 
 use crate::avatar::DesktopAvatarRuntime;
@@ -70,6 +70,13 @@ pub(crate) fn build_remote_runtimes(
             Arc::clone(runtime.realtime_runtime()),
         )),
     );
+    // 动作身份：按账号缓存隔离客户端（saved cookies），供社交动作与自身状态修改复用。
+    let acting: Arc<dyn vrcx_0_application::accounts::ActingAccountClient> =
+        Arc::new(VrchatActingAccountRemote::new(
+            Arc::clone(context.web_client()),
+            context.auth_credentials_shared(),
+        ));
+    let current_user_mutations = current_user_mutations.with_acting(Arc::clone(&acting));
     let avatars = DesktopAvatarRuntime {
         application_adapter: LocalAvatarApplicationAdapter::new(Arc::clone(runtime.database())),
         remote: Arc::new(VrchatAvatarRemote::new(
@@ -114,6 +121,7 @@ pub(crate) fn build_remote_runtimes(
         world_cache: Arc::clone(context.world_cache()),
         moderation_sync: context.moderation_sync().clone(),
         authenticated: runtime.authenticated_runtime().clone(),
+        acting: Arc::clone(&acting),
     };
     let media_upload_adapter = Arc::new(LocalMediaUploadAdapter::new(Arc::clone(
         runtime.web_client(),
@@ -161,6 +169,7 @@ pub(crate) fn build_remote_runtimes(
         Arc::new(LocalProfileBioStore::new(Arc::clone(runtime.database()))),
         Arc::clone(runtime.realtime_runtime()),
         context.auth_scope().clone(),
+        Arc::clone(&acting),
     );
     let vrchat_config = VrchatConfigRuntime::new(
         vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT.into(),

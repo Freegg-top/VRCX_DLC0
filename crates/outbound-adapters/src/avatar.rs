@@ -6,7 +6,7 @@ use vrcx_0_application::avatars::{
 };
 use vrcx_0_application_core::vrchat_api::execute_api_command;
 use vrcx_0_application_core::{Error, RuntimeDiagnostics, RuntimeSyncEngine, WebClient};
-use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
+use vrcx_0_contracts::vrchat_api::{VrchatRequest, VrchatResponse, VrchatScope};
 use vrcx_0_contracts::{AvatarTagOutput, AvatarTimeSpentOutput};
 use vrcx_0_persistence::DatabaseService;
 use vrcx_0_vrchat_protocol::avatars::{
@@ -67,6 +67,59 @@ impl AvatarCacheStore for LocalAvatarApplicationAdapter {
         Ok(vrcx_0_persistence::avatars::avatar_cache_remove(
             &self.db, avatar_id,
         )?)
+    }
+}
+
+impl vrcx_0_application::avatars::FriendAvatarUsageStore for LocalAvatarApplicationAdapter {
+    fn friend_avatar_usage(
+        &self,
+        current_user_id: String,
+        friend_user_id: String,
+    ) -> crate::Result<Vec<vrcx_0_contracts::FriendAvatarUsageRow>> {
+        Ok(vrcx_0_persistence::avatars::friend_avatar_usage_list(
+            &self.db,
+            current_user_id,
+            friend_user_id,
+        )?)
+    }
+
+    fn friend_avatar_deleted(
+        &self,
+        probe_keys: &[String],
+    ) -> crate::Result<Vec<vrcx_0_contracts::FriendAvatarDeletedStatus>> {
+        Ok(vrcx_0_persistence::avatars::friend_avatar_deleted_list(
+            &self.db, probe_keys,
+        )?)
+    }
+
+    fn store_friend_avatar_deleted(
+        &self,
+        status: vrcx_0_contracts::FriendAvatarDeletedStatus,
+    ) -> crate::Result<()> {
+        Ok(vrcx_0_persistence::avatars::friend_avatar_deleted_store(
+            &self.db, status,
+        )?)
+    }
+}
+
+/// 好友的模型页：删除探测的远程端口实现（直接走 WebClient，探测只关心状态码）。
+pub struct VrchatFriendAvatarProbeRemote {
+    web: Arc<WebClient>,
+}
+
+impl VrchatFriendAvatarProbeRemote {
+    pub fn new(web: Arc<WebClient>) -> Self {
+        Self { web }
+    }
+}
+
+impl vrcx_0_application::avatars::FriendAvatarProbeRemote for VrchatFriendAvatarProbeRemote {
+    fn send(
+        &self,
+        input: VrchatRequest,
+        scope: VrchatScope,
+    ) -> AvatarRemoteFuture<'_, VrchatResponse> {
+        Box::pin(async move { self.web.execute_api(input, scope).await })
     }
 }
 

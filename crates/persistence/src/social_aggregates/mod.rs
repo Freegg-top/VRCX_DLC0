@@ -6,6 +6,7 @@ mod companions;
 mod copresence;
 mod fading;
 mod friend_log;
+mod friend_worlds;
 mod graph;
 mod helpers;
 mod invites;
@@ -23,6 +24,7 @@ pub use companions::get_companions_of;
 pub use copresence::get_copresence_summary;
 pub use fading::get_fading_friends;
 pub use friend_log::{get_friend_log, get_friend_log_first_created_at};
+pub use friend_worlds::get_friend_worlds;
 pub use graph::{get_friend_circles, get_social_graph};
 pub use helpers::normalize_access_bucket;
 pub(crate) use helpers::{
@@ -51,6 +53,9 @@ pub use visits::get_visit_timeline;
 pub use vrcx_0_contracts::feed::{
     WorldFriendVisitRow, WorldFriendVisitsOutput, WorldRecentFriendCountRow,
 };
+pub use vrcx_0_contracts::social_aggregates::{
+    FriendWorldRow, FriendWorldsOutput, FriendWorldsSort,
+};
 pub use world_friend_visits::{get_world_friend_visits, get_world_recent_friend_counts};
 pub use worlds::{
     favorite_local, find_visited_worlds, search_worlds_visited, top_visited_worlds,
@@ -69,6 +74,8 @@ mod companions_tests;
 mod copresence_tests;
 #[cfg(test)]
 mod friend_log_tests;
+#[cfg(test)]
+mod friend_worlds_tests;
 #[cfg(test)]
 mod graph_tests;
 #[cfg(test)]

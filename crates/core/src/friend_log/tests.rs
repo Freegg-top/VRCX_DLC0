@@ -6,6 +6,7 @@ fn upsert<'a>(display_name: &'a str, trust_level: &'a str) -> FriendLogUpsertInp
         display_name,
         trust_level,
         friend_number: 0,
+        avatar_url: "",
         force_history: false,
     }
 }
@@ -15,6 +16,7 @@ fn current<'a>(display_name: &'a str, trust_level: &'a str) -> FriendLogCurrent<
         display_name,
         trust_level,
         friend_number: 7,
+        avatar_url: "",
     }
 }
 
@@ -125,4 +127,51 @@ fn a_blank_target_has_no_plan() {
     assert!(plan_friend_log_upsert(entry, None, || Ok::<i64, ()>(1))
         .unwrap()
         .is_none());
+}
+
+#[test]
+fn an_avatar_is_carried_into_the_plan_and_trims_whitespace() {
+    let mut entry = upsert("Name", "Visitor");
+    entry.avatar_url = "  https://images.example/thumb.png  ";
+
+    let plan = plan_friend_log_upsert(entry, None, || Ok::<i64, ()>(1))
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(plan.avatar_url, "https://images.example/thumb.png");
+}
+
+#[test]
+fn a_blank_avatar_keeps_the_existing_one() {
+    let avatar_url = "https://images.example/old.png";
+    let existing = FriendLogCurrent {
+        avatar_url,
+        ..current("Name", "Visitor")
+    };
+
+    let plan = plan_friend_log_upsert(upsert("Name", "Visitor"), Some(existing), || {
+        Ok::<i64, ()>(1)
+    })
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(plan.avatar_url, avatar_url);
+    assert!(plan.history.is_empty());
+}
+
+#[test]
+fn a_new_avatar_replaces_the_existing_one_without_history() {
+    let existing = FriendLogCurrent {
+        avatar_url: "https://images.example/old.png",
+        ..current("Name", "Visitor")
+    };
+    let mut entry = upsert("Name", "Visitor");
+    entry.avatar_url = "https://images.example/new.png";
+
+    let plan = plan_friend_log_upsert(entry, Some(existing), || Ok::<i64, ()>(1))
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(plan.avatar_url, "https://images.example/new.png");
+    assert!(plan.history.is_empty());
 }

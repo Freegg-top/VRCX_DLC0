@@ -71,8 +71,10 @@ mod host_files;
 mod lifecycle;
 mod notifications;
 mod registry_backup;
+mod secondary_realtime;
 mod social_ops;
 mod telemetry;
+mod warm_sync;
 
 use background_ticks::{
     run_background_discord_tick, run_background_presence_tick, BackgroundTickContext,
@@ -202,6 +204,8 @@ pub struct DesktopRuntimeHostState {
     friend_log_name_resolutions: vrcx_0_application::social::FriendLogNameResolutionCoordinator,
     user_dialog_tab_counts: vrcx_0_application::social::UserDialogTabCountsRuntime,
     user_dialog_tab_counts_source: Arc<vrcx_0_outbound_adapters::LocalUserDialogTabCountsSource>,
+    room_mutual_counts: vrcx_0_application::social::RoomMutualCountsRuntime,
+    room_mutual_counts_source: Arc<vrcx_0_outbound_adapters::LocalRoomMutualCountsSource>,
     vrchat_requests: vrcx_0_outbound_adapters::VrchatRequestAdapter,
     world_names: vrcx_0_outbound_adapters::CachedWorldNameResolver,
     translation: vrcx_0_outbound_adapters::LocalTranslationAdapter,
@@ -340,6 +344,8 @@ impl DesktopRuntimeHostState {
             friend_log_name_resolutions: local.friend_log_name_resolutions,
             user_dialog_tab_counts: local.user_dialog_tab_counts,
             user_dialog_tab_counts_source: local.user_dialog_tab_counts_source,
+            room_mutual_counts: local.room_mutual_counts,
+            room_mutual_counts_source: local.room_mutual_counts_source,
             vrchat_requests: remote.vrchat_requests,
             world_names: remote.world_names,
             translation: local.translation,

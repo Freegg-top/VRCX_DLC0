@@ -77,6 +77,30 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn feed_projection_upserts_carry_owner_user_id() {
+        // 多账号阶段①：实时投影本身已带 ownerUserId（entry 里的字段），
+        // 合流读取侧可以直接用每条的 owner 做匹配与去重。
+        let owner_user_id = OwnerId::new("usr_owner");
+        let projection = RealtimeFeedProjection {
+            generation: 7,
+            owner_user_id: owner_user_id.clone(),
+            upserts: vec![RealtimeFeedUpsert {
+                sequence: 1,
+                entry: FeedLiveEntry::Friend {
+                    created_at: "2026-06-21T00:00:00.000Z".into(),
+                    user_id: "usr_friend".into(),
+                    display_name: "Friend".into(),
+                    owner_user_id: owner_user_id.to_string(),
+                },
+            }],
+            patches: Vec::new(),
+        };
+        let value = serde_json::to_value(&projection).expect("projection serializes");
+        assert_eq!(value["ownerUserId"], "usr_owner");
+        assert_eq!(value["upserts"][0]["entry"]["ownerUserId"], "usr_owner");
+    }
+
     struct OrderingObserver(Arc<Mutex<Vec<&'static str>>>);
 
     impl FriendProjectionObserver for OrderingObserver {

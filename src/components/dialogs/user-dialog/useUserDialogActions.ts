@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import {
     useState,
     type Dispatch,
@@ -13,6 +14,10 @@ import {
     commands,
     type SocialFriendMutationOutcome
 } from '@/platform/tauri/bindings';
+import {
+    actionErrorTitle,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { deliverFriendBoop } from '@/services/friendActionService';
 import { signalFriendLogChanged } from '@/services/friendLogMutationService';
 import friendRelationshipService from '@/services/friendRelationshipService';
@@ -24,6 +29,10 @@ import {
 } from '@/services/notificationActionService';
 import { recordRecentAction } from '@/services/recentActionService';
 import { toast } from '@/services/toastService';
+import {
+    selectIsWatched,
+    useWatchedUsersStore
+} from '@/state/watchedUsersStore';
 
 import { normalizeUserId } from './userProfileFields';
 import type {
@@ -101,6 +110,7 @@ export function useUserDialogActions({
     setModerationState
 }: UseUserDialogActionsProps) {
     const { t } = useTranslation();
+    const queryClient = useQueryClient();
     const boopTargetKey = [
         currentEndpoint,
         normalizedUserId,
@@ -233,10 +243,12 @@ export function useUserDialogActions({
         } catch (error) {
             toast.add({
                 type: 'error',
-                title:
-                    error instanceof Error
-                        ? error.message
-                        : t('dialog.user.toast.failed_to_unfriend_user')
+                title: actionErrorTitle(
+                    error,
+                    t('dialog.user.toast.failed_to_unfriend_user'),
+                    // 聚焦副号删好友：透出后端文案（凭据过期等）。
+                    resolveActingUserId()
+                )
             });
         } finally {
             actionStatusRef.current = 'idle';
@@ -256,6 +268,10 @@ export function useUserDialogActions({
         }
         const requestEndpoint = currentEndpoint;
         const requestProfile = profile;
+        // 动作身份：只有「发送好友请求」切身份（聚焦非活跃账号时以该账号发送）；
+        // 接受 / 拒绝 / 取消走通知链路，bindings 未接线，仍是主会话。
+        const actingUserId =
+            action === 'send' ? resolveActingUserId() : undefined;
         function commitFriendRequestPatch(patch: FriendRequestPatch) {
             if (
                 activeUserTargetRef.current.userId !== rosterUserId ||
@@ -361,11 +377,17 @@ export function useUserDialogActions({
                     mutationOutcome = await commands.appSocialFriendRequestSend(
                         {
                             targetUserId: rosterUserId,
-                            targetDisplayName: requestProfile?.displayName || ''
+                            targetDisplayName:
+                                requestProfile?.displayName || '',
+                            // 缺省不带字段：主会话原路径（零回归）。
+                            ...(actingUserId ? { actingUserId } : {})
                         }
                     );
                 }
-                signalFriendLogChanged();
+                if (!actingUserId) {
+                    // 切身份时活跃账号的好友日志没变，不发主会话的刷新信号。
+                    signalFriendLogChanged();
+                }
 
                 const isNowFriend = action === 'accept';
                 if (
@@ -498,11 +520,71 @@ export function useUserDialogActions({
             }
             toast.add({
                 type: 'error',
+                title: actionErrorTitle(
+                    error,
+                    t('dialog.user.toast.value_failed', {
+                        value: label
+                    }),
+                    // 聚焦副号发好友请求：透出后端文案（凭据过期等）。
+                    actingUserId
+                )
+            });
+        } finally {
+            actionStatusRef.current = 'idle';
+            setActionStatus('idle');
+        }
+    }
+
+    async function toggleWatch() {
+        const rosterUserId = normalizeUserId(profile?.id);
+        const ownerId = normalizeUserId(normalizedCurrentUserId);
+        if (
+            !rosterUserId ||
+            !ownerId ||
+            isCurrentUser ||
+            // 关注只对非好友开放；好友菜单项不渲染，这里再兜底一次。
+            isFriend ||
+            actionStatusRef.current !== 'idle'
+        ) {
+            return;
+        }
+        const watchedState = useWatchedUsersStore.getState();
+        // 列表未就绪时无法判断当前是否已关注，直接忽略，防止把关注点反。
+        if (
+            watchedState.ownerId !== ownerId ||
+            watchedState.status !== 'ready'
+        ) {
+            return;
+        }
+        const wasWatched = selectIsWatched(watchedState, rosterUserId, ownerId);
+        const displayName =
+            String(profile?.displayName ?? '').trim() || rosterUserId;
+        actionStatusRef.current = 'watch';
+        setActionStatus('watch');
+        try {
+            // 按操作前的关注状态显式调用添加/移除，命令本身幂等，不再盲 toggle。
+            if (wasWatched) {
+                await commands.appWatchedUsersRemove(rosterUserId);
+            } else {
+                await commands.appWatchedUsersAdd(rosterUserId, displayName);
+            }
+            useWatchedUsersStore
+                .getState()
+                .setWatched(ownerId, rosterUserId, !wasWatched, displayName);
+            // 关注名单页以 react-query 为数据源，这里同步失效缓存，避免页面残留旧行。
+            void queryClient.invalidateQueries({ queryKey: ['watched-users'] });
+        } catch (error) {
+            toast.add({
+                type: 'error',
                 title:
                     error instanceof Error
                         ? error.message
                         : t('dialog.user.toast.value_failed', {
-                              value: label
+                              value: t(
+                                  wasWatched
+                                      ? 'dialog.user.actions.unwatch'
+                                      : 'dialog.user.actions.watch'
+                              )
                           })
             });
         } finally {
@@ -599,6 +681,7 @@ export function useUserDialogActions({
             setAvatarOverrideModeration,
             setExtendedUserModeration,
             setUserModeration,
+            toggleWatch,
             unfriendUser,
             updateFriendRequest
         }

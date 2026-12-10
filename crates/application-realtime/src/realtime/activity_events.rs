@@ -104,6 +104,12 @@ pub(crate) fn feed_activity_event(entry: &FeedLiveEntry) -> Option<ActivityEvent
             },
         ),
         FeedLiveEntry::InstanceClosed { .. } => return None,
+        // 群组变化不进入好友活跃事件管线（与 TrustLevel/DisplayName 的
+        // friend-log 约束无关，活跃流没有对应的展示类别）。
+        FeedLiveEntry::GroupChange { .. } => return None,
+        // 关注玩家共同好友变化只进动态流，不进好友活跃事件管线
+        //（关注玩家非好友，活跃流按好友维度组织）。
+        FeedLiveEntry::MutualFriend { .. } => return None,
     };
     let created_at = entry.created_at().trim();
     let user_id = entry.user_id().trim();

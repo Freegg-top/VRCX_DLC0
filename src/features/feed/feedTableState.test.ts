@@ -4,9 +4,11 @@ import {
     FEED_TABLE_DEFAULT_PAGE_SIZES,
     FEED_TABLE_DEFAULT_SORTING,
     readPersistedFeedTableState,
+    resolveFeedOwnerColumnVisible,
     resolveFeedPageSize,
     sanitizeFeedColumnOrder,
     sanitizeFeedColumnVisibility,
+    sanitizeFeedOwnerColumnMode,
     sanitizeFeedPageSizes,
     sanitizeFeedSorting,
     writePersistedFeedTableState
@@ -84,9 +86,30 @@ describe('feed table state helpers', () => {
                 'type',
                 'type'
             ])
-        ).toEqual(['expander', 'detail', 'type', 'created_at', 'displayName']);
+        ).toEqual([
+            'expander',
+            'owner',
+            'detail',
+            'type',
+            'created_at',
+            'displayName'
+        ]);
         expect(sanitizeFeedColumnOrder(null)).toEqual([
             'expander',
+            'owner',
+            'created_at',
+            'displayName',
+            'type',
+            'detail'
+        ]);
+    });
+
+    it('pins the owner column right after the expander', () => {
+        expect(
+            sanitizeFeedColumnOrder(['owner', 'created_at', 'displayName'])
+        ).toEqual([
+            'expander',
+            'owner',
             'created_at',
             'displayName',
             'type',
@@ -100,9 +123,23 @@ describe('feed table state helpers', () => {
                 expander: false,
                 type: false,
                 detail: 'no',
-                bad: false
+                bad: false,
+                // 来源列走独立三态，通用布尔可见性必须被忽略。
+                owner: false
             })
         ).toEqual({ type: false });
         expect(sanitizeFeedColumnVisibility(null)).toEqual({});
+    });
+
+    it('resolves the owner column tri-state visibility', () => {
+        expect(sanitizeFeedOwnerColumnMode('always')).toBe('always');
+        expect(sanitizeFeedOwnerColumnMode('never')).toBe('never');
+        expect(sanitizeFeedOwnerColumnMode('auto')).toBe('auto');
+        expect(sanitizeFeedOwnerColumnMode('nope')).toBe('auto');
+
+        expect(resolveFeedOwnerColumnVisible('auto', 1)).toBe(false);
+        expect(resolveFeedOwnerColumnVisible('auto', 2)).toBe(true);
+        expect(resolveFeedOwnerColumnVisible('always', 1)).toBe(true);
+        expect(resolveFeedOwnerColumnVisible('never', 5)).toBe(false);
     });
 });

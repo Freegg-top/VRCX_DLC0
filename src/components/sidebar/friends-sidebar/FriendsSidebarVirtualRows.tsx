@@ -125,6 +125,7 @@ function SidebarSkeletonRow({ compact = false }: { compact?: boolean }) {
 const EMPTY_STATUS_PRESETS: StatusPreset[] = [];
 
 const FriendVirtualRow = memo(function FriendVirtualRow({
+    accountOwners = null,
     appearance,
     canBoop,
     canSendInvite,
@@ -139,6 +140,7 @@ const FriendVirtualRow = memo(function FriendVirtualRow({
     locationTime,
     statusCommands
 }: {
+    accountOwners?: readonly string[] | null;
     appearance: AppearanceView;
     canBoop: boolean;
     canSendInvite: boolean;
@@ -161,6 +163,7 @@ const FriendVirtualRow = memo(function FriendVirtualRow({
                 isGroupByInstance,
                 instanceLocation,
                 locationTime,
+                accountOwners,
                 canSendInvite,
                 canRequestInvite: !isCurrentUser,
                 canBoop,
@@ -223,6 +226,7 @@ function FriendsSidebarVirtualRow({
                     title={row.title}
                     count={row.count}
                     open={row.open}
+                    tooltip={row.tooltip}
                     isFirst={isFirstRow}
                     onToggle={(id) => {
                         if (isFriendsSidebarGroupKey(id)) {
@@ -270,6 +274,7 @@ function FriendsSidebarVirtualRow({
                 runtime.instanceActionGatesByUserId.get(friendId);
             return (
                 <FriendVirtualRow
+                    accountOwners={row.accountOwners}
                     appearance={appearance}
                     canBoop={runtime.currentUser?.isBoopingEnabled === true}
                     canSendInvite={Boolean(instanceActionGates?.canInvite)}

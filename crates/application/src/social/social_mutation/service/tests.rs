@@ -29,6 +29,40 @@ struct Fixture {
     auth_scope: RuntimeAuthScope,
     remote_mutations: Arc<RemoteMutationGate>,
     remote: crate::remote::TestVrchatRequestPort,
+    acting: Arc<FakeActing>,
+}
+
+/// 动作身份 fake：记录发送到隔离客户端的请求。
+#[derive(Default)]
+struct FakeActing {
+    requests: std::sync::Mutex<Vec<(String, vrcx_0_contracts::vrchat_api::VrchatRequest)>>,
+}
+
+impl crate::accounts::ActingAccountClient for FakeActing {
+    fn send<'a>(
+        &'a self,
+        acting_user_id: &'a vrcx_0_core::OwnerId,
+        request: vrcx_0_contracts::vrchat_api::VrchatRequest,
+        _scope: vrcx_0_contracts::vrchat_api::VrchatScope,
+    ) -> crate::accounts::ActingAccountFuture<'a> {
+        Box::pin(async move {
+            self.requests
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .push((acting_user_id.as_str().to_string(), request));
+            Ok(vrcx_0_contracts::vrchat_api::VrchatResponse {
+                status: 200,
+                data: "{}".into(),
+            })
+        })
+    }
+
+    fn endpoint(
+        &self,
+        _acting_user_id: &vrcx_0_core::OwnerId,
+    ) -> vrcx_0_application_core::Result<String> {
+        Ok("https://api.vrchat.cloud/api/1".into())
+    }
 }
 
 fn fixture(name: &str) -> Fixture {
@@ -42,7 +76,17 @@ fn fixture(name: &str) -> Fixture {
         auth_scope,
         remote_mutations,
         remote: crate::remote::TestVrchatRequestPort,
+        acting: Arc::new(FakeActing::default()),
     }
+}
+
+/// 带活跃会话（usr_self）的 fixture：动作身份测试用。
+fn active_fixture(name: &str) -> Fixture {
+    let fixture = fixture(name);
+    fixture
+        .auth_scope
+        .set("usr_self", "https://api.vrchat.cloud/api/1");
+    fixture
 }
 
 impl Fixture {
@@ -53,6 +97,7 @@ impl Fixture {
             auth_scope: &self.auth_scope,
             remote_mutations: self.remote_mutations.as_ref(),
             realtime: self.runtime.runtime(),
+            acting: Some(self.acting.as_ref()),
         }
     }
 }
@@ -81,6 +126,7 @@ async fn unfriend_rejects_stale_auth_scope_with_zero_side_effects() {
     let input = SocialFriendMutationInput {
         target_user_id: "usr_target".into(),
         target_display_name: "Target".into(),
+        acting_user_id: None,
     };
 
     let result = unfriend(fixture.deps(), input).await;
@@ -123,6 +169,7 @@ fn apply_unfriend_locally_without_baseline_falls_back_to_direct_persistence_writ
                 display_name: "Target".into(),
                 trust_level: Some("Visitor".into()),
                 friend_number: Value::from(1),
+                avatar_url: String::new(),
             },
             FriendLogUpsertOptionsInput {
                 history_entry: None,
@@ -369,4 +416,102 @@ fn previous_generation_401_does_not_invalidate_reauthenticated_same_scope() {
         .take_events_for_test()
         .iter()
         .all(|event| event.name != "runtimeVrchatAuthFailure"));
+}
+
+#[tokio::test]
+async fn unfriend_with_acting_identity_uses_the_isolated_client_and_acting_owner_history() {
+    let fixture = active_fixture("unfriend-acting-identity");
+    let input = SocialFriendMutationInput {
+        target_user_id: "usr_target".into(),
+        target_display_name: "Target".into(),
+        acting_user_id: Some(vrcx_0_core::OwnerId::new("usr_other")),
+    };
+
+    let outcome = unfriend(fixture.deps(), input).await.unwrap();
+
+    assert_eq!(outcome.status, SocialFriendMutationStatus::Applied);
+    let requests = fixture
+        .acting
+        .requests
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].0, "usr_other");
+    assert_eq!(requests[0].1.method.as_deref(), Some("DELETE"));
+    assert_eq!(
+        requests[0].1.path.as_deref(),
+        Some("auth/user/friends/usr%5Ftarget")
+    );
+    drop(requests);
+    // 本地镜像写在动作账号自己的 owner 分表，不污染活跃账号。
+    assert_eq!(
+        history_rows(&fixture.runtime, "usr_other", "usr_target", "Unfriend"),
+        1
+    );
+    assert_eq!(
+        history_rows(&fixture.runtime, "usr_self", "usr_target", "Unfriend"),
+        0
+    );
+}
+
+#[tokio::test]
+async fn friend_request_with_acting_identity_writes_history_for_the_acting_owner() {
+    let fixture = active_fixture("friend-request-acting-identity");
+    let input = SocialFriendMutationInput {
+        target_user_id: "usr_target".into(),
+        target_display_name: "Target".into(),
+        acting_user_id: Some(vrcx_0_core::OwnerId::new("usr_other")),
+    };
+
+    let outcome = send_friend_request(fixture.deps(), input).await.unwrap();
+
+    assert_eq!(outcome.status, SocialFriendMutationStatus::Applied);
+    let requests = fixture
+        .acting
+        .requests
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].0, "usr_other");
+    assert_eq!(requests[0].1.method.as_deref(), Some("POST"));
+    assert_eq!(
+        requests[0].1.path.as_deref(),
+        Some("user/usr%5Ftarget/friendRequest")
+    );
+    drop(requests);
+    assert_eq!(
+        history_rows(&fixture.runtime, "usr_other", "usr_target", "FriendRequest"),
+        1
+    );
+    assert_eq!(
+        history_rows(&fixture.runtime, "usr_self", "usr_target", "FriendRequest"),
+        0
+    );
+}
+
+#[tokio::test]
+async fn no_acting_identity_keeps_the_main_session_request_path() {
+    let fixture = active_fixture("unfriend-main-session-path");
+    let input = SocialFriendMutationInput {
+        target_user_id: "usr_target".into(),
+        target_display_name: "Target".into(),
+        acting_user_id: None,
+    };
+
+    let outcome = unfriend(fixture.deps(), input).await.unwrap();
+
+    assert_eq!(outcome.status, SocialFriendMutationStatus::Applied);
+    assert!(
+        fixture
+            .acting
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty(),
+        "the default path must stay on the main session transport"
+    );
+    assert_eq!(
+        history_rows(&fixture.runtime, "usr_self", "usr_target", "Unfriend"),
+        1
+    );
 }

@@ -1,6 +1,10 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    actionErrorTitle,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { updateModerationSync } from '@/services/moderationSyncService';
 import { setVrchatUserModeration } from '@/services/shellIntegrationService';
 import { toast } from '@/services/toastService';
@@ -103,11 +107,14 @@ export function useUserModerationActions({
                 ...moderationState,
                 [type]: enabled
             };
+            // 聚焦非活跃账号 → 以该账号身份屏蔽 / 禁言；合流 / 聚焦活跃账号 → 不传字段。
+            const actingUserId = resolveActingUserId();
             const result = await updateModerationSync({
                 targetUserId: rosterUserId,
                 targetDisplayName: profile?.displayName || rosterUserId,
                 type,
-                enabled
+                enabled,
+                ...(actingUserId ? { actingUserId } : {})
             });
             moderationRevisionRef.current += 1;
             const savedState = result?.local ?? nextModerationState;
@@ -124,12 +131,14 @@ export function useUserModerationActions({
         } catch (error) {
             toast.add({
                 type: 'error',
-                title:
-                    error instanceof Error
-                        ? error.message
-                        : t('dialog.user.toast.failed_to_value_user', {
-                              value: label.toLowerCase()
-                          })
+                title: actionErrorTitle(
+                    error,
+                    t('dialog.user.toast.failed_to_value_user', {
+                        value: label.toLowerCase()
+                    }),
+                    // 聚焦副号：透出后端文案（凭据过期等）。
+                    resolveActingUserId()
+                )
             });
         } finally {
             actionStatusRef.current = 'idle';
@@ -187,11 +196,14 @@ export function useUserModerationActions({
         }
 
         try {
+            // 聚焦非活跃账号 → 以该账号身份改扩展禁言；合流 / 聚焦活跃账号 → 不传字段。
+            const actingUserId = resolveActingUserId();
             await updateModerationSync({
                 targetUserId: rosterUserId,
                 targetDisplayName: profile?.displayName || rosterUserId,
                 type,
-                enabled
+                enabled,
+                ...(actingUserId ? { actingUserId } : {})
             });
             setExtendedModerationState((current) => ({
                 ...current,
@@ -206,12 +218,13 @@ export function useUserModerationActions({
         } catch (error) {
             toast.add({
                 type: 'error',
-                title:
-                    error instanceof Error
-                        ? error.message
-                        : t('dialog.user.toast.failed_to_value', {
-                              value: label.toLowerCase()
-                          })
+                title: actionErrorTitle(
+                    error,
+                    t('dialog.user.toast.failed_to_value', {
+                        value: label.toLowerCase()
+                    }),
+                    resolveActingUserId()
+                )
             });
         } finally {
             actionStatusRef.current = 'idle';

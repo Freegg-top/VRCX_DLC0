@@ -1,6 +1,11 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 
+import { AccountRegistryHydrator } from '@/components/accounts/AccountRegistryHydrator';
+import {
+    NoAccountsWelcome,
+    useHasNoSavedAccounts
+} from '@/components/accounts/NoAccountsWelcome';
 import { SidePanel } from '@/components/sidebar/SidePanel';
 import {
     STORAGE_KEYS,
@@ -8,6 +13,8 @@ import {
     writeStoredText
 } from '@/lib/browserStorage';
 import { cn } from '@/lib/utils';
+import { ensureMultiAccountSettingsLoaded } from '@/services/multiAccountSettingsService';
+import { ensureRuntimeSessionStateLoaded } from '@/services/runtimeSessionStateService';
 import { restoreNormalWindowModeForIntent } from '@/services/windowModeService';
 import { useShellStore } from '@/state/shellStore';
 
@@ -16,6 +23,21 @@ import { AppStatusBar } from './AppStatusBar';
 import { useRightSidePanelVisibility } from './useRightSidePanelVisibility';
 
 const sidePanelStorageKey = STORAGE_KEYS.rightSidebarWidth;
+
+/**
+ * 首次使用（一个账号都没有）时仍然照常渲染的路由前缀。
+ *
+ * 这些是应用级配置页：登录页移除后，代理 / 语言 / 主题 / 备份恢复等
+ * 原本挂在登录页的入口只剩设置页，必须在空态下保持可达，
+ * 否则需要先配代理才能登录的用户会被卡死。
+ */
+const CONFIGURATION_ROUTE_PREFIXES = ['/settings', '/themes'];
+
+function isConfigurationRoute(pathname: string): boolean {
+    return CONFIGURATION_ROUTE_PREFIXES.some(
+        (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+    );
+}
 
 function getResponsiveSidePanelWidth(preferredWidth: number): string {
     return `max(var(--vrcx-0-side-panel-min-width), min(${preferredWidth}px, calc(100% - var(--vrcx-0-main-content-preferred-min-width) - var(--vrcx-0-side-panel-resizer-width))))`;
@@ -189,9 +211,22 @@ export function AppShellLayout() {
     const sidebarWindowMode = useShellStore(
         (state) => state.windowDisplayMode === 'sidebar'
     );
+    const { pathname } = useLocation();
+    const hasNoSavedAccounts = useHasNoSavedAccounts();
+    // 首次使用：主内容区让位给欢迎卡（配置类路由除外，见上方说明）。
+    const showWelcome = hasNoSavedAccounts && !isConfigurationRoute(pathname);
+
+    // 「多账号模式」总开关在 shell 挂载时幂等水合一次：
+    // 账号区在右侧栏里（可关闭 / 侧栏窗口模式下标题栏不渲染），不能只依赖它触发水合。
+    useEffect(() => {
+        void ensureMultiAccountSettingsLoaded();
+        // 运行时会话态同理：账号区可能未挂载，也要保证镜像已水合。
+        void ensureRuntimeSessionStateLoaded();
+    }, []);
 
     return (
         <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
+            <AccountRegistryHydrator />
             <div className="flex min-h-0 min-w-0 flex-1">
                 <AppSidebar sidebarWindowMode={sidebarWindowMode}>
                     <div
@@ -212,7 +247,11 @@ export function AppShellLayout() {
                                     sidebarWindowMode && 'hidden'
                                 )}
                             >
-                                <Outlet />
+                                {showWelcome ? (
+                                    <NoAccountsWelcome />
+                                ) : (
+                                    <Outlet />
+                                )}
                             </div>
                             <ShellSidePanel
                                 sidebarWindowMode={sidebarWindowMode}

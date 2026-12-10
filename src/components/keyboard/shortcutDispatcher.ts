@@ -80,11 +80,36 @@ function matchesModifier(
     );
 }
 
-function matchesKey(token: string, key: string) {
+function matchesKey(
+    token: string,
+    event: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey'>
+) {
     if (token === SHORTCUT_DIGIT_RANGE_KEY) {
-        return /^[1-9]$/.test(key);
+        return (
+            /^[1-9]$/.test(event.key) ||
+            // Shift 按下时 event.key 变成符号（!@#…），只能靠物理键位匹配。
+            (event.shiftKey && /^Digit[1-9]$/.test(event.code ?? ''))
+        );
     }
-    return token !== 'Mod' && key.toLowerCase() === token.toLowerCase();
+    if (token !== 'Mod' && /^[0-9]$/.test(token)) {
+        // 同理：Shift+0 的 event.key 是 ')'，用物理键位兜底。
+        return (
+            event.key === token ||
+            (event.shiftKey && event.code === `Digit${token}`)
+        );
+    }
+    return token !== 'Mod' && event.key.toLowerCase() === token.toLowerCase();
+}
+
+/** 取数字键序号（1..9 / 0）；兼容 Shift 修饰下的符号键与数字小键盘。 */
+export function resolveShortcutDigit(
+    event: Pick<KeyboardEvent, 'key' | 'code'>
+): number | null {
+    const codeMatch = /^(?:Digit|Numpad)([0-9])$/.exec(event.code ?? '');
+    if (codeMatch) {
+        return Number(codeMatch[1]);
+    }
+    return /^[0-9]$/.test(event.key) ? Number(event.key) : null;
 }
 
 export function findGlobalShortcut(event: KeyboardEvent, isMacHost: boolean) {
@@ -95,7 +120,7 @@ export function findGlobalShortcut(event: KeyboardEvent, isMacHost: boolean) {
         const token = definition.keys.at(-1);
         return (
             token !== undefined &&
-            matchesKey(token, event.key) &&
+            matchesKey(token, event) &&
             matchesModifier(definition, 'Shift', event.shiftKey) &&
             matchesModifier(definition, 'Alt', event.altKey)
         );

@@ -22,12 +22,29 @@ use super::types::{
     SocialFriendRequestCancelInput, SocialFriendRequestNotificationAcceptOutput,
     SocialFriendRequestNotificationAcceptStatus, SocialMutationDeps,
 };
+use crate::accounts::{acting_client_unavailable, acting_target, ActingAccountClient};
 use crate::scope_gate::ScopeGate;
 use vrcx_0_core::OwnerId;
 
 const GATE: ScopeGate = ScopeGate::new("Backend social mutation");
 
 const SOCIAL_REMOTE_MUTATION_INTERVAL: Duration = Duration::from_millis(250);
+
+/// 以动作身份执行一次 JSON 请求（隔离客户端；401 由端口转成凭据过期错误）。
+async fn execute_acting_json_request(
+    acting: &dyn ActingAccountClient,
+    acting_user_id: &OwnerId,
+    request: VrchatRequest,
+) -> Result<Value> {
+    let response = acting
+        .send(acting_user_id, request, VrchatScope::Vrchat)
+        .await?;
+    let response = VrchatJsonResponse::from(&response);
+    if let Some(failure) = response.failure_or("VRChat request failed") {
+        return Err(failure.into());
+    }
+    Ok(response.json)
+}
 
 pub async fn unfriend(
     deps: SocialMutationDeps<'_>,
@@ -36,6 +53,29 @@ pub async fn unfriend(
     let target_user_id = normalize_text(&input.target_user_id);
     require_target(&target_user_id)?;
     let auth_scope = GATE.require_active(deps.auth_scope)?;
+
+    // 动作身份：以另一个已保存账号删除好友；本地镜像写到该账号的 owner 分表。
+    if let Some(acting_user_id) =
+        acting_target(input.acting_user_id.as_ref(), &auth_scope.current_user_id)
+    {
+        let Some(acting) = deps.acting else {
+            return Err(acting_client_unavailable());
+        };
+        let endpoint = acting.endpoint(acting_user_id)?;
+        let request = vrcx_0_vrchat_protocol::friends::friend_delete_input(
+            endpoint.clone(),
+            target_user_id.clone(),
+        )?
+        .1;
+        execute_acting_json_request(acting, acting_user_id, request).await?;
+        return Ok(apply_unfriend_locally(
+            &deps,
+            acting_user_id,
+            &endpoint,
+            &target_user_id,
+            &input.target_display_name,
+        ));
+    }
 
     unfriend_with_expected_scope(
         &deps,
@@ -81,6 +121,29 @@ pub async fn send_friend_request(
     let target_user_id = normalize_text(&input.target_user_id);
     require_target(&target_user_id)?;
     let auth_scope = GATE.require_active(deps.auth_scope)?;
+
+    // 动作身份：以另一个已保存账号发好友请求；历史写到该账号的 owner 分表。
+    if let Some(acting_user_id) =
+        acting_target(input.acting_user_id.as_ref(), &auth_scope.current_user_id)
+    {
+        let Some(acting) = deps.acting else {
+            return Err(acting_client_unavailable());
+        };
+        let endpoint = acting.endpoint(acting_user_id)?;
+        let request = vrcx_0_vrchat_protocol::friends::friend_request_send_input(
+            endpoint,
+            target_user_id.clone(),
+        )?
+        .1;
+        execute_acting_json_request(acting, acting_user_id, request).await?;
+        return Ok(write_friend_request_history(
+            &deps,
+            acting_user_id,
+            &target_user_id,
+            &input.target_display_name,
+            "FriendRequest",
+        ));
+    }
 
     let request = vrcx_0_vrchat_protocol::friends::friend_request_send_input(
         auth_scope.endpoint.clone(),
@@ -353,6 +416,8 @@ fn fallback_accept(
         }
     });
     let history_entry = history_entry("Friend", target_user_id, target_display_name);
+    // 头像必须在 entry 移入闭包前取出（接受好友事件里的资料行通常带头像）。
+    let avatar_url = entry.record.avatar_url().to_string();
     let result = deps
         .realtime
         .run_scoped_friend_log_upsert(owner_user_id, endpoint, entry, || {
@@ -363,6 +428,7 @@ fn fallback_accept(
                     display_name,
                     trust_level: None,
                     friend_number: Value::Null,
+                    avatar_url,
                 },
                 FriendLogUpsertOptionsInput {
                     history_entry: Some(history_entry),

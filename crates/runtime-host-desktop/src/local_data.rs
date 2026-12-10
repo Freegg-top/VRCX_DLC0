@@ -22,6 +22,7 @@ use vrcx_0_application_game::{
     InstanceHistoryQueryInput,
 };
 use vrcx_0_application_realtime::RealtimeHostRuntime;
+use vrcx_0_contracts::account::AccountOverview;
 use vrcx_0_contracts::activity_page::{
     ActivityJourneyDayInput, ActivityJourneyDaysInput, ActivityJourneyVisit,
 };
@@ -38,15 +39,20 @@ use vrcx_0_contracts::feed::{
     FeedLatestQueryInput, FeedReadModelOutput, FeedRowOutput, FeedRowsQueryInput,
     FeedSearchQueryInput, WorldFriendVisitsOutput, WorldRecentFriendCountRow,
 };
+use vrcx_0_contracts::friend_groups::{FriendGroupSnapshotOutput, FriendGroupSnapshotSaveInput};
 use vrcx_0_contracts::friend_log::{
     FriendLogCurrentOutput, FriendLogHistoryEntryInput, FriendLogHistoryOutput,
     FriendLogHistoryQueryInput,
+};
+use vrcx_0_contracts::friend_network::{
+    FriendNetworkAnalysisOutput, FriendNetworkAnalysisSaveInput, FriendNetworkMetUserOutput,
 };
 use vrcx_0_contracts::game_log::{
     GameLogEntryDeleteKind, GameLogPreviousInstanceGroupOutput, GameLogPreviousInstanceWorldOutput,
     GameLogWriteKind,
 };
 use vrcx_0_contracts::game_log_query::{GameLogQuery, GameLogQueryOutput};
+use vrcx_0_contracts::hot_worlds::{HotWorldFriendDetailOutput, HotWorldOutput};
 use vrcx_0_contracts::local_moderation::LocalModerationOutput;
 use vrcx_0_contracts::memos::{
     AvatarMemoOutput, MemoSaveResult, UserMemoOutput, UserNoteOutput, WorldMemoOutput,
@@ -55,13 +61,15 @@ use vrcx_0_contracts::mutual_graph::MutualGraphSnapshotOutput;
 use vrcx_0_contracts::notifications::{NotificationListItemOutput, NotificationListQueryInput};
 use vrcx_0_contracts::player_list::InstanceActivityRowOutput;
 use vrcx_0_contracts::profile_bio::ProfileBioOutput;
+use vrcx_0_contracts::social_aggregates::{FriendWorldsOutput, FriendWorldsSort};
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
+use vrcx_0_contracts::watched_users::WatchedUser;
 use vrcx_0_contracts::{
     AvatarCacheOutput, AvatarTagInput, AvatarTagOutput, AvatarTagsPatchInput,
     AvatarTimeSpentOutput, AvatarUsageRow, AvatarWearSegment, ConfigReadEntry, ConfigWriteEntry,
-    FileMetadataOutput, SavedGroupCollectionCreateInput, SavedGroupCollectionDeleteInput,
-    SavedGroupFavoriteAddInput, SavedGroupFavoriteRemoveInput, SavedGroupFavoritesSnapshot,
-    WorldSummaryOutput,
+    FileMetadataOutput, FriendAvatarDeletedStatus, FriendAvatarUsageRow,
+    SavedGroupCollectionCreateInput, SavedGroupCollectionDeleteInput, SavedGroupFavoriteAddInput,
+    SavedGroupFavoriteRemoveInput, SavedGroupFavoritesSnapshot, WorldSummaryOutput,
 };
 use vrcx_0_core::files::extract_file_id;
 use vrcx_0_core::json::RawJson;
@@ -107,6 +115,12 @@ pub struct LocalDataRuntime {
     pub(crate) mutual_graph_fetch: MutualGraphFetchRuntime,
     pub(crate) mutual_graph_store: Arc<vrcx_0_outbound_adapters::LocalMutualGraphStore>,
     pub(crate) mutual_graph_remote: Arc<vrcx_0_outbound_adapters::VrchatRequestAdapter>,
+    /// 好友的模型页：feed_avatar 聚合 + 删除探测的本地存储（数据库适配器）。
+    pub(crate) friend_avatar_usage_store:
+        Arc<vrcx_0_outbound_adapters::LocalAvatarApplicationAdapter>,
+    /// 好友的模型页：删除探测的远程端口（WebClient 适配器）。
+    pub(crate) friend_avatar_probe_remote:
+        Arc<vrcx_0_outbound_adapters::VrchatFriendAvatarProbeRemote>,
 }
 
 impl LocalDataRuntime {
@@ -189,6 +203,25 @@ impl LocalDataRuntime {
 
     pub fn set_feed_persistence_disabled(&self, disabled: bool) -> Result<()> {
         self.realtime.set_feed_persistence_disabled(disabled)
+    }
+
+    /// 每个已保存账号的本地数据量摘要。
+    ///
+    /// 显式跨 owner 聚合（阶段①读侧）：调用方给出 saved credentials 的账号列表，
+    /// 这里逐个账号查询其自身 `{prefix}_*` 表；只做 COUNT，不读取其他账号的业务行。
+    pub fn account_overview_list(
+        &self,
+        owner_user_ids: Vec<OwnerId>,
+    ) -> Result<Vec<AccountOverview>> {
+        self.store.account_overview_list(owner_user_ids)
+    }
+
+    /// 各账号的好友名册 id 快照（多账号好友归属，Rust-D）。
+    pub fn account_friend_rosters(
+        &self,
+        owner_user_ids: Vec<OwnerId>,
+    ) -> Result<Vec<vrcx_0_contracts::account::AccountFriendRoster>> {
+        self.store.account_friend_rosters(owner_user_ids)
     }
 
     pub fn query_feed_latest(&self, query: FeedLatestQueryInput) -> Result<FeedReadModelOutput> {
@@ -295,6 +328,15 @@ impl LocalDataRuntime {
         .await
     }
 
+    /// 关注玩家的共同好友快照（档案对话框「共同好友」页签数据通路）：
+    /// 读取后台 mutual 比对的内存基线，双向覆盖关注玩家与好友两个视角。
+    pub fn watched_user_mutual_friends(
+        &self,
+        user_id: String,
+    ) -> Result<vrcx_0_contracts::mutual_graph::WatchedUserMutualFriendsOutput> {
+        Ok(self.realtime.watched_user_mutual_friends_snapshot(&user_id))
+    }
+
     pub fn activity_overlap_view(
         &self,
         input: ActivityOverlapViewBuildInput,
@@ -347,6 +389,47 @@ impl LocalDataRuntime {
         to_ms: i64,
     ) -> Result<Vec<AvatarWearSegment>> {
         self.store.avatar_wear_segments(user_id, from_ms, to_ms)
+    }
+
+    /// 好友的模型页：按好友聚合换模动态（`friend_user_id` 为空则返回全部好友）。
+    /// 当前用户取认证快照，避免前端传错账号造成跨账号读取。
+    pub fn friend_avatar_usage(&self, friend_user_id: String) -> Result<Vec<FriendAvatarUsageRow>> {
+        let current_user_id = self.auth_scope.snapshot().current_user_id;
+        if current_user_id.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        vrcx_0_application::avatars::FriendAvatarUsageStore::friend_avatar_usage(
+            self.friend_avatar_usage_store.as_ref(),
+            current_user_id,
+            friend_user_id,
+        )
+    }
+
+    /// 好友的模型页：读取已缓存的删除探测结论。
+    pub fn friend_avatar_deleted(
+        &self,
+        probe_keys: Vec<String>,
+    ) -> Result<Vec<FriendAvatarDeletedStatus>> {
+        vrcx_0_application::avatars::FriendAvatarUsageStore::friend_avatar_deleted(
+            self.friend_avatar_usage_store.as_ref(),
+            &probe_keys,
+        )
+    }
+
+    /// 好友的模型页：懒探测一条删除状态（404 才算删除，结论持久化）。
+    pub async fn friend_avatar_probe_deletion(
+        &self,
+        probe_key: String,
+        probe_kind: String,
+    ) -> Result<FriendAvatarDeletedStatus> {
+        vrcx_0_application::avatars::probe_friend_avatar_deletion(
+            self.friend_avatar_probe_remote.as_ref(),
+            self.friend_avatar_usage_store.as_ref(),
+            &self.auth_scope,
+            probe_key,
+            probe_kind,
+        )
+        .await
     }
 
     pub fn avatar_tag_add(&self, avatar_id: String, tag: Value, color: Value) -> Result<i64> {
@@ -620,6 +703,16 @@ impl LocalDataRuntime {
             .world_recent_friend_counts(&self.current_owner(), world_ids)
     }
 
+    /// 「好友的世界」：按好友 × 世界聚合游玩时长与次数（owner 取当前已认证账号）。
+    pub fn friend_worlds(
+        &self,
+        user_id: String,
+        sort: FriendWorldsSort,
+    ) -> Result<FriendWorldsOutput> {
+        self.store
+            .friend_worlds(&self.current_owner(), user_id, sort)
+    }
+
     pub fn game_log_sessions_query(
         &self,
         input: GameLogSessionsQueryInput,
@@ -652,6 +745,97 @@ impl LocalDataRuntime {
 
     pub fn mutual_graph_snapshot_get(&self, user_id: String) -> Result<MutualGraphSnapshotOutput> {
         self.store.mutual_graph_snapshot_get(user_id)
+    }
+
+    /// 「好友的好友」日志池：owner 取当前已认证账号；未登录时返回空列表。
+    pub fn friend_network_met_users_get(&self) -> Result<Vec<FriendNetworkMetUserOutput>> {
+        self.store.friend_network_met_users(self.current_owner())
+    }
+
+    /// 已持久化的「好友的好友」反查结果；未登录时返回空列表。
+    pub fn friend_network_analysis_get(&self) -> Result<Vec<FriendNetworkAnalysisOutput>> {
+        self.store
+            .friend_network_analysis_list(self.current_owner())
+    }
+
+    /// 保存一次反查结果；未登录时报错（不允许把结果写到空账号下）。
+    pub fn friend_network_analysis_save(
+        &self,
+        input: FriendNetworkAnalysisSaveInput,
+    ) -> Result<()> {
+        let owner = self.current_owner();
+        if owner.is_empty() {
+            return Err(vrcx_0_application_core::Error::Custom(
+                "Saving friend network analysis requires an authenticated session.".into(),
+            ));
+        }
+        self.store.friend_network_analysis_save(owner, input)
+    }
+
+    /// 「热门世界」榜单：owner 取当前已认证账号；未登录时返回空列表。
+    pub fn hot_worlds_get(&self, days: i64) -> Result<Vec<HotWorldOutput>> {
+        self.store.hot_worlds(self.current_owner(), days)
+    }
+
+    /// 「热门世界」好友详情：owner 取当前已认证账号；未登录时返回空列表。
+    pub fn hot_world_friend_detail_get(
+        &self,
+        world_id: String,
+        days: i64,
+    ) -> Result<Vec<HotWorldFriendDetailOutput>> {
+        self.store
+            .hot_world_friend_detail(self.current_owner(), world_id, days)
+    }
+
+    /// 好友分组快照；未登录时返回空列表。
+    pub fn friend_groups_snapshot_get(&self) -> Result<Vec<FriendGroupSnapshotOutput>> {
+        self.store.friend_group_snapshot_list(self.current_owner())
+    }
+
+    /// 保存好友分组快照；未登录时报错（不允许把快照写到空账号下）。
+    pub fn friend_groups_snapshot_save(&self, input: FriendGroupSnapshotSaveInput) -> Result<()> {
+        let owner = self.current_owner();
+        if owner.is_empty() {
+            return Err(vrcx_0_application_core::Error::Custom(
+                "Saving friend group snapshots requires an authenticated session.".into(),
+            ));
+        }
+        self.store.friend_group_snapshot_save(owner, input)
+    }
+
+    /// 关注的非好友玩家：owner 取当前已认证账号，天然按账号隔离。
+    /// 未登录时 list 返回空、add/toggle 报错。
+    pub fn watched_users_list(&self) -> Result<Vec<WatchedUser>> {
+        self.store.watched_users_list(self.current_owner())
+    }
+
+    pub fn watched_users_add(&self, user_id: String, display_name: String) -> Result<WatchedUser> {
+        let owner = self.current_owner();
+        if owner.is_empty() {
+            return Err(vrcx_0_application_core::Error::Custom(
+                "Watching users requires an authenticated session.".into(),
+            ));
+        }
+        self.store.watched_users_add(owner, user_id, display_name)
+    }
+
+    pub fn watched_users_remove(&self, user_id: String) -> Result<bool> {
+        let owner = self.current_owner();
+        if owner.is_empty() {
+            return Ok(false);
+        }
+        self.store.watched_users_remove(owner, user_id)
+    }
+
+    pub fn watched_users_toggle(&self, user_id: String, display_name: String) -> Result<bool> {
+        let owner = self.current_owner();
+        if owner.is_empty() {
+            return Err(vrcx_0_application_core::Error::Custom(
+                "Watching users requires an authenticated session.".into(),
+            ));
+        }
+        self.store
+            .watched_users_toggle(owner, user_id, display_name)
     }
 
     pub fn local_moderation_list(

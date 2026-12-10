@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { buildFavoriteIdSet } from '@/domain/favorites/favoriteIdSet';
+import { createRemappedFriendNumbers } from '@/domain/friends/friendNumberRemap';
 import { applyFactDerivedFields } from '@/domain/friends/friendRosterFacts';
 import {
     useFriendStatsById,
@@ -10,6 +11,7 @@ import { useKnownUserFacts } from '@/lib/useKnownUser';
 import { commands, type ProfileBioOutput } from '@/platform/tauri/bindings';
 import memoPersistenceRepository from '@/repositories/memoPersistenceRepository';
 import { useFavoriteStore } from '@/state/favoriteStore';
+import { useFriendNumberRemapStore } from '@/state/friendNumberRemapStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSessionStore } from '@/state/sessionStore';
@@ -65,6 +67,16 @@ export function useFriendListRows({
         () => buildFavoriteIdSet(remoteFavoriteFriendIds, localFriendFavorites),
         [localFriendFavorites, remoteFavoriteFriendIds]
     );
+    // 好友序号重编排：按账号加载持久化开关（默认关闭）。
+    const friendNumberRemap = useFriendNumberRemapStore(
+        (state) => state.friendNumberRemap
+    );
+    const loadFriendNumberRemap = useFriendNumberRemapStore(
+        (state) => state.loadFriendNumberRemap
+    );
+    useEffect(() => {
+        loadFriendNumberRemap(currentUserId);
+    }, [currentUserId, loadFriendNumberRemap]);
     const factsById = useKnownUserFacts(orderedFriendIds);
     useFriendStatsHydration(true);
     const statsById = useFriendStatsById();
@@ -96,6 +108,12 @@ export function useFriendListRows({
                 })
                 .filter(isPresent),
         [friendsById, orderedFriendIds, factsById, profileBioById, statsById]
+    );
+    // 压缩序号映射：按官方好友号顺序分配 1..N，纯显示层，不写回好友数据。
+    const remappedFriendNumbers = useMemo(
+        () =>
+            friendNumberRemap ? createRemappedFriendNumbers(rosterRows) : null,
+        [friendNumberRemap, rosterRows]
     );
     const filteredRows = useMemo(() => {
         return filterFriendListRows({
@@ -177,8 +195,10 @@ export function useFriendListRows({
         filteredRows,
         friendDetail,
         friendLoadStatus,
+        friendNumberRemap,
         friendsById,
         isFavoritesLoaded,
+        remappedFriendNumbers,
         rosterRows
     };
 }

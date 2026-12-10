@@ -28,10 +28,6 @@ vi.mock('@/services/launchService', () => ({
     launchVrchat: vi.fn()
 }));
 
-vi.mock('./AccountSwitcherPopover', () => ({
-    AccountSwitcherPopover: () => <button type="button">Switch account</button>
-}));
-
 import { isSidebarAutoHideInteractionBlocked } from '@/services/sidebarAutoHideService';
 import { useShellStore } from '@/state/shellStore';
 
@@ -273,23 +269,14 @@ describe('FriendRow menus', () => {
         expect(isSidebarAutoHideInteractionBlocked()).toBe(false);
     });
 
-    it('keeps the account switcher independent of the self action menu', async () => {
-        useShellStore.setState({ windowDisplayMode: 'sidebar' });
-        const user = userEvent.setup();
-        const onOpen = vi.fn();
+    it('self row has no account switch entry (accounts are peer-level)', () => {
         render(
-            <FriendRow
-                friend={friend}
-                rowModel={{ isCurrentUser: true }}
-                rowCommands={{ onOpen }}
-            />
+            <FriendRow friend={friend} rowModel={{ isCurrentUser: true }} />
         );
 
-        await user.click(
-            screen.getByRole('button', { name: 'Switch account' })
-        );
-
-        expect(screen.queryByRole('menu')).toBeNull();
-        expect(onOpen).not.toHaveBeenCalled();
+        // 自账号行只剩行本体一个按钮：账号切换 / 登出入口已下线，
+        // 账号聚焦 / 在线开关 / 移除统一走侧栏账号区 AccountCluster。
+        expect(screen.getAllByRole('button')).toHaveLength(1);
+        expect(screen.queryByRole('button', { name: /switch/i })).toBeNull();
     });
 });

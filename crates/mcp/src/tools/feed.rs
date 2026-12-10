@@ -187,6 +187,7 @@ fn search_friend_feed_page(
         .feed_rows_interruptible(
             FeedRowsQueryInput {
                 user_id: input.owner_user_id.to_string(),
+                owner_user_ids: None,
                 mode,
                 search: input.query,
                 filters: input.filters,

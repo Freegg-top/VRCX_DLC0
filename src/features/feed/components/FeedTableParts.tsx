@@ -41,6 +41,7 @@ import {
 } from '@/services/dialogService';
 import { userImage } from '@/services/entityMediaService';
 import { parseLocation } from '@/shared/utils/location';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -53,6 +54,7 @@ import {
     ContextMenuSeparator
 } from '@/ui/shadcn/context-menu';
 
+import { resolveFeedRowOwnerId } from '../feedAccountScope';
 import { FeedExpandedRow } from './FeedExpandedRow';
 
 async function copyFeedText(text: string, successMessage: string) {
@@ -127,6 +129,23 @@ function FeedUserLink({
     const hideAllFromFeed = usePreferencesStore(
         (state) => state.feedHiddenUsersHideAll
     );
+    // 行归属账号 ≠ 动作身份（当前活跃账号）时，邀请/Boop 组禁用：
+    // 动作只能以当前登录账号的身份发出，行属于其它账号时不可操作。
+    const rowOwnerId = resolveFeedRowOwnerId(row, currentUserId);
+    const ownerActionBlocked = Boolean(
+        rowOwnerId && rowOwnerId !== normalizeId(currentUserId)
+    );
+    const actionAccount = useAccountRegistryStore(
+        (state) => state.accountsById[normalizeId(currentUserId)] ?? null
+    );
+    const ownerActionHint = ownerActionBlocked
+        ? t('accounts.acting_as', {
+              name:
+                  actionAccount?.displayName ||
+                  actionAccount?.username ||
+                  normalizeId(currentUserId)
+          })
+        : undefined;
 
     useEffect(() => {
         if (!userId || displayName !== UNKNOWN_FEED_USER_DISPLAY_NAME) {
@@ -260,9 +279,20 @@ function FeedUserLink({
                 </ContextMenuGroup>
                 <ContextMenuSeparator />
                 <ContextMenuGroup>
+                    {ownerActionHint ? (
+                        <div
+                            data-feed-owner-action-hint=""
+                            className="text-muted-foreground px-1.5 py-1 text-xs"
+                        >
+                            {ownerActionHint}
+                        </div>
+                    ) : null}
                     <ContextMenuItem
+                        title={ownerActionHint}
                         disabled={
-                            isCurrentUser || !actions.canSendInviteFromFeed
+                            ownerActionBlocked ||
+                            isCurrentUser ||
+                            !actions.canSendInviteFromFeed
                         }
                         onClick={() => {
                             actions.sendFeedFriendInvite(actionTarget);
@@ -272,7 +302,8 @@ function FeedUserLink({
                         {t('dialog.user.actions.invite')}
                     </ContextMenuItem>
                     <ContextMenuItem
-                        disabled={isCurrentUser}
+                        title={ownerActionHint}
+                        disabled={ownerActionBlocked || isCurrentUser}
                         onClick={() => {
                             actions.requestFeedFriendInvite(actionTarget);
                         }}
@@ -281,7 +312,12 @@ function FeedUserLink({
                         {t('dialog.user.actions.request_invite')}
                     </ContextMenuItem>
                     <ContextMenuItem
-                        disabled={isCurrentUser || !actions.canBoopFromFeed}
+                        title={ownerActionHint}
+                        disabled={
+                            ownerActionBlocked ||
+                            isCurrentUser ||
+                            !actions.canBoopFromFeed
+                        }
                         onClick={() => {
                             actions.sendFeedFriendBoop(actionTarget);
                         }}

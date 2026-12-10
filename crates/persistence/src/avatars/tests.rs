@@ -220,6 +220,197 @@ fn ms(iso: &str) -> i64 {
     parse_activity_time_ms(iso).unwrap()
 }
 
+#[allow(clippy::too_many_arguments)]
+fn insert_feed_avatar(
+    db: &DatabaseService,
+    user_id: &str,
+    created_at: &str,
+    friend_id: &str,
+    display_name: &str,
+    owner_id: &str,
+    avatar_name: &str,
+    thumbnail: &str,
+) -> Result<(), Error> {
+    let user_prefix = normalize_user_table_prefix(user_id)?;
+    ensure_realtime_tables(db, &user_prefix)?;
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {user_prefix}_feed_avatar (created_at, user_id, display_name, owner_id, avatar_name, current_avatar_image_url, current_avatar_thumbnail_image_url) VALUES (@created_at, @user_id, @display_name, @owner_id, @avatar_name, @thumbnail, @thumbnail)"
+        ),
+        &ParamsBuilder::new()
+            .set("created_at", created_at)
+            .set("user_id", friend_id)
+            .set("display_name", display_name)
+            .set("owner_id", owner_id)
+            .set("avatar_name", avatar_name)
+            .set("thumbnail", thumbnail)
+            .build(),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn friend_avatar_usage_aggregates_by_friend_and_avatar() -> Result<(), Error> {
+    let dir = TestDir::new("friend-avatar-usage");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+
+    // 同一好友同一模型的多次换装应合并成一行，保留首末时间与次数。
+    insert_feed_avatar(
+        &db,
+        "usr_me",
+        "2026-01-01T10:00:00.000Z",
+        "usr_friend",
+        "Friend",
+        "usr_friend",
+        "Kemono",
+        "https://api.vrchat.cloud/api/1/image/file_aaa/1/256",
+    )?;
+    insert_feed_avatar(
+        &db,
+        "usr_me",
+        "2026-02-01T10:00:00.000Z",
+        "usr_friend",
+        "Friend",
+        "usr_friend",
+        "Kemono",
+        "https://api.vrchat.cloud/api/1/image/file_aaa/2/256",
+    )?;
+    // 另一个模型，另一好友：各行独立。
+    insert_feed_avatar(
+        &db,
+        "usr_me",
+        "2026-03-01T10:00:00.000Z",
+        "usr_friend",
+        "Friend",
+        "usr_author",
+        "Robot",
+        "https://api.vrchat.cloud/api/1/image/file_bbb/1/256",
+    )?;
+    insert_feed_avatar(
+        &db,
+        "usr_me",
+        "2026-04-01T10:00:00.000Z",
+        "usr_other",
+        "Other",
+        "usr_other",
+        "Chibi",
+        "https://api.vrchat.cloud/api/1/image/file_ccc/1/256",
+    )?;
+    // 空模型名（解析失败的换装）不进入聚合。
+    insert_feed_avatar(
+        &db,
+        "usr_me",
+        "2026-05-01T10:00:00.000Z",
+        "usr_friend",
+        "Friend",
+        "usr_friend",
+        "",
+        "",
+    )?;
+    // 其他账号的表不受影响。
+    insert_feed_avatar(
+        &db,
+        "usr_other_account",
+        "2026-06-01T10:00:00.000Z",
+        "usr_friend",
+        "Friend",
+        "usr_friend",
+        "Hidden",
+        "https://api.vrchat.cloud/api/1/image/file_ddd/1/256",
+    )?;
+
+    let rows = friend_avatar_usage_list(&db, "usr_me".into(), String::new())?;
+    assert_eq!(rows.len(), 3);
+    // 按最近使用时间倒序。
+    assert_eq!(rows[0].avatar_name, "Chibi");
+    assert_eq!(rows[1].avatar_name, "Robot");
+    let kemono = rows
+        .iter()
+        .find(|row| row.avatar_name == "Kemono")
+        .expect("aggregated Kemono row");
+    assert_eq!(kemono.user_id, "usr_friend");
+    assert_eq!(kemono.owner_id, "usr_friend");
+    assert_eq!(kemono.use_count, 2);
+    assert_eq!(
+        kemono.thumbnail_url,
+        "https://api.vrchat.cloud/api/1/image/file_aaa/2/256"
+    );
+    assert_eq!(kemono.first_seen_at, "2026-01-01T10:00:00.000Z");
+    assert_eq!(kemono.last_seen_at, "2026-02-01T10:00:00.000Z");
+
+    // 指定好友时只返回该好友的行。
+    let friend_rows = friend_avatar_usage_list(&db, "usr_me".into(), "usr_friend".into())?;
+    assert_eq!(friend_rows.len(), 2);
+    assert!(friend_rows.iter().all(|row| row.user_id == "usr_friend"));
+
+    let other_account = friend_avatar_usage_list(&db, "usr_other_account".into(), String::new())?;
+    assert_eq!(other_account.len(), 1);
+    assert_eq!(other_account[0].avatar_name, "Hidden");
+    Ok(())
+}
+
+#[test]
+fn friend_avatar_usage_ignores_legacy_thumbnail_rows_without_image_urls() -> Result<(), Error> {
+    let dir = TestDir::new("friend-avatar-usage-empty-thumbnails");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    // 旧版本数据可能没有 thumbnail 列内容（迁移自 VRCX 的行只填了 image 列）。
+    let user_prefix = normalize_user_table_prefix("usr_me")?;
+    ensure_realtime_tables(&db, &user_prefix)?;
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {user_prefix}_feed_avatar (created_at, user_id, display_name, owner_id, avatar_name, current_avatar_image_url, current_avatar_thumbnail_image_url) VALUES ('2026-01-01T10:00:00.000Z', 'usr_friend', 'Friend', 'usr_author', 'Legacy', 'https://api.vrchat.cloud/api/1/image/file_legacy/1/image', '')"
+        ),
+        &Default::default(),
+    )?;
+
+    let rows = friend_avatar_usage_list(&db, "usr_me".into(), String::new())?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0].thumbnail_url,
+        "https://api.vrchat.cloud/api/1/image/file_legacy/1/image"
+    );
+    Ok(())
+}
+
+#[test]
+fn friend_avatar_deleted_status_roundtrips_through_the_config_table() -> Result<(), Error> {
+    let dir = TestDir::new("friend-avatar-deleted-status");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+
+    let status = FriendAvatarDeletedStatus {
+        probe_key: "avtr_deleted".into(),
+        probe_kind: "avatar".into(),
+        deleted: true,
+        probed_at: "2026-12-01T00:00:00.000Z".into(),
+    };
+    friend_avatar_deleted_store(&db, status.clone())?;
+
+    let listed = friend_avatar_deleted_list(&db, &["avtr_deleted".to_string()])?;
+    assert_eq!(listed, vec![status]);
+
+    // 未判定（deleted = false）时清除条目，下次重新探测。
+    let undecided = FriendAvatarDeletedStatus {
+        probe_key: "avtr_flaky".into(),
+        probe_kind: "avatar".into(),
+        deleted: false,
+        probed_at: "2026-12-01T00:00:00.000Z".into(),
+    };
+    friend_avatar_deleted_store(&db, undecided)?;
+    assert!(friend_avatar_deleted_list(&db, &["avtr_flaky".to_string()])?.is_empty());
+
+    // 坏数据静默跳过：视为未判定。
+    crate::config::ensure_config_table(&db)?;
+    db.execute_non_query(
+        "INSERT INTO configs (key, value) VALUES (@key, @value)",
+        &ParamsBuilder::new()
+            .set("key", "friendAvatarDeleted:avtr_broken")
+            .set("value", "not json")
+            .build(),
+    )?;
+    assert!(friend_avatar_deleted_list(&db, &["avtr_broken".to_string()])?.is_empty());
+    Ok(())
+}
+
 #[test]
 fn wear_segments_are_clipped_to_the_visit_and_merge_consecutive_repeats_in_order(
 ) -> Result<(), Error> {

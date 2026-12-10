@@ -19,6 +19,8 @@ import { useRoomMutualScanStore } from '@/state/roomMutualScanStore';
 import { Button } from '@/ui/shadcn/button';
 import { DropdownMenuGroup, DropdownMenuItem } from '@/ui/shadcn/dropdown-menu';
 import { Spinner } from '@/ui/shadcn/spinner';
+import { Switch } from '@/ui/shadcn/switch';
+import { Tooltip } from '@/ui/shadcn/tooltip';
 
 import type { FriendListRow } from '../friendListRows';
 import {
@@ -31,6 +33,7 @@ export function FriendListToolbar({
     filterModel,
     loadModel,
     table,
+    friendNumberRemap,
     toolbarCommands
 }: {
     bulkModel: {
@@ -52,6 +55,7 @@ export function FriendListToolbar({
         mutualProgress: { current: number; total: number };
     };
     table: AppTable<FriendListRow>;
+    friendNumberRemap: boolean;
     toolbarCommands: {
         onBulkUnfriend: () => void;
         onBulkUnfriendModeChange: (value: boolean) => void;
@@ -61,6 +65,7 @@ export function FriendListToolbar({
         onSearchChange: (value: string) => void;
         onSearchFilterChange: (value: Set<string>) => void;
         onToggleFavoritesOnly: () => void;
+        onToggleFriendNumberRemap: (value: boolean) => void;
     };
 }) {
     const { t } = useTranslation();
@@ -86,7 +91,8 @@ export function FriendListToolbar({
         onResetTableLayout,
         onSearchChange,
         onSearchFilterChange,
-        onToggleFavoritesOnly
+        onToggleFavoritesOnly,
+        onToggleFriendNumberRemap
     } = toolbarCommands;
     const roomMutualScanRunning = useRoomMutualScanStore(
         (state) => state.running
@@ -172,6 +178,23 @@ export function FriendListToolbar({
                 />
 
                 <ToolbarActions>
+                    <Tooltip>
+                        <span className="text-muted-foreground mr-1 hidden items-center gap-1.5 text-xs sm:flex">
+                            {t(
+                                friendNumberRemap
+                                    ? 'view.friend_list.friend_number_label_remapped'
+                                    : 'view.friend_list.friend_number_label_official'
+                            )}
+                            <Switch
+                                checked={friendNumberRemap}
+                                disabled={!currentUserId}
+                                aria-label={t(
+                                    'view.friend_list.friend_number_toggle'
+                                )}
+                                onCheckedChange={onToggleFriendNumberRemap}
+                            />
+                        </span>
+                    </Tooltip>
                     <Button
                         type="button"
                         variant="outline"

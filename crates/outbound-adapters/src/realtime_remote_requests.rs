@@ -76,6 +76,20 @@ impl RealtimeRemoteRequests for VrchatRealtimeRemoteRequests {
         Ok(vrcx_0_vrchat_protocol::groups::profile_get_input(endpoint, group_id, true)?.1)
     }
 
+    fn user_mutual_friends(
+        &self,
+        endpoint: String,
+        user_id: String,
+        n: i32,
+        offset: i32,
+    ) -> crate::Result<(String, VrchatRequest)> {
+        Ok(
+            vrcx_0_vrchat_protocol::users::user_mutual_friends_get_input(
+                endpoint, user_id, n, offset,
+            )?,
+        )
+    }
+
     fn invite_send(
         &self,
         endpoint: String,

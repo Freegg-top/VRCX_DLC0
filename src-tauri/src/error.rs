@@ -13,6 +13,11 @@ enum AppErrorCode {
     WebClient,
     UpdateArtifactInvalid,
     VrchatApi,
+    /// 没有任何账号在提供内部会话（首次使用 / 全部账号下线）。
+    ///
+    /// 与 `custom` 区分：前端可以据此渲染「未登录任何账号」的空状态，
+    /// 而不是把它当成普通命令失败。
+    NoActiveSession,
     AuthInteractionRequired,
     AuthSessionInvalidated,
     IntegrationApiPortInUse,
@@ -76,6 +81,9 @@ pub enum AppError {
 
     #[error("{message}")]
     VrchatApi { status_code: i32, message: String },
+
+    #[error("{0}")]
+    NoActiveSession(String),
 
     #[error("{0}")]
     AuthInteractionRequired(String),
@@ -146,6 +154,7 @@ impl AppError {
             Self::WebClient(_) => AppErrorCode::WebClient,
             Self::UpdateArtifactInvalid(_) => AppErrorCode::UpdateArtifactInvalid,
             Self::VrchatApi { .. } => AppErrorCode::VrchatApi,
+            Self::NoActiveSession(_) => AppErrorCode::NoActiveSession,
             Self::AuthInteractionRequired(_) => AppErrorCode::AuthInteractionRequired,
             Self::AuthSessionInvalidated { .. } => AppErrorCode::AuthSessionInvalidated,
             Self::IntegrationApiPortInUse { .. } => AppErrorCode::IntegrationApiPortInUse,
@@ -241,6 +250,7 @@ impl From<vrcx_0_composition::Error> for AppError {
     fn from(value: vrcx_0_composition::Error) -> Self {
         match value {
             vrcx_0_composition::Error::Application(error) => error.into(),
+            vrcx_0_composition::Error::NoActiveSession(reason) => AppError::NoActiveSession(reason),
             vrcx_0_composition::Error::AuthInteractionRequired(reason) => {
                 AppError::AuthInteractionRequired(reason)
             }
@@ -389,6 +399,23 @@ mod tests {
             serde_json::json!({
                 "code": "custom",
                 "message": "database or disk is full"
+            })
+        );
+    }
+
+    #[test]
+    fn keeps_no_active_session_distinct_from_generic_command_failures() {
+        let payload =
+            serde_json::to_value(AppError::from(vrcx_0_composition::Error::NoActiveSession(
+                "Notification action requires an authenticated session.".into(),
+            )))
+            .unwrap();
+
+        assert_eq!(
+            payload,
+            serde_json::json!({
+                "code": "no_active_session",
+                "message": "Notification action requires an authenticated session."
             })
         );
     }

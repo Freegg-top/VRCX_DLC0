@@ -40,7 +40,8 @@ function Harness() {
         onConfirmDeleteFriend,
         onToggleSelectedFriend,
         randomUserColours: false,
-        randomUserColourStyle: 'classic'
+        randomUserColourStyle: 'classic',
+        remappedFriendNumbers: null
     });
     const table = useAppTable({
         data: rows,

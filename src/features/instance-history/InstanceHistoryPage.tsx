@@ -54,7 +54,8 @@ import {
     findActivityRowForPreviousInstanceRow,
     findPreviousInstanceRowForActivityRow,
     findPreviousInstanceRowForVisit,
-    sanitizeInstanceHistoryMode
+    sanitizeInstanceHistoryMode,
+    type InstanceHistoryMode
 } from '@/features/instance-history/instanceHistoryDayMode';
 import { formatCompactDateTime, timeToText } from '@/lib/dateTime';
 import { useKnownUserFact } from '@/lib/useKnownUser';
@@ -106,8 +107,9 @@ type TargetOption = {
 const CHART_LOADING_INDICATOR_DELAY_MS = 150;
 
 export function InstanceHistoryPage({
-    embedded = false
-}: { embedded?: boolean } = {}) {
+    embedded = false,
+    defaultMode
+}: { embedded?: boolean; defaultMode?: InstanceHistoryMode } = {}) {
     const { t } = useTranslation();
     const [searchParams, setSearchParams] = useSearchParams();
     const todayDate = useTodayDate();
@@ -118,7 +120,15 @@ export function InstanceHistoryPage({
     const currentEndpoint = useRuntimeStore(
         (state) => state.auth.currentUserEndpoint
     );
-    const mode = sanitizeInstanceHistoryMode(searchParams.get('mode'));
+    const paramMode = searchParams.get('mode');
+    // URL 里的 mode 永远优先；缺省时先看用户是否手动切过模式，再退回 defaultMode
+    //（薄壳页用）。不传 defaultMode 时 sanitize 返回 'search'，行为与原来一致。
+    const [modeOverride, setModeOverride] =
+        useState<InstanceHistoryMode | null>(null);
+    const mode =
+        paramMode !== null
+            ? sanitizeInstanceHistoryMode(paramMode)
+            : (modeOverride ?? sanitizeInstanceHistoryMode(defaultMode));
     const isDayMode = mode === 'day';
     const [targetPickerOpen, setTargetPickerOpen] = useState(false);
     const [targetSearch, setTargetSearch] = useState('');
@@ -450,6 +460,9 @@ export function InstanceHistoryPage({
 
     function changeMode(nextMode: string) {
         const sanitizedMode = sanitizeInstanceHistoryMode(nextMode);
+        // 切回 search 时 URL 不会留下 mode 参数，这里记住用户的选择，
+        // 避免 defaultMode 又把页面弹回 day。
+        setModeOverride(sanitizedMode);
         commitSearchParams({ nextMode: sanitizedMode });
     }
 

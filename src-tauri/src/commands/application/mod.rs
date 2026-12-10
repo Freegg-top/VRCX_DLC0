@@ -29,6 +29,7 @@ pub mod proxy;
 pub mod quick_search;
 pub mod realtime;
 pub mod registry_backup;
+pub mod room_mutual_counts;
 pub mod share_collection;
 pub mod social_baseline;
 pub mod social_mutation;

@@ -1,3 +1,4 @@
+mod add_account;
 mod auth_credentials;
 mod authenticated_session_maintenance;
 mod authenticated_session_storage;
@@ -15,14 +16,18 @@ mod session_projection;
 mod test_support;
 mod vrchat_config;
 
+pub use add_account::{
+    AddAccountCancelInput, AddAccountDevicePollInput, AddAccountSession, AddAccountStartInput,
+    AddAccountState, AddAccountVerifyInput, AddedAccount,
+};
 pub use auth_credentials::{
     clear_saved_password, delete_saved_credential, migrate_saved_credential_secrets,
-    record_login_success, record_logout, saved_credential_login_start,
-    saved_credential_session_data, saved_login_credentials, saved_snapshot, AuthCredentialStore,
-    LoginSuccessRecordInput, LogoutRecordInput, SavedAuthAutoLoginStatus, SavedAuthSnapshot,
-    SavedCredentialLoginStartInput, SavedCredentialRecordMode, SavedCredentialSessionData,
-    SavedCredentialSnapshot, SavedCredentialUser, SavedLoginCredentials, SavedLoginParamsSnapshot,
-    SealedAuthSecret,
+    record_login_success, record_login_success_preserving_last_user, record_logout,
+    saved_credential_login_start, saved_credential_session_data, saved_login_credentials,
+    saved_snapshot, AuthCredentialStore, LoginSuccessRecordInput, LogoutRecordInput,
+    SavedAuthAutoLoginStatus, SavedAuthSnapshot, SavedCredentialLoginStartInput,
+    SavedCredentialRecordMode, SavedCredentialSessionData, SavedCredentialSnapshot,
+    SavedCredentialUser, SavedLoginCredentials, SavedLoginParamsSnapshot, SealedAuthSecret,
 };
 pub use authenticated_session_maintenance::{
     run_authenticated_session_maintenance, AuthenticatedSessionMaintenance,

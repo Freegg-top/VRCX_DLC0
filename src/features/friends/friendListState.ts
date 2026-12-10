@@ -30,7 +30,9 @@ const VISIBLE_COLUMN_IDS = [
     'avatar',
     'displayName',
     'rank',
-    'status'
+    'status',
+    // 「账号」列：72px 固定、不可排序（多账号共友展示层）。
+    'accounts'
 ];
 const LEGACY_SORT_COLUMN_IDS = [
     'language',
@@ -49,7 +51,7 @@ export const FRIEND_LIST_COLUMN_IDS = [
     ...LEGACY_SORT_COLUMN_IDS
 ];
 const FRIEND_LIST_SORTING_COLUMN_IDS = FRIEND_LIST_COLUMN_IDS.filter(
-    (columnId) => columnId !== 'displayName'
+    (columnId) => columnId !== 'displayName' && columnId !== 'accounts'
 );
 
 const STORAGE_KEY = getDataTableStorageKey('friendList');

@@ -75,32 +75,38 @@ pub struct NotificationSyncOutcome {
     pub truncated: bool,
 }
 
-struct NotificationPages {
-    rows: Vec<Value>,
-    complete: bool,
+pub(crate) struct NotificationPages {
+    pub(crate) rows: Vec<Value>,
+    pub(crate) complete: bool,
 }
 
-pub async fn sync_notifications(
-    deps: &NotificationSyncDeps<'_>,
-) -> Result<NotificationSyncOutcome> {
-    GATE.ensure_matches(deps.auth_scope, &deps.expected_scope)?;
-    let v1_pages = fetch_notification_pages(deps, NotificationSyncSource::V1).await?;
-    let v2_pages = fetch_notification_pages(deps, NotificationSyncSource::V2).await?;
-    let hidden_pages =
-        fetch_notification_pages(deps, NotificationSyncSource::HiddenFriendRequests).await?;
-    GATE.ensure_matches(deps.auth_scope, &deps.expected_scope)?;
+/// 从已拉取的三类通知页构造落库数据（主会话同步与温备 worker 共用）。
+pub(crate) struct BuiltNotificationSync {
+    pub(crate) write: NotificationSyncWrite,
+    pub(crate) v1_count: usize,
+    pub(crate) v2_count: usize,
+    pub(crate) hidden_friend_request_count: usize,
+    pub(crate) truncated: bool,
+}
 
-    let now = Utc::now().to_rfc3339();
+pub(crate) fn build_notification_sync_write(
+    owner_user_id: &str,
+    endpoint: &str,
+    now: &str,
+    v1_pages: NotificationPages,
+    v2_pages: NotificationPages,
+    hidden_pages: NotificationPages,
+) -> BuiltNotificationSync {
     let v1 = v1_pages
         .rows
         .iter()
-        .map(|notification| normalize_v1_notification(notification, &now))
+        .map(|notification| normalize_v1_notification(notification, now))
         .filter(valid_notification)
         .collect::<Vec<_>>();
     let mut hidden_rows = hidden_pages
         .rows
         .iter()
-        .map(|notification| normalize_v1_notification(notification, &now))
+        .map(|notification| normalize_v1_notification(notification, now))
         .filter(valid_notification)
         .collect::<Vec<_>>();
     for notification in &mut hidden_rows {
@@ -120,16 +126,14 @@ pub async fn sync_notifications(
     let v2_rows = v2_pages
         .rows
         .iter()
-        .map(|notification| {
-            normalize_v2_notification(notification, &deps.expected_scope.endpoint, &now)
-        })
+        .map(|notification| normalize_v2_notification(notification, endpoint, now))
         .filter(valid_notification)
         .collect::<Vec<_>>();
 
     let hidden_friend_request_count = hidden_rows.len();
     let v2_count = v2_rows.len();
-    deps.port.persist(NotificationSyncWrite {
-        owner_user_id: deps.expected_scope.current_user_id.clone(),
+    let write = NotificationSyncWrite {
+        owner_user_id: owner_user_id.to_string(),
         visible_friend_requests: visible_friend_requests
             .into_iter()
             .map(RawJson::from)
@@ -139,13 +143,42 @@ pub async fn sync_notifications(
         hidden_complete: hidden_pages.complete,
         notification_v1_upserts: regular_v1.into_iter().map(RawJson::from).collect(),
         notification_v2_upserts: v2_rows.into_iter().map(RawJson::from).collect(),
-    })?;
+    };
+    BuiltNotificationSync {
+        write,
+        v1_count,
+        v2_count,
+        hidden_friend_request_count,
+        truncated: !v1_pages.complete || !v2_pages.complete || !hidden_pages.complete,
+    }
+}
+
+pub async fn sync_notifications(
+    deps: &NotificationSyncDeps<'_>,
+) -> Result<NotificationSyncOutcome> {
+    GATE.ensure_matches(deps.auth_scope, &deps.expected_scope)?;
+    let v1_pages = fetch_notification_pages(deps, NotificationSyncSource::V1).await?;
+    let v2_pages = fetch_notification_pages(deps, NotificationSyncSource::V2).await?;
+    let hidden_pages =
+        fetch_notification_pages(deps, NotificationSyncSource::HiddenFriendRequests).await?;
+    GATE.ensure_matches(deps.auth_scope, &deps.expected_scope)?;
+
+    let now = Utc::now().to_rfc3339();
+    let built = build_notification_sync_write(
+        &deps.expected_scope.current_user_id,
+        &deps.expected_scope.endpoint,
+        &now,
+        v1_pages,
+        v2_pages,
+        hidden_pages,
+    );
+    deps.port.persist(built.write)?;
 
     Ok(NotificationSyncOutcome {
-        v1_count: crate::wire_count(v1_count),
-        v2_count: crate::wire_count(v2_count),
-        hidden_friend_request_count: crate::wire_count(hidden_friend_request_count),
-        truncated: !v1_pages.complete || !v2_pages.complete || !hidden_pages.complete,
+        v1_count: crate::wire_count(built.v1_count),
+        v2_count: crate::wire_count(built.v2_count),
+        hidden_friend_request_count: crate::wire_count(built.hidden_friend_request_count),
+        truncated: built.truncated,
     })
 }
 

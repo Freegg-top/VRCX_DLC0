@@ -124,6 +124,51 @@ pub async fn update_player_moderation(
             "ModerationSyncUpdate does not support enabling this moderation type.".into(),
         ));
     }
+
+    // 动作身份：以另一个已保存账号执行屏蔽 / 禁言（隔离客户端），
+    // 本地镜像写到该账号自己的 owner 分表。
+    let acting_user_id = crate::accounts::acting_target(
+        input.acting_user_id.as_ref(),
+        &deps.auth_scope.snapshot().current_user_id,
+    )
+    .cloned();
+    if let Some(acting_user_id) = acting_user_id {
+        let Some(acting) = deps.acting else {
+            return Err(crate::accounts::acting_client_unavailable());
+        };
+        let endpoint = acting.endpoint(&acting_user_id)?;
+        let request = vrcx_0_vrchat_protocol::moderation::player_moderation_update_input(
+            endpoint,
+            input.enabled,
+            target_user_id.clone(),
+            r#type.clone(),
+        );
+        let response = acting
+            .send(&acting_user_id, request, VrchatScope::Vrchat)
+            .await?;
+        let response = VrchatJsonResponse::from(&response);
+        if let Some(failure) = response.failure_or("VRChat moderation request failed") {
+            return Err(failure.into());
+        }
+        runtime.invalidate();
+        let owner = OwnerId::new(acting_user_id.as_str().to_string());
+        let local = apply_local_moderation_mirror(
+            &deps,
+            &owner,
+            &moderation_type,
+            &target_user_id,
+            &target_display_name,
+            input.enabled,
+        )?;
+        return Ok(ModerationSyncMutationOutput {
+            owner_user_id: owner,
+            target_user_id,
+            r#type,
+            enabled: input.enabled,
+            local,
+        });
+    }
+
     let mutation = AuthenticatedMutationContext::capture(
         deps.auth_scope,
         deps.remote_mutations,
@@ -144,45 +189,14 @@ pub async fn update_player_moderation(
     .await?;
     runtime.invalidate();
 
-    let local = if let Some(kind) = LocalPlayerModerationKind::from_mutation_type(&moderation_type)
-    {
-        let existing = deps
-            .store
-            .get(OwnerId::new(owner_user_id.clone()), target_user_id.clone())?;
-        let (block, mute) = resolve_local_moderation_state(existing.as_ref(), kind, input.enabled);
-        let updated_at = now_iso();
-        if block || mute {
-            deps.store.set(
-                OwnerId::new(owner_user_id.clone()),
-                LocalModerationInput {
-                    user_id: target_user_id.clone(),
-                    updated_at: updated_at.clone(),
-                    display_name: target_display_name.clone(),
-                    block,
-                    mute,
-                },
-            )?;
-            Some(LocalModerationOutput {
-                user_id: target_user_id.clone(),
-                updated_at,
-                display_name: target_display_name.clone(),
-                block,
-                mute,
-            })
-        } else {
-            deps.store
-                .delete(OwnerId::new(owner_user_id.clone()), target_user_id.clone())?;
-            Some(LocalModerationOutput {
-                user_id: target_user_id.clone(),
-                updated_at,
-                display_name: target_display_name.clone(),
-                block: false,
-                mute: false,
-            })
-        }
-    } else {
-        None
-    };
+    let local = apply_local_moderation_mirror(
+        &deps,
+        &OwnerId::new(owner_user_id.clone()),
+        &moderation_type,
+        &target_user_id,
+        &target_display_name,
+        input.enabled,
+    )?;
 
     Ok(ModerationSyncMutationOutput {
         owner_user_id: OwnerId::new(owner_user_id),
@@ -191,6 +205,52 @@ pub async fn update_player_moderation(
         enabled: input.enabled,
         local,
     })
+}
+
+/// 本地 moderation 镜像（block / mute 位）写入 owner 分表。
+fn apply_local_moderation_mirror(
+    deps: &ModerationSyncDeps<'_>,
+    owner: &OwnerId,
+    moderation_type: &ModerationMutationType,
+    target_user_id: &str,
+    target_display_name: &str,
+    enabled: bool,
+) -> Result<Option<LocalModerationOutput>> {
+    let Some(kind) = LocalPlayerModerationKind::from_mutation_type(moderation_type) else {
+        return Ok(None);
+    };
+    let existing = deps.store.get(owner.clone(), target_user_id.to_string())?;
+    let (block, mute) = resolve_local_moderation_state(existing.as_ref(), kind, enabled);
+    let updated_at = now_iso();
+    if block || mute {
+        deps.store.set(
+            owner.clone(),
+            LocalModerationInput {
+                user_id: target_user_id.to_string(),
+                updated_at: updated_at.clone(),
+                display_name: target_display_name.to_string(),
+                block,
+                mute,
+            },
+        )?;
+        Ok(Some(LocalModerationOutput {
+            user_id: target_user_id.to_string(),
+            updated_at,
+            display_name: target_display_name.to_string(),
+            block,
+            mute,
+        }))
+    } else {
+        deps.store
+            .delete(owner.clone(), target_user_id.to_string())?;
+        Ok(Some(LocalModerationOutput {
+            user_id: target_user_id.to_string(),
+            updated_at,
+            display_name: target_display_name.to_string(),
+            block: false,
+            mute: false,
+        }))
+    }
 }
 
 fn value_as_normalized_text(value: Option<&Value>) -> String {
@@ -314,8 +374,172 @@ fn resolve_local_moderation_state(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
     use super::*;
+    use crate::social::moderation_sync::{ModerationSyncMutationInput, ModerationSyncStore};
     use serde_json::json;
+    use vrcx_0_application_core::{RemoteMutationGate, RuntimeAuthScope};
+
+    /// 只记录本地 moderation 镜像的 fake store。
+    #[derive(Default)]
+    struct FakeModerationStore {
+        rows: Mutex<HashMap<String, LocalModerationOutput>>,
+    }
+
+    impl FakeModerationStore {
+        fn get_row(&self, owner: &str) -> Option<LocalModerationOutput> {
+            self.rows
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .get(owner)
+                .cloned()
+        }
+    }
+
+    impl ModerationSyncStore for FakeModerationStore {
+        fn sync_snapshot(
+            &self,
+            _owner: OwnerId,
+            _rows: Vec<RemoteModerationInput>,
+        ) -> Result<Vec<LocalModerationOutput>> {
+            Ok(Vec::new())
+        }
+
+        fn get(&self, owner: OwnerId, _user_id: String) -> Result<Option<LocalModerationOutput>> {
+            Ok(self.get_row(owner.as_str()))
+        }
+
+        fn set(&self, owner: OwnerId, entry: LocalModerationInput) -> Result<()> {
+            self.rows
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .insert(
+                    owner.as_str().to_string(),
+                    LocalModerationOutput {
+                        user_id: entry.user_id,
+                        updated_at: entry.updated_at,
+                        display_name: entry.display_name,
+                        block: entry.block,
+                        mute: entry.mute,
+                    },
+                );
+            Ok(())
+        }
+
+        fn delete(&self, owner: OwnerId, _user_id: String) -> Result<()> {
+            self.rows
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .remove(owner.as_str());
+            Ok(())
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeActing {
+        requests: Mutex<Vec<(String, vrcx_0_contracts::vrchat_api::VrchatRequest)>>,
+    }
+
+    impl crate::accounts::ActingAccountClient for FakeActing {
+        fn send<'a>(
+            &'a self,
+            acting_user_id: &'a OwnerId,
+            request: vrcx_0_contracts::vrchat_api::VrchatRequest,
+            _scope: vrcx_0_contracts::vrchat_api::VrchatScope,
+        ) -> crate::accounts::ActingAccountFuture<'a> {
+            Box::pin(async move {
+                self.requests
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push((acting_user_id.as_str().to_string(), request));
+                Ok(vrcx_0_contracts::vrchat_api::VrchatResponse {
+                    status: 200,
+                    data: "{}".into(),
+                })
+            })
+        }
+
+        fn endpoint(&self, _acting_user_id: &OwnerId) -> Result<String> {
+            Ok("https://api.vrchat.cloud/api/1".into())
+        }
+    }
+
+    /// 主会话远端 fake（动作身份不应触达它）。
+    #[derive(Default)]
+    struct FakeMainRemote {
+        requests: Mutex<Vec<vrcx_0_contracts::vrchat_api::VrchatRequest>>,
+    }
+
+    impl crate::remote::VrchatRequestPort for FakeMainRemote {
+        fn send(
+            &self,
+            input: vrcx_0_contracts::vrchat_api::VrchatRequest,
+            _scope: vrcx_0_contracts::vrchat_api::VrchatScope,
+        ) -> crate::remote::VrchatRequestFuture<'_> {
+            Box::pin(async move {
+                self.requests
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push(input);
+                Ok(vrcx_0_contracts::vrchat_api::VrchatResponse {
+                    status: 200,
+                    data: "{}".into(),
+                })
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn acting_identity_block_uses_the_isolated_client_and_acting_owner_row() {
+        let store = FakeModerationStore::default();
+        let acting = FakeActing::default();
+        let main = FakeMainRemote::default();
+        let auth_scope = RuntimeAuthScope::new();
+        auth_scope.set("usr_self", "https://api.vrchat.cloud/api/1");
+        let mutation_gate = RemoteMutationGate::default();
+        let runtime = ModerationSyncRuntime::new();
+        let deps =
+            ModerationSyncDeps::new(&store, &main, &auth_scope, &mutation_gate, Some(&acting));
+
+        let output = update_player_moderation(
+            &runtime,
+            deps,
+            ModerationSyncMutationInput {
+                target_user_id: "usr_target".into(),
+                target_display_name: "Target".into(),
+                r#type: ModerationMutationType::Block,
+                enabled: true,
+                acting_user_id: Some(OwnerId::new("usr_other")),
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(output.owner_user_id.as_str(), "usr_other");
+        assert!(output.local.as_ref().is_some_and(|row| row.block));
+        assert!(main
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty());
+        let requests = acting
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+        assert_eq!(
+            requests[0].1.path.as_deref(),
+            Some("auth/user/playermoderations")
+        );
+        drop(requests);
+        assert!(store
+            .get_row("usr_other")
+            .is_some_and(|row| row.block && !row.mute));
+        assert!(store.get_row("usr_self").is_none());
+    }
 
     #[test]
     fn normalizes_only_complete_remote_moderation_rows() {

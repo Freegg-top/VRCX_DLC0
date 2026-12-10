@@ -3,6 +3,10 @@ import { useTranslation } from 'react-i18next';
 
 import type { InviteMessageUsePayload } from '@/components/dialogs/invite-message/inviteMessageData';
 import {
+    actionErrorTitle,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
+import {
     sendInviteToLocation,
     sendRequestInviteToUser
 } from '@/services/inviteDeliveryService';
@@ -216,6 +220,8 @@ export function useUserInviteActions({
 
         actionStatusRef.current = 'invite';
         setActionStatus('invite');
+        // 聚焦非活跃账号 → 以该账号身份发邀请；合流 / 聚焦活跃账号 → 不传字段。
+        const actingUserId = resolveActingUserId();
         try {
             await sendInviteToLocation({
                 receiverUserId: context.rosterUserId,
@@ -223,7 +229,8 @@ export function useUserInviteActions({
                 worldId: context.parsedLocation.worldId,
                 messageSlot,
                 imageData,
-                rsvp: true
+                rsvp: true,
+                ...(actingUserId ? { actingUserId } : {})
             });
             recordRecentAction(
                 context.rosterUserId,
@@ -240,10 +247,11 @@ export function useUserInviteActions({
         } catch (error) {
             toast.add({
                 type: 'error',
-                title:
-                    error instanceof Error
-                        ? error.message
-                        : t('dialog.user.toast.failed_to_send_invite')
+                title: actionErrorTitle(
+                    error,
+                    t('dialog.user.toast.failed_to_send_invite'),
+                    actingUserId
+                )
             });
             return false;
         } finally {
@@ -300,11 +308,14 @@ export function useUserInviteActions({
 
         actionStatusRef.current = 'request-invite';
         setActionStatus('request-invite');
+        // 聚焦非活跃账号 → 以该账号身份请求邀请；合流 / 聚焦活跃账号 → 不传字段。
+        const actingUserId = resolveActingUserId();
         try {
             await sendRequestInviteToUser({
                 receiverUserId: context.rosterUserId,
                 requestSlot,
-                imageData
+                imageData,
+                ...(actingUserId ? { actingUserId } : {})
             });
             recordRecentAction(
                 context.rosterUserId,
@@ -323,10 +334,11 @@ export function useUserInviteActions({
         } catch (error) {
             toast.add({
                 type: 'error',
-                title:
-                    error instanceof Error
-                        ? error.message
-                        : t('common.friend_action.failed_to_request_invite')
+                title: actionErrorTitle(
+                    error,
+                    t('common.friend_action.failed_to_request_invite'),
+                    actingUserId
+                )
             });
             return false;
         } finally {

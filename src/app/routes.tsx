@@ -41,16 +41,6 @@ function lazyRouteElement<TExportName extends string>(
     );
 }
 
-export const publicRoutes: AppRouteDefinition[] = [
-    {
-        path: '/login',
-        element: lazyRouteElement(
-            () => import('@/features/auth/LoginPage'),
-            'LoginPage'
-        )
-    }
-];
-
 export const protectedRoutes: AppRouteDefinition[] = [
     {
         path: '/feed',
@@ -69,6 +59,24 @@ export const protectedRoutes: AppRouteDefinition[] = [
         element: lazyRouteElement(
             () => import('@/features/friends/FriendsLocationsPage'),
             'FriendsLocationsPage'
+        )
+    },
+    {
+        path: '/watched-users',
+        titleKey: 'watchedUsers.title',
+        descriptionKey: 'watchedUsers.description',
+        element: lazyRouteElement(
+            () => import('@/features/watched-users/WatchedUsersPage'),
+            'WatchedUsersPage'
+        )
+    },
+    {
+        path: '/cloud-lookup',
+        titleKey: 'view.feed.cloud_lookup.header',
+        descriptionKey: 'view.feed.cloud_lookup.description',
+        element: lazyRouteElement(
+            () => import('@/features/cloud-lookup/CloudLookupPage'),
+            'CloudLookupPage'
         )
     },
     {
@@ -206,6 +214,16 @@ export const protectedRoutes: AppRouteDefinition[] = [
         )
     },
     {
+        path: '/friend-avatars',
+        titleKey: 'view.friend_avatars.header',
+        descriptionKey:
+            'app.routes.each_friends_observed_avatar_history_backed_by_lo',
+        element: lazyRouteElement(
+            () => import('@/features/friend-avatars/FriendAvatarsPage'),
+            'FriendAvatarsPage'
+        )
+    },
+    {
         path: '/notification',
         titleKey: 'app.routes.notification',
         descriptionKey: 'app.routes.notification_center_table',
@@ -233,6 +251,24 @@ export const protectedRoutes: AppRouteDefinition[] = [
         )
     },
     {
+        path: '/social/friend-worlds',
+        titleKey: 'view.friend_worlds.header',
+        descriptionKey: 'view.friend_worlds.description',
+        element: lazyRouteElement(
+            () => import('@/features/friend-worlds/FriendWorldsPage'),
+            'FriendWorldsPage'
+        )
+    },
+    {
+        path: '/social/friend-groups',
+        titleKey: 'view.friend_groups.header',
+        descriptionKey: 'view.friend_groups.description',
+        element: lazyRouteElement(
+            () => import('@/features/friend-groups/FriendGroupsPage'),
+            'FriendGroupsPage'
+        )
+    },
+    {
         path: '/charts',
         titleKey: 'app.routes.charts',
         descriptionKey: 'app.routes.charts_landing_route',
@@ -245,6 +281,33 @@ export const protectedRoutes: AppRouteDefinition[] = [
         element: lazyRouteElement(
             () => import('@/features/charts/MutualFriendsPage'),
             'MutualFriendsPage'
+        )
+    },
+    {
+        path: '/charts/friend-network',
+        titleKey: 'friend_network.header',
+        descriptionKey: 'friend_network.description',
+        element: lazyRouteElement(
+            () => import('@/features/charts/FriendNetworkPage'),
+            'FriendNetworkPage'
+        )
+    },
+    {
+        path: '/charts/friend-activity',
+        titleKey: 'view.charts.friend_activity.header',
+        descriptionKey: 'view.charts.friend_activity.description',
+        element: lazyRouteElement(
+            () => import('@/features/charts/FriendActivityPage'),
+            'FriendActivityPage'
+        )
+    },
+    {
+        path: '/charts/hot-worlds',
+        titleKey: 'view.charts.hot_worlds.header',
+        descriptionKey: 'view.charts.hot_worlds.tips.description',
+        element: lazyRouteElement(
+            () => import('@/features/charts/HotWorldsPage'),
+            'HotWorldsPage'
         )
     },
     {

@@ -50,6 +50,19 @@ describe('shortcut help derivation', () => {
                 ]
             },
             {
+                titleKey: 'shortcuts.group.accounts',
+                items: [
+                    {
+                        labelKey: 'accounts.shortcuts.focus_account',
+                        keys: ['Mod', 'Shift', '1–9']
+                    },
+                    {
+                        labelKey: 'accounts.shortcuts.restore_merged',
+                        keys: ['Mod', 'Shift', '0']
+                    }
+                ]
+            },
+            {
                 titleKey: 'shortcuts.group.pagination',
                 items: [
                     {

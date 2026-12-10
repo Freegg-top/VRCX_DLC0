@@ -1,5 +1,6 @@
 pub(crate) mod activity_events;
 mod avatar_change;
+pub(crate) use avatar_change::resolve_avatar_feed_entry;
 pub mod connection;
 pub(crate) mod current_user;
 pub(crate) mod event_kind;

@@ -71,6 +71,8 @@ export type NavMenuModel = {
     layout: NavLayoutEntry[];
     defaultLayout: NavLayoutEntry[];
     menuItems: NavMenuItem[];
+    // 旧版布局里存在、但当前版本没有对应功能的条目 key（迁移时被丢弃）。
+    unsupportedKeys: string[];
 };
 
 export type NavShortcutEntry = {
@@ -88,6 +90,8 @@ export {
 export const routePathByName = Object.freeze({
     feed: '/feed',
     'friends-locations': '/friends-locations',
+    'watched-users': '/watched-users',
+    'cloud-lookup': '/cloud-lookup',
     'game-log': '/game-log',
     'instance-history': '/instance-history',
     'player-list': '/player-list',
@@ -99,11 +103,17 @@ export const routePathByName = Object.freeze({
     'favorite-avatars': '/favorites/avatars',
     'friend-log': '/social/friend-log',
     'friend-list': '/social/friend-list',
+    'friend-avatars': '/friend-avatars',
+    'friend-worlds': '/social/friend-worlds',
+    'friend-groups': '/social/friend-groups',
     moderation: '/social/moderation',
     notification: '/notification',
     'my-avatars': '/my-avatars',
     activity: '/activity',
     'charts-mutual': '/charts/mutual',
+    'friend-network': '/charts/friend-network',
+    'charts-friend-activity': '/charts/friend-activity',
+    'charts-hot-worlds': '/charts/hot-worlds',
     tools: '/tools',
     gallery: '/tools/gallery',
     inventory: '/tools/inventory',
@@ -138,6 +148,8 @@ export function createBaseDefaultNavLayout(t: TranslateKey): NavLayoutEntry[] {
     return [
         { type: 'item', key: 'feed' },
         { type: 'item', key: 'friends-locations' },
+        { type: 'item', key: 'watched-users' },
+        { type: 'item', key: 'cloud-lookup' },
         { type: 'item', key: 'game-log' },
         { type: 'item', key: 'instance-history' },
         { type: 'item', key: 'player-list' },
@@ -166,8 +178,14 @@ export function createBaseDefaultNavLayout(t: TranslateKey): NavLayoutEntry[] {
         },
         { type: 'item', key: 'notification' },
         { type: 'item', key: 'my-avatars' },
+        { type: 'item', key: 'friend-avatars' },
+        { type: 'item', key: 'friend-worlds' },
         { type: 'item', key: 'activity' },
         { type: 'item', key: 'charts-mutual' },
+        { type: 'item', key: 'friend-network' },
+        { type: 'item', key: 'charts-friend-activity' },
+        { type: 'item', key: 'charts-hot-worlds' },
+        { type: 'item', key: 'friend-groups' },
         { type: 'item', key: 'tools' }
     ];
 }
@@ -297,6 +315,11 @@ function buildAppendDefinitions(
     return [...visibleBaseDefinitions, ...visibleDashboardDefinitions];
 }
 
+type SanitizedNavLayout = {
+    layout: NavLayoutEntry[];
+    unsupportedKeys: string[];
+};
+
 function sanitizeNavLayout({
     layout,
     hiddenKeys,
@@ -309,11 +332,25 @@ function sanitizeNavLayout({
     definitions: NavDefinition[];
     appendDefinitions: NavDefinition[];
     t: TranslateKey;
-}): NavLayoutEntry[] {
+}): SanitizedNavLayout {
     const definitionMap = createNavDefinitionMap(definitions);
     const hiddenSet = new Set(normalizeHiddenKeys(hiddenKeys, definitionMap));
     const usedKeys = new Set<string>();
     const normalized: NavLayoutEntry[] = [];
+    // 从旧版迁移过来的布局可能带有当前版本没有的条目 key，这些条目会被直接丢弃。
+    // 这里把它们收集起来，交给侧栏渲染「待支持」提示，避免静默消失。
+    const unsupportedKeys: string[] = [];
+    const unsupportedSet = new Set<string>();
+    const recordUnsupportedKey = (key: string) => {
+        if (unsupportedSet.has(key)) {
+            return;
+        }
+        unsupportedSet.add(key);
+        unsupportedKeys.push(key);
+    };
+    // 仪表板是动态内容：已删除仪表板残留的 key 不属于「未支持功能」，不计入提示。
+    const isUnsupportedKey = (key: string) =>
+        !definitionMap.has(key) && !key.startsWith(DASHBOARD_NAV_KEY_PREFIX);
 
     const appendItemEntry = (
         key: unknown,
@@ -327,6 +364,9 @@ function sanitizeNavLayout({
             hiddenSet.has(key) ||
             !definitionMap.has(key)
         ) {
+            if (typeof key === 'string' && key && isUnsupportedKey(key)) {
+                recordUnsupportedKey(key);
+            }
             return;
         }
         const definition = definitionMap.get(key);
@@ -375,6 +415,9 @@ function sanitizeNavLayout({
                         hiddenSet.has(key) ||
                         !definitionMap.has(key)
                     ) {
+                        if (key && isUnsupportedKey(key)) {
+                            recordUnsupportedKey(key);
+                        }
                         continue;
                     }
                     const definition = definitionMap.get(key);
@@ -398,12 +441,18 @@ function sanitizeNavLayout({
                             : null;
                     const fallbackName =
                         typeof entry.name === 'string' ? entry.name : '';
+                    // 旧版布局的 nameKey 在当前语言包里可能不存在，i18next 缺键时会原样返回键名。
+                    // 这种情况下回落到保存的原始名称，避免文件夹名显示成裸键名（如 nav_tooltip.dlc）。
+                    const translatedName = nameKey ? t(nameKey) : '';
                     normalized.push({
                         type: 'folder',
                         id:
                             (typeof entry.id === 'string' && entry.id) ||
                             `nav-folder-${Math.random().toString(36).slice(2, 8)}`,
-                        name: nameKey ? t(nameKey) : fallbackName,
+                        name:
+                            translatedName && translatedName !== nameKey
+                                ? translatedName
+                                : fallbackName,
                         nameKey,
                         icon: normalizeNavIconKey(
                             entry.icon,
@@ -420,7 +469,7 @@ function sanitizeNavLayout({
         appendItemEntry(definition.key);
     }
 
-    return normalized;
+    return { layout: normalized, unsupportedKeys };
 }
 
 function buildMenuItems(
@@ -550,7 +599,7 @@ export async function loadNavMenuModel({
         }
     }
 
-    const sanitizedLayout = sanitizeNavLayout({
+    const { layout: sanitizedLayout, unsupportedKeys } = sanitizeNavLayout({
         layout,
         hiddenKeys,
         definitions,
@@ -589,7 +638,8 @@ export async function loadNavMenuModel({
         hiddenKeys,
         layout: sanitizedLayout,
         defaultLayout,
-        menuItems
+        menuItems,
+        unsupportedKeys
     };
 }
 
@@ -616,7 +666,7 @@ export async function saveNavMenuModel({
         ),
         definitionMap
     );
-    const sanitizedLayout = sanitizeNavLayout({
+    const { layout: sanitizedLayout, unsupportedKeys } = sanitizeNavLayout({
         layout,
         hiddenKeys: normalizedHiddenKeys,
         definitions,
@@ -668,7 +718,8 @@ export async function saveNavMenuModel({
             dashboardDefinitions,
             normalizedHiddenKeys
         ),
-        menuItems
+        menuItems,
+        unsupportedKeys
     };
 }
 

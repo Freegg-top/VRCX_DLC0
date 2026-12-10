@@ -79,6 +79,7 @@ describe('feedRepository', () => {
             [],
             [],
             false,
+            [],
             []
         );
         expect(mocks.queryFeedLatest).not.toHaveBeenCalled();
@@ -101,6 +102,7 @@ describe('feedRepository', () => {
             [],
             [],
             false,
+            [],
             []
         );
     });
@@ -119,8 +121,47 @@ describe('feedRepository', () => {
             null,
             [],
             ['usr_friend'],
+            [],
             []
         );
         expect(mocks.searchFeedDatabase).not.toHaveBeenCalled();
+    });
+
+    it('forwards the account scope to both persistence queries', async () => {
+        await feedRepository.queryFeed({
+            userId: 'usr_feed_limit',
+            ownerUserIds: ['usr_other']
+        });
+        await feedRepository.queryFeed({
+            userId: 'usr_feed_limit',
+            search: 'needle',
+            ownerUserIds: ['usr_other']
+        });
+
+        expect(mocks.lookupFeedDatabase).toHaveBeenCalledWith(
+            'usr_feed_limit',
+            [],
+            [],
+            500,
+            null,
+            [],
+            [],
+            [],
+            ['usr_other']
+        );
+        expect(mocks.searchFeedDatabase).toHaveBeenCalledWith(
+            'needle',
+            [],
+            [],
+            50_000,
+            '',
+            '',
+            'usr_feed_limit',
+            [],
+            [],
+            false,
+            [],
+            ['usr_other']
+        );
     });
 });

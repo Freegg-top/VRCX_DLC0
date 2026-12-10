@@ -19,16 +19,15 @@ import { useGlobalKeyboardShortcuts } from '@/components/layout/useGlobalKeyboar
 import { useSidebarAutoHide } from '@/components/layout/useSidebarAutoHide';
 import { useTrayShortcut } from '@/components/layout/useTrayShortcut';
 import { WindowResizeHandles } from '@/components/layout/WindowResizeHandles';
+import { SilentAccountRestoreHost } from '@/features/auth/SilentAccountRestoreHost';
 import { cn } from '@/lib/utils';
 import { recordRouteEnter } from '@/services/telemetry/telemetryPageReach';
 import {
     initializeWindowAlwaysOnTop,
     initializeWindowDisplayMode,
-    leaveSidebarWindowModeForLogin,
     restoreSidebarWindowModeAfterLogin,
     subscribeSidebarModeToggle
 } from '@/services/windowModeService';
-import { useDeviceLoginStore } from '@/state/deviceLoginStore';
 import { useNavigationCacheStore } from '@/state/navigationCacheStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSessionStore } from '@/state/sessionStore';
@@ -36,7 +35,7 @@ import { Button } from '@/ui/shadcn/button';
 
 import { isRememberedPageRoute } from './navigationRoute';
 import { RouteErrorBoundary } from './RouteErrorBoundary';
-import { protectedRoutes, publicRoutes, RouteLoadingFallback } from './routes';
+import { protectedRoutes, RouteLoadingFallback } from './routes';
 
 function RouteErrorFallback() {
     const { t } = useTranslation();
@@ -60,22 +59,22 @@ const AppShellLayout = lazy(() =>
     }))
 );
 
+/**
+ * 主界面守卫。
+ *
+ * 多账号最终形态：登录不再是进入主界面的前提。这里只等后端运行时初始化完成
+ * （启动阻塞只留给 backendRuntime），sessionPhase 非 ready 时照样渲染主界面 ——
+ * 各页面在无会话下按空态展示，账号通过软件内的「添加账号」对话框进入。
+ */
 function RequireAuth() {
-    const sessionPhase = useSessionStore((state) => state.sessionPhase);
-    const isSessionReady = sessionPhase === 'ready';
-    const isSessionPending =
-        sessionPhase === 'authenticating' || sessionPhase === 'bootstrapping';
     const backendRuntimeReady = useRuntimeStore(
         (state) =>
             state.shell.backendRuntimeSnapshotHydrated &&
             !state.shell.backendRuntimeSessionHydrating
     );
 
-    if (!backendRuntimeReady || isSessionPending) {
+    if (!backendRuntimeReady) {
         return <RouteLoadingFallback />;
-    }
-    if (!isSessionReady) {
-        return <Navigate to="/login" replace />;
     }
 
     return <Outlet />;
@@ -91,31 +90,6 @@ function RememberedPageRedirect() {
     );
 }
 
-function RedirectIfAuthenticated() {
-    const sessionPhase = useSessionStore((state) => state.sessionPhase);
-    const isWaitingForDeviceApproval = useDeviceLoginStore(
-        (state) => state.active
-    );
-    const isSessionReady = sessionPhase === 'ready';
-    const isSessionPending =
-        (sessionPhase === 'authenticating' && !isWaitingForDeviceApproval) ||
-        sessionPhase === 'bootstrapping';
-    const backendRuntimeReady = useRuntimeStore(
-        (state) =>
-            state.shell.backendRuntimeSnapshotHydrated &&
-            !state.shell.backendRuntimeSessionHydrating
-    );
-
-    if (!backendRuntimeReady || isSessionPending) {
-        return <RouteLoadingFallback />;
-    }
-    if (isSessionReady) {
-        return <RememberedPageRedirect />;
-    }
-
-    return <Outlet />;
-}
-
 function AppShellRoute() {
     return (
         <Suspense fallback={<RouteLoadingFallback />}>
@@ -125,10 +99,9 @@ function AppShellRoute() {
 }
 
 const appRoutes: RouteObject[] = [
-    {
-        element: <RedirectIfAuthenticated />,
-        children: publicRoutes
-    },
+    // 外链兼容：历史登录深链一律落到主界面（登录 = 软件内「添加账号」对话框）。
+    { path: '/login', element: <Navigate to="/feed" replace /> },
+    { path: '/login/*', element: <Navigate to="/feed" replace /> },
     {
         element: <RequireAuth />,
         children: [
@@ -171,16 +144,23 @@ function RouteLocationEffects({ sessionReady }: { sessionReady: boolean }) {
         recordRouteEnter(pathname);
     }, [pathname]);
     useEffect(() => {
-        if (pathname === '/login') {
-            leaveSidebarWindowModeForLogin();
-        } else {
-            restoreSidebarWindowModeAfterLogin();
-        }
+        // 登录页已不存在：路由变化后只需要把因登录挂起的侧栏窗口模式恢复回来。
+        restoreSidebarWindowModeAfterLogin();
     }, [pathname]);
     return null;
 }
 
-function AppRouterContent() {
+/**
+ * 路由内容（不含 HashRouter 壳）。
+ *
+ * 导出给测试用：测试可以自己套 MemoryRouter 指定初始路由，
+ * 生产入口仍然走 AppRouter 的 HashRouter。
+ */
+export function AppRouterContent() {
+    return <AppRouterContentInner />;
+}
+
+function AppRouterContentInner() {
     const hostPlatform = useRuntimeStore(
         (state) => state.hostCapabilities.platform
     );
@@ -268,6 +248,8 @@ function AppRouterContent() {
                 <MacNativeMenuActionHost />
             </div>
             {hasCustomWindowFrame ? <WindowResizeHandles /> : null}
+            {/* 后台静默恢复已保存账号的会话：失败只 toast，不阻塞 UI、不跳登录页。 */}
+            <SilentAccountRestoreHost />
             <RouteLocationEffects sessionReady={sessionReady} />
         </QuickSearchProvider>
     );

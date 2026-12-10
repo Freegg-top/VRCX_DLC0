@@ -42,6 +42,7 @@ import { getFeedRowFilterTarget } from '../feedRowFilterTarget';
 import { shouldSkipFeedRowToggle } from '../feedRowInteraction';
 import { useFeedNewTopRowKeys } from '../useFeedNewTopRowKeys';
 import { FeedEmptyState, type FeedEmptyFilterModel } from './FeedEmptyState';
+import { FeedRowOwnerSigil } from './FeedOwnerCell';
 import { FeedExpandedRow, FeedUserLink } from './FeedTableParts';
 
 type FeedVirtualListShellProps = {
@@ -191,6 +192,15 @@ const FeedVirtualListRow = memo(function FeedVirtualListRow({
                                 )}
                             />
                         </Button>
+                    ) : columnId === 'owner' ? (
+                        // 来源列：与 expander 同为控件列（!px-0），渲染 14px 账号纹章。
+                        <div
+                            key={columnId}
+                            data-feed-owner-cell=""
+                            className="flex items-center justify-center !px-0"
+                        >
+                            <FeedRowOwnerSigil row={row} />
+                        </div>
                     ) : columnId === 'type' ? (
                         <FeedTypeIndicator
                             key={columnId}

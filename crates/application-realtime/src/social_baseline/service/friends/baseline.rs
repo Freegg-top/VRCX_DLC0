@@ -376,6 +376,9 @@ fn init_friend_roster_records(
                 display_name: entry.display_name.to_string(),
                 trust_level: Some(trust_level),
                 friend_number: Value::from((index + 1) as i64),
+                // 名册基线带上头像（缩略图尺寸），否则首次初始化后
+                // 非活跃账号聚焦会一直是黑头像，直到下一次改名同步。
+                avatar_url: entry.avatar_url().to_string(),
             }
         })
         .collect();
@@ -459,7 +462,12 @@ pub(crate) fn reconcile_friend_roster_records(
             trust_level_differs(&row.trust_level, &trust_level)
                 || (row.trust_level.trim().is_empty() && !trust_level.trim().is_empty())
         });
-        if existing_row.is_some() && !name_changed && !trust_needs_update {
+        // 头像变化也触发 upsert：缺失头像（空串）不算变化，避免旧名册被清空。
+        let next_avatar_url = entry.avatar_url();
+        let avatar_needs_update = existing_row.is_some_and(|row| {
+            !next_avatar_url.trim().is_empty() && next_avatar_url.trim() != row.avatar_url.trim()
+        });
+        if existing_row.is_some() && !name_changed && !trust_needs_update && !avatar_needs_update {
             continue;
         }
         let display_name = if meaningful_name {
@@ -476,6 +484,7 @@ pub(crate) fn reconcile_friend_roster_records(
             trust_level: trust_level.clone(),
             friend_number,
             created_at: created_at.clone(),
+            avatar_url: next_avatar_url.to_string(),
             force_history: false,
         });
         if let Some(previous_display_name) = existing_row

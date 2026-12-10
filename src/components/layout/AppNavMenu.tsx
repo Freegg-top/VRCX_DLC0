@@ -103,6 +103,7 @@ function useAppNavModel({
     const [navLayout, setNavLayout] = useState<NavLayoutEntry[]>([]);
     const [navHiddenKeys, setNavHiddenKeys] = useState<string[]>([]);
     const [navDefinitions, setNavDefinitions] = useState<NavDefinition[]>([]);
+    const [unsupportedKeys, setUnsupportedKeys] = useState<string[]>([]);
     const [defaultNavLayout, setDefaultNavLayout] = useState<NavLayoutEntry[]>(
         []
     );
@@ -113,6 +114,7 @@ function useAppNavModel({
         setNavDefinitions(model.definitions);
         setDefaultNavLayout(model.defaultLayout);
         setMenuItems(model.menuItems);
+        setUnsupportedKeys(model.unsupportedKeys ?? []);
     }
 
     useEffect(() => {
@@ -178,7 +180,8 @@ function useAppNavModel({
         navDefinitions,
         navHiddenKeys,
         navLayout,
-        saveAndApplyNavLayout
+        saveAndApplyNavLayout,
+        unsupportedKeys
     };
 }
 
@@ -448,7 +451,8 @@ export function AppNavMenu({ isCollapsed }: { isCollapsed: boolean }) {
         navDefinitions,
         navHiddenKeys,
         navLayout,
-        saveAndApplyNavLayout
+        saveAndApplyNavLayout,
+        unsupportedKeys
     } = useAppNavModel({
         dashboards,
         notificationLayout,
@@ -637,6 +641,7 @@ export function AppNavMenu({ isCollapsed }: { isCollapsed: boolean }) {
 
             <AppNavMenuContent
                 menuItems={menuItems}
+                unsupportedKeys={unsupportedKeys}
                 isCollapsed={isCollapsed}
                 shortcutHintsVisible={shortcutHintsVisible && !isCollapsed}
                 shortcutPositionByIndex={shortcutPositionByIndex}

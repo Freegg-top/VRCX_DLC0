@@ -43,6 +43,7 @@ fn current_entry(
         display_name: display_name.into(),
         trust_level: trust_level.map(String::from),
         friend_number: Value::from(friend_number),
+        avatar_url: String::new(),
     }
 }
 
@@ -375,6 +376,7 @@ fn friend_log_upsert_current_numbers_new_friends_like_the_realtime_writer() {
             display_name: "Bob".into(),
             trust_level: None,
             friend_number: Value::Null,
+            avatar_url: String::new(),
         },
         FriendLogUpsertOptionsInput {
             history_entry: Some(history_entry("usr_bob", "Friend")),
@@ -739,4 +741,79 @@ fn friend_log_history_cursor_orders_actual_times_across_legacy_formats() {
             .collect::<Vec<_>>(),
         vec!["usr_older", "usr_unknown_time"]
     );
+}
+
+#[test]
+fn friend_log_replace_current_persists_roster_avatar_urls() {
+    let (_dir, db) = test_db("replace-avatar");
+
+    friend_log_replace_current(
+        &db,
+        "usr_self".into(),
+        vec![
+            FriendLogCurrentEntryInput {
+                user_id: "usr_alice".into(),
+                display_name: "Alice".into(),
+                trust_level: Some("Known".into()),
+                friend_number: Value::from(1),
+                avatar_url: "https://images.example/alice-thumb.png".into(),
+            },
+            FriendLogCurrentEntryInput {
+                user_id: "usr_bob".into(),
+                display_name: "Bob".into(),
+                trust_level: None,
+                friend_number: Value::from(2),
+                avatar_url: String::new(),
+            },
+        ],
+        FriendLogReplaceOptionsInput::default(),
+    )
+    .unwrap();
+
+    let rows = friend_log_current_list(&db, "usr_self".into()).unwrap();
+    let alice = rows.iter().find(|row| row.user_id == "usr_alice").unwrap();
+    assert_eq!(alice.avatar_url, "https://images.example/alice-thumb.png");
+    let bob = rows.iter().find(|row| row.user_id == "usr_bob").unwrap();
+    assert_eq!(bob.avatar_url, "");
+}
+
+#[test]
+fn friend_log_upsert_current_keeps_avatar_when_the_update_has_none() {
+    let (_dir, db) = test_db("upsert-avatar");
+    let with_avatar = |avatar_url: &str| FriendLogCurrentEntryInput {
+        user_id: "usr_alice".into(),
+        display_name: "Alice".into(),
+        trust_level: Some("Known".into()),
+        friend_number: Value::from(1),
+        avatar_url: avatar_url.into(),
+    };
+
+    friend_log_upsert_current(
+        &db,
+        "usr_self".into(),
+        with_avatar("https://images.example/old.png"),
+        FriendLogUpsertOptionsInput::default(),
+    )
+    .unwrap();
+    // 空串不覆盖：没有头像信息的更新保留旧头像。
+    friend_log_upsert_current(
+        &db,
+        "usr_self".into(),
+        with_avatar(""),
+        FriendLogUpsertOptionsInput::default(),
+    )
+    .unwrap();
+    let rows = friend_log_current_list(&db, "usr_self".into()).unwrap();
+    assert_eq!(rows[0].avatar_url, "https://images.example/old.png");
+
+    // 非空头像覆盖旧值。
+    friend_log_upsert_current(
+        &db,
+        "usr_self".into(),
+        with_avatar("https://images.example/new.png"),
+        FriendLogUpsertOptionsInput::default(),
+    )
+    .unwrap();
+    let rows = friend_log_current_list(&db, "usr_self".into()).unwrap();
+    assert_eq!(rows[0].avatar_url, "https://images.example/new.png");
 }

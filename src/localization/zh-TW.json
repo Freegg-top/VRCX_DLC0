@@ -1,73 +1,4 @@
 {
-    "empty_state": {
-        "dashboard_title": "打造你的儀表板",
-        "dashboard_description": "把常看的頁面加進來，之後就能在同一處快速查看重要資訊。",
-        "theme_catalog_title": "目前沒有可用主題",
-        "theme_catalog_description": "主題目錄可用後，社群主題會顯示在這裡。",
-        "app_launcher_title": "選擇隨 VRChat 一起啟動的內容",
-        "app_launcher_description": "新增應用程式或捷徑，並選擇希望它在何時啟動。",
-        "app_launcher_selection_title": "選擇應用程式或捷徑",
-        "app_launcher_selection_description": "選擇一個應用程式，設定它何時啟動。",
-        "feed_title": "還沒有好友動態",
-        "feed_description": "VRCX-0 執行期間，好友上線、切換世界或更新個人資料時會顯示在這裡。",
-        "game_log_title": "還沒有 VRChat 活動",
-        "game_log_description": "保持 VRCX-0 執行並啟動 VRChat，遊玩時造訪的世界、遇到的玩家以及其他活動會顯示在這裡。",
-        "game_log_disabled_description": "遊戲紀錄的儲存功能已關閉，新的活動不會被保存。",
-        "game_log_enable_action": "前往設定開啟",
-        "game_log_unavailable_description": "VRCX-0 在這台電腦上找不到 VRChat 的記錄檔資料夾，暫時無法記錄新的活動。你仍可手動匯入記錄檔。",
-        "game_log_unsupported_description": "目前的系統不支援讀取 VRChat 記錄檔，因此無法在這裡記錄遊戲活動。",
-        "my_avatars_title": "還沒有上傳過角色",
-        "my_avatars_description": "你上傳到 VRChat 的角色會顯示在這裡。",
-        "search_no_results": "找不到結果",
-        "search_try_another": "試試其他名稱，或放寬搜尋條件。",
-        "search_user_title": "尋找用戶",
-        "search_user_description": "依顯示名稱搜尋用戶，並開啟對方的個人資料。",
-        "search_world_title": "尋找世界",
-        "search_world_description": "依名稱搜尋，或選擇分類探索新的世界。",
-        "search_group_title": "尋找群組",
-        "search_group_description": "依群組名稱搜尋感興趣的社群。",
-        "search_avatar_title": "尋找角色",
-        "search_avatar_description": "輸入至少 3 個字元即可搜尋角色。",
-        "search_avatar_provider_description": "開始搜尋前，請先選擇角色資料庫提供方。",
-        "clear_search": "清除搜尋",
-        "set_up_avatar_search": "設定角色搜尋",
-        "favorite_remote_groups_title": "還沒有 VRChat 收藏分組",
-        "favorite_remote_groups_description": "VRChat 帳號中的收藏分組會顯示在這裡。",
-        "favorite_local_groups_title": "還沒有本機群組",
-        "favorite_local_groups_description": "建立本機群組，依自己的方式整理收藏。",
-        "avatar_history_title": "還沒有角色使用紀錄",
-        "avatar_history_description": "最近使用過的角色會顯示在這裡，方便你快速再次開啟。",
-        "favorite_choose_group_description": "選擇一個群組，查看其中儲存的收藏。",
-        "favorite_friends_title": "這個群組裡還沒有收藏好友",
-        "favorite_friends_description": "你加入這個收藏分組的用戶會顯示在這裡。",
-        "favorite_worlds_title": "這個群組裡還沒有收藏世界",
-        "favorite_worlds_description": "你儲存到這個收藏分組的世界會顯示在這裡。",
-        "favorite_avatars_title": "這個群組裡還沒有收藏角色",
-        "favorite_avatars_description": "你儲存到這個收藏分組的角色會顯示在這裡。",
-        "find_more_friends": "尋找用戶",
-        "find_more_worlds": "瀏覽世界",
-        "find_more_avatars": "尋找角色",
-        "friend_history_title": "還沒有好友紀錄",
-        "friend_history_description": "新增或移除好友、好友請求以及個人資料變更會顯示在這裡。",
-        "notifications_title": "還沒有通知",
-        "notifications_description": "邀請、好友請求、群組動態以及其他 VRChat 通知會顯示在這裡。",
-        "notifications_filter_description": "試試其他搜尋內容，或顯示更多通知類型。",
-        "clear_search_and_filters": "清除搜尋與篩選",
-        "mutual_friends_title": "看看你的好友彼此如何相連",
-        "mutual_friends_description": "載入共同好友後，就能用關係圖查看好友清單中的不同圈子。",
-        "load_mutual_friends": "載入共同好友",
-        "gallery_images_title": "這裡還沒有圖片",
-        "gallery_images_description": "你上傳到 VRChat 的圖片會顯示在這裡。",
-        "inventory_title": "庫存裡還沒有內容",
-        "inventory_description": "VRChat 庫存中的物品與禮物會顯示在這裡。",
-        "prints_title": "還沒有 VRChat 拍立得",
-        "prints_description": "你在 VRChat 中拍攝的拍立得會顯示在這裡。",
-        "world_screenshots_description": "你在這個世界中拍攝的截圖會顯示在這裡。",
-        "schedule_rules_title": "還沒有時間規則",
-        "schedule_rules_description": "新增時間規則，讓狀態、狀態訊息或代稱在指定時間自動變更。",
-        "context_rules_title": "還沒有房間規則",
-        "context_rules_description": "新增規則，依所在房間、世界或身邊好友自動調整狀態。"
-    },
     "browse_history": {
         "title": "瀏覽紀錄",
         "description": "最近查看過的用戶、世界、角色與群組。",
@@ -117,6 +48,24 @@
         },
         "clear_failed": "無法清除瀏覽紀錄。",
         "remove_failed": "無法從瀏覽紀錄中移除此項目。"
+    },
+    "watchedUsers": {
+        "title": "關注名單",
+        "description": "你關注的非好友玩家列表。受 VRChat 平台限制，無法觀測其上線狀態；其模型、狀態文案與簡介的變化會進入動態流。",
+        "search_placeholder": "搜尋關注的玩家",
+        "loading": "正在載入關注名單",
+        "load_error": "無法載入關注名單。",
+        "empty_title": "還沒有關注任何玩家",
+        "empty_description": "打開任意非好友玩家的檔案，從選單中選擇「關注」即可加入這裡。",
+        "no_results_title": "沒有符合的玩家",
+        "no_results_description": "換個顯示名稱再試試。",
+        "added_at": "關注時間",
+        "unknown_date": "未知時間",
+        "remove_failed": "無法取消關注該玩家。",
+        "actions": {
+            "open_profile": "開啟 {name} 的玩家檔案",
+            "unwatch": "取消關注"
+        }
     },
     "assistant": {
         "title": "社交 AI",
@@ -213,7 +162,7 @@
         },
         "settings": {
             "playbook_mode": "分析模式",
-            "playbook_mode_description": "控制助理回答問題時使用工具的方式。“自動”為預設模式。\\n“引導”：引導較弱的本地模型使用最適合的工具，以提供更穩定的回答。\\n“開放”：開放所有工具，讓較強的模型能自由分析並深入探索。",
+            "playbook_mode_description": "控制助理回答問題時使用工具的方式。“自動”為預設模式。\\\n“引導”：引導較弱的本地模型使用最適合的工具，以提供更穩定的回答。\\\n“開放”：開放所有工具，讓較強的模型能自由分析並深入探索。",
             "playbook_mode_auto": "自動（依據端點）",
             "playbook_mode_guided": "引導（本地／較弱模型）",
             "playbook_mode_open": "開放（較強模型）"
@@ -353,7 +302,6 @@
             "unknown_author": "作者不詳"
         }
     },
-    "language": "中文（繁體） (zh-TW)",
     "data_dir_migration": {
         "title": "變更資料存放位置",
         "description": "選擇要在新資料夾中使用的資料。",
@@ -978,6 +926,9 @@
             }
         }
     },
+    "nav": {
+        "unsupported_items": "{count} 項待支援"
+    },
     "nav_tooltip": {
         "friends_locations": "好友位置",
         "feed": "動態",
@@ -991,6 +942,8 @@
         "favorite_avatars": "收藏角色",
         "favorite_import": "匯入收藏",
         "my_avatars": "我的角色",
+        "friend_avatars": "好友的模型",
+        "friend_worlds": "好友的世界",
         "social": "社交",
         "friend_log": "好友紀錄",
         "moderation": "用戶處置",
@@ -1208,7 +1161,8 @@
             "screenshots": "截圖詳情",
             "image_viewer": "全螢幕圖片檢視",
             "selection": "截圖與收藏多選",
-            "gallery_inventory": "相簿與庫存"
+            "gallery_inventory": "相簿與庫存",
+            "accounts": "帳號"
         },
         "navigation_items": "開啟第 1～9 個導覽項目",
         "hold_for_hints": "顯示快速鍵提示（長按）",
@@ -1230,6 +1184,7 @@
         },
         "action": {
             "lock": "鎖定",
+            "lock_tooltip": "鎖定應用程式",
             "unlock": "解鎖",
             "forgot": "忘記鎖定密碼？",
             "back": "返回",
@@ -1258,7 +1213,7 @@
         },
         "settings": {
             "label": "隱私鎖定",
-            "description": "用鎖定密碼遮住視窗，同時讓 VRCX-0 繼續記錄。可從系統匣選單或側邊欄的帳號選單鎖定。",
+            "description": "用鎖定密碼遮住視窗，同時讓 VRCX-0 繼續記錄。可從系統匣選單或側邊欄頂端的鎖定按鈕鎖定。",
             "status_set": "已設定密碼",
             "status_unset": "未設定密碼"
         },
@@ -1320,8 +1275,6 @@
         "filter_groups": "篩選群組",
         "filter_instances": "篩選房間",
         "filter_no_results": "沒有符合的項目",
-        "self_more_actions": "更多",
-        "switch_account": "切換帳號",
         "favorite": "收藏",
         "same_instance": "在同個房間",
         "you_are_here": "你在這裡",
@@ -1474,8 +1427,7 @@
                 "with_password_hint": "點擊直接登入",
                 "without_password": "未儲存密碼",
                 "without_password_hint": "點擊後輸入密碼或掃碼",
-                "requires_login": "需登入",
-                "switch_requires_login": "未儲存密碼 · 點擊回到登入畫面"
+                "requires_login": "需登入"
             },
             "expired_account": {
                 "title": "{name} 的工作階段已失效",
@@ -1508,7 +1460,12 @@
                 "Offline": "離線",
                 "Status": "狀態",
                 "Avatar": "角色",
-                "Bio": "自我介紹"
+                "Bio": "自我介紹",
+                "GroupChange": "群組變更"
+            },
+            "group_change": {
+                "joined": "已加入",
+                "left": "離開"
             },
             "toolbar": {
                 "all_types": "全部",
@@ -1614,6 +1571,110 @@
                 "unhide_user": "在動態中顯示位置變動",
                 "hide_user_all": "從動態中隱藏",
                 "unhide_user_all": "在動態中顯示"
+            },
+            "cloud_lookup": {
+                "header": "雲端查詢",
+                "description": "獨立保存查詢目標，唯讀查看雲端歷史，並在明確確認後執行歷史回溯。",
+                "license_required_title": "需要 DLCX 授權",
+                "license_required_description": "請先配置有效的 DLCX 卡密，再查詢雲端歷史。",
+                "configure_license": "前往 DLCX 設定",
+                "license_key_label": "DLCX 卡密",
+                "api_base_label": "雲端 API 根位址",
+                "save_config": "儲存設定",
+                "probe_ok": "卡密有效。",
+                "probe_invalid": "卡密無效，請檢查後重試。",
+                "probe_expired": "卡密已吊銷或過期。",
+                "probe_offline": "無法連線雲端服務，請檢查網路或 API 根位址。",
+                "input_label": "玩家名稱、使用者 ID 或資料連結",
+                "input_placeholder": "玩家名稱、usr_... ID 或 VRChat 資料連結",
+                "input_hint": "Enter、新增目標和選擇候選僅新增目標，絕不會建立雲端搜尋。",
+                "input_not_found": "未找到符合的玩家，請改用 usr_... ID 或 VRChat 資料連結。",
+                "input_ambiguous": "該名稱符合到多個玩家，請改用 usr_... ID 或資料連結。",
+                "input_self": "僅支援查詢其他玩家。",
+                "add_target": "新增目標",
+                "added_toast": "已新增雲端查詢目標",
+                "targets_empty_title": "尚無查詢目標",
+                "targets_empty_description": "新增玩家後可在此獨立查看其雲端歷史，不會加入關注名單。",
+                "recent_activity": "最近雲端活動",
+                "backfill": "雲端歷史回溯",
+                "backfill_confirm_title": "開始雲端歷史回溯？",
+                "backfill_confirm_description": "這將為 {name} 消耗一次搜尋額度，開始前有 {count} 次剩餘額度。",
+                "remove_target": "從雲端查詢移除 {name}",
+                "open_profile": "開啟 {name} 的資料",
+                "no_quota": "雲端搜尋額度已用完，未建立搜尋。",
+                "quota_unavailable": "額度狀態暫不可用，請稍後重試。未建立搜尋。",
+                "backfill_quota": "雲端因剩餘額度不足拒絕了本次回溯。未重複建立搜尋。",
+                "backfill_busy": "該目標已有進行中的雲端搜尋。請從記錄區繼續使用現有搜尋，不要重複建立。",
+                "backfill_failed": "雲端未能開始本次歷史回溯。",
+                "search_failed": "雲端搜尋在檢查歷史時回報失敗。",
+                "poll_failed": "多次重試後仍無法查詢搜尋狀態。",
+                "search_unknown_status": "搜尋回傳未知終態，已停止輪詢。",
+                "continue_query": "繼續查詢",
+                "search_cancelled": "雲端歷史回溯已在本機停止。",
+                "confirm_replaced": "上一個確認框已被取代。如需繼續，請重新發起歷史回溯。",
+                "search_pending": "正在進行雲端歷史回溯",
+                "cancel": "取消",
+                "history_loading": "正在載入最近歷史...",
+                "history_loading_more": "正在載入更多...",
+                "history_loaded": "已載入 {count} 條",
+                "history_empty": "暫無該玩家的雲端活動記錄。",
+                "segment_observations": "{count} 次觀測",
+                "previous_names_title": "觀測到的曾用名",
+                "previous_names_description": "以下區間為觀測到該暱稱的大致時間，並非精確的改名時間。",
+                "previous_name_period": "大致觀測區間：{start} – {end}",
+                "previous_name_observations": "觀測到 {count} 次",
+                "unknown_location": "未知位置",
+                "instance": "實例",
+                "access_region": "接入區域",
+                "recorded": "最新實際記錄時間",
+                "platform": "平台",
+                "client": "用戶端",
+                "details": "詳情",
+                "detail_nickname": "暱稱",
+                "detail_statusDescription": "狀態描述",
+                "detail_inVR": "是否在 VR 中",
+                "detail_platform": "平台",
+                "detail_avatarId": "模型 ID",
+                "detail_iconUrl": "圖示 URL",
+                "detail_tags": "標籤",
+                "detail_userId": "使用者 ID",
+                "yes": "是",
+                "no": "否",
+                "load_more": "載入更多",
+                "retry": "重試",
+                "archive_offline": "冷歸檔目前離線，仍展示已取得的記錄。",
+                "network_error": "無法連線雲端服務，請檢查網路後重試。",
+                "authorization_error": "雲端授權缺失、無效或已過期，請檢查 DLCX 設定後重試。",
+                "query_error": "雲端歷史載入失敗，已有記錄會保留，可重試。",
+                "lookup_title": "全量回溯",
+                "lookup_submit": "發起全量回溯",
+                "lookup_confirm_title": "開始全量歷史回溯？",
+                "lookup_confirm_description": "將為 {name} 提交一份全量回溯工單，完成後結果會出現在雲端歷史區塊。",
+                "lookup_running": "全量回溯進行中",
+                "lookup_progress": "進度：{scanned} / {total}",
+                "lookup_done": "全量回溯完成，正在重新整理雲端歷史…",
+                "lookup_busy": "該目標已有進行中的回溯工單。",
+                "lookup_failed": "雲端未能受理本次回溯工單。",
+                "lookup_unknown_status": "回溯工單回傳未知狀態，已停止輪詢。",
+                "companions_title": "高頻同行玩家",
+                "companions_co_seen": "同處 {count} 次",
+                "companions_last_seen": "最後同處 {time}",
+                "companions_loading": "載入中…",
+                "companions_empty": "暫無雲端同行資料",
+                "companions_error": "載入失敗",
+                "companions_first_seen": "首次同處 {time}",
+                "isolation_unavailable": "隔離名單暫不可用，雲端同行資料保持隱藏。",
+                "roster_title": "實例名冊",
+                "roster_input_label": "實例 location",
+                "roster_input_placeholder": "wrld_...:12345",
+                "roster_input_invalid": "請輸入完整 location，例如 wrld_...:12345。",
+                "roster_query": "查詢",
+                "roster_loading": "正在載入名冊…",
+                "roster_empty": "該實例暫無觀測記錄。",
+                "roster_error": "名冊載入失敗，可重試。",
+                "remove_confirm_title": "移除雲端查詢目標",
+                "remove_confirm_description": "確定移除對 {name} 的雲端查詢嗎？移除後不再顯示其雲端活動與同行資料。本地雲端觀測資料不受影響。",
+                "removed_toast": "已移除 {name} 的雲端查詢"
             }
         },
         "friends_locations": {
@@ -1845,6 +1906,70 @@
                 "avatar_image_updated_for_value": "{value} 的角色圖片已更新",
                 "open_value": "開啟 {value}"
             }
+        },
+        "friend_avatars": {
+            "header": "好友的模型",
+            "description": "查看每位好友使用過的模型，區分公開模型與私人模型。資料來自執行期間觀察到的換裝紀錄，歷史無法回溯。",
+            "select_hint_title": "選擇好友",
+            "select_hint": "選擇一位好友查看他使用過的模型。",
+            "select_friend": "選擇好友…",
+            "search_avatar": "搜尋模型…",
+            "no_friend_matches": "沒有符合的好友",
+            "no_results_title": "沒有符合的模型",
+            "no_results": "目前的搜尋或篩選條件下沒有模型。",
+            "summary": "{name} 使用過的模型 {total}",
+            "empty_title": "尚無模型紀錄",
+            "empty": "尚無該好友的模型紀錄。執行期間觀察到的換裝會出現在這裡。",
+            "loading": "載入中…",
+            "current_badge": "目前",
+            "public_badge": "公開模型",
+            "private_badge": "私人模型",
+            "deleted_badge": "已刪除",
+            "public_count": "公開 {count}",
+            "private_count": "私人 {count}",
+            "seen_range": "使用於 {first} ~ {last}",
+            "show_more": "顯示更多",
+            "filter": {
+                "all": "全部"
+            }
+        },
+        "friend_worlds": {
+            "header": "好友的世界",
+            "description": "查看每個好友遊玩過的所有世界，含時長與次數統計。資料來自執行期間的觀察記錄，歷史無法回溯。",
+            "select_friend": "選擇好友…",
+            "no_matches": "沒有符合的好友",
+            "sort_time": "按時長",
+            "sort_count": "按次數",
+            "summary": "{name} 玩過的世界 {total} 個 · 總時長 {time}",
+            "select_hint": "選擇一位好友查看 TA 玩過的世界",
+            "empty": "暫無該好友的世界記錄",
+            "loading": "正在載入…",
+            "error": "無法載入世界記錄。",
+            "current_badge": "當前",
+            "visits": "{count} 次",
+            "col_last": "最近：",
+            "show_more": "顯示更多"
+        },
+        "friend_groups": {
+            "header": "群組中的好友",
+            "description": "統計你的好友加入的群組，依人數排序查看哪些群組比較熱門。",
+            "load": "載入",
+            "refresh": "重新整理",
+            "refreshing": "重新整理中…",
+            "refresh_confirm": "即將重新整理「群組中的好友」：在背景重新抓取 {count} 位好友的群組（1人/秒），預計約 {minutes} 分鐘。確定繼續嗎？",
+            "search": "搜尋群組…",
+            "loading": "正在載入…",
+            "empty": "暫無資料，背景逐一抓取好友群組後自動顯示（1人/秒）。",
+            "friends_count": "好友 {count}",
+            "members_total": "成員 {count}",
+            "friend_tag": "好友",
+            "no_players": "此群組暫無已知成員",
+            "page_info": "第 {page} / {total} 頁",
+            "sort_friends": "依好友數",
+            "sort_members": "依成員數",
+            "fetch_progress": "正在抓取好友群組… {done}/{total}",
+            "snapshot_error": "讀取已儲存的群組快照失敗，僅顯示本次工作階段的資料。",
+            "toggle_members": "展開成員"
         },
         "search": {
             "search_placeholder": "搜尋",
@@ -2329,6 +2454,9 @@
                 "open_value": "開啟 {value}"
             },
             "bulk_selected": "已選 {count} 項",
+            "friend_number_toggle": "切換好友序號模式",
+            "friend_number_label_official": "官方序號",
+            "friend_number_label_remapped": "壓縮序號",
             "search_scope": "搜尋範圍"
         },
         "charts": {
@@ -2342,6 +2470,47 @@
                     "show_solo_instance": "顯示單人房間",
                     "show_no_friend_instance": "顯示無好友的房間"
                 }
+            },
+            "friend_activity": {
+                "header": "好友活動記錄",
+                "description": "查看好友的活動軌跡（世界時間線與所在房間）。",
+                "intro": "選擇好友查看 TA 每天的活動圖表。使用頁內目標選擇器切換。",
+                "select": "選擇好友…",
+                "select_hint": "在上方選擇一位好友，即可查看 TA 的活動記錄",
+                "no_matches": "沒有匹配的好友"
+            },
+            "hot_worlds": {
+                "tab_label": "熱門世界",
+                "header": "熱門世界",
+                "refresh": "重新整理",
+                "sorted_by": "依獨特好友數排序",
+                "tips": {
+                    "description": "顯示你的好友最常造訪哪些世界。依造訪過的獨特好友人數排序。趨勢比較所選期間的前半段與後半段。"
+                },
+                "period": {
+                    "days_7": "最近 7 天",
+                    "days_30": "最近 30 天",
+                    "days_90": "最近 90 天"
+                },
+                "trend": {
+                    "rising": "上升",
+                    "cooling": "冷卻"
+                },
+                "stats_line": {
+                    "friends": "{count} 好友",
+                    "visits": "{count} 次造訪"
+                },
+                "stats": {
+                    "top_friends": "最常造訪的好友",
+                    "total_visits": "總造訪次數",
+                    "rising": "上升",
+                    "cooling": "冷卻"
+                },
+                "sheet": {
+                    "friends_who_visited": "造訪過的好友"
+                },
+                "no_friend_data": "沒有好友造訪資料",
+                "friend_visits": "{count} 次造訪"
             },
             "mutual_friend": {
                 "tab_label": "共同好友關係圖",
@@ -3544,6 +3713,10 @@
                     "header": "好友紀錄",
                     "hide_unfriends": "隱藏解除好友",
                     "show_notification_dot": "顯示好友紀錄通知紅點"
+                },
+                "player_list": {
+                    "show_mutual_friends_badge": "顯示共同好友徽章",
+                    "show_mutual_friends_badge_description": "在目前房間的玩家列表中顯示與你的共同好友和共同群組數量。查詢已限速並快取。"
                 }
             },
             "notifications": {
@@ -4158,6 +4331,10 @@
                 "requery": "再次查詢",
                 "show": "顯示結果",
                 "hide": "隱藏"
+            },
+            "mutual_badges": {
+                "mutual_friends": "{count} 位共同好友",
+                "mutual_groups": "{count} 個共同群組"
             }
         },
         "auth": {
@@ -4756,6 +4933,8 @@
                 "decline_friend_request": "回絕好友邀請",
                 "cancel_friend_request": "取消好友邀請",
                 "send_friend_request": "傳送好友邀請",
+                "watch": "關注",
+                "unwatch": "取消關注",
                 "show_avatar_author": "顯示角色作者",
                 "show_fallback_avatar": "顯示備用角色資訊",
                 "show_previous_instances": "顯示過去的房間",
@@ -5160,6 +5339,7 @@
                 "friend": "好友",
                 "request_received": "收到好友邀請",
                 "request_sent": "已傳送好友邀請",
+                "watched": "已關注",
                 "avatar_hidden": "已隱藏角色",
                 "interaction_off": "已關閉角色互動",
                 "chatbox_muted": "已隱藏對話框"
@@ -8069,6 +8249,7 @@
             "moderation_history_table": "用戶管理歷史表。",
             "my_avatars": "我的角色",
             "my_avatars_browser_with_grid_and_table_modes": "帶網格和表格模式的我的角色瀏覽器。",
+            "each_friends_observed_avatar_history_backed_by_lo": "每位好友被觀察到的模型使用歷史。",
             "notification": "通知",
             "notification_center_table": "通知中心表格。",
             "friends": "好友",
@@ -8132,5 +8313,171 @@
             "clear": "清除",
             "cleared": "已清除儲存的密碼"
         }
+    },
+    "accounts": {
+        "welcome": {
+            "title": "歡迎使用 VRCX_DLC",
+            "description": "新增一個 VRChat 帳號開始使用",
+            "add_account": "新增帳號"
+        },
+        "add_account": "新增帳號",
+        "add": {
+            "title": "新增帳號",
+            "intro": "正在為 VRCX_DLC 新增第 {index} 個帳號。",
+            "intro_refresh": "正在重新整理 {name} 的憑證。目前工作階段不受影響。",
+            "current_prefix": "目前帳號",
+            "current_suffix": "維持登入，不會被登出。",
+            "tab_password": "帳號密碼",
+            "tab_qr": "掃碼",
+            "field": {
+                "username": "使用者名稱",
+                "password": "密碼",
+                "save_credentials": "儲存憑證"
+            },
+            "hint": {
+                "already_in_list": "該帳號已在列表中，繼續登入將重新整理其憑證。"
+            },
+            "validation": {
+                "username_required": "請輸入使用者名稱",
+                "password_required": "請輸入密碼",
+                "code_invalid": "請輸入 6 位數驗證碼"
+            },
+            "login": "登入",
+            "signing_in": "正在登入…",
+            "qr": {
+                "hint": "用 VRChat App 掃描·有效期 2 分鐘",
+                "start": "取得 QR Code",
+                "retry": "重新取得 QR Code"
+            },
+            "two_factor": {
+                "title": "需要兩步驟驗證",
+                "totp": "輸入驗證器應用程式產生的 6 位數驗證碼。",
+                "emailOtp": "輸入寄到信箱的 6 位數驗證碼。",
+                "verify": "驗證",
+                "verifying": "正在驗證…",
+                "back": "返回"
+            },
+            "error": {
+                "login_failed": "登入失敗，請重試。",
+                "code_invalid": "驗證碼不正確，請重試。",
+                "device_failed": "掃碼登入失敗，請重試。",
+                "expired": "QR Code 已過期，請重新取得。"
+            },
+            "toast": {
+                "added": "已新增 {name}",
+                "updated": "已更新 {name}"
+            },
+            "confirm_cancel": {
+                "title": "取消登入？",
+                "description": "登入流程正在進行中，取消後需要重新開始。",
+                "confirm": "取消登入",
+                "cancel": "繼續登入"
+            }
+        },
+        "focus_account": "聚焦到 {name}",
+        "restore_merged": "恢復合流",
+        "restore_merged_button": "回到聚合模式",
+        "account_settings": "帳號設定…",
+        "remove_from_list": "從列表移除…",
+        "remove_confirm": {
+            "title": "移除 {name}？",
+            "description": "該帳號將不再顯示，儲存的登入資訊將被刪除。歷史資料會保留，重新新增即可復原。",
+            "confirm": "移除"
+        },
+        "remove_failed": "移除帳號失敗，請稍後再試",
+        "acting_as": "操作以 {name} 身分執行",
+        "only_active_actions": "僅活躍帳號可操作",
+        "status": {
+            "live": "即時",
+            "syncing": "同步中…",
+            "offline_history": "離線 · 僅歷史資料",
+            "realtime": "即時"
+        },
+        "realtime": {
+            "toggle_label": "在線",
+            "set_online": "設為在線",
+            "set_offline": "設為離線"
+        },
+        "sync": {
+            "syncing": "同步中…",
+            "synced_ago": "同步於 {minutes} 分鐘前",
+            "synced_ago_hours": "同步於 {hours} 小時前",
+            "never_synced": "尚未同步",
+            "stale_credentials": "憑證過期，請重新登入",
+            "logged_out": "已下線（保留帳號資料）"
+        },
+        "settings": {
+            "header": "帳號",
+            "description": "各已儲存帳號的本機資料量。",
+            "refresh": "重新整理帳號",
+            "empty": "尚無已儲存的帳號。",
+            "master_toggle_label": "多帳號模式",
+            "master_toggle_description": "儲存兩個及以上帳號時，顯示合流檢視、帳號聚焦與每帳號「在線」開關。",
+            "master_toggle_disabled_hint": "已關閉：全應用程式按單帳號顯示（無合流檢視、聚焦與在線開關）。"
+        },
+        "summary": {
+            "friends": "好友 {count}",
+            "feed": "動態 {count}",
+            "unread": "未讀 {count}"
+        },
+        "overflow_tooltip": "還有 {count} 個帳號",
+        "source_column": "來源",
+        "source_column_mode": {
+            "label": "來源欄",
+            "auto": "自動（帳號 ≥2）",
+            "always": "一律顯示",
+            "never": "永不顯示"
+        },
+        "accounts_column": "帳號",
+        "shared_accounts": "{count} 個帳號共同好友",
+        "shortcuts": {
+            "focus_account": "聚焦第 1–9 個帳號",
+            "restore_merged": "恢復合流"
+        },
+        "aggregate": {
+            "label": "在線帳號",
+            "focus_account": "聚焦 {name}",
+            "presence": {
+                "online": "在線",
+                "idle": "閒置",
+                "offline": "離線"
+            }
+        },
+        "relogin": "重新登入"
+    },
+    "friend_network": {
+        "header": "好友的好友",
+        "description": "從遊戲日誌載入你遇到過的玩家，然後選擇一位好友，即可看到 TA 的好友中你在房間裡見過的人。",
+        "search_friend": "搜尋好友…",
+        "clear": "取消選擇",
+        "no_matches": "沒有符合的好友",
+        "querying": "查詢中…",
+        "select_hint": "在上方選擇一位好友，即可看到 TA 的好友中你見過的人。",
+        "instances_together": "見過 · 同房 {count} 次",
+        "last_met": "上次同房：{time}",
+        "met_header": "遇到過的玩家",
+        "met_description": "讀取日誌中你同房遇到過、且還不是好友的玩家，並自動反查 TA 是你哪些好友的好友。分析在背景自動進行直至涵蓋全部，結果儲存到資料庫，遊玩時遇到的玩家也會自動記錄。",
+        "met_description_local": "讀取日誌中你同房遇到過、且還不是好友的玩家，並自動反查 TA 是你哪些好友的好友。分析在背景自動進行直至涵蓋全部，結果儲存到資料庫。",
+        "met_load": "載入遇到過的玩家",
+        "met_load_failed": "無法從本機遊戲日誌讀取遇到過的玩家，請重試。",
+        "refresh": "重新整理（強制重新分析）",
+        "refresh_confirm": "即將強制重新分析 {count} 位玩家（1人/秒），預計約 {minutes} 分鐘，期間可繼續使用其他頁面。確定繼續嗎？",
+        "met_lookup_progress": "反查共同好友中… {done}/{total}",
+        "met_empty": "日誌裡還沒有遇到過的玩家。",
+        "met_instances": "同房 {count} 次",
+        "met_pool_count": "共 {count} 位遇到過的玩家",
+        "met_analyzed": "已分析 {done}/{total}",
+        "met_need_pool": "請先點擊「載入遇到過的玩家」，再選擇好友。",
+        "metfof_summary": "與 {name} 相關的本機及雲端預測好友共 {total} 位",
+        "metfof_summary_local": "{name} 的好友中你見過的共 {total} 位",
+        "metfof_empty": "還沒有分析到結果。分析會隨時間推進，請稍後再試。",
+        "page_size": "每頁",
+        "page_info": "第 {page} / {total} 頁",
+        "owner_signal": "實例房主",
+        "cloud_badge": "雲端",
+        "cloud_seen": "雲端同處 {count} 次",
+        "cloud_predict_badge": "雲端預測",
+        "cloud_predict_note": "雲端預測好友來自對齊玩家所在房間的雲端觀測：與該好友同處一個房間的次數越多，越可能也是好友。資料僅供參考。",
+        "cloud_predict_last": "最後同處 {time}"
     }
 }

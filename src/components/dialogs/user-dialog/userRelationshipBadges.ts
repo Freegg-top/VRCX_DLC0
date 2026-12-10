@@ -2,6 +2,7 @@ export type UserRelationshipBadgeKey =
     | 'friend'
     | 'request-sent'
     | 'request-received'
+    | 'watched'
     | 'blocked'
     | 'muted'
     | 'avatar-hidden'
@@ -10,6 +11,7 @@ export type UserRelationshipBadgeKey =
 
 export type UserRelationshipBadgeInput = {
     isFriend?: boolean;
+    isWatched?: boolean;
     friendRequestState?: { incoming?: boolean; outgoing?: boolean };
     moderationState?: { block?: boolean; mute?: boolean };
     avatarOverrideState?: { hideAvatar?: boolean };
@@ -18,6 +20,7 @@ export type UserRelationshipBadgeInput = {
 
 export function deriveUserRelationshipBadges({
     isFriend = false,
+    isWatched = false,
     friendRequestState,
     moderationState,
     avatarOverrideState,
@@ -30,6 +33,10 @@ export function deriveUserRelationshipBadges({
         badges.push('request-received');
     } else if (friendRequestState?.outgoing) {
         badges.push('request-sent');
+    }
+    // 关注只对非好友生效；好友关系已由 friend 徽章表达，这里优先 friend。
+    if (isWatched && !isFriend) {
+        badges.push('watched');
     }
     if (moderationState?.block) {
         badges.push('blocked');

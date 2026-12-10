@@ -1,0 +1,589 @@
+//! 多账号阶段③+：非活跃账号第二条实时 WS 通道的轻量事件处理器。
+//!
+//! 设计边界（架构定案）：
+//! - 这里只复用好友事件的解析 / presence reducer / feed entry 生成
+//!   （[`RealtimeFriendsRuntime`]），**不**接入主 `RealtimeHostRuntime`；
+//!   每个账号持有一个完全独立的运行时实例。
+//! - 主会话的 auth_scope / 主投影 / 主 transport / 主 feed live cache 零接触。
+//! - 落库与全局投影由应用层（`vrcx-0-application`）负责：本模块只返回
+//!   `{prefix}_friend_log_current` upsert / `feed` 写入所需的
+//!   [`RealtimeFriendOutput`]。
+//!
+//! 基线来自该账号自己的 `{prefix}_friend_log_current` 本地快照（离线态），
+//! 不额外发 REST 请求；温备同步继续负责全量名册对账。
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use serde_json::{json, Value};
+use vrcx_0_application_core::FileCache;
+use vrcx_0_contracts::feed_live::FeedLiveEntry;
+use vrcx_0_core::derived_keys;
+use vrcx_0_core::friends::{
+    normalize_user_id, FriendBaselineEntry, FriendBaselinePresence, FriendRecord,
+    FriendRosterBaseline,
+};
+use vrcx_0_core::json::{text_of, JsonExt};
+use vrcx_0_core::location::{is_real_instance, parse_location};
+use vrcx_0_core::presence::is_offline_location_proof;
+use vrcx_0_core::realtime::RealtimeWsMessagePayload;
+use vrcx_0_core::text::first_owned;
+use vrcx_0_core::OwnerId;
+
+use crate::realtime::event_kind::RealtimeWsEventKind;
+use crate::realtime::friends::RealtimeFriendsRuntime;
+use crate::realtime::resolve_avatar_feed_entry;
+use crate::realtime::{
+    FriendIconChange, FriendWake, RealtimeFriendApplyResult, RealtimeFriendOutput,
+};
+use crate::InstanceDwellRegistry;
+
+/// 构造第二通道基线时使用的一行本地好友名册。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecondaryRosterEntry {
+    pub user_id: String,
+    pub display_name: String,
+    pub trust_level: String,
+}
+
+/// 单个非活跃账号的实时在场快照（第二通道自身用户事件归约结果）。
+///
+/// 字段语义与主通道 currentUser 投影保持一致：
+/// - `state`：pipeline 的 `user.state` 原值（online / active / idle / offline）；
+/// - `status`：自定义状态（active / join me / ask me / busy）；
+/// - `status_description`：签名；
+/// - `location` / `world_id` / `world_name`：当前位置。
+///
+/// 通道停止或被认证拒绝时由应用层清空（见 `clear_presence`）。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SecondaryPresenceSnapshot {
+    pub state: String,
+    pub status: String,
+    pub status_description: String,
+    pub location: String,
+    pub world_id: String,
+    pub world_name: String,
+}
+
+impl SecondaryPresenceSnapshot {
+    fn is_empty(&self) -> bool {
+        self.state.trim().is_empty()
+            && self.status.trim().is_empty()
+            && self.status_description.trim().is_empty()
+            && self.location.trim().is_empty()
+            && self.world_id.trim().is_empty()
+            && self.world_name.trim().is_empty()
+    }
+
+    /// 应用一条**自身用户**事件（user-update / user-location）；非自身事件返回 false。
+    fn apply_own_event(
+        &mut self,
+        owner_user_id: &str,
+        kind: &RealtimeWsEventKind,
+        content: &Value,
+    ) -> bool {
+        match kind {
+            RealtimeWsEventKind::UserUpdate => {
+                let Some(user) = content.get("user").and_then(Value::as_object) else {
+                    return false;
+                };
+                let event_user_id = normalize_user_id(&first_owned([
+                    user.text_field("id"),
+                    content.text_field("userId"),
+                ]));
+                if event_user_id.is_empty() || event_user_id != owner_user_id {
+                    return false;
+                }
+                if user.field("status").is_some() {
+                    self.status = user.text_field("status").trim().to_string();
+                }
+                if user.field("statusDescription").is_some() {
+                    self.status_description =
+                        user.text_field("statusDescription").trim().to_string();
+                }
+                if user.field("state").is_some() {
+                    self.state = user.text_field("state").trim().to_string();
+                }
+                if user.field("location").is_some() {
+                    self.location = user.text_field("location").trim().to_string();
+                }
+                if user.field("worldId").is_some() {
+                    self.world_id = user.text_field("worldId").trim().to_string();
+                }
+                if user.field("worldName").is_some() {
+                    self.world_name = user.text_field("worldName").trim().to_string();
+                }
+                true
+            }
+            RealtimeWsEventKind::UserLocation => {
+                let event_user_id = normalize_user_id(&content.text_field("userId"));
+                if event_user_id.is_empty() || event_user_id != owner_user_id {
+                    return false;
+                }
+                self.location = content.text_field("location").trim().to_string();
+                let parsed = parse_location(&self.location);
+                let world_id = first_owned([
+                    content.text_field("worldId").trim().to_string(),
+                    parsed.world_id.clone(),
+                ]);
+                if !world_id.is_empty() && world_id != self.world_id {
+                    // worldId 变化时旧世界名不再可信；事件带 worldName 时优先使用。
+                    self.world_name = content.text_field("worldName").trim().to_string();
+                } else if let Some(value) = content.field("worldName") {
+                    let value = text_of(Some(value)).trim().to_string();
+                    if !value.is_empty() {
+                        self.world_name = value;
+                    }
+                }
+                if !world_id.is_empty() {
+                    self.world_id = world_id;
+                }
+                if is_offline_location_proof(&self.location) {
+                    self.state = "offline".into();
+                } else if is_real_instance(&self.location)
+                    || self.state.trim().is_empty()
+                    || self.state.eq_ignore_ascii_case("offline")
+                {
+                    self.state = "online".into();
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+/// 单个非活跃账号的实时事件处理器（好友事件 + 自身在场事件）。
+///
+/// 生命周期跟随该账号的第二通道 WS supervisor：连接建立前用
+/// [`Self::set_roster`] 注入本地名册基线，收到 WS 消息时调用
+/// [`Self::apply_message`]，`pendingOffline` 到期时调用 [`Self::wake`]。
+pub struct SecondaryRealtimeChannel {
+    friends: RealtimeFriendsRuntime,
+    owner_user_id: OwnerId,
+    endpoint: String,
+    websocket: String,
+    generation: u64,
+    presence: Mutex<SecondaryPresenceSnapshot>,
+}
+
+impl SecondaryRealtimeChannel {
+    pub fn new(generation: u64, instance_dwell: Arc<InstanceDwellRegistry>) -> Self {
+        Self {
+            friends: RealtimeFriendsRuntime::new(instance_dwell),
+            owner_user_id: OwnerId::default(),
+            endpoint: String::new(),
+            websocket: String::new(),
+            generation,
+            presence: Mutex::new(SecondaryPresenceSnapshot::default()),
+        }
+    }
+
+    /// 用本地 `{prefix}_friend_log_current` 快照建立离线基线。
+    ///
+    /// 返回需要调度的 `pendingOffline` 唤醒（基线全离线时通常为空）。
+    pub fn set_roster(
+        &mut self,
+        owner_user_id: &str,
+        endpoint: &str,
+        websocket: &str,
+        entries: Vec<SecondaryRosterEntry>,
+    ) -> Vec<FriendWake> {
+        self.owner_user_id = OwnerId::new(owner_user_id.trim());
+        self.endpoint = endpoint.trim().to_string();
+        self.websocket = websocket.trim().to_string();
+        // 新的通道代从空在场快照开始（重连不继承上一代的陈旧位置）。
+        *self.lock_presence() = SecondaryPresenceSnapshot::default();
+        let mut friends_by_id = HashMap::with_capacity(entries.len());
+        for entry in entries {
+            let user_id = entry.user_id.trim();
+            if user_id.is_empty() || user_id == self.owner_user_id.as_str() {
+                continue;
+            }
+            let mut extra = serde_json::Map::new();
+            let trust_level = entry.trust_level.trim();
+            if !trust_level.is_empty() {
+                extra.insert(
+                    derived_keys::TRUST_LEVEL.to_string(),
+                    json!(trust_level.to_string()),
+                );
+            }
+            friends_by_id.insert(
+                user_id.to_string(),
+                FriendBaselineEntry {
+                    record: FriendRecord {
+                        id: user_id.to_string(),
+                        display_name: entry.display_name.trim().into(),
+                        extra,
+                        ..Default::default()
+                    },
+                    // 本地名册没有在线状态：按离线处理，在线事件会正常产生 feed。
+                    presence: FriendBaselinePresence::default(),
+                },
+            );
+        }
+        let effects = self.friends.set_baseline_with_effects(
+            FriendRosterBaseline {
+                current_user_id: self.owner_user_id.to_string(),
+                endpoint: self.endpoint.clone(),
+                websocket: self.websocket.clone(),
+                friends_by_id,
+            },
+            self.generation,
+            0,
+            None,
+            chrono::Utc::now().timestamp_millis(),
+        );
+        effects.schedules
+    }
+
+    /// 应用一条 WS 消息。
+    ///
+    /// - 自身用户事件（user-update / user-location）更新本账号的在场快照并返回 `None`；
+    /// - 好友事件走 `RealtimeFriendsRuntime` 并返回需要落库 / 投影的输出；
+    /// - 其他事件忽略。
+    pub fn apply_message(
+        &self,
+        payload: &RealtimeWsMessagePayload,
+    ) -> Option<RealtimeFriendOutput> {
+        let event_kind = RealtimeWsEventKind::from_payload(payload)?;
+        if matches!(
+            event_kind,
+            RealtimeWsEventKind::UserUpdate | RealtimeWsEventKind::UserLocation
+        ) {
+            let content = payload.json.get("content").unwrap_or(&Value::Null);
+            let owner_user_id = self.owner_user_id.as_str().to_string();
+            let mut presence = self.lock_presence();
+            presence.apply_own_event(&owner_user_id, &event_kind, content);
+            return None;
+        }
+        match self.friends.apply_ws_event(&event_kind, payload) {
+            RealtimeFriendApplyResult::Output(output) => Some(*output),
+            RealtimeFriendApplyResult::MissingBaseline | RealtimeFriendApplyResult::Ignored => None,
+        }
+    }
+
+    /// 当前账号的在场快照（通道停止 / 未连接时由应用层过滤，不直接暴露）。
+    pub fn presence_snapshot(&self) -> SecondaryPresenceSnapshot {
+        self.lock_presence().clone()
+    }
+
+    /// WS 连接建立：没有明确 state 时按在线兜底（通道本身即是在线证据）。
+    pub fn mark_connected(&self) {
+        let mut presence = self.lock_presence();
+        if presence.state.trim().is_empty() || presence.state.eq_ignore_ascii_case("offline") {
+            presence.state = "online".into();
+        }
+    }
+
+    /// 通道停止 / 认证失效时清空在场快照。
+    pub fn clear_presence(&self) {
+        let mut presence = self.lock_presence();
+        if !presence.is_empty() {
+            *presence = SecondaryPresenceSnapshot::default();
+        }
+    }
+
+    fn lock_presence(&self) -> std::sync::MutexGuard<'_, SecondaryPresenceSnapshot> {
+        self.presence
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+    }
+
+    /// `pendingOffline` 到期回调（由应用层按 [`Self::set_roster`] /
+    /// [`RealtimeFriendOutput::wake`] 返回的 `at_ms` 调度）。
+    pub fn wake(&self, user_id: &str, now_iso: &str) -> Option<RealtimeFriendOutput> {
+        self.friends.wake(user_id, now_iso)
+    }
+
+    pub fn owner_user_id(&self) -> &OwnerId {
+        &self.owner_user_id
+    }
+
+    pub fn endpoint(&self) -> &str {
+        &self.endpoint
+    }
+}
+
+/// 解析换模 / 头像变更对应的 feed entry（主通道 `resolve_avatar_feed_entry`
+/// 的公开包装；文件缓存解析逻辑完全复用）。
+pub async fn resolve_secondary_avatar_feed_entry(
+    file_cache: &FileCache,
+    endpoint: &str,
+    change: &FriendIconChange,
+) -> Option<FeedLiveEntry> {
+    resolve_avatar_feed_entry(file_cache, endpoint, change).await
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value};
+    use vrcx_0_core::realtime::RealtimeWsMessagePayload;
+
+    use super::{SecondaryRealtimeChannel, SecondaryRosterEntry};
+    use crate::InstanceDwellRegistry;
+
+    fn channel() -> SecondaryRealtimeChannel {
+        SecondaryRealtimeChannel::new(1, std::sync::Arc::new(InstanceDwellRegistry::new()))
+    }
+
+    fn payload(value: Value) -> RealtimeWsMessagePayload {
+        RealtimeWsMessagePayload {
+            raw: value.to_string(),
+            json: value,
+            received_at: "2026-12-09T01:02:03.000Z".to_string(),
+        }
+    }
+
+    fn roster() -> Vec<SecondaryRosterEntry> {
+        vec![SecondaryRosterEntry {
+            user_id: "usr_friend".into(),
+            display_name: "Old Name".into(),
+            trust_level: "Known User".into(),
+        }]
+    }
+
+    #[test]
+    fn baseline_then_friend_online_produces_feed_entries() {
+        let mut channel = channel();
+        channel.set_roster(
+            "usr_owner",
+            "https://api.vrchat.cloud/api/1",
+            "wss://pipeline.vrchat.cloud",
+            roster(),
+        );
+
+        let output = channel
+            .apply_message(&payload(json!({
+                "type": "friend-online",
+                "content": {
+                    "userId": "usr_friend",
+                    "user": {
+                        "id": "usr_friend",
+                        "displayName": "Old Name",
+                        "state": "online",
+                        "location": "wrld_1:1"
+                    }
+                }
+            })))
+            .expect("friend online should apply");
+
+        assert_eq!(output.owner_user_id.as_str(), "usr_owner");
+        assert!(
+            output
+                .persistence
+                .feed_entries
+                .iter()
+                .any(|entry| entry.owner_user_id().is_empty()),
+            "channel output leaves owner stamping to the application layer"
+        );
+    }
+
+    #[test]
+    fn display_name_update_writes_upsert_and_feed_entry() {
+        let mut channel = channel();
+        channel.set_roster(
+            "usr_owner",
+            "https://api.vrchat.cloud/api/1",
+            "wss://pipeline.vrchat.cloud",
+            roster(),
+        );
+
+        let output = channel
+            .apply_message(&payload(json!({
+                "type": "friend-update",
+                "content": {
+                    "userId": "usr_friend",
+                    "user": {
+                        "id": "usr_friend",
+                        "displayName": "New Name"
+                    }
+                }
+            })))
+            .expect("friend update should apply");
+
+        let upsert = output
+            .persistence
+            .friend_log_upserts
+            .iter()
+            .find(|upsert| upsert.target_user_id == "usr_friend")
+            .expect("rename should upsert the current roster row");
+        assert_eq!(upsert.display_name, "New Name");
+        assert_eq!(upsert.trust_level, "Known User");
+        assert!(output
+            .persistence
+            .feed_entries
+            .iter()
+            .any(|entry| entry.entry_type() == "DisplayName"));
+    }
+
+    #[test]
+    fn friend_add_for_unknown_user_creates_roster_row() {
+        let mut channel = channel();
+        channel.set_roster(
+            "usr_owner",
+            "https://api.vrchat.cloud/api/1",
+            "wss://pipeline.vrchat.cloud",
+            Vec::new(),
+        );
+
+        let output = channel
+            .apply_message(&payload(json!({
+                "type": "friend-add",
+                "content": {
+                    "userId": "usr_new",
+                    "user": {
+                        "id": "usr_new",
+                        "displayName": "New Friend"
+                    }
+                }
+            })))
+            .expect("friend add should apply even without a local baseline row");
+
+        assert!(output
+            .persistence
+            .friend_log_upserts
+            .iter()
+            .any(|upsert| upsert.target_user_id == "usr_new"));
+        // 新好友没有历史编号，由持久化层分配。
+        assert!(output
+            .persistence
+            .friend_log_upserts
+            .iter()
+            .any(|upsert| upsert.target_user_id == "usr_new" && upsert.friend_number == 0));
+    }
+
+    #[test]
+    fn non_friend_events_are_ignored() {
+        let mut channel = channel();
+        channel.set_roster(
+            "usr_owner",
+            "https://api.vrchat.cloud/api/1",
+            "wss://pipeline.vrchat.cloud",
+            roster(),
+        );
+
+        assert!(channel
+            .apply_message(&payload(json!({
+                "type": "notification-v2",
+                "content": { "id": "notif_1" }
+            })))
+            .is_none());
+    }
+
+    fn presence_channel() -> SecondaryRealtimeChannel {
+        let mut channel = channel();
+        channel.set_roster(
+            "usr_owner",
+            "https://api.vrchat.cloud/api/1",
+            "wss://pipeline.vrchat.cloud",
+            roster(),
+        );
+        channel
+    }
+
+    #[test]
+    fn own_user_events_update_the_presence_snapshot() {
+        let channel = presence_channel();
+
+        assert!(channel
+            .apply_message(&payload(json!({
+                "type": "user-update",
+                "content": {
+                    "userId": "usr_owner",
+                    "user": {
+                        "id": "usr_owner",
+                        "status": "join me",
+                        "statusDescription": " hello ",
+                        "state": "online"
+                    }
+                }
+            })))
+            .is_none());
+        assert!(channel
+            .apply_message(&payload(json!({
+                "type": "user-location",
+                "content": {
+                    "userId": "usr_owner",
+                    "location": "wrld_1:1",
+                    "worldId": "wrld_1"
+                }
+            })))
+            .is_none());
+
+        let presence = channel.presence_snapshot();
+        assert_eq!(presence.state, "online");
+        assert_eq!(presence.status, "join me");
+        assert_eq!(presence.status_description, "hello");
+        assert_eq!(presence.location, "wrld_1:1");
+        assert_eq!(presence.world_id, "wrld_1");
+    }
+
+    #[test]
+    fn friend_events_do_not_touch_the_presence_snapshot() {
+        let channel = presence_channel();
+
+        channel.apply_message(&payload(json!({
+            "type": "friend-online",
+            "content": {
+                "userId": "usr_friend",
+                "user": {
+                    "id": "usr_friend",
+                    "displayName": "Friend",
+                    "state": "online",
+                    "location": "wrld_1:1"
+                }
+            }
+        })));
+
+        let presence = channel.presence_snapshot();
+        assert!(presence.state.is_empty());
+        assert!(presence.location.is_empty());
+    }
+
+    #[test]
+    fn offline_location_and_clear_reset_the_presence_snapshot() {
+        let channel = presence_channel();
+        channel.apply_message(&payload(json!({
+            "type": "user-location",
+            "content": {
+                "userId": "usr_owner",
+                "location": "wrld_1:1",
+                "worldId": "wrld_1"
+            }
+        })));
+        channel.mark_connected();
+        assert_eq!(channel.presence_snapshot().state, "online");
+
+        channel.apply_message(&payload(json!({
+            "type": "user-location",
+            "content": {
+                "userId": "usr_owner",
+                "location": "offline:offline"
+            }
+        })));
+        assert_eq!(channel.presence_snapshot().state, "offline");
+
+        channel.clear_presence();
+        assert_eq!(
+            channel.presence_snapshot(),
+            super::SecondaryPresenceSnapshot::default()
+        );
+    }
+
+    #[test]
+    fn events_for_another_user_do_not_change_presence() {
+        let channel = presence_channel();
+
+        channel.apply_message(&payload(json!({
+            "type": "user-location",
+            "content": {
+                "userId": "usr_friend",
+                "location": "wrld_9:9",
+                "worldId": "wrld_9"
+            }
+        })));
+
+        assert!(channel.presence_snapshot().location.is_empty());
+    }
+}

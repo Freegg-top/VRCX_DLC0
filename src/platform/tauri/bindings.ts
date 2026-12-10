@@ -724,6 +724,67 @@ export const commands = {
         __TAURI_INVOKE<ProfileRestoreRollbackCleanupOutcome>(
             'app__profile_restore_clear_rollback'
         ),
+    /**
+     *  每个已保存账号的本地数据量摘要（好友 / 动态 / 未读通知）+ 温备同步状态。
+     *
+     *  账号范围来自 saved credentials；逐个账号查询其独立的 `{prefix}_*` 表，
+     *  这是设计内的显式跨 owner 聚合（只做计数，不读取其他账号业务行）。
+     *  `lastSyncedAt` / `syncStatus` 来自温备同步 worker（持久化状态 + 内存实时状态）。
+     */
+    appAccountOverviewList: () =>
+        __TAURI_INVOKE<AccountOverview[]>('app__account_overview_list'),
+    /**
+     *  各账号的好友名册 id 快照（多账号好友行尾纹章的真实归属，Rust-D）。
+     *  返回 saved credentials 里每个账号的好友 id 列表（读各自
+     *  `{prefix}_friend_log_current`，显式跨 owner 聚合只读 user_id 列）。
+     */
+    appAccountFriendRosters: () =>
+        __TAURI_INVOKE<AccountFriendRoster[]>('app__account_friend_rosters'),
+    /**  单账号「在线」开关（configs `accountRealtime_<userId>`，键缺失 = 默认在线）。 */
+    appAccountRealtimeSettingsGet: (ownerUserId: string) =>
+        __TAURI_INVOKE<AccountRealtimeSettings>(
+            'app__account_realtime_settings_get',
+            { ownerUserId }
+        ),
+    /**
+     *  打开/关闭单账号「在线」开关；关闭正在提供内部会话的账号时触发静默轮换，
+     *  没有其他在线账号则把内部会话置空（应用继续运行）。
+     */
+    appAccountRealtimeSettingsSet: (ownerUserId: string, enabled: boolean) =>
+        __TAURI_INVOKE<AccountRealtimeSettings>(
+            'app__account_realtime_settings_set',
+            { ownerUserId, enabled }
+        ),
+    /**
+     *  内部会话状态：谁在提供会话 / 哪些账号在线。
+     *
+     *  `activeAccountUserId == null` 表示当前没有内部会话（首次使用 / 全部账号
+     *  下线）；前端据此渲染空状态，而不是把空数据当成命令失败。
+     */
+    appRuntimeSessionState: () =>
+        __TAURI_INVOKE<RuntimeSessionState>('app__runtime_session_state'),
+    /**
+     *  每个已保存账号的实时在场快照（多账号聚合卡）。
+     *
+     *  活跃账号取主 realtime runtime 的 currentUser 投影；非活跃账号取各自第二
+     *  实时通道的内存快照；没有通道 / 未连接的账号返回 offline + 空字段。
+     */
+    appAccountPresenceList: () =>
+        __TAURI_INVOKE<AccountPresence[]>('app__account_presence_list'),
+    /**  多账号总开关（configs `multiAccountEnabled`，默认开）。 */
+    appAccountMultiAccountSettingsGet: () =>
+        __TAURI_INVOKE<AccountMultiAccountSettings>(
+            'app__account_multi_account_settings_get'
+        ),
+    /**
+     *  打开/关闭多账号功能：关闭后第二实时通道与温备 worker 都跳过（单账号模式），
+     *  主会话永远不受影响；开启后立即按当前会话恢复通道。
+     */
+    appAccountMultiAccountSettingsSet: (enabled: boolean) =>
+        __TAURI_INVOKE<AccountMultiAccountSettings>(
+            'app__account_multi_account_settings_set',
+            { enabled }
+        ),
     appConfigSetValues: (entries: ConfigWriteEntry[]) =>
         __TAURI_INVOKE<null>('app__config_set_values', { entries }),
     appConfigListValues: () =>
@@ -796,6 +857,26 @@ export const commands = {
             fromMs,
             toMs
         }),
+    /**
+     *  好友的模型页：按好友聚合换模动态（feed_avatar）。
+     *  `friend_user_id` 为空返回全部好友；当前账号取认证快照，不由前端传入。
+     */
+    appFriendAvatarUsage: (friendUserId: string) =>
+        __TAURI_INVOKE<FriendAvatarUsageRow[]>('app__friend_avatar_usage', {
+            friendUserId
+        }),
+    /**  好友的模型页：读取已缓存的删除探测结论（懒探测的结果持久化在本地）。 */
+    appFriendAvatarDeleted: (probeKeys: string[]) =>
+        __TAURI_INVOKE<FriendAvatarDeletedStatus[]>(
+            'app__friend_avatar_deleted',
+            { probeKeys }
+        ),
+    /**  好友的模型页：懒探测一条删除状态（主信号 avatar 404，兜底 file 404）。 */
+    appFriendAvatarProbeDeletion: (probeKey: string, probeKind: string) =>
+        __TAURI_INVOKE<FriendAvatarDeletedStatus>(
+            'app__friend_avatar_probe_deletion',
+            { probeKey, probeKind }
+        ),
     appAvatarTimeSpentGet: (userId: string, avatarId: string) =>
         __TAURI_INVOKE<AvatarTimeSpentOutput>('app__avatar_time_spent_get', {
             userId,
@@ -969,6 +1050,78 @@ export const commands = {
             'app__user_mutual_friends_list_get',
             { input }
         ),
+    /**
+     *  关注玩家的共同好友快照（档案对话框「共同好友」页签数据通路）。
+     *
+     *  目标是关注玩家时返回后台 mutual 比对得出的共同好友（我的好友），
+     *  目标是我的好友时返回把该好友记为共同好友的关注玩家列表（双向可见）。
+     *  owner 由后端从活跃会话推导，不信任前端传参。
+     */
+    appWatchedUserMutualFriendsGet: (userId: string) =>
+        __TAURI_INVOKE<WatchedUserMutualFriendsOutput>(
+            'app__watched_user_mutual_friends_get',
+            { userId }
+        ),
+    /**
+     *  「好友的好友」日志池：当前账号同房遇到过的玩家。
+     *
+     *  owner 由后端从认证会话取，不信任前端传参。
+     */
+    appFriendNetworkMetUsersGet: () =>
+        __TAURI_INVOKE<FriendNetworkMetUserOutput[]>(
+            'app__friend_network_met_users_get'
+        ),
+    /**  读取当前账号已持久化的「好友的好友」反查结果。 */
+    appFriendNetworkAnalysisGet: () =>
+        __TAURI_INVOKE<FriendNetworkAnalysisOutput[]>(
+            'app__friend_network_analysis_get'
+        ),
+    /**  保存一次反查结果；`lastFetchedAt` 由后端写入，返回 null。 */
+    appFriendNetworkAnalysisSave: (input: FriendNetworkAnalysisSaveInput) =>
+        __TAURI_INVOKE<null>('app__friend_network_analysis_save', { input }),
+    /**
+     *  「热门世界」榜单：好友们最近扎堆访问的世界（Top 20）。
+     *
+     *  owner 由后端从认证会话取，不信任前端传参。
+     */
+    appHotWorldsGet: (days: number) =>
+        __TAURI_INVOKE<HotWorldOutput[]>('app__hot_worlds_get', { days }),
+    /**  「热门世界」好友详情：某个世界里访问过的好友名单。 */
+    appHotWorldFriendDetail: (worldId: string, days: number) =>
+        __TAURI_INVOKE<HotWorldFriendDetailOutput[]>(
+            'app__hot_world_friend_detail',
+            { worldId, days }
+        ),
+    /**
+     *  好友分组快照：当前账号缓存下来的各玩家分组列表。
+     *
+     *  owner 由后端从认证会话取，不信任前端传参；未登录时返回空列表。
+     */
+    appFriendGroupsSnapshotGet: () =>
+        __TAURI_INVOKE<FriendGroupSnapshotOutput[]>(
+            'app__friend_groups_snapshot_get'
+        ),
+    /**  保存一份好友分组快照；`updatedAt` 由后端写入，返回 null。 */
+    appFriendGroupsSnapshotSave: (input: FriendGroupSnapshotSaveInput) =>
+        __TAURI_INVOKE<null>('app__friend_groups_snapshot_save', { input }),
+    /**  读取当前账号关注的非好友玩家列表（owner 由后端从认证会话取，不信任前端传参）。 */
+    appWatchedUsersList: () =>
+        __TAURI_INVOKE<WatchedUser[]>('app__watched_users_list'),
+    /**  把一个非好友玩家加入关注（重复添加仅刷新展示名）。 */
+    appWatchedUsersAdd: (userId: string, displayName: string) =>
+        __TAURI_INVOKE<WatchedUser>('app__watched_users_add', {
+            userId,
+            displayName
+        }),
+    /**  取消关注；返回此前是否在关注列表中。 */
+    appWatchedUsersRemove: (userId: string) =>
+        __TAURI_INVOKE<boolean>('app__watched_users_remove', { userId }),
+    /**  切换关注状态；返回切换后的关注状态（true = 已加入关注）。 */
+    appWatchedUsersToggle: (userId: string, displayName: string) =>
+        __TAURI_INVOKE<boolean>('app__watched_users_toggle', {
+            userId,
+            displayName
+        }),
     appWorldGet: (input: WorldGetInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>('app__world_get', { input }),
     appFileMetadataGet: (fileUrlOrId: string) =>
@@ -984,6 +1137,12 @@ export const commands = {
             'app__world_recent_friend_counts',
             { worldIds }
         ),
+    /**  「好友的世界」：返回指定好友游玩过的世界统计（时长/次数），owner 隔离。 */
+    appFriendWorlds: (userId: string, sort: FriendWorldsSort) =>
+        __TAURI_INVOKE<FriendWorldsOutput>('app__friend_worlds', {
+            userId,
+            sort
+        }),
     appFavoriteList: (kind: FavoriteEntityKind) =>
         __TAURI_INVOKE<FavoriteRow[]>('app__favorite_list', { kind }),
     appFavoriteLocalCustomOrder: (kind: FavoriteEntityKind) =>
@@ -1173,6 +1332,27 @@ export const commands = {
             'app__external_api_youtube_video_metadata_get',
             { input }
         ),
+    /**
+     *  通用外网执行: 入参 {url, method, headers, body}, 返回 {status, data, raw}。
+     *  仅放行 https 地址与 Bearer 授权头, 供 DLCX 云端查询等用户自选服务使用。
+     */
+    appWebExecuteExternal: (input: ExternalWebExecuteInput) =>
+        __TAURI_INVOKE<ExternalApiExecuteResponse>(
+            'app__web_execute_external',
+            { input }
+        ),
+    appAccountAddCancel: (input: AddAccountCancelInput) =>
+        __TAURI_INVOKE<AddAccountState>('app__account_add_cancel', { input }),
+    appAccountAddDevicePoll: (input: AddAccountDevicePollInput) =>
+        __TAURI_INVOKE<AddAccountState>('app__account_add_device_poll', {
+            input
+        }),
+    appAccountAddStart: (input: AddAccountStartInput) =>
+        __TAURI_INVOKE<AddAccountState>('app__account_add_start', { input }),
+    appAccountAddVerify2fa: (input: AddAccountVerifyInput) =>
+        __TAURI_INVOKE<AddAccountState>('app__account_add_verify_2fa', {
+            input
+        }),
     appVrchatAuthConfigGet: () =>
         __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_auth_config_get'),
     appVrchatAuthConfigRefresh: () =>
@@ -1776,6 +1956,14 @@ export const commands = {
             'app__user_dialog_tab_counts_get',
             { input }
         ),
+    /**
+     *  房内玩家共同好友/共同群组计数批量查询。
+     *  缓存与限速语义由应用层 RoomMutualCountsRuntime 保证。
+     */
+    appRoomMutualCountsGet: (input: RoomMutualCountsInput) =>
+        __TAURI_INVOKE<RoomMutualCountsEntry[]>('app__room_mutual_counts_get', {
+            input
+        }),
     appModerationSyncRefresh: (input: ModerationSyncRefreshInput) =>
         __TAURI_INVOKE<ModerationSyncRefreshOutput>(
             'app__moderation_sync_refresh',
@@ -2573,6 +2761,111 @@ export const commands = {
 };
 
 /* Types */
+/**  名册里的单个好友行（多账号好友合流显示用）。 */
+export type AccountFriendEntry = {
+    userId: string;
+    displayName: string;
+    /**  名册头像 URL（缩略图尺寸）；空串表示该账号未记录过头像。 */
+    avatarUrl: string;
+};
+
+/**  某账号的好友名册快照（多账号好友归属与合流显示，Rust-D）。 */
+export type AccountFriendRoster = {
+    ownerUserId: OwnerId;
+    /**  该账号好友名册的全部 user_id（兼容既有归属索引消费方）。 */
+    friendUserIds: string[];
+    /**  名册行（含显示名，用于合流视图渲染非活跃账号独有的好友）。 */
+    friends: AccountFriendEntry[];
+};
+
+/**
+ *  多账号总开关（configs `multiAccountEnabled`，默认开）。
+ *
+ *  关闭后第二实时通道对账与温备同步 worker 都跳过（回到单账号模式），
+ *  主会话永远不受影响。
+ */
+export type AccountMultiAccountSettings = {
+    enabled: boolean;
+};
+
+/**
+ *  单个已保存账号的本地数据量摘要。
+ *
+ *  `app__account_overview_list` 对 saved credentials 里的每个账号各查一次
+ *  自己的 `{prefix}_*` 表；这是显式的跨 owner 聚合（只做计数，不读取其他
+ *  账号的业务行），与 owner_scoped_queries ratchet 的 owner_id 表无关。
+ */
+export type AccountOverview = {
+    ownerUserId: OwnerId;
+    /**  当前好友名册行数（`{prefix}_friend_log_current`）。 */
+    friendCount: number;
+    /**  持久化动态总条数（`{prefix}_feed_*` 七张表之和）。 */
+    feedCount: number;
+    /**  未读通知数（v1 + v2 中 `seen = 0` 且未过期的条目）。 */
+    unreadNotificationCount: number;
+    /**  本账号最近一次温备同步成功的时间（RFC3339）；从未同步过为 None。 */
+    lastSyncedAt: string | null;
+    /**  温备同步 worker 给出的实时状态。 */
+    syncStatus: AccountSyncStatus;
+};
+
+/**
+ *  单个账号的实时在场快照（多账号聚合卡）。
+ *
+ *  - 活跃账号取自主 realtime runtime 的 currentUser 投影；
+ *  - 非活跃账号取各自第二通道的内存快照；
+ *  - 没有通道 / 通道未连接时返回 `offline` + 空字段。
+ */
+export type AccountPresence = {
+    ownerUserId: OwnerId;
+    state: AccountPresenceState;
+    statusDescription: string;
+    location: string;
+    worldId: string | null;
+    worldName: string | null;
+};
+
+/**
+ *  单个账号的在场状态（聚合账号卡消费）。
+ *
+ *  取值收敛为三态：`online` / `idle` / `offline`。pipeline 的 `active`
+ *  （在游戏中）与 `online`（在线但不在游戏）都归一为 `online`。
+ */
+export type AccountPresenceState = 'online' | 'idle' | 'offline';
+
+/**
+ *  单个账号的「在线」开关（configs `accountRealtime_<userId>`）。
+ *
+ *  所有账号平级：键缺失 = 默认在线（内部会话轮换按账号 order 选一个账号
+ *  提供内部会话，其余在线账号各走自己的第二实时通道）；键为 false
+ *  = 该账号下线（历史数据照常可读，只是没有新数据）。
+ */
+export type AccountRealtimeSettings = {
+    ownerUserId: OwnerId;
+    enabled: boolean;
+};
+
+/**
+ *  温备同步状态（多账号阶段②）。
+ *
+ *  - `idle`：没有正在进行的同步，且凭据可用（`last_synced_at` 可能为空，
+ *    表示该账号还没被后台 worker 同步过）。
+ *  - `syncing`：worker 正在为这个账号拉取数据（仅在 worker 运行期间出现）。
+ *  - `stale_credentials`：同步或实时连接时 VRChat 返回 401，账号的 cookie
+ *    快照已失效，需要用户重新登录该账号；worker / 实时通道会跳过该账号
+ *    直到凭据被更新。
+ *  - `realtime`：该账号已开启实时通道且当前 WS 连接在线（多账号阶段③+）。
+ *  - `logged_out`：用户对该账号执行「登出（保留凭据）」：`accountRealtime_<userId>`
+ *    被显式写为 false，温备 worker 与第二实时通道都跳过该账号（UI 按离线
+ *    展示）；saved credentials 保留，下次「设为在线」或重新登录后恢复。
+ */
+export type AccountSyncStatus =
+    | 'idle'
+    | 'syncing'
+    | 'stale_credentials'
+    | 'realtime'
+    | 'logged_out';
+
 export type ActiveTurn = {
     turnId: string;
     status: TurnStatus;
@@ -2840,6 +3133,62 @@ export type ActivityViewOutput = {
     hasAnyData: boolean;
     builtFromCursor: string;
     builtAt: string;
+};
+
+export type AddAccountCancelInput = {
+    /**  留空时取消当前所有添加账号尝试。 */
+    attemptId?: string;
+};
+
+export type AddAccountDevicePollInput = {
+    attemptId?: string;
+};
+
+/**
+ *  添加账号的登录方式。与主登录链 `LoginSessionStartInput` 独立，
+ *  因为它跑在隔离客户端上，绝不触碰当前活跃会话。
+ */
+export type AddAccountStartInput =
+    | {
+          method: 'password';
+          username?: string;
+          password?: string;
+          /**  是否同时保存密码（默认保存）；未保存密码时 cookies 也不会持久化。 */
+          saveCredentials?: boolean;
+      }
+    | { method: 'deviceCode' };
+
+/**  添加账号通道的状态。所有成功/失败都通过状态返回，避免把“登录失败”混同成命令错误。 */
+export type AddAccountState =
+    | {
+          status: 'twoFactorRequired';
+          attemptId: string;
+          methods: string[];
+          mode: string;
+          error: string | null;
+      }
+    | {
+          status: 'deviceCode';
+          attemptId: string;
+          verificationUrl: string;
+          expiresAt: number;
+      }
+    | { status: 'success'; account: AddedAccount; snapshot: SavedAuthSnapshot }
+    | { status: 'failed'; reason: string; kind: LoginFailureKind }
+    | { status: 'cancelled' };
+
+export type AddAccountVerifyInput = {
+    attemptId?: string;
+    method?: string;
+    code?: string;
+};
+
+/**  新加账号的概要，字段与 saved credentials 列表条目保持一致，便于前端直接并入账号列表。 */
+export type AddedAccount = {
+    user: SavedCredentialUser;
+    hasLoginCredentials: boolean;
+    hasCookies: boolean;
+    endpoint: string;
 };
 
 export type AncillaryRuntimeSnapshot = {
@@ -3216,6 +3565,13 @@ export type AppErrorCode =
     | 'web_client'
     | 'update_artifact_invalid'
     | 'vrchat_api'
+    /**
+     *  没有任何账号在提供内部会话（首次使用 / 全部账号下线）。
+     *
+     *  与 `custom` 区分：前端可以据此渲染「未登录任何账号」的空状态，
+     *  而不是把它当成普通命令失败。
+     */
+    | 'no_active_session'
     | 'auth_interaction_required'
     | 'auth_session_invalidated'
     | 'integration_api_port_in_use'
@@ -4538,6 +4894,14 @@ export type ExternalApiYoutubeVideoInput = {
     apiKey?: string;
 };
 
+/**  通用外网执行入参: 供 DLCX 云端查询等服务调用, 后端仅放行 https + Bearer 授权。 */
+export type ExternalWebExecuteInput = {
+    url?: string;
+    method?: string;
+    headers?: { [key in string]: string };
+    body?: string | null;
+};
+
 export type FavoriteBaselineSnapshot = {
     currentUserId: string;
     favoriteLimits: RawJson;
@@ -4826,10 +5190,17 @@ export type FeedFilter =
     | 'Bio'
     | 'Avatar'
     | 'Online'
-    | 'Offline';
+    | 'Offline'
+    | 'GroupChange'
+    | 'MutualFriend';
 
 export type FeedLatestQueryInput = {
     userId: string;
+    /**
+     *  多账号合流查询：`None` 或空列表保持单账号语义；`Some(非空)` 时合并列表内
+     *  各账号的持久化动态，并让实时匹配门只放行这些账号（`None` = 仅当前账号）。
+     */
+    ownerUserIds?: OwnerId[] | null;
     filters?: FeedFilter[];
     favoriteUserIds?: string[];
     scopedUserIds?: string[];
@@ -4967,6 +5338,39 @@ export type FeedLiveEntry =
           worldName?: string | null;
           worldId?: string | null;
           displayLocation?: string | null;
+          ownerUserId?: string;
+      }
+    /**
+     *  玩家群组成员变化（VRCX_DLC 原版 groupChangeCoordinator 语义迁移）。
+     *
+     *  `change_type` 为 `"joined"` / `"left"`：非好友视角区分不了主动退出与
+     *  群组被隐藏，消失一律报 `"left"`。`group_id` 落在统一行的 location
+     *  列，与既有 `grp_` 前缀的实例搜索/跳转路径对齐。
+     */
+    | {
+          type: 'GroupChange';
+          created_at: string;
+          userId: string;
+          displayName: string;
+          groupId: string;
+          groupName: string;
+          changeType: string;
+          ownerUserId?: string;
+      }
+    /**
+     *  关注玩家与我的好友建立好友关系（VRCX_DLC 原版 mutualSyncCoordinator 语义迁移）。
+     *
+     *  `user_id` 为被关注的非好友玩家，`friend_id` 为刚与其成为好友的我的好友：
+     *  后台把关注玩家的 mutual 端点结果与我的好友名册比对，新出现的交集即
+     *  产出本事件（一条即双向语义：双方档案的共同好友都会包含对方）。
+     */
+    | {
+          type: 'MutualFriend';
+          created_at: string;
+          userId: string;
+          displayName: string;
+          friendId: string;
+          friendDisplayName: string;
           ownerUserId?: string;
       };
 
@@ -5126,10 +5530,22 @@ export type FeedRowOutput = {
     previousCurrentAvatarThumbnailImageUrl?: string | null;
     previousCurrentAvatarTags?: string[] | null;
     ownerUserId?: string | null;
+    /**  群组变化（type = "GroupChange"）专用：`"joined"` / `"left"`。 */
+    changeType?: string | null;
+    /**  共同好友事件（type = "MutualFriend"）专用：刚与关注玩家成为好友的我的好友。 */
+    friendId?: string | null;
+    friendDisplayName?: string | null;
 };
 
 export type FeedRowsQueryInput = {
     userId: string;
+    /**
+     *  多账号合流查询：`None` 或空列表保持单账号（`user_id` 自己的表）语义；
+     *  `Some(非空)` 时对列表内每个账号的独立表做 UNION，再按时间倒序合并。
+     *  合流行的 `owner_user_id` 会带上各行的账号归属（单账号模式仍为 `None`）。
+     *  合流模式不承担跨账号翻页：前端过渡方案为每个账号各自维护游标、分别走单账号查询。
+     */
+    ownerUserIds?: OwnerId[] | null;
     mode: FeedQueryMode;
     search?: string;
     filters?: FeedFilter[];
@@ -5145,6 +5561,11 @@ export type FeedRowsQueryInput = {
 
 export type FeedSearchQueryInput = {
     userId: string;
+    /**
+     *  多账号合流查询：`None` 或空列表保持单账号语义；`Some(非空)` 时合并列表内
+     *  各账号的持久化动态，并让实时匹配门只放行这些账号（`None` = 仅当前账号）。
+     */
+    ownerUserIds?: OwnerId[] | null;
     search?: string;
     filters?: FeedFilter[];
     favoriteUserIds?: string[];
@@ -5164,6 +5585,75 @@ export type FileMetadataOutput = {
     avatarName: string | null;
 };
 
+/**  好友的模型页：懒探测后的单条删除状态。 */
+export type FriendAvatarDeletedStatus = {
+    /**  探测键：avatarId（avtr_…）或 fileId（file_…），取决于当时可用的信号。 */
+    probeKey: string;
+    /**  `avatar` / `file`：探测使用的信号路径。 */
+    probeKind: string;
+    /**  是否确认已删除（明确 404 才置 true；网络错误等其他情况保持 false）。 */
+    deleted: boolean;
+    /**  探测时间（ISO）。 */
+    probedAt: string;
+};
+
+/**  好友的模型页：单个好友 × 单个模型的聚合行（来自 feed_avatar 换模动态）。 */
+export type FriendAvatarUsageRow = {
+    /**  穿着该模型的好友 ID。 */
+    userId: string;
+    /**  好友显示名（最近一次观察到的）。 */
+    displayName: string;
+    /**  模型作者（拥有者）ID。 */
+    ownerId: string;
+    /**  模型名。 */
+    avatarName: string;
+    /**  封面缩略图 URL（换模动态里的 thumbnail 列，可能为空）。 */
+    thumbnailUrl: string;
+    /**  封面原图 URL（换模动态里的 image 列，可能为空）。 */
+    imageUrl: string;
+    /**  首次观察到使用的时间（ISO）。 */
+    firstSeenAt: string;
+    /**  最近一次观察到使用的时间（ISO）。 */
+    lastSeenAt: string;
+    /**  观察到的换装次数。 */
+    useCount: number;
+};
+
+/**
+ *  好友分组的最小引用：稳定 id + 展示名。
+ *
+ *  快照只保留「这个分组存在、叫什么」，不携带成员列表。
+ */
+export type FriendGroupRefOutput = {
+    /**  分组 id（VRChat 分组 id 或本地分组 key）。 */
+    id: string;
+    /**  分组展示名。 */
+    name: string;
+};
+
+/**  某位玩家已持久化的好友分组快照。 */
+export type FriendGroupSnapshotOutput = {
+    /**  被快照的玩家 user_id。 */
+    userId: string;
+    /**  该玩家当前可见的好友分组；空列表表示没有分组或历史数据不可解析。 */
+    groups: FriendGroupRefOutput[];
+    /**  后端写入快照的 ISO-8601 时间戳。 */
+    updatedAt: string;
+};
+
+/**
+ *  保存一份好友分组快照。
+ *
+ *  `groups` 的 id 会先去空白、按 id 去重；`updated_at` 由后端写入，
+ *  不接受前端传参。
+ */
+export type FriendGroupSnapshotSaveInput = {
+    /**  被快照的玩家 user_id。 */
+    userId: string;
+    /**  该玩家当前可见的好友分组；空列表表示没有分组。 */
+    groups?: FriendGroupRefOutput[];
+};
+
 export type FriendLocationTime = {
     userId: string;
     location: string;
@@ -5178,6 +5668,8 @@ export type FriendLogCurrentOutput = {
     displayName: string;
     trustLevel: string;
     friendNumber: number;
+    /**  名册头像 URL（缩略图尺寸）；空串表示未记录。 */
+    avatarUrl: string;
 };
 
 export type FriendLogHistoryCursor = {
@@ -5223,6 +5715,50 @@ export type FriendLogHistoryQueryInput = {
 export type FriendLogNameResolutionInput = {
     requestId: string;
     userIds?: string[];
+};
+
+/**  已持久化的一位玩家的「TA 是我哪些好友的好友」反查结果。 */
+export type FriendNetworkAnalysisOutput = {
+    /**  被反查的玩家 user_id。 */
+    userId: string;
+    /**  TA 是我这些好友的共同好友（好友 user_id 列表）。 */
+    friendIds: string[];
+    /**  后端写入结果的 ISO-8601 时间戳。 */
+    lastFetchedAt: string;
+    /**  对方关闭了共同好友显示（403/404），视为最终答案，不再重试。 */
+    optedOut: boolean;
+};
+
+/**
+ *  保存一次反查结果。
+ *
+ *  前端传入的 `friend_ids` 会先去空白、去重；`last_fetched_at` 由后端写入，
+ *  不接受前端传参。
+ */
+export type FriendNetworkAnalysisSaveInput = {
+    /**  被反查的玩家 user_id。 */
+    userId: string;
+    /**  TA 是我这些好友的共同好友；空列表表示当前没有结果。 */
+    friendIds?: string[];
+    /**  对方是否关闭了共同好友显示。 */
+    optedOut?: boolean;
+};
+
+/**
+ *  「好友的好友」日志池里的一位同房玩家。
+ *
+ *  由 `gamelog_join_leave` 的 `OnPlayerJoined` 行按 (user_id, display_name)
+ *  聚合而来：同一玩家改过名会出现多行，由前端合并。
+ */
+export type FriendNetworkMetUserOutput = {
+    /**  同房玩家的 user_id（usr_ 前缀）。 */
+    userId: string;
+    /**  日志里该行记录的展示名。 */
+    displayName: string;
+    /**  同房次数：`COUNT(DISTINCT location)`。 */
+    joinCount: number;
+    /**  最近一次同房的 ISO-8601 时间戳。 */
+    lastSeen: string;
 };
 
 export type FriendProfileBulkLoadStatus =
@@ -5281,6 +5817,37 @@ export type FriendRosterSnapshot = {
     presenceById: { [key in string]: PresenceEntry };
     generation: number;
 };
+
+export type FriendWorldRow = {
+    worldId: string;
+    worldName: string;
+    /**  该世界的游玩次数（同世界连续记录合并为一次）。 */
+    visitCount: number;
+    /**  该世界累计游玩毫秒数。 */
+    totalTimeMs: number;
+    firstSeenAt: string;
+    lastSeenAt: string;
+};
+
+/**
+ *  「好友的世界」单行：某个好友在某个世界的累计时长与次数。
+ *  数据来自本机观察到的 feed_gps / feed_online_offline 记录聚合，
+ *  与原版 VRCX_DLC FriendWorlds 口径一致（单段时长封顶 8 小时）。
+ */
+export type FriendWorldsOutput = {
+    userId: string;
+    rows: FriendWorldRow[];
+    /**  覆盖期内所有世界合计的游玩毫秒数。 */
+    totalTimeMs: number;
+    /**  数据最早可回溯到的时间（无记录时为空）。 */
+    firstSeenAt: string;
+};
+
+export type FriendWorldsSort =
+    /**  按游玩总时长降序。 */
+    | 'time'
+    /**  按次数降序。 */
+    | 'count';
 
 export type GameClientEvent =
     | { kind: 'crashRelaunchDecision'; payload: CrashRelaunchDecisionPayload }
@@ -6118,6 +6685,40 @@ export type HostSessionProjection = {
     changedAt: string;
 };
 
+/**  「热门世界」好友详情 Sheet 里的一位好友。 */
+export type HotWorldFriendDetailOutput = {
+    /**  好友的 user_id（usr_ 前缀）。 */
+    userId: string;
+    /**  日志里该行记录的展示名。 */
+    displayName: string;
+    /**  该好友在这个世界的访问行数。 */
+    visitCount: number;
+    /**  最近一次访问的 ISO-8601 时间戳。 */
+    lastVisit: string;
+};
+
+/**
+ *  「热门世界」榜单里的一行：好友们最近扎堆访问的世界。
+ *
+ *  由 `{prefix}_feed_gps` 按 world_id 聚合而来（location 去掉冒号后的
+ *  实例部分），`unique_friends` 是访问过该世界的不同好友人数，
+ *  `trend` 比较所选周期的前半段与后半段的好友人数变化。
+ */
+export type HotWorldOutput = {
+    /**  世界 ID（wrld_ 前缀）。 */
+    worldId: string;
+    /**  日志里记录的世界名。 */
+    worldName: string;
+    /**  好友访问行数（COUNT(*)）。 */
+    visitCount: number;
+    /**  访问过该世界的不同好友数（COUNT(DISTINCT user_id)）。 */
+    uniqueFriends: number;
+    /**  最近一次访问的 ISO-8601 时间戳。 */
+    lastVisited: string;
+    /**  趋势："rising"（后半段好友更多）/ "cooling"（更少）/ "stable"（持平）。 */
+    trend: string;
+};
+
 export type HttpApiExecuteResponse = {
     status: number;
     data: string;
@@ -6649,6 +7250,8 @@ export type ModerationSyncMutationInput = {
     targetDisplayName?: string;
     type: string;
     enabled: boolean;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type ModerationSyncMutationOutput = {
@@ -6871,6 +7474,8 @@ export type NotificationInstanceInviteInput = {
     messageSlot?: number | null;
     imageData?: string;
     rsvp?: boolean | null;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type NotificationInviteResponseInput = {
@@ -7543,6 +8148,21 @@ export type ResolvedFriendLogName = {
 
 export type Role = 'user' | 'assistant' | 'tool_call' | 'tool_result';
 
+export type RoomMutualCountsEntry = {
+    userId: string;
+    /**  共同好友数；None 表示本次未取到（瞬态失败不缓存）。 */
+    friends: number | null;
+    /**  共同群组数；None 表示本次未取到（瞬态失败不缓存）。 */
+    groups: number | null;
+    /**  目标用户关闭了共同好友显示（403/404），该用户房内不再查询。 */
+    optedOut: boolean;
+};
+
+export type RoomMutualCountsInput = {
+    /**  当前房内需要查询的目标玩家（不含自己/好友由前端过滤）。 */
+    userIds: string[];
+};
+
 export type RuntimeGameLogEventPayload = {
     raw: string[];
 };
@@ -7602,6 +8222,20 @@ export type RuntimeRealtimeTransportEpoch = {
     clientRunId: number;
     generation: number;
     sessionGeneration: number;
+};
+
+/**
+ *  内部会话状态（`app__runtime_session_state`）。
+ *
+ *  内部会话是纯技术管道：为实时主通道 / 后备后台 tick 提供凭据，
+ *  不绑定账号、可轮换、可为空。前端用它区分「无会话空状态」与命令失败：
+ *  `active_account_user_id == null` 即没有账号在提供内部会话。
+ */
+export type RuntimeSessionState = {
+    /**  当前提供内部会话的账号；None = 无会话（首次使用 / 全部账号下线）。 */
+    activeAccountUserId: string | null;
+    /**  在线账号 id（`accountRealtime_<userId>` 为 true 或键缺失），按账号 order。 */
+    onlineAccountIds: string[];
 };
 
 export type RuntimeVrchatAuthFailurePayload = {
@@ -7993,6 +8627,8 @@ export type SocialFavoritesBaselineOutput = {
 export type SocialFriendMutationInput = {
     targetUserId: string;
     targetDisplayName?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type SocialFriendMutationOutcome = {
@@ -8355,6 +8991,8 @@ export type VrchatBoopInput = {
     userId?: string;
     emojiId?: string;
     inventoryItemId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatConfigWriteResult = {
@@ -8377,6 +9015,8 @@ export type VrchatCurrentUserTagsInput = {
 
 export type VrchatCurrentUserUpdateInput = {
     params: CurrentUserUpdateRequest;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatEconomyPageInput = {
@@ -8801,11 +9441,15 @@ export type VrchatRequestInvitePhotoSendInput = {
     receiverUserId?: string;
     params: RequestInviteRequest;
     imageData?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatRequestInviteSendInput = {
     receiverUserId?: string;
     params: RequestInviteRequest;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatRichPresenceDisableResult = {
@@ -8932,6 +9576,37 @@ export type VrchatWorldRatingSetInput = {
 export type VrchatWorldSaveInput = {
     worldId?: string;
     params: WorldUpdateRequest;
+};
+
+/**
+ *  关注的非好友玩家条目。
+ *
+ *  用户可把任意非好友玩家加入关注：程序定时拉取其公开档案，
+ *  并把模型/状态/简介/上线/下线变化像好友一样写进动态流（不弹桌面通知）。
+ *  关注列表按账号隔离并跨重启持久化。
+ */
+export type WatchedUser = {
+    /**  被关注玩家的 user_id（usr_ 前缀）。 */
+    userId: string;
+    /**  加入关注时记录的展示名（仅用于列表展示，动态流里的名字取实时档案）。 */
+    displayName: string;
+    /**  加入关注的 ISO-8601 时间戳。 */
+    addedAt: string;
+};
+
+/**
+ *  关注玩家的共同好友快照（档案对话框「共同好友」页签数据通路，
+ *  VRCX_DLC 原版 mutualSyncCoordinator 降级语义：只要 mutual 比对得出就双向展示）。
+ */
+export type WatchedUserMutualFriendsOutput = {
+    /**  查询目标玩家 id。 */
+    userId: string;
+    /**  目标是关注玩家时：后台比对得出的共同好友（我的好友 id，按字典序）。 */
+    mutualFriendIds: string[];
+    /**  目标是我的好友时：把该好友记为共同好友的关注玩家 id 列表（反向可见）。 */
+    watchedMutualUserIds: string[];
+    /**  最近一次成功比对的 ISO-8601 时间戳（未比对过为空串）。 */
+    lastRefreshedAt: string;
 };
 
 export type WebhookDeliveryChannelSnapshot = {

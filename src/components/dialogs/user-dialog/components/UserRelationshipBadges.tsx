@@ -3,6 +3,7 @@ import {
     EyeOffIcon,
     HandIcon,
     MessageSquareXIcon,
+    ScanEyeIcon,
     SendIcon,
     UserCheckIcon,
     UserPlusIcon,
@@ -38,6 +39,11 @@ const BADGE_META: Record<
         labelKey: 'dialog.user.relationship.request_sent',
         variant: 'outline'
     },
+    watched: {
+        icon: ScanEyeIcon,
+        labelKey: 'dialog.user.relationship.watched',
+        variant: 'secondary'
+    },
     blocked: {
         icon: BanIcon,
         labelKey: 'dialog.user.error.blocked',
@@ -65,6 +71,9 @@ const BADGE_META: Record<
     }
 };
 
+const QUIET_BADGE_CLASS =
+    'text-muted-foreground gap-2 bg-transparent px-0 font-normal has-data-[icon=inline-start]:pl-0 [&>svg]:size-3.5! [&>svg]:opacity-70';
+
 export function UserRelationshipBadges({
     badges
 }: {
@@ -73,16 +82,14 @@ export function UserRelationshipBadges({
     const { t } = useTranslation();
     return badges.map((key) => {
         const { icon: Icon, labelKey, variant } = BADGE_META[key];
+        // friend 与 watched 使用同款弱化样式，保证两者视觉层级一致。
+        const isQuietBadge = key === 'friend' || key === 'watched';
         return (
             <Badge
                 key={key}
                 variant={variant}
                 data-relationship-badge={key}
-                className={
-                    key === 'friend'
-                        ? 'text-muted-foreground gap-2 bg-transparent px-0 font-normal has-data-[icon=inline-start]:pl-0 [&>svg]:size-3.5! [&>svg]:opacity-70'
-                        : undefined
-                }
+                className={isQuietBadge ? QUIET_BADGE_CLASS : undefined}
             >
                 <Icon data-icon="inline-start" aria-hidden="true" />
                 {t(labelKey)}

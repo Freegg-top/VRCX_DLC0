@@ -286,6 +286,42 @@ pub(crate) fn insert_feed_entry(
         | FeedLiveEntry::TrustLevel { .. }
         | FeedLiveEntry::Friend { .. }
         | FeedLiveEntry::Unfriend { .. } => return Ok(0),
+        FeedLiveEntry::GroupChange {
+            created_at,
+            user_id,
+            display_name,
+            group_id,
+            group_name,
+            change_type,
+            ..
+        } => tx.execute_non_query(
+            &format!("INSERT OR IGNORE INTO {user_prefix}_feed_group (created_at, user_id, display_name, group_id, group_name, change_type) VALUES (@created_at, @user_id, @display_name, @group_id, @group_name, @change_type)"),
+            &ParamsBuilder::new()
+                .set("created_at", created_at.clone())
+                .set("user_id", user_id.clone())
+                .set("display_name", display_name.clone())
+                .set("group_id", group_id.clone())
+                .set("group_name", group_name.clone())
+                .set("change_type", change_type.clone())
+                .build(),
+        )?,
+        FeedLiveEntry::MutualFriend {
+            created_at,
+            user_id,
+            display_name,
+            friend_id,
+            friend_display_name,
+            ..
+        } => tx.execute_non_query(
+            &format!("INSERT OR IGNORE INTO {user_prefix}_feed_mutual (created_at, user_id, display_name, friend_id, friend_display_name) VALUES (@created_at, @user_id, @display_name, @friend_id, @friend_display_name)"),
+            &ParamsBuilder::new()
+                .set("created_at", created_at.clone())
+                .set("user_id", user_id.clone())
+                .set("display_name", display_name.clone())
+                .set("friend_id", friend_id.clone())
+                .set("friend_display_name", friend_display_name.clone())
+                .build(),
+        )?,
         FeedLiveEntry::OnPlayerJoining { .. } | FeedLiveEntry::InstanceClosed { .. } => {
             return Err(Error::InvalidData(format!(
                 "Unknown realtime feed entry type: {}",

@@ -29,6 +29,11 @@ export const ConfigKeys = defineConfigKeys({
     lastUserLoggedIn: { type: 'string', default: null },
     savedCredentials: { type: 'string', default: '{}' },
 
+    // ── Accounts ─────────────────────────────────────
+    // 多账号身份：userId → { slot, abbreviation }，以及侧栏账号区的显示顺序。
+    accountIdentity: { type: 'string', default: '{}' },
+    accountOrder: { type: 'string', default: '[]' },
+
     // ── Sidebar ──────────────────────────────────────
     isFriendsGroupFavorites: { type: 'bool', default: true },
     isFriendsGroupOnline: { type: 'bool', default: true },
@@ -254,6 +259,9 @@ export const ConfigKeys = defineConfigKeys({
     profileBioScanEnabled: { type: 'bool', default: false },
     recentActionCooldownEnabled: { type: 'bool', default: false },
     recentActionCooldownMinutes: { type: 'int', default: 60 },
+
+    // ── Player List ──────────────────────────────────
+    showMutualFriendsBadge: { type: 'bool', default: true },
 
     // ── Favorites ───────────────────────────────────
     FavoritesFriendSort: { type: 'string', default: 'date' },

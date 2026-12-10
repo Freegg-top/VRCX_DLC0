@@ -96,6 +96,13 @@ pub trait RealtimeRemoteRequests: Send + Sync {
     ) -> Result<VrchatRequest>;
     fn world(&self, endpoint: String, world_id: String) -> Result<(String, VrchatRequest)>;
     fn group(&self, endpoint: String, group_id: String) -> Result<VrchatRequest>;
+    fn user_mutual_friends(
+        &self,
+        endpoint: String,
+        user_id: String,
+        n: i32,
+        offset: i32,
+    ) -> Result<(String, VrchatRequest)>;
     fn invite_send(
         &self,
         endpoint: String,

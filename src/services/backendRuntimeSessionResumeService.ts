@@ -138,12 +138,14 @@ export async function applyAuthenticatedSessionProjection(
     )
         ? currentRuntimeState.auth.currentUserSnapshot
         : null;
-    if (sessionState.sessionPhase === 'ready') {
-        if (
-            normalizeString(currentRuntimeState.auth.currentUserId) !== userId
-        ) {
-            return false;
-        }
+    // A ready frontend session only mirrors connection changes for the same
+    // user. A different projected user means the backend rotated its internal
+    // session, so the identity has to follow silently through the bootstrap
+    // path below instead of leaving the runtime split across two accounts.
+    if (
+        sessionState.sessionPhase === 'ready' &&
+        normalizeString(currentRuntimeState.auth.currentUserId) === userId
+    ) {
         if (
             normalizeString(currentRuntimeState.auth.currentUserEndpoint) ===
                 endpoint &&

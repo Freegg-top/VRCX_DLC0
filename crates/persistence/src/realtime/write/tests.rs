@@ -143,6 +143,7 @@ fn writes_friend_log_and_feed_rows() -> Result<(), crate::Error> {
                 friend_number: 12,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             feed_entries: vec![online_entry("2026-05-15T00:00:00Z", "wrld_1:123", "wrld_1")],
             ..RealtimePersistenceBatch::default()
@@ -181,6 +182,55 @@ fn writes_friend_log_and_feed_rows() -> Result<(), crate::Error> {
     )?;
     assert_eq!(location_counts.affected_count, 1);
     assert_eq!(location_counts.game_log_affected_count, 1);
+    Ok(())
+}
+
+#[test]
+fn friend_log_upsert_writes_avatar_and_blank_avatar_does_not_clear_it() -> Result<(), crate::Error>
+{
+    let dir = TestDir::new("friend-log-avatar");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let write = |avatar_url: &str| {
+        write_realtime_batch(
+            &db,
+            &OwnerId::new("usr_self"),
+            &RealtimePersistenceBatch {
+                friend_log_upserts: vec![FriendLogUpsert {
+                    target_user_id: "usr_friend".into(),
+                    display_name: "Friend".into(),
+                    trust_level: "Known".into(),
+                    friend_number: 12,
+                    created_at: "2026-05-15T00:00:00Z".into(),
+                    avatar_url: avatar_url.into(),
+                    force_history: false,
+                }],
+                ..RealtimePersistenceBatch::default()
+            },
+        )
+    };
+    let avatar = || -> Result<String, crate::Error> {
+        Ok(db
+            .execute(
+                "SELECT COALESCE(avatar_url, '') FROM usrself_friend_log_current WHERE user_id = @user_id",
+                &ParamsBuilder::new().set("user_id", "usr_friend").build(),
+            )?
+            .first()
+            .and_then(|row| row.first())
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+            .to_string())
+    };
+
+    write("https://images.example/thumb.png")?;
+    assert_eq!(avatar()?, "https://images.example/thumb.png");
+
+    // 空头像（旧事件 / 精简补丁）不得清掉已有头像。
+    write("")?;
+    assert_eq!(avatar()?, "https://images.example/thumb.png");
+
+    // 非空头像覆盖旧值。
+    write("https://images.example/new.png")?;
+    assert_eq!(avatar()?, "https://images.example/new.png");
     Ok(())
 }
 
@@ -335,6 +385,7 @@ fn friend_and_unfriend_feed_markers_are_skipped_not_persisted_as_feed_rows(
                 friend_number: 1,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             feed_entries: vec![relationship_entry("2026-05-15T00:00:00Z", false)],
             ..RealtimePersistenceBatch::default()
@@ -384,6 +435,7 @@ fn force_history_false_skips_friend_history_on_update() -> Result<(), crate::Err
             friend_number: 12,
             created_at: "2026-05-15T00:00:00Z".into(),
             force_history: false,
+            avatar_url: String::new(),
         }],
         ..RealtimePersistenceBatch::default()
     };
@@ -412,6 +464,7 @@ fn display_name_change_on_update_writes_display_name_history() -> Result<(), cra
             friend_number: 12,
             created_at: "2026-05-15T00:00:00Z".into(),
             force_history: false,
+            avatar_url: String::new(),
         }],
         ..RealtimePersistenceBatch::default()
     };
@@ -452,6 +505,7 @@ fn trust_change_on_update_writes_trust_history() -> Result<(), crate::Error> {
             friend_number: 12,
             created_at: created_at.into(),
             force_history: false,
+            avatar_url: String::new(),
         }],
         ..RealtimePersistenceBatch::default()
     };
@@ -491,6 +545,7 @@ fn simultaneous_name_and_trust_change_writes_both_histories() -> Result<(), crat
             friend_number: 12,
             created_at: created_at.into(),
             force_history: false,
+            avatar_url: String::new(),
         }],
         ..RealtimePersistenceBatch::default()
     };
@@ -529,6 +584,7 @@ fn empty_same_and_legacy_equivalent_trust_values_skip_history() -> Result<(), cr
             friend_number: 12,
             created_at: "2026-05-15T00:00:00Z".into(),
             force_history: false,
+            avatar_url: String::new(),
         }],
         ..RealtimePersistenceBatch::default()
     };
@@ -566,6 +622,7 @@ fn failed_trust_batch_rolls_back_current_and_history() -> Result<(), crate::Erro
                 friend_number: 12,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -582,6 +639,7 @@ fn failed_trust_batch_rolls_back_current_and_history() -> Result<(), crate::Erro
                 friend_number: 12,
                 created_at: "2026-05-15T00:00:01Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             feed_entries: vec![untabled_entry("2026-05-15T00:00:01Z")],
             ..RealtimePersistenceBatch::default()
@@ -615,6 +673,7 @@ fn unchanged_or_unknown_display_name_skips_display_name_history() -> Result<(), 
             friend_number: 12,
             created_at: "2026-05-15T00:00:00Z".into(),
             force_history: false,
+            avatar_url: String::new(),
         }],
         ..RealtimePersistenceBatch::default()
     };
@@ -655,6 +714,7 @@ fn blank_display_name_persists_unknown_not_user_id() -> Result<(), crate::Error>
                 friend_number: 12,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -727,6 +787,7 @@ fn rolls_back_friend_log_rows_when_later_feed_entry_fails() -> Result<(), crate:
                 friend_number: 1,
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
+                avatar_url: String::new(),
             }],
             feed_entries: vec![untabled_entry("2026-05-15T00:00:01Z")],
             ..RealtimePersistenceBatch::default()

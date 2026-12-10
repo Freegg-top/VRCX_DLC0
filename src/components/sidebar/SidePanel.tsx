@@ -1,6 +1,5 @@
 import {
     EyeOffIcon,
-    PlusIcon,
     SearchIcon,
     SlidersHorizontalIcon,
     XIcon
@@ -48,6 +47,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/shadcn/tooltip';
 
 import { FriendsSidebar } from './FriendsSidebar';
 import { GroupsSidebar } from './GroupsSidebar';
+import { SidePanelAccountArea } from './side-panel/SidePanelAccountArea';
 import { SidePanelCustomTabsDialog } from './side-panel/SidePanelCustomTabsDialog';
 import { SidePanelFavoriteGroupOrderDialog } from './side-panel/SidePanelFavoriteGroupOrderDialog';
 import { SidePanelSelfHeader } from './side-panel/SidePanelSelfHeader';
@@ -395,7 +395,6 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                 )}
                 style={style}
             >
-                <SidePanelSelfHeader />
                 <Tabs
                     orientation="vertical"
                     value={activeTab}
@@ -403,6 +402,9 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                     className="flex min-h-0 min-w-0 flex-1 gap-0 overflow-hidden"
                 >
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pb-2 pl-2">
+                        {/* 自账号卡在左列最上（rail 通栏改造）：过去它是 aside 直接
+                            子级，把右侧 rail 压下去 92~176px，账号区永远「没置顶」。 */}
+                        <SidePanelSelfHeader />
                         <div className="shrink-0 pt-1 pr-1.5 pb-2 pl-0.5">
                             <InputGroup
                                 className={cn(
@@ -492,7 +494,8 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                             </TabsContent>
                         ))}
                     </div>
-                    <div className="vrcx-0-side-panel-rail flex w-9 shrink-0 flex-col items-center gap-0.5 py-1.5">
+                    <div className="vrcx-0-side-panel-rail flex w-9 shrink-0 [scrollbar-width:none] flex-col items-center gap-0.5 overflow-y-auto pt-4 pb-1.5 [&::-webkit-scrollbar]:hidden">
+                        <SidePanelAccountArea />
                         <TabsList
                             variant="underline"
                             className="w-full flex-col gap-0.5 p-0 [&>[data-slot=tab-indicator]]:hidden"
@@ -565,7 +568,7 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                                                     </span>
                                                 ) : null}
                                             </TooltipTrigger>
-                                            <TooltipContent>
+                                            <TooltipContent side="left">
                                                 {item.title}
                                             </TooltipContent>
                                         </Tooltip>
@@ -611,15 +614,16 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                             label={t(
                                 'side_panel.settings.custom_tabs.configure'
                             )}
+                            side="left"
                         >
                             <Button
                                 type="button"
                                 variant="ghost"
-                                size="icon"
+                                size="icon-sm"
                                 className="text-muted-foreground shrink-0"
                                 onClick={openCustomTabsDialog}
                             >
-                                <PlusIcon data-icon="icon" />
+                                <SlidersHorizontalIcon data-icon="icon" />
                             </Button>
                         </HintTooltip>
                         <div className="mt-auto shrink-0">

@@ -61,9 +61,20 @@ pub(super) fn friend_log_upsert(
                 previous.and_then(|previous| previous.extra.i64_field(derived_keys::FRIEND_NUMBER))
             })
             .unwrap_or(0),
+        avatar_url: avatar_url(patch, previous),
         created_at: created_at.to_string(),
         force_history: false,
     }
+}
+
+/// 名册头像 URL：事件补丁优先，缺失时回退到上一份好友记录。
+fn avatar_url(patch: &Value, previous: Option<&FriendRecord>) -> String {
+    first_owned([
+        vrcx_0_core::friends::avatar_url_from_value(patch).to_string(),
+        previous
+            .map(|previous| previous.avatar_url().to_string())
+            .unwrap_or_default(),
+    ])
 }
 
 pub(crate) fn display_name_feed_entry(

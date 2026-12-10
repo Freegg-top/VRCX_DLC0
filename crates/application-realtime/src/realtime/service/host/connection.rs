@@ -66,6 +66,8 @@ impl RealtimeHostRuntime {
             reconnect_backfill_check: Mutex::new(None),
             notification_apply: Default::default(),
             friend_profile_bulk,
+            watched_users: Default::default(),
+            mutual_watch: Default::default(),
             current_user_refresh_inflight: Mutex::new(None),
         }
     }

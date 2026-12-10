@@ -171,7 +171,7 @@ export function SidePanelSettingsPopover({
                         <Button
                             type="button"
                             variant="ghost"
-                            size="icon"
+                            size="icon-sm"
                             className="text-muted-foreground ml-auto"
                         >
                             {isRefreshing ? (

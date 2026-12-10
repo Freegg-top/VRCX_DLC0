@@ -255,6 +255,8 @@ pub struct RealtimeHostRuntime {
     pub(super) reconnect_backfill_check: Mutex<Option<ReconnectBackfillCheck>>,
     pub(super) notification_apply: super::notification_apply::NotificationApplyLane,
     pub(super) friend_profile_bulk: super::friend_profile_bulk_load::FriendProfileBulkLoader,
+    pub(super) watched_users: crate::watched_users::WatchedUserMonitor,
+    pub(super) mutual_watch: crate::mutual_watch::MutualWatchMonitor,
     pub(super) current_user_refresh_inflight:
         Mutex<Option<watch::Receiver<CurrentUserRefreshStatus>>>,
 }

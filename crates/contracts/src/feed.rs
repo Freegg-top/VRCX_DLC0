@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 use vrcx_0_core::text::normalize_text;
+use vrcx_0_core::OwnerId;
 
 use crate::feed_live::FeedLiveEntry;
 
@@ -22,6 +23,8 @@ pub enum FeedFilter {
     Avatar,
     Online,
     Offline,
+    GroupChange,
+    MutualFriend,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
@@ -36,6 +39,12 @@ pub struct FeedCursorInput {
 #[serde(rename_all = "camelCase")]
 pub struct FeedRowsQueryInput {
     pub user_id: String,
+    /// 多账号合流查询：`None` 或空列表保持单账号（`user_id` 自己的表）语义；
+    /// `Some(非空)` 时对列表内每个账号的独立表做 UNION，再按时间倒序合并。
+    /// 合流行的 `owner_user_id` 会带上各行的账号归属（单账号模式仍为 `None`）。
+    /// 合流模式不承担跨账号翻页：前端过渡方案为每个账号各自维护游标、分别走单账号查询。
+    #[serde(default)]
+    pub owner_user_ids: Option<Vec<OwnerId>>,
     pub mode: FeedQueryMode,
     #[serde(default)]
     pub search: String,
@@ -62,6 +71,10 @@ pub struct FeedRowsQueryInput {
 #[serde(rename_all = "camelCase")]
 pub struct FeedLatestQueryInput {
     pub user_id: String,
+    /// 多账号合流查询：`None` 或空列表保持单账号语义；`Some(非空)` 时合并列表内
+    /// 各账号的持久化动态，并让实时匹配门只放行这些账号（`None` = 仅当前账号）。
+    #[serde(default)]
+    pub owner_user_ids: Option<Vec<OwnerId>>,
     #[serde(default)]
     pub filters: Vec<FeedFilter>,
     #[serde(default)]
@@ -81,6 +94,10 @@ pub struct FeedLatestQueryInput {
 #[serde(rename_all = "camelCase")]
 pub struct FeedSearchQueryInput {
     pub user_id: String,
+    /// 多账号合流查询：`None` 或空列表保持单账号语义；`Some(非空)` 时合并列表内
+    /// 各账号的持久化动态，并让实时匹配门只放行这些账号（`None` = 仅当前账号）。
+    #[serde(default)]
+    pub owner_user_ids: Option<Vec<OwnerId>>,
     #[serde(default)]
     pub search: String,
     #[serde(default)]
@@ -178,10 +195,21 @@ pub struct FeedRowOutput {
     pub previous_current_avatar_tags: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner_user_id: Option<String>,
+    /// 群组变化（type = "GroupChange"）专用：`"joined"` / `"left"`。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub change_type: Option<String>,
+    /// 共同好友事件（type = "MutualFriend"）专用：刚与关注玩家成为好友的我的好友。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub friend_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub friend_display_name: Option<String>,
 }
 
 pub struct FeedLiveQueryMatcher {
     current_user_id: String,
+    /// 实时匹配的 owner 门：`None` = 只放行当前账号（旧语义）；
+    /// `Some` = 只放行列表内账号的实时条目（多账号合流）。
+    owner_user_ids: Option<HashSet<String>>,
     filters: Vec<FeedFilter>,
     search: String,
     date_from: String,
@@ -197,6 +225,8 @@ pub struct FeedLiveQueryMatcher {
 #[derive(Clone, Copy)]
 pub struct FeedLiveQueryParts<'a> {
     pub current_user_id: &'a str,
+    /// 实时匹配关注的账号列表：`None`/空 = 仅当前账号；`Some` = 列表内账号。
+    pub owner_user_ids: Option<&'a [OwnerId]>,
     pub filters: &'a [FeedFilter],
     pub search: &'a str,
     pub date_from: &'a str,
@@ -213,6 +243,7 @@ impl FeedLiveQueryMatcher {
     pub fn for_latest(query: &FeedLatestQueryInput) -> Self {
         Self::from_parts(FeedLiveQueryParts {
             current_user_id: &query.user_id,
+            owner_user_ids: query.owner_user_ids.as_deref(),
             filters: &query.filters,
             search: "",
             date_from: "",
@@ -229,6 +260,7 @@ impl FeedLiveQueryMatcher {
     pub fn for_search(query: &FeedSearchQueryInput) -> Self {
         Self::from_parts(FeedLiveQueryParts {
             current_user_id: &query.user_id,
+            owner_user_ids: query.owner_user_ids.as_deref(),
             filters: &query.filters,
             search: &query.search,
             date_from: &query.date_from,
@@ -244,7 +276,8 @@ impl FeedLiveQueryMatcher {
 
     pub fn from_parts(parts: FeedLiveQueryParts<'_>) -> Self {
         Self {
-            current_user_id: parts.current_user_id.to_string(),
+            current_user_id: normalize_text(parts.current_user_id),
+            owner_user_ids: normalize_owner_ids(parts.owner_user_ids),
             filters: parts.filters.to_vec(),
             search: parts.search.to_string(),
             date_from: parts.date_from.to_string(),
@@ -263,8 +296,14 @@ impl FeedLiveQueryMatcher {
             return false;
         };
 
-        let owner_user_id = entry.owner_user_id();
-        if !owner_user_id.is_empty() && owner_user_id != self.current_user_id {
+        if !self.matches_owner(entry.owner_user_id()) {
+            return false;
+        }
+        // MutualFriend 只在被显式请求时才返回：空过滤（默认视图）不放行，
+        // 与持久化侧的 feed_filter_flags 语义保持一致。
+        if entry_filter == FeedFilter::MutualFriend
+            && !self.filters.contains(&FeedFilter::MutualFriend)
+        {
             return false;
         }
         if !self.filters.is_empty() && !self.filters.contains(&entry_filter) {
@@ -310,6 +349,25 @@ impl FeedLiveQueryMatcher {
         self.max_rows
     }
 
+    /// 条目 owner 是否在本次查询关注的账号范围内。
+    ///
+    /// - `owner_user_ids = None`：只放行当前账号（空 owner 视为旧缓存条目，宽容放行）。
+    /// - `owner_user_ids = Some`：只放行列表内账号；空 owner 的旧条目仅当当前账号
+    ///   也在列表内时放行（读取侧对旧数据保持宽容）。
+    pub fn matches_owner(&self, owner_user_id: &str) -> bool {
+        let owner_user_id = owner_user_id.trim();
+        match self.owner_user_ids.as_ref() {
+            None => owner_user_id.is_empty() || owner_user_id == self.current_user_id.as_str(),
+            Some(owner_user_ids) => {
+                if owner_user_id.is_empty() {
+                    owner_user_ids.contains(self.current_user_id.as_str())
+                } else {
+                    owner_user_ids.contains(owner_user_id)
+                }
+            }
+        }
+    }
+
     pub fn matches_user_scope(&self, user_id: &str) -> bool {
         (self.scoped_user_ids.is_empty() || self.scoped_user_ids.contains(user_id))
             && (user_id.is_empty() || !self.excluded_user_ids.contains(user_id))
@@ -322,6 +380,17 @@ fn normalize_user_ids(user_ids: &[String]) -> HashSet<String> {
         .map(normalize_text)
         .filter(|user_id| !user_id.is_empty())
         .collect()
+}
+
+/// 规范化 owner 列表：去空白、去空值、去重；空列表等价于 `None`（单账号语义）。
+fn normalize_owner_ids(owner_user_ids: Option<&[OwnerId]>) -> Option<HashSet<String>> {
+    let owners = owner_user_ids
+        .into_iter()
+        .flatten()
+        .map(|owner_user_id| normalize_text(owner_user_id.as_str()))
+        .filter(|owner_user_id| !owner_user_id.is_empty())
+        .collect::<HashSet<_>>();
+    (!owners.is_empty()).then_some(owners)
 }
 
 fn feed_search_matches(entry: &FeedLiveEntry, search: &str) -> bool {

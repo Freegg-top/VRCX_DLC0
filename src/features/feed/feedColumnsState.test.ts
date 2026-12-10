@@ -202,4 +202,89 @@ describe('feed columns state helpers', () => {
             MAX_FEED_COLUMNS
         );
     });
+
+    it('upgrades legacy full-type columns so GroupChange is not swallowed', () => {
+        // 旧版「全部类型」= GroupChange 接入前的 6 类，顺序不限。
+        expect(
+            sanitizeFeedColumnConfig({
+                id: 'fav',
+                title: 'Favorites',
+                width: 320,
+                friendScope: { kind: 'favorites', groupKeys: 'all' },
+                feedTypes: [
+                    'GPS',
+                    'Online',
+                    'Offline',
+                    'Status',
+                    'Avatar',
+                    'Bio'
+                ]
+            })?.feedTypes
+        ).toEqual([
+            'GPS',
+            'Online',
+            'Offline',
+            'Status',
+            'Avatar',
+            'Bio',
+            'GroupChange'
+        ]);
+        expect(
+            sanitizeFeedColumnConfig({
+                id: 'shuffled',
+                title: 'Shuffled',
+                width: 320,
+                friendScope: { kind: 'all' },
+                feedTypes: [
+                    'Bio',
+                    'Avatar',
+                    'Status',
+                    'Offline',
+                    'Online',
+                    'GPS'
+                ]
+            })?.feedTypes
+        ).toContain('GroupChange');
+        expect(
+            sanitizeFeedColumnsConfig([
+                {
+                    id: 'fav',
+                    title: 'Favorites',
+                    width: 320,
+                    friendScope: { kind: 'favorites', groupKeys: 'all' },
+                    feedTypes: [
+                        'GPS',
+                        'Online',
+                        'Offline',
+                        'Status',
+                        'Avatar',
+                        'Bio'
+                    ]
+                }
+            ])[0].feedTypes
+        ).toContain('GroupChange');
+    });
+
+    it('keeps partial and already-upgraded type selections untouched', () => {
+        // 少一类的旧配置是用户的真实筛选：不做升级。
+        expect(
+            sanitizeFeedColumnConfig({
+                id: 'partial',
+                title: 'Partial',
+                width: 320,
+                friendScope: { kind: 'all' },
+                feedTypes: ['GPS', 'Online', 'Offline', 'Status', 'Avatar']
+            })?.feedTypes
+        ).toEqual(['GPS', 'Online', 'Offline', 'Status', 'Avatar']);
+        // 已含 GroupChange 的配置保持原样（不重排）。
+        expect(
+            sanitizeFeedColumnConfig({
+                id: 'current',
+                title: 'Current',
+                width: 320,
+                friendScope: { kind: 'all' },
+                feedTypes: ['GroupChange', 'GPS']
+            })?.feedTypes
+        ).toEqual(['GroupChange', 'GPS']);
+    });
 });

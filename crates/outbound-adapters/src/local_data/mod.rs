@@ -1,3 +1,4 @@
+mod accounts;
 mod activity;
 mod avatars;
 mod browse_history;

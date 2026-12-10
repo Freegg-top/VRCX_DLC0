@@ -362,6 +362,7 @@ impl Desktop {
             &self.db,
             FeedRowsQueryInput {
                 user_id: SELF.into(),
+                owner_user_ids: None,
                 mode: FeedQueryMode::Lookup,
                 search: String::new(),
                 filters: Vec::new(),

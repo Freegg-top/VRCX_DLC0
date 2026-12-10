@@ -112,6 +112,7 @@ async fn non_success_response_does_not_invalidate_the_user_query() {
     runtime
         .update_user(VrchatCurrentUserUpdateInput {
             params: CurrentUserUpdateRequest::default(),
+            acting_user_id: None,
         })
         .await
         .unwrap();
@@ -195,4 +196,132 @@ async fn scope_change_during_remote_call_rejects_result_and_skips_invalidation()
         "Current-user tags mutation authentication scope changed."
     );
     assert!(port.invalidations.is_empty());
+}
+
+/// 动作身份：记录发送到隔离客户端的请求。
+#[derive(Default)]
+struct FakeActing {
+    requests: std::sync::Mutex<Vec<(String, vrcx_0_contracts::vrchat_api::VrchatRequest)>>,
+}
+
+impl crate::accounts::ActingAccountClient for FakeActing {
+    fn send<'a>(
+        &'a self,
+        acting_user_id: &'a vrcx_0_core::OwnerId,
+        request: vrcx_0_contracts::vrchat_api::VrchatRequest,
+        _scope: vrcx_0_contracts::vrchat_api::VrchatScope,
+    ) -> crate::accounts::ActingAccountFuture<'a> {
+        Box::pin(async move {
+            self.requests
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .push((acting_user_id.as_str().to_string(), request));
+            Ok(VrchatResponse {
+                status: 200,
+                data: "{}".into(),
+            })
+        })
+    }
+
+    fn endpoint(
+        &self,
+        _acting_user_id: &vrcx_0_core::OwnerId,
+    ) -> vrcx_0_application_core::Result<String> {
+        Ok("https://api.vrchat.cloud/api/1".into())
+    }
+}
+
+fn status_update(acting_user_id: Option<&str>) -> VrchatCurrentUserUpdateInput {
+    VrchatCurrentUserUpdateInput {
+        params: CurrentUserUpdateRequest {
+            status: Some(vrcx_0_core::friends::UserStatus::Busy),
+            status_description: Some("moved".into()),
+            ..Default::default()
+        },
+        acting_user_id: acting_user_id.map(vrcx_0_core::OwnerId::new),
+    }
+}
+
+#[tokio::test]
+async fn acting_identity_status_update_uses_the_isolated_client() {
+    let port = Arc::new(FakePort::new(200));
+    let (runtime, _) = runtime(Arc::clone(&port));
+    let acting = Arc::new(FakeActing::default());
+    let runtime = runtime.with_acting(acting.clone());
+
+    let response = runtime
+        .update_user(status_update(Some("usr_other")))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status, 200);
+    assert!(
+        port.calls.snapshot().is_empty(),
+        "an acting identity must not touch the main session transport"
+    );
+    let requests = acting
+        .requests
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].0, "usr_other");
+    assert_eq!(
+        requests[0].1.endpoint.as_deref(),
+        Some("https://api.vrchat.cloud/api/1")
+    );
+    assert_eq!(requests[0].1.path.as_deref(), Some("users/usr%5Fother"));
+}
+
+#[tokio::test]
+async fn missing_acting_identity_keeps_the_main_client_path() {
+    let port = Arc::new(FakePort::new(200));
+    let (runtime, _) = runtime(Arc::clone(&port));
+    let acting = Arc::new(FakeActing::default());
+    let runtime = runtime.with_acting(acting.clone());
+
+    runtime.update_user(status_update(None)).await.unwrap();
+
+    assert_eq!(port.calls.snapshot().len(), 1);
+    assert!(acting
+        .requests
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .is_empty());
+}
+
+#[tokio::test]
+async fn acting_identity_equal_to_the_active_account_keeps_the_main_client_path() {
+    let port = Arc::new(FakePort::new(200));
+    let (runtime, _) = runtime(Arc::clone(&port));
+    let acting = Arc::new(FakeActing::default());
+    let runtime = runtime.with_acting(acting.clone());
+
+    runtime
+        .update_user(status_update(Some("usr_current")))
+        .await
+        .unwrap();
+
+    assert_eq!(port.calls.snapshot().len(), 1);
+    assert!(acting
+        .requests
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .is_empty());
+}
+
+#[tokio::test]
+async fn acting_identity_without_a_client_reports_unavailable() {
+    let port = Arc::new(FakePort::new(200));
+    let (runtime, _) = runtime(Arc::clone(&port));
+
+    let error = runtime
+        .update_user(status_update(Some("usr_other")))
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        error.to_string(),
+        "acting account client is unavailable on this host."
+    );
+    assert!(port.calls.snapshot().is_empty());
 }

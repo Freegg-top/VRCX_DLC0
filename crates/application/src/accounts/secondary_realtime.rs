@@ -1,0 +1,1118 @@
+//! 多账号最终形态：非内部会话账号的第二条实时 WS 通道。
+//!
+//! 所有账号平级：`accountRealtime_<userId>` 是每个账号的「在线」开关，
+//! 键缺失 = 默认在线。内部会话（auth_scope / 主 WS）由其中一个在线账号
+//! 提供（见 composition 的会话轮换），其余在线账号各走本模块的第二通道。
+//!
+//! 与温备同步（阶段②）互补：温备 worker 用 15 分钟一轮的 REST 轮询兜底，
+//! 本模块让**非内部会话账号**打开常驻 `pipeline.vrchat.cloud` WS 连接，
+//! 好友的上线 / 下线 / 位置 / 状态 / 换模事件可秒级进入动态流。
+//!
+//! 架构边界（架构定案，勿越界）：
+//! - 这是**平行的第二通道**：不触碰主会话的 auth_scope / 会话投影 /
+//!   主 `RealtimeHostRuntime` / 主 feed live cache；
+//! - 每个账号一条独立的 tokio supervisor task，连接由
+//!   [`SecondaryRealtimeRemote`] 端口在隔离 Web 客户端上建立（saved cookies
+//!   快照，绝不读写共享 jar）；
+//! - 好友事件复用 `application-realtime` 的
+//!   [`vrcx_0_application_realtime::SecondaryRealtimeChannel`]（presence /
+//!   feed entry / 名册 upsert 语义与主通道一致），落库复用既有
+//!   `write_realtime_batch` owner 分表路径；
+//! - 同一通道的自身用户事件（user-update / user-location）归约为该账号的
+//!   在场快照（[`Self::presence_snapshot`]），供 `app__account_presence_list`
+//!   聚合；通道停止时快照清空；
+//! - 断线指数退避重连，同一账号同一时刻只允许一个 supervisor（防重入）；
+//! - WS 认证被拒（401/403）→ 停止该通道并标记 `stale_credentials`，
+//!   直到该账号的 cookie 快照被更新（重新登录）后才自动恢复；
+//! - 多账号总开关（configs `multiAccountEnabled`）关闭时对账直接停掉全部
+//!   通道且不再启动（回单账号模式），主会话零接触。
+//!
+//! 风控：单 IP 多 WS 未经 VRChat 验证；默认在线意味着老账号会自动建立
+//! 第二通道，用户仍可通过「在线」开关逐账号下线（键写 false）。
+
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
+
+use chrono::Utc;
+use futures_util::future::BoxFuture;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use tokio::sync::watch;
+use vrcx_0_application_core::{
+    ConfigStore, Error, FileCache, Result, RuntimeEventBus, TaskSpawnOutcome, TaskSupervisor,
+};
+use vrcx_0_application_realtime::{
+    resolve_secondary_avatar_feed_entry, FriendIconChange, FriendWake, InstanceDwellRegistry,
+    RealtimeFeedProjection, RealtimeFeedUpsert, RealtimeFriendOutput, RealtimeMessageSink,
+    RealtimeSessionContext, RealtimeTransportTermination, RealtimeWsMessagePayload,
+    RealtimeWsStatus, SecondaryPresenceSnapshot, SecondaryRealtimeChannel, SecondaryRosterEntry,
+};
+use vrcx_0_contracts::account::{AccountRealtimeSettings, AccountSyncStatus};
+use vrcx_0_contracts::feed_live::FeedLiveEntry;
+use vrcx_0_contracts::realtime::RealtimePersistenceBatch;
+use vrcx_0_core::vrchat_endpoints::{
+    normalize_vrchat_api_endpoint, normalize_vrchat_websocket_endpoint,
+};
+use vrcx_0_core::OwnerId;
+
+use super::MULTI_ACCOUNT_ENABLED_CONFIG_KEY;
+use crate::auth::{saved_credential_session_data, saved_snapshot, AuthCredentialStore};
+
+/// 单账号「在线」开关的 configs 键前缀（`accountRealtime_<userId>`，键缺失 = 默认在线）。
+pub const ACCOUNT_REALTIME_CONFIG_KEY_PREFIX: &str = "accountRealtime_";
+/// 单账号实时通道持久化状态（JSON）的 configs 键后缀。
+pub const REALTIME_CHANNEL_STATE_KEY_SUFFIX: &str = "_realtimeChannelState";
+/// 断线重连的初始退避。
+pub const SECONDARY_REALTIME_RECONNECT_INITIAL: Duration = Duration::from_secs(2);
+/// 断线重连的退避上限。
+pub const SECONDARY_REALTIME_RECONNECT_MAX: Duration = Duration::from_secs(120);
+
+/// 一个可以从 saved credentials 恢复的第二通道账号。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecondaryRealtimeAccount {
+    pub user_id: String,
+    pub endpoint: String,
+    pub websocket: String,
+    /// 该账号 saved cookies 快照（base64，与温备 worker 同格式）。
+    pub cookies: String,
+}
+
+/// 第二通道账号来源（生产实现读 saved credentials，测试注入内存账号）。
+pub trait SecondaryRealtimeAccountSource: Send + Sync {
+    fn accounts(&self) -> Result<Vec<SecondaryRealtimeAccount>>;
+    fn account(&self, user_id: &str) -> Result<Option<SecondaryRealtimeAccount>>;
+}
+
+/// 生产实现：从 saved credentials 恢复每个账号的隔离会话信息。
+pub struct SavedCredentialRealtimeAccountSource {
+    credentials: Arc<dyn AuthCredentialStore>,
+}
+
+impl SavedCredentialRealtimeAccountSource {
+    pub fn new(credentials: Arc<dyn AuthCredentialStore>) -> Self {
+        Self { credentials }
+    }
+}
+
+impl SecondaryRealtimeAccountSource for SavedCredentialRealtimeAccountSource {
+    fn accounts(&self) -> Result<Vec<SecondaryRealtimeAccount>> {
+        let snapshot = saved_snapshot(self.credentials.as_ref())?;
+        let mut accounts = Vec::new();
+        for credential in snapshot.saved_credentials_list {
+            let user_id = credential.user.id.trim();
+            if user_id.is_empty() {
+                continue;
+            }
+            if let Some(account) = resolve_saved_account(self.credentials.as_ref(), user_id)? {
+                accounts.push(account);
+            }
+        }
+        Ok(accounts)
+    }
+
+    fn account(&self, user_id: &str) -> Result<Option<SecondaryRealtimeAccount>> {
+        resolve_saved_account(self.credentials.as_ref(), user_id)
+    }
+}
+
+fn resolve_saved_account(
+    credentials: &dyn AuthCredentialStore,
+    user_id: &str,
+) -> Result<Option<SecondaryRealtimeAccount>> {
+    let user_id = user_id.trim();
+    if user_id.is_empty() {
+        return Ok(None);
+    }
+    let Some(session_data) = saved_credential_session_data(credentials, user_id)? else {
+        return Ok(None);
+    };
+    let Some(cookies) = session_data
+        .cookies
+        .as_deref()
+        .map(str::trim)
+        .filter(|cookies| !cookies.is_empty())
+    else {
+        // 没有 cookie 快照的账号无法离线恢复 WS（需要重新登录）。
+        return Ok(None);
+    };
+    Ok(Some(SecondaryRealtimeAccount {
+        user_id: user_id.to_string(),
+        endpoint: normalize_vrchat_api_endpoint(Some(&session_data.endpoint)),
+        websocket: normalize_vrchat_websocket_endpoint(&session_data.websocket),
+        cookies: cookies.to_string(),
+    }))
+}
+
+/// 单次 WS 连接的运行结果（由 outbound 适配器返回）。
+pub type SecondaryRealtimeFuture = BoxFuture<'static, RealtimeTransportTermination>;
+
+/// 打开一条第二通道 WS 连接的端口。
+///
+/// 生产实现（`VrchatSecondaryRealtimeRemote`）在每次 `run` 时现开一个隔离
+/// Web 客户端并恢复该账号的 cookie 快照；返回的 future 在连接存活期间
+/// 持续向 `sink` 推送消息，直到断线 / 取消（`cancel_rx` 值变化）为止。
+pub trait SecondaryRealtimeRemote: Send + Sync {
+    fn run(
+        &self,
+        account: SecondaryRealtimeAccount,
+        sink: Arc<dyn RealtimeMessageSink>,
+        generation: u64,
+        cancel_rx: watch::Receiver<u64>,
+    ) -> SecondaryRealtimeFuture;
+}
+
+/// 第二通道落库端口（owner 分表由实现保证）。
+pub trait SecondaryRealtimeStore: Send + Sync {
+    fn friend_roster(&self, owner_user_id: &str) -> Result<Vec<SecondaryRealtimeRosterRow>>;
+    fn write_batch(&self, owner_user_id: &OwnerId, batch: &RealtimePersistenceBatch) -> Result<()>;
+}
+
+/// `{prefix}_friend_log_current` 的一行（构造第二通道离线基线用）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecondaryRealtimeRosterRow {
+    pub user_id: String,
+    pub display_name: String,
+    pub trust_level: String,
+}
+
+/// 每个账号持久化的第二通道状态。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SecondaryRealtimeChannelState {
+    #[serde(default)]
+    pub stale_credentials: bool,
+    /// 认证被拒时记录的 cookie 快照指纹；凭据被更新后才允许重连。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stale_cookies_fingerprint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_connected_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_attempt_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_error: Option<String>,
+}
+
+/// 概览命令使用的账号第二通道状态快照。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecondaryRealtimeAccountStatus {
+    pub owner_user_id: String,
+    pub sync_status: AccountSyncStatus,
+    pub last_connected_at: Option<String>,
+}
+
+pub struct SecondaryRealtimeRuntimeDeps {
+    pub config: Arc<dyn ConfigStore>,
+    pub accounts: Arc<dyn SecondaryRealtimeAccountSource>,
+    pub remote: Arc<dyn SecondaryRealtimeRemote>,
+    pub store: Arc<dyn SecondaryRealtimeStore>,
+    pub file_cache: FileCache,
+    pub event_bus: RuntimeEventBus,
+    pub tasks: TaskSupervisor,
+    reconnect_initial: Duration,
+    reconnect_max: Duration,
+}
+
+impl SecondaryRealtimeRuntimeDeps {
+    pub fn new(
+        config: Arc<dyn ConfigStore>,
+        accounts: Arc<dyn SecondaryRealtimeAccountSource>,
+        remote: Arc<dyn SecondaryRealtimeRemote>,
+        store: Arc<dyn SecondaryRealtimeStore>,
+        file_cache: FileCache,
+        event_bus: RuntimeEventBus,
+        tasks: TaskSupervisor,
+    ) -> Self {
+        Self {
+            config,
+            accounts,
+            remote,
+            store,
+            file_cache,
+            event_bus,
+            tasks,
+            reconnect_initial: SECONDARY_REALTIME_RECONNECT_INITIAL,
+            reconnect_max: SECONDARY_REALTIME_RECONNECT_MAX,
+        }
+    }
+
+    /// 测试 / 未来调参用：覆盖退避节奏。
+    pub fn with_reconnect_backoff(mut self, initial: Duration, max: Duration) -> Self {
+        self.reconnect_initial = initial;
+        self.reconnect_max = max.max(initial);
+        self
+    }
+}
+
+struct ChannelContext {
+    owner_user_id: OwnerId,
+    endpoint: String,
+    generation: u64,
+    connected: AtomicBool,
+    channel: Mutex<SecondaryRealtimeChannel>,
+}
+
+struct ChannelHandle {
+    generation: u64,
+    cancel_tx: watch::Sender<u64>,
+    context: Arc<ChannelContext>,
+}
+
+#[derive(Default)]
+struct SecondaryRealtimeLiveState {
+    channels: HashMap<String, ChannelHandle>,
+    /// 每个 owner 的 feed live sequence（跨重连保持单调，与主通道一致）。
+    feed_sequences: HashMap<String, i64>,
+    next_generation: u64,
+}
+
+/// 单账号「在线」开关（configs `accountRealtime_<userId>`）的共享读取。
+///
+/// 语义（所有账号平级）：键缺失 = 默认在线；键为 true = 在线；
+/// 键为 false = 用户显式下线（历史数据照常可读，只是没有新数据）。
+/// 新添加账号会在登录成功路径显式写入 true（见 `add_account`）。
+pub fn account_realtime_enabled(config: &dyn ConfigStore, user_id: &str) -> Result<bool> {
+    let user_id = user_id.trim();
+    if user_id.is_empty() {
+        return Ok(false);
+    }
+    config.get_bool(
+        &format!("{ACCOUNT_REALTIME_CONFIG_KEY_PREFIX}{user_id}"),
+        true,
+    )
+}
+
+/// 非活跃账号第二通道的运行时。
+pub struct SecondaryRealtimeRuntime {
+    config: Arc<dyn ConfigStore>,
+    accounts: Arc<dyn SecondaryRealtimeAccountSource>,
+    remote: Arc<dyn SecondaryRealtimeRemote>,
+    store: Arc<dyn SecondaryRealtimeStore>,
+    file_cache: FileCache,
+    event_bus: RuntimeEventBus,
+    tasks: TaskSupervisor,
+    reconnect_initial: Duration,
+    reconnect_max: Duration,
+    live: Mutex<SecondaryRealtimeLiveState>,
+}
+
+impl SecondaryRealtimeRuntime {
+    pub fn new(deps: SecondaryRealtimeRuntimeDeps) -> Self {
+        Self {
+            config: deps.config,
+            accounts: deps.accounts,
+            remote: deps.remote,
+            store: deps.store,
+            file_cache: deps.file_cache,
+            event_bus: deps.event_bus,
+            tasks: deps.tasks,
+            reconnect_initial: deps.reconnect_initial,
+            reconnect_max: deps.reconnect_max,
+            live: Mutex::new(SecondaryRealtimeLiveState::default()),
+        }
+    }
+
+    pub fn enabled(&self, user_id: &str) -> Result<bool> {
+        account_realtime_enabled(self.config.as_ref(), user_id)
+    }
+
+    /// 多账号总开关（configs `multiAccountEnabled`，默认开）。
+    pub fn multi_account_enabled(&self) -> Result<bool> {
+        self.config.get_bool(MULTI_ACCOUNT_ENABLED_CONFIG_KEY, true)
+    }
+
+    /// 写入多账号总开关；实际启停由调用方随后调用 [`Self::reconcile`]。
+    pub fn set_multi_account_enabled(&self, enabled: bool) -> Result<()> {
+        self.config
+            .set_bool(MULTI_ACCOUNT_ENABLED_CONFIG_KEY, enabled)
+    }
+
+    /// 单账号在场快照：通道存在且当前连接在线时返回；否则 None（调用方按
+    /// offline + 空字段处理）。通道停止时会清空快照。
+    pub fn presence_snapshot(&self, user_id: &str) -> Option<SecondaryPresenceSnapshot> {
+        let live = self.live.lock().ok()?;
+        let handle = live.channels.get(user_id.trim())?;
+        if !handle.context.connected.load(Ordering::Acquire) {
+            return None;
+        }
+        let channel = handle
+            .context
+            .channel
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        Some(channel.presence_snapshot())
+    }
+
+    /// 单账号设置快照。
+    pub fn settings(&self, user_id: &str) -> Result<AccountRealtimeSettings> {
+        Ok(AccountRealtimeSettings {
+            owner_user_id: OwnerId::new(user_id.trim()),
+            enabled: self.enabled(user_id)?,
+        })
+    }
+
+    /// 打开 / 关闭单个账号的实时通道；开关即时生效。
+    pub fn set_enabled(
+        self: &Arc<Self>,
+        user_id: &str,
+        enabled: bool,
+    ) -> Result<AccountRealtimeSettings> {
+        let user_id = user_id.trim();
+        if user_id.is_empty() {
+            return Err(Error::Custom(
+                "account realtime requires a saved account user id.".into(),
+            ));
+        }
+        self.config.set_bool(&self.config_key(user_id), enabled)?;
+        if enabled {
+            // 总开关关闭时只保留开关值，不建立任何连接（回单账号模式）。
+            if self.multi_account_enabled()? {
+                self.start_account(user_id);
+            }
+        } else {
+            self.stop_account(user_id);
+        }
+        Ok(AccountRealtimeSettings {
+            owner_user_id: OwnerId::new(user_id),
+            enabled,
+        })
+    }
+
+    /// 概览命令使用的单账号状态。
+    pub fn account_status(&self, owner_user_id: &str) -> Result<SecondaryRealtimeAccountStatus> {
+        let owner_user_id = owner_user_id.trim();
+        if owner_user_id.is_empty() {
+            return Ok(SecondaryRealtimeAccountStatus {
+                owner_user_id: String::new(),
+                sync_status: AccountSyncStatus::Idle,
+                last_connected_at: None,
+            });
+        }
+        let state = self.load_state(owner_user_id)?;
+        let enabled = self.enabled(owner_user_id)?;
+        let connected = self
+            .live
+            .lock()
+            .map(|live| {
+                live.channels
+                    .get(owner_user_id)
+                    .is_some_and(|handle| handle.context.connected.load(Ordering::Acquire))
+            })
+            .unwrap_or(false);
+        Ok(SecondaryRealtimeAccountStatus {
+            owner_user_id: owner_user_id.to_string(),
+            sync_status: if !enabled {
+                AccountSyncStatus::Idle
+            } else if state.stale_credentials {
+                AccountSyncStatus::StaleCredentials
+            } else if connected {
+                AccountSyncStatus::Realtime
+            } else {
+                AccountSyncStatus::Idle
+            },
+            last_connected_at: state.last_connected_at,
+        })
+    }
+
+    pub fn account_statuses(
+        &self,
+        owner_user_ids: &[String],
+    ) -> Result<Vec<SecondaryRealtimeAccountStatus>> {
+        owner_user_ids
+            .iter()
+            .map(|owner_user_id| self.account_status(owner_user_id))
+            .collect()
+    }
+
+    pub fn is_channel_connected(&self, user_id: &str) -> bool {
+        self.live
+            .lock()
+            .map(|live| {
+                live.channels
+                    .get(user_id.trim())
+                    .is_some_and(|handle| handle.context.connected.load(Ordering::Acquire))
+            })
+            .unwrap_or(false)
+    }
+
+    /// 按开关与活跃会话对账：
+    /// - 多账号总开关关闭 → 停掉全部通道（不启动任何新通道）；
+    /// - `active_user_id == None`（登出 / 无活跃会话）→ 全部停止；
+    /// - 未开启 / 已变为活跃账号 / 已删除的账号 → 停通道；
+    /// - 已开启的非活跃账号 → 确保通道在跑（幂等，防重入）。
+    pub fn reconcile(self: &Arc<Self>, active_user_id: Option<&str>) {
+        if !self.multi_account_enabled().unwrap_or(true) {
+            self.stop_all();
+            return;
+        }
+        let Some(active_user_id) = active_user_id
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        else {
+            self.stop_all();
+            return;
+        };
+        let accounts = match self.accounts.accounts() {
+            Ok(accounts) => accounts,
+            Err(error) => {
+                tracing::warn!(error = %error, "secondary realtime failed to list saved accounts");
+                return;
+            }
+        };
+        let mut wanted = HashSet::new();
+        for account in accounts {
+            let user_id = account.user_id.trim();
+            if user_id.is_empty() || user_id == active_user_id {
+                continue;
+            }
+            if !self.enabled(user_id).unwrap_or(false) {
+                continue;
+            }
+            wanted.insert(user_id.to_string());
+            self.start_account(user_id);
+        }
+        let stale = self
+            .live
+            .lock()
+            .map(|live| {
+                live.channels
+                    .keys()
+                    .filter(|owner| !wanted.contains(*owner))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        for owner in stale {
+            self.stop_account(&owner);
+        }
+    }
+
+    /// 登出 / 会话失效时停止所有通道。
+    pub fn stop_all(&self) {
+        let owners = self
+            .live
+            .lock()
+            .map(|live| live.channels.keys().cloned().collect::<Vec<_>>())
+            .unwrap_or_default();
+        for owner in owners {
+            self.stop_account(&owner);
+        }
+    }
+
+    fn start_account(self: &Arc<Self>, user_id: &str) -> bool {
+        let user_id = user_id.trim();
+        if user_id.is_empty() {
+            return false;
+        }
+        if self
+            .live
+            .lock()
+            .map(|live| live.channels.contains_key(user_id))
+            .unwrap_or(false)
+        {
+            // 防重入：同一账号只允许一个 supervisor。
+            return false;
+        }
+        let account = match self.accounts.account(user_id) {
+            Ok(Some(account)) => account,
+            Ok(None) => {
+                tracing::debug!(user_id, "secondary realtime account has no saved cookies");
+                return false;
+            }
+            Err(error) => {
+                tracing::warn!(user_id, error = %error, "secondary realtime account lookup failed");
+                return false;
+            }
+        };
+        let fingerprint = cookies_fingerprint(&account.cookies);
+        let state = match self.load_state(user_id) {
+            Ok(state) => state,
+            Err(error) => {
+                tracing::warn!(user_id, error = %error, "secondary realtime state read failed");
+                SecondaryRealtimeChannelState::default()
+            }
+        };
+        if state.stale_credentials
+            && state.stale_cookies_fingerprint.as_deref() == Some(fingerprint.as_str())
+        {
+            // 同一份被拒绝的 cookie：不重连，等用户重新登录该账号。
+            return false;
+        }
+        if state.stale_credentials {
+            // 凭据已更新：清除 stale，允许重新连接。
+            let mut state = state;
+            state.stale_credentials = false;
+            state.stale_cookies_fingerprint = None;
+            state.last_error = None;
+            let _ = self.save_state(user_id, &state);
+        }
+        let roster = match self.store.friend_roster(user_id) {
+            Ok(rows) => rows,
+            Err(error) => {
+                // 本地名册读失败不阻塞连接：空基线也能由 friend-add 兜底。
+                tracing::warn!(user_id, error = %error, "secondary realtime roster read failed");
+                Vec::new()
+            }
+        };
+        let mut live = match self.live.lock() {
+            Ok(live) => live,
+            Err(error) => {
+                tracing::warn!("secondary realtime live lock failed: {error}");
+                return false;
+            }
+        };
+        if live.channels.contains_key(user_id) {
+            return false;
+        }
+        live.next_generation = live.next_generation.saturating_add(1);
+        let generation = live.next_generation;
+        let context = Arc::new(ChannelContext {
+            owner_user_id: OwnerId::new(user_id),
+            endpoint: account.endpoint.clone(),
+            generation,
+            connected: AtomicBool::new(false),
+            channel: Mutex::new(SecondaryRealtimeChannel::new(
+                generation,
+                Arc::new(InstanceDwellRegistry::new()),
+            )),
+        });
+        let wakes = {
+            let mut channel = context
+                .channel
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            channel.set_roster(
+                user_id,
+                &account.endpoint,
+                &account.websocket,
+                roster
+                    .into_iter()
+                    .map(|row| SecondaryRosterEntry {
+                        user_id: row.user_id,
+                        display_name: row.display_name,
+                        trust_level: row.trust_level,
+                    })
+                    .collect(),
+            )
+        };
+        let (cancel_tx, cancel_rx) = watch::channel(generation);
+        live.channels.insert(
+            user_id.to_string(),
+            ChannelHandle {
+                generation,
+                cancel_tx,
+                context: Arc::clone(&context),
+            },
+        );
+        drop(live);
+
+        for wake in wakes {
+            self.schedule_wake(&context, wake);
+        }
+        tracing::info!(user_id, generation, "secondary realtime channel started");
+        let runtime = Arc::clone(self);
+        let outcome = self.tasks.spawn(async move {
+            runtime.run_channel(account, context, cancel_rx).await;
+        });
+        if outcome != TaskSpawnOutcome::Scheduled {
+            tracing::warn!(
+                user_id,
+                generation,
+                "secondary realtime supervisor could not be scheduled"
+            );
+            self.finish_channel(user_id, generation);
+            return false;
+        }
+        true
+    }
+
+    fn stop_account(&self, user_id: &str) {
+        let handle = self
+            .live
+            .lock()
+            .ok()
+            .and_then(|mut live| live.channels.remove(user_id.trim()));
+        if let Some(handle) = handle {
+            handle.context.connected.store(false, Ordering::Release);
+            // 通道停止：清空该账号的在场快照（聚合卡立刻回到 offline）。
+            handle
+                .context
+                .channel
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clear_presence();
+            // 唤醒 supervisor 的取消监听；值变化即代表本代通道作废。
+            handle
+                .cancel_tx
+                .send_replace(handle.generation.saturating_add(1));
+            tracing::info!(
+                user_id = handle.context.owner_user_id.as_str(),
+                generation = handle.generation,
+                "secondary realtime channel stopped"
+            );
+        }
+    }
+
+    async fn run_channel(
+        self: Arc<Self>,
+        account: SecondaryRealtimeAccount,
+        context: Arc<ChannelContext>,
+        mut cancel_rx: watch::Receiver<u64>,
+    ) {
+        let owner_user_id = account.user_id.clone();
+        let fingerprint = cookies_fingerprint(&account.cookies);
+        let sink: Arc<dyn RealtimeMessageSink> = Arc::new(SecondaryRealtimeMessageSink {
+            runtime: Arc::downgrade(&self),
+            generation: context.generation,
+            context: Arc::clone(&context),
+        });
+        let mut attempt: u32 = 0;
+        loop {
+            if *cancel_rx.borrow() != context.generation {
+                break;
+            }
+            self.note_attempt(&owner_user_id);
+            let termination = self
+                .remote
+                .run(
+                    account.clone(),
+                    Arc::clone(&sink),
+                    context.generation,
+                    cancel_rx.clone(),
+                )
+                .await;
+            context.connected.store(false, Ordering::Release);
+            match termination {
+                RealtimeTransportTermination::Stopped => break,
+                RealtimeTransportTermination::AuthExpired {
+                    reason,
+                    status_code,
+                } => {
+                    self.mark_stale(&owner_user_id, &fingerprint, &reason, status_code);
+                    break;
+                }
+                RealtimeTransportTermination::UnexpectedExit {
+                    reason,
+                    connected_secs,
+                } => {
+                    if *cancel_rx.borrow() != context.generation {
+                        break;
+                    }
+                    self.record_error(&owner_user_id, &reason);
+                    // 连上过就重置退避；从未连上则逐次加长。
+                    if connected_secs.is_some() {
+                        attempt = 0;
+                    }
+                    let delay =
+                        reconnect_delay(attempt, self.reconnect_initial, self.reconnect_max);
+                    attempt = attempt.saturating_add(1);
+                    tracing::warn!(
+                        user_id = %owner_user_id,
+                        attempt,
+                        delay_ms = delay.as_millis() as u64,
+                        reason,
+                        "secondary realtime disconnected; retrying"
+                    );
+                    tokio::select! {
+                        _ = tokio::time::sleep(delay) => {}
+                        _ = wait_cancelled(&mut cancel_rx, context.generation) => break,
+                    }
+                }
+            }
+        }
+        self.finish_channel(&owner_user_id, context.generation);
+    }
+
+    fn finish_channel(&self, owner_user_id: &str, generation: u64) {
+        let mut cleared_presence = false;
+        let removed = self
+            .live
+            .lock()
+            .map(|mut live| {
+                let matches = live
+                    .channels
+                    .get(owner_user_id)
+                    .is_some_and(|handle| handle.generation == generation);
+                if matches {
+                    if let Some(handle) = live.channels.remove(owner_user_id) {
+                        handle
+                            .context
+                            .channel
+                            .lock()
+                            .unwrap_or_else(|error| error.into_inner())
+                            .clear_presence();
+                        cleared_presence = true;
+                    }
+                }
+                matches
+            })
+            .unwrap_or(false);
+        if removed && cleared_presence {
+            tracing::info!(
+                user_id = owner_user_id,
+                generation,
+                "secondary realtime channel finished"
+            );
+        }
+    }
+
+    fn handle_message(
+        self: &Arc<Self>,
+        owner_user_id: &OwnerId,
+        generation: u64,
+        context: &Arc<ChannelContext>,
+        payload: &RealtimeWsMessagePayload,
+    ) {
+        if !self.is_current_generation(owner_user_id, generation) {
+            return;
+        }
+        let output = {
+            let channel = context
+                .channel
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            channel.apply_message(payload)
+        };
+        if let Some(output) = output {
+            self.apply_friend_output(owner_user_id, generation, context, output);
+        }
+    }
+
+    fn apply_friend_output(
+        self: &Arc<Self>,
+        owner_user_id: &OwnerId,
+        generation: u64,
+        context: &Arc<ChannelContext>,
+        output: RealtimeFriendOutput,
+    ) {
+        let feed_entries = output.persistence.feed_entries.clone();
+        let persisted = match self.store.write_batch(owner_user_id, &output.persistence) {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(
+                    user_id = owner_user_id.as_str(),
+                    error = %error,
+                    "secondary realtime batch persistence failed"
+                );
+                false
+            }
+        };
+        if let Some(wake) = output.wake {
+            self.schedule_wake(context, wake);
+        }
+        for change in output.icon_changes {
+            self.schedule_avatar(owner_user_id, generation, context, change);
+        }
+        if !persisted {
+            return;
+        }
+        self.publish_feed_entries(owner_user_id, generation, context, feed_entries);
+    }
+
+    fn publish_feed_entries(
+        &self,
+        owner_user_id: &OwnerId,
+        generation: u64,
+        _context: &Arc<ChannelContext>,
+        entries: Vec<FeedLiveEntry>,
+    ) {
+        if entries.is_empty() {
+            return;
+        }
+        let mut live = match self.live.lock() {
+            Ok(live) => live,
+            Err(error) => {
+                tracing::warn!("secondary realtime live lock failed: {error}");
+                return;
+            }
+        };
+        let current = live
+            .channels
+            .get(owner_user_id.as_str())
+            .is_some_and(|handle| handle.generation == generation);
+        if !current {
+            return;
+        }
+        let sequence = live
+            .feed_sequences
+            .entry(owner_user_id.as_str().to_string())
+            .or_insert(0);
+        let mut upserts = Vec::with_capacity(entries.len());
+        for mut entry in entries {
+            entry.set_owner_user_id(owner_user_id.to_string());
+            *sequence = sequence.saturating_add(1);
+            upserts.push(RealtimeFeedUpsert {
+                sequence: *sequence,
+                entry,
+            });
+        }
+        drop(live);
+        // 与主通道完全一致的 payload 结构，仅 ownerUserId 是第二账号。
+        self.event_bus.emit(RealtimeFeedProjection {
+            generation,
+            owner_user_id: owner_user_id.clone(),
+            upserts,
+            patches: Vec::new(),
+        });
+    }
+
+    fn schedule_wake(self: &Arc<Self>, context: &Arc<ChannelContext>, wake: FriendWake) {
+        let runtime = Arc::clone(self);
+        let context = Arc::clone(context);
+        self.tasks.spawn(async move {
+            sleep_until_ms(wake.at_ms).await;
+            let owner_user_id = context.owner_user_id.clone();
+            let generation = context.generation;
+            if !runtime.is_current_generation(&owner_user_id, generation) {
+                return;
+            }
+            let now = Utc::now().to_rfc3339();
+            let output = {
+                let channel = context
+                    .channel
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                channel.wake(&wake.user_id, &now)
+            };
+            if let Some(output) = output {
+                runtime.apply_friend_output(&owner_user_id, generation, &context, output);
+            }
+        });
+    }
+
+    fn schedule_avatar(
+        self: &Arc<Self>,
+        owner_user_id: &OwnerId,
+        generation: u64,
+        context: &Arc<ChannelContext>,
+        change: FriendIconChange,
+    ) {
+        let runtime = Arc::clone(self);
+        let owner_user_id = owner_user_id.clone();
+        let context = Arc::clone(context);
+        let file_cache = self.file_cache.clone();
+        let endpoint = context.endpoint.clone();
+        self.tasks.spawn(async move {
+            let Some(entry) =
+                resolve_secondary_avatar_feed_entry(&file_cache, &endpoint, &change).await
+            else {
+                return;
+            };
+            if !runtime.is_current_generation(&owner_user_id, generation) {
+                return;
+            }
+            let batch = RealtimePersistenceBatch {
+                feed_entries: vec![entry.clone()],
+                ..RealtimePersistenceBatch::default()
+            };
+            match runtime.store.write_batch(&owner_user_id, &batch) {
+                Ok(()) => {
+                    runtime.publish_feed_entries(&owner_user_id, generation, &context, vec![entry])
+                }
+                Err(error) => tracing::warn!(
+                    user_id = owner_user_id.as_str(),
+                    error = %error,
+                    "secondary realtime avatar feed persistence failed"
+                ),
+            }
+        });
+    }
+
+    fn is_current_generation(&self, owner_user_id: &OwnerId, generation: u64) -> bool {
+        self.live
+            .lock()
+            .map(|live| {
+                live.channels
+                    .get(owner_user_id.as_str())
+                    .is_some_and(|handle| handle.generation == generation)
+            })
+            .unwrap_or(false)
+    }
+
+    fn mark_connected(&self, owner_user_id: &OwnerId, generation: u64) {
+        if !self.is_current_generation(owner_user_id, generation) {
+            return;
+        }
+        let Ok(mut state) = self.load_state(owner_user_id.as_str()) else {
+            return;
+        };
+        state.last_connected_at = Some(Utc::now().to_rfc3339());
+        state.last_error = None;
+        state.stale_credentials = false;
+        state.stale_cookies_fingerprint = None;
+        if let Err(error) = self.save_state(owner_user_id.as_str(), &state) {
+            tracing::warn!(error = %error, "secondary realtime connected state save failed");
+        }
+    }
+
+    fn mark_stale(&self, user_id: &str, fingerprint: &str, reason: &str, status_code: Option<i32>) {
+        let mut state = self.load_state(user_id).unwrap_or_default();
+        let now = Utc::now().to_rfc3339();
+        state.stale_credentials = true;
+        state.stale_cookies_fingerprint = Some(fingerprint.to_string());
+        state.last_attempt_at = Some(now);
+        state.last_error = Some(format!(
+            "VRChat rejected the saved cookies for the realtime channel ({}{}); log in again to refresh them.",
+            status_code
+                .map(|code| format!("HTTP {code}"))
+                .unwrap_or_else(|| "auth failure".into()),
+            if reason.trim().is_empty() {
+                String::new()
+            } else {
+                format!(": {reason}")
+            }
+        ));
+        if let Err(error) = self.save_state(user_id, &state) {
+            tracing::warn!(user_id, error = %error, "secondary realtime stale state save failed");
+        }
+        tracing::warn!(
+            user_id,
+            status_code,
+            "secondary realtime stopped after VRChat rejected the saved credentials"
+        );
+    }
+
+    fn record_error(&self, user_id: &str, reason: &str) {
+        let Ok(mut state) = self.load_state(user_id) else {
+            return;
+        };
+        state.last_attempt_at = Some(Utc::now().to_rfc3339());
+        state.last_error = Some(reason.to_string());
+        let _ = self.save_state(user_id, &state);
+    }
+
+    fn note_attempt(&self, user_id: &str) {
+        let Ok(mut state) = self.load_state(user_id) else {
+            return;
+        };
+        state.last_attempt_at = Some(Utc::now().to_rfc3339());
+        let _ = self.save_state(user_id, &state);
+    }
+
+    fn config_key(&self, user_id: &str) -> String {
+        format!("{}{}", ACCOUNT_REALTIME_CONFIG_KEY_PREFIX, user_id.trim())
+    }
+
+    fn state_key(&self, user_id: &str) -> String {
+        format!("{}{}", user_id.trim(), REALTIME_CHANNEL_STATE_KEY_SUFFIX)
+    }
+
+    fn load_state(&self, user_id: &str) -> Result<SecondaryRealtimeChannelState> {
+        let value = self.config.get_json(&self.state_key(user_id), json!({}))?;
+        Ok(serde_json::from_value(value).unwrap_or_default())
+    }
+
+    fn save_state(&self, user_id: &str, state: &SecondaryRealtimeChannelState) -> Result<()> {
+        let value = serde_json::to_value(state).map_err(|error| {
+            Error::Custom(format!(
+                "secondary realtime state serialization failed: {error}"
+            ))
+        })?;
+        self.config.set_json(&self.state_key(user_id), &value)
+    }
+}
+
+struct SecondaryRealtimeMessageSink {
+    runtime: Weak<SecondaryRealtimeRuntime>,
+    generation: u64,
+    context: Arc<ChannelContext>,
+}
+
+impl RealtimeMessageSink for SecondaryRealtimeMessageSink {
+    fn handle_realtime_transport_status(
+        &self,
+        generation: u64,
+        _session_generation: u64,
+        _session: &RealtimeSessionContext,
+        status: RealtimeWsStatus,
+    ) {
+        if generation != self.context.generation || generation != self.generation {
+            return;
+        }
+        match status {
+            RealtimeWsStatus::Connected => {
+                self.context.connected.store(true, Ordering::Release);
+                // 连接即在线证据：无明确 state 时给在场快照一个 online 兜底。
+                self.context
+                    .channel
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .mark_connected();
+                if let Some(runtime) = self.runtime.upgrade() {
+                    runtime.mark_connected(&self.context.owner_user_id, generation);
+                }
+            }
+            RealtimeWsStatus::Idle
+            | RealtimeWsStatus::Connecting
+            | RealtimeWsStatus::Disconnected
+            | RealtimeWsStatus::Error
+            | RealtimeWsStatus::AuthFailure => {
+                self.context.connected.store(false, Ordering::Release);
+            }
+        }
+    }
+
+    fn handle_realtime_ws_message(
+        &self,
+        generation: u64,
+        _session_generation: u64,
+        _session: &RealtimeSessionContext,
+        payload: &RealtimeWsMessagePayload,
+    ) {
+        if generation != self.context.generation || generation != self.generation {
+            return;
+        }
+        let Some(runtime) = self.runtime.upgrade() else {
+            return;
+        };
+        runtime.handle_message(
+            &self.context.owner_user_id,
+            generation,
+            &self.context,
+            payload,
+        );
+    }
+}
+
+fn reconnect_delay(attempt: u32, initial: Duration, max: Duration) -> Duration {
+    let factor = 1_u32.checked_shl(attempt.min(16)).unwrap_or(u32::MAX);
+    initial.saturating_mul(factor).min(max)
+}
+
+async fn wait_cancelled(cancel_rx: &mut watch::Receiver<u64>, generation: u64) {
+    loop {
+        if *cancel_rx.borrow() != generation {
+            return;
+        }
+        if cancel_rx.changed().await.is_err() {
+            return;
+        }
+    }
+}
+
+async fn sleep_until_ms(at_ms: i64) {
+    loop {
+        let remaining_ms = at_ms.saturating_sub(Utc::now().timestamp_millis());
+        if remaining_ms <= 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(
+            u64::try_from(remaining_ms).unwrap_or(u64::MAX),
+        ))
+        .await;
+    }
+}
+
+fn cookies_fingerprint(cookies: &str) -> String {
+    let digest = Sha256::digest(cookies.as_bytes());
+    digest
+        .iter()
+        .take(16)
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

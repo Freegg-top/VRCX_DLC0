@@ -41,6 +41,8 @@ pub enum ExternalApiScope {
     BackgroundImage,
     #[serde(rename = "externalCommunityTheme")]
     CommunityTheme,
+    #[serde(rename = "externalDlcxCloud")]
+    DlcxCloud,
 }
 
 impl ExternalApiScope {
@@ -55,6 +57,7 @@ impl ExternalApiScope {
             Self::Image => "externalImage",
             Self::BackgroundImage => "externalBackgroundImage",
             Self::CommunityTheme => "externalCommunityTheme",
+            Self::DlcxCloud => "externalDlcxCloud",
         }
     }
 }
@@ -178,6 +181,24 @@ pub fn normalize_translation_method(value: &str) -> Result<ExternalHttpMethod, E
             "ExternalApiTranslationRequest supports only GET or POST.".into(),
         )),
     }
+}
+
+/// DLCX 云端查询的通用外网请求入参: 仅接受 GET/POST, 请求体按原始文本透传
+/// (前端负责 JSON 序列化并携带 Content-Type).
+pub fn dlcx_request_input(
+    url: &str,
+    method: &str,
+    headers: HashMap<String, String>,
+    body: Option<String>,
+) -> Result<ExternalHttpRequestInput, ExternalApiError> {
+    Ok(ExternalHttpRequestInput {
+        url: Some(url.to_string()),
+        method: Some(normalize_translation_method(method)?),
+        headers: Some(headers),
+        body: body.map(serde_json::Value::String),
+        json_body: Some(false),
+        ..Default::default()
+    })
 }
 
 pub fn translation_request_input(
@@ -391,6 +412,9 @@ fn external_url_allowed(url: &Url, scope: ExternalApiScope, policy: &ExternalApi
                         || (url.path().starts_with("/v1/themes/")
                             && url.path().ends_with("/install"))))
         }
+        // DLCX 云端服务的 API 根地址允许用户在设置里覆盖, 无法静态列出域名;
+        // 与头像搜索站同属「用户自选外部服务」, 收紧为仅允许 https。
+        ExternalApiScope::DlcxCloud => url.scheme() == "https",
     }
 }
 
@@ -434,14 +458,30 @@ fn sanitize_headers(
                 "external API header is not allowed: {name}"
             )));
         }
-        if normalized == "authorization" && scope != ExternalApiScope::Translation {
+        if normalized == "authorization"
+            && !matches!(
+                scope,
+                ExternalApiScope::Translation | ExternalApiScope::DlcxCloud
+            )
+        {
             return Err(ExternalApiError::Custom(format!(
                 "external API header is not allowed: {name}"
             )));
         }
-        if normalized == "authorization" && !valid_translation_authorization(value) {
+        if normalized == "authorization"
+            && scope == ExternalApiScope::Translation
+            && !valid_translation_authorization(value)
+        {
             return Err(ExternalApiError::Custom(
                 "translation authorization must use Bearer or DeepL-Auth-Key syntax.".into(),
+            ));
+        }
+        if normalized == "authorization"
+            && scope == ExternalApiScope::DlcxCloud
+            && !valid_bearer_authorization(value)
+        {
+            return Err(ExternalApiError::Custom(
+                "DLCX authorization must use Bearer license key syntax.".into(),
             ));
         }
         if name.chars().any(|ch| ch.is_control())
@@ -461,6 +501,13 @@ fn sanitize_headers(
 fn valid_translation_authorization(value: &str) -> bool {
     let normalized = value.trim_start().to_ascii_lowercase();
     normalized.starts_with("bearer ") || normalized.starts_with("deepl-auth-key ")
+}
+
+fn valid_bearer_authorization(value: &str) -> bool {
+    value
+        .trim_start()
+        .to_ascii_lowercase()
+        .starts_with("bearer ")
 }
 
 fn request_body_text(

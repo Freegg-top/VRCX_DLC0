@@ -6,9 +6,10 @@ use vrcx_0_application::social::{
 };
 use vrcx_0_composition::RuntimeHostState;
 use vrcx_0_outbound_adapters::{
-    LocalDataStore, LocalFriendLogNameStore, LocalMutualGraphStore, LocalNotificationSyncAdapter,
-    LocalSavedGroupFavoritesAdapter, LocalTranslationAdapter, LocalUserDialogTabCountsSource,
-    LocalWorldCollectionAdapter, VrchatRequestAdapter,
+    LocalAvatarApplicationAdapter, LocalDataStore, LocalFriendLogNameStore, LocalMutualGraphStore,
+    LocalNotificationSyncAdapter, LocalSavedGroupFavoritesAdapter, LocalTranslationAdapter,
+    LocalUserDialogTabCountsSource, LocalWorldCollectionAdapter, VrchatFriendAvatarProbeRemote,
+    VrchatRequestAdapter,
 };
 
 use crate::data_dir::DesktopDataDirRuntime;
@@ -31,6 +32,9 @@ pub(crate) struct LocalRuntimes {
     pub(crate) friend_log_name_resolutions: FriendLogNameResolutionCoordinator,
     pub(crate) user_dialog_tab_counts: UserDialogTabCountsRuntime,
     pub(crate) user_dialog_tab_counts_source: Arc<LocalUserDialogTabCountsSource>,
+    pub(crate) room_mutual_counts: vrcx_0_application::social::RoomMutualCountsRuntime,
+    pub(crate) room_mutual_counts_source:
+        Arc<vrcx_0_outbound_adapters::LocalRoomMutualCountsSource>,
     pub(crate) translation: LocalTranslationAdapter,
 }
 
@@ -62,6 +66,12 @@ pub(crate) fn build_local_runtimes(
         mutual_graph_fetch: context.mutual_graph_fetch().clone(),
         mutual_graph_store: Arc::new(LocalMutualGraphStore::new(Arc::clone(runtime.database()))),
         mutual_graph_remote: Arc::new(VrchatRequestAdapter::new(Arc::clone(runtime.web_client()))),
+        friend_avatar_usage_store: Arc::new(LocalAvatarApplicationAdapter::new(Arc::clone(
+            runtime.database(),
+        ))),
+        friend_avatar_probe_remote: Arc::new(VrchatFriendAvatarProbeRemote::new(Arc::clone(
+            runtime.web_client(),
+        ))),
     };
     let data_dir = DesktopDataDirRuntime::new(
         runtime.app_data_dir().clone(),
@@ -119,6 +129,12 @@ pub(crate) fn build_local_runtimes(
         user_dialog_tab_counts_source: Arc::new(LocalUserDialogTabCountsSource::new(Arc::clone(
             runtime.web_client(),
         ))),
+        room_mutual_counts: vrcx_0_application::social::RoomMutualCountsRuntime::new(),
+        room_mutual_counts_source: Arc::new(
+            vrcx_0_outbound_adapters::LocalRoomMutualCountsSource::new(Arc::clone(
+                runtime.web_client(),
+            )),
+        ),
         translation: LocalTranslationAdapter::new(Arc::clone(runtime.web_client())),
     }
 }

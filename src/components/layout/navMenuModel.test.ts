@@ -1,10 +1,45 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
     createBaseDefaultNavLayout,
     getNavShortcutEntries,
+    getPathForNavEntry,
+    loadNavMenuModel,
     type NavMenuItem
 } from './navMenuModel';
+
+const mocks = vi.hoisted(() => ({
+    getString: vi.fn(),
+    setString: vi.fn()
+}));
+
+vi.mock('@/repositories/configRepository', () => ({
+    default: {
+        getString: mocks.getString,
+        setString: mocks.setString
+    }
+}));
+
+// 模拟 i18next 的缺键行为：语言包里没有该键时原样返回键名。
+function createTranslate(messages: Record<string, string> = {}) {
+    return (key: string) => messages[key] ?? key;
+}
+
+async function loadStoredLayout(
+    layout: unknown,
+    messages: Record<string, string> = {}
+) {
+    mocks.getString.mockResolvedValue(JSON.stringify(layout));
+    return loadNavMenuModel({
+        dashboards: [],
+        t: createTranslate(messages)
+    });
+}
+
+function getFolderName(model: Awaited<ReturnType<typeof loadNavMenuModel>>) {
+    const folder = model.layout.find((entry) => entry.type === 'folder');
+    return folder?.type === 'folder' ? folder.name : '';
+}
 
 describe('navMenuModel defaults', () => {
     it('places browse history directly after search', () => {
@@ -19,10 +54,53 @@ describe('navMenuModel defaults', () => {
         });
     });
 
+    it('places the watch list directly after friend locations', () => {
+        const layout = createBaseDefaultNavLayout((key: string) => key);
+        const friendLocationsIndex = layout.findIndex(
+            (entry) =>
+                entry.type === 'item' && entry.key === 'friends-locations'
+        );
+
+        expect(layout[friendLocationsIndex + 1]).toEqual({
+            type: 'item',
+            key: 'watched-users'
+        });
+    });
+
     it('keeps mutual friends as a top-level default item', () => {
         const layout = createBaseDefaultNavLayout((key: string) => key);
 
         expect(layout).toContainEqual({ type: 'item', key: 'charts-mutual' });
+    });
+
+    it('keeps the friend activity chart as a top-level default item', () => {
+        const layout = createBaseDefaultNavLayout((key: string) => key);
+
+        expect(layout).toContainEqual({
+            type: 'item',
+            key: 'charts-friend-activity'
+        });
+        expect(
+            getPathForNavEntry({
+                key: 'charts-friend-activity',
+                routeName: 'charts-friend-activity'
+            })
+        ).toBe('/charts/friend-activity');
+    });
+
+    it('keeps the hot worlds chart as a top-level default item', () => {
+        const layout = createBaseDefaultNavLayout((key: string) => key);
+
+        expect(layout).toContainEqual({
+            type: 'item',
+            key: 'charts-hot-worlds'
+        });
+        expect(
+            getPathForNavEntry({
+                key: 'charts-hot-worlds',
+                routeName: 'charts-hot-worlds'
+            })
+        ).toBe('/charts/hot-worlds');
     });
 
     it('maps positions to leaf entries in customized order without exposing missing positions', () => {
@@ -59,5 +137,139 @@ describe('navMenuModel defaults', () => {
             [9, 'ninth']
         ]);
         expect(getNavShortcutEntries(menuItems.slice(0, 2))).toHaveLength(2);
+    });
+});
+
+describe('navMenuModel migrated layout', () => {
+    beforeEach(() => {
+        mocks.getString.mockReset();
+    });
+
+    it('falls back to the stored folder name when nameKey has no translation', async () => {
+        const model = await loadStoredLayout([
+            {
+                type: 'folder',
+                id: 'folder-dlc',
+                name: 'DLC 扩展',
+                nameKey: 'nav_tooltip.dlc',
+                icon: 'lucide:Folder',
+                items: ['feed']
+            }
+        ]);
+
+        expect(getFolderName(model)).toBe('DLC 扩展');
+        expect(
+            model.menuItems.find((item) => item.index === 'folder-dlc')?.title
+        ).toBe('DLC 扩展');
+    });
+
+    it('uses the translation when nameKey exists in the language pack', async () => {
+        const model = await loadStoredLayout(
+            [
+                {
+                    type: 'folder',
+                    id: 'folder-favorites',
+                    name: 'Favorites',
+                    nameKey: 'nav_tooltip.favorites',
+                    icon: 'lucide:Star',
+                    items: ['favorite-friends']
+                }
+            ],
+            { 'nav_tooltip.favorites': '收藏' }
+        );
+
+        expect(getFolderName(model)).toBe('收藏');
+    });
+
+    it('collects unsupported keys dropped from a migrated layout', async () => {
+        const model = await loadStoredLayout([
+            { type: 'item', key: 'feed' },
+            { type: 'item', key: 'friend-network' },
+            { type: 'item', key: 'charts-hot-worlds' },
+            { type: 'item', key: 'cloud-lookup' },
+            { type: 'item', key: 'explore-instances' },
+            {
+                type: 'folder',
+                id: 'folder-old',
+                name: '旧版分组',
+                items: ['friend-groups', 'charts-friend-activity', 'game-log']
+            }
+        ]);
+
+        // friend-network / friend-groups / charts-friend-activity /
+        // charts-hot-worlds / cloud-lookup 已移植：不再算「待支持」，
+        // 迁移过来的布局里直接可用。explore-instances 仍待支持。
+        expect(model.unsupportedKeys).toEqual(['explore-instances']);
+        expect(
+            model.menuItems.some(
+                (item) =>
+                    item.index === 'friend-network' ||
+                    item.children?.some(
+                        (child) => child.index === 'friend-network'
+                    )
+            )
+        ).toBe(true);
+        // cloud-lookup 已移植：迁移过来的布局条目直接可用。
+        expect(
+            model.menuItems.some(
+                (item) =>
+                    item.index === 'cloud-lookup' ||
+                    item.children?.some(
+                        (child) => child.index === 'cloud-lookup'
+                    )
+            )
+        ).toBe(true);
+        expect(
+            model.menuItems.some(
+                (item) =>
+                    item.index === 'charts-hot-worlds' ||
+                    item.children?.some(
+                        (child) => child.index === 'charts-hot-worlds'
+                    )
+            )
+        ).toBe(true);
+        // friend-groups 在迁移过来的文件夹里：作为子项保留下来。
+        expect(
+            model.menuItems.some((item) =>
+                item.children?.some((child) => child.index === 'friend-groups')
+            )
+        ).toBe(true);
+        // charts-friend-activity 同样已移植：迁移过来的文件夹里直接可用。
+        expect(
+            model.menuItems.some((item) =>
+                item.children?.some(
+                    (child) => child.index === 'charts-friend-activity'
+                )
+            )
+        ).toBe(true);
+        expect(
+            model.menuItems.some(
+                (item) => item.index === 'folder-old' && !item.children?.length
+            )
+        ).toBe(false);
+    });
+
+    it('reports no unsupported keys for a fully valid layout', async () => {
+        const model = await loadStoredLayout([
+            { type: 'item', key: 'feed' },
+            {
+                type: 'folder',
+                id: 'folder-social',
+                name: '社交',
+                nameKey: 'nav_tooltip.social',
+                items: ['friend-log']
+            }
+        ]);
+
+        expect(model.unsupportedKeys).toEqual([]);
+    });
+
+    it('does not report leftover dashboard keys as unsupported', async () => {
+        const model = await loadStoredLayout([
+            { type: 'item', key: 'feed' },
+            { type: 'item', key: 'dashboard-deleted' }
+        ]);
+
+        expect(model.unsupportedKeys).toEqual([]);
     });
 });

@@ -7,6 +7,8 @@ pub struct FriendLogUpsertInput<'a> {
     pub display_name: &'a str,
     pub trust_level: &'a str,
     pub friend_number: i64,
+    /// 名册头像 URL（缩略图尺寸）；空串表示本次没有头像信息，保留已有值。
+    pub avatar_url: &'a str,
     pub force_history: bool,
 }
 
@@ -15,6 +17,7 @@ pub struct FriendLogCurrent<'a> {
     pub display_name: &'a str,
     pub trust_level: &'a str,
     pub friend_number: i64,
+    pub avatar_url: &'a str,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,6 +33,8 @@ pub struct FriendLogUpsertPlan {
     pub display_name: String,
     pub trust_level: String,
     pub friend_number: i64,
+    /// 合并后的名册头像 URL：入参为空串时沿用已有值（空串不覆盖）。
+    pub avatar_url: String,
     pub history: Vec<FriendLogHistoryPlan>,
 }
 
@@ -58,6 +63,10 @@ pub fn plan_friend_log_upsert<E>(
     };
     let existing_trust_level = existing.map_or("", |existing| existing.trust_level.trim());
     let trust_level = first_non_empty([entry.trust_level, existing_trust_level, "Visitor"]);
+    // 头像与展示名同理：空串不覆盖已有值，避免没有头像信息的数据源
+    // （例如旧事件 / 精简补丁）把已知头像清空成黑头像。
+    let existing_avatar_url = existing.map_or("", |existing| existing.avatar_url);
+    let avatar_url = first_non_empty([entry.avatar_url, existing_avatar_url]);
     let history_row = |entry_type, previous_display_name: &str, previous_trust_level: &str| {
         FriendLogHistoryPlan {
             entry_type,
@@ -88,6 +97,7 @@ pub fn plan_friend_log_upsert<E>(
         display_name: display_name.to_string(),
         trust_level: trust_level.to_string(),
         friend_number,
+        avatar_url: avatar_url.to_string(),
         history,
     }))
 }

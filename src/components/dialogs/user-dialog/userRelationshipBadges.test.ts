@@ -7,6 +7,7 @@ describe('deriveUserRelationshipBadges', () => {
         expect(
             deriveUserRelationshipBadges({
                 isFriend: true,
+                isWatched: true,
                 friendRequestState: { incoming: true, outgoing: true },
                 moderationState: { block: true, mute: true },
                 avatarOverrideState: { hideAvatar: true },
@@ -22,6 +23,12 @@ describe('deriveUserRelationshipBadges', () => {
         ]);
     });
 
+    it('does not add a watched badge for friends because friend wins', () => {
+        expect(
+            deriveUserRelationshipBadges({ isFriend: true, isWatched: true })
+        ).toEqual(['friend']);
+    });
+
     it('prefers an incoming request over an outgoing one for non-friends', () => {
         expect(
             deriveUserRelationshipBadges({
@@ -33,6 +40,12 @@ describe('deriveUserRelationshipBadges', () => {
                 friendRequestState: { outgoing: true }
             })
         ).toEqual(['request-sent']);
+    });
+
+    it('marks a watched stranger without other states', () => {
+        expect(deriveUserRelationshipBadges({ isWatched: true })).toEqual([
+            'watched'
+        ]);
     });
 
     it('returns nothing for a stranger without moderation', () => {

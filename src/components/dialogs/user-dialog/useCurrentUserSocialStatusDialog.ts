@@ -25,13 +25,20 @@ type UseCurrentUserSocialStatusDialogProps = {
     currentUserSnapshot?: UserDialogProfileRecord | null;
     busy?: boolean;
     onSave: (patch: SocialStatusPatch) => Promise<boolean>;
+    /**
+     * 当前状态未知时不预选状态项（聚焦副号：presence 契约只给 online/idle/offline，
+     * 不带 VRChat 状态）。此时保存前必须由用户显式选择状态，
+     * 避免「只想改签名」把账号状态静默改掉。缺省保持原行为（未知按 active 兜底）。
+     */
+    requireExplicitStatus?: boolean;
 };
 
 export function useCurrentUserSocialStatusDialog({
     profile,
     currentUserSnapshot = null,
     busy: externalBusy = false,
-    onSave
+    onSave,
+    requireExplicitStatus = false
 }: UseCurrentUserSocialStatusDialogProps) {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
@@ -77,7 +84,10 @@ export function useCurrentUserSocialStatusDialog({
             return;
         }
         setDraft({
-            status: normalizeSelfStatusInput(profile.status) || 'active',
+            status:
+                normalizeSelfStatusInput(profile.status) ||
+                // 状态未知且要求显式选择：留空，保存时由 save() 拦下并提示。
+                (requireExplicitStatus ? '' : 'active'),
             statusDescription: String(profile.statusDescription || '').slice(
                 0,
                 32

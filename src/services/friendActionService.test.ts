@@ -36,7 +36,10 @@ vi.mock('./i18nService', () => ({
     default: { t: (key: string) => key }
 }));
 
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useModalStore } from '@/state/modalStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
 import { boopFriend, requestInviteFromFriend } from './friendActionService';
@@ -44,6 +47,24 @@ import {
     configureRecentActionCooldown,
     isActionRecent
 } from './recentActionService';
+
+/** 预置两个已保存账号（多账号 UI 可见），活跃会话为 usr_me。 */
+function seedTwoAccounts() {
+    useAccountRegistryStore.getState().setAccountRegistry({
+        accounts: ['usr_me', 'usr_other'].map((userId) => ({
+            userId,
+            displayName: userId,
+            username: userId,
+            avatarUrl: null,
+            session: 'warm' as const,
+            friendCount: null,
+            feedCount: null,
+            unreadNotificationCount: null
+        })),
+        identities: [],
+        order: ['usr_me', 'usr_other']
+    });
+}
 
 describe('friendActionService', () => {
     beforeEach(() => {
@@ -53,6 +74,9 @@ describe('friendActionService', () => {
         useRuntimeStore
             .getState()
             .setAuthBootstrap({ currentUserId: 'usr_me' });
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountScopeStore.getState().restoreMergedView();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
         useModalStore.setState({
             confirm: mocks.confirm,
             boopPrompt: mocks.boopPrompt
@@ -151,6 +175,56 @@ describe('friendActionService', () => {
         expect(mocks.toastError).toHaveBeenCalledWith({
             type: 'error',
             title: 'common.friend_action.failed_to_send_boop'
+        });
+    });
+
+    // —— 动作身份（actingUserId）三态 ——
+    it('does not pass actingUserId in the merged view', async () => {
+        seedTwoAccounts();
+
+        await requestInviteFromFriend({ id: 'usr_friend', label: 'Alice' });
+        await boopFriend({ id: 'usr_friend', label: 'Alice' });
+
+        expect(mocks.sendRequestInvite).toHaveBeenCalledWith({
+            receiverUserId: 'usr_friend'
+        });
+        expect(mocks.sendBoop).toHaveBeenCalledWith({
+            userId: 'usr_friend',
+            emoji: null
+        });
+    });
+
+    it('does not pass actingUserId when the focused account is the active one', async () => {
+        seedTwoAccounts();
+        useAccountScopeStore.getState().setFocusedUserId('usr_me');
+
+        await requestInviteFromFriend({ id: 'usr_friend', label: 'Alice' });
+        await boopFriend({ id: 'usr_friend', label: 'Alice' });
+
+        expect(mocks.sendRequestInvite).toHaveBeenCalledWith({
+            receiverUserId: 'usr_friend'
+        });
+        expect(mocks.sendBoop).toHaveBeenCalledWith({
+            userId: 'usr_friend',
+            emoji: null
+        });
+    });
+
+    it('passes actingUserId when focusing another saved account', async () => {
+        seedTwoAccounts();
+        useAccountScopeStore.getState().setFocusedUserId('usr_other');
+
+        await requestInviteFromFriend({ id: 'usr_friend', label: 'Alice' });
+        await boopFriend({ id: 'usr_friend', label: 'Alice' });
+
+        expect(mocks.sendRequestInvite).toHaveBeenCalledWith({
+            receiverUserId: 'usr_friend',
+            actingUserId: 'usr_other'
+        });
+        expect(mocks.sendBoop).toHaveBeenCalledWith({
+            userId: 'usr_friend',
+            emoji: null,
+            actingUserId: 'usr_other'
         });
     });
 });

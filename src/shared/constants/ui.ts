@@ -16,6 +16,22 @@ const navDefinitions = [
         routeName: 'friends-locations'
     },
     {
+        key: 'watched-users',
+        // 与档案对话框的「关注」动作保持同一图标，避免和收藏好友的 UserStar 撞车。
+        icon: 'lucide:ScanEye',
+        tooltip: 'watchedUsers.title',
+        labelKey: 'watchedUsers.title',
+        routeName: 'watched-users'
+    },
+    {
+        // 云端查询: 旧版 ri-cloud-line 沿用云朵语义。
+        key: 'cloud-lookup',
+        icon: 'lucide:Cloud',
+        tooltip: 'view.feed.cloud_lookup.header',
+        labelKey: 'view.feed.cloud_lookup.header',
+        routeName: 'cloud-lookup'
+    },
+    {
         key: 'game-log',
         icon: 'lucide:History',
         tooltip: 'nav_tooltip.game_log',
@@ -114,6 +130,23 @@ const navDefinitions = [
         routeName: 'my-avatars'
     },
     {
+        // 好友的模型：必须与 my-avatars（PersonStanding）和「收藏群组」
+        // （UsersRound）区分开；Users 已在 navIcons 注册且默认导航未占用。
+        key: 'friend-avatars',
+        icon: 'lucide:Users',
+        tooltip: 'view.friend_avatars.header',
+        labelKey: 'view.friend_avatars.header',
+        routeName: 'friend-avatars'
+    },
+    {
+        // 好友的世界：地球图标与「收藏世界」的 MapPinned 区分开。
+        key: 'friend-worlds',
+        icon: 'lucide:Globe',
+        tooltip: 'view.friend_worlds.header',
+        labelKey: 'view.friend_worlds.header',
+        routeName: 'friend-worlds'
+    },
+    {
         key: 'activity',
         icon: 'lucide:Activity',
         tooltip: 'view.activity.title',
@@ -126,6 +159,39 @@ const navDefinitions = [
         tooltip: 'view.charts.mutual_friend.tab_label',
         labelKey: 'view.charts.mutual_friend.tab_label',
         routeName: 'charts-mutual'
+    },
+    {
+        // 好友的好友：与关系图（Waypoints）区分开，用 Network 表示「好友的连接」。
+        key: 'friend-network',
+        icon: 'lucide:Network',
+        tooltip: 'friend_network.header',
+        labelKey: 'friend_network.header',
+        routeName: 'friend-network'
+    },
+    {
+        // 好友的活动图表：Activity 已被「活动记录」占用，用 ChartBar 表示「按天的活动图表」。
+        key: 'charts-friend-activity',
+        icon: 'lucide:ChartBar',
+        tooltip: 'view.charts.friend_activity.header',
+        labelKey: 'view.charts.friend_activity.header',
+        routeName: 'charts-friend-activity'
+    },
+    {
+        // 热门世界：旧版用火焰图标（ri-fire-line），沿用火焰语义。
+        key: 'charts-hot-worlds',
+        icon: 'lucide:Flame',
+        tooltip: 'view.charts.hot_worlds.tab_label',
+        labelKey: 'view.charts.hot_worlds.tab_label',
+        routeName: 'charts-hot-worlds'
+    },
+    {
+        // 群组中的好友：Users 已被「好友的模型」占用、UsersRound 被「收藏群组」占用，
+        // 用 Contact（通讯录）表示「按群组归类的好友名单」。
+        key: 'friend-groups',
+        icon: 'lucide:Contact',
+        tooltip: 'view.friend_groups.header',
+        labelKey: 'view.friend_groups.header',
+        routeName: 'friend-groups'
     },
     {
         key: 'tools',

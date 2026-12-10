@@ -140,6 +140,13 @@ export function buildInterfaceSection({
                 checked
             );
         },
+        onShowMutualFriendsBadgeChange: (checked: boolean) => {
+            saveBoolPreference(
+                'showMutualFriendsBadge',
+                'showMutualFriendsBadge',
+                checked
+            );
+        },
         onHideNicknamesChange: (checked: boolean) => {
             saveBoolPreference('hideNicknames', 'hideNicknames', !checked);
         },

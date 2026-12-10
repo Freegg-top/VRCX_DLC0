@@ -33,7 +33,13 @@ impl Drop for TestDir {
     }
 }
 
-fn test_services(name: &str) -> (TestDir, DesktopRuntimeServices) {
+fn test_services(
+    name: &str,
+) -> (
+    TestDir,
+    RuntimeHostDesktopAssemblyDeps,
+    DesktopRuntimeServices,
+) {
     let dir = TestDir::new(name);
     let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap());
     let storage = Arc::new(StorageService::new(&dir.path.join("storage.json")).unwrap());
@@ -57,12 +63,20 @@ fn test_services(name: &str) -> (TestDir, DesktopRuntimeServices) {
     let services =
         DesktopRuntimeServices::new(crate::state::build_desktop_runtime_services_deps(&context))
             .unwrap();
-    (dir, services)
+    (dir, context, services)
+}
+
+#[test]
+fn desktop_assembly_exposes_the_isolated_add_account_channel() {
+    let (_dir, context, _services) = test_services("add-account-channel");
+
+    // 添加账号必须跑在隔离客户端上；传输实现不可用时这里会退化为 false。
+    assert!(context.add_account_channel_available());
 }
 
 #[test]
 fn game_log_side_effect_observer_merges_and_resets_now_playing() {
-    let (_dir, services) = test_services("now-playing-observer");
+    let (_dir, _context, services) = test_services("now-playing-observer");
     let event = GameLogSideEffectEvent::NowPlaying(Box::new(NowPlayingPayload {
         name: Some("Test Track".into()),
         position: Some(42),

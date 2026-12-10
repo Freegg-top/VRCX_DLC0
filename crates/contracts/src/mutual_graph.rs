@@ -37,3 +37,18 @@ pub struct MutualGraphSnapshotOutput {
     pub links: Vec<MutualGraphLinkOutput>,
     pub meta: Vec<MutualGraphMetaOutput>,
 }
+
+/// 关注玩家的共同好友快照（档案对话框「共同好友」页签数据通路，
+/// VRCX_DLC 原版 mutualSyncCoordinator 降级语义：只要 mutual 比对得出就双向展示）。
+#[derive(Clone, Debug, Default, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchedUserMutualFriendsOutput {
+    /// 查询目标玩家 id。
+    pub user_id: String,
+    /// 目标是关注玩家时：后台比对得出的共同好友（我的好友 id，按字典序）。
+    pub mutual_friend_ids: Vec<String>,
+    /// 目标是我的好友时：把该好友记为共同好友的关注玩家 id 列表（反向可见）。
+    pub watched_mutual_user_ids: Vec<String>,
+    /// 最近一次成功比对的 ISO-8601 时间戳（未比对过为空串）。
+    pub last_refreshed_at: String,
+}

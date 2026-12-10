@@ -3,6 +3,7 @@ import {
     type SocialUnfriendBatchItemResult,
     type SocialUnfriendBatchResult
 } from '@/platform/tauri/bindings';
+import { resolveActingUserId } from '@/services/actingIdentityService';
 import { signalFriendLogChanged } from '@/services/friendLogMutationService';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
@@ -77,11 +78,26 @@ async function deleteFriend({
         throw new Error('deleteFriend requires a friend user id.');
     }
 
+    // 聚焦非活跃账号 → 以该账号身份删好友；合流 / 聚焦活跃账号 → 不传字段。
+    const actingUserId = resolveActingUserId();
     try {
         const outcome = await commands.appSocialUnfriend({
             targetUserId: normalizedUserId,
-            targetDisplayName: normalizeUserId(friend?.displayName)
+            targetDisplayName: normalizeUserId(friend?.displayName),
+            ...(actingUserId ? { actingUserId } : {})
         });
+        if (actingUserId) {
+            // 切身份：副号的好友关系不进主会话快照，也不触发主会话的好友日志刷新
+            // （活跃账号的好友列表没变）。主会话 scope 校验在这里不适用，直接按成功返回。
+            return {
+                stale: false,
+                userId: normalizedUserId,
+                localError:
+                    outcome.status === 'remoteOkLocalFailed'
+                        ? (outcome.localError ?? undefined)
+                        : undefined
+            };
+        }
         if (
             !currentAuthScopeMatches(normalizeUserId(currentUserId), endpoint)
         ) {
@@ -102,6 +118,10 @@ async function deleteFriend({
                     : undefined
         };
     } catch (error) {
+        if (actingUserId) {
+            // 副号失败（含凭据过期）原样抛给调用方，由它按后端文案提示。
+            throw error;
+        }
         if (
             !currentAuthScopeMatches(normalizeUserId(currentUserId), endpoint)
         ) {
@@ -114,6 +134,13 @@ async function deleteFriend({
     }
 }
 
+/**
+ * 批量删好友。
+ *
+ * 注意：bindings 的 `SocialUnfriendBatchInput` 没有 `actingUserId`
+ * （单条 `appSocialUnfriend` 才有），所以批量删除只能走主会话；
+ * 聚焦非活跃账号时不做切身份，避免「看的是 A 的行、删的是 B 的好友」。
+ */
 async function deleteFriends({
     expectedEndpoint,
     expectedOwnerUserId,

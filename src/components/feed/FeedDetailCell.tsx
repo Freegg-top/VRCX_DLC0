@@ -5,13 +5,16 @@ import {
     LogFilterMenuItems,
     type LogFilterCommands
 } from '@/components/data-table/LogFilterContextMenu';
+import { cn } from '@/lib/utils';
+import { openGroupDialog } from '@/services/dialogService';
 import { parseLocation } from '@/shared/utils/location';
 import { replaceBioSymbols } from '@/shared/utils/string';
 import { userStatusLabel } from '@/shared/utils/userStatus';
+import { Button } from '@/ui/shadcn/button';
 
 import { AvatarInfoLine } from './FeedAvatarInfoLine';
 import { FeedLocationLink } from './FeedLocationLink';
-import { resolveFeedLocationForDisplay } from './feedRows';
+import { normalizeFeedId, resolveFeedLocationForDisplay } from './feedRows';
 import { FeedStatusBadge } from './FeedStatusBadge';
 import type { FeedLocationActionPayload, FeedRow } from './feedTypes';
 
@@ -23,6 +26,27 @@ type FeedDetailCellProps = {
     onOpenPreviousInstances?(payload?: FeedLocationActionPayload): void;
     row: FeedRow;
 };
+
+// 群组变更徽标沿用 FeedStatusBadge 的“状态点 + 文案”结构。
+function GroupChangeBadge({ changeType }: { changeType: 'joined' | 'left' }) {
+    const { t } = useTranslation();
+    return (
+        <span className="inline-flex min-w-0 shrink-0 items-center gap-1.5">
+            <span
+                aria-hidden="true"
+                className={cn(
+                    'size-2.5 shrink-0 rounded-full',
+                    changeType === 'joined'
+                        ? 'bg-[var(--status-online)]'
+                        : 'bg-slate-400'
+                )}
+            />
+            <span className="text-muted-foreground truncate">
+                {t(`view.feed.group_change.${changeType}`)}
+            </span>
+        </span>
+    );
+}
 
 function FeedDetailCell({
     filterCommands,
@@ -59,6 +83,34 @@ function FeedDetailCell({
                 onOpenPreviousInstances={onOpenPreviousInstances}
                 worldName={row?.worldName}
             />
+        );
+    }
+
+    if (type === 'GroupChange') {
+        // location 列约定承载 groupId（与实时投影/持久化投影保持一致）。
+        const groupId = normalizeFeedId(row?.location);
+        const groupName = normalizeFeedId(row?.groupName) || groupId;
+        // 合同只有 joined/left 两种值，异常值按 joined 展示即可保持兜底简单。
+        const changeType = row?.changeType === 'left' ? 'left' : 'joined';
+
+        return (
+            <div className="flex min-w-0 items-center gap-2 text-sm">
+                <Button
+                    type="button"
+                    variant="ghost"
+                    className="hover:text-content-primary h-auto max-w-full min-w-0 justify-start p-0 text-left font-medium hover:bg-transparent"
+                    disabled={!groupId}
+                    onClick={() =>
+                        openGroupDialog({
+                            groupId,
+                            title: groupName || undefined
+                        })
+                    }
+                >
+                    <span className="min-w-0 truncate">{groupName}</span>
+                </Button>
+                <GroupChangeBadge changeType={changeType} />
+            </div>
         );
     }
 

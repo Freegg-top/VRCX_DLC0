@@ -1,4 +1,5 @@
 mod feed_cleanup;
+mod friend_avatar_history;
 mod moderation;
 mod my_avatars;
 mod ports;
@@ -8,6 +9,7 @@ mod remote_mutations;
 pub use feed_cleanup::{
     cleanup_avatar_feed_history, AvatarFeedCleanupOutcome, AvatarFeedCleanupStatus,
 };
+pub use friend_avatar_history::{probe_friend_avatar_deletion, FriendAvatarProbeRemote};
 pub use moderation::{
     execute_avatar_moderation_mutation, get_avatar_moderations, AvatarModerationDeps,
     AvatarModerationRuntime,
@@ -17,7 +19,7 @@ pub use my_avatars::{
 };
 pub use ports::{
     AvatarCacheStore, AvatarFeedCleanupStore, AvatarRemote, AvatarRemoteFuture,
-    AvatarRemoteMutation, MyAvatarsStore,
+    AvatarRemoteMutation, FriendAvatarUsageStore, MyAvatarsStore,
 };
 pub use provider_block::cloudflare_block;
 pub use remote_mutations::{

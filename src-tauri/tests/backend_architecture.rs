@@ -725,6 +725,7 @@ fn expensive_tauri_operations_leave_the_async_workers() {
         ("host/shell.rs", "app__get_file_base64"),
         ("host/shell.rs", "app__write_config_file_with_cache_cleanup"),
         ("local/worlds.rs", "app__world_friend_visits"),
+        ("local/worlds.rs", "app__friend_worlds"),
         ("host/shell.rs", "app__open_link"),
         ("host/shell.rs", "app__open_discord_profile"),
         ("host/shell.rs", "app__open_vrcx_app_data_folder"),

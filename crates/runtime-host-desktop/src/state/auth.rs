@@ -1,14 +1,18 @@
 use vrcx_0_application_core::RuntimeOperationStatus;
 
 use vrcx_0_application::auth::{
-    AutoLoginOutcome, AutoLoginStartInput, LoginSessionCancelInput, LoginSessionEnd,
-    LoginSessionRespondInput, LoginSessionStartInput, LoginSessionState, SavedAuthSnapshot,
+    AddAccountCancelInput, AddAccountDevicePollInput, AddAccountStartInput, AddAccountState,
+    AddAccountVerifyInput, AutoLoginOutcome, AutoLoginStartInput, LoginSessionCancelInput,
+    LoginSessionEnd, LoginSessionRespondInput, LoginSessionStartInput, LoginSessionState,
+    SavedAuthSnapshot,
 };
 use vrcx_0_composition::Result;
 
 use super::DesktopRuntimeHostState;
 
 impl DesktopRuntimeHostState {
+    /// 读取当前内部会话的 auth scope；没有会话时返回结构化的
+    /// `NoActiveSession`（不是普通命令失败），前端可据此渲染空状态。
     pub fn require_active_scope(
         &self,
         requirement: &str,
@@ -17,10 +21,9 @@ impl DesktopRuntimeHostState {
         if scope.active && !scope.current_user_id.trim().is_empty() {
             Ok(scope)
         } else {
-            Err(vrcx_0_application_core::Error::Custom(format!(
+            Err(vrcx_0_composition::Error::NoActiveSession(format!(
                 "{requirement} requires an authenticated session."
-            ))
-            .into())
+            )))
         }
     }
 
@@ -101,6 +104,41 @@ impl DesktopRuntimeHostState {
         self.runtime.end_login_session(input).await
     }
 
+    /// 添加账号：独立登录通道，不结束也不切换当前活跃会话。
+    pub async fn start_add_account(&self, input: AddAccountStartInput) -> AddAccountState {
+        let diagnostics = self.runtime.desktop_assembly().diagnostics();
+        diagnostics.record_command(
+            "app__account_add_start",
+            RuntimeOperationStatus::Running,
+            "Starting an add-account login attempt.",
+        );
+        let result = self.runtime.start_add_account(input).await;
+        diagnostics.record_command(
+            "app__account_add_start",
+            RuntimeOperationStatus::Ok,
+            format!("status={result:?}"),
+        );
+        result
+    }
+
+    pub async fn verify_add_account_two_factor(
+        &self,
+        input: AddAccountVerifyInput,
+    ) -> AddAccountState {
+        self.runtime.verify_add_account_two_factor(input).await
+    }
+
+    pub async fn poll_add_account_device_code(
+        &self,
+        input: AddAccountDevicePollInput,
+    ) -> AddAccountState {
+        self.runtime.poll_add_account_device_code(input).await
+    }
+
+    pub async fn cancel_add_account(&self, input: AddAccountCancelInput) -> AddAccountState {
+        self.runtime.cancel_add_account(input).await
+    }
+
     pub fn active_owner_id(&self) -> Option<vrcx_0_core::OwnerId> {
         let auth_scope = self.runtime.desktop_assembly().auth_scope().snapshot();
         auth_scope
@@ -110,5 +148,12 @@ impl DesktopRuntimeHostState {
 
     pub fn auth_scope_snapshot(&self) -> vrcx_0_application_core::RuntimeAuthScopeSnapshot {
         self.runtime.desktop_assembly().auth_scope().snapshot()
+    }
+
+    /// 内部会话状态：谁在提供会话 / 哪些账号在线（无会话时 active = None）。
+    pub fn runtime_session_state(
+        &self,
+    ) -> Result<vrcx_0_application::accounts::RuntimeSessionState> {
+        self.runtime.runtime_session_state()
     }
 }

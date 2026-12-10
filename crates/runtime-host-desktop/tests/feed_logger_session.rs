@@ -261,6 +261,7 @@ fn gps_rows(db: &DatabaseService) -> i64 {
         db,
         FeedRowsQueryInput {
             user_id: SELF.into(),
+            owner_user_ids: None,
             mode: FeedQueryMode::Lookup,
             search: String::new(),
             filters: Vec::new(),

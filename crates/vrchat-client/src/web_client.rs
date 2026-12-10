@@ -237,6 +237,15 @@ fn normalize_execute_result(result: Result<(i32, String)>) -> Result<(i32, Strin
     }
 }
 
+fn normalize_execute_result_with_retry_after(
+    result: Result<(i32, String, Option<u64>)>,
+) -> Result<(i32, String, Option<u64>)> {
+    match result {
+        Ok(values) => Ok(values),
+        Err(error) => Ok((-1, error.to_string(), None)),
+    }
+}
+
 fn response_body_from_bytes(status: i32, content_type: &str, bytes: &[u8]) -> (i32, String) {
     if content_type.starts_with("image/") {
         return (
@@ -260,11 +269,37 @@ async fn execute_request(
     request: reqwest::Request,
     response_body_limit: Option<usize>,
 ) -> Result<(i32, String)> {
+    let (status, body, _retry_after) =
+        execute_request_with_retry_after(client, request, response_body_limit).await?;
+    Ok((status, body))
+}
+
+/// 从响应头读取 `Retry-After`（秒）。
+///
+/// VRChat 的限流响应给的是整数秒；HTTP-date 形式（RFC7231 允许）这里不解码，
+/// 调用方会退回到保守的默认退避时间。
+fn retry_after_seconds(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    let value = headers
+        .get(reqwest::header::RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .trim();
+    value.parse::<u64>().ok()
+}
+
+/// 与 `execute_request` 相同，但把 `Retry-After`（秒）一并带回给调用方，
+/// 供 429 全局退避使用。
+async fn execute_request_with_retry_after(
+    client: &Client,
+    request: reqwest::Request,
+    response_body_limit: Option<usize>,
+) -> Result<(i32, String, Option<u64>)> {
     let mut response = client
         .execute(request)
         .await
         .map_err(|e| Error::Custom(e.to_string()))?;
     let status = response.status().as_u16() as i32;
+    let retry_after = retry_after_seconds(response.headers());
     let content_type = response
         .headers()
         .get(CONTENT_TYPE)
@@ -303,7 +338,8 @@ async fn execute_request(
             }
             bytes.extend_from_slice(&chunk);
         }
-        return Ok(response_body_from_bytes(status, &content_type, &bytes));
+        let (status, body) = response_body_from_bytes(status, &content_type, &bytes);
+        return Ok((status, body, retry_after));
     }
 
     if content_type.starts_with("image/") || content_type == "application/octet-stream" {
@@ -311,13 +347,14 @@ async fn execute_request(
             .bytes()
             .await
             .map_err(|e| Error::Custom(e.to_string()))?;
-        Ok(response_body_from_bytes(status, &content_type, &bytes))
+        let (status, body) = response_body_from_bytes(status, &content_type, &bytes);
+        Ok((status, body, retry_after))
     } else {
         let body = response
             .text()
             .await
             .map_err(|e| Error::Custom(e.to_string()))?;
-        Ok((status, body))
+        Ok((status, body, retry_after))
     }
 }
 
@@ -448,7 +485,17 @@ impl WebClient {
     pub async fn execute(&self, request: WebExecuteRequest) -> Result<(i32, String)> {
         let result = self.do_execute(request).await;
 
-        normalize_execute_result(result)
+        normalize_execute_result_with_retry_after(result).map(|(status, body, _)| (status, body))
+    }
+
+    /// 执行请求并带回 `Retry-After`（秒），429 全局退避依赖它。
+    pub async fn execute_with_retry_after(
+        &self,
+        request: WebExecuteRequest,
+    ) -> Result<(i32, String, Option<u64>)> {
+        let result = self.do_execute(request).await;
+
+        normalize_execute_result_with_retry_after(result)
     }
 
     pub async fn execute_external(
@@ -519,7 +566,10 @@ impl WebClient {
         execute_request(&client, request, response_body_limit).await
     }
 
-    async fn do_execute(&self, mut request: WebExecuteRequest) -> Result<(i32, String)> {
+    async fn do_execute(
+        &self,
+        mut request: WebExecuteRequest,
+    ) -> Result<(i32, String, Option<u64>)> {
         let response_body_limit = request.response_body_limit;
         let upload = std::mem::take(&mut request.upload);
         let request = match upload {
@@ -550,7 +600,7 @@ impl WebClient {
             WebUploadMode::Multipart { parts } => self.build_multipart_request(&request, parts)?,
         };
 
-        execute_request(&self.client, request, response_body_limit).await
+        execute_request_with_retry_after(&self.client, request, response_body_limit).await
     }
 
     fn build_standard_request(&self, request: &mut WebExecuteRequest) -> Result<reqwest::Request> {

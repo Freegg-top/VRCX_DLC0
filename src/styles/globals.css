@@ -125,6 +125,19 @@
     --platform-pc: #0078d4;
     --platform-quest: #3ddc84;
     --platform-ios: #8e8e93;
+    /*
+     * 多账号身份槽位（6 槽）。账号色由 md5(userId) % 6 派生，
+     * 冲突时线性回绕重掷。应用自有 token，不进社区主题覆盖块：
+     * 账号色必须跨主题保持可辨识。
+     */
+    --account-slot-1: #963d3a;
+    --account-slot-2: #956300;
+    --account-slot-3: #005211;
+    --account-slot-4: #006569;
+    --account-slot-5: #1467c2;
+    --account-slot-6: #5d2869;
+    /* 纹章实心底上的反色墨字 */
+    --account-sigil-ink: #ffffff;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -353,6 +366,14 @@
     --status-offline-alt: #808080;
     --status-offline-card: #737f8d;
     --status-active: #f4e05e;
+    /* 多账号身份槽位（暗色），与 :root 的亮色槽位一一对应 */
+    --account-slot-1: #fb9890;
+    --account-slot-2: #ffc673;
+    --account-slot-3: #66ac69;
+    --account-slot-4: #24c1c9;
+    --account-slot-5: #639be1;
+    --account-slot-6: #f2b9ff;
+    --account-sigil-ink: #0e0e0e;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
     --chart-3: oklch(0.439 0 0);
@@ -1460,6 +1481,19 @@
 @keyframes owner-spin {
     to {
         --owner-angle: 360deg;
+    }
+}
+
+/* 侧栏聚焦头像的呼吸：scale 1.0 → 1.04 循环（rail 宽 36px，1.06 会裁边；
+   reduced motion 时不挂这个动画）。 */
+@keyframes account-focus-breathe {
+    0%,
+    100% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.04);
     }
 }
 

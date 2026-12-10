@@ -38,9 +38,15 @@ pub async fn app__vrchat_group_order_get(
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, AppError> {
     require_host_capability(HostCapability::RegistryPrefs)?;
-    let scope = state
+    // 读路径降级：没有内部会话时返回空列表（明确空状态），不报错。
+    let scope = match state
         .runtime_host()
-        .require_active_scope("Reading the in-game group order")?;
+        .require_active_scope("Reading the in-game group order")
+    {
+        Ok(scope) => scope,
+        Err(vrcx_0_composition::Error::NoActiveSession(_)) => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    };
     run_blocking("group order read", move || {
         vrchat_registry::get_group_order(&scope.current_user_id)
     })

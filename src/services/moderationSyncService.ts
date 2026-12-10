@@ -45,6 +45,14 @@ export async function refreshModerationSync(
     return result;
 }
 
+/**
+ * 屏蔽 / 禁言等 moderation 变更（`appModerationSyncUpdate`）。
+ *
+ * `actingUserId` 由调用方显式传入（用户对话框的屏蔽 / 禁言 / 取消在聚焦非活跃
+ * 账号时带身份）；这里不做统一解析 —— moderation 页的删除行读的是活跃账号的
+ * 快照（`refreshModerationSync` 没有动作身份），必须留在主会话，
+ * 否则会出现「看的是 A 的行、删的是 B 的屏蔽」。
+ */
 export async function updateModerationSync(
     input: ModerationSyncUpdateInput
 ): Promise<ModerationSyncUpdateResult> {

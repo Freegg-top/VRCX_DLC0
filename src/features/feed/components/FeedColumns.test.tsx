@@ -48,11 +48,12 @@ function createMeta(): FeedTableMeta {
 }
 
 describe('useFeedColumns', () => {
-    it('defaults to time, user, type, detail and only locks the expander visible', () => {
+    it('defaults to owner, time, user, type, detail and locks the fixed columns', () => {
         const { result } = renderHook(() => useFeedColumns(createMeta(), true));
 
         expect(result.current.map((column) => column.id)).toEqual([
             'expander',
+            'owner',
             'created_at',
             'displayName',
             'type',
@@ -62,7 +63,12 @@ describe('useFeedColumns', () => {
             result.current
                 .filter((column) => column.enableHiding === false)
                 .map((column) => column.id)
-        ).toEqual(['expander']);
+        ).toEqual(['expander', 'owner']);
+
+        const owner = result.current.find((column) => column.id === 'owner');
+        expect(owner?.size).toBe(28);
+        expect(owner?.enableSorting).toBe(false);
+        expect(owner?.enableResizing).toBe(false);
     });
 
     it('defaults the time column narrower for the clock-only live stream', () => {

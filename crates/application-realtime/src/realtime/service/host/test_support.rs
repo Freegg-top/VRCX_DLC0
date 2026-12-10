@@ -257,6 +257,7 @@ pub(super) fn friend_log_history_query(
 pub fn feed_lookup_input(user_id: String) -> FeedRowsQueryInput {
     FeedRowsQueryInput {
         user_id,
+        owner_user_ids: None,
         mode: FeedQueryMode::Lookup,
         search: String::new(),
         filters: Vec::new(),
@@ -596,6 +597,20 @@ impl crate::RealtimeRemoteRequests for TestRealtimeRemoteRequests {
         group_id: String,
     ) -> Result<vrcx_0_contracts::vrchat_api::VrchatRequest> {
         Ok(test_request(endpoint, &format!("/groups/{group_id}")))
+    }
+
+    fn user_mutual_friends(
+        &self,
+        endpoint: String,
+        user_id: String,
+        _n: i32,
+        _offset: i32,
+    ) -> Result<(String, vrcx_0_contracts::vrchat_api::VrchatRequest)> {
+        let user_id = user_id.trim().to_string();
+        Ok((
+            user_id.clone(),
+            test_request(endpoint, &format!("/users/{user_id}/mutuals/friends")),
+        ))
     }
 
     fn invite_send(

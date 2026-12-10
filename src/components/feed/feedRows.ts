@@ -172,10 +172,15 @@ export function buildFeedFavoriteIdSet({
 
 export function getFeedRowId(row: FeedRow | null | undefined) {
     const type = row?.type ?? '';
+    // 合流查询的行 id / sourceRank 来自各自账号的表，跨账号必然撞号：
+    // 带上 owner 前缀才能让行主键（表格 getRowId、翻页去重）在合流态保持唯一。
+    // 单账号查询的行没有 ownerUserId，键格式与原来完全一致。
+    const owner = normalizeFeedId(row?.ownerUserId);
+    const ownerPrefix = owner ? `owner:${owner}:` : '';
     if (row?.rowId != null) {
-        return `row:${type}:${row.sourceRank ?? ''}:${row.rowId}`;
+        return `${ownerPrefix}row:${type}:${row.sourceRank ?? ''}:${row.rowId}`;
     }
-    return `${type}:${row?.created_at ?? ''}:${row?.userId ?? ''}:${row?.location ?? ''}`;
+    return `${ownerPrefix}${type}:${row?.created_at ?? ''}:${row?.userId ?? ''}:${row?.location ?? ''}`;
 }
 
 export function resolveFeedStatusMeta(status: string | null | undefined) {

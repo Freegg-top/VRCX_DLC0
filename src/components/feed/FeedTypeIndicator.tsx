@@ -4,7 +4,8 @@ import {
     LogOutIcon,
     MapPinIcon,
     PencilLineIcon,
-    PersonStandingIcon
+    PersonStandingIcon,
+    UsersIcon
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -24,7 +25,11 @@ const TYPE_ICONS: Record<string, { Icon: LucideIcon; className: string }> = {
         Icon: PersonStandingIcon,
         className: 'text-muted-foreground opacity-70'
     },
-    Bio: { Icon: FileTextIcon, className: 'text-muted-foreground opacity-70' }
+    Bio: { Icon: FileTextIcon, className: 'text-muted-foreground opacity-70' },
+    GroupChange: {
+        Icon: UsersIcon,
+        className: 'text-muted-foreground opacity-70'
+    }
 };
 
 function FeedTypeIndicator({

@@ -1,0 +1,865 @@
+// @vitest-environment jsdom
+
+import {
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    waitFor
+} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+
+// —— 重量级依赖全部打桩：本测试只验证 SidePanelSelfHeader 的聚焦/合流分支结构 ——
+// （服务链路在别的测试里已有覆盖，这里 mock 掉以避免 tauri / react-query 副作用）
+
+// 自账号动作 hook：返回稳定的空动作，避免拉入 currentUserProfileService 等服务链；
+// 同时记录入参，用于断言「聚焦副号带 actingUserId / 合流态与聚焦活跃不带」。
+const selfActionsMocks = vi.hoisted(() => {
+    const actions = {
+        applyCurrentUserStatusPreset: vi.fn(),
+        changeCurrentUserStatus: vi.fn(),
+        editCurrentUserSocialStatus: vi.fn(),
+        openFriend: vi.fn(),
+        setCurrentUserStatusDescription: vi.fn(),
+        socialStatusDialog: null as unknown
+    };
+    return {
+        actions,
+        useFriendsSidebarActions: vi.fn(
+            (_input: Record<string, unknown>) => actions
+        )
+    };
+});
+vi.mock(
+    '@/components/sidebar/friends-sidebar/useFriendsSidebarActions',
+    () => ({
+        useFriendsSidebarActions: selfActionsMocks.useFriendsSidebarActions
+    })
+);
+
+// 社会状态编辑对话框：SSR 下渲染为空即可（controller 不被消费）。
+vi.mock('@/components/dialogs/user-dialog/UserSelfEditDialogs', () => ({
+    CurrentUserSocialStatusDialog: () => null
+}));
+
+// 实例位置元数据 hook：避免 tanstack query / world 档案仓储链。
+vi.mock('@/components/location/useLocationMetadata', () => ({
+    useLocationMetadata: () => null
+}));
+
+// 头像装饰（相框/铭牌）：避免 vrchatMediaRepository 链。
+vi.mock('@/components/ProfileDecorations', () => ({
+    ProfileAvatarFrame: () => null,
+    ProfileNameplate: () => null,
+    useDecorationHover: () => ({ hoverProps: {}, active: false })
+}));
+
+// 好友行显示解析：返回最小字段（displayName/imageUrl/displaySource），供合流卡渲染。
+vi.mock('@/components/sidebar/friends-sidebar/FriendsSidebarFriendRow', () => ({
+    resolveFriendRowDisplay: (row: Record<string, unknown> | null) => ({
+        displaySource: row,
+        imageUrl: (row?.iconUrl as string) || '',
+        displayName: (row?.displayName as string) || '',
+        nameStyle: undefined
+    })
+}));
+
+// 侧栏位置行：合流态测试不渲染位置副行，避免 dialogService 等链路。
+vi.mock('@/components/sidebar/friends-sidebar/FriendsSidebarLocation', () => ({
+    resolveFriendRowLocationState: () => ({
+        displayLocation: '',
+        displayTraveling: false,
+        metadataHint: '',
+        showLocationSubline: false
+    }),
+    StaticSidebarLocation: () => null
+}));
+
+// 启动模式菜单组：避免 launchService / directAccessService 链。
+vi.mock('@/components/launch/LaunchModeContextMenuGroup', () => ({
+    LaunchModeContextMenuGroup: () => null
+}));
+
+// 最近动作服务：避免 browserStorage 副作用。
+vi.mock('@/services/recentActionService', () => ({
+    isActionRecent: () => false,
+    recordRecentAction: vi.fn()
+}));
+
+// 隐私锁定已从自账号卡移出（→ SidePanelAccountArea 的独立图标按钮），
+// 这里不再需要 privacyLockService 替身；toast 仍可能被间接引用，保留空实现。
+vi.mock('@/services/toastService', () => ({
+    toast: { add: vi.fn(), close: vi.fn() }
+}));
+// 头像媒体解析：返回空 URL 即可。
+vi.mock('@/services/entityMediaService', () => ({
+    userImage: () => '',
+    getNameColour: () => undefined
+}));
+
+// B 线在场契约：组件只消费服务层的「引用计数轮询快照」（useSyncExternalStore），
+// 这里用内存快照替身；个别用例通过 presenceMocks.setRows 覆盖。
+const presenceMocks = vi.hoisted(() => {
+    const listeners = new Set<() => void>();
+    let snapshot: Record<string, AccountPresence> = {};
+    return {
+        startAccountPresenceWatch: vi.fn(() => () => {}),
+        subscribeAccountPresences: (listener: () => void) => {
+            listeners.add(listener);
+            return () => {
+                listeners.delete(listener);
+            };
+        },
+        getAccountPresenceSnapshot: () => snapshot,
+        /** 测试用：替换快照并通知订阅者。 */
+        setRows(rows: AccountPresence[]) {
+            snapshot = Object.fromEntries(
+                rows.map((row) => [row.ownerUserId, row])
+            );
+            for (const listener of listeners) {
+                listener();
+            }
+        },
+        reset() {
+            snapshot = {};
+            listeners.clear();
+        }
+    };
+});
+vi.mock('@/services/accountPresenceService', () => presenceMocks);
+
+// 账号注册表服务：侧栏自己水合注册表（账号区在侧栏顶部，两种窗口模式都在）。
+// 默认水合是空操作；回归用例通过 registryMocks.ensureAccountRegistryLoaded
+// 模拟「异步水合完成后账号才落到 store」。
+const registryMocks = vi.hoisted(() => ({
+    ensureAccountRegistryLoaded: vi.fn(() => Promise.resolve()),
+    reloadAccountRegistry: vi.fn(() => Promise.resolve()),
+    refreshAccountSyncStates: vi.fn(() => Promise.resolve()),
+    startAccountSyncStatusWatch: vi.fn(() => () => {})
+}));
+vi.mock('@/services/accountRegistryService', () => registryMocks);
+
+// 「多账号模式」总开关：测试里不读配置（否则异步水合会把总开关写回 true）。
+vi.mock('@/services/multiAccountSettingsService', () => ({
+    ensureMultiAccountSettingsLoaded: vi.fn(() => Promise.resolve()),
+    readMultiAccountEnabled: vi.fn(() => Promise.resolve(true)),
+    writeMultiAccountEnabled: vi.fn((enabled: boolean) =>
+        Promise.resolve(enabled)
+    )
+}));
+
+// 配置仓储：useFriendsSidebarPreferences 仅在 effect 中调用（SSR 不执行）。
+vi.mock('@/repositories/configRepository', () => ({
+    default: new Proxy(
+        {},
+        {
+            get: () => vi.fn(() => Promise.resolve(undefined))
+        }
+    )
+}));
+
+import type { AccountPresence } from '@/platform/tauri/bindings';
+import type { AccountRecord } from '@/shared/accounts/identity';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
+import { useRuntimeStore } from '@/state/runtimeStore';
+
+import { SidePanelSelfHeader } from './SidePanelSelfHeader';
+
+// 构造注册表账号记录（默认温备离线态）。
+function accountRecord(
+    userId: string,
+    overrides: Partial<AccountRecord> = {}
+): AccountRecord {
+    return {
+        userId,
+        displayName: userId,
+        username: userId,
+        avatarUrl: null,
+        session: 'offline',
+        friendCount: null,
+        feedCount: null,
+        unreadNotificationCount: null,
+        ...overrides
+    };
+}
+
+// 预置注册表：账号记录 + 身份（槽位/缩写）+ 顺序。
+function seedRegistry(accounts: AccountRecord[]) {
+    useAccountRegistryStore.getState().setAccountRegistry({
+        accounts,
+        identities: accounts.map((account, index) => ({
+            userId: account.userId,
+            slot: ((index % 6) + 1) as 1 | 2 | 3 | 4 | 5 | 6,
+            abbreviation: account.displayName.slice(0, 2),
+            abbreviationKind: 'cjk' as const
+        })),
+        order: accounts.map((account) => account.userId)
+    });
+}
+
+// 预置活跃会话（runtimeStore）：当前用户 bgsxbz。
+function seedActiveUser() {
+    useRuntimeStore.setState((state) => ({
+        auth: {
+            ...state.auth,
+            currentUserId: 'usr_me',
+            currentUserSnapshot: {
+                id: 'usr_me',
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                status: 'active',
+                statusDescription: '',
+                iconUrl: 'https://example.com/me.png'
+            }
+        }
+    }));
+}
+
+// 抹平 Base UI 自动生成的元素 id（base-ui-_r_xxx_ 每次渲染递增），
+// 让两次渲染的 HTML 可以逐字节对比。
+function normalizeAutoIds(html: string) {
+    return html.replace(/base-ui-_r_[^"]*_/g, 'base-ui-autoid');
+}
+
+describe('SidePanelSelfHeader 多账号聚焦', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        presenceMocks.reset();
+        registryMocks.ensureAccountRegistryLoaded.mockImplementation(() =>
+            Promise.resolve()
+        );
+        registryMocks.reloadAccountRegistry.mockImplementation(() =>
+            Promise.resolve()
+        );
+        registryMocks.startAccountSyncStatusWatch.mockImplementation(
+            () => () => {}
+        );
+        useMultiAccountStore.getState().resetMultiAccountSettings();
+    });
+
+    afterEach(() => {
+        cleanup();
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountScopeStore.getState().restoreMergedView();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
+        useRuntimeStore.setState((state) => ({
+            auth: {
+                ...state.auth,
+                currentUserId: null,
+                currentUserSnapshot: null
+            }
+        }));
+    });
+
+    it('合流态：显示活跃账号信息且全部动作可用（与现状一致）', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            })
+        ]);
+        useAccountScopeStore.getState().restoreMergedView();
+
+        const html = render(<SidePanelSelfHeader />).container.innerHTML;
+
+        // 活跃账号信息照常展示。
+        expect(html).toContain('bgsxbz');
+        // 自账号菜单（下拉动作）仍然可用。
+        expect(html).toContain('side_panel.self_menu');
+        // 编辑签名按钮仍然存在（自账号动作未被禁用）。
+        expect(html).toContain('dialog.user.action.edit_social_status');
+        // 不应出现聚焦视角专属结构。
+        expect(html).not.toContain('data-self-focus-view');
+        expect(html).not.toContain('accounts.only_active_actions');
+        expect(html).not.toContain('accounts.status.offline_history');
+    });
+
+    it('聚焦活跃账号自己：与合流态渲染完全一致（零回归）', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            })
+        ]);
+        useAccountScopeStore.getState().restoreMergedView();
+        const mergedHtml = render(<SidePanelSelfHeader />).container.innerHTML;
+
+        useAccountScopeStore.getState().setFocusedUserId('usr_me');
+        const focusedActiveHtml = render(<SidePanelSelfHeader />).container
+            .innerHTML;
+
+        expect(normalizeAutoIds(focusedActiveHtml)).toBe(
+            normalizeAutoIds(mergedHtml)
+        );
+    });
+
+    it('聚焦非活跃账号：显示聚焦账号信息/纹章/同步状态副行，且自账号动作以该账号身份可用', async () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            }),
+            accountRecord('usr_friend', {
+                displayName: '虚夢',
+                username: 'xumeng',
+                session: 'warm',
+                syncStatus: 'idle',
+                lastSyncedAt: new Date(Date.now() - 7 * 60_000).toISOString()
+            })
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_friend');
+
+        const { container } = render(<SidePanelSelfHeader />);
+        const html = container.innerHTML;
+
+        // 卡片切换为聚焦账号视角。
+        expect(html).toContain('data-self-focus-view="usr_friend"');
+        // 显示名 / 用户名来自注册表记录。
+        expect(html).toContain('虚夢');
+        expect(html).toContain('xumeng');
+        // 活跃账号信息不再展示。
+        expect(html).not.toContain('bgsxbz');
+        // 纹章（14px）挂在名字旁：槽位 2、缩写取显示名前两字。
+        expect(html).toContain('data-account-slot="2"');
+        expect(html).toContain('data-account-sigil-size="14"');
+        // 副行显示温备同步状态（复用 accountSyncStatusText）。
+        expect(html).toContain('accounts.sync.synced_ago');
+        // 动作已打开：名字下拉触发器在，头像不再禁用。
+        expect(html).toContain('side_panel.self_menu');
+        expect(html).not.toContain('aria-disabled="true"');
+        expect(html).not.toContain('accounts.only_active_actions');
+        // 不应把实时状态文案当成副行。
+        expect(html).not.toContain('accounts.status.live');
+        // 动作身份：整组自账号动作切到聚焦账号。
+        expect(selfActionsMocks.useFriendsSidebarActions).toHaveBeenCalledWith(
+            expect.objectContaining({
+                currentUserId: 'usr_friend',
+                actingUserId: 'usr_friend'
+            })
+        );
+
+        // 头像可点：以聚焦账号身份查看资料。
+        await userEvent.click(
+            screen.getByRole('button', { name: /虚夢.*view_profile/ })
+        );
+        expect(selfActionsMocks.actions.openFriend).toHaveBeenCalledWith(
+            expect.objectContaining({ id: 'usr_friend' })
+        );
+
+        // 名字下拉：改状态 / 编辑社交状态 / 查看资料都在。
+        await userEvent.click(
+            screen.getByRole('button', { name: 'side_panel.self_menu' })
+        );
+        await waitFor(() => {
+            expect(
+                screen.getByText('dialog.user.action.edit_social_status')
+            ).toBeTruthy();
+        });
+        expect(screen.getByText('common.actions.view_profile')).toBeTruthy();
+        expect(screen.getByText('dialog.user.status.busy')).toBeTruthy();
+    });
+
+    it('聚焦离线账号：副行回退为「离线 · 仅历史数据」', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            }),
+            accountRecord('usr_off', {
+                displayName: '离线酱',
+                username: 'offline-chan',
+                session: 'offline'
+            })
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_off');
+
+        const html = render(<SidePanelSelfHeader />).container.innerHTML;
+
+        expect(html).toContain('data-self-focus-view="usr_off"');
+        expect(html).toContain('离线酱');
+        expect(html).toContain('accounts.status.offline_history');
+    });
+
+    it('聚焦同步中的温备账号：副行显示「同步中…」', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            }),
+            accountRecord('usr_syncing', {
+                displayName: '同步酱',
+                username: 'syncing-chan',
+                session: 'warm',
+                syncStatus: 'syncing'
+            })
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_syncing');
+
+        const html = render(<SidePanelSelfHeader />).container.innerHTML;
+
+        expect(html).toContain('accounts.sync.syncing');
+    });
+
+    it('聚焦独立实时通道账号：副行显示「实时」', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            }),
+            // 会话态由 resolveWarmSessionState('realtime') 推导成 active。
+            accountRecord('usr_rt', {
+                displayName: '实时酱',
+                username: 'realtime-chan',
+                session: 'active',
+                syncStatus: 'realtime'
+            })
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_rt');
+
+        const html = render(<SidePanelSelfHeader />).container.innerHTML;
+
+        expect(html).toContain('data-self-focus-view="usr_rt"');
+        // 独立实时通道优先于 active 分支：不能被「实时会话」文案吞掉。
+        expect(html).toContain('accounts.status.realtime');
+        expect(html).not.toContain('accounts.status.live');
+        expect(html).not.toContain('accounts.status.offline_history');
+    });
+
+    it('聚焦账号不在注册表（未水合）：回退为原有活跃账号卡（零回归）', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            })
+        ]);
+        useAccountScopeStore.getState().restoreMergedView();
+        const mergedHtml = render(<SidePanelSelfHeader />).container.innerHTML;
+
+        // 聚焦了一个注册表里不存在的 userId。
+        useAccountScopeStore.getState().setFocusedUserId('usr_missing');
+        const fallbackHtml = render(<SidePanelSelfHeader />).container
+            .innerHTML;
+
+        expect(normalizeAutoIds(fallbackHtml)).toBe(
+            normalizeAutoIds(mergedHtml)
+        );
+    });
+
+    // —— 任务 3：合流态聚合卡（≥2 在线账号）——
+    function seedTwoOnlineAccounts() {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            }),
+            accountRecord('usr_friend', {
+                displayName: '虚夢',
+                username: 'xumeng',
+                session: 'warm',
+                syncStatus: 'idle',
+                lastSyncedAt: new Date(Date.now() - 7 * 60_000).toISOString()
+            })
+        ]);
+        useAccountScopeStore.getState().restoreMergedView();
+    }
+
+    // —— 回归：启动自动登录后两号在线仍是单一资料卡 ——
+    // 根因：注册表过去只由标题栏账号区（useAccounts）水合，侧栏窗口模式下
+    // 标题栏不渲染账号区 → 注册表永远为空 → 多账号 UI 不可见 → 聚合卡不出。
+    // （账号区迁到侧栏后仍有这条路径：侧栏关闭时由 shell 的水合点兜底。）
+    it('自己水合账号注册表：标题栏账号区未挂载时，两号在线同样出两张卡', async () => {
+        seedActiveUser();
+        // 模拟「注册表异步水合完成后账号才落到 store」。
+        registryMocks.ensureAccountRegistryLoaded.mockImplementation(() => {
+            seedRegistry([
+                accountRecord('usr_me', {
+                    displayName: 'bgsxbz',
+                    username: 'bgsxbz',
+                    session: 'active'
+                }),
+                accountRecord('usr_rt', {
+                    displayName: '实时酱',
+                    username: 'realtime-chan',
+                    session: 'active',
+                    syncStatus: 'realtime'
+                })
+            ]);
+            return Promise.resolve();
+        });
+        useAccountScopeStore.getState().restoreMergedView();
+
+        const { container } = render(<SidePanelSelfHeader />);
+        expect(registryMocks.ensureAccountRegistryLoaded).toHaveBeenCalled();
+
+        await waitFor(() => {
+            expect(
+                container.querySelectorAll('[data-self-aggregate-card]')
+            ).toHaveLength(2);
+        });
+        expect(
+            container.querySelector('[data-self-aggregate-card="usr_rt"]')
+        ).not.toBeNull();
+    });
+
+    it('注册表仍是离线但实时通道已连上（presence 非 offline）：照样出卡', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            }),
+            // 注册表还没被温备轮询刷新（stale_credentials → offline）。
+            accountRecord('usr_stale', {
+                displayName: '过期酱',
+                username: 'stale-chan',
+                session: 'offline',
+                syncStatus: 'stale_credentials'
+            })
+        ]);
+        useAccountScopeStore.getState().restoreMergedView();
+        presenceMocks.setRows([
+            {
+                ownerUserId: 'usr_stale',
+                state: 'online',
+                statusDescription: '',
+                location: '',
+                worldId: null,
+                worldName: null
+            }
+        ]);
+
+        const { container } = render(<SidePanelSelfHeader />);
+        expect(
+            container.querySelectorAll('[data-self-aggregate-card]')
+        ).toHaveLength(2);
+    });
+
+    it('合流态 + ≥2 在线账号：每个在线账号一张紧凑卡，点击聚焦该账号', () => {
+        seedTwoOnlineAccounts();
+
+        const { container } = render(<SidePanelSelfHeader />);
+        const cards = container.querySelectorAll('[data-self-aggregate-card]');
+
+        expect(cards).toHaveLength(2);
+        expect(cards[0]?.getAttribute('data-self-aggregate-card')).toBe(
+            'usr_me'
+        );
+        expect(cards[1]?.getAttribute('data-self-aggregate-card')).toBe(
+            'usr_friend'
+        );
+        // 20px 头像 + 槽位色环（多账号形态）。
+        const avatar = cards[0]?.querySelector('[data-account-avatar]');
+        expect(avatar?.getAttribute('style')).toContain(
+            'var(--account-slot-1)'
+        );
+        // 显示名 + 副行（presence 未就绪 → 同步状态文案）。
+        expect(cards[1]?.textContent).toContain('虚夢');
+        expect(cards[1]?.textContent).toContain('accounts.sync.synced_ago');
+        // 自账号卡整体不再渲染：没有名字下拉与编辑签名入口。
+        expect(container.innerHTML).not.toContain('side_panel.self_menu');
+        expect(container.innerHTML).not.toContain(
+            'dialog.user.action.edit_social_status'
+        );
+
+        fireEvent.click(cards[1] as HTMLElement);
+        expect(useAccountScopeStore.getState().focusedUserId).toBe(
+            'usr_friend'
+        );
+    });
+
+    it('聚合卡只出在线账号：独立实时通道账号算在线，离线账号不出卡', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', { session: 'active' }),
+            // realtime：session 尚未被推导成 active 时也必须算在线。
+            accountRecord('usr_rt', {
+                displayName: '实时酱',
+                session: 'offline',
+                syncStatus: 'realtime'
+            })
+        ]);
+        useAccountScopeStore.getState().restoreMergedView();
+
+        const { container } = render(<SidePanelSelfHeader />);
+        expect(
+            container.querySelectorAll('[data-self-aggregate-card]')
+        ).toHaveLength(2);
+
+        // 只剩一个在线账号 → 退化为自账号卡。
+        seedRegistry([
+            accountRecord('usr_me', { session: 'active' }),
+            accountRecord('usr_off', { session: 'offline' })
+        ]);
+        const degraded = render(<SidePanelSelfHeader />).container;
+        expect(
+            degraded.querySelectorAll('[data-self-aggregate-card]')
+        ).toHaveLength(0);
+        expect(degraded.innerHTML).toContain('side_panel.self_menu');
+    });
+
+    it('总开关关：≥2 在线账号也退化为自账号卡', () => {
+        seedTwoOnlineAccounts();
+        useMultiAccountStore.getState().setEnabled(false);
+
+        const { container } = render(<SidePanelSelfHeader />);
+
+        expect(
+            container.querySelectorAll('[data-self-aggregate-card]')
+        ).toHaveLength(0);
+        expect(container.innerHTML).toContain('side_panel.self_menu');
+        expect(container.innerHTML).toContain(
+            'dialog.user.action.edit_social_status'
+        );
+    });
+
+    it('presence 轮询快照：聚合卡副行显示实时状态 / 位置', () => {
+        seedTwoOnlineAccounts();
+        presenceMocks.setRows([
+            {
+                ownerUserId: 'usr_me',
+                state: 'online',
+                statusDescription: '',
+                location: '',
+                worldId: null,
+                worldName: null
+            },
+            {
+                ownerUserId: 'usr_friend',
+                state: 'online',
+                statusDescription: '摸鱼中',
+                location: 'wrld_x:12345',
+                worldId: 'wrld_x',
+                worldName: 'Some World'
+            }
+        ]);
+
+        const { container } = render(<SidePanelSelfHeader />);
+        const cards = container.querySelectorAll('[data-self-aggregate-card]');
+        expect(cards).toHaveLength(2);
+        // 状态描述 + 位置。
+        expect(cards[1]?.textContent).toContain('摸鱼中');
+        expect(cards[1]?.textContent).toContain('Some World');
+        // 空状态描述 → 回退在场三态文案。
+        expect(cards[0]?.textContent).toContain(
+            'accounts.aggregate.presence.online'
+        );
+        // presence 优先时不再显示同步状态文案。
+        expect(cards[1]?.textContent).not.toContain('accounts.sync.synced_ago');
+    });
+
+    it('presence 快照缺少世界名时：副行回退位置原文', () => {
+        seedTwoOnlineAccounts();
+        presenceMocks.setRows([
+            {
+                ownerUserId: 'usr_friend',
+                state: 'idle',
+                statusDescription: '',
+                location: 'wrld_x:12345~region(jp)',
+                worldId: 'wrld_x',
+                worldName: null
+            }
+        ]);
+
+        const { container } = render(<SidePanelSelfHeader />);
+        const cards = container.querySelectorAll('[data-self-aggregate-card]');
+
+        expect(cards[1]?.textContent).toContain(
+            'accounts.aggregate.presence.idle'
+        );
+        expect(cards[1]?.textContent).toContain('wrld_x:12345~region(jp)');
+    });
+
+    // —— 任务 4：聚焦态显示实时在场，动作以聚焦账号身份可用 ——
+    it('聚焦态 + presence：副行显示实时在场，动作可用', async () => {
+        seedTwoOnlineAccounts();
+        presenceMocks.setRows([
+            {
+                ownerUserId: 'usr_friend',
+                state: 'online',
+                statusDescription: '摸鱼中',
+                location: 'wrld_x:12345',
+                worldId: 'wrld_x',
+                worldName: 'Some World'
+            }
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_friend');
+
+        const { container } = render(<SidePanelSelfHeader />);
+
+        expect(
+            container.querySelector('[data-self-focus-presence]')
+        ).not.toBeNull();
+        expect(container.innerHTML).toContain(
+            'data-self-focus-view="usr_friend"'
+        );
+        expect(container.innerHTML).toContain('摸鱼中');
+        expect(container.innerHTML).toContain('Some World');
+        // presence 优先时不再回退同步状态文案。
+        expect(container.innerHTML).not.toContain('accounts.sync.synced_ago');
+        // 聚焦态不出聚合卡。
+        expect(
+            container.querySelectorAll('[data-self-aggregate-card]')
+        ).toHaveLength(0);
+        // 动作已打开：下拉触发器在，头像不再禁用。
+        expect(container.innerHTML).toContain('side_panel.self_menu');
+        expect(container.innerHTML).not.toContain('aria-disabled="true"');
+        expect(container.innerHTML).not.toContain(
+            'accounts.only_active_actions'
+        );
+
+        // presence 的签名喂给菜单（出现「清除签名」入口）。
+        await userEvent.click(
+            screen.getByRole('button', { name: 'side_panel.self_menu' })
+        );
+        await waitFor(() => {
+            expect(
+                screen.getByText('side_panel.status_menu.clear_description')
+            ).toBeTruthy();
+        });
+        expect(
+            screen.getByText('dialog.user.action.edit_social_status')
+        ).toBeTruthy();
+    });
+
+    it('合流态：自账号动作不带 actingUserId（主会话原路径）', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            }),
+            accountRecord('usr_friend', {
+                displayName: '虚夢',
+                username: 'xumeng',
+                session: 'warm',
+                syncStatus: 'idle'
+            })
+        ]);
+        useAccountScopeStore.getState().restoreMergedView();
+
+        render(<SidePanelSelfHeader />);
+
+        const input =
+            selfActionsMocks.useFriendsSidebarActions.mock.calls.at(-1)?.[0];
+        expect(input).toBeDefined();
+        expect(input).not.toHaveProperty('actingUserId');
+        expect(input?.currentUserId).toBe('usr_me');
+    });
+
+    it('聚焦活跃账号自己：自账号动作不带 actingUserId（零回归）', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            }),
+            accountRecord('usr_friend', {
+                displayName: '虚夢',
+                username: 'xumeng',
+                session: 'warm',
+                syncStatus: 'idle'
+            })
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_me');
+
+        render(<SidePanelSelfHeader />);
+
+        const input =
+            selfActionsMocks.useFriendsSidebarActions.mock.calls.at(-1)?.[0];
+        expect(input).toBeDefined();
+        expect(input).not.toHaveProperty('actingUserId');
+        expect(input?.currentUserId).toBe('usr_me');
+    });
+
+    // —— 旧版单账号「切换账号」入口已下线；「⋯」菜单整体退役 ——
+    // 隐私锁定已挪到侧栏顶部的账号区（SidePanelAccountArea）成为独立图标按钮，
+    // 自账号卡里不再有任何「更多动作」菜单 / 账号切换 / 登出入口。
+    it('自账号卡：不再渲染「更多动作」菜单（隐私锁定已移出）', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            })
+        ]);
+        useAccountScopeStore.getState().restoreMergedView();
+
+        const { container } = render(<SidePanelSelfHeader />);
+        const html = container.innerHTML;
+
+        expect(html).not.toContain('side_panel.self_more_actions');
+        expect(html).not.toContain('privacy_lock.action.lock');
+        expect(
+            container.querySelector('[data-side-panel-privacy-lock]')
+        ).toBeNull();
+        // 菜单只有一项的历史已结束：账号列表 / 使用其他账号 / 登出全部下线
+        // （账号平级，聚焦 / 在线开关 / 移除走侧栏账号区 AccountCluster）。
+        expect(screen.queryByText('view.login.useOtherAccount')).toBeNull();
+        expect(screen.queryByText('app_menu.logout')).toBeNull();
+    });
+
+    // —— 红线：单账号体验逐字节回归 ——
+    it('renders a single account identically with the master switch on and off', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            })
+        ]);
+        useAccountScopeStore.getState().restoreMergedView();
+        const enabledHtml = normalizeAutoIds(
+            render(<SidePanelSelfHeader />).container.innerHTML
+        );
+        cleanup();
+
+        useMultiAccountStore.getState().setEnabled(false);
+        const disabledHtml = normalizeAutoIds(
+            render(<SidePanelSelfHeader />).container.innerHTML
+        );
+
+        expect(disabledHtml).toBe(enabledHtml);
+    });
+
+    it('matches the single-account self card snapshot', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            })
+        ]);
+        useAccountScopeStore.getState().restoreMergedView();
+
+        const html = normalizeAutoIds(
+            render(<SidePanelSelfHeader />).container.innerHTML
+        );
+
+        expect(html).toMatchSnapshot();
+    });
+});

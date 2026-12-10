@@ -55,6 +55,37 @@ describe('feed row helpers', () => {
         ).toBe(`GPS:2026-05-15T00:00:00Z:${USER_ID}:wrld_1:instance`);
     });
 
+    it('keeps merged rows unique by prefixing the owner account', () => {
+        // 合流态的行 id 来自各自账号的表，跨账号必然撞号。
+        expect(
+            getFeedRowId({
+                rowId: 1,
+                sourceRank: 60,
+                type: 'GPS',
+                ownerUserId: 'usr_self'
+            })
+        ).toBe('owner:usr_self:row:GPS:60:1');
+        expect(
+            getFeedRowId({
+                rowId: 1,
+                sourceRank: 60,
+                type: 'GPS',
+                ownerUserId: 'usr_other'
+            })
+        ).toBe('owner:usr_other:row:GPS:60:1');
+        expect(
+            getFeedRowId({
+                type: 'GPS',
+                created_at: '2026-05-15T00:00:00Z',
+                userId: USER_ID,
+                location: 'wrld_1:instance',
+                ownerUserId: 'usr_self'
+            })
+        ).toBe(
+            `owner:usr_self:GPS:2026-05-15T00:00:00Z:${USER_ID}:wrld_1:instance`
+        );
+    });
+
     it('hides stale offline locations only for online feed display rows', () => {
         expect(
             resolveFeedLocationForDisplay({

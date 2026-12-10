@@ -58,7 +58,21 @@ use vrcx_0_platform::app_paths::{
 #[cfg(test)]
 use std::sync::atomic::Ordering;
 #[cfg(test)]
+use vrcx_0_application::auth::{AuthenticatedRuntimeSession, NonInteractiveAuthError};
+#[cfg(test)]
 use vrcx_0_application_core::BackendRuntimePhase;
+
+/// 测试专用：注入可控的静默认证 Future（用于模拟「认证期间账号被关闭」）。
+#[cfg(test)]
+pub(super) type TestAuthenticateCandidate = Arc<
+    dyn Fn(
+            String,
+        ) -> futures_util::future::BoxFuture<
+            'static,
+            std::result::Result<AuthenticatedRuntimeSession, NonInteractiveAuthError>,
+        > + Send
+        + Sync,
+>;
 
 pub struct RuntimeHostOptions {
     pub realtime_origin: String,
@@ -129,6 +143,11 @@ pub struct RuntimeHostState {
     pub(super) activity_warmup: ActivityWarmupRuntime,
     pub(super) background_group_instances_refresh_running: Arc<AtomicBool>,
     pub(super) authenticated_session_projection: Arc<Mutex<AuthenticatedSessionProjection>>,
+    /// 内部会话串行化：轮换 / 置空 / 静默登录互斥，避免并发切换 auth_scope。
+    pub(super) session_rotation: tokio::sync::Mutex<()>,
+    /// 测试专用：可控的静默认证实现（None = 走真实 saved credentials 认证）。
+    #[cfg(test)]
+    pub(super) authenticate_candidate_override: Mutex<Option<TestAuthenticateCandidate>>,
     pub(super) _profile_lock: ProfileLock,
 }
 
@@ -642,6 +661,9 @@ impl RuntimeHostStateBuilder {
                 group_instances_refresh_running: Arc::clone(
                     &background_group_instances_refresh_running,
                 ),
+                watched_users_refresh_running: Arc::new(AtomicBool::new(false)),
+                watched_user_mutuals_refresh_running: Arc::new(AtomicBool::new(false)),
+                warm_account_sync_running: Arc::new(AtomicBool::new(false)),
                 group_order_source: Arc::clone(&group_order_source),
                 group_notification_group_ids: Mutex::new(None),
                 profile_bio_pacer: ProfileBioScanPacer::default(),
@@ -681,6 +703,9 @@ impl RuntimeHostStateBuilder {
             activity_warmup,
             background_group_instances_refresh_running,
             authenticated_session_projection,
+            session_rotation: tokio::sync::Mutex::new(()),
+            #[cfg(test)]
+            authenticate_candidate_override: Mutex::new(None),
             _profile_lock: self.profile_lock,
         })
     }

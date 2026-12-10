@@ -1,5 +1,5 @@
 pub(super) const TABLE_LOCATION: &str = "gamelog_location";
-pub(super) const TABLE_JOIN_LEAVE: &str = "gamelog_join_leave";
+pub(crate) const TABLE_JOIN_LEAVE: &str = "gamelog_join_leave";
 pub(super) const TABLE_PORTAL_SPAWN: &str = "gamelog_portal_spawn";
 pub(super) const TABLE_VIDEO_PLAY: &str = "gamelog_video_play";
 pub(super) const TABLE_RESOURCE_LOAD: &str = "gamelog_resource_load";

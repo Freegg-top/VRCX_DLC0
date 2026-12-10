@@ -1,6 +1,7 @@
 export type ShortcutGroupId =
     | 'general'
     | 'layout'
+    | 'accounts'
     | 'pagination'
     | 'screenshots'
     | 'image_viewer'
@@ -150,6 +151,24 @@ export const SHORTCUT_REGISTRY = [
         labelKey: 'app_menu.reset_zoom'
     },
     {
+        id: 'account-focus',
+        scope: 'global',
+        keys: ['Mod', 'Shift', SHORTCUT_DIGIT_RANGE_KEY],
+        allowInTextEntry: false,
+        allowRepeat: false,
+        alwaysPreventDefault: true,
+        group: 'accounts',
+        labelKey: 'accounts.shortcuts.focus_account'
+    },
+    {
+        id: 'account-merge',
+        scope: 'global',
+        keys: ['Mod', 'Shift', '0'],
+        allowInTextEntry: false,
+        group: 'accounts',
+        labelKey: 'accounts.shortcuts.restore_merged'
+    },
+    {
         id: 'pagination-previous',
         scope: 'page',
         keys: ['ArrowLeft'],
@@ -273,6 +292,7 @@ export type GlobalShortcutId = Extract<
 const SHORTCUT_GROUP_ORDER: readonly ShortcutGroupId[] = [
     'general',
     'layout',
+    'accounts',
     'pagination',
     'screenshots',
     'image_viewer',

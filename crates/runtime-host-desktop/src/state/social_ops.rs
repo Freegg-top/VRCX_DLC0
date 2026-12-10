@@ -204,6 +204,21 @@ impl DesktopRuntimeHostState {
         .await?)
     }
 
+    /// 房内玩家共同好友/共同群组计数批量查询（限速 5/s、15min TTL、瞬态失败不缓存）。
+    pub async fn room_mutual_counts(
+        &self,
+        input: vrcx_0_application::social::RoomMutualCountsInput,
+    ) -> Result<Vec<vrcx_0_application::social::RoomMutualCountsEntry>> {
+        Ok(self
+            .room_mutual_counts
+            .get_room_mutual_counts(
+                self.room_mutual_counts_source.clone(),
+                self.runtime.desktop_assembly().auth_scope(),
+                input,
+            )
+            .await?)
+    }
+
     pub async fn translate_dispatch(
         &self,
         input: vrcx_0_application::discovery::TranslationTranslateInput,

@@ -38,6 +38,7 @@ import {
     type LocalInstanceActionGateTarget
 } from '@/shared/utils/invite';
 import { normalizeString as normalizeId } from '@/shared/utils/string';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useFriendLocationTimeStore } from '@/state/friendLocationTimeStore';
 import { useModalStore } from '@/state/modalStore';
 
@@ -55,6 +56,7 @@ import {
     sortRows,
     type SidebarPreferences
 } from './friends-sidebar/friendsSidebarModel';
+import { buildOwnerBreakdownText } from './friends-sidebar/friendsSidebarOwnerBreakdown';
 import {
     buildSidebarLocationMetadataEntry,
     estimateFriendSidebarRowSize
@@ -155,9 +157,13 @@ export function FriendsSidebar({
         loadStatus,
         offlineIds: allOfflineIds,
         onlineIds,
-        orderedFriendIds
+        orderedFriendIds,
+        ownersByFriendId
     } = useFriendsSidebarRosterState();
     const filterText = normalizeSidebarFilterQuery(filterQuery);
+    // 合流态分组头 tooltip 的账号名（账号集合变化才换引用）。
+    const accountOrder = useAccountRegistryStore((state) => state.order);
+    const accountsById = useAccountRegistryStore((state) => state.accountsById);
     const visibleOnlineIds = useMemo(
         () => filterIdsByQuery(onlineIds, friendsById, filterText),
         [filterText, friendsById, onlineIds]
@@ -586,6 +592,39 @@ export function FriendsSidebar({
         sameInstanceIds,
         sortContext
     ]);
+    // 合流态分组头 tooltip：这一组里各账号各占多少（共友会重复计数）。
+    const sectionTooltips = useMemo(() => {
+        if (!ownersByFriendId) {
+            return undefined;
+        }
+        return {
+            active: buildOwnerBreakdownText({
+                rows: activeRows,
+                ownersByFriendId,
+                accountsById,
+                accountOrder
+            }),
+            offline: buildOwnerBreakdownText({
+                rows: offlineRows,
+                ownersByFriendId,
+                accountsById,
+                accountOrder
+            }),
+            online: buildOwnerBreakdownText({
+                rows: onlineRows,
+                ownersByFriendId,
+                accountsById,
+                accountOrder
+            })
+        };
+    }, [
+        accountOrder,
+        accountsById,
+        activeRows,
+        offlineRows,
+        onlineRows,
+        ownersByFriendId
+    ]);
     const favoriteGroupSections = useMemo(() => {
         if (!prefs.isSidebarDivideByFriendGroup) {
             return [];
@@ -746,9 +785,11 @@ export function FriendsSidebar({
             offlineRows,
             onlineRows,
             openGroups,
+            ownersByFriendId,
             prefs,
             rowsLength: rows.length,
             sameInstanceGroups,
+            sectionTooltips,
             t
         });
     }, [
@@ -768,9 +809,11 @@ export function FriendsSidebar({
         offlineRows,
         onlineRows,
         openGroups,
+        ownersByFriendId,
         prefs,
         rows.length,
         sameInstanceGroups,
+        sectionTooltips,
         t
     ]);
 
