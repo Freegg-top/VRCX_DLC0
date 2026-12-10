@@ -323,6 +323,38 @@ impl SecondaryRealtimeChannel {
         }
     }
 
+    /// 补拉档案前捕获该好友当前的 rev（好友不在本代名册里时返回 None）。
+    ///
+    /// 与主通道一致：补拉是 HTTP 往返，返回时若该好友已被更新的 WS 事件改过
+    /// （rev 前进），说明补拉结果基于更旧的状态，应用时应当丢弃。
+    pub fn friend_rev_of(&self, user_id: &str) -> Option<u64> {
+        self.friends.friend_rev_of(self.generation, user_id)
+    }
+
+    /// 应用 REST 补拉回来的完整用户档案（`GET /users/{id}`）。
+    ///
+    /// 走与主通道相同的 `Source::Api` 合并路径：完整档案覆盖变化的字段，
+    /// 产出名册 upsert（`profile_json` 整份重写）与好友投影补丁。`expected_rev`
+    /// 不匹配（期间有更新的 WS 事件）时返回 `None`，避免旧档案盖新状态。
+    pub fn apply_refetched_user_profile(
+        &self,
+        user_id: &str,
+        expected_rev: u64,
+        profile: Value,
+        received_at: &str,
+    ) -> Option<RealtimeFriendOutput> {
+        match self.friends.apply_refetched_user_profile_if_rev(
+            self.generation,
+            user_id,
+            expected_rev,
+            profile,
+            received_at,
+        ) {
+            RealtimeFriendApplyResult::Output(output) => Some(*output),
+            RealtimeFriendApplyResult::MissingBaseline | RealtimeFriendApplyResult::Ignored => None,
+        }
+    }
+
     /// 通道停止 / 认证失效时清空在场快照。
     pub fn clear_presence(&self) {
         let mut presence = self.lock_presence();
@@ -486,6 +518,88 @@ mod tests {
             json!("https://images.example/banner.png")
         );
         assert_eq!(profile["iconFrame"], json!("invt_frame"));
+    }
+
+    #[test]
+    fn refetched_profile_replaces_the_profile_subset_and_rejects_stale_revs() {
+        let mut channel = channel();
+        channel.set_roster(
+            "usr_owner",
+            "https://api.vrchat.cloud/api/1",
+            "wss://pipeline.vrchat.cloud",
+            vec![SecondaryRosterEntry {
+                user_id: "usr_friend".into(),
+                display_name: "Friend".into(),
+                trust_level: "Known User".into(),
+                profile_json: Some(
+                    json!({
+                        "statusDescription": "old signature",
+                        "bannerUrl": "https://images.example/old-banner.png",
+                        "iconFrame": "old-frame"
+                    })
+                    .to_string(),
+                ),
+            }],
+        );
+
+        let rev = channel.friend_rev_of("usr_friend").expect("friend rev");
+        let output = channel
+            .apply_refetched_user_profile(
+                "usr_friend",
+                rev,
+                json!({
+                    "id": "usr_friend",
+                    "displayName": "Friend",
+                    "statusDescription": "fresh signature",
+                    "bannerUrl": "https://images.example/new-banner.png",
+                    "iconFrame": "new-frame",
+                    "nameplateEffect": "new-nameplate"
+                }),
+                "2026-12-09T01:02:04.000Z",
+            )
+            .expect("refetched profile should apply");
+
+        let upsert = output
+            .persistence
+            .friend_log_upserts
+            .iter()
+            .find(|upsert| upsert.target_user_id == "usr_friend")
+            .expect("refetched profile upserts the roster row");
+        let profile: serde_json::Value =
+            serde_json::from_str(upsert.profile_json.as_deref().expect("profile json")).unwrap();
+        assert_eq!(profile["statusDescription"], json!("fresh signature"));
+        assert_eq!(
+            profile["bannerUrl"],
+            json!("https://images.example/new-banner.png")
+        );
+        assert_eq!(profile["iconFrame"], json!("new-frame"));
+        assert_eq!(profile["nameplateEffect"], json!("new-nameplate"));
+        assert_eq!(
+            output.projection.patches[0].user_id, "usr_friend",
+            "the refetched profile must reach the projection"
+        );
+
+        // 补拉期间若有更新的 WS 事件（rev 前进），旧补拉结果必须被丢弃。
+        channel
+            .apply_message(&payload(json!({
+                "type": "friend-update",
+                "content": {
+                    "userId": "usr_friend",
+                    "user": {
+                        "id": "usr_friend",
+                        "statusDescription": "newer over websocket"
+                    }
+                }
+            })))
+            .expect("ws update should apply");
+        assert!(channel
+            .apply_refetched_user_profile(
+                "usr_friend",
+                rev,
+                json!({ "id": "usr_friend", "statusDescription": "stale" }),
+                "2026-12-09T01:02:05.000Z",
+            )
+            .is_none());
     }
 
     #[test]

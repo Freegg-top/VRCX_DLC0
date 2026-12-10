@@ -11,16 +11,18 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::StreamExt;
+use serde_json::Value;
 use tokio::sync::watch;
 use vrcx_0_application::accounts::{
-    SecondaryRealtimeAccount, SecondaryRealtimeFuture, SecondaryRealtimeRemote,
-    SecondaryRealtimeRosterRow, SecondaryRealtimeStore,
+    SecondaryRealtimeAccount, SecondaryRealtimeFuture, SecondaryRealtimeProfileFuture,
+    SecondaryRealtimeRemote, SecondaryRealtimeRosterRow, SecondaryRealtimeStore,
 };
 use vrcx_0_application_core::{Error, Result, WebClient};
 use vrcx_0_application_realtime::{
     RealtimeMessageSink, RealtimeSessionContext, RealtimeTransportTermination, RealtimeWsStatus,
 };
 use vrcx_0_contracts::realtime::RealtimePersistenceBatch;
+use vrcx_0_contracts::vrchat_api::{VrchatJsonResponse, VrchatScope};
 use vrcx_0_core::realtime::{RealtimeMessageParseOutcome, RealtimeMessageParser};
 use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_client::realtime::{
@@ -75,6 +77,42 @@ impl SecondaryRealtimeRemote for VrchatSecondaryRealtimeRemote {
             generation,
             cancel_rx,
         ))
+    }
+
+    fn fetch_user_profile(
+        &self,
+        account: SecondaryRealtimeAccount,
+        user_id: String,
+    ) -> SecondaryRealtimeProfileFuture {
+        let web = Arc::clone(&self.web);
+        Box::pin(async move {
+            // 与 WS 连接同一条隔离路径：现开空 jar 客户端并恢复该账号的
+            // cookie 快照。共享 jar 属于活跃会话，第二通道的 REST 绝不借用。
+            let isolated = web.isolated_client().ok_or_else(|| {
+                Error::Custom(
+                    "the current web transport does not support isolated clients, so secondary realtime profile fetch cannot run"
+                        .into(),
+                )
+            })?;
+            isolated.clear_cookies();
+            isolated.set_cookies(&account.cookies)?;
+            let (_, request) =
+                vrcx_0_vrchat_protocol::users::user_get_input(account.endpoint, user_id)?;
+            let response = isolated.execute_api(request, VrchatScope::Vrchat).await?;
+            let json = VrchatJsonResponse::parse(response.status, &response.data);
+            // 401 / 429 / 5xx 都带状态码返回给调用方：第二通道只记日志，
+            // 不做重试（下一个 WS 事件会重新触发），与主通道补拉一致。
+            if let Some(failure) = json.failure_or("secondary realtime getUser failed") {
+                return Err(Error::from(failure));
+            }
+            match json.json {
+                Value::Object(_) => Ok(json.json),
+                _ => Err(Error::Custom(format!(
+                    "secondary realtime getUser returned a non-object payload (HTTP {})",
+                    response.status
+                ))),
+            }
+        })
     }
 }
 

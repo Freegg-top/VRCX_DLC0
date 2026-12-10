@@ -19,9 +19,9 @@ use vrcx_0_core::OwnerId;
 
 use super::{
     reconnect_delay, SecondaryRealtimeAccount, SecondaryRealtimeAccountSource,
-    SecondaryRealtimeFuture, SecondaryRealtimeRemote, SecondaryRealtimeRosterRow,
-    SecondaryRealtimeRuntime, SecondaryRealtimeRuntimeDeps, SecondaryRealtimeStore,
-    SecondaryRealtimeSyncTrigger, ACCOUNT_REALTIME_CONFIG_KEY_PREFIX,
+    SecondaryRealtimeFuture, SecondaryRealtimeProfileFuture, SecondaryRealtimeRemote,
+    SecondaryRealtimeRosterRow, SecondaryRealtimeRuntime, SecondaryRealtimeRuntimeDeps,
+    SecondaryRealtimeStore, SecondaryRealtimeSyncTrigger, ACCOUNT_REALTIME_CONFIG_KEY_PREFIX,
     SECONDARY_REALTIME_RECONNECT_INITIAL, SECONDARY_REALTIME_RECONNECT_MAX,
 };
 
@@ -146,12 +146,20 @@ enum ScriptStep {
     AuthExpired,
     UnexpectedExit,
     EmitAndWait(Value),
+    /// 连续投递多条消息后挂起（测节流：同一批事件里重复的档案信号）。
+    EmitManyAndWait(Vec<Value>),
     Wait,
 }
 
 struct TestRemote {
     runs: AtomicUsize,
     steps: Mutex<VecDeque<ScriptStep>>,
+    /// 补拉返回的档案对象（按 user_id）。
+    profiles: Arc<Mutex<HashMap<String, Value>>>,
+    /// 每次补拉请求的 user_id 记录（含失败）。
+    profile_fetches: Arc<Mutex<Vec<String>>>,
+    /// 下一次补拉在返回前等待的闸门（测通道停止竞态用）。
+    profile_gate: Arc<Mutex<Option<tokio::sync::oneshot::Receiver<()>>>>,
 }
 
 impl TestRemote {
@@ -159,11 +167,38 @@ impl TestRemote {
         Self {
             runs: AtomicUsize::new(0),
             steps: Mutex::new(steps.into_iter().collect()),
+            profiles: Arc::new(Mutex::new(HashMap::new())),
+            profile_fetches: Arc::new(Mutex::new(Vec::new())),
+            profile_gate: Arc::new(Mutex::new(None)),
         }
     }
 
     fn runs(&self) -> usize {
         self.runs.load(Ordering::SeqCst)
+    }
+
+    fn set_profile(&self, user_id: &str, profile: Value) {
+        self.profiles
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .insert(user_id.to_string(), profile);
+    }
+
+    fn profile_fetches(&self) -> Vec<String> {
+        self.profile_fetches
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    /// 让下一次补拉在返回前等待信号；返回放行句柄。
+    fn hold_next_profile_fetch(&self) -> tokio::sync::oneshot::Sender<()> {
+        let (gate_tx, gate_rx) = tokio::sync::oneshot::channel();
+        *self
+            .profile_gate
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(gate_rx);
+        gate_tx
     }
 }
 
@@ -211,18 +246,71 @@ impl SecondaryRealtimeRemote for TestRemote {
                         &session,
                         RealtimeWsStatus::Connected,
                     );
-                    let payload = RealtimeWsMessagePayload {
-                        raw: value.to_string(),
-                        json: value,
-                        received_at: "2026-12-09T01:02:03.000Z".into(),
-                    };
-                    sink.handle_realtime_ws_message(generation, 0, &session, &payload);
+                    emit(&sink, generation, &session, value);
+                    wait_for_cancel(cancel_rx, generation).await;
+                    RealtimeTransportTermination::Stopped
+                }
+                ScriptStep::EmitManyAndWait(values) => {
+                    sink.handle_realtime_transport_status(
+                        generation,
+                        0,
+                        &session,
+                        RealtimeWsStatus::Connected,
+                    );
+                    for value in values {
+                        emit(&sink, generation, &session, value);
+                    }
                     wait_for_cancel(cancel_rx, generation).await;
                     RealtimeTransportTermination::Stopped
                 }
             }
         })
     }
+
+    fn fetch_user_profile(
+        &self,
+        _account: SecondaryRealtimeAccount,
+        user_id: String,
+    ) -> SecondaryRealtimeProfileFuture {
+        self.profile_fetches
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(user_id.clone());
+        // future 必须 'static：把共享状态与闸门都克隆进来。
+        let profiles = Arc::clone(&self.profiles);
+        let gate = self
+            .profile_gate
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        Box::pin(async move {
+            if let Some(gate) = gate {
+                let _ = gate.await;
+            }
+            profiles
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .get(&user_id)
+                .cloned()
+                .ok_or_else(|| {
+                    vrcx_0_application_core::Error::Custom(format!("no test profile for {user_id}"))
+                })
+        })
+    }
+}
+
+fn emit(
+    sink: &Arc<dyn RealtimeMessageSink>,
+    generation: u64,
+    session: &RealtimeSessionContext,
+    value: Value,
+) {
+    let payload = RealtimeWsMessagePayload {
+        raw: value.to_string(),
+        json: value,
+        received_at: "2026-12-09T01:02:03.000Z".into(),
+    };
+    sink.handle_realtime_ws_message(generation, 0, session, &payload);
 }
 
 async fn wait_for_cancel(mut cancel_rx: watch::Receiver<u64>, generation: u64) {
@@ -836,4 +924,222 @@ async fn multi_account_master_switch_stops_and_restarts_channels() {
     wait_until(|| harness.remote.runs() >= 2, "channel restarts").await;
 
     harness.runtime.stop_all();
+}
+
+/// 主通道会触发档案补拉的那种 WS 事件：带 `user` 对象但没有在线位置证据
+/// （`friend-location` 的 offline 被判定为 NotInGame，refetch_hint = true）。
+fn friend_profile_signal_event() -> Value {
+    json!({
+        "type": "friend-location",
+        "content": {
+            "userId": "usr_friend",
+            "location": "offline",
+            "user": {
+                "id": "usr_friend",
+                "displayName": "Friend",
+                "state": "online",
+                "status": "join me"
+            }
+        }
+    })
+}
+
+fn stale_roster_profile() -> String {
+    json!({
+        "statusDescription": "old signature",
+        "bannerUrl": "https://images.example/old-banner.png",
+        "bannerType": "userBanner",
+        "iconFrame": "old-frame"
+    })
+    .to_string()
+}
+
+fn fetched_friend_profile() -> Value {
+    json!({
+        "id": "usr_friend",
+        "displayName": "Friend",
+        "state": "online",
+        "location": "wrld_9:9",
+        "status": "join me",
+        "statusDescription": "fresh signature",
+        "bannerUrl": "https://images.example/new-banner.png",
+        "bannerType": "userBanner",
+        "iconFrame": "new-frame",
+        "nameplateEffect": "new-nameplate",
+        "profileEffect": "new-effect",
+        "iconUrl": "https://images.example/new-icon.png",
+        "ageVerified": true,
+        "allowAvatarCopying": false,
+        "badges": [{ "badgeId": "bdg_1" }]
+    })
+}
+
+fn roster_row(profile_json: Option<String>) -> SecondaryRealtimeRosterRow {
+    SecondaryRealtimeRosterRow {
+        user_id: "usr_friend".into(),
+        display_name: "Friend".into(),
+        trust_level: "Known User".into(),
+        profile_json,
+    }
+}
+
+fn upserted_profiles(harness: &Harness) -> Vec<Value> {
+    harness
+        .store
+        .writes()
+        .into_iter()
+        .flat_map(|(_, batch)| batch.friend_log_upserts)
+        .filter(|upsert| upsert.target_user_id == "usr_friend")
+        .filter_map(|upsert| {
+            upsert
+                .profile_json
+                .as_deref()
+                .and_then(|profile| serde_json::from_str::<Value>(profile).ok())
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn profile_refetches_are_throttled_per_user() {
+    // 同一批事件里两条档案信号：第一条安排补拉，第二条命中 10 秒节流。
+    let harness = harness([ScriptStep::EmitManyAndWait(vec![
+        friend_profile_signal_event(),
+        friend_profile_signal_event(),
+    ])]);
+    harness.store.seed_roster(OWNER, vec![roster_row(None)]);
+    harness
+        .remote
+        .set_profile("usr_friend", fetched_friend_profile());
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(
+        || !harness.remote.profile_fetches().is_empty(),
+        "first profile refetch",
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(
+        harness.remote.profile_fetches(),
+        vec!["usr_friend".to_string()],
+        "same friend must not be refetched twice within the throttle window"
+    );
+
+    harness.runtime.stop_all();
+}
+
+#[tokio::test]
+async fn refetched_profile_replaces_the_roster_profile_and_projects_with_owner() {
+    let harness = harness([ScriptStep::EmitAndWait(friend_profile_signal_event())]);
+    harness
+        .store
+        .seed_roster(OWNER, vec![roster_row(Some(stale_roster_profile()))]);
+    harness
+        .remote
+        .set_profile("usr_friend", fetched_friend_profile());
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(
+        || {
+            upserted_profiles(&harness)
+                .iter()
+                .any(|profile| profile["statusDescription"] == json!("fresh signature"))
+        },
+        "refetched profile persisted",
+    )
+    .await;
+
+    // 补拉拿到的是完整档案：旧档案的键被整份替换，新装扮字段全部落库。
+    let profile = upserted_profiles(&harness)
+        .into_iter()
+        .find(|profile| profile["statusDescription"] == json!("fresh signature"))
+        .expect("full profile upsert");
+    assert_eq!(
+        profile["bannerUrl"],
+        json!("https://images.example/new-banner.png")
+    );
+    assert_eq!(profile["iconFrame"], json!("new-frame"));
+    assert_eq!(profile["nameplateEffect"], json!("new-nameplate"));
+    assert_eq!(profile["profileEffect"], json!("new-effect"));
+    assert_eq!(profile["badges"][0]["badgeId"], json!("bdg_1"));
+    assert_ne!(
+        profile["statusDescription"],
+        json!("old signature"),
+        "the stale profile must be fully replaced"
+    );
+
+    // 前端行内档案实时更新：投影 owner = 通道账号、generation = 通道代，
+    // 补丁带新档案字段。
+    wait_until(
+        || {
+            harness
+                .event_bus
+                .take_events_for_test()
+                .iter()
+                .any(|event| {
+                    event.name == "realtimeFriendProjection"
+                        && event.payload["ownerUserId"] == OWNER
+                        && event.payload["generation"].as_u64() == Some(1)
+                        && event.payload["patches"].as_array().is_some_and(|patches| {
+                            patches.iter().any(|patch| {
+                                patch["userId"] == json!("usr_friend")
+                                    && patch["record"]["statusDescription"]
+                                        == json!("fresh signature")
+                            })
+                        })
+                })
+        },
+        "refetched profile friend projection",
+    )
+    .await;
+
+    harness.runtime.stop_all();
+}
+
+#[tokio::test]
+async fn stopping_the_channel_discards_an_in_flight_profile_refetch() {
+    let harness = harness([ScriptStep::EmitAndWait(friend_profile_signal_event())]);
+    harness
+        .store
+        .seed_roster(OWNER, vec![roster_row(Some(stale_roster_profile()))]);
+    harness
+        .remote
+        .set_profile("usr_friend", fetched_friend_profile());
+    let gate = harness.remote.hold_next_profile_fetch();
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(
+        || !harness.remote.profile_fetches().is_empty(),
+        "refetch in flight",
+    )
+    .await;
+    // WS 事件本身的落库已经完成；补拉还在闸门后面。
+    let writes_before_stop = harness.store.write_count();
+
+    harness.runtime.stop_all();
+    let _ = gate.send(());
+    tokio::time::sleep(Duration::from_millis(100)).await;
+
+    assert_eq!(
+        harness.store.write_count(),
+        writes_before_stop,
+        "an in-flight refetch must not write after the channel stopped"
+    );
+    assert!(
+        upserted_profiles(&harness)
+            .iter()
+            .all(|profile| profile["statusDescription"] != json!("fresh signature")),
+        "a stale refetch must not leak into the roster"
+    );
 }

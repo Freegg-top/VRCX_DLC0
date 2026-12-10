@@ -27,6 +27,11 @@
 //!   聚合；通道停止时快照清空；
 //! - 通道**首次**启动时触发一次该账号的单账号温备同步（补齐本地落后的
 //!   全量名册；5 分钟护栏 + 在途防重），同一通道内的重连不重复触发；
+//! - WS 事件里的「档案有变化但字段不全」信号（`profile_refetch_user_ids`，
+//!   与主通道同一份输出字段）触发一次按（账号, 好友）10 秒节流、跨账号
+//!   小并发（3）的完整档案补拉（`GET /users/{id}`，走该账号隔离客户端）；
+//!   补拉结果整份刷新该好友的 `profile_json` 并发好友投影，副账号好友的
+//!   装扮字段刷新节奏与主通道一致；通道停止 / 换代后补拉结果直接丢弃；
 //! - 断线指数退避重连，同一账号同一时刻只允许一个 supervisor（防重入）；
 //! - WS 认证被拒（401/403）→ 停止该通道并标记 `stale_credentials`，
 //!   直到该账号的 cookie 快照被更新（重新登录）后才自动恢复；
@@ -44,7 +49,7 @@ use std::time::Duration;
 use chrono::Utc;
 use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 use vrcx_0_application_core::{
@@ -81,6 +86,13 @@ pub const SECONDARY_REALTIME_RECONNECT_MAX: Duration = Duration::from_secs(120);
 /// 覆盖三条启动路径：启动恢复 / 手动「设为在线」/ 添加账号（添加路径本身
 /// 已同步一次，会命中护栏不再重复）。
 pub const SECONDARY_REALTIME_START_SYNC_MIN_INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// 同一（账号, 好友）两次档案补拉之间的最小间隔（与主通道
+/// `FRIEND_PROFILE_REFETCH_THROTTLE_MS` 一致）：WS 事件可能短时间成串到达，
+/// 每个事件都补拉会把单账号打成限流。
+const SECONDARY_PROFILE_REFETCH_THROTTLE_MS: i64 = 10_000;
+/// 跨账号全局的档案补拉并发上限（与主通道 `USER_BATCH_CONCURRENCY` 对齐）：
+/// 多账号同时收到档案变化信号时也不能一次性打出几十个 GET。
+const SECONDARY_PROFILE_REFETCH_CONCURRENCY: usize = 3;
 
 /// 一个可以从 saved credentials 恢复的第二通道账号。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -161,6 +173,9 @@ fn resolve_saved_account(
 /// 单次 WS 连接的运行结果（由 outbound 适配器返回）。
 pub type SecondaryRealtimeFuture = BoxFuture<'static, RealtimeTransportTermination>;
 
+/// 单次档案补拉的结果：完整用户对象（`GET /users/{id}` 的原样 JSON）。
+pub type SecondaryRealtimeProfileFuture = BoxFuture<'static, Result<Value>>;
+
 /// 打开一条第二通道 WS 连接的端口。
 ///
 /// 生产实现（`VrchatSecondaryRealtimeRemote`）在每次 `run` 时现开一个隔离
@@ -174,6 +189,19 @@ pub trait SecondaryRealtimeRemote: Send + Sync {
         generation: u64,
         cancel_rx: watch::Receiver<u64>,
     ) -> SecondaryRealtimeFuture;
+
+    /// 以该账号身份补拉单个用户的完整档案（`GET /users/{id}`）。
+    ///
+    /// WS 好友事件常常只带「档案有变化」的信号而不带变化后的字段；补拉是
+    /// 让第二通道好友行的装扮字段刷新节奏与主通道一致的关键。请求必须走
+    /// **该账号自己的隔离客户端**（saved cookies 快照），绝不碰共享 jar。
+    ///
+    /// 错误保留 HTTP 状态（401 / 429 由调用方按现有惯例只记日志、不重试）。
+    fn fetch_user_profile(
+        &self,
+        account: SecondaryRealtimeAccount,
+        user_id: String,
+    ) -> SecondaryRealtimeProfileFuture;
 }
 
 /// 第二通道落库端口（owner 分表由实现保证）。
@@ -324,6 +352,8 @@ impl SecondaryRealtimeRuntimeDeps {
 
 struct ChannelContext {
     owner_user_id: OwnerId,
+    /// 该通道账号的隔离会话信息（档案补拉时交给 remote 现开隔离客户端）。
+    account: SecondaryRealtimeAccount,
     endpoint: String,
     generation: u64,
     connected: AtomicBool,
@@ -341,6 +371,13 @@ struct SecondaryRealtimeLiveState {
     channels: HashMap<String, ChannelHandle>,
     /// 每个 owner 的 feed live sequence（跨重连保持单调，与主通道一致）。
     feed_sequences: HashMap<String, i64>,
+    /// (owner, 好友) → 上次档案补拉的毫秒时间戳（10 秒节流）。
+    ///
+    /// 与主通道的 `friend_profile.refetches` 同义：记录「已经安排过补拉」，
+    /// 与结果成败无关（失败的下一个 WS 事件再触发，不做重试风暴）。
+    profile_refetch_at: HashMap<(String, String), i64>,
+    /// 在途档案补拉任务数（跨账号全局并发上限）。
+    profile_refetch_in_flight: usize,
     next_generation: u64,
 }
 
@@ -648,6 +685,7 @@ impl SecondaryRealtimeRuntime {
         let generation = live.next_generation;
         let context = Arc::new(ChannelContext {
             owner_user_id: OwnerId::new(user_id),
+            account: account.clone(),
             endpoint: account.endpoint.clone(),
             generation,
             connected: AtomicBool::new(false),
@@ -988,8 +1026,11 @@ impl SecondaryRealtimeRuntime {
         owner_user_id: &OwnerId,
         generation: u64,
         context: &Arc<ChannelContext>,
-        output: RealtimeFriendOutput,
+        mut output: RealtimeFriendOutput,
     ) {
+        // WS 里检测到的「档案有变化但字段不全」的好友：与主通道一样交给
+        // 限速补拉（同一份 RealtimeFriendOutput 字段，第二通道过去直接丢弃）。
+        let refetch_user_ids = std::mem::take(&mut output.profile_refetch_user_ids);
         let feed_entries = output.persistence.feed_entries.clone();
         let projection = output.projection;
         let persisted = match self.store.write_batch(owner_user_id, &output.persistence) {
@@ -1009,6 +1050,9 @@ impl SecondaryRealtimeRuntime {
         for change in output.icon_changes {
             self.schedule_avatar(owner_user_id, generation, context, change);
         }
+        // 补拉不依赖本批落库结果：补拉结果会走自己的一轮落库 + 投影，
+        // 主通道同样是在输出应用末尾无条件排程（失败丢弃，不重试风暴）。
+        self.schedule_profile_refetches(owner_user_id, generation, context, refetch_user_ids);
         if !persisted {
             return;
         }
@@ -1021,6 +1065,179 @@ impl SecondaryRealtimeRuntime {
         projection.generation = generation;
         self.event_bus.emit(projection);
         self.publish_feed_entries(owner_user_id, generation, context, feed_entries);
+    }
+
+    /// 为「档案有变化」的好友安排一次限速的完整档案补拉。
+    ///
+    /// 与主通道三条约束对齐：
+    /// - 每（账号, 好友）10 秒最多一次（[`SECONDARY_PROFILE_REFETCH_THROTTLE_MS`]）；
+    /// - 跨账号全局最多 [`SECONDARY_PROFILE_REFETCH_CONCURRENCY`] 个在途请求；
+    /// - 排程时捕获好友 rev，补拉返回后若 rev 已被更新的 WS 事件推进则丢弃。
+    ///
+    /// 名额满时不排队（本通道保持轻量）：消息丢弃，下一个 WS 事件会再次触发。
+    fn schedule_profile_refetches(
+        self: &Arc<Self>,
+        owner_user_id: &OwnerId,
+        generation: u64,
+        context: &Arc<ChannelContext>,
+        user_ids: Vec<String>,
+    ) {
+        if user_ids.is_empty() || !self.is_current_generation(owner_user_id, generation) {
+            return;
+        }
+        let mut seen = HashSet::new();
+        let user_ids = user_ids
+            .into_iter()
+            .map(|user_id| user_id.trim().to_string())
+            .filter(|user_id| !user_id.is_empty() && seen.insert(user_id.clone()))
+            .collect::<Vec<_>>();
+        if user_ids.is_empty() {
+            return;
+        }
+        // 先在通道内捕获 rev（补拉期间若有更新的 WS 事件，apply 时会被 rev 检查拦下）。
+        let revs = {
+            let channel = context
+                .channel
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            user_ids
+                .iter()
+                .filter_map(|user_id| {
+                    channel
+                        .friend_rev_of(user_id)
+                        .map(|rev| (user_id.clone(), rev))
+                })
+                .collect::<HashMap<_, _>>()
+        };
+        let now_ms = Utc::now().timestamp_millis();
+        let mut refetches = Vec::new();
+        let reached_capacity = {
+            let mut live = match self.live.lock() {
+                Ok(live) => live,
+                Err(error) => {
+                    tracing::warn!("secondary realtime live lock failed: {error}");
+                    return;
+                }
+            };
+            // 锁内复查通道代：与 stop_account / finish_channel 的移除串行化。
+            if !live
+                .channels
+                .get(owner_user_id.as_str())
+                .is_some_and(|handle| handle.generation == generation)
+            {
+                return;
+            }
+            let mut reached_capacity = false;
+            for user_id in user_ids {
+                let Some(&expected_rev) = revs.get(&user_id) else {
+                    continue;
+                };
+                let key = (owner_user_id.as_str().to_string(), user_id.clone());
+                if live.profile_refetch_at.get(&key).is_some_and(|last_ms| {
+                    now_ms.saturating_sub(*last_ms) < SECONDARY_PROFILE_REFETCH_THROTTLE_MS
+                }) {
+                    continue;
+                }
+                if live.profile_refetch_in_flight >= SECONDARY_PROFILE_REFETCH_CONCURRENCY {
+                    reached_capacity = true;
+                    break;
+                }
+                live.profile_refetch_at.insert(key, now_ms);
+                live.profile_refetch_in_flight += 1;
+                refetches.push((user_id, expected_rev));
+            }
+            reached_capacity
+        };
+        if reached_capacity {
+            tracing::debug!(
+                user_id = owner_user_id.as_str(),
+                "secondary realtime profile refetch skipped; global concurrency limit reached"
+            );
+        }
+        for (user_id, expected_rev) in refetches {
+            let runtime = Arc::clone(self);
+            let owner_user_id = owner_user_id.clone();
+            let context = Arc::clone(context);
+            let outcome = self.tasks.spawn(async move {
+                runtime
+                    .refetch_friend_profile(
+                        owner_user_id,
+                        generation,
+                        context,
+                        user_id,
+                        expected_rev,
+                    )
+                    .await;
+            });
+            if outcome != TaskSpawnOutcome::Scheduled {
+                // supervisor 已关闭：回滚在途计数（排程痕迹留给节流自然过期）。
+                self.release_profile_refetch_slot();
+            }
+        }
+    }
+
+    /// 执行一次完整档案补拉：GET 该好友 → 应用 → 落库 + 投影（走常规输出路径）。
+    async fn refetch_friend_profile(
+        self: Arc<Self>,
+        owner_user_id: OwnerId,
+        generation: u64,
+        context: Arc<ChannelContext>,
+        user_id: String,
+        expected_rev: u64,
+    ) {
+        let result = self
+            .remote
+            .fetch_user_profile(context.account.clone(), user_id.clone())
+            .await;
+        // 成功与失败都要释放并发名额，否则连续失败会把补拉通道锁死。
+        self.release_profile_refetch_slot();
+        let profile = match result {
+            Ok(profile) => profile,
+            Err(error) => {
+                tracing::warn!(
+                    user_id = %user_id,
+                    error = %error,
+                    "secondary realtime profile refetch failed"
+                );
+                return;
+            }
+        };
+        // 通道停止 / 换代：补拉结果一律丢弃，不写库、不投影（自灭式退出）。
+        if !self.is_current_generation(&owner_user_id, generation) {
+            return;
+        }
+        let profile_user_id = profile
+            .get("id")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        if profile_user_id != user_id {
+            tracing::warn!(
+                expected_user_id = %user_id,
+                profile_user_id = %profile_user_id,
+                "secondary realtime profile refetch returned a different user"
+            );
+            return;
+        }
+        let now = Utc::now().to_rfc3339();
+        let output = {
+            let channel = context
+                .channel
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            channel.apply_refetched_user_profile(&user_id, expected_rev, profile, &now)
+        };
+        let Some(output) = output else {
+            // rev 已被更新的 WS 事件推进 / 好友已不在名册：旧档案直接作废。
+            return;
+        };
+        self.apply_friend_output(&owner_user_id, generation, &context, output);
+    }
+
+    fn release_profile_refetch_slot(&self) {
+        if let Ok(mut live) = self.live.lock() {
+            live.profile_refetch_in_flight = live.profile_refetch_in_flight.saturating_sub(1);
+        }
     }
 
     fn publish_feed_entries(
