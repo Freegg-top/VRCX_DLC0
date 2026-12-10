@@ -17,7 +17,11 @@ reqwest = { workspace = true, features = [
     "brotli",
     "deflate",
     "multipart",
-    "socks"
+    "socks",
+    # 显式声明而不是吃 reqwest 的 default feature：未配置应用内代理时要跟随
+    # Windows 系统代理（Internet Settings 注册表），见 web_client::proxy_policy。
+    # 若将来有人把 reqwest 改成 default-features = false，这一行保证行为不丢。
+    "system-proxy"
 ] }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }

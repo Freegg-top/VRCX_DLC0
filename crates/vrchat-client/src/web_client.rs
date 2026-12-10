@@ -189,6 +189,29 @@ pub struct WebClient {
     user_agent: String,
 }
 
+/// HTTP 出口的代理策略：应用内显式配置优先，未配置则跟随操作系统代理。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ProxyPolicy<'a> {
+    /// 跟随系统代理（Windows 读注册表 Internet Settings\ProxyEnable/ProxyServer）。
+    System,
+    /// 用户在应用内显式配置的代理地址。
+    Explicit(&'a str),
+}
+
+/// 把 `Option<&str>` 形式的代理配置翻译成出口策略。
+///
+/// 抽成纯函数是为了让「None 跟系统代理、Some 用显式代理」这条规则能被单测
+/// 直接断言：reqwest 的 builder 内部状态不可观察，策略决定只能在这里兜住。
+///
+/// 注意 `Some("")` 仍归为显式代理——`load_proxy_url` 不会产出空串，但若真出现，
+/// 旧行为是 build 时报 `bad proxy`，不能悄悄退化成跟随系统代理。
+pub(crate) fn proxy_policy(proxy_url: Option<&str>) -> ProxyPolicy<'_> {
+    match proxy_url {
+        Some(url) => ProxyPolicy::Explicit(url),
+        None => ProxyPolicy::System,
+    }
+}
+
 fn build_http_client(
     jar: Arc<CookieJar>,
     proxy_url: Option<&str>,
@@ -218,11 +241,22 @@ fn build_http_client_with_redirects(
         builder = builder.redirect(Policy::none());
     }
 
-    if let Some(url) = proxy_url {
-        builder = builder.no_proxy().proxy(
-            Proxy::all(with_remote_dns(url).as_ref())
-                .map_err(|e| Error::Custom(format!("bad proxy: {e}")))?,
-        );
+    match proxy_policy(proxy_url) {
+        // 用户没有配置应用内代理时跟随系统代理，对齐老 VRCX 的
+        // WebRequest.DefaultWebProxy：UU 等加速器改的就是 Windows Internet
+        // Settings 注册表。reqwest 0.13 的 `system-proxy` feature 默认开启且
+        // `auto_sys_proxy` 默认为 true，只要不调用 `.proxy()` / `.no_proxy()`
+        // 关闭它，build() 时就会挂上系统代理 matcher（含 ProxyOverride 排除规则）。
+        // 因此这里刻意什么都不做，不要在此处加 `.no_proxy()`。
+        ProxyPolicy::System => {}
+        // 显式代理沿用旧行为：先关掉系统代理再挂显式代理，避免两套代理叠加
+        // （例如用户配了 socks5 而系统代理指向另一个 http 代理）。
+        ProxyPolicy::Explicit(url) => {
+            builder = builder.no_proxy().proxy(
+                Proxy::all(with_remote_dns(url).as_ref())
+                    .map_err(|e| Error::Custom(format!("bad proxy: {e}")))?,
+            );
+        }
     }
 
     builder

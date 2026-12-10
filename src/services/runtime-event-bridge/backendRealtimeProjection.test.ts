@@ -149,9 +149,22 @@ describe('handleBackendRealtimeProjectionEvent', () => {
         expect(mocks.handleRealtimeFriendProjection).not.toHaveBeenCalled();
     });
 
-    it('keeps the strict gate for an owner that is not in the registry', () => {
-        handleBackendRealtimeProjectionEvent(friendEvent('usr_removed'));
+    it('delivers a secondary friend projection before the registry is available', () => {
+        // 注册表水合晚于 WS：副通道 generation 与主通道不同源，不能落回主通道门卫。
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        mocks.currentRealtimeTransportGeneration.mockReturnValue(9);
 
-        expect(mocks.handleRealtimeFriendProjection).not.toHaveBeenCalled();
+        handleBackendRealtimeProjectionEvent(friendEvent('usr_other', 4));
+
+        expect(mocks.handleRealtimeFriendProjection).toHaveBeenCalledTimes(1);
+    });
+
+    it('delivers a secondary feed projection before the registry is available', () => {
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        mocks.currentRealtimeTransportGeneration.mockReturnValue(9);
+
+        handleBackendRealtimeProjectionEvent(feedEvent('usr_other'));
+
+        expect(mocks.handleRealtimeFeedProjection).toHaveBeenCalledTimes(1);
     });
 });

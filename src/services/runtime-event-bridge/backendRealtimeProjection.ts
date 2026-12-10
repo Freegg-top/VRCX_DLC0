@@ -1,5 +1,4 @@
 import { normalizeString } from '@/shared/utils/string';
-import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSessionStore } from '@/state/sessionStore';
 
@@ -95,12 +94,13 @@ function projectionGeneration(
 /**
  * 副账号通道的投影归属（并行在线）。
  *
- * 只有「带 ownerUserId、且该账号不是当前会话账号、且在账号注册表里」的投影
- * 才算副通道事件：
+ * 只有「带 ownerUserId、且该账号不是当前会话账号」的投影才算副通道事件：
  * - 活跃账号自己的投影（哪怕带 ownerUserId）继续走下面的严格门卫 ——
  *   会话切换期间它们必须留在 pending 队列里，否则会把旧会话的数据投递出去；
  * - 不带 ownerUserId 的事件（currentUser / userCache / instanceQueue / economy 等）
- *   语义上属于主会话，门卫完全不动。
+ *   语义上属于主会话，门卫完全不动；
+ * - 账号注册表只是异步水合的 UI 镜像，不是实时通道的身份来源。水合较晚或读取
+ *   失败时若再把副通道事件交回主通道门卫，不同的 generation 会让它们被永久丢弃。
  */
 function secondaryProjectionOwnerUserId(
     payload: BackendRealtimeProjectionEvent['payload']
@@ -118,10 +118,7 @@ function secondaryProjectionOwnerUserId(
     if (ownerUserId === sessionUserId) {
         return null;
     }
-    // 未知账号（已从列表移除 / 凭据已删）不进副通道直通：交回严格门卫处理。
-    return useAccountRegistryStore.getState().accountsById[ownerUserId]
-        ? ownerUserId
-        : null;
+    return ownerUserId;
 }
 
 function currentBackendRealtimeProjectionScope(

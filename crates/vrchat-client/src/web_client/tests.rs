@@ -491,3 +491,39 @@ fn retry_after_header_is_parsed_as_seconds() {
     );
     assert_eq!(retry_after_seconds(&headers), None);
 }
+
+#[test]
+fn proxy_policy_follows_system_proxy_when_no_app_proxy_is_configured() {
+    // 用户没配应用内代理：跟随 Windows 系统代理，对齐老 VRCX 的
+    // WebRequest.DefaultWebProxy（UU 加速器改注册表，status.vrchat.com 能通）。
+    assert_eq!(proxy_policy(None), ProxyPolicy::System);
+}
+
+#[test]
+fn proxy_policy_treats_configured_proxy_as_explicit() {
+    assert_eq!(
+        proxy_policy(Some("http://127.0.0.1:7890")),
+        ProxyPolicy::Explicit("http://127.0.0.1:7890")
+    );
+    assert_eq!(
+        proxy_policy(Some("socks5://127.0.0.1:1080")),
+        ProxyPolicy::Explicit("socks5://127.0.0.1:1080")
+    );
+    // 空串仍走显式分支：旧行为是 build 时报 bad proxy，不能静默退化成系统代理。
+    assert_eq!(proxy_policy(Some("")), ProxyPolicy::Explicit(""));
+}
+
+#[test]
+fn system_proxy_client_builds_for_both_redirect_modes() -> Result<()> {
+    let jar = Arc::new(CookieJar::new(CookieStore::default()));
+    build_http_client(Arc::clone(&jar), None, BASE_USER_AGENT)?;
+    build_http_client_with_redirects(jar, None, BASE_USER_AGENT, false)?;
+    Ok(())
+}
+
+#[test]
+fn explicit_proxy_client_still_rejects_invalid_proxy_url() {
+    let jar = Arc::new(CookieJar::new(CookieStore::default()));
+    // 保持旧行为：显式代理地址不合法时在构建期失败，而不是悄悄改成直连。
+    assert!(build_http_client(jar, Some("not a url"), BASE_USER_AGENT).is_err());
+}
