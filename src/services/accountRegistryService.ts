@@ -36,6 +36,7 @@ import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useModalStore } from '@/state/modalStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
+import { useSecondaryFriendRosterStore } from '@/state/secondaryFriendRosterStore';
 
 const ACCOUNT_IDENTITY_CONFIG_KEY = 'accountIdentity';
 const ACCOUNT_ORDER_CONFIG_KEY = 'accountOrder';
@@ -199,6 +200,23 @@ export function loadFriendRosterIndex(): Promise<FriendRosterIndex> {
                 buildFriendEntriesByOwner(visibleRosters, {
                     excludeOwnerUserId: visibleActive?.ownerUserId ?? null
                 })
+            );
+            // 副账号实时名册：同一份落库名册行灌进 secondaryFriendRosterStore
+            // （活跃账号排除，它走 friendRosterStore）。行里已有的实时 presence
+            // 不会被落库快照覆盖；随后清掉不在可见名单里的 owner 切片 ——
+            // 账号被移除 / 凭据删除后，它的好友不再出现在合流视图里。
+            const secondaryStore = useSecondaryFriendRosterStore.getState();
+            const activeOwnerUserId = visibleActive?.ownerUserId ?? null;
+            secondaryStore.hydrateRosters(visibleRosters, {
+                excludeOwnerUserId: activeOwnerUserId
+            });
+            secondaryStore.pruneOwners(
+                visibleRosters
+                    .map((roster) => normalizeUserId(roster?.ownerUserId))
+                    .filter(
+                        (ownerUserId) =>
+                            ownerUserId && ownerUserId !== activeOwnerUserId
+                    )
             );
             return index;
         })().finally(() => {

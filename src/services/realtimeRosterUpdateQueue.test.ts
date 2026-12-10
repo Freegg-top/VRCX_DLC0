@@ -3,13 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFriendLocationTimeStore } from '@/state/friendLocationTimeStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { usePreferencesStore } from '@/state/preferencesStore';
+import { useSecondaryFriendRosterStore } from '@/state/secondaryFriendRosterStore';
 import { useShellStore } from '@/state/shellStore';
 import { useUserFactsStore } from '@/state/userFactsStore';
 
 import {
     flushRealtimeRosterUpdates,
+    flushSecondaryRosterUpdates,
     queueRealtimeFriendRosterUpdate,
     queueRealtimeUserFactsUpdate,
+    queueSecondaryFriendRosterUpdate,
     resetRealtimeRosterUpdates
 } from './realtimeRosterUpdateQueue';
 
@@ -40,6 +43,7 @@ describe('realtimeRosterUpdateQueue', () => {
         useFriendRosterStore.getState().resetRoster();
         useFriendLocationTimeStore.getState().reset();
         useUserFactsStore.getState().resetUserFacts();
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
         resetRealtimeRosterUpdates();
         seedRoster('usr_self');
     });
@@ -157,5 +161,96 @@ describe('realtimeRosterUpdateQueue', () => {
         queueRealtimeFriendRosterUpdate([], false, []);
 
         expect(useFriendLocationTimeStore.getState().byUserId).toEqual({});
+    });
+
+    it('coalesces secondary account patches per owner without touching the active roster', () => {
+        queueSecondaryFriendRosterUpdate(
+            'usr_other',
+            [{ userId: 'usr_friend', record: { displayName: 'First' } }],
+            3
+        );
+        // 首次入队立即落地（与活跃账号队列同款语义）。
+        expect(
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.rowsById.usr_friend.displayName
+        ).toBe('First');
+
+        queueSecondaryFriendRosterUpdate(
+            'usr_other',
+            [{ userId: 'usr_friend', record: { displayName: 'Second' } }],
+            3
+        );
+        queueSecondaryFriendRosterUpdate(
+            'usr_other',
+            [{ userId: 'usr_friend', record: { displayName: 'Third' } }],
+            3
+        );
+        expect(
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.rowsById.usr_friend.displayName
+        ).toBe('First');
+
+        vi.advanceTimersByTime(500);
+        expect(
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.rowsById.usr_friend.displayName
+        ).toBe('Third');
+        // 活跃账号名册完全不受影响。
+        expect(
+            useFriendRosterStore.getState().friendsById.usr_friend.displayName
+        ).toBe('Friend');
+    });
+
+    it('keeps each secondary owner on its own coalescing window', () => {
+        queueSecondaryFriendRosterUpdate(
+            'usr_other',
+            [{ userId: 'usr_a', record: { displayName: 'Other' } }],
+            1
+        );
+        queueSecondaryFriendRosterUpdate(
+            'usr_third',
+            [{ userId: 'usr_b', record: { displayName: 'Third' } }],
+            1
+        );
+        queueSecondaryFriendRosterUpdate(
+            'usr_other',
+            [{ userId: 'usr_a', record: { displayName: 'Other 2' } }],
+            1
+        );
+
+        // 只 flush 一个 owner：另一个账号的缓冲仍在窗口里。
+        flushSecondaryRosterUpdates('usr_other');
+        expect(
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.rowsById.usr_a.displayName
+        ).toBe('Other 2');
+        expect(
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_third
+                ?.rowsById.usr_b.displayName
+        ).toBe('Third');
+    });
+
+    it('drops a buffered secondary batch whose generation went backwards', () => {
+        queueSecondaryFriendRosterUpdate(
+            'usr_other',
+            [{ userId: 'usr_a', record: { displayName: 'First' } }],
+            1
+        );
+        queueSecondaryFriendRosterUpdate(
+            'usr_other',
+            [{ userId: 'usr_a', record: { displayName: 'Newer' } }],
+            8
+        );
+        queueSecondaryFriendRosterUpdate(
+            'usr_other',
+            [{ userId: 'usr_a', record: { displayName: 'Stale' } }],
+            4
+        );
+
+        flushSecondaryRosterUpdates('usr_other');
+        expect(
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.rowsById.usr_a.displayName
+        ).toBe('Newer');
     });
 });

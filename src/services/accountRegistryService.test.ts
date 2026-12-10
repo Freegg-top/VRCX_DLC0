@@ -68,6 +68,7 @@ import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
+import { useSecondaryFriendRosterStore } from '@/state/secondaryFriendRosterStore';
 
 import * as accountRegistryService from './accountRegistryService';
 import {
@@ -99,6 +100,7 @@ describe('loadAccountRegistry', () => {
         useAccountRegistryStore.getState().resetAccountRegistry();
         useAccountScopeStore.getState().restoreMergedView();
         useFriendRosterStore.getState().resetRoster();
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
         useAccountRealtimeStore.getState().resetAccountRealtime();
         setCurrentUser('usr_self');
         mocks.getString.mockImplementation(
@@ -557,6 +559,42 @@ describe('loadAccountRegistry', () => {
         );
     });
 
+    it('hydrates the secondary roster store and prunes removed accounts', async () => {
+        mocks.appAccountFriendRosters.mockResolvedValue([
+            {
+                ownerUserId: 'usr_self',
+                friendUserIds: ['usr_a'],
+                friends: [{ userId: 'usr_a', displayName: 'A' }]
+            },
+            {
+                ownerUserId: 'usr_other',
+                friendUserIds: ['usr_b'],
+                friends: [{ userId: 'usr_b', displayName: 'B' }]
+            },
+            {
+                ownerUserId: 'usr_removed',
+                friendUserIds: ['usr_c'],
+                friends: [{ userId: 'usr_c', displayName: 'C' }]
+            }
+        ]);
+        useFriendRosterStore.getState().setRosterSnapshot({
+            currentUserId: 'usr_self',
+            friendsById: { usr_a: { id: 'usr_a' } }
+        });
+        seedRemovedAccounts(['usr_removed']);
+
+        await loadFriendRosterIndex();
+
+        const rosters = useSecondaryFriendRosterStore.getState().rostersByOwner;
+        // 活跃账号不进副名册（它走 friendRosterStore）；已移除账号的切片被清掉。
+        expect(Object.keys(rosters)).toEqual(['usr_other']);
+        expect(rosters.usr_other.rowsById.usr_b).toMatchObject({
+            userId: 'usr_b',
+            displayName: 'B',
+            presence: null
+        });
+    });
+
     it('merges the in-memory roster of the active account', async () => {
         mocks.appAccountFriendRosters.mockResolvedValue([
             { ownerUserId: 'usr_other', friendUserIds: ['usr_a'] }
@@ -653,6 +691,7 @@ describe('removed accounts', () => {
         useAccountRegistryStore.getState().resetAccountRegistry();
         useAccountScopeStore.getState().restoreMergedView();
         useFriendRosterStore.getState().resetRoster();
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
         useAccountRealtimeStore.getState().resetAccountRealtime();
         setCurrentUser('usr_self');
         mocks.getString.mockImplementation(

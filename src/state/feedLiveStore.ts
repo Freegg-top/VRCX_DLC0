@@ -17,7 +17,18 @@ type FeedLivePushOptions = {
 };
 
 interface FeedLiveStoreState {
+    /**
+     * live 水位（跨通道取最大值）。
+     *
+     * 多账号并行在线后每条通道有自己独立的 sequence 空间（Rust 侧
+     * `feed_sequences` 按 owner 记），version 只在数值上单调，
+     * 不再等价于「某条通道已见到哪」—— 去重改看 versionByOwner。
+     */
     version: number;
+    /** 任何一批增量落地都会 +1：归并订阅用它当触发器（单看 version 会漏掉低水位通道）。 */
+    revision: number;
+    /** owner → 该账号通道见过的最大 sequence（各通道 sequence 空间独立）。 */
+    versionByOwner: Record<string, number>;
     entries: FeedLiveEntry[];
     patches: FeedLivePatch[];
     pushEntries: (
@@ -38,9 +49,11 @@ interface FeedLiveStoreState {
 
 const initialState: Pick<
     FeedLiveStoreState,
-    'version' | 'entries' | 'patches'
+    'version' | 'revision' | 'versionByOwner' | 'entries' | 'patches'
 > = {
     version: 0,
+    revision: 0,
+    versionByOwner: {},
     entries: [],
     patches: []
 };
@@ -144,8 +157,11 @@ export const useFeedLiveStore = create<FeedLiveStoreState>((set) => ({
         }
         const maxEntries = feedLiveMaxEntries();
         set((state) => {
+            // 各通道 sequence 空间独立：只和「同一 owner 已见过的水位」比，
+            // 否则副账号通道（低水位）的新增量会被主通道的水位整批吞掉。
+            const ownerVersion = state.versionByOwner[ownerUserId] ?? 0;
             const appended = validEntries
-                .filter((entry) => entry.sequence > state.version)
+                .filter((entry) => entry.sequence > ownerVersion)
                 .map((entry) => ({
                     sequence: entry.sequence,
                     ownerUserId,
@@ -159,6 +175,14 @@ export const useFeedLiveStore = create<FeedLiveStoreState>((set) => ({
                     state.version,
                     ...appended.map((entry) => entry.sequence)
                 ),
+                revision: state.revision + 1,
+                versionByOwner: {
+                    ...state.versionByOwner,
+                    [ownerUserId]: Math.max(
+                        ownerVersion,
+                        ...appended.map((entry) => entry.sequence)
+                    )
+                },
                 entries: [...state.entries, ...appended].slice(-maxEntries)
             };
         });
@@ -203,6 +227,7 @@ export const useFeedLiveStore = create<FeedLiveStoreState>((set) => ({
                     state.version,
                     ...nextPatches.map((patch) => patch.sequence)
                 ),
+                revision: state.revision + 1,
                 entries,
                 patches: [...state.patches, ...nextPatches].slice(-maxEntries)
             };

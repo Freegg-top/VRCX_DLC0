@@ -26,9 +26,19 @@ impl RuntimeHostState {
         });
     }
 
-    fn finalize_add_state(&self, state: AddAccountState) -> AddAccountState {
+    async fn finalize_add_state(&self, state: AddAccountState) -> AddAccountState {
         if let AddAccountState::Success { account, .. } = &state {
-            self.kick_immediate_warm_sync(&account.user.id);
+            let user_id = account.user.id.trim().to_string();
+            self.kick_immediate_warm_sync(&user_id);
+            // 添加成功时还没有内部会话（首次使用 / 全部下线）：把新账号
+            // （或按 order 的在线账号）提升为内部会话提供者，主通道立即
+            // 有凭据可用；否则主通道会一直停留在空壳状态。
+            if !self.auth_scope_snapshot().active {
+                self.ensure_internal_session_for_online_accounts(Some(&user_id))
+                    .await;
+            }
+            // 内部会话可能刚刚建立：再对账一次，让其余在线账号的第二通道
+            // 立刻启动（新账号成为活跃账号时它自己的通道由对账自动跳过）。
             self.reconcile_after_add();
         }
         state
@@ -52,7 +62,7 @@ impl RuntimeHostState {
     /// 因此不会触碰主会话的 auth_scope、会话投影或实时传输。
     pub async fn start_add_account(&self, input: AddAccountStartInput) -> AddAccountState {
         match self.add_account_session() {
-            Some(session) => self.finalize_add_state(session.start(input).await),
+            Some(session) => self.finalize_add_state(session.start(input).await).await,
             None => AddAccountState::unavailable(),
         }
     }
@@ -62,7 +72,10 @@ impl RuntimeHostState {
         input: AddAccountVerifyInput,
     ) -> AddAccountState {
         match self.add_account_session() {
-            Some(session) => self.finalize_add_state(session.verify_two_factor(input).await),
+            Some(session) => {
+                self.finalize_add_state(session.verify_two_factor(input).await)
+                    .await
+            }
             None => AddAccountState::unavailable(),
         }
     }
@@ -72,7 +85,10 @@ impl RuntimeHostState {
         input: AddAccountDevicePollInput,
     ) -> AddAccountState {
         match self.add_account_session() {
-            Some(session) => self.finalize_add_state(session.poll_device(input).await),
+            Some(session) => {
+                self.finalize_add_state(session.poll_device(input).await)
+                    .await
+            }
             None => AddAccountState::unavailable(),
         }
     }

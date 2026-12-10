@@ -27,6 +27,7 @@ impl RealtimeHostRuntime {
             owner_user_id: OwnerId::new(session.user_id.clone()),
             projection: RealtimeNotificationProjection {
                 generation,
+                owner_user_id: session.user_id.trim().to_string(),
                 upserts: vec![RealtimeNotificationUpsert {
                     notification: projected.into(),
                     insert_defaults: None,

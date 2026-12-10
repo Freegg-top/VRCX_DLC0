@@ -8176,6 +8176,15 @@
                 "description": "Přihlášení stále probíhá. Po zrušení začnete znovu.",
                 "confirm": "Zrušit přihlášení",
                 "cancel": "Pokračovat v přihlášení"
+            },
+            "final_step": {
+                "title": "Účet byl přidán",
+                "online_label": "Online",
+                "online_hint": "Stejně jako přihlášení k VRCX: přátelé a oznámení chodí v reálném čase.",
+                "offline_label": "Offline",
+                "offline_hint": "Načtou se jen historická data. Přátelé ukazují poslední záznam.",
+                "confirm": "Hotovo",
+                "offline_failed": "Účet se nepodařilo přepnout do offline. Později to můžete změnit v nabídce účtu."
             }
         },
         "focus_account": "Zaměřit na {name}",

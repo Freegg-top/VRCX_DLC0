@@ -8464,6 +8464,15 @@
                 "description": "A login is in progress. Cancelling means starting over.",
                 "confirm": "Cancel login",
                 "cancel": "Keep logging in"
+            },
+            "final_step": {
+                "title": "Account added",
+                "online_label": "Online",
+                "online_hint": "Same as signing in to VRCX: friends and notifications arrive in real time.",
+                "offline_label": "Offline",
+                "offline_hint": "Loads history only. Friends show their last recorded state.",
+                "confirm": "Done",
+                "offline_failed": "Could not switch the account to offline. You can change it later from the account menu."
             }
         },
         "focus_account": "Focus on {name}",

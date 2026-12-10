@@ -442,6 +442,17 @@ impl WarmSyncRuntime {
         })
     }
 
+    /// 该账号当前是否有温备同步在跑。
+    ///
+    /// 只读瞬时状态（不落盘）：第二通道启动时的即时同步用它做防重，
+    /// 避免添加账号路径的即时同步尚未结束时又并发拉一轮全量名册。
+    pub fn is_syncing(&self, user_id: &str) -> bool {
+        self.live
+            .lock()
+            .map(|live| live.syncing.contains(user_id.trim()))
+            .unwrap_or(false)
+    }
+
     fn collect_accounts(
         &self,
         active_user_id: Option<&str>,

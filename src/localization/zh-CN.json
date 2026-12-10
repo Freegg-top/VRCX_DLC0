@@ -8381,6 +8381,15 @@
                 "description": "登录流程正在进行中，取消后需要重新开始。",
                 "confirm": "取消登录",
                 "cancel": "继续登录"
+            },
+            "final_step": {
+                "title": "账号已添加",
+                "online_label": "在线",
+                "online_hint": "与 VRCX 登录一致，实时收取好友与通知。",
+                "offline_label": "离线",
+                "offline_hint": "仅加载历史数据，好友为上次记录。",
+                "confirm": "完成",
+                "offline_failed": "未能把该账号设为离线，可稍后在账号菜单里修改。"
             }
         },
         "focus_account": "聚焦到 {name}",

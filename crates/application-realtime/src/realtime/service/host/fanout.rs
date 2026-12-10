@@ -26,7 +26,12 @@ pub(super) enum FriendOutputApplyOutcome {
 }
 
 impl RealtimeHostRuntime {
-    pub fn emit_friend_projection(&self, projection: FriendProjection) {
+    pub fn emit_friend_projection(&self, mut projection: FriendProjection) {
+        if projection.owner_user_id.is_empty() {
+            // 多账号：所有好友投影都必须自述归属；调用点没显式填时回落到
+            // 当前活跃会话（主通道永远只服务活跃账号）。
+            projection.owner_user_id = self.deps.auth_scope.snapshot().current_user_id;
+        }
         self.deps.friend_projection_sink.emit(projection);
     }
 
@@ -50,7 +55,8 @@ impl RealtimeHostRuntime {
         {
             return;
         }
-        let mut projection = FriendProjection::new(scope.generation, scope.baseline_revision);
+        let mut projection = FriendProjection::new(scope.generation, scope.baseline_revision)
+            .with_owner_user_id(&scope.current_user_id);
         projection.location_time_snapshot = Some(self.deps.instance_dwell.snapshot());
         self.emit_friend_projection(projection);
     }
@@ -134,6 +140,10 @@ impl RealtimeHostRuntime {
         let icon_changes = std::mem::take(&mut output.icon_changes);
         let mut projection = output.projection;
         let projection_generation = projection.generation;
+        if projection.owner_user_id.trim().is_empty() {
+            // 多账号：好友投影的 owner 以输出归属为准（第二通道输出直接带自己的 id）。
+            projection.owner_user_id = output.owner_user_id.as_str().to_string();
+        }
         if !self.is_friend_projection_current(&projection) {
             return FriendOutputApplyOutcome::Stale;
         }
@@ -276,6 +286,10 @@ impl RealtimeHostRuntime {
         mut output: RealtimeNotificationOutput,
     ) {
         let mut projection = output.projection;
+        if projection.owner_user_id.trim().is_empty() {
+            // 多账号：通知投影 owner 以输出归属为准（富化 / 过滤都不改 owner）。
+            projection.owner_user_id = output.owner_user_id.as_str().to_string();
+        }
         let mut world_name_fetch_ids = self.enrich_notification_world_names(&mut projection);
         self.enrich_notification_sender_names(&mut projection);
         self.enrich_notification_images(&mut projection, &output.owner_user_id);

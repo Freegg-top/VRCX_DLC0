@@ -6,7 +6,8 @@ import {
 import notificationPersistenceRepository, {
     NOTIFICATION_LIST_LOAD_LIMIT,
     NOTIFICATION_OLDER_PAGE_SIZE,
-    notificationListCursorOf
+    notificationListCursorOf,
+    type NotificationListCursor
 } from '@/repositories/notificationPersistenceRepository';
 import type {
     NotificationResponse,
@@ -18,12 +19,16 @@ import {
     setShellVrcUnseenNotificationCount,
     syncShellNotificationDot
 } from '@/services/shellNotificationDotService';
+import { isMultiAccountUiVisible } from '@/shared/accounts/multiAccountMode';
 import { getDismissResponse } from '@/shared/utils/notificationResponse';
 import {
     isUnreadInvite,
     isUnseenNotification,
     RECENT_WINDOW_MS
 } from '@/shared/utils/notificationSeen';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import {
     isRecentDismissible,
@@ -33,6 +38,8 @@ import {
     markRowsSeen,
     mergeLoadedNotificationRows,
     type NotificationPatch,
+    type NotificationViewScope,
+    resolveNotificationOwnerUserId,
     useVrcNotificationStore
 } from '@/state/vrcNotificationStore';
 
@@ -50,6 +57,16 @@ type NotificationOperationScope = {
     generation: number;
 };
 
+/**
+ * 通知查询的账号范围（对齐 feed 的 resolveFeedAccountScope）。
+ *
+ * - `single`：只看活跃账号（单账号 / 多账号 UI 关 / 聚焦的就是活跃账号）；
+ * - `multi`：聚焦其它账号（只查它），或合流（每个账号各查一次再客户端归并）。
+ */
+export type NotificationAccountScope =
+    | { kind: 'single'; ownerUserId: string }
+    | { kind: 'multi'; ownerUserIds: string[] };
+
 function normalizeNotificationId(value: string | null | undefined): string {
     return value?.trim() ?? '';
 }
@@ -58,6 +75,10 @@ function normalizeNotificationIds(value: string | string[]): string[] {
     return (Array.isArray(value) ? value : [value])
         .map((entry) => normalizeNotificationId(entry))
         .filter(Boolean);
+}
+
+function normalizeUserId(value: unknown): string {
+    return typeof value === 'string' ? value.trim() : '';
 }
 
 function getCurrentAuth(): RuntimeAuthSnapshot {
@@ -88,6 +109,62 @@ function isCurrentNotificationScope(
     );
 }
 
+/**
+ * 解析通知的账号范围。
+ *
+ * 聚焦 → 只查该账号；合流 → 每个账号各发一次查询（`queryNotifications` 支持显式
+ * userId），再在客户端按时间归并（跨账号没有统一游标）。
+ * 多账号 UI 不可见（总开关关 / 单账号）时一律按单账号处理，行为与今天一致。
+ */
+export function resolveNotificationAccountScope(
+    currentUserId: string | null | undefined
+): NotificationAccountScope {
+    const current = normalizeUserId(currentUserId);
+    const registry = useAccountRegistryStore.getState();
+    const multiAccountUi = isMultiAccountUiVisible(
+        useMultiAccountStore.getState().enabled,
+        registry.accounts.length
+    );
+    const focused = multiAccountUi
+        ? normalizeUserId(useAccountScopeStore.getState().focusedUserId)
+        : '';
+
+    if (focused && focused !== current) {
+        return { kind: 'multi', ownerUserIds: [focused] };
+    }
+    if (!multiAccountUi || registry.accounts.length < 2) {
+        return { kind: 'single', ownerUserId: current };
+    }
+
+    const ownerUserIds: string[] = [];
+    const pushOwner = (userId: string) => {
+        const normalized = normalizeUserId(userId);
+        if (normalized && !ownerUserIds.includes(normalized)) {
+            ownerUserIds.push(normalized);
+        }
+    };
+    for (const account of registry.accounts) {
+        pushOwner(account.userId);
+    }
+    // 当前活跃账号始终参与：它的实时推送要有归属。
+    pushOwner(current);
+    return { kind: 'multi', ownerUserIds };
+}
+
+function viewScopeOf(scope: NotificationAccountScope): NotificationViewScope {
+    if (scope.kind === 'single') {
+        return { kind: 'owner', ownerUserId: scope.ownerUserId };
+    }
+    // 聚焦某个账号 → 视图只看它；合流（多账号）→ 全部账号归并。
+    return scope.ownerUserIds.length === 1
+        ? { kind: 'owner', ownerUserId: scope.ownerUserIds[0] }
+        : { kind: 'all' };
+}
+
+function ownerUserIdsOf(scope: NotificationAccountScope): string[] {
+    return scope.kind === 'single' ? [scope.ownerUserId] : scope.ownerUserIds;
+}
+
 function canMarkNotificationRead(notification: NotificationRow): boolean {
     return isUnseenNotification(notification) || isUnreadInvite(notification);
 }
@@ -105,17 +182,6 @@ function notificationMarkSeenBatchItem(
     };
 }
 
-function toMarkReadItems(rows: NotificationRow[]) {
-    const items: NotificationMarkSeenBatchItem[] = [];
-    for (const notification of rows) {
-        const item = notificationMarkSeenBatchItem(notification);
-        if (item) {
-            items.push(item);
-        }
-    }
-    return items;
-}
-
 function syncShellUnseenCount(unseenCount: number, force = false) {
     setShellVrcUnseenNotificationCount(unseenCount);
     if (force) {
@@ -128,30 +194,116 @@ function syncRowsChanged() {
     syncShellUnseenCount(useVrcNotificationStore.getState().unseenCount);
 }
 
+/**
+ * 已读批量：活跃账号走主会话命令（远端 + 本地），其它账号走按 userId 的本地写。
+ *
+ * `app__notification_mark_seen_batch` 没有账号参数 —— 它只作用于当前会话，
+ * 把副账号的通知塞进去会写到错误的账号表里。副账号因此只落本地
+ * （`app__notification_v2_mark_seen`，v1 行没有等价的按账号命令，跳过）。
+ */
 async function runMarkReadBatch(
     scope: NotificationOperationScope,
-    items: NotificationMarkSeenBatchItem[]
+    items: NotificationMarkSeenBatchItem[],
+    ownerUserId: string
 ) {
     const ids = items.map((item) => item.id);
     for (const id of ids) {
         pendingReadIds.add(id);
     }
-    markVrcNotificationsSeen(ids);
+    markVrcNotificationsSeen(ids, ownerUserId);
     const clearPending = () => {
         for (const id of ids) {
             pendingReadIds.delete(id);
         }
     };
     try {
-        const result = await commands.appNotificationMarkSeenBatch({ items });
+        if (ownerUserId === scope.currentUserId) {
+            const result = await commands.appNotificationMarkSeenBatch({
+                items
+            });
+            clearPending();
+            return result;
+        }
+        const failures: NotificationMarkSeenItemResult[] = [];
+        for (const item of items) {
+            if (item.version !== 2) {
+                continue;
+            }
+            try {
+                await notificationPersistenceRepository.seenNotificationV2({
+                    userId: ownerUserId,
+                    id: item.id
+                });
+            } catch (error) {
+                // 副账号只有本地写：失败即「没标成」，按 remoteFailed 上报，
+                // 让 UI 弹提示而不是静默吞掉。
+                failures.push({
+                    id: item.id,
+                    state: 'remoteFailed',
+                    attempts: 1,
+                    message:
+                        error instanceof Error
+                            ? error.message
+                            : String(error ?? '')
+                });
+            }
+        }
         clearPending();
-        return result;
+        return {
+            total: items.length,
+            succeeded: items.length - failures.length,
+            failed: failures.length,
+            items: items.map((item) => {
+                const failure = failures.find((entry) => entry.id === item.id);
+                return (
+                    failure ?? {
+                        id: item.id,
+                        state: 'succeeded' as const,
+                        attempts: 1,
+                        message: ''
+                    }
+                );
+            }),
+            lastError: failures.length ? (failures[0]?.message ?? null) : null
+        };
     } catch (error) {
         clearPending();
         if (isCurrentNotificationScope(scope)) {
             await loadVrcNotificationsForCurrentUser().catch(() => {});
         }
         throw error;
+    }
+}
+
+type NotificationQueryRows = Awaited<
+    ReturnType<typeof notificationPersistenceRepository.queryNotifications>
+>;
+
+type OwnerPage = {
+    ownerUserId: string;
+    rows: NotificationQueryRows;
+    failed: boolean;
+    error: unknown;
+};
+
+async function queryOwnerPage(
+    ownerUserId: string,
+    limit: number,
+    cursor: NotificationListCursor | null
+): Promise<OwnerPage> {
+    try {
+        return {
+            ownerUserId,
+            rows: await notificationPersistenceRepository.queryNotifications({
+                userId: ownerUserId,
+                limit,
+                ...(cursor ? { cursor } : {})
+            }),
+            failed: false,
+            error: null
+        };
+    } catch (error) {
+        return { ownerUserId, rows: [], failed: true, error };
     }
 }
 
@@ -170,40 +322,64 @@ export async function loadVrcNotificationsForCurrentUser({
         return [];
     }
 
+    const accountScope = resolveNotificationAccountScope(scope.currentUserId);
+    store.setViewScope(viewScopeOf(accountScope));
     store.setLoadState('running', '');
     const rowsRevision = notificationRowsRevision;
     const limit = fromTop
         ? NOTIFICATION_LIST_LOAD_LIMIT
         : Math.max(NOTIFICATION_LIST_LOAD_LIMIT, store.loadedLimit);
+    const ownerUserIds = ownerUserIdsOf(accountScope);
     try {
-        const loadedRows =
-            await notificationPersistenceRepository.queryNotifications({
-                userId: scope.currentUserId,
-                limit
-            });
-        let rows = markRowsSeen(loadedRows, pendingReadIds);
-        if (!isCurrentNotificationScope(scope)) {
-            return rows;
-        }
-        if (notificationRowsRevision !== rowsRevision) {
-            rows = mergeLoadedNotificationRows(
-                rows,
-                useVrcNotificationStore.getState().rows
-            );
-        }
-        store.setLoadedRows(
-            rows,
-            loadedRows.length >= limit
-                ? notificationListCursorOf(loadedRows.at(-1))
-                : null,
-            limit
+        const pages = await Promise.all(
+            ownerUserIds.map((ownerUserId) =>
+                queryOwnerPage(ownerUserId, limit, null)
+            )
         );
+        const loadedRows = pages.flatMap((page) => page.rows);
+        if (!isCurrentNotificationScope(scope)) {
+            return loadedRows;
+        }
+        const allFailed =
+            pages.length > 0 && pages.every((page) => page.failed);
+        if (allFailed) {
+            throw pages[0].error;
+        }
+        for (const page of pages) {
+            if (page.failed) {
+                // 单个账号失败不影响其它账号的展示（与 feed 合流一致）。
+                console.warn(
+                    `Failed to query notifications for ${page.ownerUserId}:`,
+                    page.error
+                );
+                continue;
+            }
+            let rows = markRowsSeen(page.rows, pendingReadIds);
+            if (notificationRowsRevision !== rowsRevision) {
+                rows = mergeLoadedNotificationRows(
+                    rows,
+                    useVrcNotificationStore.getState().rowsByOwner[
+                        page.ownerUserId
+                    ] ?? []
+                );
+            }
+            useVrcNotificationStore
+                .getState()
+                .setLoadedRowsForOwner(
+                    page.ownerUserId,
+                    rows,
+                    page.rows.length >= limit
+                        ? notificationListCursorOf(page.rows.at(-1))
+                        : null,
+                    limit
+                );
+        }
         notificationRowsRevision += 1;
         syncShellUnseenCount(
             useVrcNotificationStore.getState().unseenCount,
             true
         );
-        return rows;
+        return loadedRows;
     } catch (error) {
         if (!isCurrentNotificationScope(scope)) {
             return [];
@@ -234,31 +410,59 @@ export function loadOlderVrcNotificationsForCurrentUser(): Promise<void> {
         return olderNotificationsRequest;
     }
     const scope = captureNotificationScope();
-    const cursor = useVrcNotificationStore.getState().olderCursor;
-    if (!scope || !cursor) {
+    if (!scope) {
         return Promise.resolve();
     }
+    const state = useVrcNotificationStore.getState();
+    const accountScope = resolveNotificationAccountScope(scope.currentUserId);
+    const ownerUserIds = ownerUserIdsOf(accountScope).filter(
+        (ownerUserId) => state.olderCursorByOwner[ownerUserId] != null
+    );
+    if (!ownerUserIds.length) {
+        return Promise.resolve();
+    }
+    const cursors = new Map(
+        ownerUserIds.map((ownerUserId) => [
+            ownerUserId,
+            state.olderCursorByOwner[ownerUserId] ?? null
+        ])
+    );
     olderNotificationsRequest = (async () => {
         try {
-            const loadedRows =
-                await notificationPersistenceRepository.queryNotifications({
-                    userId: scope.currentUserId,
-                    cursor,
-                    limit: NOTIFICATION_OLDER_PAGE_SIZE
-                });
-            const store = useVrcNotificationStore.getState();
-            if (
-                !isCurrentNotificationScope(scope) ||
-                store.olderCursor !== cursor
-            ) {
+            const pages = await Promise.all(
+                ownerUserIds.map((ownerUserId) =>
+                    queryOwnerPage(
+                        ownerUserId,
+                        NOTIFICATION_OLDER_PAGE_SIZE,
+                        cursors.get(ownerUserId) ?? null
+                    )
+                )
+            );
+            if (!isCurrentNotificationScope(scope)) {
                 return;
             }
-            store.appendOlderRows(
-                markRowsSeen(loadedRows, pendingReadIds),
-                loadedRows.length >= NOTIFICATION_OLDER_PAGE_SIZE
-                    ? notificationListCursorOf(loadedRows.at(-1))
-                    : null
-            );
+            for (const page of pages) {
+                if (page.failed) {
+                    continue;
+                }
+                const currentCursor =
+                    useVrcNotificationStore.getState().olderCursorByOwner[
+                        page.ownerUserId
+                    ];
+                if (currentCursor !== cursors.get(page.ownerUserId)) {
+                    // 游标在查询期间被换掉（重新加载 / 切账号）：丢弃这一页。
+                    continue;
+                }
+                useVrcNotificationStore
+                    .getState()
+                    .appendOlderRowsForOwner(
+                        page.ownerUserId,
+                        markRowsSeen(page.rows, pendingReadIds),
+                        page.rows.length >= NOTIFICATION_OLDER_PAGE_SIZE
+                            ? notificationListCursorOf(page.rows.at(-1))
+                            : null
+                    );
+            }
             syncRowsChanged();
         } finally {
             olderNotificationsRequest = null;
@@ -315,11 +519,33 @@ export function openVrcNotificationCenter(): void {
     setVrcNotificationCenterOpen(true);
 }
 
-export function upsertVrcNotification(notification: NotificationRow): void {
+/** 通知行的归属账号：优先用 store 里记录的 owner，回落活跃会话账号。 */
+function ownerUserIdOf(
+    notification: NotificationRow,
+    fallbackUserId: string
+): string {
+    return (
+        resolveNotificationOwnerUserId(
+            useVrcNotificationStore.getState(),
+            notification?.id
+        ) ?? fallbackUserId
+    );
+}
+
+export function upsertVrcNotification(
+    notification: NotificationRow,
+    ownerUserId?: string
+): void {
     if (!notification?.id) {
         return;
     }
-    useVrcNotificationStore.getState().upsertNotification(notification);
+    const owner =
+        normalizeUserId(ownerUserId) ||
+        String(getCurrentAuth().currentUserId || '');
+    if (!owner) {
+        return;
+    }
+    useVrcNotificationStore.getState().upsertNotification(notification, owner);
     syncRowsChanged();
 }
 
@@ -335,21 +561,34 @@ export function patchVrcNotification(
     syncRowsChanged();
 }
 
-export function expireVrcNotifications(ids: string | string[]): void {
+export function expireVrcNotifications(
+    ids: string | string[],
+    ownerUserId?: string
+): void {
     const idSet = new Set(normalizeNotificationIds(ids));
     if (!idSet.size) {
         return;
     }
-    useVrcNotificationStore.getState().expireNotifications(idSet);
+    useVrcNotificationStore
+        .getState()
+        .expireNotifications(idSet, normalizeUserId(ownerUserId) || undefined);
     syncRowsChanged();
 }
 
-export function markVrcNotificationsSeen(ids: string | string[]): void {
+export function markVrcNotificationsSeen(
+    ids: string | string[],
+    ownerUserId?: string
+): void {
     const idSet = new Set(normalizeNotificationIds(ids));
     if (!idSet.size) {
         return;
     }
-    useVrcNotificationStore.getState().markNotificationsSeen(idSet);
+    useVrcNotificationStore
+        .getState()
+        .markNotificationsSeen(
+            idSet,
+            normalizeUserId(ownerUserId) || undefined
+        );
     syncRowsChanged();
 }
 
@@ -368,7 +607,8 @@ export async function markVrcNotificationRead(
     ) {
         return { remoteFailed: false, message: '' };
     }
-    const result = await runMarkReadBatch(scope, [item]);
+    const ownerUserId = ownerUserIdOf(notification, scope.currentUserId);
+    const result = await runMarkReadBatch(scope, [item], ownerUserId);
     const failed = result.items.find(
         (resultItem) => resultItem.state === 'remoteFailed'
     );
@@ -397,22 +637,38 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
     const dismissTargets: {
         notification: NotificationRow;
         response: NotificationResponse;
+        ownerUserId: string;
     }[] = [];
-    const readRows: NotificationRow[] = [];
+    const readRows: { notification: NotificationRow; ownerUserId: string }[] =
+        [];
     for (const notification of targetRows) {
         const response =
             isUnseenNotification(notification) ||
             isRecentDismissible(notification, recentCutoff)
                 ? getDismissResponse(notification.responses)
                 : null;
+        const ownerUserId = ownerUserIdOf(notification, scope.currentUserId);
         if (response) {
-            dismissTargets.push({ notification, response });
+            dismissTargets.push({ notification, response, ownerUserId });
         } else {
-            readRows.push(notification);
+            readRows.push({ notification, ownerUserId });
         }
     }
 
-    const readItems = toMarkReadItems(readRows);
+    const readItemsByOwner = new Map<string, NotificationMarkSeenBatchItem[]>();
+    for (const entry of readRows) {
+        const item = notificationMarkSeenBatchItem(entry.notification);
+        if (!item) {
+            continue;
+        }
+        const items = readItemsByOwner.get(entry.ownerUserId) ?? [];
+        items.push(item);
+        readItemsByOwner.set(entry.ownerUserId, items);
+    }
+    const readItemCount = Array.from(readItemsByOwner.values()).reduce(
+        (total, items) => total + items.length,
+        0
+    );
     const dismissIds = dismissTargets.map((target) =>
         normalizeNotificationId(target.notification.id)
     );
@@ -425,7 +681,7 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
         store.updateMarkAllSeenProgress(update);
     };
     store.startMarkAllSeen({
-        total: readItems.length + dismissIds.length,
+        total: readItemCount + dismissIds.length,
         done: 0,
         activeId: '',
         queuedIds: dismissIds
@@ -447,16 +703,22 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
     };
 
     try {
-        if (readItems.length) {
-            const result = await runMarkReadBatch(scope, readItems);
+        for (const [ownerUserId, items] of readItemsByOwner) {
+            if (!items.length) {
+                continue;
+            }
+            const result = await runMarkReadBatch(scope, items, ownerUserId);
             collectRemoteFailures(result.items);
             updateProgress((progress) => ({
                 ...progress,
-                done: progress.done + readItems.length
+                done: progress.done + items.length
             }));
         }
 
-        const failedDismissRows: NotificationRow[] = [];
+        const failedDismissRows: {
+            notification: NotificationRow;
+            ownerUserId: string;
+        }[] = [];
         for (const target of dismissTargets) {
             if (!isCurrentNotificationScope(scope)) {
                 break;
@@ -471,16 +733,19 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
             }));
             try {
                 await sendNotificationButtonResponse({
-                    currentUserId: scope.currentUserId,
+                    currentUserId: target.ownerUserId,
                     notification: target.notification,
                     response: target.response
                 });
                 if (isCurrentNotificationScope(scope)) {
-                    expireVrcNotifications(id);
+                    expireVrcNotifications(id, target.ownerUserId);
                 }
             } catch (error) {
                 if (isUnseenNotification(target.notification)) {
-                    failedDismissRows.push(target.notification);
+                    failedDismissRows.push({
+                        notification: target.notification,
+                        ownerUserId: target.ownerUserId
+                    });
                 } else {
                     failedIds.push(id);
                 }
@@ -493,10 +758,28 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
             }));
         }
 
-        const fallbackItems = toMarkReadItems(failedDismissRows);
-        if (fallbackItems.length && isCurrentNotificationScope(scope)) {
-            const result = await runMarkReadBatch(scope, fallbackItems);
-            collectRemoteFailures(result.items);
+        const fallbackItemsByOwner = new Map<
+            string,
+            NotificationMarkSeenBatchItem[]
+        >();
+        for (const entry of failedDismissRows) {
+            const item = notificationMarkSeenBatchItem(entry.notification);
+            if (!item) {
+                continue;
+            }
+            const items = fallbackItemsByOwner.get(entry.ownerUserId) ?? [];
+            items.push(item);
+            fallbackItemsByOwner.set(entry.ownerUserId, items);
+        }
+        if (fallbackItemsByOwner.size && isCurrentNotificationScope(scope)) {
+            for (const [ownerUserId, items] of fallbackItemsByOwner) {
+                const result = await runMarkReadBatch(
+                    scope,
+                    items,
+                    ownerUserId
+                );
+                collectRemoteFailures(result.items);
+            }
         }
 
         if (isCurrentNotificationScope(scope) && dismissIds.length) {

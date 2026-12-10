@@ -812,7 +812,12 @@ export function useFeedRows({
         return subscribeFeedLiveMerge(() => {
             const mergeRequestId = liveMergeRequestIdRef.current + 1;
             liveMergeRequestIdRef.current = mergeRequestId;
-            const minLiveSequence = lastLiveFeedSequenceRef.current;
+            // 多账号范围（合流 / 聚焦其它账号）：各通道 sequence 空间独立，
+            // 单一水位会把低水位通道的新增量整批滤掉；合流行按 contentKey 去重 +
+            // 按时间重排（commitScopedRowsToWindow），重放缓冲是幂等的，所以从 0 起。
+            const minLiveSequence = isScopedMulti
+                ? 0
+                : lastLiveFeedSequenceRef.current;
             mergeFeedRowsWithLiveEntries({
                 buildMergeOptions: createMergeOptionsBuilder({
                     excludedUserIds: hiddenExcludedUserIds,
@@ -865,6 +870,7 @@ export function useFeedRows({
         favoriteUserIds,
         hiddenExcludedUserIds,
         hiddenUserIds,
+        isScopedMulti,
         preferencesReady,
         searchMode
     ]);

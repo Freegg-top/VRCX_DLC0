@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use vrcx_0_application::accounts::{
     SavedCredentialRealtimeAccountSource, SecondaryRealtimeRuntime, SecondaryRealtimeRuntimeDeps,
-    WarmSyncRuntime,
+    WarmSyncRuntime, WarmSyncStartTrigger,
 };
 use vrcx_0_application::auth::{
     AddAccountSession, AuthCredentialStore, AuthSessionCookies, LoginApi, LoginSessionRuntime,
@@ -370,8 +370,8 @@ impl RuntimeHostContext {
         // 多账号阶段③+：非活跃账号的第二实时 WS 通道。
         // 每个账号的连接由 outbound 适配器现开隔离 Web 客户端（saved cookies），
         // 事件落库复用实时链路的 owner 分表写入。
-        let secondary_realtime = Some(Arc::new(SecondaryRealtimeRuntime::new(
-            SecondaryRealtimeRuntimeDeps::new(
+        let secondary_realtime = Some(Arc::new(SecondaryRealtimeRuntime::new({
+            let deps = SecondaryRealtimeRuntimeDeps::new(
                 Arc::clone(&config_store),
                 Arc::new(SavedCredentialRealtimeAccountSource::new(Arc::clone(
                     &auth_credentials,
@@ -387,8 +387,15 @@ impl RuntimeHostContext {
                 file_cache.clone(),
                 event_bus.clone(),
                 tasks.clone(),
-            ),
-        )));
+            );
+            // 通道首次启动（启动恢复 / 手动上线）时补一次单账号温备同步：
+            // 第二通道只收 WS 增量，本地名册可能落后于服务端。
+            match warm_sync.as_ref() {
+                Some(warm_sync) => deps
+                    .with_sync_trigger(Arc::new(WarmSyncStartTrigger::new(Arc::clone(warm_sync)))),
+                None => deps,
+            }
+        })));
         let activity_router = ActivityRouter::new();
         reload_activity_router(&activity_router, config_store.as_ref());
         let activity_sinks = ActivitySinkRegistry::default();

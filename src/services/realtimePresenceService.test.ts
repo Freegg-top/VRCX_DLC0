@@ -34,12 +34,15 @@ describe('realtimePresenceService projection boundary', () => {
             await import('@/state/friendLocationTimeStore');
         const { useRuntimeStore } = await import('@/state/runtimeStore');
         const { useFeedLiveStore } = await import('@/state/feedLiveStore');
+        const { useSecondaryFriendRosterStore } =
+            await import('@/state/secondaryFriendRosterStore');
         const { useShellStore } = await import('@/state/shellStore');
         const { resetVrcNotificationState } =
             await import('./vrcNotificationService');
 
         useFriendRosterStore.getState().resetRoster();
         useFriendLocationTimeStore.getState().reset();
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
         useRuntimeStore.getState().resetRuntimeState();
         useRuntimeStore.getState().setAuthBootstrap({
             currentUserId: 'usr_self',
@@ -220,6 +223,180 @@ describe('realtimePresenceService projection boundary', () => {
                 }
             ]
         });
+    });
+
+    it('keeps a secondary account feed projection instead of dropping it', async () => {
+        const { useFeedLiveStore } = await import('@/state/feedLiveStore');
+        const { handleRealtimeFeedProjection } =
+            await import('./realtimePresenceService');
+
+        // 主通道已经把水位推到 11：副账号通道的 sequence 空间独立且更低，
+        // 旧实现既按 owner 丢弃、又会被主通道水位吞掉。
+        await handleRealtimeFeedProjection({
+            generation: 7,
+            ownerUserId: 'usr_self',
+            upserts: [
+                {
+                    sequence: 11,
+                    entry: onlineFeedEntry({
+                        userId: 'usr_friend',
+                        ownerUserId: 'usr_self'
+                    })
+                }
+            ],
+            patches: []
+        });
+        await handleRealtimeFeedProjection({
+            generation: 3,
+            ownerUserId: 'usr_other',
+            upserts: [
+                {
+                    sequence: 2,
+                    entry: onlineFeedEntry({
+                        userId: 'usr_friend2',
+                        ownerUserId: 'usr_other'
+                    })
+                }
+            ],
+            patches: []
+        });
+
+        const state = useFeedLiveStore.getState();
+        expect(
+            state.entries.map((entry) => [entry.ownerUserId, entry.sequence])
+        ).toEqual([
+            ['usr_self', 11],
+            ['usr_other', 2]
+        ]);
+        // 各通道各自去重：同一账号重复推送的旧 sequence 不会重复入队。
+        await handleRealtimeFeedProjection({
+            generation: 3,
+            ownerUserId: 'usr_other',
+            upserts: [
+                {
+                    sequence: 2,
+                    entry: onlineFeedEntry({
+                        userId: 'usr_friend2',
+                        ownerUserId: 'usr_other'
+                    })
+                }
+            ],
+            patches: []
+        });
+        expect(useFeedLiveStore.getState().entries).toHaveLength(2);
+    });
+
+    it('routes a secondary account friend projection to the secondary roster', async () => {
+        const { useFriendRosterStore } =
+            await import('@/state/friendRosterStore');
+        const { useSecondaryFriendRosterStore } =
+            await import('@/state/secondaryFriendRosterStore');
+        const { useFriendLogStore } = await import('@/state/friendLogStore');
+        const { handleRealtimeFriendProjection } =
+            await import('./realtimePresenceService');
+
+        const logRevision = useFriendLogStore.getState().revision;
+        handleRealtimeFriendProjection({
+            generation: 5,
+            baselineRevision: 1,
+            ownerUserId: 'usr_other',
+            patches: [
+                {
+                    userId: 'usr_friend',
+                    presence: { rev: 1, view: onlinePresence('wrld_9:1') },
+                    record: { id: 'usr_friend', displayName: 'Friend' }
+                }
+            ],
+            removals: [],
+            friendLogChanged: true
+        });
+
+        // 副账号通道：只落到副名册，主名册 / 好友日志 / 位置时间都不动。
+        expect(
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.rowsById.usr_friend
+        ).toMatchObject({
+            displayName: 'Friend',
+            presence: { kind: 'online', location: 'wrld_9:1' }
+        });
+        expect(useFriendRosterStore.getState().friendsById).toEqual({});
+        expect(useFriendLogStore.getState().revision).toBe(logRevision);
+    });
+
+    it('keeps the active account friend projection on the existing path', async () => {
+        const { useFriendRosterStore } =
+            await import('@/state/friendRosterStore');
+        const { useSecondaryFriendRosterStore } =
+            await import('@/state/secondaryFriendRosterStore');
+        const { handleRealtimeFriendProjection } =
+            await import('./realtimePresenceService');
+
+        handleRealtimeFriendProjection({
+            generation: 7,
+            baselineRevision: 1,
+            ownerUserId: 'usr_self',
+            patches: [
+                {
+                    userId: 'usr_friend',
+                    presence: { rev: 1, view: onlinePresence('wrld_1:123') },
+                    record: { id: 'usr_friend', displayName: 'Friend' }
+                }
+            ],
+            removals: [],
+            friendLogChanged: false
+        });
+
+        expect(useFriendRosterStore.getState().onlineIds).toEqual([
+            'usr_friend'
+        ]);
+        expect(useSecondaryFriendRosterStore.getState().rostersByOwner).toEqual(
+            {}
+        );
+    });
+
+    it('removes a friend from the secondary roster of its own owner', async () => {
+        const { useSecondaryFriendRosterStore } =
+            await import('@/state/secondaryFriendRosterStore');
+        const { handleRealtimeFriendProjection } =
+            await import('./realtimePresenceService');
+
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    { userId: 'usr_friend', displayName: 'Friend' },
+                    { userId: 'usr_keep', displayName: 'Keep' }
+                ]
+            }
+        ]);
+
+        // 合并窗口里先缓冲一条补丁，再来一条删除：删除必须先落地缓冲。
+        handleRealtimeFriendProjection({
+            generation: 2,
+            baselineRevision: 1,
+            ownerUserId: 'usr_other',
+            patches: [
+                {
+                    userId: 'usr_friend',
+                    presence: { rev: 1, view: onlinePresence() },
+                    record: { id: 'usr_friend', displayName: 'Friend' }
+                }
+            ],
+            removals: [],
+            friendLogChanged: false
+        });
+        handleRealtimeFriendProjection({
+            generation: 2,
+            baselineRevision: 1,
+            ownerUserId: 'usr_other',
+            patches: [],
+            removals: ['usr_friend'],
+            friendLogChanged: false
+        });
+
+        const slice =
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other;
+        expect(Object.keys(slice?.rowsById ?? {})).toEqual(['usr_keep']);
     });
 
     it('bumps the friend-log revision so the active friend-log page refreshes in place', async () => {
@@ -600,6 +777,45 @@ describe('realtimePresenceService projection boundary', () => {
         expect(
             useRuntimeStore.getState().auth.currentUserSnapshot?.worldName
         ).toBe('Game World');
+    });
+
+    it('routes a notification projection to the account that owns it', async () => {
+        const { useVrcNotificationStore } =
+            await import('@/state/vrcNotificationStore');
+        const { handleRealtimeNotificationProjection } =
+            await import('./realtimePresenceService');
+
+        await handleRealtimeNotificationProjection({
+            generation: 3,
+            ownerUserId: 'usr_other',
+            upserts: [
+                {
+                    notification: {
+                        id: 'not_other',
+                        version: 2,
+                        type: 'invite',
+                        seen: false,
+                        createdAt: '2026-05-15T00:00:00Z'
+                    },
+                    notifyMenu: true,
+                    deliverRuntime: true,
+                    runAutomation: true
+                }
+            ],
+            expiredIds: [],
+            seenIds: [],
+            clearMenuIfNoUnseen: false
+        });
+
+        const state = useVrcNotificationStore.getState();
+        // 副账号的通知进自己的桶；主会话账号的桶不受影响。
+        expect(state.rowsByOwner.usr_other?.map((row) => row.id)).toEqual([
+            'not_other'
+        ]);
+        expect(state.rowsByOwner.usr_self).toBeUndefined();
+        // 红点按归属账号累计（合流 = 总和）。
+        expect(state.unseenByOwner).toEqual({ usr_other: 1 });
+        expect(state.totalUnseen).toBe(1);
     });
 
     it('applies runtime instance-closed projection', async () => {

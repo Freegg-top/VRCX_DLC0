@@ -8141,6 +8141,15 @@
                 "description": "Há um login em andamento. Cancelar exige começar de novo.",
                 "confirm": "Cancelar login",
                 "cancel": "Continuar o login"
+            },
+            "final_step": {
+                "title": "Conta adicionada",
+                "online_label": "Online",
+                "online_hint": "Igual ao login no VRCX: amigos e notificações chegam em tempo real.",
+                "offline_label": "Offline",
+                "offline_hint": "Carrega apenas o histórico. Os amigos mostram o último registo.",
+                "confirm": "Concluído",
+                "offline_failed": "Não foi possível colocar a conta offline. Pode alterar isso depois no menu da conta."
             }
         },
         "focus_account": "Focar em {name}",

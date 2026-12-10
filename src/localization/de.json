@@ -8136,6 +8136,15 @@
                 "description": "Die Anmeldung läuft noch. Beim Abbrechen musst du neu beginnen.",
                 "confirm": "Anmeldung abbrechen",
                 "cancel": "Weiter anmelden"
+            },
+            "final_step": {
+                "title": "Konto hinzugefügt",
+                "online_label": "Online",
+                "online_hint": "Wie bei der Anmeldung an VRCX: Freunde und Benachrichtigungen kommen in Echtzeit an.",
+                "offline_label": "Offline",
+                "offline_hint": "Lädt nur Verlaufsdaten. Freunde zeigen den zuletzt gespeicherten Stand.",
+                "confirm": "Fertig",
+                "offline_failed": "Das Konto konnte nicht offline gesetzt werden. Du kannst es später im Kontomenü ändern."
             }
         },
         "focus_account": "Auf {name} fokussieren",

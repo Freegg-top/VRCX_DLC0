@@ -2767,6 +2767,19 @@ export type AccountFriendEntry = {
     displayName: string;
     /**  名册头像 URL（缩略图尺寸）；空串表示该账号未记录过头像。 */
     avatarUrl: string;
+    /**
+     *  最后已知在场状态：`online` / `offline`（由该账号自己的
+     *  `{prefix}_feed_online_offline` 最近一条记录归一化）；
+     *  没有历史在场记录（离线账号从未同步过动态）时为 None。
+     *
+     *  这是「历史回放」而不是实时在场：只用于离线账号好友行展示
+     *  「最后已知状态」，在线账号的实时在场仍以实时投影为准。
+     */
+    state?: string | null;
+    /**  最后已知位置（`wrld_xxx:instance`）；最后状态是离线 / 无记录时为 None。 */
+    location?: string | null;
+    /**  最后已知在场变化时间（RFC3339，取最近一条在线/离线动态的 created_at）。 */
+    lastSeenAt?: string | null;
 };
 
 /**  某账号的好友名册快照（多账号好友归属与合流显示，Rust-D）。 */
@@ -5782,6 +5795,14 @@ export type FriendProfileLoadStatusPayload = {
 export type FriendProjection = {
     generation: number;
     baselineRevision: number;
+    /**
+     *  投影归属的账号（多账号：主通道 = 活跃会话，第二通道 = 该通道账号）。
+     *
+     *  好友投影历史上没有 owner 维度，前端只能按「当前活跃账号」解释；
+     *  多账号并行在线后同一事件流里会混入多个账号的名册，必须由载荷自述归属。
+     *  旧载荷 / 测试构造缺省为空串（serde default），读侧按全局事件处理。
+     */
+    ownerUserId?: string;
     patches?: FriendProjectionPatch[];
     removals?: string[];
     locationTimeSnapshot?: FriendLocationTime[] | null;
@@ -8065,6 +8086,12 @@ export type RealtimeInstanceQueueProjection = {
 
 export type RealtimeNotificationProjection = {
     generation: number;
+    /**
+     *  投影归属的账号（多账号：主通道 = 活跃会话，第二通道 = 该通道账号）。
+     *
+     *  与好友投影同理：通知面板按 owner 分流，缺省空串 = 旧载荷 / 全局事件。
+     */
+    ownerUserId?: string;
     upserts?: RealtimeNotificationUpsert[];
     expiredIds?: string[];
     seenIds?: string[];

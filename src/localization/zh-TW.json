@@ -8372,6 +8372,15 @@
                 "description": "登入流程正在進行中，取消後需要重新開始。",
                 "confirm": "取消登入",
                 "cancel": "繼續登入"
+            },
+            "final_step": {
+                "title": "帳號已新增",
+                "online_label": "在線",
+                "online_hint": "與 VRCX 登入一致，即時接收好友與通知。",
+                "offline_label": "離線",
+                "offline_hint": "僅載入歷史資料，好友為上次記錄。",
+                "confirm": "完成",
+                "offline_failed": "無法將該帳號設為離線，可稍後在帳號選單中修改。"
             }
         },
         "focus_account": "聚焦到 {name}",

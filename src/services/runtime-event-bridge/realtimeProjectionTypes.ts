@@ -20,6 +20,14 @@ export type RealtimeFriendProjectionPayload = Omit<
 > & {
     patches: FriendProjectionPatch[];
     removals: string[];
+    /**
+     * 投影归属账号（并行在线改造后新增）。
+     *
+     * 缺省 = 主通道（活跃会话账号），走既有名册链路；带上且不等于活跃账号时
+     * 路由到 secondaryFriendRosterStore。注意副通道的 generation 是该账号通道
+     * 自己的，与主通道不同源。
+     */
+    ownerUserId?: string;
 };
 
 export type RealtimeEntryCorrectionPayload = Omit<
@@ -89,6 +97,8 @@ export type RealtimeNotificationProjectionPayload = Omit<
     upserts: RealtimeNotificationUpsertPayload[];
     expiredIds: string[];
     seenIds: string[];
+    /** 投影归属账号（并行在线改造后新增）；缺省 = 活跃会话账号。 */
+    ownerUserId?: string;
 };
 
 export type RealtimeInstanceClosedProjectionPayload = Omit<

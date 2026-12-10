@@ -41,6 +41,8 @@ pub(crate) fn apply_notification_ws_event(
         owner_user_id: OwnerId::new(owner_user_id.as_str().trim()),
         projection: RealtimeNotificationProjection {
             generation,
+            // 多账号：通知投影必须自述归属，主通道 = 活跃会话，第二通道 = 通道账号。
+            owner_user_id: owner_user_id.as_str().trim().to_string(),
             ..RealtimeNotificationProjection::default()
         },
         ..RealtimeNotificationOutput::default()

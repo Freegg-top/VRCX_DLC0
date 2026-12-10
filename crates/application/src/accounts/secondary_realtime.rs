@@ -18,9 +18,15 @@
 //!   [`vrcx_0_application_realtime::SecondaryRealtimeChannel`]（presence /
 //!   feed entry / 名册 upsert 语义与主通道一致），落库复用既有
 //!   `write_realtime_batch` owner 分表路径；
+//! - 通知事件（notification / notification-v2 / 更新 / 删除 / 已读）同样
+//!   归一化后写进该账号自己的 `{prefix}_notifications` 并 emit
+//!   `RealtimeNotificationProjection`（ownerUserId = 该账号）；只做「面板
+//!   可见」，不做重富化 / 桌面通知 / 自动化；
 //! - 同一通道的自身用户事件（user-update / user-location）归约为该账号的
 //!   在场快照（[`Self::presence_snapshot`]），供 `app__account_presence_list`
 //!   聚合；通道停止时快照清空；
+//! - 通道**首次**启动时触发一次该账号的单账号温备同步（补齐本地落后的
+//!   全量名册；5 分钟护栏 + 在途防重），同一通道内的重连不重复触发；
 //! - 断线指数退避重连，同一账号同一时刻只允许一个 supervisor（防重入）；
 //! - WS 认证被拒（401/403）→ 停止该通道并标记 `stale_credentials`，
 //!   直到该账号的 cookie 快照被更新（重新登录）后才自动恢复；
@@ -47,8 +53,9 @@ use vrcx_0_application_core::{
 use vrcx_0_application_realtime::{
     resolve_secondary_avatar_feed_entry, FriendIconChange, FriendWake, InstanceDwellRegistry,
     RealtimeFeedProjection, RealtimeFeedUpsert, RealtimeFriendOutput, RealtimeMessageSink,
-    RealtimeSessionContext, RealtimeTransportTermination, RealtimeWsMessagePayload,
-    RealtimeWsStatus, SecondaryPresenceSnapshot, SecondaryRealtimeChannel, SecondaryRosterEntry,
+    RealtimeNotificationOutput, RealtimeSessionContext, RealtimeTransportTermination,
+    RealtimeWsMessagePayload, RealtimeWsStatus, SecondaryPresenceSnapshot,
+    SecondaryRealtimeChannel, SecondaryRosterEntry,
 };
 use vrcx_0_contracts::account::{AccountRealtimeSettings, AccountSyncStatus};
 use vrcx_0_contracts::feed_live::FeedLiveEntry;
@@ -69,6 +76,11 @@ pub const REALTIME_CHANNEL_STATE_KEY_SUFFIX: &str = "_realtimeChannelState";
 pub const SECONDARY_REALTIME_RECONNECT_INITIAL: Duration = Duration::from_secs(2);
 /// 断线重连的退避上限。
 pub const SECONDARY_REALTIME_RECONNECT_MAX: Duration = Duration::from_secs(120);
+/// 通道首次启动触发即时同步的防重间隔（温备刚同步过就跳过，避免重复请求）。
+///
+/// 覆盖三条启动路径：启动恢复 / 手动「设为在线」/ 添加账号（添加路径本身
+/// 已同步一次，会命中护栏不再重复）。
+pub const SECONDARY_REALTIME_START_SYNC_MIN_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 /// 一个可以从 saved credentials 恢复的第二通道账号。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -170,6 +182,59 @@ pub trait SecondaryRealtimeStore: Send + Sync {
     fn write_batch(&self, owner_user_id: &OwnerId, batch: &RealtimePersistenceBatch) -> Result<()>;
 }
 
+/// 通道首次启动时的即时同步端口（生产实现转发给温备单账号同步）。
+///
+/// 第二通道只订阅 WS 增量事件，不拉 REST 全量名册；账号刚上线时本地名册
+/// 可能落后于服务端（新增 / 删除好友、改名），由这里触发一次单账号温备
+/// 同步补齐。失败静默：常规 15 分钟轮询仍然兜底。
+pub trait SecondaryRealtimeSyncTrigger: Send + Sync {
+    fn sync_account_now(&self, user_id: &str) -> BoxFuture<'static, ()>;
+
+    /// 该账号当前是否已有温备同步在跑。
+    ///
+    /// 添加账号路径会先 fire-and-forget 一次即时同步，`lastSyncedAt`
+    /// 要等同步成功后才落盘；这段时间里通道启动护栏读不到新时间戳，
+    /// 需要这个在途标记兜底，避免同账号并发两次 REST 全量拉取。
+    fn is_syncing(&self, _user_id: &str) -> bool {
+        false
+    }
+}
+
+/// 生产实现：把「通道启动即同步」转发给温备运行时。
+///
+/// 用独立的适配器（而不是给 `WarmSyncRuntime` 加方法）的原因：温备运行时
+/// 的 `sync_saved_account_now` 需要 `&self`，而端口回调是 'static future；
+/// 这里持有 `Arc<WarmSyncRuntime>` 来克隆进异步任务。
+pub struct WarmSyncStartTrigger {
+    runtime: Arc<super::warm_sync::WarmSyncRuntime>,
+}
+
+impl WarmSyncStartTrigger {
+    pub fn new(runtime: Arc<super::warm_sync::WarmSyncRuntime>) -> Self {
+        Self { runtime }
+    }
+}
+
+impl SecondaryRealtimeSyncTrigger for WarmSyncStartTrigger {
+    fn sync_account_now(&self, user_id: &str) -> BoxFuture<'static, ()> {
+        let runtime = Arc::clone(&self.runtime);
+        let user_id = user_id.trim().to_string();
+        Box::pin(async move {
+            if let Some(outcome) = runtime.sync_saved_account_now(&user_id).await {
+                tracing::info!(
+                    user_id = %user_id,
+                    ?outcome,
+                    "secondary realtime start sync finished"
+                );
+            }
+        })
+    }
+
+    fn is_syncing(&self, user_id: &str) -> bool {
+        self.runtime.is_syncing(user_id)
+    }
+}
+
 /// `{prefix}_friend_log_current` 的一行（构造第二通道离线基线用）。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SecondaryRealtimeRosterRow {
@@ -213,6 +278,8 @@ pub struct SecondaryRealtimeRuntimeDeps {
     pub tasks: TaskSupervisor,
     reconnect_initial: Duration,
     reconnect_max: Duration,
+    /// 通道首次启动时的即时同步（None = 不触发，测试 / 精简宿主）。
+    sync_trigger: Option<Arc<dyn SecondaryRealtimeSyncTrigger>>,
 }
 
 impl SecondaryRealtimeRuntimeDeps {
@@ -235,6 +302,7 @@ impl SecondaryRealtimeRuntimeDeps {
             tasks,
             reconnect_initial: SECONDARY_REALTIME_RECONNECT_INITIAL,
             reconnect_max: SECONDARY_REALTIME_RECONNECT_MAX,
+            sync_trigger: None,
         }
     }
 
@@ -242,6 +310,12 @@ impl SecondaryRealtimeRuntimeDeps {
     pub fn with_reconnect_backoff(mut self, initial: Duration, max: Duration) -> Self {
         self.reconnect_initial = initial;
         self.reconnect_max = max.max(initial);
+        self
+    }
+
+    /// 注入「通道首次启动即同步」的端口（生产实现 = [`WarmSyncStartTrigger`]）。
+    pub fn with_sync_trigger(mut self, trigger: Arc<dyn SecondaryRealtimeSyncTrigger>) -> Self {
+        self.sync_trigger = Some(trigger);
         self
     }
 }
@@ -295,6 +369,7 @@ pub struct SecondaryRealtimeRuntime {
     tasks: TaskSupervisor,
     reconnect_initial: Duration,
     reconnect_max: Duration,
+    sync_trigger: Option<Arc<dyn SecondaryRealtimeSyncTrigger>>,
     live: Mutex<SecondaryRealtimeLiveState>,
 }
 
@@ -310,6 +385,7 @@ impl SecondaryRealtimeRuntime {
             tasks: deps.tasks,
             reconnect_initial: deps.reconnect_initial,
             reconnect_max: deps.reconnect_max,
+            sync_trigger: deps.sync_trigger,
             live: Mutex::new(SecondaryRealtimeLiveState::default()),
         }
     }
@@ -625,7 +701,80 @@ impl SecondaryRealtimeRuntime {
             self.finish_channel(user_id, generation);
             return false;
         }
+        // 首次启动（同一通道内的重连不会再次走到这里）触发一次单账号温备
+        // 同步：本地名册可能落后于服务端，WS 只补增量。5 分钟护栏在
+        // `trigger_start_sync` 内检查，添加账号路径已同步过会直接命中。
+        self.trigger_start_sync(user_id);
         true
+    }
+
+    /// 通道启动的即时同步：注入端口 + 5 分钟防重护栏。
+    fn trigger_start_sync(self: &Arc<Self>, user_id: &str) {
+        let Some(trigger) = self.sync_trigger.clone() else {
+            return;
+        };
+        if !self.start_sync_due(user_id) {
+            tracing::debug!(
+                user_id,
+                "secondary realtime start sync skipped; a recent warm sync already ran"
+            );
+            return;
+        }
+        if trigger.is_syncing(user_id) {
+            // 添加账号路径的即时同步可能还在跑（lastSyncedAt 尚未落盘）：
+            // 不重复发起同账号的第二轮 REST 全量拉取。
+            tracing::debug!(
+                user_id,
+                "secondary realtime start sync skipped; warm sync is already running"
+            );
+            return;
+        }
+        let sync_user_id = user_id.to_string();
+        let outcome = self.tasks.spawn(async move {
+            trigger.sync_account_now(&sync_user_id).await;
+        });
+        if outcome != TaskSpawnOutcome::Scheduled {
+            tracing::warn!(
+                user_id,
+                "secondary realtime start sync could not be scheduled"
+            );
+        }
+    }
+
+    /// 5 分钟护栏：温备状态里 `lastSyncedAt` 距现在不足 5 分钟则跳过。
+    ///
+    /// 时间戳缺失 / 不可解析 / 配置读失败都按「需要同步」处理——宁可多跑
+    /// 一次单账号同步，也不能让刚上线的账号停在过期名册上。
+    fn start_sync_due(&self, user_id: &str) -> bool {
+        let Ok(value) = self
+            .config
+            .get_json(&self.warm_sync_state_key(user_id), json!({}))
+        else {
+            return true;
+        };
+        let last_synced_at = value
+            .get("lastSyncedAt")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .trim();
+        if last_synced_at.is_empty() {
+            return true;
+        }
+        let Ok(last_synced_at) = chrono::DateTime::parse_from_rfc3339(last_synced_at) else {
+            return true;
+        };
+        let elapsed_ms = Utc::now().timestamp_millis() - last_synced_at.timestamp_millis();
+        elapsed_ms
+            >= i64::try_from(SECONDARY_REALTIME_START_SYNC_MIN_INTERVAL.as_millis())
+                .unwrap_or(i64::MAX)
+    }
+
+    fn warm_sync_state_key(&self, user_id: &str) -> String {
+        format!(
+            "{}{}",
+            user_id.trim(),
+            super::warm_sync::WARM_SYNC_STATE_KEY_SUFFIX
+        )
     }
 
     fn stop_account(&self, user_id: &str) {
@@ -768,6 +917,19 @@ impl SecondaryRealtimeRuntime {
         if !self.is_current_generation(owner_user_id, generation) {
             return;
         }
+        // 通知事件与好友 / 自身在场事件共用一条 WS，但输出类型不同；
+        // 先让通知解析器尝试（非通知事件返回 None）。
+        let notification = {
+            let channel = context
+                .channel
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            channel.apply_notification_message(payload)
+        };
+        if let Some(output) = notification {
+            self.apply_notification_output(owner_user_id, generation, output);
+            return;
+        }
         let output = {
             let channel = context
                 .channel
@@ -780,6 +942,44 @@ impl SecondaryRealtimeRuntime {
         }
     }
 
+    /// 第二通道通知落库 + 投影发射。
+    ///
+    /// 与主通道不同，这里**不**做重富化（世界名 / 图片 / 发送者名补全），
+    /// 也不触发桌面通知 / webhook / 自动化：第二通道只负责把 WS 载荷写进
+    /// 该账号自己的 `{prefix}_notifications` 并让软件内通知面板可见。
+    fn apply_notification_output(
+        &self,
+        owner_user_id: &OwnerId,
+        generation: u64,
+        output: RealtimeNotificationOutput,
+    ) {
+        // 通道取消 / 停用竞态：消息可能在 supervisor 退出前一刻到达。
+        // 用通道代做轻量校验（等价主通道的 is_notification_context_current）。
+        if !self.is_current_generation(owner_user_id, generation) {
+            return;
+        }
+        let projection = output.projection;
+        let persisted = match self.store.write_batch(owner_user_id, &output.persistence) {
+            Ok(()) => true,
+            Err(error) => {
+                tracing::warn!(
+                    user_id = owner_user_id.as_str(),
+                    error = %error,
+                    "secondary realtime notification persistence failed"
+                );
+                false
+            }
+        };
+        if !persisted {
+            return;
+        }
+        // 落库可能跨越通道停止：emit 前再校验一次通道代，避免停通道后仍推前端。
+        if !self.is_current_generation(owner_user_id, generation) {
+            return;
+        }
+        self.event_bus.emit(projection);
+    }
+
     fn apply_friend_output(
         self: &Arc<Self>,
         owner_user_id: &OwnerId,
@@ -788,6 +988,7 @@ impl SecondaryRealtimeRuntime {
         output: RealtimeFriendOutput,
     ) {
         let feed_entries = output.persistence.feed_entries.clone();
+        let projection = output.projection;
         let persisted = match self.store.write_batch(owner_user_id, &output.persistence) {
             Ok(()) => true,
             Err(error) => {
@@ -808,6 +1009,14 @@ impl SecondaryRealtimeRuntime {
         if !persisted {
             return;
         }
+        // 多账号：好友投影与主通道同款 payload，owner = 本通道账号，
+        // generation = 本通道代；前端按 owner 把名册补丁分流到对应账号。
+        let mut projection = projection;
+        if projection.owner_user_id.trim().is_empty() {
+            projection.owner_user_id = owner_user_id.as_str().to_string();
+        }
+        projection.generation = generation;
+        self.event_bus.emit(projection);
         self.publish_feed_entries(owner_user_id, generation, context, feed_entries);
     }
 

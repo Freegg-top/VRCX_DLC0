@@ -5,8 +5,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { FriendRecord, FriendRosterById } from '@/domain/friends/types';
 import type { AccountRecord } from '@/shared/accounts/identity';
+import { useAccountRealtimeStore } from '@/state/accountRealtimeStore';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
+import {
+    useSecondaryFriendRosterStore,
+    type SecondaryFriendRow,
+    type SecondaryRosterSlice
+} from '@/state/secondaryFriendRosterStore';
 import { onlinePresence } from '@/test/presenceFixtures';
 
 import {
@@ -80,6 +86,30 @@ function seedRegistry(userIds: string[]) {
     });
 }
 
+function secondaryRow(
+    userId: string,
+    displayName: string,
+    presence: SecondaryFriendRow['presence'] = null,
+    avatarUrl: string | null = null
+): SecondaryFriendRow {
+    return { userId, displayName, avatarUrl, presence };
+}
+
+function sliceOf(
+    rows: SecondaryFriendRow[],
+    lastGeneration = 0
+): SecondaryRosterSlice {
+    return {
+        rowsById: Object.fromEntries(rows.map((row) => [row.userId, row])),
+        lastGeneration,
+        revision: 1
+    };
+}
+
+function alwaysOnline() {
+    return () => true;
+}
+
 describe('buildMergedFriendRoster', () => {
     it('keeps the rich active row for a shared friend and lists every owner', () => {
         const source = activeSource(['usr_shared']);
@@ -87,9 +117,15 @@ describe('buildMergedFriendRoster', () => {
         const merged = buildMergedFriendRoster({
             ...source,
             accountOrder: ['usr_self', 'usr_other'],
-            friendEntriesByOwner: {
-                usr_other: [{ userId: 'usr_shared', displayName: 'snapshot' }]
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    secondaryRow('usr_shared', 'snapshot', {
+                        kind: 'online',
+                        location: 'wrld_1:1'
+                    })
+                ])
             },
+            isOwnerOnline: alwaysOnline(),
             focusedUserId: null
         });
 
@@ -105,24 +141,30 @@ describe('buildMergedFriendRoster', () => {
         expect(merged.isMerged).toBe(true);
     });
 
-    it('synthesizes an offline row for a friend only other accounts own', () => {
+    it('shows the last known record of a friend only an offline account owns', () => {
         const merged = buildMergedFriendRoster({
             ...activeSource(['usr_shared']),
             accountOrder: ['usr_self', 'usr_other'],
-            friendEntriesByOwner: {
-                usr_other: [
-                    { userId: 'usr_shared', displayName: 'shared' },
-                    { userId: 'usr_only_other', displayName: 'Only Other' }
-                ]
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    secondaryRow('usr_shared', 'shared'),
+                    secondaryRow(
+                        'usr_only_other',
+                        'Only Other',
+                        null,
+                        'https://example.test/only.png'
+                    )
+                ])
             },
+            isOwnerOnline: () => false,
             focusedUserId: null
         });
 
         const row = merged.friendsById.usr_only_other;
+        // 落库行没有在场数据 → 归离线桶，但显示名 / 头像保留（上一次的记录）。
         expect(row.displayName).toBe('Only Other');
-        // 没有实时状态 → 兜底离线，且无头像 / 无位置。
+        expect(row.iconUrl).toBe('https://example.test/only.png');
         expect(row.$presence).toEqual({ kind: 'offline' });
-        expect(row.iconUrl).toBeUndefined();
         expect(merged.onlineIds).toEqual(['usr_shared']);
         expect(merged.offlineIds).toEqual(['usr_only_other']);
         expect(merged.orderedFriendIds).toEqual([
@@ -132,20 +174,93 @@ describe('buildMergedFriendRoster', () => {
         expect(merged.ownersByFriendId?.usr_only_other).toEqual(['usr_other']);
     });
 
+    it('buckets a secondary row by its real presence', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    secondaryRow('usr_online', 'Online', {
+                        kind: 'online',
+                        location: 'wrld_1:1'
+                    }),
+                    secondaryRow('usr_active', 'Active', { kind: 'active' }),
+                    secondaryRow('usr_offline', 'Offline', { kind: 'offline' })
+                ])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+
+        expect(merged.onlineIds).toEqual(['usr_online']);
+        expect(merged.activeIds).toEqual(['usr_active']);
+        expect(merged.offlineIds).toEqual(['usr_offline']);
+        expect(merged.friendsById.usr_online.$presence.kind).toBe('online');
+    });
+
+    it('prefers the online owner row over an offline one for the same friend', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_offline_owner', 'usr_online_owner'],
+            secondaryRosters: {
+                usr_offline_owner: sliceOf([
+                    secondaryRow('usr_shared', 'Stale', { kind: 'offline' })
+                ]),
+                usr_online_owner: sliceOf([
+                    secondaryRow('usr_shared', 'Fresh', {
+                        kind: 'online',
+                        location: 'wrld_9:9'
+                    })
+                ])
+            },
+            isOwnerOnline: (ownerUserId) => ownerUserId === 'usr_online_owner',
+            focusedUserId: null
+        });
+
+        // 在线账号的行优先：连 presence 一起取它的。
+        expect(merged.friendsById.usr_shared.displayName).toBe('Fresh');
+        expect(merged.onlineIds).toEqual(['usr_shared']);
+        // 纹章仍按账号显示顺序列出全部归属。
+        expect(merged.ownersByFriendId?.usr_shared).toEqual([
+            'usr_offline_owner',
+            'usr_online_owner'
+        ]);
+    });
+
+    it('falls back to account order between owners of the same priority', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_first', 'usr_second'],
+            secondaryRosters: {
+                usr_first: sliceOf([
+                    secondaryRow('usr_shared', 'First', { kind: 'offline' })
+                ]),
+                usr_second: sliceOf([
+                    secondaryRow('usr_shared', 'Second', { kind: 'online' })
+                ])
+            },
+            isOwnerOnline: () => false,
+            focusedUserId: null
+        });
+
+        expect(merged.friendsById.usr_shared.displayName).toBe('First');
+    });
+
     it('counts the union of every account roster', () => {
         const merged = buildMergedFriendRoster({
             ...activeSource(['usr_a']),
             accountOrder: ['usr_self', 'usr_other', 'usr_third'],
-            friendEntriesByOwner: {
-                usr_other: [
-                    { userId: 'usr_a', displayName: 'a' },
-                    { userId: 'usr_b', displayName: 'b' }
-                ],
-                usr_third: [
-                    { userId: 'usr_b', displayName: 'b' },
-                    { userId: 'usr_c', displayName: 'c' }
-                ]
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    secondaryRow('usr_a', 'a'),
+                    secondaryRow('usr_b', 'b')
+                ]),
+                usr_third: sliceOf([
+                    secondaryRow('usr_b', 'b'),
+                    secondaryRow('usr_c', 'c')
+                ])
             },
+            isOwnerOnline: alwaysOnline(),
             focusedUserId: null
         });
 
@@ -161,20 +276,28 @@ describe('buildMergedFriendRoster', () => {
         ]);
     });
 
-    it('keeps only the focused account roster when a warm account is focused', () => {
+    it('shows the focused account own rows with their presence', () => {
         const merged = buildMergedFriendRoster({
             ...activeSource(['usr_a']),
             accountOrder: ['usr_self', 'usr_other'],
-            friendEntriesByOwner: {
-                usr_other: [
-                    { userId: 'usr_a', displayName: 'a' },
-                    { userId: 'usr_b', displayName: 'b' }
-                ]
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    secondaryRow('usr_a', 'a', { kind: 'offline' }),
+                    secondaryRow('usr_b', 'b', {
+                        kind: 'online',
+                        location: 'wrld_2:2'
+                    })
+                ])
             },
+            isOwnerOnline: alwaysOnline(),
             focusedUserId: 'usr_other'
         });
 
-        expect(merged.orderedFriendIds).toEqual(['usr_a', 'usr_b']);
+        // 聚焦副账号：直接取它自己的行（保留 presence），不合成恒离线行。
+        expect(merged.orderedFriendIds).toEqual(['usr_b', 'usr_a']);
+        expect(merged.onlineIds).toEqual(['usr_b']);
+        expect(merged.offlineIds).toEqual(['usr_a']);
+        expect(merged.friendsById.usr_b.$presence.kind).toBe('online');
         expect(merged.isMerged).toBe(false);
         // 聚焦态不显示纹章：不下发归属。
         expect(merged.ownersByFriendId).toBeNull();
@@ -186,9 +309,10 @@ describe('buildMergedFriendRoster', () => {
         const merged = buildMergedFriendRoster({
             ...source,
             accountOrder: ['usr_self'],
-            friendEntriesByOwner: {
-                usr_other: [{ userId: 'usr_b', displayName: 'b' }]
+            secondaryRosters: {
+                usr_other: sliceOf([secondaryRow('usr_b', 'b')])
             },
+            isOwnerOnline: alwaysOnline(),
             focusedUserId: null
         });
 
@@ -206,9 +330,10 @@ describe('buildMergedFriendRoster', () => {
         const merged = buildMergedFriendRoster({
             ...source,
             accountOrder: ['usr_self', 'usr_other'],
-            friendEntriesByOwner: {
-                usr_other: [{ userId: 'usr_b', displayName: 'b' }]
+            secondaryRosters: {
+                usr_other: sliceOf([secondaryRow('usr_b', 'b')])
             },
+            isOwnerOnline: alwaysOnline(),
             focusedUserId: 'usr_self'
         });
 
@@ -222,27 +347,14 @@ describe('buildMergedFriendRoster', () => {
         const merged = buildMergedFriendRoster({
             ...activeSource(['usr_a']),
             accountOrder: ['usr_self', 'usr_other'],
-            friendEntriesByOwner: {
-                usr_removed: [{ userId: 'usr_ghost', displayName: 'ghost' }]
+            secondaryRosters: {
+                usr_removed: sliceOf([secondaryRow('usr_ghost', 'ghost')])
             },
+            isOwnerOnline: alwaysOnline(),
             focusedUserId: null
         });
 
         expect(merged.orderedFriendIds).toEqual(['usr_a']);
-    });
-
-    it('skips the active account snapshot so stale rows cannot reappear', () => {
-        const merged = buildMergedFriendRoster({
-            ...activeSource(['usr_a']),
-            accountOrder: ['usr_self', 'usr_other'],
-            friendEntriesByOwner: {
-                usr_self: [{ userId: 'usr_deleted', displayName: 'deleted' }],
-                usr_other: [{ userId: 'usr_b', displayName: 'b' }]
-            },
-            focusedUserId: null
-        });
-
-        expect(merged.orderedFriendIds).toEqual(['usr_a', 'usr_b']);
     });
 });
 
@@ -250,19 +362,26 @@ describe('useMergedFriendRoster', () => {
     beforeEach(() => {
         useAccountRegistryStore.getState().resetAccountRegistry();
         useAccountScopeStore.getState().restoreMergedView();
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
+        useAccountRealtimeStore.getState().resetAccountRealtime();
     });
 
     afterEach(() => {
         cleanup();
         useAccountRegistryStore.getState().resetAccountRegistry();
         useAccountScopeStore.getState().restoreMergedView();
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
+        useAccountRealtimeStore.getState().resetAccountRealtime();
     });
 
-    it('merges the registry rosters in the merged view', () => {
+    it('merges the secondary rosters in the merged view', () => {
         seedRegistry(['usr_self', 'usr_other']);
-        useAccountRegistryStore.getState().setFriendEntriesByOwner({
-            usr_other: [{ userId: 'usr_b', displayName: 'B' }]
-        });
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [{ userId: 'usr_b', displayName: 'B' }]
+            }
+        ]);
         const source = activeSource(['usr_a']);
 
         const { result } = renderHook(() => useMergedFriendRoster(source));
@@ -272,11 +391,14 @@ describe('useMergedFriendRoster', () => {
         expect(result.current.ownersByFriendId?.usr_b).toEqual(['usr_other']);
     });
 
-    it('falls back to the active roster while an account is focused', () => {
+    it('falls back to the active roster while the active account is focused', () => {
         seedRegistry(['usr_self', 'usr_other']);
-        useAccountRegistryStore.getState().setFriendEntriesByOwner({
-            usr_other: [{ userId: 'usr_b', displayName: 'B' }]
-        });
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [{ userId: 'usr_b', displayName: 'B' }]
+            }
+        ]);
         useAccountScopeStore.getState().setFocusedUserId('usr_self');
         const source = activeSource(['usr_a']);
 
@@ -285,5 +407,50 @@ describe('useMergedFriendRoster', () => {
         expect(result.current.isMerged).toBe(false);
         expect(result.current.friendsById).toBe(source.friendsById);
         expect(result.current.ownersByFriendId).toBeNull();
+    });
+
+    it('treats an account whose switch is explicitly off as offline', () => {
+        useAccountRegistryStore.getState().setAccountRegistry({
+            accounts: [
+                accountRecord('usr_self'),
+                accountRecord('usr_first'),
+                // 未读过开关镜像的账号：以注册表的通道状态为准。
+                { ...accountRecord('usr_second'), syncStatus: 'realtime' }
+            ],
+            identities: [],
+            order: ['usr_self', 'usr_first', 'usr_second']
+        });
+        useAccountRealtimeStore.getState().setEnabled('usr_first', false);
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_first',
+                friends: [
+                    {
+                        userId: 'usr_shared',
+                        displayName: 'First',
+                        state: 'offline'
+                    }
+                ]
+            },
+            {
+                ownerUserId: 'usr_second',
+                friends: [
+                    {
+                        userId: 'usr_shared',
+                        displayName: 'Second',
+                        state: 'online'
+                    }
+                ]
+            }
+        ]);
+
+        const { result } = renderHook(() =>
+            useMergedFriendRoster(activeSource([]))
+        );
+
+        // 显式关掉开关的账号排在后面：同名好友显示在线账号的那一行。
+        expect(result.current.friendsById.usr_shared.displayName).toBe(
+            'Second'
+        );
     });
 });

@@ -76,6 +76,7 @@ mod tests {
     use vrcx_0_contracts::RuntimeEventPayload;
 
     use super::*;
+    use crate::realtime::projection_types::RealtimeNotificationProjection;
 
     #[test]
     fn feed_projection_upserts_carry_owner_user_id() {
@@ -99,6 +100,29 @@ mod tests {
         let value = serde_json::to_value(&projection).expect("projection serializes");
         assert_eq!(value["ownerUserId"], "usr_owner");
         assert_eq!(value["upserts"][0]["entry"]["ownerUserId"], "usr_owner");
+    }
+
+    #[test]
+    fn friend_and_notification_projections_serialize_the_owner_user_id() {
+        // 多账号并行在线：好友 / 通知投影都必须自述归属，前端才能按账号分流。
+        let friend =
+            serde_json::to_value(FriendProjection::new(7, 3).with_owner_user_id("usr_owner"))
+                .expect("friend projection serializes");
+        assert_eq!(friend["ownerUserId"], "usr_owner");
+        assert_eq!(friend["generation"], 7);
+
+        let notification = RealtimeNotificationProjection {
+            generation: 7,
+            owner_user_id: "usr_other".into(),
+            clear_menu_if_no_unseen: true,
+            ..RealtimeNotificationProjection::default()
+        };
+        let value = serde_json::to_value(&notification).expect("notification serializes");
+        assert_eq!(value["ownerUserId"], "usr_other");
+
+        // 缺省 owner 仍然序列化成空串（旧构造点 / 测试构造保持兼容）。
+        let legacy = serde_json::to_value(FriendProjection::new(1, 0)).expect("serializes");
+        assert_eq!(legacy["ownerUserId"], "");
     }
 
     struct OrderingObserver(Arc<Mutex<Vec<&'static str>>>);

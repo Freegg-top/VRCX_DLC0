@@ -57,11 +57,19 @@ vi.mock('@/services/vrcNotificationService', () => ({
     markVrcNotificationRead: mocks.markSeen
 }));
 
-vi.mock('@/repositories/notificationPersistenceRepository', () => ({
-    default: {
-        deleteNotification: mocks.deleteNotification
-    }
-}));
+// 动作身份解析要读通知 store（按行的归属账号发动作），
+// store 会 import 仓库里的常量 —— 这里保留原模块的具名导出，只替换 default。
+vi.mock(
+    '@/repositories/notificationPersistenceRepository',
+    async (importOriginal) => ({
+        ...(await importOriginal<
+            typeof import('@/repositories/notificationPersistenceRepository')
+        >()),
+        default: {
+            deleteNotification: mocks.deleteNotification
+        }
+    })
+);
 
 vi.mock('@/services/friendLogMutationService', () => ({
     signalFriendLogChanged: mocks.signalFriendLogChanged

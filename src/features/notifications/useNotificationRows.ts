@@ -13,6 +13,9 @@ import {
     isNotificationExpired,
     isUnseenNotification
 } from '@/shared/utils/notificationSeen';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
 import { useVrcNotificationStore } from '@/state/vrcNotificationStore';
 
 import type {
@@ -73,6 +76,14 @@ export function useNotificationRows({
     const hasOlder = useVrcNotificationStore(
         (state) => state.olderCursor !== null
     );
+    // 账号视角（合流 / 聚焦）变化要重新查询：服务侧按范围决定查哪些账号。
+    const focusedUserId = useAccountScopeStore((state) => state.focusedUserId);
+    const multiAccountEnabled = useMultiAccountStore((state) => state.enabled);
+    const accountOrderKey = useAccountRegistryStore((state) =>
+        state.order.join(',')
+    );
+    const scopeKey = `${multiAccountEnabled}|${accountOrderKey}|${focusedUserId ?? ''}`;
+    const scopeKeyRef = useRef(scopeKey);
     const [rows, setRows] = useState<NotificationRow[]>([]);
     const [renderCount, setRenderCount] = useState(NOTIFICATION_RENDER_STEP);
     const [loadingOlder, setLoadingOlder] = useState(false);
@@ -150,8 +161,11 @@ export function useNotificationRows({
                 active = false;
             };
         }
+        // 切换账号视角时从头查（范围变了，旧深度的分页没有意义）。
+        const scopeChanged = scopeKeyRef.current !== scopeKey;
+        scopeKeyRef.current = scopeKey;
         loadVrcNotificationsForCurrentUser({
-            fromTop: reloadToken === 0
+            fromTop: reloadToken === 0 || scopeChanged
         }).catch((error: unknown) => {
             if (!active) {
                 return;
@@ -169,7 +183,7 @@ export function useNotificationRows({
         return () => {
             active = false;
         };
-    }, [currentUserId, filtersReady, reloadToken, t]);
+    }, [currentUserId, filtersReady, reloadToken, scopeKey, t]);
 
     useEffect(() => {
         if (!filtersReady || !currentUserId) {

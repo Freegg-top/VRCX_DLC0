@@ -3,6 +3,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures_util::future::BoxFuture;
 use serde_json::{json, Value};
 use tokio::sync::watch;
 use vrcx_0_application_core::{
@@ -20,8 +21,8 @@ use super::{
     reconnect_delay, SecondaryRealtimeAccount, SecondaryRealtimeAccountSource,
     SecondaryRealtimeFuture, SecondaryRealtimeRemote, SecondaryRealtimeRosterRow,
     SecondaryRealtimeRuntime, SecondaryRealtimeRuntimeDeps, SecondaryRealtimeStore,
-    ACCOUNT_REALTIME_CONFIG_KEY_PREFIX, SECONDARY_REALTIME_RECONNECT_INITIAL,
-    SECONDARY_REALTIME_RECONNECT_MAX,
+    SecondaryRealtimeSyncTrigger, ACCOUNT_REALTIME_CONFIG_KEY_PREFIX,
+    SECONDARY_REALTIME_RECONNECT_INITIAL, SECONDARY_REALTIME_RECONNECT_MAX,
 };
 
 const OWNER: &str = "usr_other";
@@ -245,23 +246,32 @@ struct Harness {
 }
 
 fn harness(input: impl IntoIterator<Item = ScriptStep>) -> Harness {
+    harness_with_trigger(input, None)
+}
+
+fn harness_with_trigger(
+    input: impl IntoIterator<Item = ScriptStep>,
+    sync_trigger: Option<Arc<dyn SecondaryRealtimeSyncTrigger>>,
+) -> Harness {
     let config = MemoryConfigStore::default();
     let store = Arc::new(TestStore::default());
     let event_bus = RuntimeEventBus::new();
     let remote = Arc::new(TestRemote::new(input));
     let accounts = Arc::new(TestAccountSource::new(vec![account()]));
-    let runtime = Arc::new(SecondaryRealtimeRuntime::new(
-        SecondaryRealtimeRuntimeDeps::new(
-            Arc::new(config.clone()),
-            accounts.clone(),
-            remote.clone(),
-            store.clone(),
-            FileCache::new(MemoryFileCachePort::default()),
-            event_bus.clone(),
-            TaskSupervisor::new(),
-        )
-        .with_reconnect_backoff(Duration::from_millis(5), Duration::from_millis(20)),
-    ));
+    let mut deps = SecondaryRealtimeRuntimeDeps::new(
+        Arc::new(config.clone()),
+        accounts.clone(),
+        remote.clone(),
+        store.clone(),
+        FileCache::new(MemoryFileCachePort::default()),
+        event_bus.clone(),
+        TaskSupervisor::new(),
+    )
+    .with_reconnect_backoff(Duration::from_millis(5), Duration::from_millis(20));
+    if let Some(sync_trigger) = sync_trigger {
+        deps = deps.with_sync_trigger(sync_trigger);
+    }
+    let runtime = Arc::new(SecondaryRealtimeRuntime::new(deps));
     Harness {
         runtime,
         store,
@@ -269,6 +279,47 @@ fn harness(input: impl IntoIterator<Item = ScriptStep>) -> Harness {
         event_bus,
         remote,
         accounts,
+    }
+}
+
+/// 记录「通道启动即同步」回调的测试端口。
+#[derive(Default)]
+struct TestSyncTrigger {
+    calls: Mutex<Vec<String>>,
+    syncing: Mutex<Vec<String>>,
+}
+
+impl TestSyncTrigger {
+    fn calls(&self) -> Vec<String> {
+        self.calls
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    fn set_syncing(&self, user_id: &str) {
+        self.syncing
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(user_id.to_string());
+    }
+}
+
+impl SecondaryRealtimeSyncTrigger for TestSyncTrigger {
+    fn sync_account_now(&self, user_id: &str) -> BoxFuture<'static, ()> {
+        self.calls
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(user_id.to_string());
+        Box::pin(async {})
+    }
+
+    fn is_syncing(&self, user_id: &str) -> bool {
+        self.syncing
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .iter()
+            .any(|owner| owner == user_id)
     }
 }
 
@@ -463,6 +514,165 @@ async fn friend_event_is_persisted_for_the_owner_and_projected_with_owner() {
     .await;
 
     harness.runtime.stop_all();
+}
+
+fn notification_v2_event() -> Value {
+    json!({
+        "type": "notification-v2",
+        "content": {
+            "id": "notif_1",
+            "createdAt": "2026-12-09T01:02:03.000Z",
+            "type": "friendRequest",
+            "message": "Please add me",
+            "senderUserId": "usr_sender",
+            "senderUsername": "Sender"
+        }
+    })
+}
+
+#[tokio::test]
+async fn notification_event_is_persisted_and_projected_with_owner() {
+    let harness = harness([ScriptStep::EmitAndWait(notification_v2_event())]);
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(|| harness.store.write_count() > 0, "notification batch").await;
+
+    let writes = harness.store.writes();
+    let (owner, batch) = writes.last().expect("batch write");
+    assert_eq!(owner.as_str(), OWNER);
+    assert_eq!(batch.notification_v2_upserts.len(), 1);
+    assert_eq!(batch.notification_v2_upserts[0]["id"], "notif_1");
+
+    wait_until(
+        || {
+            harness
+                .event_bus
+                .take_events_for_test()
+                .iter()
+                .any(|event| {
+                    event.name == "realtimeNotificationProjection"
+                        && event.payload["ownerUserId"] == OWNER
+                        && event.payload["upserts"][0]["notification"]["id"] == "notif_1"
+                })
+        },
+        "owner-stamped notification projection",
+    )
+    .await;
+
+    harness.runtime.stop_all();
+}
+
+#[tokio::test]
+async fn friend_projection_is_emitted_with_owner_and_channel_generation() {
+    let harness = harness([ScriptStep::EmitAndWait(friend_online_event())]);
+    harness.store.seed_roster(
+        OWNER,
+        vec![SecondaryRealtimeRosterRow {
+            user_id: "usr_friend".into(),
+            display_name: "Friend".into(),
+            trust_level: "Known User".into(),
+        }],
+    );
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(
+        || {
+            harness
+                .event_bus
+                .take_events_for_test()
+                .iter()
+                .any(|event| {
+                    event.name == "realtimeFriendProjection"
+                        && event.payload["ownerUserId"] == OWNER
+                        && event.payload["generation"].as_u64() == Some(1)
+                        && event.payload["patches"][0]["userId"] == "usr_friend"
+                })
+        },
+        "owner-stamped friend projection",
+    )
+    .await;
+
+    harness.runtime.stop_all();
+}
+
+#[tokio::test]
+async fn channel_start_triggers_one_immediate_sync_and_respects_the_guard() {
+    let trigger = Arc::new(TestSyncTrigger::default());
+    let harness = harness_with_trigger([ScriptStep::Wait], Some(trigger.clone()));
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(|| !trigger.calls().is_empty(), "startup sync trigger").await;
+    assert_eq!(trigger.calls(), vec![OWNER.to_string()]);
+
+    harness.runtime.stop_all();
+}
+
+#[tokio::test]
+async fn channel_start_skips_sync_while_a_warm_sync_is_already_running() {
+    // 添加账号路径的即时同步尚未结束：通道启动不能再并发拉一轮全量名册。
+    let trigger = Arc::new(TestSyncTrigger::default());
+    trigger.set_syncing(OWNER);
+    let harness = harness_with_trigger([ScriptStep::Wait], Some(trigger.clone()));
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(|| harness.remote.runs() == 1, "channel connects").await;
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(
+        trigger.calls().is_empty(),
+        "an in-flight warm sync must suppress the startup sync"
+    );
+
+    harness.runtime.stop_all();
+}
+
+#[test]
+fn start_sync_due_enforces_the_five_minute_guard() {
+    let harness = harness([ScriptStep::Wait]);
+    let key = format!("{}{}", OWNER, crate::accounts::WARM_SYNC_STATE_KEY_SUFFIX);
+
+    // 没有温备状态：需要同步。
+    assert!(harness.runtime.start_sync_due(OWNER));
+
+    // 刚同步过（<5 分钟）：跳过。
+    harness
+        .config
+        .set_json(
+            &key,
+            &json!({ "lastSyncedAt": chrono::Utc::now().to_rfc3339() }),
+        )
+        .expect("seed warm sync state");
+    assert!(!harness.runtime.start_sync_due(OWNER));
+
+    // 超过 5 分钟：重新同步。
+    let stale = chrono::Utc::now() - chrono::Duration::minutes(6);
+    harness
+        .config
+        .set_json(&key, &json!({ "lastSyncedAt": stale.to_rfc3339() }))
+        .expect("seed stale warm sync state");
+    assert!(harness.runtime.start_sync_due(OWNER));
+
+    // 时间戳损坏 / 缺失：按需要同步处理，不让坏状态卡住新名册。
+    harness
+        .config
+        .set_json(&key, &json!({ "lastSyncedAt": "not-a-timestamp" }))
+        .expect("seed broken warm sync state");
+    assert!(harness.runtime.start_sync_due(OWNER));
 }
 
 #[tokio::test]

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { NotificationRow } from '@/repositories/notificationPersistenceRepository';
 import i18n from '@/services/i18nService';
@@ -20,7 +20,8 @@ function createDeferred<T>(): Deferred<T> {
 }
 
 const notificationRepositoryMock = vi.hoisted(() => ({
-    queryNotifications: vi.fn()
+    queryNotifications: vi.fn(),
+    seenNotificationV2: vi.fn(async () => undefined)
 }));
 
 const commandMocks = vi.hoisted(() => ({
@@ -59,6 +60,9 @@ vi.mock('@/services/shellIntegrationService', () => ({
     setTaskbarOverlayNotification: vi.fn(() => Promise.resolve())
 }));
 
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useShellStore } from '@/state/shellStore';
 import {
@@ -85,6 +89,10 @@ import {
 describe('vrcNotificationStore', () => {
     beforeEach(() => {
         notificationRepositoryMock.queryNotifications.mockReset();
+        notificationRepositoryMock.seenNotificationV2.mockReset();
+        notificationRepositoryMock.seenNotificationV2.mockResolvedValue(
+            undefined
+        );
         commandMocks.markSeenBatch.mockReset();
         commandMocks.sync.mockReset();
         notificationActionMocks.sendNotificationButtonResponse.mockReset();
@@ -1595,5 +1603,192 @@ describe('vrcNotificationStore', () => {
             markAllSeenProgress: null,
             markAllSeenFailedIds: []
         });
+    });
+});
+
+describe('多账号通知范围（per-owner）', () => {
+    function seedAccounts(userIds: string[]) {
+        useAccountRegistryStore.getState().setAccountRegistry({
+            accounts: userIds.map((userId) => ({
+                userId,
+                displayName: userId,
+                username: userId,
+                avatarUrl: null,
+                session: 'offline' as const,
+                friendCount: null,
+                feedCount: null,
+                unreadNotificationCount: null
+            })),
+            identities: [],
+            order: userIds
+        });
+    }
+
+    function row(id: string, createdAt: string, seen = false) {
+        return {
+            id,
+            type: 'inviteResponse',
+            version: 2,
+            seen,
+            created_at: createdAt
+        };
+    }
+
+    beforeEach(() => {
+        notificationRepositoryMock.queryNotifications.mockReset();
+        notificationRepositoryMock.seenNotificationV2.mockReset();
+        notificationRepositoryMock.seenNotificationV2.mockResolvedValue(
+            undefined
+        );
+        commandMocks.markSeenBatch.mockReset();
+        commandMocks.sync.mockReset();
+        notificationActionMocks.sendNotificationButtonResponse.mockReset();
+        commandMocks.markSeenBatch.mockImplementation(
+            async ({ items }: { items: Array<{ id: string }> }) => ({
+                total: items.length,
+                succeeded: items.length,
+                failed: 0,
+                items: items.map((item) => ({
+                    id: item.id,
+                    state: 'succeeded',
+                    attempts: 1,
+                    message: ''
+                })),
+                lastError: null
+            })
+        );
+        useRuntimeStore.getState().resetRuntimeState();
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_me',
+            currentUserEndpoint: 'https://api.example.test/api/1'
+        });
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountScopeStore.getState().restoreMergedView();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
+        resetVrcNotificationState();
+    });
+
+    afterEach(() => {
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountScopeStore.getState().restoreMergedView();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
+        resetVrcNotificationState();
+    });
+
+    it('queries every account and merges them by recency in the merged view', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        notificationRepositoryMock.queryNotifications.mockImplementation(
+            async ({ userId }: { userId: string }) =>
+                userId === 'usr_me'
+                    ? [row('notif_me', '2026-08-16T01:00:00.000Z')]
+                    : [
+                          row('notif_other', '2026-08-16T03:00:00.000Z'),
+                          row('notif_other_old', '2026-08-16T00:30:00.000Z')
+                      ]
+        );
+
+        await loadVrcNotificationsForCurrentUser();
+
+        // 每个账号各发一次查询（合流没有跨账号游标）。
+        expect(
+            notificationRepositoryMock.queryNotifications
+        ).toHaveBeenCalledTimes(2);
+        const state = useVrcNotificationStore.getState();
+        // 视图按时间归并；各账号的行各自留在自己的桶里。
+        expect(state.rows.map((entry) => entry.id)).toEqual([
+            'notif_other',
+            'notif_me',
+            'notif_other_old'
+        ]);
+        expect(Object.keys(state.rowsByOwner).sort()).toEqual([
+            'usr_me',
+            'usr_other'
+        ]);
+        // 红点：合流 = 全部账号之和。
+        expect(state.unseenCount).toBe(3);
+        expect(state.totalUnseen).toBe(3);
+        expect(state.unseenByOwner).toEqual({ usr_me: 1, usr_other: 2 });
+    });
+
+    it('queries only the focused account and scopes the red dot to it', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        notificationRepositoryMock.queryNotifications.mockImplementation(
+            async ({ userId }: { userId: string }) =>
+                userId === 'usr_other'
+                    ? [row('notif_other', '2026-08-16T03:00:00.000Z')]
+                    : [row('notif_me', '2026-08-16T01:00:00.000Z')]
+        );
+        // 先在合流态把两个账号都读进来。
+        await loadVrcNotificationsForCurrentUser();
+
+        useAccountScopeStore.getState().setFocusedUserId('usr_other');
+        notificationRepositoryMock.queryNotifications.mockClear();
+        await loadVrcNotificationsForCurrentUser();
+
+        expect(
+            notificationRepositoryMock.queryNotifications
+        ).toHaveBeenCalledTimes(1);
+        expect(
+            notificationRepositoryMock.queryNotifications
+        ).toHaveBeenCalledWith({ userId: 'usr_other', limit: 500 });
+        const state = useVrcNotificationStore.getState();
+        expect(state.rows.map((entry) => entry.id)).toEqual(['notif_other']);
+        expect(state.unseenCount).toBe(1);
+        // 另一账号的行仍在 store 里（切回合流时不必重查），只是不进视图。
+        expect(state.totalUnseen).toBe(2);
+    });
+
+    it('routes a realtime upsert to the account that owns the projection', () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        upsertVrcNotification(
+            row('notif_other_live', '2026-08-16T05:00:00.000Z'),
+            'usr_other'
+        );
+
+        const state = useVrcNotificationStore.getState();
+        expect(state.rowsByOwner.usr_other?.map((entry) => entry.id)).toEqual([
+            'notif_other_live'
+        ]);
+        expect(state.rowsByOwner.usr_me).toBeUndefined();
+        expect(state.unseenByOwner).toEqual({ usr_other: 1 });
+        expect(state.totalUnseen).toBe(1);
+    });
+
+    it('keeps the single-account path untouched', async () => {
+        notificationRepositoryMock.queryNotifications.mockResolvedValue([
+            row('notif_me', '2026-08-16T01:00:00.000Z')
+        ]);
+
+        await loadVrcNotificationsForCurrentUser();
+
+        expect(
+            notificationRepositoryMock.queryNotifications
+        ).toHaveBeenCalledTimes(1);
+        const state = useVrcNotificationStore.getState();
+        expect(state.rows.map((entry) => entry.id)).toEqual(['notif_me']);
+        expect(state.viewScope).toEqual({
+            kind: 'owner',
+            ownerUserId: 'usr_me'
+        });
+    });
+
+    it('marks a secondary account row read locally instead of through the main session', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        const otherRow = row('notif_other', '2026-08-16T03:00:00.000Z');
+        upsertVrcNotification(otherRow, 'usr_other');
+
+        await markVrcNotificationRead(otherRow);
+
+        // 主会话命令只作用于当前账号：副账号的行必须走按 userId 的本地写。
+        expect(commandMocks.markSeenBatch).not.toHaveBeenCalled();
+        expect(
+            notificationRepositoryMock.seenNotificationV2
+        ).toHaveBeenCalledWith({
+            userId: 'usr_other',
+            id: 'notif_other'
+        });
+        expect(
+            useVrcNotificationStore.getState().rowsByOwner.usr_other?.[0].seen
+        ).toBe(true);
     });
 });

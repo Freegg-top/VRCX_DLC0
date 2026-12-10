@@ -14,15 +14,20 @@ import {
     type AddedAccount,
     type SavedAuthSnapshot
 } from '@/services/accountAddService';
+import { writeAccountRealtimeEnabled } from '@/services/accountRealtimeService';
 import { reloadAccountRegistry } from '@/services/accountRegistryService';
 import { getLoginErrorMessage } from '@/services/authErrorDisplayService';
 import { restoreRemovedAccount } from '@/services/removedAccountsService';
 import { toast } from '@/services/toastService';
 import { useAccountAddDialogStore } from '@/state/accountAddDialogStore';
+import { useAccountRealtimeStore } from '@/state/accountRealtimeStore';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useModalStore } from '@/state/modalStore';
 
 export type AddAccountTab = 'password' | 'qr';
+
+/** 终步（账号已添加）的在线 / 离线选择。 */
+export type AddAccountFinalChoice = 'online' | 'offline';
 
 type AddAccountFieldErrors = {
     username: string;
@@ -41,6 +46,12 @@ type AddAccountDevicePending = {
     attemptId: string;
     verificationUrl: string;
     expiresAt: number;
+};
+
+/** 终步待确认的添加结果（账号已在 Rust 侧落库，只差在线 / 离线选择）。 */
+type AddAccountFinalStep = {
+    account: AddedAccount;
+    snapshot: SavedAuthSnapshot;
 };
 
 const CODE_PATTERN = /^\d{6}$/;
@@ -88,11 +99,21 @@ export function useAddAccountController() {
     const [submitting, setSubmitting] = useState(false);
     const [devicePending, setDevicePending] =
         useState<AddAccountDevicePending | null>(null);
+    /**
+     * 终步（账号已添加）：登录成功后先让用户选在线 / 离线，再走收尾。
+     * 预填（重新登录）流程不进入这一步 —— 账号已存在，有自己的在线开关。
+     */
+    const [finalStep, setFinalStep] = useState<AddAccountFinalStep | null>(
+        null
+    );
+    const [finalChoice, setFinalChoice] =
+        useState<AddAccountFinalChoice>('online');
 
     // 每次发起/取消都会推进 runId：过期的异步结果直接丢弃，避免关窗后写状态。
     const runIdRef = useRef(0);
     const attemptIdRef = useRef<string | null>(null);
     const fadeTimerRef = useRef<number | null>(null);
+    const confirmingFinalRef = useRef(false);
 
     /**
      * 输入的用户名是否已经命中列表里的账号。
@@ -125,6 +146,8 @@ export function useAddAccountController() {
         setCode('');
         setSubmitting(false);
         setDevicePending(null);
+        setFinalStep(null);
+        setFinalChoice('online');
     }, []);
 
     useEffect(() => {
@@ -244,6 +267,51 @@ export function useAddAccountController() {
         [clearRecentlyAdded, markAccountAdded, setOpen, t]
     );
 
+    /**
+     * 终步确认：按选择决定是否把新账号切成离线，然后走原收尾链。
+     *
+     * - 选「在线」：什么都不写 —— 后端默认在线，且登录成功时已恢复通道；
+     * - 选「离线」：显式写一次开关 false。写失败只弹 toast，不阻塞关窗：
+     *   账号已经添加成功，用户之后还能从账号右键菜单改回在线。
+     */
+    const confirmFinalStep = useCallback(async () => {
+        const pending = finalStep;
+        if (!pending || confirmingFinalRef.current) {
+            return;
+        }
+        confirmingFinalRef.current = true;
+        const userId = pending.account.user.id;
+        setSubmitting(true);
+        try {
+            if (finalChoice === 'offline') {
+                try {
+                    const saved = await writeAccountRealtimeEnabled(
+                        userId,
+                        false
+                    );
+                    useAccountRealtimeStore
+                        .getState()
+                        .setEnabled(userId, saved);
+                } catch (offlineError) {
+                    console.warn(
+                        'Failed to take the new account offline:',
+                        offlineError
+                    );
+                    toast.add({
+                        type: 'error',
+                        title: t('accounts.add.final_step.offline_failed')
+                    });
+                }
+            }
+            await completeSuccess(pending.account, pending.snapshot);
+        } finally {
+            confirmingFinalRef.current = false;
+            setSubmitting(false);
+            setFinalStep(null);
+            setFinalChoice('online');
+        }
+    }, [completeSuccess, finalChoice, finalStep, t]);
+
     const applyState = useCallback(
         async (state: AddAccountState, fallbackKey: string) => {
             if (state.status === 'deviceCode') {
@@ -290,7 +358,17 @@ export function useAddAccountController() {
             if (state.status === 'success') {
                 setChallenge(null);
                 setDevicePending(null);
-                await completeSuccess(state.account, state.snapshot);
+                // 预填（重新登录）：账号已存在且自带在线开关，直接收尾。
+                if (useAccountAddDialogStore.getState().prefill) {
+                    await completeSuccess(state.account, state.snapshot);
+                    return;
+                }
+                // 新账号：先让用户选在线 / 离线，再收尾（原地切换，不弹新窗口）。
+                setFinalStep({
+                    account: state.account,
+                    snapshot: state.snapshot
+                });
+                setFinalChoice('online');
                 return;
             }
             if (state.status === 'cancelled') {
@@ -507,6 +585,12 @@ export function useAddAccountController() {
 
     /** 关闭请求：登录流程进行中需要用户确认。 */
     const requestClose = useCallback(async () => {
+        if (finalStep) {
+            // 账号已经在 Rust 侧添加成功：关窗等同确认当前选择，
+            // 不能把「已添加但没写移除名单 / 没重载注册表」丢在半路。
+            await confirmFinalStep();
+            return;
+        }
         if (!busy) {
             closeNow();
             return;
@@ -521,7 +605,7 @@ export function useAddAccountController() {
             return;
         }
         closeNow();
-    }, [busy, closeNow, t]);
+    }, [busy, closeNow, confirmFinalStep, finalStep, t]);
 
     const selectTab = useCallback(
         (next: AddAccountTab) => {
@@ -608,6 +692,16 @@ export function useAddAccountController() {
         qr: {
             pending: devicePending,
             retry: startQr
+        },
+        /**
+         * 终步（账号已添加）：登录成功后原地切换到在线 / 离线选择。
+         * 预填（重新登录）流程不会出现这一步。
+         */
+        finalStep: {
+            pending: finalStep !== null,
+            choice: finalChoice,
+            setChoice: setFinalChoice,
+            confirm: confirmFinalStep
         },
         selectTab,
         requestClose

@@ -41,11 +41,12 @@ pub use realtime::{
     RealtimeFeedProjection, RealtimeFeedUpsert, RealtimeFriendOutput, RealtimeFriendRosterSnapshot,
     RealtimeFriendSnapshot, RealtimeHostRuntime, RealtimeHostRuntimeDeps,
     RealtimeInstanceClosedProjection, RealtimeInstanceQueueKind, RealtimeInstanceQueueProjection,
-    RealtimeMessageSink, RealtimeNotificationProjection, RealtimeNotificationUpsert,
-    RealtimeSessionContext, RealtimeStopRequest, RealtimeTransport, RealtimeTransportFuture,
-    RealtimeTransportLifecycleEvent, RealtimeTransportStartResult, RealtimeTransportTermination,
-    RealtimeUserProjection, RealtimeWsMessagePayload, RealtimeWsStatus, RealtimeWsStatusPayload,
-    SyntheticFriendEventOutcome, UserQueryCachePolicy, UserQueryKind, UserQueryOptions,
+    RealtimeMessageSink, RealtimeNotificationOutput, RealtimeNotificationProjection,
+    RealtimeNotificationUpsert, RealtimeSessionContext, RealtimeStopRequest, RealtimeTransport,
+    RealtimeTransportFuture, RealtimeTransportLifecycleEvent, RealtimeTransportStartResult,
+    RealtimeTransportTermination, RealtimeUserProjection, RealtimeWsMessagePayload,
+    RealtimeWsStatus, RealtimeWsStatusPayload, SyntheticFriendEventOutcome, UserQueryCachePolicy,
+    UserQueryKind, UserQueryOptions,
 };
 pub use realtime::{normalize_v1_notification, normalize_v2_notification};
 pub use secondary::{

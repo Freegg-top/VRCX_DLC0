@@ -25,6 +25,13 @@ pub struct FriendProjectionPatch {
 pub struct FriendProjection {
     pub generation: u64,
     pub baseline_revision: u64,
+    /// 投影归属的账号（多账号：主通道 = 活跃会话，第二通道 = 该通道账号）。
+    ///
+    /// 好友投影历史上没有 owner 维度，前端只能按「当前活跃账号」解释；
+    /// 多账号并行在线后同一事件流里会混入多个账号的名册，必须由载荷自述归属。
+    /// 旧载荷 / 测试构造缺省为空串（serde default），读侧按全局事件处理。
+    #[serde(default)]
+    pub owner_user_id: String,
     #[serde(default)]
     pub patches: Vec<FriendProjectionPatch>,
     #[serde(default)]
@@ -39,11 +46,18 @@ impl FriendProjection {
         Self {
             generation,
             baseline_revision,
+            owner_user_id: String::new(),
             patches: Vec::new(),
             removals: Vec::new(),
             location_time_snapshot: None,
             friend_log_changed: false,
         }
+    }
+
+    /// 标注投影归属账号（多账号发射点用；owner 未知时保持空串）。
+    pub fn with_owner_user_id(mut self, owner_user_id: &str) -> Self {
+        self.owner_user_id = owner_user_id.trim().to_string();
+        self
     }
 }
 
@@ -62,6 +76,11 @@ pub struct RealtimeNotificationUpsert {
 #[serde(rename_all = "camelCase")]
 pub struct RealtimeNotificationProjection {
     pub generation: u64,
+    /// 投影归属的账号（多账号：主通道 = 活跃会话，第二通道 = 该通道账号）。
+    ///
+    /// 与好友投影同理：通知面板按 owner 分流，缺省空串 = 旧载荷 / 全局事件。
+    #[serde(default)]
+    pub owner_user_id: String,
     #[serde(default)]
     pub upserts: Vec<RealtimeNotificationUpsert>,
     #[serde(default)]

@@ -2,12 +2,15 @@
 //!
 //! 设计边界（架构定案）：
 //! - 这里只复用好友事件的解析 / presence reducer / feed entry 生成
-//!   （[`RealtimeFriendsRuntime`]），**不**接入主 `RealtimeHostRuntime`；
-//!   每个账号持有一个完全独立的运行时实例。
+//!   （[`RealtimeFriendsRuntime`]）与通知事件的归一化
+//!   （[`apply_notification_ws_event`]），**不**接入主
+//!   `RealtimeHostRuntime`；每个账号持有一个完全独立的运行时实例。
 //! - 主会话的 auth_scope / 主投影 / 主 transport / 主 feed live cache 零接触。
 //! - 落库与全局投影由应用层（`vrcx-0-application`）负责：本模块只返回
-//!   `{prefix}_friend_log_current` upsert / `feed` 写入所需的
-//!   [`RealtimeFriendOutput`]。
+//!   `{prefix}_friend_log_current` / `{prefix}_notifications` / `feed` 写入
+//!   所需的 [`RealtimeFriendOutput`] / [`RealtimeNotificationOutput`]。
+//! - 通知只做「面板可见」这一步：不做重富化、不发桌面通知、不跑自动化
+//!   （第二通道要保持轻量，世界名 / 图片补全留给主通道或温备）。
 //!
 //! 基线来自该账号自己的 `{prefix}_friend_log_current` 本地快照（离线态），
 //! 不额外发 REST 请求；温备同步继续负责全量名册对账。
@@ -32,9 +35,11 @@ use vrcx_0_core::OwnerId;
 
 use crate::realtime::event_kind::RealtimeWsEventKind;
 use crate::realtime::friends::RealtimeFriendsRuntime;
+use crate::realtime::notifications::apply_notification_ws_event;
 use crate::realtime::resolve_avatar_feed_entry;
 use crate::realtime::{
     FriendIconChange, FriendWake, RealtimeFriendApplyResult, RealtimeFriendOutput,
+    RealtimeNotificationOutput,
 };
 use crate::InstanceDwellRegistry;
 
@@ -263,6 +268,26 @@ impl SecondaryRealtimeChannel {
         }
     }
 
+    /// 应用一条通知类 WS 消息（notification / notification-v2 / 更新 / 删除 / 已读）。
+    ///
+    /// 复用主通道的解析与归一化（WS 载荷自带 senderName / senderUsername 等
+    /// 基础字段），但**不**做需要额外 API 请求的富化（世界名 / 图片 / 发送者
+    /// 名补全），也不触发桌面通知、webhook、邀请自动化——第二通道要保持
+    /// 轻量，软件内通知面板能显示即可。非通知事件返回 `None`。
+    pub fn apply_notification_message(
+        &self,
+        payload: &RealtimeWsMessagePayload,
+    ) -> Option<RealtimeNotificationOutput> {
+        let event_kind = RealtimeWsEventKind::from_payload(payload)?;
+        apply_notification_ws_event(
+            &self.owner_user_id,
+            &self.endpoint,
+            self.generation,
+            &event_kind,
+            payload,
+        )
+    }
+
     /// 当前账号的在场快照（通道停止 / 未连接时由应用层过滤，不直接暴露）。
     pub fn presence_snapshot(&self) -> SecondaryPresenceSnapshot {
         self.lock_presence().clone()
@@ -369,6 +394,14 @@ mod tests {
             .expect("friend online should apply");
 
         assert_eq!(output.owner_user_id.as_str(), "usr_owner");
+        assert_eq!(
+            output.projection.owner_user_id, "usr_owner",
+            "好友投影必须自带 owner（多账号前端按 owner 分流名册补丁）"
+        );
+        assert_eq!(
+            output.projection.generation, 1,
+            "投影代 = 本通道代，供前端做 stale 过滤"
+        );
         assert!(
             output
                 .persistence
@@ -469,6 +502,90 @@ mod tests {
                 "content": { "id": "notif_1" }
             })))
             .is_none());
+    }
+
+    fn create_channel(owner: &str) -> SecondaryRealtimeChannel {
+        let mut channel = channel();
+        channel.set_roster(
+            owner,
+            "https://api.vrchat.cloud/api/1",
+            "wss://pipeline.vrchat.cloud",
+            roster(),
+        );
+        channel
+    }
+
+    #[test]
+    fn notification_v2_event_produces_owner_stamped_output() {
+        let channel = create_channel("usr_owner");
+
+        let output = channel
+            .apply_notification_message(&payload(json!({
+                "type": "notification-v2",
+                "content": {
+                    "id": "notif_2",
+                    "createdAt": "2026-12-09T01:02:03.000Z",
+                    "type": "friendRequest",
+                    "message": "Please add me",
+                    "senderUserId": "usr_sender",
+                    "senderUsername": "Sender"
+                }
+            })))
+            .expect("notification-v2 should apply");
+
+        assert_eq!(output.owner_user_id.as_str(), "usr_owner");
+        assert_eq!(
+            output.projection.owner_user_id, "usr_owner",
+            "第二通道通知投影必须自述 owner"
+        );
+        assert_eq!(output.projection.generation, 1);
+        assert_eq!(output.persistence.notification_v2_upserts.len(), 1);
+        let notification = &output.persistence.notification_v2_upserts[0];
+        assert_eq!(notification["id"], "notif_2");
+        assert_eq!(notification["senderUsername"], "Sender");
+        assert_eq!(output.projection.upserts.len(), 1);
+        // 轻量通道：只进面板（notify_menu 取决于 seen），不发桌面通知 / 自动化。
+        assert!(output.projection.upserts[0].notify_menu);
+    }
+
+    #[test]
+    fn notification_v1_event_is_persisted_for_the_channel_owner() {
+        let channel = create_channel("usr_owner");
+
+        let output = channel
+            .apply_notification_message(&payload(json!({
+                "type": "notification",
+                "content": {
+                    "id": "notif_v1",
+                    "type": "invite",
+                    "senderUserId": "usr_sender",
+                    "senderUsername": "Sender",
+                    "message": "Join me"
+                }
+            })))
+            .expect("notification should apply");
+
+        assert_eq!(output.owner_user_id.as_str(), "usr_owner");
+        assert_eq!(output.persistence.notification_v1_upserts.len(), 1);
+        assert!(output.projection.seen_ids.is_empty());
+    }
+
+    #[test]
+    fn notification_helpers_skip_non_notification_events() {
+        let channel = create_channel("usr_owner");
+
+        assert!(channel
+            .apply_notification_message(&payload(json!({
+                "type": "friend-online",
+                "content": { "userId": "usr_friend" }
+            })))
+            .is_none());
+        assert!(channel
+            .apply_notification_message(&payload(json!({
+                "type": "notification-v2-delete",
+                "content": { "ids": ["notif_2"] }
+            })))
+            .is_some());
     }
 
     fn presence_channel() -> SecondaryRealtimeChannel {

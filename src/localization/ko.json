@@ -8190,6 +8190,15 @@
                 "description": "로그인 진행 중입니다. 취소하면 처음부터 다시 시작해야 합니다.",
                 "confirm": "로그인 취소",
                 "cancel": "로그인 계속"
+            },
+            "final_step": {
+                "title": "계정이 추가되었습니다",
+                "online_label": "온라인",
+                "online_hint": "VRCX 로그인과 동일하게 친구와 알림을 실시간으로 받습니다.",
+                "offline_label": "오프라인",
+                "offline_hint": "기록 데이터만 불러옵니다. 친구는 마지막 기록으로 표시됩니다.",
+                "confirm": "완료",
+                "offline_failed": "계정을 오프라인으로 전환하지 못했습니다. 나중에 계정 메뉴에서 변경할 수 있습니다."
             }
         },
         "focus_account": "{name}에 포커스",

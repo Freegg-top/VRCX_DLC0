@@ -79,6 +79,20 @@ pub struct AccountFriendEntry {
     pub display_name: String,
     /// 名册头像 URL（缩略图尺寸）；空串表示该账号未记录过头像。
     pub avatar_url: String,
+    /// 最后已知在场状态：`online` / `offline`（由该账号自己的
+    /// `{prefix}_feed_online_offline` 最近一条记录归一化）；
+    /// 没有历史在场记录（离线账号从未同步过动态）时为 None。
+    ///
+    /// 这是「历史回放」而不是实时在场：只用于离线账号好友行展示
+    /// 「最后已知状态」，在线账号的实时在场仍以实时投影为准。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
+    /// 最后已知位置（`wrld_xxx:instance`）；最后状态是离线 / 无记录时为 None。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub location: Option<String>,
+    /// 最后已知在场变化时间（RFC3339，取最近一条在线/离线动态的 created_at）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_seen_at: Option<String>,
 }
 
 /// 单个账号的在场状态（聚合账号卡消费）。

@@ -203,6 +203,87 @@ fn roster_rows_carry_the_stored_avatar_urls() -> Result<(), Error> {
 }
 
 #[test]
+fn roster_rows_carry_the_last_known_presence_from_feed_tables() -> Result<(), Error> {
+    let dir = TestDir::new("account-roster-presence");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+    let prefix = normalize_user_table_prefix("usr_account_one")?;
+    // friend_a：最后一条在线动态 + 更新的位置动态。
+    for (created_at, entry_type, location) in [
+        ("2026-05-20T00:10:00Z", "Online", "wrld_a:1"),
+        ("2026-05-20T01:20:00Z", "Online", "wrld_b:2"),
+    ] {
+        db.execute_non_query(
+            &format!(
+                "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type, location) VALUES ('{created_at}', 'usr_friend_a', 'Friend A', '{entry_type}', '{location}')"
+            ),
+            &Default::default(),
+        )?;
+    }
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_gps (created_at, user_id, display_name, location) VALUES ('2026-05-20T01:30:00Z', 'usr_friend_a', 'Friend A', 'wrld_b:3')"
+        ),
+        &Default::default(),
+    )?;
+    // friend_b：最后一条是离线动态——位置不再可信，必须给 None。
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type, location) VALUES ('2026-05-20T02:00:00Z', 'usr_friend_b', 'Friend B', 'Online', 'wrld_c:1')"
+        ),
+        &Default::default(),
+    )?;
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type, location) VALUES ('2026-05-20T03:00:00Z', 'usr_friend_b', 'Friend B', 'Offline', 'offline')"
+        ),
+        &Default::default(),
+    )?;
+
+    let rows = account_friend_roster_rows(&db, "usr_account_one")?;
+    let friend_a = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_a")
+        .expect("friend a row");
+    assert_eq!(friend_a.state.as_deref(), Some("online"));
+    assert_eq!(friend_a.location.as_deref(), Some("wrld_b:3"));
+    assert_eq!(
+        friend_a.last_seen_at.as_deref(),
+        Some("2026-05-20T01:20:00Z"),
+        "最后在场时间取最近一条在线/离线动态，而不是位置动态"
+    );
+
+    let friend_b = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_b")
+        .expect("friend b row");
+    assert_eq!(friend_b.state.as_deref(), Some("offline"));
+    assert_eq!(friend_b.location, None, "离线后不返回旧位置");
+    assert_eq!(
+        friend_b.last_seen_at.as_deref(),
+        Some("2026-05-20T03:00:00Z")
+    );
+    Ok(())
+}
+
+#[test]
+fn roster_rows_without_presence_history_keep_the_fields_empty() -> Result<(), Error> {
+    let dir = TestDir::new("account-roster-no-presence");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+
+    let rows = account_friend_roster_rows(&db, "usr_account_one")?;
+    let friend_a = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_a")
+        .expect("friend a row");
+    // 种子数据只有 GPS / Status / Avatar 动态，没有在线/离线记录。
+    assert_eq!(friend_a.state, None);
+    assert_eq!(friend_a.last_seen_at, None);
+    Ok(())
+}
+
+#[test]
 fn legacy_roster_tables_gain_an_empty_avatar_column() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-legacy");
     let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;

@@ -445,6 +445,7 @@ impl RealtimeHostRuntime {
             .await?;
         let projection = RealtimeNotificationProjection {
             generation: 0,
+            owner_user_id: mutation.scope().current_user_id.trim().to_string(),
             expired_ids: vec![facts.id.clone()],
             seen_ids: vec![facts.id.clone()],
             clear_menu_if_no_unseen: true,

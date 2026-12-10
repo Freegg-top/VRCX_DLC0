@@ -51,7 +51,14 @@ impl RealtimeFriendOutput {
         )
     }
 
-    pub(crate) fn from_projection(owner_user_id: OwnerId, projection: FriendProjection) -> Self {
+    pub(crate) fn from_projection(
+        owner_user_id: OwnerId,
+        mut projection: FriendProjection,
+    ) -> Self {
+        // 多账号：输出自带归属，投影在构造期就绑定 owner，避免下游漏填。
+        if projection.owner_user_id.trim().is_empty() {
+            projection.owner_user_id = owner_user_id.as_str().to_string();
+        }
         Self {
             owner_user_id,
             projection,

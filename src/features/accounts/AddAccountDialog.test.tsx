@@ -33,7 +33,9 @@ const commandMocks = vi.hoisted(() => ({
     appAccountAddStart: vi.fn(),
     appAccountAddVerify2fa: vi.fn(),
     appAccountAddDevicePoll: vi.fn(),
-    appAccountAddCancel: vi.fn()
+    appAccountAddCancel: vi.fn(),
+    // 终步「离线」：写一次账号实时通道开关。
+    appAccountRealtimeSettingsSet: vi.fn()
 }));
 
 vi.mock('react-i18next', () => ({
@@ -89,6 +91,7 @@ import type {
 } from '@/platform/tauri/bindings';
 import type { AccountRecord } from '@/shared/accounts/identity';
 import { useAccountAddDialogStore } from '@/state/accountAddDialogStore';
+import { useAccountRealtimeStore } from '@/state/accountRealtimeStore';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useModalStore } from '@/state/modalStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -214,6 +217,24 @@ function openQrTab() {
     fireEvent.click(screen.getByRole('tab', { name: 'accounts.add.tab_qr' }));
 }
 
+/** 终步（账号已添加）的确认按钮。 */
+function confirmFinalStep() {
+    fireEvent.click(
+        screen.getByRole('button', {
+            name: 'accounts.add.final_step.confirm'
+        })
+    );
+}
+
+/** 等待终步出现（登录成功后的在线 / 离线选择）。 */
+async function waitForFinalStep() {
+    await waitFor(() => {
+        expect(
+            document.querySelector('[data-account-add-final-step]')
+        ).not.toBeNull();
+    });
+}
+
 const DEVICE_STATE: AddAccountState = {
     status: 'deviceCode',
     attemptId: 'attempt-qr',
@@ -233,6 +254,14 @@ describe('AddAccountDialog', () => {
         vi.mocked(commands.appAccountAddStart).mockReset();
         vi.mocked(commands.appAccountAddVerify2fa).mockReset();
         vi.mocked(commands.appAccountAddDevicePoll).mockReset();
+        vi.mocked(commands.appAccountRealtimeSettingsSet)
+            .mockReset()
+            .mockImplementation(
+                async (ownerUserId: string, enabled: boolean) => ({
+                    ownerUserId,
+                    enabled
+                })
+            );
         vi.mocked(commands.appAccountAddCancel)
             .mockReset()
             .mockResolvedValue({ status: 'cancelled' });
@@ -244,6 +273,7 @@ describe('AddAccountDialog', () => {
         useAccountAddDialogStore.getState().setOpen(false);
         useAccountAddDialogStore.getState().clearRecentlyAdded();
         useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountRealtimeStore.getState().resetAccountRealtime();
         registryMocks.reloadAccountRegistry.mockReset();
         registryMocks.reloadAccountRegistry.mockImplementation(() =>
             Promise.resolve()
@@ -517,6 +547,13 @@ describe('AddAccountDialog', () => {
         fillPasswordForm('tester', 'secret');
         submitPasswordForm();
 
+        // 登录成功先停在终步（在线 / 离线选择），确认后才收尾。
+        await waitForFinalStep();
+        expect(useAccountAddDialogStore.getState().open).toBe(true);
+        expect(registryMocks.reloadAccountRegistry).not.toHaveBeenCalled();
+
+        confirmFinalStep();
+
         await waitFor(() => {
             expect(useAccountAddDialogStore.getState().open).toBe(false);
         });
@@ -530,6 +567,127 @@ describe('AddAccountDialog', () => {
                 title: 'accounts.add.toast.added:{"name":"Tester"}'
             })
         );
+    });
+
+    it('shows the final step with online preselected and writes no switch for it', async () => {
+        vi.mocked(commands.appAccountAddStart).mockResolvedValue({
+            status: 'success',
+            account: addedAccount('usr_new'),
+            snapshot: savedSnapshot([
+                { id: 'usr_new', displayName: 'Tester', username: 'tester' }
+            ])
+        });
+        openDialog();
+
+        fillPasswordForm('tester', 'secret');
+        submitPasswordForm();
+
+        await waitForFinalStep();
+        // 标题切到「账号已添加」，表单与二维码页签整体退场。
+        expect(screen.getByText('accounts.add.final_step.title')).toBeTruthy();
+        expect(document.querySelector('#account-add-username')).toBeNull();
+        expect(
+            screen.getByText('accounts.add.final_step.online_hint')
+        ).toBeTruthy();
+        expect(
+            screen.getByText('accounts.add.final_step.offline_hint')
+        ).toBeTruthy();
+        // 默认选中「在线」。
+        expect(
+            screen
+                .getByRole('radio', {
+                    name: 'accounts.add.final_step.online_label'
+                })
+                .getAttribute('aria-checked')
+        ).toBe('true');
+        expect(
+            screen
+                .getByRole('radio', {
+                    name: 'accounts.add.final_step.offline_label'
+                })
+                .getAttribute('aria-checked')
+        ).toBe('false');
+
+        confirmFinalStep();
+
+        await waitFor(() => {
+            expect(useAccountAddDialogStore.getState().open).toBe(false);
+        });
+        // 选在线：后端默认在线且已恢复通道，不写开关。
+        expect(commands.appAccountRealtimeSettingsSet).not.toHaveBeenCalled();
+    });
+
+    it('takes the new account offline when the offline card is chosen', async () => {
+        vi.mocked(commands.appAccountAddStart).mockResolvedValue({
+            status: 'success',
+            account: addedAccount('usr_new'),
+            snapshot: savedSnapshot([
+                { id: 'usr_new', displayName: 'Tester', username: 'tester' }
+            ])
+        });
+        openDialog();
+
+        fillPasswordForm('tester', 'secret');
+        submitPasswordForm();
+        await waitForFinalStep();
+
+        fireEvent.click(
+            screen.getByRole('radio', {
+                name: 'accounts.add.final_step.offline_label'
+            })
+        );
+        confirmFinalStep();
+
+        await waitFor(() => {
+            expect(commands.appAccountRealtimeSettingsSet).toHaveBeenCalledWith(
+                'usr_new',
+                false
+            );
+        });
+        await waitFor(() => {
+            expect(useAccountAddDialogStore.getState().open).toBe(false);
+        });
+        // 开关镜像同步给账号区 / 右键菜单。
+        expect(useAccountRealtimeStore.getState().enabledByUserId.usr_new).toBe(
+            false
+        );
+    });
+
+    it('still finishes the flow when the offline switch write fails', async () => {
+        vi.mocked(commands.appAccountAddStart).mockResolvedValue({
+            status: 'success',
+            account: addedAccount('usr_new'),
+            snapshot: savedSnapshot([
+                { id: 'usr_new', displayName: 'Tester', username: 'tester' }
+            ])
+        });
+        vi.mocked(commands.appAccountRealtimeSettingsSet).mockRejectedValue(
+            new Error('settings write failed')
+        );
+        openDialog();
+
+        fillPasswordForm('tester', 'secret');
+        submitPasswordForm();
+        await waitForFinalStep();
+
+        fireEvent.click(
+            screen.getByRole('radio', {
+                name: 'accounts.add.final_step.offline_label'
+            })
+        );
+        confirmFinalStep();
+
+        // 写失败只弹 toast，不阻塞关窗：账号已经添加成功。
+        await waitFor(() => {
+            expect(useAccountAddDialogStore.getState().open).toBe(false);
+        });
+        expect(toastMocks.add).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: 'error',
+                title: 'accounts.add.final_step.offline_failed'
+            })
+        );
+        expect(registryMocks.reloadAccountRegistry).toHaveBeenCalled();
     });
 
     it('clears the removed flag before reloading so a removed account comes back', async () => {
@@ -560,6 +718,9 @@ describe('AddAccountDialog', () => {
 
         fillPasswordForm('removed', 'secret');
         submitPasswordForm();
+
+        await waitForFinalStep();
+        confirmFinalStep();
 
         await waitFor(() => {
             expect(
@@ -599,6 +760,9 @@ describe('AddAccountDialog', () => {
         ).toContain('accounts.add.hint.already_in_list');
 
         submitPasswordForm();
+
+        await waitForFinalStep();
+        confirmFinalStep();
 
         await waitFor(() => {
             expect(useAccountAddDialogStore.getState().open).toBe(false);
@@ -676,6 +840,11 @@ describe('AddAccountDialog', () => {
         await waitFor(() => {
             expect(useAccountAddDialogStore.getState().open).toBe(false);
         });
+        // 预填（重新登录）跳过终步：账号已存在，有自己的在线开关。
+        expect(
+            document.querySelector('[data-account-add-final-step]')
+        ).toBeNull();
+        expect(commands.appAccountRealtimeSettingsSet).not.toHaveBeenCalled();
         expect(registryMocks.reloadAccountRegistry).toHaveBeenCalled();
         expect(useAccountAddDialogStore.getState().recentlyAddedUserId).toBe(
             'usr_other'
@@ -748,6 +917,9 @@ describe('AddAccountDialog', () => {
                 ])
             });
         });
+        // 扫码成功同样进入终步，确认后才收尾。
+        await waitForFinalStep();
+        confirmFinalStep();
         await waitFor(() => {
             expect(useAccountAddDialogStore.getState().open).toBe(false);
         });

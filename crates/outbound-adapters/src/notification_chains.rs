@@ -259,6 +259,8 @@ impl NotificationChainActions for LocalNotificationChainActions<'_> {
     fn emit_expired(&self, expired_ids: Vec<String>) {
         self.event_bus.emit(RealtimeNotificationProjection {
             generation: 0,
+            // 多账号：本地通知链只服务当前活跃账号，投影必须自述 owner。
+            owner_user_id: self.mutation.scope().current_user_id.trim().to_string(),
             expired_ids,
             seen_ids: Vec::new(),
             clear_menu_if_no_unseen: true,

@@ -7438,6 +7438,15 @@
                 "description": "Une connexion est en cours. L'annuler oblige à recommencer.",
                 "confirm": "Annuler la connexion",
                 "cancel": "Continuer la connexion"
+            },
+            "final_step": {
+                "title": "Compte ajouté",
+                "online_label": "En ligne",
+                "online_hint": "Comme lors de la connexion à VRCX : les amis et les notifications arrivent en temps réel.",
+                "offline_label": "Hors ligne",
+                "offline_hint": "Charge uniquement l’historique. Les amis affichent leur dernier enregistrement.",
+                "confirm": "Terminé",
+                "offline_failed": "Impossible de passer le compte hors ligne. Vous pourrez le modifier plus tard depuis le menu du compte."
             }
         },
         "focus_account": "Se concentrer sur {name}",

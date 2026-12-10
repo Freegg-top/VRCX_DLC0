@@ -8197,6 +8197,15 @@
                 "description": "Hay un inicio de sesión en curso. Si lo cancelas, tendrás que empezar de nuevo.",
                 "confirm": "Cancelar el inicio de sesión",
                 "cancel": "Seguir iniciando sesión"
+            },
+            "final_step": {
+                "title": "Cuenta añadida",
+                "online_label": "En línea",
+                "online_hint": "Igual que al iniciar sesión en VRCX: los amigos y las notificaciones llegan en tiempo real.",
+                "offline_label": "Sin conexión",
+                "offline_hint": "Solo carga el historial. Los amigos muestran su último registro.",
+                "confirm": "Listo",
+                "offline_failed": "No se pudo poner la cuenta sin conexión. Puedes cambiarlo después desde el menú de la cuenta."
             }
         },
         "focus_account": "Enfocar en {name}",

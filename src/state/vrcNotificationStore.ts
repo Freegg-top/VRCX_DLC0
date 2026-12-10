@@ -33,22 +33,23 @@ export type NotificationBucket = {
     unseen: NotificationRow[];
     recent: NotificationRow[];
 };
-type NotificationStateSnapshot = {
-    rows: NotificationRow[];
+type NotificationDerivedState = {
     categories: NotificationCategories;
     unseenCount: number;
     unreadInviteCount: number;
     recentDismissibleCount: number;
-    detail: string;
 };
-type NotificationDerivedState = Pick<
-    NotificationStateSnapshot,
-    | 'categories'
-    | 'unseenCount'
-    | 'unreadInviteCount'
-    | 'recentDismissibleCount'
->;
 const NOTIFICATION_ROWS_MAX_ENTRIES = 2000;
+
+/**
+ * 视图范围：合流（全部账号）或聚焦某个账号。
+ *
+ * `rowsByOwner` 是唯一真值，`rows` / `categories` / `unseenCount` 等视图字段都是
+ * 「当前范围」的派生：合流 = 各账号按时间归并，聚焦 = 该账号自己的行。
+ */
+export type NotificationViewScope =
+    | { kind: 'all' }
+    | { kind: 'owner'; ownerUserId: string };
 
 const NOTIFICATION_DETAILS_PATCH_KEYS = [
     'worldName',
@@ -61,6 +62,12 @@ const NOTIFICATION_PATCH_KEYS = [
     'worldName',
     'displayLocation'
 ] as const;
+
+const EMPTY_ROWS: NotificationRow[] = [];
+const EMPTY_ROWS_BY_OWNER: Record<string, NotificationRow[]> = {};
+const EMPTY_UNSEEN_BY_OWNER: Record<string, number> = {};
+const EMPTY_CURSOR_BY_OWNER: Record<string, NotificationListCursor | null> = {};
+const ALL_OWNERS_SCOPE: NotificationViewScope = { kind: 'all' };
 
 function nonEmptyNotificationPatch(
     fields: NotificationPatch
@@ -106,10 +113,12 @@ export type MarkNotificationReadResult = {
     message: string;
 };
 type VrcNotificationStore = {
+    /** 视图行：合流 = 各账号按时间归并；聚焦 = 该账号自己的行。 */
     rows: NotificationRow[];
     olderCursor: NotificationListCursor | null;
     loadedLimit: number;
     categories: NotificationCategories;
+    /** 视图范围内的未读数：合流 = totalUnseen，聚焦 = 该账号的未读数。 */
     unseenCount: number;
     unreadInviteCount: number;
     recentDismissibleCount: number;
@@ -118,22 +127,40 @@ type VrcNotificationStore = {
     detail: string;
     markAllSeenProgress: MarkAllSeenProgress | null;
     markAllSeenFailedIds: string[];
+    /** 账号 → 该账号的通知行（唯一真值，按时间倒序）。 */
+    rowsByOwner: Record<string, NotificationRow[]>;
+    /** 账号 → 该账号的未读数。 */
+    unseenByOwner: Record<string, number>;
+    /** 全部账号未读数之和（兼容层：给需要「全局红点」的调用方）。 */
+    totalUnseen: number;
+    /** 账号 → 该账号的「更早一页」游标；null = 没有更早的数据。 */
+    olderCursorByOwner: Record<string, NotificationListCursor | null>;
+    viewScope: NotificationViewScope;
     setLoadState(loadStatus: LoadStatus, detail: string): void;
-    setLoadedRows(
+    setViewScope(scope: NotificationViewScope): void;
+    setLoadedRowsForOwner(
+        ownerUserId: string,
         rows: NotificationRow[],
         olderCursor: NotificationListCursor | null,
         loadedLimit: number
     ): void;
-    appendOlderRows(
+    appendOlderRowsForOwner(
+        ownerUserId: string,
         rows: NotificationRow[],
         olderCursor: NotificationListCursor | null
     ): void;
     clearRows(loadStatus: LoadStatus, detail: string): void;
     setCenterOpen(isCenterOpen: boolean): void;
-    upsertNotification(notification: NotificationRow): void;
+    upsertNotification(
+        notification: NotificationRow,
+        ownerUserId: string
+    ): void;
     patchNotification(id: string, fields: NotificationPatch): void;
-    expireNotifications(ids: ReadonlySet<string>): void;
-    markNotificationsSeen(ids: ReadonlySet<string>): void;
+    expireNotifications(idSet: ReadonlySet<string>, ownerUserId?: string): void;
+    markNotificationsSeen(
+        idSet: ReadonlySet<string>,
+        ownerUserId?: string
+    ): void;
     flagReadFailure(id: string): void;
     startMarkAllSeen(progress: MarkAllSeenProgress): void;
     updateMarkAllSeenProgress(
@@ -262,29 +289,104 @@ function sortRows(rows: NotificationRow[]): NotificationRow[] {
     });
 }
 
-function createNotificationStateFromSortedRows(
+/** 单个账号的行：排序 + 按容量截断（与旧实现同款语义，只是作用域变成账号）。 */
+function normalizeOwnerRows(
     rows: NotificationRow[],
-    detail = '',
     capacity = Number.POSITIVE_INFINITY
-): NotificationStateSnapshot {
-    const cappedRows = rows.length > capacity ? rows.slice(0, capacity) : rows;
-    return {
-        rows: cappedRows,
-        ...buildNotificationDerivedState(cappedRows),
-        detail
-    };
+): NotificationRow[] {
+    const sortedRows = sortRows(rows);
+    return sortedRows.length > capacity
+        ? sortedRows.slice(0, capacity)
+        : sortedRows;
 }
 
-function createNotificationState(
-    rows: NotificationRow[],
-    detail = '',
-    capacity = Number.POSITIVE_INFINITY
-): NotificationStateSnapshot {
-    return createNotificationStateFromSortedRows(
-        sortRows(rows),
-        detail,
-        capacity
-    );
+function unseenCountOf(rows: NotificationRow[]): number {
+    let count = 0;
+    for (const notification of rows) {
+        if (isUnseenNotification(notification)) {
+            count += 1;
+        }
+    }
+    return count;
+}
+
+function buildOwnerDerived(rowsByOwner: Record<string, NotificationRow[]>): {
+    unseenByOwner: Record<string, number>;
+    totalUnseen: number;
+} {
+    const unseenByOwner: Record<string, number> = {};
+    let totalUnseen = 0;
+    for (const [ownerUserId, rows] of Object.entries(rowsByOwner)) {
+        const count = unseenCountOf(rows);
+        unseenByOwner[ownerUserId] = count;
+        totalUnseen += count;
+    }
+    return { unseenByOwner, totalUnseen };
+}
+
+/** 视图范围内的行：聚焦 = 该账号自己的切片；合流 = 各账号按时间归并。 */
+function scopeRows(
+    rowsByOwner: Record<string, NotificationRow[]>,
+    scope: NotificationViewScope
+): NotificationRow[] {
+    if (scope.kind === 'owner') {
+        return rowsByOwner[scope.ownerUserId] ?? EMPTY_ROWS;
+    }
+    const owners = Object.keys(rowsByOwner);
+    if (owners.length === 0) {
+        return EMPTY_ROWS;
+    }
+    if (owners.length === 1) {
+        return rowsByOwner[owners[0]];
+    }
+    const merged: NotificationRow[] = [];
+    for (const ownerUserId of owners) {
+        merged.push(...rowsByOwner[ownerUserId]);
+    }
+    return sortRows(merged);
+}
+
+/** 视图范围内的「还有更早数据」游标：合流时任一账号还有就非空。 */
+function scopeOlderCursor(
+    olderCursorByOwner: Record<string, NotificationListCursor | null>,
+    scope: NotificationViewScope
+): NotificationListCursor | null {
+    if (scope.kind === 'owner') {
+        return olderCursorByOwner[scope.ownerUserId] ?? null;
+    }
+    let oldest: NotificationListCursor | null = null;
+    for (const cursor of Object.values(olderCursorByOwner)) {
+        if (!cursor) {
+            continue;
+        }
+        if (!oldest || String(cursor.createdAt) < String(oldest.createdAt)) {
+            oldest = cursor;
+        }
+    }
+    return oldest;
+}
+
+function scopeSlicesUnchanged(
+    previous: Record<string, NotificationRow[]>,
+    next: Record<string, NotificationRow[]>,
+    scope: NotificationViewScope
+): boolean {
+    if (scope.kind === 'owner') {
+        return (
+            (previous[scope.ownerUserId] ?? EMPTY_ROWS) ===
+            (next[scope.ownerUserId] ?? EMPTY_ROWS)
+        );
+    }
+    const owners = new Set([...Object.keys(previous), ...Object.keys(next)]);
+    for (const ownerUserId of owners) {
+        if (
+            (previous[ownerUserId] ?? EMPTY_ROWS) !==
+            (next[ownerUserId] ?? EMPTY_ROWS)
+        ) {
+            return false;
+        }
+    }
+    return true;
 }
 
 export function mergeLoadedNotificationRows(
@@ -369,8 +471,45 @@ export function selectMarkAllSeenRowState(
     return state.markAllSeenFailedIds.includes(id) ? 'failed' : null;
 }
 
-export const useVrcNotificationStore = create<VrcNotificationStore>((set) => ({
-    rows: [],
+/** 行的归属账号（按 id 在各账号切片里找）；找不到返回 undefined。 */
+export function resolveNotificationOwnerUserId(
+    state: Pick<VrcNotificationStore, 'rowsByOwner'>,
+    id: string | null | undefined
+): string | undefined {
+    const normalizedId = typeof id === 'string' ? id.trim() : '';
+    if (!normalizedId) {
+        return undefined;
+    }
+    for (const [ownerUserId, rows] of Object.entries(state.rowsByOwner)) {
+        if (rows.some((row) => row.id === normalizedId)) {
+            return ownerUserId;
+        }
+    }
+    return undefined;
+}
+
+/** 按 owner 重建视图派生状态（rows / categories / 计数 / 游标）。 */
+function nextViewState(
+    state: VrcNotificationStore,
+    rowsByOwner: Record<string, NotificationRow[]>,
+    olderCursorByOwner: Record<string, NotificationListCursor | null>
+) {
+    const rows = scopeSlicesUnchanged(
+        state.rowsByOwner,
+        rowsByOwner,
+        state.viewScope
+    )
+        ? state.rows
+        : scopeRows(rowsByOwner, state.viewScope);
+    return {
+        rows,
+        ...buildNotificationDerivedState(rows),
+        olderCursor: scopeOlderCursor(olderCursorByOwner, state.viewScope)
+    };
+}
+
+const initialState = {
+    rows: EMPTY_ROWS,
     olderCursor: null,
     loadedLimit: NOTIFICATION_LIST_LOAD_LIMIT,
     categories: createEmptyCategories(),
@@ -378,56 +517,106 @@ export const useVrcNotificationStore = create<VrcNotificationStore>((set) => ({
     unreadInviteCount: 0,
     recentDismissibleCount: 0,
     isCenterOpen: false,
-    loadStatus: 'idle',
+    loadStatus: 'idle' as LoadStatus,
     detail: '',
     markAllSeenProgress: null,
-    markAllSeenFailedIds: [],
+    markAllSeenFailedIds: [] as string[],
+    rowsByOwner: EMPTY_ROWS_BY_OWNER,
+    unseenByOwner: EMPTY_UNSEEN_BY_OWNER,
+    totalUnseen: 0,
+    olderCursorByOwner: EMPTY_CURSOR_BY_OWNER,
+    viewScope: ALL_OWNERS_SCOPE
+};
+
+export const useVrcNotificationStore = create<VrcNotificationStore>((set) => ({
+    ...initialState,
     setLoadState(loadStatus, detail) {
         set({ loadStatus, detail });
     },
-    setLoadedRows(rows, olderCursor, loadedLimit) {
-        set((state) => ({
-            ...createNotificationState(reuseUnchangedRows(rows, state.rows)),
-            olderCursor,
-            loadedLimit,
-            loadStatus: 'ready'
-        }));
-    },
-    appendOlderRows(rows, olderCursor) {
+    setViewScope(scope) {
         set((state) => {
-            const knownIds = new Set(state.rows.map((row) => row.id));
+            const sameScope =
+                state.viewScope.kind === scope.kind &&
+                (scope.kind === 'all' ||
+                    (state.viewScope.kind === 'owner' &&
+                        state.viewScope.ownerUserId === scope.ownerUserId));
+            if (sameScope) {
+                return state;
+            }
             return {
-                ...createNotificationState(
-                    [
-                        ...state.rows,
-                        ...rows.filter((row) => !knownIds.has(row.id))
-                    ],
-                    state.detail
-                ),
-                olderCursor,
+                viewScope: scope,
+                ...nextViewState(
+                    { ...state, viewScope: scope },
+                    state.rowsByOwner,
+                    state.olderCursorByOwner
+                )
+            };
+        });
+    },
+    setLoadedRowsForOwner(ownerUserId, rows, olderCursor, loadedLimit) {
+        set((state) => {
+            const currentRows = state.rowsByOwner[ownerUserId] ?? EMPTY_ROWS;
+            const nextRowsByOwner = {
+                ...state.rowsByOwner,
+                [ownerUserId]: normalizeOwnerRows(
+                    reuseUnchangedRows(rows, currentRows)
+                )
+            };
+            const nextCursorByOwner = {
+                ...state.olderCursorByOwner,
+                [ownerUserId]: olderCursor
+            };
+            return {
+                ...state,
+                ...buildOwnerDerived(nextRowsByOwner),
+                rowsByOwner: nextRowsByOwner,
+                olderCursorByOwner: nextCursorByOwner,
+                ...nextViewState(state, nextRowsByOwner, nextCursorByOwner),
+                loadedLimit,
+                loadStatus: 'ready'
+            };
+        });
+    },
+    appendOlderRowsForOwner(ownerUserId, rows, olderCursor) {
+        set((state) => {
+            const currentRows = state.rowsByOwner[ownerUserId] ?? EMPTY_ROWS;
+            const knownIds = new Set(currentRows.map((row) => row.id));
+            const nextRowsByOwner = {
+                ...state.rowsByOwner,
+                [ownerUserId]: normalizeOwnerRows([
+                    ...currentRows,
+                    ...rows.filter((row) => !knownIds.has(row.id))
+                ])
+            };
+            const nextCursorByOwner = {
+                ...state.olderCursorByOwner,
+                [ownerUserId]: olderCursor
+            };
+            return {
+                ...state,
+                ...buildOwnerDerived(nextRowsByOwner),
+                rowsByOwner: nextRowsByOwner,
+                olderCursorByOwner: nextCursorByOwner,
+                ...nextViewState(state, nextRowsByOwner, nextCursorByOwner),
                 loadedLimit: state.loadedLimit + rows.length
             };
         });
     },
     clearRows(loadStatus, detail) {
-        set({
-            rows: [],
-            olderCursor: null,
-            loadedLimit: NOTIFICATION_LIST_LOAD_LIMIT,
-            categories: createEmptyCategories(),
-            unseenCount: 0,
-            unreadInviteCount: 0,
-            recentDismissibleCount: 0,
+        set((state) => ({
+            ...initialState,
+            isCenterOpen: state.isCenterOpen,
             loadStatus,
             detail
-        });
+        }));
     },
     setCenterOpen(isCenterOpen) {
         set({ isCenterOpen });
     },
-    upsertNotification(notification) {
+    upsertNotification(notification, ownerUserId) {
         set((state) => {
-            const existing = state.rows.find(
+            const currentRows = state.rowsByOwner[ownerUserId] ?? EMPTY_ROWS;
+            const existing = currentRows.find(
                 (row) => row.id === notification.id
             );
             const merged: NotificationRow = { ...existing, ...notification };
@@ -436,64 +625,121 @@ export const useVrcNotificationStore = create<VrcNotificationStore>((set) => ({
             }
             const rows = [
                 merged,
-                ...state.rows.filter((row) => row.id !== notification.id)
+                ...currentRows.filter((row) => row.id !== notification.id)
             ];
-            const next = createNotificationState(
+            let nextRows = normalizeOwnerRows(
                 rows,
-                state.detail,
-                notificationRowsCapacity(state.rows.length)
+                notificationRowsCapacity(currentRows.length)
             );
-            if (next.rows.some((row) => row.id === notification.id)) {
-                return next;
+            if (!nextRows.some((row) => row.id === notification.id)) {
+                // 被容量挤出时仍要保留这条刚到的通知（与旧实现一致）。
+                nextRows = normalizeOwnerRows([
+                    merged,
+                    ...nextRows.slice(0, -1)
+                ]);
             }
-            return createNotificationState(
-                [merged, ...next.rows.slice(0, -1)],
-                state.detail
-            );
+            const nextRowsByOwner = {
+                ...state.rowsByOwner,
+                [ownerUserId]: nextRows
+            };
+            return {
+                ...state,
+                ...buildOwnerDerived(nextRowsByOwner),
+                rowsByOwner: nextRowsByOwner,
+                ...nextViewState(
+                    state,
+                    nextRowsByOwner,
+                    state.olderCursorByOwner
+                )
+            };
         });
     },
     patchNotification(id, fields) {
         set((state) => {
+            const patch = nonEmptyNotificationPatch(fields);
+            if (!Object.keys(patch).length) {
+                return state;
+            }
             let changed = false;
-            const rows = state.rows.map((row: NotificationRow) => {
-                if (row.id !== id) {
-                    return row;
-                }
-                const patch = nonEmptyNotificationPatch(fields);
-                if (!Object.keys(patch).length) {
-                    return row;
-                }
-                const details = isRecord(row.details) ? row.details : {};
-                const detailsPatch = notificationDetailsPatch(patch);
-                changed = true;
-                return {
-                    ...row,
-                    ...patch,
-                    ...(Object.keys(detailsPatch).length
-                        ? { details: { ...details, ...detailsPatch } }
-                        : {})
-                };
-            });
-            return changed
-                ? createNotificationStateFromSortedRows(rows, state.detail)
-                : state;
+            const nextRowsByOwner: Record<string, NotificationRow[]> = {};
+            for (const [ownerUserId, rows] of Object.entries(
+                state.rowsByOwner
+            )) {
+                let ownerChanged = false;
+                const nextRows = rows.map((row: NotificationRow) => {
+                    if (row.id !== id) {
+                        return row;
+                    }
+                    const details = isRecord(row.details) ? row.details : {};
+                    const detailsPatch = notificationDetailsPatch(patch);
+                    ownerChanged = true;
+                    return {
+                        ...row,
+                        ...patch,
+                        ...(Object.keys(detailsPatch).length
+                            ? { details: { ...details, ...detailsPatch } }
+                            : {})
+                    };
+                });
+                changed = changed || ownerChanged;
+                nextRowsByOwner[ownerUserId] = ownerChanged
+                    ? normalizeOwnerRows(nextRows)
+                    : rows;
+            }
+            if (!changed) {
+                return state;
+            }
+            return {
+                ...state,
+                ...buildOwnerDerived(nextRowsByOwner),
+                rowsByOwner: nextRowsByOwner,
+                ...nextViewState(
+                    state,
+                    nextRowsByOwner,
+                    state.olderCursorByOwner
+                )
+            };
         });
     },
-    expireNotifications(idSet) {
+    expireNotifications(idSet, ownerUserId) {
         const expiresAt = new Date().toISOString();
         set((state) => {
-            const rows = state.rows.map((row) =>
-                row.id && idSet.has(row.id)
-                    ? {
-                          ...row,
-                          expiresAt,
-                          expired: true,
-                          seen: true
-                      }
-                    : row
-            );
+            let changed = false;
+            const nextRowsByOwner: Record<string, NotificationRow[]> = {};
+            for (const [owner, rows] of Object.entries(state.rowsByOwner)) {
+                if (ownerUserId && owner !== ownerUserId) {
+                    nextRowsByOwner[owner] = rows;
+                    continue;
+                }
+                let ownerChanged = false;
+                const nextRows = rows.map((row) => {
+                    if (!row.id || !idSet.has(row.id)) {
+                        return row;
+                    }
+                    ownerChanged = true;
+                    return {
+                        ...row,
+                        expiresAt,
+                        expired: true,
+                        seen: true
+                    };
+                });
+                changed = changed || ownerChanged;
+                nextRowsByOwner[owner] = ownerChanged ? nextRows : rows;
+            }
             return {
-                ...createNotificationStateFromSortedRows(rows, state.detail),
+                ...state,
+                ...(changed
+                    ? {
+                          ...buildOwnerDerived(nextRowsByOwner),
+                          rowsByOwner: nextRowsByOwner,
+                          ...nextViewState(
+                              state,
+                              nextRowsByOwner,
+                              state.olderCursorByOwner
+                          )
+                      }
+                    : {}),
                 markAllSeenFailedIds: withoutFailedIds(
                     state.markAllSeenFailedIds,
                     idSet
@@ -501,17 +747,40 @@ export const useVrcNotificationStore = create<VrcNotificationStore>((set) => ({
             };
         });
     },
-    markNotificationsSeen(idSet) {
-        set((state) => ({
-            ...createNotificationStateFromSortedRows(
-                markRowsSeen(state.rows, idSet),
-                state.detail
-            ),
-            markAllSeenFailedIds: withoutFailedIds(
-                state.markAllSeenFailedIds,
-                idSet
-            )
-        }));
+    markNotificationsSeen(idSet, ownerUserId) {
+        set((state) => {
+            let changed = false;
+            const nextRowsByOwner: Record<string, NotificationRow[]> = {};
+            for (const [owner, rows] of Object.entries(state.rowsByOwner)) {
+                if (ownerUserId && owner !== ownerUserId) {
+                    nextRowsByOwner[owner] = rows;
+                    continue;
+                }
+                const nextRows = markRowsSeen(rows, idSet);
+                if (nextRows !== rows) {
+                    changed = true;
+                }
+                nextRowsByOwner[owner] = nextRows;
+            }
+            return {
+                ...state,
+                ...(changed
+                    ? {
+                          ...buildOwnerDerived(nextRowsByOwner),
+                          rowsByOwner: nextRowsByOwner,
+                          ...nextViewState(
+                              state,
+                              nextRowsByOwner,
+                              state.olderCursorByOwner
+                          )
+                      }
+                    : {}),
+                markAllSeenFailedIds: withoutFailedIds(
+                    state.markAllSeenFailedIds,
+                    idSet
+                )
+            };
+        });
     },
     flagReadFailure(id) {
         set((state) => ({
@@ -543,19 +812,6 @@ export const useVrcNotificationStore = create<VrcNotificationStore>((set) => ({
         });
     },
     reset() {
-        set({
-            rows: [],
-            olderCursor: null,
-            loadedLimit: NOTIFICATION_LIST_LOAD_LIMIT,
-            categories: createEmptyCategories(),
-            unseenCount: 0,
-            unreadInviteCount: 0,
-            recentDismissibleCount: 0,
-            isCenterOpen: false,
-            loadStatus: 'idle',
-            detail: '',
-            markAllSeenProgress: null,
-            markAllSeenFailedIds: []
-        });
+        set(initialState);
     }
 }));
