@@ -40,6 +40,11 @@ const GroupCalendarDialog = lazy(() =>
         default: module.GroupCalendarDialog
     }))
 );
+const GroupInvitesDialog = lazy(() =>
+    import('./tools-dialogs/GroupInvitesDialog').then((module) => ({
+        default: module.GroupInvitesDialog
+    }))
+);
 const ExportDiscordNamesDialog = lazy(() =>
     import('./tools-dialogs/ExportListDialogs').then((module) => ({
         default: module.ExportDiscordNamesDialog
@@ -104,6 +109,11 @@ export function ToolsDialogsHost() {
     );
     const groupCalendarOpen = useRuntimeStore(
         (state) => state.systemHosts.groupCalendarOpen
+    );
+    // 群组邀请的 host key 不在 runtimeStore 的初始 systemHosts 里（状态层只读），
+    // 首次打开时才由 setSystemHostOpen 写入，这里显式收敛成 boolean。
+    const groupInvitesOpen = useRuntimeStore((state) =>
+        Boolean(state.systemHosts.groupInvitesOpen)
     );
     const exportDiscordNamesOpen = useRuntimeStore(
         (state) => state.systemHosts.exportDiscordNamesOpen
@@ -178,6 +188,14 @@ export function ToolsDialogsHost() {
                     open={groupCalendarOpen}
                     onOpenChange={(open: boolean) =>
                         setSystemHostOpen('groupCalendarOpen', open)
+                    }
+                />
+            </MountOnFirstOpen>
+            <MountOnFirstOpen open={groupInvitesOpen}>
+                <GroupInvitesDialog
+                    open={groupInvitesOpen}
+                    onOpenChange={(open: boolean) =>
+                        setSystemHostOpen('groupInvitesOpen', open)
                     }
                 />
             </MountOnFirstOpen>

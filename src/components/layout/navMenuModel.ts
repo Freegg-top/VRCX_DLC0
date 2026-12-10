@@ -166,6 +166,7 @@ export const routePathByName = Object.freeze({
     chatbox: '/tools/chatbox',
     'group-moderation': '/tools/group-moderation',
     'my-groups': '/tools/my-groups',
+    'info-push': '/tools/info-push',
     'community-themes': '/themes',
     themes: '/themes',
     settings: '/settings'

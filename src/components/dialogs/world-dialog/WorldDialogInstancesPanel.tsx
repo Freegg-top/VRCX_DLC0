@@ -33,6 +33,7 @@ import {
     DropdownMenuSeparator
 } from '@/ui/shadcn/dropdown-menu';
 
+import { InstanceAnnouncementAction } from './InstanceAnnouncementAction';
 import { customInstanceDescription } from './worldDialogInstanceRows';
 import {
     InstanceUserTiles,
@@ -205,6 +206,11 @@ const WorldInstanceRow = memo(
                             showHistory={showHistory}
                             historyTooltip="Visit history"
                             onHistory={onShowHistory}
+                        />
+                        <InstanceAnnouncementAction
+                            location={location}
+                            instance={instance}
+                            className="group-hover/row:text-foreground"
                         />
                     </div>
                 </div>

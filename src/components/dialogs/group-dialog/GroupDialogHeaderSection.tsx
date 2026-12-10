@@ -1,4 +1,5 @@
 import {
+    ArrowRightLeftIcon,
     BadgeCheckIcon,
     BellIcon,
     BellOffIcon,
@@ -78,10 +79,12 @@ interface GroupHeaderModel {
     canManageRoles: boolean;
     canModerateGroup: boolean;
     canSetVisibility: boolean;
+    canTransferGroup: boolean;
     detail: string;
     group: GroupProfileRecord;
     groupTitle: string;
     groupUrl: string;
+    hasPendingTransfer: boolean;
     iconUrl: string;
     isBlocked: boolean;
     isMember: boolean;
@@ -94,11 +97,13 @@ interface GroupHeaderModel {
     memberVisibility: string;
     ownerLinkLabel: string;
     postsLoading: boolean;
+    transferCancelling: boolean;
 }
 
 interface GroupHeaderCommands {
     onBlockToggle: () => void;
     onCancelRequest: () => void;
+    onCancelTransfer: () => void;
     onCopyGroupId: () => void;
     onCopyGroupName: () => void;
     onCopyGroupUrl: () => void;
@@ -119,6 +124,7 @@ interface GroupHeaderCommands {
     onRefresh: () => void;
     onRepresentToggle: () => void;
     onSubscribeToggle: () => void;
+    onTransferGroup: () => void;
     onInviteUserToGroup: () => void;
     onVisibilityChange: (visibility: GroupMemberVisibility) => void;
 }
@@ -151,7 +157,8 @@ export function GroupDialogHeaderSection({
 }) {
     const { t } = useTranslation();
     // 聚合态只读：加入 / 退群 / 取消申请 / 拉黑 / 代表群组 / 订阅公告 / 成员可见性 /
-    // 改资料 / 邀请 / 发帖 / 建活动 / 删群 都要绑定账号身份；刷新 / 复制 / 打开链接不锁。
+    // 改资料 / 邀请 / 发帖 / 建活动 / 转让群组 / 取消转让 / 删群 都要绑定账号身份；
+    // 刷新 / 复制 / 打开链接不锁。
     const { locked: accountActionsLocked, lockHint } =
         useAccountBoundActionLock();
 
@@ -167,10 +174,12 @@ export function GroupDialogHeaderSection({
         canManageRoles,
         canModerateGroup,
         canSetVisibility,
+        canTransferGroup,
         detail,
         group,
         groupTitle,
         groupUrl,
+        hasPendingTransfer,
         iconUrl,
         isBlocked,
         isMember,
@@ -182,17 +191,19 @@ export function GroupDialogHeaderSection({
         memberStatus,
         memberVisibility,
         ownerLinkLabel,
-        postsLoading
+        postsLoading,
+        transferCancelling
     } = model;
     const {
         onBlockToggle,
         onCancelRequest,
+        onCancelTransfer,
         onCopyGroupId,
         onCopyGroupName,
         onCopyGroupUrl,
         onCreateGroupEvent,
-        onCreateGroupPost,
         onOpenRoles,
+        onCreateGroupPost,
         onDelete,
         onEditProfile,
         onEditProfileMedia,
@@ -207,6 +218,7 @@ export function GroupDialogHeaderSection({
         onRefresh,
         onRepresentToggle,
         onSubscribeToggle,
+        onTransferGroup,
         onInviteUserToGroup,
         onVisibilityChange
     } = commands;
@@ -497,6 +509,35 @@ export function GroupDialogHeaderSection({
                                 >
                                     {t('dialog.group.actions.create_event')}
                                 </EntityActionItem>
+                            ) : null}
+                            {canTransferGroup ? (
+                                <>
+                                    <EntityActionSeparator />
+                                    <EntityActionItem
+                                        icon={ArrowRightLeftIcon}
+                                        title={lockHint || undefined}
+                                        disabled={accountActionsLocked}
+                                        onClick={onTransferGroup}
+                                    >
+                                        {t('dialog.group.actions.transfer')}
+                                    </EntityActionItem>
+                                    {hasPendingTransfer ? (
+                                        <EntityActionItem
+                                            icon={XIcon}
+                                            destructive
+                                            title={lockHint || undefined}
+                                            disabled={
+                                                accountActionsLocked ||
+                                                transferCancelling
+                                            }
+                                            onClick={onCancelTransfer}
+                                        >
+                                            {t(
+                                                'dialog.group.actions.cancel_transfer'
+                                            )}
+                                        </EntityActionItem>
+                                    ) : null}
+                                </>
                             ) : null}
                             <EntityActionItem
                                 icon={KeyRoundIcon}

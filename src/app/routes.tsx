@@ -394,6 +394,15 @@ export const protectedRoutes: AppRouteDefinition[] = [
         )
     },
     {
+        path: '/tools/info-push',
+        titleKey: 'view.tools.other.info_push',
+        descriptionKey: 'view.tools.other.info_push_description',
+        element: lazyRouteElement(
+            () => import('@/features/info-push/InfoPushPage'),
+            'InfoPushPage'
+        )
+    },
+    {
         path: '/themes',
         titleKey: 'app.routes.themes',
         descriptionKey: 'app.routes.themes_description',

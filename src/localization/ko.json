@@ -2463,7 +2463,9 @@
                 "moderation": "그룹 관리",
                 "moderation_description": "멤버, 밴, 초대, 가입 요청",
                 "my_groups": "내 그룹",
-                "my_groups_description": "가입한 그룹 정렬, 숨기기, 탈퇴"
+                "my_groups_description": "가입한 그룹 정렬, 숨기기, 탈퇴",
+                "group_invites": "Group Invites",
+                "group_invites_description": "Accept, decline or block pending group invites"
             },
             "user": {
                 "discord_names_description": "VRChat 친구의 Discord 사용자 이름 찾기",
@@ -2637,7 +2639,9 @@
                 "moderation_reports": "신고 내역",
                 "moderation_reports_description": "제출한 신고 확인",
                 "purchase_history": "구매 내역",
-                "purchase_history_description": "구매한 상품과 크레딧 내역 확인"
+                "purchase_history_description": "구매한 상품과 크레딧 내역 확인",
+                "info_push": "Info Push",
+                "info_push_description": "Browse VRChat info push announcements and content"
             },
             "success": {
                 "media_item_deleted": "미디어 항목이 삭제되었습니다.",
@@ -5801,7 +5805,9 @@
                 "edit_profile_media": "배너 및 아이콘 편집",
                 "use_banner": "배너로 사용",
                 "use_group_icon": "그룹 아이콘으로 사용",
-                "delete": "그룹 삭제"
+                "delete": "그룹 삭제",
+                "transfer": "Transfer Group",
+                "cancel_transfer": "Cancel Group Transfer"
             },
             "overview": {
                 "header": "개요",
@@ -6027,6 +6033,36 @@
                     "invited": "초대받음",
                     "banned": "밴됨",
                     "userblocked": "차단함"
+                }
+            },
+            "transfer": {
+                "header": "Transfer Group",
+                "description": "Search for a member to transfer ownership of {groupName} to.",
+                "search_placeholder": "Search group members",
+                "search_minimum": "Enter at least {count} characters to search.",
+                "no_results": "No matching members found.",
+                "submit": "Transfer Group",
+                "checking": "Checking requirements…",
+                "search_failed": "Failed to search group members.",
+                "check_failed": "Failed to check transfer requirements.",
+                "submit_failed": "Failed to transfer the group.",
+                "cancel_failed": "Failed to cancel the pending transfer.",
+                "confirm_title": "Transfer Group Ownership",
+                "confirm_description": "Send a request to transfer ownership of {groupName} to {displayName}?",
+                "requirements_title": "Requirements for {displayName}",
+                "requirements_blocked": "{displayName} does not meet all requirements, so the group cannot be transferred.",
+                "requirements": {
+                    "group_not_monetized": "the group must not be monetized",
+                    "group_not_monetized_reason": "This group has monetization enabled, so VRChat blocks transfers.",
+                    "has_vrc_plus": "the member must have VRC+",
+                    "has_vrc_plus_reason": "This member has no VRC+ subscription and cannot receive a group.",
+                    "has_verified_email": "the member must have a verified email address",
+                    "has_verified_email_reason": "This member has not verified their email address yet.",
+                    "can_own_more_groups": "the member must not exceed the maximum number of groups they can own",
+                    "can_own_more_groups_reason": "This member already owns the maximum number of groups.",
+                    "is_group_member": "the user must be a member of the group",
+                    "is_group_member_reason": "This user is not a member of the group.",
+                    "unknown": "Unknown requirement"
                 }
             }
         },
@@ -7205,6 +7241,45 @@
             "failed_to_load": "구매 내역을 불러오지 못했습니다",
             "empty_purchases": "구매 내역이 없습니다",
             "empty_transactions": "크레딧 내역이 없습니다"
+        },
+        "info_push": {
+            "categories": {
+                "help-article": "Help Articles",
+                "quick-menu-banner": "Quick Menu Banners",
+                "loading-screen-banners": "Loading Screens"
+            },
+            "end_date": "Ends",
+            "open_link": "Open link",
+            "open_video": "Open video",
+            "domains": "Domains",
+            "disabled": "Disabled",
+            "expired": "Expired",
+            "scheduled": "Scheduled",
+            "failed_to_load": "Failed to load info push"
+        },
+        "group_invites": {
+            "header": "Group Invites",
+            "invited": "Invited",
+            "requested": "Requested",
+            "failed_to_load": "Failed to load group invitations"
+        },
+        "instance_announcement": {
+            "tooltip": "Send Instance Announcement",
+            "header": "Send Instance Announcement",
+            "title": "Title",
+            "title_placeholder": "Instance Announcement",
+            "title_description": "Leave empty to use the default title.",
+            "message": "Message",
+            "message_required": "Message is required.",
+            "image": "Image (optional)",
+            "select_image": "Select Image",
+            "clear_image": "Clear Image",
+            "upload_image": "Upload Image",
+            "no_gallery_images": "No gallery images.",
+            "gallery_failed": "Failed to load gallery images.",
+            "send_failed": "Failed to send the announcement.",
+            "sending": "Sending...",
+            "send": "Send Announcement"
         }
     },
     "confirm": {
@@ -7216,7 +7291,8 @@
         "disable_gamelog": "새 게임 로그 기록 저장을 중지할까요? 플레이어 목록, 지금 재생 중, 스크린샷 메타데이터, 인스턴스 미디어 및 기타 실시간 로그 기능은 계속 사용할 수 있습니다.",
         "disable_feed_persistence": "피드 기록 저장을 중지할까요? 피드는 빈 실시간 화면에서 시작하며 기록 기반 분석에는 영구적인 공백이 생깁니다. 친구 사이드바 및 기타 실시간 기능은 계속 사용할 수 있습니다.",
         "delete_vrc_registry": "기존 VRChat 레지스트리 설정을 삭제할까요?",
-        "clear_cache": "VRChat 캐시를 모두 지울까요?"
+        "clear_cache": "VRChat 캐시를 모두 지울까요?",
+        "cancel_group_transfer": "Are you sure you want to cancel the pending transfer of this group?"
     },
     "prompt": {
         "totp": {
@@ -7331,7 +7407,8 @@
             "updated": "배지가 업데이트되었습니다."
         },
         "instance": {
-            "create_failed": "인스턴스를 생성하지 못했습니다."
+            "create_failed": "인스턴스를 생성하지 못했습니다.",
+            "announcement_sent": "Instance announcement sent"
         },
         "avatar": {
             "blocked": "아바타가 차단되었습니다.",
@@ -7398,7 +7475,9 @@
         "group": {
             "joined": "그룹에 가입했습니다",
             "join_request_sent": "그룹 가입 요청이 전송되었습니다.",
-            "visibility_updated": "그룹 공개 상태가 업데이트되었습니다."
+            "visibility_updated": "그룹 공개 상태가 업데이트되었습니다.",
+            "transfer_requested": "Group transfer request sent",
+            "transfer_cancelled": "Group transfer cancelled"
         },
         "invite": {
             "self_sent": "셀프 초대를 보냈습니다.",

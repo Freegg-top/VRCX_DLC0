@@ -21,6 +21,7 @@ export type ToolDialogKey =
     | 'presence-room-rules'
     | 'presence-invite-requests'
     | 'group-calendar'
+    | 'group-invites'
     | 'export-discord-names'
     | 'note-export'
     | 'export-friends-list'
@@ -46,7 +47,8 @@ export type ToolRouteName =
     | 'vrchat-log'
     | 'chatbox'
     | 'group-moderation'
-    | 'my-groups';
+    | 'my-groups'
+    | 'info-push';
 
 type ToolAction =
     | {
@@ -393,6 +395,16 @@ const toolDefinitions: ToolDefinition[] = [
         action: { type: 'dialog', dialogKey: 'group-calendar' }
     },
     {
+        key: 'group-invites',
+        category: 'group',
+        iconKey: 'mail',
+        navIcon: 'lucide:Users',
+        titleKey: 'view.tools.group.group_invites',
+        descriptionKey: 'view.tools.group.group_invites_description',
+        navEligible: true,
+        action: { type: 'dialog', dialogKey: 'group-invites' }
+    },
+    {
         key: 'my-groups',
         category: 'group',
         iconKey: 'users-round',
@@ -481,6 +493,16 @@ const toolDefinitions: ToolDefinition[] = [
         descriptionKey: 'view.tools.other.purchase_history_description',
         navEligible: true,
         action: { type: 'dialog', dialogKey: 'purchase-history' }
+    },
+    {
+        key: 'info-push',
+        category: 'other',
+        iconKey: 'megaphone',
+        navIcon: 'lucide:RadioTower',
+        titleKey: 'view.tools.other.info_push',
+        descriptionKey: 'view.tools.other.info_push_description',
+        navEligible: true,
+        action: { type: 'route', routeName: 'info-push' }
     }
 ];
 

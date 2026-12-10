@@ -2533,7 +2533,9 @@
                 "moderation": "Moderação de Grupo",
                 "moderation_description": "Membros, banimentos, convites e solicitações",
                 "my_groups": "Meus grupos",
-                "my_groups_description": "Reordenar, ocultar e sair dos seus grupos"
+                "my_groups_description": "Reordenar, ocultar e sair dos seus grupos",
+                "group_invites": "Group Invites",
+                "group_invites_description": "Accept, decline or block pending group invites"
             },
             "user": {
                 "discord_names_description": "Encontre os nomes de usuário do Discord dos seus amigos do VRChat",
@@ -2707,7 +2709,9 @@
                 "moderation_reports": "Minhas denúncias",
                 "moderation_reports_description": "Veja as denúncias que você enviou",
                 "purchase_history": "Histórico de compras",
-                "purchase_history_description": "Veja suas compras e movimentações de Credits"
+                "purchase_history_description": "Veja suas compras e movimentações de Credits",
+                "info_push": "Info Push",
+                "info_push_description": "Browse VRChat info push announcements and content"
             },
             "success": {
                 "media_item_deleted": "Item de mídia excluído",
@@ -5832,7 +5836,9 @@
                 "edit_profile_media": "Editar banner e ícone",
                 "use_banner": "Usar como banner",
                 "use_group_icon": "Usar como ícone do grupo",
-                "delete": "Excluir grupo"
+                "delete": "Excluir grupo",
+                "transfer": "Transfer Group",
+                "cancel_transfer": "Cancel Group Transfer"
             },
             "overview": {
                 "header": "Visão Geral",
@@ -6057,6 +6063,36 @@
                     "invited": "Convidado",
                     "banned": "Banido",
                     "userblocked": "Bloqueado"
+                }
+            },
+            "transfer": {
+                "header": "Transfer Group",
+                "description": "Search for a member to transfer ownership of {groupName} to.",
+                "search_placeholder": "Search group members",
+                "search_minimum": "Enter at least {count} characters to search.",
+                "no_results": "No matching members found.",
+                "submit": "Transfer Group",
+                "checking": "Checking requirements…",
+                "search_failed": "Failed to search group members.",
+                "check_failed": "Failed to check transfer requirements.",
+                "submit_failed": "Failed to transfer the group.",
+                "cancel_failed": "Failed to cancel the pending transfer.",
+                "confirm_title": "Transfer Group Ownership",
+                "confirm_description": "Send a request to transfer ownership of {groupName} to {displayName}?",
+                "requirements_title": "Requirements for {displayName}",
+                "requirements_blocked": "{displayName} does not meet all requirements, so the group cannot be transferred.",
+                "requirements": {
+                    "group_not_monetized": "the group must not be monetized",
+                    "group_not_monetized_reason": "This group has monetization enabled, so VRChat blocks transfers.",
+                    "has_vrc_plus": "the member must have VRC+",
+                    "has_vrc_plus_reason": "This member has no VRC+ subscription and cannot receive a group.",
+                    "has_verified_email": "the member must have a verified email address",
+                    "has_verified_email_reason": "This member has not verified their email address yet.",
+                    "can_own_more_groups": "the member must not exceed the maximum number of groups they can own",
+                    "can_own_more_groups_reason": "This member already owns the maximum number of groups.",
+                    "is_group_member": "the user must be a member of the group",
+                    "is_group_member_reason": "This user is not a member of the group.",
+                    "unknown": "Unknown requirement"
                 }
             }
         },
@@ -7249,6 +7285,45 @@
             "failed_to_load": "Não foi possível carregar o histórico de compras",
             "empty_purchases": "Nenhuma compra ainda",
             "empty_transactions": "Nenhuma movimentação ainda"
+        },
+        "info_push": {
+            "categories": {
+                "help-article": "Help Articles",
+                "quick-menu-banner": "Quick Menu Banners",
+                "loading-screen-banners": "Loading Screens"
+            },
+            "end_date": "Ends",
+            "open_link": "Open link",
+            "open_video": "Open video",
+            "domains": "Domains",
+            "disabled": "Disabled",
+            "expired": "Expired",
+            "scheduled": "Scheduled",
+            "failed_to_load": "Failed to load info push"
+        },
+        "group_invites": {
+            "header": "Group Invites",
+            "invited": "Invited",
+            "requested": "Requested",
+            "failed_to_load": "Failed to load group invitations"
+        },
+        "instance_announcement": {
+            "tooltip": "Send Instance Announcement",
+            "header": "Send Instance Announcement",
+            "title": "Title",
+            "title_placeholder": "Instance Announcement",
+            "title_description": "Leave empty to use the default title.",
+            "message": "Message",
+            "message_required": "Message is required.",
+            "image": "Image (optional)",
+            "select_image": "Select Image",
+            "clear_image": "Clear Image",
+            "upload_image": "Upload Image",
+            "no_gallery_images": "No gallery images.",
+            "gallery_failed": "Failed to load gallery images.",
+            "send_failed": "Failed to send the announcement.",
+            "sending": "Sending...",
+            "send": "Send Announcement"
         }
     },
     "confirm": {
@@ -7260,7 +7335,8 @@
         "disable_gamelog": "Parar de salvar o novo histórico do registro do jogo? Lista de usuários, Tocando agora, metadados de capturas, mídia da instância e outros recursos em tempo real continuarão disponíveis.",
         "disable_feed_persistence": "Parar de salvar o histórico do Feed? O Feed começará com uma visualização em tempo real vazia e as análises baseadas no histórico terão uma lacuna permanente. A barra lateral de amigos e outros recursos em tempo real continuarão disponíveis.",
         "delete_vrc_registry": "Continuar? Excluir Configurações de Registro do VRC",
-        "clear_cache": "Continuar? Limpar todo o cache do VRChat"
+        "clear_cache": "Continuar? Limpar todo o cache do VRChat",
+        "cancel_group_transfer": "Are you sure you want to cancel the pending transfer of this group?"
     },
     "prompt": {
         "totp": {
@@ -7375,7 +7451,8 @@
             "updated": "Insígnia atualizada"
         },
         "instance": {
-            "create_failed": "Falha ao criar instância"
+            "create_failed": "Falha ao criar instância",
+            "announcement_sent": "Instance announcement sent"
         },
         "avatar": {
             "blocked": "Avatar bloqueado",
@@ -7442,7 +7519,9 @@
         "group": {
             "joined": "Grupo ingressado",
             "join_request_sent": "Solicitação de entrada no grupo enviada",
-            "visibility_updated": "Visibilidade do grupo atualizada"
+            "visibility_updated": "Visibilidade do grupo atualizada",
+            "transfer_requested": "Group transfer request sent",
+            "transfer_cancelled": "Group transfer cancelled"
         },
         "invite": {
             "self_sent": "Auto-convite enviado",

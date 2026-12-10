@@ -2,7 +2,7 @@
 // 授权 / 云端地址 / 数据上报 / 功能开关 / 新手向导重播。
 // 配置全部落在 dlcxSettingsStore (configs 表 VRCX_oversee_* 键, 与旧版共用)。
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { SettingsCard } from '@/components/layout/SettingsCard';
@@ -69,8 +69,25 @@ function DlcxLicenseSettingsGroup() {
         setLicenseKeyInput(licenseKey);
     }, [licenseKey]);
 
+    // 打开设置页时静默探测一次已保存的卡密（不弹提示）：否则重启后状态会一直
+    // 停在「未验证」，而底栏其实已经连上云端。只在「有卡密且状态未知」时探一次；
+    // 用户自己点过保存 / 测试连接后不再自动探（那条路径本来就会探测）。
+    const autoProbedRef = useRef(false);
+    const userProbedRef = useRef(false);
+    useEffect(() => {
+        if (autoProbedRef.current || userProbedRef.current) {
+            return;
+        }
+        if (!licenseKey.trim() || licenseStatus !== 'unknown') {
+            return;
+        }
+        autoProbedRef.current = true;
+        void probeLicense().catch(() => undefined);
+    }, [licenseKey, licenseStatus]);
+
     /** 探测当前已保存的 license 并按结果提示。 */
     async function runProbe() {
+        userProbedRef.current = true;
         if (probing) {
             return;
         }
@@ -100,6 +117,7 @@ function DlcxLicenseSettingsGroup() {
     }
 
     async function saveLicense() {
+        userProbedRef.current = true;
         // 空 key 只提示一次 (not_configured), 不写存储也不弹保存成功
         const value = licenseKeyInput.trim();
         if (!value) {

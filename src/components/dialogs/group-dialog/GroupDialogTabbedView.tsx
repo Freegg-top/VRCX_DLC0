@@ -67,12 +67,14 @@ import { staffRoleIdsOf } from './GroupMembersPanel';
 import { GroupPostEditorDialog } from './GroupPostEditorDialog';
 import { GroupProfileEditDialog } from './GroupProfileEditDialog';
 import { GroupRolesDialog } from './GroupRolesDialog';
+import { GroupTransferDialog } from './GroupTransferDialog';
 import { useGroupDialogLanguageRows } from './useGroupDialogLanguageRows';
 import { useGroupDialogMembers } from './useGroupDialogMembers';
 import { useGroupDialogPosts } from './useGroupDialogPosts';
 import type { GroupPostForm } from './useGroupDialogPosts';
 import { useGroupDialogTabbedRuntimeState } from './useGroupDialogTabbedRuntimeState';
 import { useGroupEventEditor } from './useGroupEventEditor';
+import { useGroupTransfer } from './useGroupTransfer';
 
 let lastGroupDialogTab = 'overview';
 
@@ -240,6 +242,19 @@ export function GroupDialogTabbedView({
         profileUpdate !== null &&
         (isGroupOwner || hasGroupPermission(group, 'group-data-manage'));
     const filteredPosts = filterGroupPosts(posts, search.posts);
+    // 群组转让：仅群主可见入口；进行中的转让（transferTargetId）额外给「取消转让」。
+    const hasPendingTransfer =
+        typeof group.transferTargetId === 'string' &&
+        group.transferTargetId.trim().length > 0;
+    const {
+        cancelTransfer,
+        cancelling: transferCancelling,
+        setTransferOpen,
+        transferOpen
+    } = useGroupTransfer({
+        groupId: group.id,
+        onChanged: onReloadProfile
+    });
 
     const resetForTarget = useEffectEvent(() => {
         loadContextRef.current = {
@@ -701,10 +716,12 @@ export function GroupDialogTabbedView({
         canManageRoles,
         canModerateGroup,
         canSetVisibility,
+        canTransferGroup: isGroupOwner,
         detail,
         group,
         groupTitle,
         groupUrl,
+        hasPendingTransfer,
         iconUrl,
         isBlocked,
         isMember,
@@ -716,11 +733,15 @@ export function GroupDialogTabbedView({
         memberStatus,
         memberVisibility,
         ownerLinkLabel,
-        postsLoading: remoteStatus.posts === 'running'
+        postsLoading: remoteStatus.posts === 'running',
+        transferCancelling
     };
     const headerCommands = useStableCommands({
         onBlockToggle: () => onBlock(!isBlocked),
         onCancelRequest,
+        onCancelTransfer: () => {
+            void cancelTransfer();
+        },
         onCopyGroupId: () => copyGroupText(group.id, t('dialog.group.info.id')),
         onCopyGroupName: () =>
             copyGroupText(group.name, t('dialog.group.info.name')),
@@ -748,6 +769,7 @@ export function GroupDialogTabbedView({
         onRefresh,
         onRepresentToggle: () => onRepresent(!isRepresenting),
         onSubscribeToggle: () => onSubscribe(!isSubscribedToAnnouncements),
+        onTransferGroup: () => setTransferOpen(true),
         onInviteUserToGroup: inviteUserToGroup,
         onVisibilityChange: onVisibility
     });
@@ -902,6 +924,12 @@ export function GroupDialogTabbedView({
                         setProfileEditorOpen(false);
                     }
                 }}
+            />
+            <GroupTransferDialog
+                open={transferOpen}
+                group={group}
+                onOpenChange={setTransferOpen}
+                onTransferred={onReloadProfile}
             />
         </EntityDialogScaffold>
     );

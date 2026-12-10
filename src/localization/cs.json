@@ -2559,7 +2559,9 @@
                 "moderation": "Moderace skupiny",
                 "moderation_description": "Členové, bany, pozvánky a žádosti",
                 "my_groups": "Moje skupiny",
-                "my_groups_description": "Řadit, skrývat a opouštět skupiny"
+                "my_groups_description": "Řadit, skrývat a opouštět skupiny",
+                "group_invites": "Group Invites",
+                "group_invites_description": "Accept, decline or block pending group invites"
             },
             "user": {
                 "discord_names_description": "Najděte Discord uživatelská jména svých přátel z VRChat",
@@ -2733,7 +2735,9 @@
                 "moderation_reports": "Moje nahlášení",
                 "moderation_reports_description": "Zobrazit odeslaná nahlášení",
                 "purchase_history": "Historie nákupů",
-                "purchase_history_description": "Zobrazit nákupy a pohyby kreditů"
+                "purchase_history_description": "Zobrazit nákupy a pohyby kreditů",
+                "info_push": "Info Push",
+                "info_push_description": "Browse VRChat info push announcements and content"
             },
             "success": {
                 "media_item_deleted": "Mediální položka byla odstraněna",
@@ -5871,7 +5875,9 @@
                 "edit_profile_media": "Upravit banner a ikonu",
                 "use_banner": "Použít jako banner",
                 "use_group_icon": "Použít jako ikonu skupiny",
-                "delete": "Smazat skupinu"
+                "delete": "Smazat skupinu",
+                "transfer": "Transfer Group",
+                "cancel_transfer": "Cancel Group Transfer"
             },
             "overview": {
                 "header": "Přehled",
@@ -6096,6 +6102,36 @@
                     "invited": "Pozván",
                     "banned": "Zablokován",
                     "userblocked": "Blokováno"
+                }
+            },
+            "transfer": {
+                "header": "Transfer Group",
+                "description": "Search for a member to transfer ownership of {groupName} to.",
+                "search_placeholder": "Search group members",
+                "search_minimum": "Enter at least {count} characters to search.",
+                "no_results": "No matching members found.",
+                "submit": "Transfer Group",
+                "checking": "Checking requirements…",
+                "search_failed": "Failed to search group members.",
+                "check_failed": "Failed to check transfer requirements.",
+                "submit_failed": "Failed to transfer the group.",
+                "cancel_failed": "Failed to cancel the pending transfer.",
+                "confirm_title": "Transfer Group Ownership",
+                "confirm_description": "Send a request to transfer ownership of {groupName} to {displayName}?",
+                "requirements_title": "Requirements for {displayName}",
+                "requirements_blocked": "{displayName} does not meet all requirements, so the group cannot be transferred.",
+                "requirements": {
+                    "group_not_monetized": "the group must not be monetized",
+                    "group_not_monetized_reason": "This group has monetization enabled, so VRChat blocks transfers.",
+                    "has_vrc_plus": "the member must have VRC+",
+                    "has_vrc_plus_reason": "This member has no VRC+ subscription and cannot receive a group.",
+                    "has_verified_email": "the member must have a verified email address",
+                    "has_verified_email_reason": "This member has not verified their email address yet.",
+                    "can_own_more_groups": "the member must not exceed the maximum number of groups they can own",
+                    "can_own_more_groups_reason": "This member already owns the maximum number of groups.",
+                    "is_group_member": "the user must be a member of the group",
+                    "is_group_member_reason": "This user is not a member of the group.",
+                    "unknown": "Unknown requirement"
                 }
             }
         },
@@ -7284,6 +7320,45 @@
             "failed_to_load": "Historii nákupů se nepodařilo načíst",
             "empty_purchases": "Zatím žádné nákupy",
             "empty_transactions": "Zatím žádné pohyby"
+        },
+        "info_push": {
+            "categories": {
+                "help-article": "Help Articles",
+                "quick-menu-banner": "Quick Menu Banners",
+                "loading-screen-banners": "Loading Screens"
+            },
+            "end_date": "Ends",
+            "open_link": "Open link",
+            "open_video": "Open video",
+            "domains": "Domains",
+            "disabled": "Disabled",
+            "expired": "Expired",
+            "scheduled": "Scheduled",
+            "failed_to_load": "Failed to load info push"
+        },
+        "group_invites": {
+            "header": "Group Invites",
+            "invited": "Invited",
+            "requested": "Requested",
+            "failed_to_load": "Failed to load group invitations"
+        },
+        "instance_announcement": {
+            "tooltip": "Send Instance Announcement",
+            "header": "Send Instance Announcement",
+            "title": "Title",
+            "title_placeholder": "Instance Announcement",
+            "title_description": "Leave empty to use the default title.",
+            "message": "Message",
+            "message_required": "Message is required.",
+            "image": "Image (optional)",
+            "select_image": "Select Image",
+            "clear_image": "Clear Image",
+            "upload_image": "Upload Image",
+            "no_gallery_images": "No gallery images.",
+            "gallery_failed": "Failed to load gallery images.",
+            "send_failed": "Failed to send the announcement.",
+            "sending": "Sending...",
+            "send": "Send Announcement"
         }
     },
     "confirm": {
@@ -7295,7 +7370,8 @@
         "disable_gamelog": "Přestat ukládat novou historii herního záznamu? Seznam hráčů, Nyní hraje, metadata snímků, média instance a další živé funkce zůstanou dostupné.",
         "disable_feed_persistence": "Přestat ukládat historii Zdroje? Zdroj začne prázdným živým zobrazením a v analýzách založených na historii zůstane trvalá mezera. Postranní panel přátel a další funkce v reálném čase zůstanou dostupné.",
         "delete_vrc_registry": "Smazat stávající nastavení registru VRChat?",
-        "clear_cache": "Vymazat celou mezipaměť VRChat?"
+        "clear_cache": "Vymazat celou mezipaměť VRChat?",
+        "cancel_group_transfer": "Are you sure you want to cancel the pending transfer of this group?"
     },
     "prompt": {
         "totp": {
@@ -7410,7 +7486,8 @@
             "updated": "Odznak aktualizován"
         },
         "instance": {
-            "create_failed": "Vytvoření instance se nezdařilo"
+            "create_failed": "Vytvoření instance se nezdařilo",
+            "announcement_sent": "Instance announcement sent"
         },
         "avatar": {
             "blocked": "Avatar zablokován",
@@ -7477,7 +7554,9 @@
         "group": {
             "joined": "Vstoupili jste do skupiny",
             "join_request_sent": "Žádost o vstup do skupiny odeslána",
-            "visibility_updated": "Viditelnost skupiny aktualizována"
+            "visibility_updated": "Viditelnost skupiny aktualizována",
+            "transfer_requested": "Group transfer request sent",
+            "transfer_cancelled": "Group transfer cancelled"
         },
         "invite": {
             "self_sent": "Pozvánka sama sobě odeslána",

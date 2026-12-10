@@ -2694,7 +2694,9 @@
                 "moderation": "群组管理",
                 "moderation_description": "成员、封禁、邀请与加入申请",
                 "my_groups": "我的群组",
-                "my_groups_description": "排序、隐藏和退出已加入的群组"
+                "my_groups_description": "排序、隐藏和退出已加入的群组",
+                "group_invites": "群组邀请",
+                "group_invites_description": "接受、拒绝或屏蔽待处理的群组邀请"
             },
             "user": {
                 "discord_names_description": "查找好友的 Discord 名称（如果他们有写上去的话）",
@@ -2868,7 +2870,9 @@
                 "moderation_reports": "我的举报",
                 "moderation_reports_description": "查看你提交过的举报",
                 "purchase_history": "购买记录",
-                "purchase_history_description": "查看购买过的商品和 VRChat 点数收支"
+                "purchase_history_description": "查看购买过的商品和 VRChat 点数收支",
+                "info_push": "信息推送",
+                "info_push_description": "浏览 VRChat 信息推送公告和内容"
             },
             "success": {
                 "media_item_deleted": "已删除媒体项目",
@@ -6032,7 +6036,9 @@
                 "edit_profile_media": "编辑横幅和图标",
                 "use_banner": "用作横幅",
                 "use_group_icon": "用作群组图标",
-                "delete": "删除群组"
+                "delete": "删除群组",
+                "transfer": "转让群组",
+                "cancel_transfer": "取消群组转让"
             },
             "overview": {
                 "header": "概览",
@@ -6257,6 +6263,36 @@
                     "invited": "已受邀",
                     "banned": "已封禁",
                     "userblocked": "已屏蔽"
+                }
+            },
+            "transfer": {
+                "header": "转让群组",
+                "description": "搜索将接受 {groupName} 的所有权移交的成员。",
+                "search_placeholder": "搜索群组成员",
+                "search_minimum": "至少输入 {count} 个字符进行搜索。",
+                "no_results": "未找到匹配的成员。",
+                "submit": "转让群组",
+                "checking": "正在检查转让条件…",
+                "search_failed": "搜索群组成员失败。",
+                "check_failed": "检查转让条件失败。",
+                "submit_failed": "发起转让失败。",
+                "cancel_failed": "取消转让失败。",
+                "confirm_title": "转让群组所有权",
+                "confirm_description": "确定要发送将 {groupName} 的所有权移交至 {displayName} 的请求吗？",
+                "requirements_title": "{displayName} 的转让条件",
+                "requirements_blocked": "{displayName} 未满足全部条件，无法转让该群组。",
+                "requirements": {
+                    "group_not_monetized": "该群组不能被商业化",
+                    "group_not_monetized_reason": "该群组已开启商业化，VRChat 不允许转让。",
+                    "has_vrc_plus": "该成员必须拥有 VRC+",
+                    "has_vrc_plus_reason": "该成员没有 VRC+ 订阅，无法接收群组。",
+                    "has_verified_email": "该成员必须有一个已验证的电子邮箱地址",
+                    "has_verified_email_reason": "该成员尚未验证邮箱。",
+                    "can_own_more_groups": "该成员不能超出最大群组拥有数",
+                    "can_own_more_groups_reason": "该成员已达到可拥有群组数量上限。",
+                    "is_group_member": "该用户必须是该组成员",
+                    "is_group_member_reason": "该用户不是该群组的成员。",
+                    "unknown": "未知条件"
                 }
             }
         },
@@ -7458,6 +7494,45 @@
             "failed_to_load": "无法加载购买记录",
             "empty_purchases": "还没有购买记录",
             "empty_transactions": "还没有点数流水"
+        },
+        "info_push": {
+            "categories": {
+                "help-article": "帮助文章",
+                "quick-menu-banner": "快捷菜单横幅",
+                "loading-screen-banners": "加载屏幕"
+            },
+            "end_date": "结束日期",
+            "open_link": "打开链接",
+            "open_video": "打开视频",
+            "domains": "域",
+            "disabled": "禁用",
+            "expired": "已过期",
+            "scheduled": "计划中",
+            "failed_to_load": "加载信息推送失败"
+        },
+        "group_invites": {
+            "header": "群组邀请",
+            "invited": "受邀",
+            "requested": "已申请",
+            "failed_to_load": "加载群组邀请失败"
+        },
+        "instance_announcement": {
+            "tooltip": "发送房间公告",
+            "header": "发送房间公告",
+            "title": "标题",
+            "title_placeholder": "Instance Announcement",
+            "title_description": "留空则使用默认标题。",
+            "message": "消息",
+            "message_required": "消息不能为空。",
+            "image": "图片（可选）",
+            "select_image": "选择图片",
+            "clear_image": "清除图片",
+            "upload_image": "上传图片",
+            "no_gallery_images": "相册里没有图片。",
+            "gallery_failed": "加载相册图片失败。",
+            "send_failed": "发送公告失败。",
+            "sending": "发送中...",
+            "send": "发送房间公告"
         }
     },
     "confirm": {
@@ -7469,7 +7544,8 @@
         "disable_gamelog": "确定停止保存新的游戏日志历史吗？当前玩家、正在播放、截图元数据、房间媒体和其他实时日志功能仍可使用。",
         "disable_feed_persistence": "确定停止保存好友动态历史吗？好友动态将从空白开始实时记录，依赖历史的分析会出现永久空档；好友侧边栏和其他实时功能仍可使用。",
         "delete_vrc_registry": "确定要删除 VRC 的设置数据吗？",
-        "clear_cache": "确定要清除所有 VRChat 缓存吗？"
+        "clear_cache": "确定要清除所有 VRChat 缓存吗？",
+        "cancel_group_transfer": "确定要取消该群组正在进行的转让吗？"
     },
     "prompt": {
         "totp": {
@@ -7584,7 +7660,8 @@
             "updated": "已更新徽章状态"
         },
         "instance": {
-            "create_failed": "房间创建失败"
+            "create_failed": "房间创建失败",
+            "announcement_sent": "房间公告已发送"
         },
         "avatar": {
             "blocked": "模型屏蔽成功",
@@ -7651,7 +7728,9 @@
         "group": {
             "joined": "加入群组成功",
             "join_request_sent": "已发送加入申请",
-            "visibility_updated": "群组可见性已更新"
+            "visibility_updated": "群组可见性已更新",
+            "transfer_requested": "群组转让请求已发送",
+            "transfer_cancelled": "群组转让已取消"
         },
         "invite": {
             "self_sent": "已发送自我邀请",

@@ -2694,7 +2694,9 @@
                 "moderation": "群組管理",
                 "moderation_description": "成員、停權、邀請與加入申請",
                 "my_groups": "我的群組",
-                "my_groups_description": "排序、隱藏和退出已加入的群組"
+                "my_groups_description": "排序、隱藏和退出已加入的群組",
+                "group_invites": "群組邀請",
+                "group_invites_description": "接受、拒絕或封鎖待處理的群組邀請"
             },
             "user": {
                 "discord_names_description": "尋找你 VRChat 好友的 Discord 用戶名稱",
@@ -2868,7 +2870,9 @@
                 "moderation_reports": "我的檢舉",
                 "moderation_reports_description": "查看你提交過的檢舉",
                 "purchase_history": "購買紀錄",
-                "purchase_history_description": "查看購買過的商品與 VRChat 點數收支"
+                "purchase_history_description": "查看購買過的商品與 VRChat 點數收支",
+                "info_push": "資訊推播",
+                "info_push_description": "瀏覽 VRChat 資訊推播公告與內容"
             },
             "success": {
                 "media_item_deleted": "媒體項目已刪除",
@@ -6023,7 +6027,9 @@
                 "edit_profile_media": "編輯橫幅和圖示",
                 "use_banner": "用作橫幅",
                 "use_group_icon": "用作群組圖示",
-                "delete": "刪除群組"
+                "delete": "刪除群組",
+                "transfer": "轉讓群組",
+                "cancel_transfer": "取消群組轉讓"
             },
             "overview": {
                 "header": "概覽",
@@ -6248,6 +6254,36 @@
                     "invited": "已受邀",
                     "banned": "已封鎖",
                     "userblocked": "已封鎖"
+                }
+            },
+            "transfer": {
+                "header": "轉讓群組",
+                "description": "搜尋將接受 {groupName} 所有權移交的成員。",
+                "search_placeholder": "搜尋群組成員",
+                "search_minimum": "至少輸入 {count} 個字元進行搜尋。",
+                "no_results": "找不到符合的成員。",
+                "submit": "轉讓群組",
+                "checking": "正在檢查轉讓條件…",
+                "search_failed": "搜尋群組成員失敗。",
+                "check_failed": "檢查轉讓條件失敗。",
+                "submit_failed": "發起轉讓失敗。",
+                "cancel_failed": "取消轉讓失敗。",
+                "confirm_title": "轉讓群組所有權",
+                "confirm_description": "確定要發送將 {groupName} 的所有權移交至 {displayName} 的請求嗎？",
+                "requirements_title": "{displayName} 的轉讓條件",
+                "requirements_blocked": "{displayName} 未滿足全部條件，無法轉讓該群組。",
+                "requirements": {
+                    "group_not_monetized": "該群組不能被商業化",
+                    "group_not_monetized_reason": "該群組已開啟商業化，VRChat 不允許轉讓。",
+                    "has_vrc_plus": "該成員必須擁有 VRC+",
+                    "has_vrc_plus_reason": "該成員沒有 VRC+ 訂閱，無法接收群組。",
+                    "has_verified_email": "該成員必須有一個已驗證的電子郵件地址",
+                    "has_verified_email_reason": "該成員尚未驗證信箱。",
+                    "can_own_more_groups": "該成員不能超出最大群組擁有數",
+                    "can_own_more_groups_reason": "該成員已達到可擁有群組數量上限。",
+                    "is_group_member": "該使用者必須是該群組成員",
+                    "is_group_member_reason": "該使用者不是該群組的成員。",
+                    "unknown": "未知條件"
                 }
             }
         },
@@ -7449,6 +7485,45 @@
             "failed_to_load": "無法載入購買紀錄",
             "empty_purchases": "還沒有購買紀錄",
             "empty_transactions": "還沒有點數紀錄"
+        },
+        "info_push": {
+            "categories": {
+                "help-article": "說明文章",
+                "quick-menu-banner": "快捷選單橫幅",
+                "loading-screen-banners": "載入畫面"
+            },
+            "end_date": "結束日期",
+            "open_link": "開啟連結",
+            "open_video": "開啟影片",
+            "domains": "網域",
+            "disabled": "停用",
+            "expired": "已過期",
+            "scheduled": "排程中",
+            "failed_to_load": "載入資訊推播失敗"
+        },
+        "group_invites": {
+            "header": "群組邀請",
+            "invited": "受邀",
+            "requested": "已申請",
+            "failed_to_load": "載入群組邀請失敗"
+        },
+        "instance_announcement": {
+            "tooltip": "發送房間公告",
+            "header": "發送房間公告",
+            "title": "標題",
+            "title_placeholder": "Instance Announcement",
+            "title_description": "留空則使用預設標題。",
+            "message": "訊息",
+            "message_required": "訊息不能為空。",
+            "image": "圖片（選用）",
+            "select_image": "選擇圖片",
+            "clear_image": "清除圖片",
+            "upload_image": "上傳圖片",
+            "no_gallery_images": "相簿裡沒有圖片。",
+            "gallery_failed": "載入相簿圖片失敗。",
+            "send_failed": "發送公告失敗。",
+            "sending": "傳送中...",
+            "send": "發送房間公告"
         }
     },
     "confirm": {
@@ -7460,7 +7535,8 @@
         "disable_gamelog": "確定停止儲存新的遊戲紀錄歷史嗎？房間用戶列表、正在播放、截圖後設資料、房間媒體與其他即時日誌功能仍可使用。",
         "disable_feed_persistence": "確定停止儲存好友動態歷史嗎？好友動態會從空白即時狀態開始，依賴歷史的分析將留下永久空缺；好友側邊欄與其他即時功能仍可使用。",
         "delete_vrc_registry": "要刪除現有的 VRChat 登錄檔設定嗎？",
-        "clear_cache": "要清除所有 VRChat 快取嗎？"
+        "clear_cache": "要清除所有 VRChat 快取嗎？",
+        "cancel_group_transfer": "確定要取消該群組正在進行的轉讓嗎？"
     },
     "prompt": {
         "totp": {
@@ -7575,7 +7651,8 @@
             "updated": "徽章已更新"
         },
         "instance": {
-            "create_failed": "建立房間失敗"
+            "create_failed": "建立房間失敗",
+            "announcement_sent": "房間公告已發送"
         },
         "avatar": {
             "blocked": "角色已封鎖",
@@ -7642,7 +7719,9 @@
         "group": {
             "joined": "已加入群組",
             "join_request_sent": "已發送加入群組請求",
-            "visibility_updated": "群組可見性已更新"
+            "visibility_updated": "群組可見性已更新",
+            "transfer_requested": "群組轉讓請求已發送",
+            "transfer_cancelled": "群組轉讓已取消"
         },
         "invite": {
             "self_sent": "已送出給自己的邀請",

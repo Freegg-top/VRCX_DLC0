@@ -2523,7 +2523,9 @@
                 "moderation": "グループの管理",
                 "moderation_description": "メンバー、BAN、招待、参加リクエスト",
                 "my_groups": "参加中のグループ",
-                "my_groups_description": "参加中グループの並べ替え・非表示・退出"
+                "my_groups_description": "参加中グループの並べ替え・非表示・退出",
+                "group_invites": "Group Invites",
+                "group_invites_description": "Accept, decline or block pending group invites"
             },
             "user": {
                 "discord_names_description": "フレンドの Discord ユーザー名を取得",
@@ -2697,7 +2699,9 @@
                 "moderation_reports": "通報履歴",
                 "moderation_reports_description": "送信した通報を確認する",
                 "purchase_history": "購入履歴",
-                "purchase_history_description": "購入したアイテムとクレジットの履歴を確認する"
+                "purchase_history_description": "購入したアイテムとクレジットの履歴を確認する",
+                "info_push": "Info Push",
+                "info_push_description": "Browse VRChat info push announcements and content"
             },
             "success": {
                 "media_item_deleted": "メディア項目を削除しました",
@@ -5861,7 +5865,9 @@
                 "edit_profile_media": "バナーとアイコンを編集",
                 "use_banner": "バナーに使用",
                 "use_group_icon": "グループアイコンに使用",
-                "delete": "グループを削除"
+                "delete": "グループを削除",
+                "transfer": "Transfer Group",
+                "cancel_transfer": "Cancel Group Transfer"
             },
             "overview": {
                 "header": "概要",
@@ -6086,6 +6092,36 @@
                     "invited": "招待済み",
                     "banned": "BAN済み",
                     "userblocked": "ブロック中"
+                }
+            },
+            "transfer": {
+                "header": "Transfer Group",
+                "description": "Search for a member to transfer ownership of {groupName} to.",
+                "search_placeholder": "Search group members",
+                "search_minimum": "Enter at least {count} characters to search.",
+                "no_results": "No matching members found.",
+                "submit": "Transfer Group",
+                "checking": "Checking requirements…",
+                "search_failed": "Failed to search group members.",
+                "check_failed": "Failed to check transfer requirements.",
+                "submit_failed": "Failed to transfer the group.",
+                "cancel_failed": "Failed to cancel the pending transfer.",
+                "confirm_title": "Transfer Group Ownership",
+                "confirm_description": "Send a request to transfer ownership of {groupName} to {displayName}?",
+                "requirements_title": "Requirements for {displayName}",
+                "requirements_blocked": "{displayName} does not meet all requirements, so the group cannot be transferred.",
+                "requirements": {
+                    "group_not_monetized": "the group must not be monetized",
+                    "group_not_monetized_reason": "This group has monetization enabled, so VRChat blocks transfers.",
+                    "has_vrc_plus": "the member must have VRC+",
+                    "has_vrc_plus_reason": "This member has no VRC+ subscription and cannot receive a group.",
+                    "has_verified_email": "the member must have a verified email address",
+                    "has_verified_email_reason": "This member has not verified their email address yet.",
+                    "can_own_more_groups": "the member must not exceed the maximum number of groups they can own",
+                    "can_own_more_groups_reason": "This member already owns the maximum number of groups.",
+                    "is_group_member": "the user must be a member of the group",
+                    "is_group_member_reason": "This user is not a member of the group.",
+                    "unknown": "Unknown requirement"
                 }
             }
         },
@@ -7264,6 +7300,45 @@
             "failed_to_load": "購入履歴を読み込めませんでした",
             "empty_purchases": "購入履歴はまだありません",
             "empty_transactions": "クレジットの履歴はまだありません"
+        },
+        "info_push": {
+            "categories": {
+                "help-article": "Help Articles",
+                "quick-menu-banner": "Quick Menu Banners",
+                "loading-screen-banners": "Loading Screens"
+            },
+            "end_date": "Ends",
+            "open_link": "Open link",
+            "open_video": "Open video",
+            "domains": "Domains",
+            "disabled": "Disabled",
+            "expired": "Expired",
+            "scheduled": "Scheduled",
+            "failed_to_load": "Failed to load info push"
+        },
+        "group_invites": {
+            "header": "Group Invites",
+            "invited": "Invited",
+            "requested": "Requested",
+            "failed_to_load": "Failed to load group invitations"
+        },
+        "instance_announcement": {
+            "tooltip": "Send Instance Announcement",
+            "header": "Send Instance Announcement",
+            "title": "Title",
+            "title_placeholder": "Instance Announcement",
+            "title_description": "Leave empty to use the default title.",
+            "message": "Message",
+            "message_required": "Message is required.",
+            "image": "Image (optional)",
+            "select_image": "Select Image",
+            "clear_image": "Clear Image",
+            "upload_image": "Upload Image",
+            "no_gallery_images": "No gallery images.",
+            "gallery_failed": "Failed to load gallery images.",
+            "send_failed": "Failed to send the announcement.",
+            "sending": "Sending...",
+            "send": "Send Announcement"
         }
     },
     "confirm": {
@@ -7275,7 +7350,8 @@
         "disable_gamelog": "新しいゲームログ履歴の保存を停止しますか？プレイヤーリスト、再生中、スクリーンショットのメタデータ、インスタンスメディアなどのリアルタイムログ機能は引き続き利用できます。",
         "disable_feed_persistence": "フィード履歴の保存を停止しますか？フィードは空のリアルタイム表示から始まり、履歴を使う分析には埋められない空白期間が生じます。フレンドサイドバーなどのリアルタイム機能は引き続き利用できます。",
         "delete_vrc_registry": "VRChat のレジストリ設定を削除しますか？",
-        "clear_cache": "すべての VRChat キャッシュをクリアしますか？"
+        "clear_cache": "すべての VRChat キャッシュをクリアしますか？",
+        "cancel_group_transfer": "Are you sure you want to cancel the pending transfer of this group?"
     },
     "prompt": {
         "totp": {
@@ -7390,7 +7466,8 @@
             "updated": "バッジが更新されました"
         },
         "instance": {
-            "create_failed": "インスタンスの作成に失敗しました"
+            "create_failed": "インスタンスの作成に失敗しました",
+            "announcement_sent": "Instance announcement sent"
         },
         "avatar": {
             "blocked": "アバターがブロックされました",
@@ -7457,7 +7534,9 @@
         "group": {
             "joined": "グループに参加しました",
             "join_request_sent": "グループ参加リクエストが送信されました",
-            "visibility_updated": "グループの表示設定を変更しました"
+            "visibility_updated": "グループの表示設定を変更しました",
+            "transfer_requested": "Group transfer request sent",
+            "transfer_cancelled": "Group transfer cancelled"
         },
         "invite": {
             "self_sent": "自分を招待しました",

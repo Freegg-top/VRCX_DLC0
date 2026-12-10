@@ -30,6 +30,7 @@ type ToolDialogHostKey =
     | 'presenceRoomRulesOpen'
     | 'presenceInviteRequestsOpen'
     | 'groupCalendarOpen'
+    | 'groupInvitesOpen'
     | 'exportDiscordNamesOpen'
     | 'noteExportOpen'
     | 'exportFriendsListOpen'
@@ -48,7 +49,8 @@ const toolRouteMap = {
     'vrchat-log': '/tools/vrchat-log',
     chatbox: '/tools/chatbox',
     'group-moderation': '/tools/group-moderation',
-    'my-groups': '/tools/my-groups'
+    'my-groups': '/tools/my-groups',
+    'info-push': '/tools/info-push'
 } satisfies Record<ToolRouteName, string>;
 
 const toolDialogHostMap: Record<ToolDialogKey, ToolDialogHostKey> = {
@@ -57,6 +59,7 @@ const toolDialogHostMap: Record<ToolDialogKey, ToolDialogHostKey> = {
     'presence-room-rules': 'presenceRoomRulesOpen',
     'presence-invite-requests': 'presenceInviteRequestsOpen',
     'group-calendar': 'groupCalendarOpen',
+    'group-invites': 'groupInvitesOpen',
     'export-discord-names': 'exportDiscordNamesOpen',
     'note-export': 'noteExportOpen',
     'export-friends-list': 'exportFriendsListOpen',
