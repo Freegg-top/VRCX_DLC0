@@ -7682,8 +7682,6 @@
         "game_last_session": "Última sesión",
         "servers": "Servidores",
         "servers_issue": "Problemas con los servidores de VRChat",
-        "servers_unknown": "Estado de VRChat desconocido (página de estado inaccesible, clic para reintentar)",
-
         "servers_ok": "Los servidores de VRChat funcionan correctamente",
         "view_status": "Ver estado",
         "proxy": "Proxy",

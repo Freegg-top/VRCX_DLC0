@@ -7670,8 +7670,6 @@
         "game_last_session": "最終セッション",
         "servers": "サーバー",
         "servers_issue": "VRChat のサーバーで障害が発生しています",
-        "servers_unknown": "VRChat ステータス不明（ステータスページに到達できません。クリックで再試行）",
-
         "servers_ok": "VRChat サーバーは正常に動作しています",
         "view_status": "稼働状況を確認",
         "proxy": "プロキシ",

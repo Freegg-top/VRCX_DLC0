@@ -25,10 +25,6 @@ export function ServersSegment() {
     const error = useRuntimeStore((state) => state.vrcStatus.error);
     const hasIssue = Boolean(indicator && indicator !== 'none');
     const isMajor = ['major', 'critical'].includes(indicator);
-    // 状态页拉不到 ≠ 服务正常：拉取失败后仍亮绿灯是「假绿」，
-    // 改为未知态（灰灯 + tooltip 说明）。从未成功拉到且未失败（启动初始）
-    // 不算未知，避免开屏闪灰。
-    const unknown = Boolean(error) && !indicator;
 
     async function openStatusPage() {
         const refreshStatusPromise = refreshVrcStatusNow().catch(
@@ -56,7 +52,7 @@ export function ServersSegment() {
 
     return (
         <StatusSegment
-            active={!hasIssue && !unknown}
+            active={!hasIssue}
             alert={hasIssue ? (isMajor ? 'danger' : 'warn') : null}
             dotClassName={cn(
                 refreshing && 'motion-safe:animate-pulse',
@@ -64,9 +60,7 @@ export function ServersSegment() {
                     ? isMajor
                         ? 'bg-[var(--status-busy)]'
                         : 'bg-[var(--status-askme)]'
-                    : unknown
-                      ? 'bg-muted-foreground/40'
-                      : undefined
+                    : undefined
             )}
             label={t('status_bar.servers')}
             className="cursor-pointer"
@@ -76,9 +70,7 @@ export function ServersSegment() {
             tooltip={
                 <div className="flex flex-col gap-1 text-xs">
                     <span>
-                        {unknown
-                            ? t('status_bar.servers_unknown')
-                            : summary || status || t('status_bar.servers_ok')}
+                        {summary || status || t('status_bar.servers_ok')}
                     </span>
                     {refreshing ? (
                         <span className="text-muted-foreground">
