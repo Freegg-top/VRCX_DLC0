@@ -300,3 +300,205 @@ fn empty_owner_or_target_is_rejected_or_graceful() {
     .is_err());
     assert!(friend_network_analysis_list(&db, owner).unwrap().is_empty());
 }
+
+#[test]
+fn met_users_for_owners_merges_accounts_and_excludes_all_owners() {
+    let db = test_db("met-users-owners");
+    let owner_a = OwnerId::new("usr_owner_a");
+    let owner_b = OwnerId::new("usr_owner_b");
+    let row_a = owner_row_id(&db, &owner_a);
+    let row_b = owner_row_id(&db, &owner_b);
+    ensure_game_log_tables(&db).unwrap();
+
+    // 两个账号在同一个实例遇到同一位玩家：COUNT(DISTINCT location) 只算一次。
+    insert_join_leave(
+        &db,
+        row_a,
+        "2026-01-01T10:00:00.000Z",
+        "OnPlayerJoined",
+        "Alice",
+        "usr_met_1",
+        "wrld_shared:1",
+    );
+    insert_join_leave(
+        &db,
+        row_b,
+        "2026-01-02T11:00:00.000Z",
+        "OnPlayerJoined",
+        "Alice",
+        "usr_met_1",
+        "wrld_shared:1",
+    );
+    // B 账号独有的玩家。
+    insert_join_leave(
+        &db,
+        row_b,
+        "2026-01-01T09:00:00.000Z",
+        "OnPlayerJoined",
+        "Bob",
+        "usr_met_2",
+        "wrld_b:1",
+    );
+    // 两个账号自己出现在日志里：都必须排除。
+    insert_join_leave(
+        &db,
+        row_a,
+        "2026-01-03T10:00:00.000Z",
+        "OnPlayerJoined",
+        "Me A",
+        owner_a.as_str(),
+        "wrld_shared:1",
+    );
+    insert_join_leave(
+        &db,
+        row_b,
+        "2026-01-03T11:00:00.000Z",
+        "OnPlayerJoined",
+        "Me B",
+        owner_b.as_str(),
+        "wrld_shared:1",
+    );
+    // 旧库未归属的历史行仍是公共可见的。
+    insert_join_leave(
+        &db,
+        0,
+        "2026-01-01T08:00:00.000Z",
+        "OnPlayerJoined",
+        "Legacy",
+        "usr_legacy",
+        "wrld_d:1",
+    );
+    // 离开事件不参与聚合。
+    insert_join_leave(
+        &db,
+        row_b,
+        "2026-01-01T12:00:00.000Z",
+        "OnPlayerLeft",
+        "Alice",
+        "usr_met_1",
+        "wrld_shared:1",
+    );
+
+    let merged = friend_network_met_users_for_owners(&db, &[owner_a.clone(), owner_b]).unwrap();
+    assert_eq!(
+        merged
+            .iter()
+            .map(|row| (
+                row.user_id.as_str(),
+                row.display_name.as_str(),
+                row.join_count,
+                row.last_seen.as_str(),
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            ("usr_met_1", "Alice", 1, "2026-01-02T11:00:00.000Z"),
+            ("usr_met_2", "Bob", 1, "2026-01-01T09:00:00.000Z"),
+            ("usr_legacy", "Legacy", 1, "2026-01-01T08:00:00.000Z"),
+        ]
+    );
+
+    // 单账号旧路径只看到自己的行 + 历史行（另一个账号的不串进来）。
+    let single = friend_network_met_users(&db, owner_a).unwrap();
+    assert_eq!(
+        single
+            .iter()
+            .map(|row| row.user_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["usr_met_1", "usr_legacy"]
+    );
+}
+
+#[test]
+fn analysis_list_for_owners_keeps_latest_result_per_user() {
+    let db = test_db("analysis-owners");
+    let owner_a = OwnerId::new("usr_owner_a");
+    let owner_b = OwnerId::new("usr_owner_b");
+    let prefix_a = normalize_user_table_prefix(owner_a.as_str()).unwrap();
+    let prefix_b = normalize_user_table_prefix(owner_b.as_str()).unwrap();
+    ensure_user_store_tables(&db, &prefix_a).unwrap();
+    ensure_user_store_tables(&db, &prefix_b).unwrap();
+
+    insert_raw_analysis(
+        &db,
+        &prefix_a,
+        "usr_shared",
+        r#"["usr_friend_a"]"#,
+        "2026-01-01T00:00:00.000Z",
+        false,
+    );
+    insert_raw_analysis(
+        &db,
+        &prefix_b,
+        "usr_shared",
+        r#"["usr_friend_b1","usr_friend_b2"]"#,
+        "2026-02-01T00:00:00.000Z",
+        false,
+    );
+    insert_raw_analysis(
+        &db,
+        &prefix_a,
+        "usr_only_a",
+        r#"["usr_friend_a"]"#,
+        "2026-01-03T00:00:00.000Z",
+        true,
+    );
+
+    let merged = friend_network_analysis_list_for_owners(&db, &[owner_a.clone(), owner_b]).unwrap();
+    assert_eq!(
+        merged
+            .iter()
+            .map(|row| (
+                row.user_id.as_str(),
+                row.friend_ids.clone(),
+                row.last_fetched_at.as_str(),
+                row.opted_out,
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            (
+                "usr_only_a",
+                vec!["usr_friend_a".to_string()],
+                "2026-01-03T00:00:00.000Z",
+                true
+            ),
+            (
+                "usr_shared",
+                vec!["usr_friend_b1".to_string(), "usr_friend_b2".to_string()],
+                "2026-02-01T00:00:00.000Z",
+                false
+            ),
+        ]
+    );
+
+    // 单账号路径保持原样。
+    let single = friend_network_analysis_list(&db, owner_a).unwrap();
+    let shared = single
+        .iter()
+        .find(|row| row.user_id == "usr_shared")
+        .unwrap();
+    assert_eq!(shared.friend_ids, vec!["usr_friend_a"]);
+}
+
+fn insert_raw_analysis(
+    db: &DatabaseService,
+    user_prefix: &str,
+    user_id: &str,
+    mutual_ids: &str,
+    last_fetched_at: &str,
+    opted_out: bool,
+) {
+    db.execute_non_query(
+        &format!(
+            "INSERT OR REPLACE INTO {user_prefix}_friend_network_user
+                (user_id, mutual_ids, last_fetched_at, opted_out)
+             VALUES (@user_id, @mutual_ids, @last_fetched_at, @opted_out)"
+        ),
+        &ParamsBuilder::new()
+            .set("user_id", user_id.to_string())
+            .set("mutual_ids", mutual_ids.to_string())
+            .set("last_fetched_at", last_fetched_at.to_string())
+            .set("opted_out", if opted_out { 1 } else { 0 })
+            .build(),
+    )
+    .unwrap();
+}

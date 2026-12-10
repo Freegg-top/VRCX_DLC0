@@ -143,6 +143,19 @@ impl LocalDataStore {
         )
     }
 
+    /// 跨账号的「好友的好友」日志池（owner_id 列表合并）。
+    pub fn friend_network_met_users_for_owners(
+        &self,
+        owner_user_ids: &[OwnerId],
+    ) -> Result<Vec<FriendNetworkMetUserOutput>> {
+        Ok(
+            vrcx_0_persistence::friend_network::friend_network_met_users_for_owners(
+                self.db.as_ref(),
+                owner_user_ids,
+            )?,
+        )
+    }
+
     /// 已持久化的「好友的好友」反查结果（按账号隔离）。
     pub fn friend_network_analysis_list(
         &self,
@@ -152,6 +165,19 @@ impl LocalDataStore {
             vrcx_0_persistence::friend_network::friend_network_analysis_list(
                 self.db.as_ref(),
                 owner_user_id,
+            )?,
+        )
+    }
+
+    /// 跨账号的「好友的好友」反查结果（按 user_id 合并，最新结果优先）。
+    pub fn friend_network_analysis_list_for_owners(
+        &self,
+        owner_user_ids: &[OwnerId],
+    ) -> Result<Vec<FriendNetworkAnalysisOutput>> {
+        Ok(
+            vrcx_0_persistence::friend_network::friend_network_analysis_list_for_owners(
+                self.db.as_ref(),
+                owner_user_ids,
             )?,
         )
     }
@@ -180,6 +206,19 @@ impl LocalDataStore {
         )?)
     }
 
+    /// 跨账号「热门世界」榜单（各账号分表 UNION ALL 后聚合）。
+    pub fn hot_worlds_for_owners(
+        &self,
+        owner_user_ids: &[OwnerId],
+        days: i64,
+    ) -> Result<Vec<HotWorldOutput>> {
+        Ok(vrcx_0_persistence::hot_worlds::hot_worlds_for_owners(
+            self.db.as_ref(),
+            owner_user_ids,
+            days,
+        )?)
+    }
+
     /// 「热门世界」好友详情（某世界里访问过的好友名单）。
     pub fn hot_world_friend_detail(
         &self,
@@ -195,6 +234,23 @@ impl LocalDataStore {
         )?)
     }
 
+    /// 跨账号「热门世界」好友详情（按 (账号, 好友) 分组）。
+    pub fn hot_world_friend_detail_for_owners(
+        &self,
+        owner_user_ids: &[OwnerId],
+        world_id: String,
+        days: i64,
+    ) -> Result<Vec<HotWorldFriendDetailOutput>> {
+        Ok(
+            vrcx_0_persistence::hot_worlds::hot_world_friend_detail_for_owners(
+                self.db.as_ref(),
+                owner_user_ids,
+                &world_id,
+                days,
+            )?,
+        )
+    }
+
     /// 好友分组快照（按账号隔离）。
     pub fn friend_group_snapshot_list(
         &self,
@@ -204,6 +260,19 @@ impl LocalDataStore {
             vrcx_0_persistence::friend_groups::friend_group_snapshot_list(
                 self.db.as_ref(),
                 owner_user_id,
+            )?,
+        )
+    }
+
+    /// 跨账号好友分组快照（按 user_id 合并分组并集）。
+    pub fn friend_group_snapshot_list_for_owners(
+        &self,
+        owner_user_ids: &[OwnerId],
+    ) -> Result<Vec<FriendGroupSnapshotOutput>> {
+        Ok(
+            vrcx_0_persistence::friend_groups::friend_group_snapshot_list_for_owners(
+                self.db.as_ref(),
+                owner_user_ids,
             )?,
         )
     }
@@ -229,6 +298,19 @@ impl LocalDataStore {
             self.db.as_ref(),
             owner_user_id,
         )?)
+    }
+
+    /// 跨账号关注列表（按 user_id 去重，保留最早加入时间）。
+    pub fn watched_users_list_for_owners(
+        &self,
+        owner_user_ids: &[OwnerId],
+    ) -> Result<Vec<WatchedUser>> {
+        Ok(
+            vrcx_0_persistence::watched_users::watched_users_list_for_owners(
+                self.db.as_ref(),
+                owner_user_ids,
+            )?,
+        )
     }
 
     /// 加入关注；重复添加仅刷新展示名。

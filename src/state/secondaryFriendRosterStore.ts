@@ -16,6 +16,9 @@ import { isRecord } from '@/shared/utils/record';
  *    不能拿主通道的 transport generation 校验，只能各自记「见过的最大值」；
  * 3. 水合行（来自落库名册快照）可能完全没有在场数据 → presence 为 null，
  *    合流时按离线归桶，但仍显示「上一次的记录」（名字 / 头像），不合成恒离线行。
+ *
+ * 档案字段（签名 / 装扮 / 横幅 / 徽章）放在行的 `profile` 组里：合流视图的行内
+ * 小字、头像框 / 铭牌与资料卡的初始值都吃它，缺字段时按缺省展示，不合成假值。
  */
 
 export type SecondaryPresenceKind = 'online' | 'active' | 'offline';
@@ -32,7 +35,52 @@ export type SecondaryFriendRow = {
     displayName: string;
     avatarUrl?: string | null;
     presence: SecondaryFriendPresence | null;
+    /** 档案字段组；载荷一个字段都没带时整体缺省（不给空对象，行比较更省）。 */
+    profile?: SecondaryFriendProfile;
 };
+
+/**
+ * 副账号好友行的档案字段组 —— FriendRecord 档案子集（`domain/friends/types`），
+ * 字段存在才写入，缺失一律留空：
+ * - 行内小字读 `statusDescription`（签名）；
+ * - 行头像框 / 铭牌与资料卡装扮读 `iconFrame` / `nameplateEffect` / `profileEffect`；
+ * - 资料卡横幅 / 徽章读 `bannerUrl` / `bannerType` / `bannerColor` / `badges`。
+ *
+ * 只声明本任务需要的子集：多带字段会让水合行凭空长出活跃账号才有的语义。
+ */
+export type SecondaryFriendProfile = {
+    status?: string;
+    statusDescription?: string;
+    iconFrame?: string;
+    nameplateEffect?: string;
+    profileEffect?: string;
+    bannerUrl?: string;
+    bannerType?: string;
+    bannerColor?: string;
+    iconUrl?: string;
+    badges?: unknown[];
+    ageVerified?: boolean;
+    allowAvatarCopying?: boolean;
+};
+
+/** 档案字符串字段（读取顺序与合成行铺字段时一致，便于逐字段比较）。 */
+export const SECONDARY_PROFILE_STRING_FIELDS = [
+    'status',
+    'statusDescription',
+    'iconFrame',
+    'nameplateEffect',
+    'profileEffect',
+    'bannerUrl',
+    'bannerType',
+    'bannerColor',
+    'iconUrl'
+] as const;
+
+/** 档案布尔字段：`false` 是有效值，只有「不是布尔」才算缺失。 */
+export const SECONDARY_PROFILE_BOOLEAN_FIELDS = [
+    'ageVerified',
+    'allowAvatarCopying'
+] as const;
 
 export type SecondaryRosterSlice = {
     rowsById: Record<string, SecondaryFriendRow>;
@@ -54,6 +102,10 @@ export type SecondaryFriendPatch = {
  *
  * `state` / `location` / `lastSeenAt` 是后端并行改造后才会带出的在场字段，
  * bindings 重生成前类型里还没有 —— 这里声明成可选，读取时安全访问。
+ *
+ * 档案字段组（签名 / 装扮 / 横幅 / 徽章）同理：后端给 `AccountFriendEntry`
+ * 补齐后才会出现在载荷里，这里按「字段存在则用」声明，bindings 重生成后
+ * 与 `AccountFriendEntry` 逐字段核对即可（类型层面不会互相冲突：全可选）。
  */
 export type SecondaryRosterHydrationEntry = {
     userId?: string | null;
@@ -62,6 +114,18 @@ export type SecondaryRosterHydrationEntry = {
     state?: string | null;
     location?: string | null;
     lastSeenAt?: string | null;
+    status?: string | null;
+    statusDescription?: string | null;
+    iconFrame?: string | null;
+    nameplateEffect?: string | null;
+    profileEffect?: string | null;
+    bannerUrl?: string | null;
+    bannerType?: string | null;
+    bannerColor?: string | null;
+    iconUrl?: string | null;
+    badges?: readonly unknown[] | null;
+    ageVerified?: boolean | null;
+    allowAvatarCopying?: boolean | null;
 };
 
 export type SecondaryRosterHydrationOwner = {
@@ -164,6 +228,123 @@ function isSamePresence(
     );
 }
 
+/**
+ * 从载荷（水合行 / 实时补丁 record）里读档案字段组。
+ *
+ * 「字段存在则用」：只有类型对得上的值才写入 —— 字符串原样保留（空串是「好友
+ * 清空了签名」的有效值），布尔保留 `false`，数组按引用拷贝一份（不把整份载荷
+ * 挂在行上）。null / 类型不符一律当缺失，避免把后端「没记录」误当成「清空」。
+ */
+function readProfileFields(
+    source: unknown
+): SecondaryFriendProfile | undefined {
+    if (!isRecord(source)) {
+        return undefined;
+    }
+    let profile: SecondaryFriendProfile | undefined;
+    for (const field of SECONDARY_PROFILE_STRING_FIELDS) {
+        const value = source[field];
+        if (typeof value === 'string') {
+            profile ??= {};
+            profile[field] = value;
+        }
+    }
+    for (const field of SECONDARY_PROFILE_BOOLEAN_FIELDS) {
+        const value = source[field];
+        if (typeof value === 'boolean') {
+            profile ??= {};
+            profile[field] = value;
+        }
+    }
+    if (Array.isArray(source.badges)) {
+        profile ??= {};
+        profile.badges = [...source.badges];
+    }
+    return profile;
+}
+
+function isSameBadges(
+    left: SecondaryFriendProfile['badges'],
+    right: SecondaryFriendProfile['badges']
+): boolean {
+    if (left === right) {
+        return true;
+    }
+    if (!left || !right || left.length !== right.length) {
+        return false;
+    }
+    // 徽章是每次载荷都换引用的数组：内容相同就不能算「行变了」，否则每条补丁
+    // 都会让合流名册的 revision +1（整列表重渲染）。
+    return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function isSameProfile(
+    left: SecondaryFriendProfile | undefined,
+    right: SecondaryFriendProfile | undefined
+): boolean {
+    if (left === right) {
+        return true;
+    }
+    if (!left || !right) {
+        return false;
+    }
+    for (const field of SECONDARY_PROFILE_STRING_FIELDS) {
+        if (left[field] !== right[field]) {
+            return false;
+        }
+    }
+    for (const field of SECONDARY_PROFILE_BOOLEAN_FIELDS) {
+        if (left[field] !== right[field]) {
+            return false;
+        }
+    }
+    return isSameBadges(left.badges, right.badges);
+}
+
+/**
+ * 合并档案字段组。
+ *
+ * `incomingWins` 决定谁优先：实时补丁（更准）压过落库快照，反之水合只补
+ * 内存里没有的字段 —— 落库快照可能比第二通道的实时投影旧，不能反向覆盖。
+ * 内容没变时返回旧引用，行比较因此不会因为等价载荷而判「变了」。
+ */
+function mergeProfile(
+    existing: SecondaryFriendProfile | undefined,
+    incoming: SecondaryFriendProfile | undefined,
+    incomingWins: boolean
+): SecondaryFriendProfile | undefined {
+    if (!incoming) {
+        return existing;
+    }
+    if (!existing) {
+        return incoming;
+    }
+    const merged: SecondaryFriendProfile = {};
+    for (const field of SECONDARY_PROFILE_STRING_FIELDS) {
+        const value = incomingWins
+            ? (incoming[field] ?? existing[field])
+            : (existing[field] ?? incoming[field]);
+        if (value !== undefined) {
+            merged[field] = value;
+        }
+    }
+    for (const field of SECONDARY_PROFILE_BOOLEAN_FIELDS) {
+        const value = incomingWins
+            ? (incoming[field] ?? existing[field])
+            : (existing[field] ?? incoming[field]);
+        if (value !== undefined) {
+            merged[field] = value;
+        }
+    }
+    const badges = incomingWins
+        ? (incoming.badges ?? existing.badges)
+        : (existing.badges ?? incoming.badges);
+    if (badges) {
+        merged.badges = badges;
+    }
+    return isSameProfile(existing, merged) ? existing : merged;
+}
+
 function isSameRow(
     left: SecondaryFriendRow | undefined,
     right: SecondaryFriendRow
@@ -172,7 +353,8 @@ function isSameRow(
         left &&
         left.displayName === right.displayName &&
         (left.avatarUrl ?? null) === (right.avatarUrl ?? null) &&
-        isSamePresence(left.presence, right.presence)
+        isSamePresence(left.presence, right.presence) &&
+        isSameProfile(left.profile, right.profile)
     );
 }
 
@@ -228,7 +410,14 @@ export const useSecondaryFriendRosterStore = create<SecondaryFriendRosterState>(
                             null,
                         presence:
                             existing?.presence ??
-                            presenceFromHydration(entry ?? {})
+                            presenceFromHydration(entry ?? {}),
+                        // 档案字段组同理：内存里已有的（来自实时补丁）更准，
+                        // 落库快照只补缺的字段。
+                        profile: mergeProfile(
+                            existing?.profile,
+                            readProfileFields(entry),
+                            false
+                        )
                     };
                     if (isSameRow(existing, nextRow)) {
                         continue;
@@ -298,7 +487,14 @@ export const useSecondaryFriendRosterStore = create<SecondaryFriendRosterState>(
                             null,
                         presence: patch?.presence
                             ? presenceFromEntry(patch.presence)
-                            : (existing?.presence ?? null)
+                            : (existing?.presence ?? null),
+                        // 补丁 record 与活跃账号名册同源（Rust `FriendRecord`），
+                        // 带到的档案字段比落库快照新，直接压过；没带的字段保留旧值。
+                        profile: mergeProfile(
+                            existing?.profile,
+                            readProfileFields(record),
+                            true
+                        )
                     };
                     if (isSameRow(existing, nextRow)) {
                         continue;

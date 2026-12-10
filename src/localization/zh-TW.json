@@ -8446,6 +8446,7 @@
         "aggregate": {
             "label": "在線帳號",
             "focus_account": "聚焦 {name}",
+            "all_accounts": "全部帳號",
             "presence": {
                 "online": "在線",
                 "idle": "閒置",

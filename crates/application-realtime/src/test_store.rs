@@ -264,6 +264,10 @@ impl crate::RealtimeStore for TestRealtimeStore {
                 trust_level: entry.trust_level.unwrap_or_else(|| "Visitor".into()),
                 friend_number: value_i64(&entry.friend_number),
                 avatar_url: entry.avatar_url.trim().to_string(),
+                profile_json: entry
+                    .profile_json
+                    .map(|value| value.trim().to_string())
+                    .filter(|value| !value.is_empty()),
             })
             .collect::<Vec<_>>();
         let count = rows.len() as i64;
@@ -487,6 +491,14 @@ impl crate::SocialMutationStore for TestRealtimeStore {
             if !avatar_url.is_empty() {
                 existing.avatar_url = avatar_url.to_string();
             }
+            if let Some(profile_json) = entry
+                .profile_json
+                .as_deref()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                existing.profile_json = Some(profile_json.to_string());
+            }
         } else {
             rows.push(FriendLogCurrentOutput {
                 user_id: target_user_id.clone(),
@@ -494,6 +506,10 @@ impl crate::SocialMutationStore for TestRealtimeStore {
                 trust_level: entry.trust_level.unwrap_or_else(|| "Visitor".into()),
                 friend_number: value_i64(&entry.friend_number),
                 avatar_url: entry.avatar_url.trim().to_string(),
+                profile_json: entry
+                    .profile_json
+                    .map(|value| value.trim().to_string())
+                    .filter(|value| !value.is_empty()),
             });
         }
         let history_count =
@@ -629,6 +645,7 @@ fn apply_friend_upsert(
             trust_level: &entry.trust_level,
             friend_number: entry.friend_number,
             avatar_url: &entry.avatar_url,
+            profile_json: entry.profile_json.as_deref(),
             force_history: entry.force_history,
         },
         index.map(|index| FriendLogCurrent {
@@ -636,6 +653,7 @@ fn apply_friend_upsert(
             trust_level: &rows[index].trust_level,
             friend_number: rows[index].friend_number,
             avatar_url: &rows[index].avatar_url,
+            profile_json: rows[index].profile_json.as_deref(),
         }),
         || Ok::<i64, Infallible>(next_friend_number),
     ) else {
@@ -647,6 +665,7 @@ fn apply_friend_upsert(
         trust_level: plan.trust_level.clone(),
         friend_number: plan.friend_number,
         avatar_url: plan.avatar_url.clone(),
+        profile_json: plan.profile_json.clone(),
     };
     match index {
         Some(index) => rows[index] = current,

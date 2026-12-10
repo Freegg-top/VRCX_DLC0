@@ -5,6 +5,11 @@ import { openGroupDialog, openUserDialog } from '@/services/dialogService';
 import { DEFAULT_TABLE_PAGE_SIZES } from '@/shared/constants/settings';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useModalStore } from '@/state/modalStore';
+import {
+    useFocusedAccountDisplayName,
+    useOwnerDataScopeKey,
+    useOwnerScopeKind
+} from '@/state/ownerDataScope';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
@@ -65,6 +70,11 @@ export function useFriendGroupsPageState() {
         [tablePageSizes]
     );
     const store = useFriendGroupsStore();
+    // 数据范围由仓储层决定（聚焦 = 该账号 / 聚合 = 全部账号）；
+    // 页面在范围变化时重置单例并按新范围重读快照。
+    const ownerScopeKey = useOwnerDataScopeKey();
+    const ownerScopeKind = useOwnerScopeKind();
+    const focusedAccountDisplayName = useFocusedAccountDisplayName();
 
     const [search, setSearchState] = useState('');
     const [sort, setSortState] = useState<FriendGroupsSort>('friends');
@@ -94,20 +104,21 @@ export function useFriendGroupsPageState() {
         openUserDialog({ userId, title: displayName });
     }, []);
 
-    // 登出 / 切换账号：清空内存状态，防止旧账号数据污染新账号。
+    // 登出 / 切换账号 / 聚焦与聚合范围切换：清空内存状态，防止旧范围的数据污染新范围。
     // 首次挂载不重置 —— 模块级单例要跨页面导航保留数据。
-    const previousUserIdRef = useRef(currentUserId);
+    const previousScopeRef = useRef(`${currentUserId}\u0000${ownerScopeKey}`);
     useEffect(() => {
-        if (previousUserIdRef.current === currentUserId) {
+        const nextScope = `${currentUserId}\u0000${ownerScopeKey}`;
+        if (previousScopeRef.current === nextScope) {
             return;
         }
-        previousUserIdRef.current = currentUserId;
+        previousScopeRef.current = nextScope;
         resetFriendGroups();
         setSearchState('');
         setSortState('friends');
         setPageNum(1);
         setExpandState(createExpandState());
-    }, [currentUserId]);
+    }, [currentUserId, ownerScopeKey]);
 
     // 首次进入页面才读快照；页面往返不重读（数据在模块级单例里跨页面保留）。
     useEffect(() => {
@@ -122,7 +133,7 @@ export function useFriendGroupsPageState() {
             return;
         }
         void load();
-    }, [currentUserId, load]);
+    }, [currentUserId, load, ownerScopeKey]);
 
     // 好友名册同步完成后重载（刚启动就打开本页时快照成员才能对上名字）。
     const loadedRef = useRef(false);
@@ -258,12 +269,14 @@ export function useFriendGroupsPageState() {
             running: store.fetchRunning,
             total: store.fetchTotal
         },
+        focusedAccountDisplayName,
         friendCount,
         isFriendsLoaded,
         loaded: store.loaded,
         loading: store.loading,
         memberCounts,
         memberPages: expandState.memberPages,
+        ownerScopeKind,
         page: {
             num: safePageNum,
             size: pageSize,

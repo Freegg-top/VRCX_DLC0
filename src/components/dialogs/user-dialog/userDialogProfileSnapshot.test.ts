@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     mergeActivityTimestampsIntoProfile,
+    mergeLocalSnapshotIntoProfile,
     mergeSnapshotIntoCurrentProfile,
     preserveProfileIdentity
 } from './userDialogProfileSnapshot';
@@ -161,5 +162,83 @@ describe('preserveProfileIdentity', () => {
                 'usr_next'
             )
         ).toBe(nextTargetProfile);
+    });
+});
+
+describe('mergeLocalSnapshotIntoProfile for a secondary roster row', () => {
+    const remoteProfile = {
+        id: 'usr_target',
+        displayName: 'Target',
+        status: 'active',
+        statusDescription: '远端签名',
+        location: 'wrld_remote:1'
+    };
+
+    it('lets the remote profile own the signature and status', () => {
+        const merged = mergeLocalSnapshotIntoProfile(
+            {
+                id: 'usr_target',
+                displayName: 'Target',
+                $secondaryRosterRow: true,
+                status: 'join me',
+                statusDescription: '落库签名'
+            },
+            remoteProfile
+        );
+
+        // 副账号行来自落库快照，可能比按需拉到的远端旧：签名 / 状态不反向覆盖。
+        expect(merged).toMatchObject({
+            status: 'active',
+            statusDescription: '远端签名'
+        });
+    });
+
+    it('still keeps the row presence ahead of the remote one', () => {
+        const merged = mergeLocalSnapshotIntoProfile(
+            {
+                id: 'usr_target',
+                displayName: 'Target',
+                $secondaryRosterRow: true,
+                $presence: { kind: 'offline' },
+                location: 'wrld_row:1'
+            },
+            remoteProfile
+        );
+
+        // 在场跟列表行保持一致：行里的在场就是合流视图显示的那一份。
+        expect(merged?.$presence).toEqual({ kind: 'offline' });
+        expect(merged?.location).toBe('wrld_row:1');
+    });
+
+    it('keeps the row signature when the remote profile has none', () => {
+        const merged = mergeLocalSnapshotIntoProfile(
+            {
+                id: 'usr_target',
+                displayName: 'Target',
+                $secondaryRosterRow: true,
+                statusDescription: '落库签名'
+            },
+            { id: 'usr_target', displayName: 'Target' }
+        );
+
+        expect(merged?.statusDescription).toBe('落库签名');
+    });
+
+    it('leaves active account rows refreshing the signature locally', () => {
+        const merged = mergeLocalSnapshotIntoProfile(
+            {
+                id: 'usr_target',
+                displayName: 'Target',
+                status: 'join me',
+                statusDescription: '实时名册签名'
+            },
+            remoteProfile
+        );
+
+        // 活跃账号名册是实时投影：本地签名仍然优先（行为不变）。
+        expect(merged).toMatchObject({
+            status: 'join me',
+            statusDescription: '实时名册签名'
+        });
     });
 });

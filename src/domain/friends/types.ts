@@ -31,6 +31,24 @@ export type FriendProfileFields = Partial<
         badges?: unknown[];
     };
 
+/**
+ * 合成行标记：这条好友行由合并名册从「非活跃账号的名册」合成
+ * （落库快照 / 第二通道补丁），不是活跃账号的实时名册行。
+ *
+ * 消费方（资料卡）据此把行里的状态 / 签名当「初始值」而不是权威值：
+ * 落库快照可能比按需拉到的远端档案旧，不能让它把远端压回旧值。
+ */
+export const SECONDARY_ROSTER_ROW_FLAG = '$secondaryRosterRow';
+
+/** 判定一条好友行 / 资料卡种子是否来自非活跃账号名册。 */
+export function isSecondaryRosterRow(value: unknown): boolean {
+    return (
+        typeof value === 'object' &&
+        value !== null &&
+        (value as Record<string, unknown>)[SECONDARY_ROSTER_ROW_FLAG] === true
+    );
+}
+
 export type FriendRecordInput = Record<string, unknown> & {
     id?: string;
     userId?: string;

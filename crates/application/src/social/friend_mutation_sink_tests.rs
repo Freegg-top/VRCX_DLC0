@@ -44,6 +44,7 @@ fn seed_friend_log_current(runtime: &TestRealtimeHostRuntime, owner: &str, targe
                     created_at: "2026-05-15T00:00:00Z".into(),
                     force_history: false,
                     avatar_url: String::new(),
+                    profile_json: None,
                 }],
                 ..RealtimePersistenceBatch::default()
             },

@@ -72,13 +72,14 @@ pub fn account_overview_get(
 #[cfg(test)]
 mod tests;
 
-/// 非活跃账号的好友名册行（user_id + display_name + 头像 URL + 最后已知在场，
-/// 多账号好友归属与合流显示用）。
+/// 非活跃账号的好友名册行（user_id + display_name + 头像 URL + 档案子集 +
+/// 最后已知在场，多账号好友归属与合流显示用）。
 /// 与 `account_overview_list` 同款显式跨 owner 聚合：只按调用方给出的
 /// 账号读取其自己的 `{prefix}_friend_log_current`。
 ///
 /// 在场字段的取数路径（`{prefix}_friend_log_current` 本身**没有**在数列，
-/// 只有 user_id / display_name / trust_level / friend_number / avatar_url）：
+/// 只有 user_id / display_name / trust_level / friend_number / avatar_url /
+/// profile_json）：
 /// - `state`：该账号自己的 `{prefix}_feed_online_offline` 最近一条的 `type`
 ///   （Online / Offline），归一化成小写；无记录为 None。这是离线账号
 ///   「好友最后已知状态」的唯一持久化来源（在线账号实时在场走实时投影）；
@@ -86,6 +87,10 @@ mod tests;
 ///   或无记录时不给位置（离线时的位置会误导 UI）；
 /// - `lastSeenAt`：最近一条在线/离线动态的 `created_at`（最后一次看到该
 ///   好友在场变化的时间）。
+///
+/// 档案字段（签名 / 头像框 / 铭牌特效 / 资料特效 / 横幅 / 图标 / 徽章）来自
+/// `profile_json`，由 `AccountFriendEntry::apply_profile_json` 平铺；解析失败
+/// 整组保持 None，不影响在场字段与名册本身。
 pub fn account_friend_roster_rows(
     db: &DatabaseService,
     owner_user_id: &str,
@@ -96,14 +101,15 @@ pub fn account_friend_roster_rows(
     }
     let user_prefix = normalize_user_table_prefix(&owner_user_id)?;
     ensure_realtime_tables(db, &user_prefix)?;
-    // 头像列由 ALTER 补列，旧库可能为 NULL，统一兜底成空串。
+    // 头像 / 档案列由 ALTER 补列，旧库可能为 NULL，统一兜底成空串 / None。
     // 在场子查询按 (user_id, created_at) 索引取每人最近一行；同一时间戳用
     // 自增 id 决胜，保证结果稳定。
     let sql = format!(
         "SELECT c.user_id, COALESCE(c.display_name, ''), COALESCE(c.avatar_url, ''), \
          (SELECT o.type FROM {user_prefix}_feed_online_offline o WHERE o.user_id = c.user_id ORDER BY COALESCE(julianday(o.created_at), 0) DESC, o.id DESC LIMIT 1), \
          (SELECT o.created_at FROM {user_prefix}_feed_online_offline o WHERE o.user_id = c.user_id ORDER BY COALESCE(julianday(o.created_at), 0) DESC, o.id DESC LIMIT 1), \
-         (SELECT g.location FROM {user_prefix}_feed_gps g WHERE g.user_id = c.user_id ORDER BY COALESCE(julianday(g.created_at), 0) DESC, g.id DESC LIMIT 1) \
+         (SELECT g.location FROM {user_prefix}_feed_gps g WHERE g.user_id = c.user_id ORDER BY COALESCE(julianday(g.created_at), 0) DESC, g.id DESC LIMIT 1), \
+         c.profile_json \
          FROM {user_prefix}_friend_log_current c WHERE c.user_id != ''"
     );
     Ok(db
@@ -143,14 +149,29 @@ pub fn account_friend_roster_rows(
                     .filter(|value| !value.is_empty())
                     .map(str::to_string)
             };
-            Some(AccountFriendEntry {
+            let mut entry = AccountFriendEntry {
                 user_id,
                 display_name,
                 avatar_url,
                 state,
                 location,
                 last_seen_at,
-            })
+                // 档案字段先置 None，下面按 profile_json 平铺。
+                status: None,
+                status_description: None,
+                icon_frame: None,
+                nameplate_effect: None,
+                profile_effect: None,
+                banner_url: None,
+                banner_type: None,
+                banner_color: None,
+                icon_url: None,
+                badges: None,
+                age_verified: None,
+                allow_avatar_copying: None,
+            };
+            entry.apply_profile_json(row.get(6).and_then(|value| value.as_str()));
+            Some(entry)
         })
         .collect())
 }

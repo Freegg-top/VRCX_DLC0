@@ -1,5 +1,5 @@
 use super::*;
-use crate::ownership::OwnerId;
+use crate::ownership::{owner_id_filter, OwnerId};
 
 fn non_negative_limit(requested: Option<i64>, default_value: i64) -> i64 {
     requested.unwrap_or(default_value).max(0)
@@ -123,19 +123,30 @@ pub fn game_log_query(
     owner_user_id: &OwnerId,
     query: GameLogQuery,
 ) -> Result<GameLogQueryOutput, Error> {
+    game_log_query_for_owners(db, std::slice::from_ref(owner_user_id), query)
+}
+
+/// 跨账号查询：所有分支共用 `owner_id IN (0, @owner_scope_*)` 过滤，
+/// 即在全局 `gamelog_*` 表上直接合并多个账号的行，而不是按账号分表。
+pub fn game_log_query_for_owners(
+    db: &DatabaseService,
+    owner_user_ids: &[OwnerId],
+    query: GameLogQuery,
+) -> Result<GameLogQueryOutput, Error> {
     if let GameLogQuery::PreviousInstancesByGroupId { group_id } = &query {
         return Ok(GameLogQueryOutput::PreviousInstancesByGroupId(
-            get_previous_instances_by_group_id(db, owner_user_id, group_id.trim())?,
+            get_previous_instances_by_group_id_for_owners(db, owner_user_ids, group_id.trim())?,
         ));
     }
     if let GameLogQuery::PreviousInstancesByWorldId { world_id } = &query {
         return Ok(GameLogQueryOutput::PreviousInstancesByWorldId(
-            get_previous_instances_by_world_id(db, owner_user_id, world_id.trim())?,
+            get_previous_instances_by_world_id_for_owners(db, owner_user_ids, world_id.trim())?,
         ));
     }
 
     ensure_game_log_tables(db)?;
-    let owner_id = owner_id_for_filter(db, owner_user_id)?;
+    let owner_filter = owner_id_filter(db, owner_user_ids)?;
+    let owner_clause = owner_filter.clause();
     match query {
         GameLogQuery::PreviousInstancesByGroupId { .. }
         | GameLogQuery::PreviousInstancesByWorldId { .. } => {
@@ -147,12 +158,15 @@ pub fn game_log_query(
         } => {
             let limit = non_negative_limit(max_table_size, 500);
             let mut rows = Vec::new();
-            let recent_params = scoped_params(owner_id)
+            let recent_params = owner_filter.params()
                 .set("date_offset", date_offset.trim())
                 .set("limit", limit)
                 .build();
             for descriptor in GAME_LOG_RECENT_DESCRIPTORS {
-                for row in db.execute(&game_log_recent_select_sql(descriptor), &recent_params)? {
+                for row in db.execute(
+                    &game_log_recent_select_sql(descriptor, owner_clause),
+                    &recent_params,
+                )? {
                     rows.push(game_log_row_from_unified_row(&row)?);
                 }
             }
@@ -171,7 +185,7 @@ pub fn game_log_query(
             let filters = normalized_list(mode.filters(&query));
             let flags = game_log_filter_flags(&filters, include_extra);
             let vip_list = normalized_list(mode.vip_list(&query));
-            let mut db_params = scoped_param_map(owner_id);
+            let mut db_params = owner_filter.param_map();
             let (requested_entries, requested_rows) = mode.limits(&query);
             let max_entries = non_negative_limit(requested_entries, 500);
             let max_rows = non_negative_limit(requested_rows, max_entries).min(max_entries);
@@ -201,6 +215,7 @@ pub fn game_log_query(
                     selects.push(game_log_location_union_select(
                         location_filter,
                         include_extra,
+                        owner_clause,
                     ));
                 }
                 if flags.onplayerjoined || flags.onplayerleft {
@@ -212,18 +227,21 @@ pub fn game_log_query(
                     selects.push(game_log_join_leave_union_select(
                         &format!("({location_filter} AND user_id != @current_user_id) {vip_query} {query}"),
                         include_extra,
+                        owner_clause,
                     ));
                 }
                 if flags.portalspawn {
                     selects.push(game_log_portal_spawn_union_select(
                         &format!("{location_filter} {vip_query}"),
                         include_extra,
+                        owner_clause,
                     ));
                 }
                 if flags.videoplay {
                     selects.push(game_log_video_play_union_select(
                         &format!("{location_filter} {vip_query}"),
                         include_extra,
+                        owner_clause,
                     ));
                 }
                 if flags.stringload || flags.imageload {
@@ -240,11 +258,16 @@ pub fn game_log_query(
                     selects.push(game_log_resource_load_union_select(
                         &format!("{location_filter} {check_string} {check_image}"),
                         include_extra,
+                        owner_clause,
                     ));
                 }
             } else if mode == RowQueryMode::Lookup {
                 if flags.location {
-                    selects.push(game_log_location_union_select("1=1", include_extra));
+                    selects.push(game_log_location_union_select(
+                        "1=1",
+                        include_extra,
+                        owner_clause,
+                    ));
                 }
                 if flags.onplayerjoined || flags.onplayerleft {
                     let query = match (flags.onplayerjoined, flags.onplayerleft) {
@@ -255,27 +278,35 @@ pub fn game_log_query(
                     selects.push(game_log_join_leave_union_select(
                         &format!("1=1 {vip_query} {query}"),
                         include_extra,
+                        owner_clause,
                     ));
                 }
                 if flags.portalspawn {
                     selects.push(game_log_portal_spawn_union_select(
                         &format!("1=1 {vip_query}"),
                         include_extra,
+                        owner_clause,
                     ));
                 }
                 if flags.event {
-                    selects.push(game_log_event_union_select("1=1", include_extra));
+                    selects.push(game_log_event_union_select(
+                        "1=1",
+                        include_extra,
+                        owner_clause,
+                    ));
                 }
                 if flags.external {
                     selects.push(game_log_external_union_select(
                         &format!("1=1 {vip_query}"),
                         include_extra,
+                        owner_clause,
                     ));
                 }
                 if flags.videoplay {
                     selects.push(game_log_video_play_union_select(
                         &format!("1=1 {vip_query}"),
                         include_extra,
+                        owner_clause,
                     ));
                 }
                 if flags.stringload || flags.imageload {
@@ -292,6 +323,7 @@ pub fn game_log_query(
                     selects.push(game_log_resource_load_union_select(
                         &format!("1=1 {check_string} {check_image}"),
                         include_extra,
+                        owner_clause,
                     ));
                 }
             } else {
@@ -313,6 +345,7 @@ pub fn game_log_query(
                     selects.push(game_log_location_union_select(
                         "(world_name LIKE @search_like OR group_name LIKE @search_like)",
                         include_extra,
+                        owner_clause,
                     ));
                 }
                 if flags.onplayerjoined || flags.onplayerleft {
@@ -324,30 +357,35 @@ pub fn game_log_query(
                     selects.push(game_log_join_leave_union_select(
                         &format!("((display_name LIKE @search_like OR user_id LIKE @search_like) AND user_id != @current_user_id) {vip_query} {query}"),
                         include_extra,
+                        owner_clause,
                     ));
                 }
                 if flags.portalspawn {
                     selects.push(game_log_portal_spawn_union_select(
                         &format!("(display_name LIKE @search_like OR user_id LIKE @search_like OR world_name LIKE @search_like) {vip_query}"),
                         include_extra,
+                        owner_clause,
                     ));
                 }
                 if flags.event {
                     selects.push(game_log_event_union_select(
                         "data LIKE @search_like",
                         include_extra,
+                        owner_clause,
                     ));
                 }
                 if flags.external {
                     selects.push(game_log_external_union_select(
                         &format!("(display_name LIKE @search_like OR user_id LIKE @search_like OR message LIKE @search_like) {vip_query}"),
                         include_extra,
+                        owner_clause,
                     ));
                 }
                 if flags.videoplay {
                     selects.push(game_log_video_play_union_select(
                         &format!("(video_url LIKE @search_like OR video_name LIKE @search_like OR display_name LIKE @search_like OR user_id LIKE @search_like) {vip_query}"),
                         include_extra,
+                        owner_clause,
                     ));
                 }
                 if flags.stringload || flags.imageload {
@@ -364,6 +402,7 @@ pub fn game_log_query(
                     selects.push(game_log_resource_load_union_select(
                         &format!("resource_url LIKE @search_like {check_string} {check_image}"),
                         include_extra,
+                        owner_clause,
                     ));
                 }
             }
@@ -393,8 +432,8 @@ pub fn game_log_query(
             let count = if current_world_match { 2 } else { 1 };
             let row = db
                 .execute(
-                    "SELECT created_at, world_id FROM gamelog_location WHERE owner_id IN (0, @owner_id) AND world_id = @world_id ORDER BY id DESC LIMIT @count",
-                    &scoped_params(owner_id)
+                    &format!("SELECT created_at, world_id FROM gamelog_location WHERE {owner_clause} AND world_id = @world_id ORDER BY id DESC LIMIT @count"),
+                    &owner_filter.params()
                         .set("world_id", world_id)
                         .set("count", count)
                         .build(),
@@ -413,8 +452,8 @@ pub fn game_log_query(
             let world_id = world_id.trim().to_string();
             let count = db
                 .execute(
-                    "SELECT COUNT(DISTINCT location) FROM gamelog_location WHERE owner_id IN (0, @owner_id) AND world_id = @world_id",
-                    &scoped_params(owner_id).set("world_id", world_id.clone()).build(),
+                    &format!("SELECT COUNT(DISTINCT location) FROM gamelog_location WHERE {owner_clause} AND world_id = @world_id"),
+                    &owner_filter.params().set("world_id", world_id.clone()).build(),
                 )?
                 .first()
                 .map(|row| row_i64(row, 0))
@@ -428,8 +467,8 @@ pub fn game_log_query(
             let world_id = world_id.trim().to_string();
             let time_spent = db
                 .execute(
-                    "SELECT COALESCE(SUM(time), 0) FROM gamelog_location WHERE owner_id IN (0, @owner_id) AND world_id = @world_id",
-                    &scoped_params(owner_id).set("world_id", world_id.clone()).build(),
+                    &format!("SELECT COALESCE(SUM(time), 0) FROM gamelog_location WHERE {owner_clause} AND world_id = @world_id"),
+                    &owner_filter.params().set("world_id", world_id.clone()).build(),
                 )?
                 .first()
                 .map(|row| row_i64(row, 0))
@@ -445,8 +484,8 @@ pub fn game_log_query(
             let group_id = group_id.trim();
             let created_at = db
                 .execute(
-                    "SELECT created_at FROM gamelog_location WHERE owner_id IN (0, @owner_id) AND location LIKE @group_id ORDER BY id DESC LIMIT 1",
-                    &scoped_params(owner_id)
+                    &format!("SELECT created_at FROM gamelog_location WHERE {owner_clause} AND location LIKE @group_id ORDER BY id DESC LIMIT 1"),
+                    &owner_filter.params()
                         .set("group_id", format!("%{group_id}%"))
                         .build(),
                 )?
@@ -467,8 +506,8 @@ pub fn game_log_query(
             let count = if in_current_world { 2 } else { 1 };
             let row = db
                 .execute(
-                    "SELECT created_at, user_id FROM gamelog_join_leave WHERE owner_id IN (0, @owner_id) AND (user_id = @user_id OR display_name = @display_name) ORDER BY id DESC LIMIT @count",
-                    &scoped_params(owner_id)
+                    &format!("SELECT created_at, user_id FROM gamelog_join_leave WHERE {owner_clause} AND (user_id = @user_id OR display_name = @display_name) ORDER BY id DESC LIMIT @count"),
+                    &owner_filter.params()
                         .set("user_id", user_id.clone())
                         .set("display_name", display_name)
                         .set("count", count)
@@ -499,8 +538,8 @@ pub fn game_log_query(
             let display_name = display_name.trim().to_string();
             let count = db
                 .execute(
-                    "SELECT COUNT(DISTINCT location) FROM gamelog_join_leave WHERE owner_id IN (0, @owner_id) AND (type = 'OnPlayerJoined') AND (user_id = @user_id OR display_name = @display_name)",
-                    &scoped_params(owner_id)
+                    &format!("SELECT COUNT(DISTINCT location) FROM gamelog_join_leave WHERE {owner_clause} AND (type = 'OnPlayerJoined') AND (user_id = @user_id OR display_name = @display_name)"),
+                    &owner_filter.params()
                         .set("user_id", user_id.clone())
                         .set("display_name", display_name)
                         .build(),
@@ -521,12 +560,12 @@ pub fn game_log_query(
             let display_name = display_name.trim().to_string();
             let time_spent = db
                 .execute(
-                    "SELECT COALESCE(SUM(time), 0)
+                    &format!("SELECT COALESCE(SUM(time), 0)
                      FROM gamelog_join_leave
-                     WHERE owner_id IN (0, @owner_id)
+                     WHERE {owner_clause}
                        AND type = 'OnPlayerLeft'
-                       AND (user_id = @user_id OR display_name = @display_name)",
-                    &scoped_params(owner_id)
+                       AND (user_id = @user_id OR display_name = @display_name)"),
+                    &owner_filter.params()
                         .set("user_id", user_id.clone())
                         .set("display_name", display_name)
                         .build(),
@@ -549,8 +588,8 @@ pub fn game_log_query(
             let count = if in_current_world { 2 } else { 1 };
             let last_seen = db
                 .execute(
-                    "SELECT created_at FROM gamelog_join_leave WHERE owner_id IN (0, @owner_id) AND (user_id = @user_id OR display_name = @display_name) ORDER BY id DESC LIMIT @count",
-                    &scoped_params(owner_id)
+                    &format!("SELECT created_at FROM gamelog_join_leave WHERE {owner_clause} AND (user_id = @user_id OR display_name = @display_name) ORDER BY id DESC LIMIT @count"),
+                    &owner_filter.params()
                         .set("user_id", user_id.clone())
                         .set("display_name", display_name.clone())
                         .set("count", count)
@@ -561,13 +600,13 @@ pub fn game_log_query(
                 .unwrap_or_default();
             let stats = db
                 .execute(
-                    "SELECT
+                    &format!("SELECT
                         COALESCE(SUM(CASE WHEN type = 'OnPlayerLeft' THEN time ELSE 0 END), 0),
                         COUNT(DISTINCT NULLIF(location, ''))
                      FROM gamelog_join_leave
-                     WHERE owner_id IN (0, @owner_id)
-                       AND (user_id = @user_id OR display_name = @display_name)",
-                    &scoped_params(owner_id)
+                     WHERE {owner_clause}
+                       AND (user_id = @user_id OR display_name = @display_name)"),
+                    &owner_filter.params()
                         .set("user_id", user_id.clone())
                         .set("display_name", display_name.clone())
                         .build(),
@@ -576,15 +615,15 @@ pub fn game_log_query(
                 .cloned();
             let mut previous_names = Vec::new();
             for row in db.execute(
-                "SELECT display_name, MAX(created_at)
+                &format!("SELECT display_name, MAX(created_at)
                  FROM gamelog_join_leave
-                 WHERE owner_id IN (0, @owner_id)
+                 WHERE {owner_clause}
                    AND user_id = @user_id
                    AND display_name != ''
                    AND display_name != @display_name
                  GROUP BY display_name
-                 ORDER BY MAX(created_at) DESC",
-                &scoped_params(owner_id)
+                 ORDER BY MAX(created_at) DESC"),
+                &owner_filter.params()
                     .set("user_id", user_id.clone())
                     .set("display_name", display_name)
                     .build(),
@@ -611,7 +650,7 @@ pub fn game_log_query(
             if user_ids.is_empty() && display_names.is_empty() {
                 return Ok(GameLogQueryOutput::AllUserStats(Vec::new()));
             }
-            let mut db_params = scoped_param_map(owner_id);
+            let mut db_params = owner_filter.param_map();
             let mut clauses = Vec::new();
             let user_placeholders = add_list_params(&mut db_params, &user_ids, "stat_user_id");
             if !user_placeholders.is_empty() {
@@ -638,7 +677,7 @@ pub fn game_log_query(
                             FROM
                                 gamelog_join_leave g
                             WHERE
-                                g.owner_id IN (0, @owner_id)
+                                {owner_clause}
                                 AND ({})
                             GROUP BY
                                 g.user_id,
@@ -672,8 +711,8 @@ pub fn game_log_query(
             ] {
                 if let Some(date) = db
                     .execute(
-                        &format!("SELECT created_at FROM {table} WHERE owner_id IN (0, @owner_id) ORDER BY id DESC LIMIT 1"),
-                        &scoped_params(owner_id).build(),
+                        &format!("SELECT created_at FROM {table} WHERE {owner_clause} ORDER BY id DESC LIMIT 1"),
+                        &owner_filter.params().build(),
                     )?
                     .first()
                     .map(|row| row_string(row, 0))
@@ -691,8 +730,8 @@ pub fn game_log_query(
             Ok(GameLogQueryOutput::PlayersFromInstanceRows(
                 db
                     .execute(
-                        "SELECT id, created_at, display_name, user_id, time, type FROM gamelog_join_leave WHERE owner_id IN (0, @owner_id) AND location = @location ORDER BY id ASC",
-                        &scoped_params(owner_id).set("location", location.trim()).build(),
+                        &format!("SELECT id, created_at, display_name, user_id, time, type FROM gamelog_join_leave WHERE {owner_clause} AND location = @location ORDER BY id ASC"),
+                        &owner_filter.params().set("location", location.trim()).build(),
                     )?
                     .into_iter()
                     .map(|row| GameLogInstancePlayerEventOutput {
@@ -710,13 +749,13 @@ pub fn game_log_query(
             let created_at = created_at.trim().to_string();
             let row = db
                 .execute(
-                    "SELECT created_at, location, world_id, world_name, group_name
+                    &format!("SELECT created_at, location, world_id, world_name, group_name
                      FROM gamelog_location
-                     WHERE owner_id IN (0, @owner_id)
+                     WHERE {owner_clause}
                        AND created_at <= @created_at
                      ORDER BY created_at DESC
-                     LIMIT 1",
-                    &scoped_params(owner_id)
+                     LIMIT 1"),
+                    &owner_filter.params()
                         .set("created_at", created_at)
                         .build(),
                 )?
@@ -742,14 +781,14 @@ pub fn game_log_query(
             let before_date = before_date.trim().to_string();
             Ok(GameLogQueryOutput::JoinLeaveRange(
                 db.execute(
-                    "SELECT created_at, type, display_name, user_id
+                    &format!("SELECT created_at, type, display_name, user_id
                          FROM gamelog_join_leave
-                         WHERE owner_id IN (0, @owner_id)
+                         WHERE {owner_clause}
                            AND location = @location
                            AND created_at >= @after_date
                            AND created_at <= @before_date
-                         ORDER BY created_at ASC",
-                    &scoped_params(owner_id)
+                         ORDER BY created_at ASC"),
+                    &owner_filter.params()
                         .set("location", location)
                         .set("after_date", after_date)
                         .set("before_date", before_date)
@@ -769,12 +808,12 @@ pub fn game_log_query(
             let location = location.trim().to_string();
             Ok(GameLogQueryOutput::PlayerDetailFromInstance(
                 db.execute(
-                    "SELECT created_at, display_name, user_id, time
+                    &format!("SELECT created_at, display_name, user_id, time
                          FROM gamelog_join_leave
-                         WHERE owner_id IN (0, @owner_id)
+                         WHERE {owner_clause}
                            AND location = @location AND type = 'OnPlayerLeft'
-                         ORDER BY created_at ASC",
-                    &scoped_params(owner_id).set("location", location).build(),
+                         ORDER BY created_at ASC"),
+                    &owner_filter.params().set("location", location).build(),
                 )?
                 .into_iter()
                 .map(|row| GameLogPlayerDetailOutput {
@@ -790,12 +829,12 @@ pub fn game_log_query(
             let user_id = user_id.trim().to_string();
             Ok(GameLogQueryOutput::PreviousDisplayNamesByUserId(
                 db.execute(
-                    "SELECT created_at, display_name
+                    &format!("SELECT created_at, display_name
                          FROM gamelog_join_leave
-                         WHERE owner_id IN (0, @owner_id)
+                         WHERE {owner_clause}
                            AND user_id = @user_id
-                         ORDER BY id DESC",
-                    &scoped_params(owner_id).set("user_id", user_id).build(),
+                         ORDER BY id DESC"),
+                    &owner_filter.params().set("user_id", user_id).build(),
                 )?
                 .into_iter()
                 .map(|row| GameLogPreviousDisplayNameOutput {
@@ -807,8 +846,8 @@ pub fn game_log_query(
         }
         GameLogQuery::InstanceTimes {} => Ok(GameLogQueryOutput::InstanceTimes(
             db.execute(
-                "SELECT location, time FROM gamelog_location WHERE owner_id IN (0, @owner_id)",
-                &scoped_params(owner_id).build(),
+                &format!("SELECT location, time FROM gamelog_location WHERE {owner_clause}"),
+                &owner_filter.params().build(),
             )?
             .into_iter()
             .map(|row| GameLogInstanceTimeOutput {
@@ -824,8 +863,8 @@ pub fn game_log_query(
             if !from_date.is_empty() {
                 if let Some(row) = db
                     .execute(
-                        "SELECT created_at, time FROM gamelog_location WHERE owner_id IN (0, @owner_id) AND created_at < @from_date ORDER BY created_at DESC LIMIT 1",
-                        &scoped_params(owner_id).set("from_date", from_date.clone()).build(),
+                        &format!("SELECT created_at, time FROM gamelog_location WHERE {owner_clause} AND created_at < @from_date ORDER BY created_at DESC LIMIT 1"),
+                        &owner_filter.params().set("from_date", from_date.clone()).build(),
                     )?
                     .first()
                     .cloned()
@@ -836,8 +875,8 @@ pub fn game_log_query(
                     });
                 }
             }
-            let mut clauses = vec!["owner_id IN (0, @owner_id)"];
-            let mut db_params = scoped_param_map(owner_id);
+            let mut clauses = Vec::new();
+            let mut db_params = owner_filter.param_map();
             if !from_date.is_empty() {
                 clauses.push("created_at >= @from_date");
                 db_params.insert("@from_date".into(), Value::String(from_date));
@@ -846,11 +885,17 @@ pub fn game_log_query(
                 clauses.push("created_at < @to_date");
                 db_params.insert("@to_date".into(), Value::String(to_date));
             }
-            let date_clause = format!("WHERE {}", clauses.join(" AND "));
-            for row in db.execute(
-                &format!("SELECT created_at, time FROM gamelog_location {date_clause} ORDER BY created_at"),
-                &db_params,
-            )? {
+            // owner 过滤必须以命名占位符出现在语句模板里（架构审计可识别），
+            // 日期条件作为附加段拼在后面。
+            let sql = if clauses.is_empty() {
+                format!("SELECT created_at, time FROM gamelog_location WHERE {owner_clause} ORDER BY created_at")
+            } else {
+                format!(
+                    "SELECT created_at, time FROM gamelog_location WHERE {owner_clause} AND ({date_filters}) ORDER BY created_at",
+                    date_filters = clauses.join(" AND ")
+                )
+            };
+            for row in db.execute(&sql, &db_params)? {
                 rows.push(GameLogOnlineSessionOutput {
                     created_at: row_string(&row, 0),
                     time: row_i64(&row, 1),
@@ -867,8 +912,8 @@ pub fn game_log_query(
             Ok(GameLogQueryOutput::OnlineSessionsAfter(
                 db
                     .execute(
-                        &format!("SELECT created_at, time FROM gamelog_location WHERE owner_id IN (0, @owner_id) AND created_at {op} @after ORDER BY created_at"),
-                        &scoped_params(owner_id).set("after", after).build(),
+                        &format!("SELECT created_at, time FROM gamelog_location WHERE {owner_clause} AND created_at {op} @after ORDER BY created_at"),
+                        &owner_filter.params().set("after", after).build(),
                     )?
                     .into_iter()
                     .map(|row| GameLogOnlineSessionOutput {
@@ -885,8 +930,8 @@ pub fn game_log_query(
             Ok(GameLogQueryOutput::InstanceJoinHistory(
                 db
                     .execute(
-                        "SELECT created_at, location FROM gamelog_join_leave WHERE owner_id IN (0, @owner_id) AND user_id = @user_id AND created_at > @created_at ORDER BY created_at DESC",
-                        &scoped_params(owner_id)
+                        &format!("SELECT created_at, location FROM gamelog_join_leave WHERE {owner_clause} AND user_id = @user_id AND created_at > @created_at ORDER BY created_at DESC"),
+                        &owner_filter.params()
                             .set("user_id", user_id.trim())
                             .set("created_at", created_at.trim())
                             .build(),
@@ -902,8 +947,8 @@ pub fn game_log_query(
         GameLogQuery::WorldNameByWorldId { world_id } => {
             let world_name = db
                 .execute(
-                    "SELECT world_name FROM gamelog_location WHERE owner_id IN (0, @owner_id) AND world_id = @world_id ORDER BY id DESC LIMIT 1",
-                    &scoped_params(owner_id).set("world_id", world_id.trim()).build(),
+                    &format!("SELECT world_name FROM gamelog_location WHERE {owner_clause} AND world_id = @world_id ORDER BY id DESC LIMIT 1"),
+                    &owner_filter.params().set("world_id", world_id.trim()).build(),
                 )?
                 .first()
                 .map(|row| row_string(row, 0))
@@ -913,8 +958,8 @@ pub fn game_log_query(
         GameLogQuery::UserIdFromDisplayName { display_name } => {
             let user_id = db
                 .execute(
-                    "SELECT user_id FROM gamelog_join_leave WHERE owner_id IN (0, @owner_id) AND display_name = @display_name AND user_id != '' ORDER BY id DESC LIMIT 1",
-                    &scoped_params(owner_id).set("display_name", display_name.trim()).build(),
+                    &format!("SELECT user_id FROM gamelog_join_leave WHERE {owner_clause} AND display_name = @display_name AND user_id != '' ORDER BY id DESC LIMIT 1"),
+                    &owner_filter.params().set("display_name", display_name.trim()).build(),
                 )?
                 .first()
                 .map(|row| row_string(row, 0))

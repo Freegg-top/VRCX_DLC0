@@ -8,6 +8,11 @@ import { userImage } from '@/services/entityMediaService';
 import { DEFAULT_TABLE_PAGE_SIZES } from '@/shared/constants/settings';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useModalStore } from '@/state/modalStore';
+import {
+    useFocusedAccountDisplayName,
+    useOwnerDataScopeKey,
+    useOwnerScopeKind
+} from '@/state/ownerDataScope';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
@@ -55,6 +60,11 @@ export function useFriendNetworkPageState() {
         [tablePageSizes]
     );
     const analysis = useFriendNetworkAnalysisStore();
+    // 数据范围由仓储层决定（聚焦 = 该账号 / 聚合 = 全部账号）；
+    // 页面只负责在范围变化时丢掉旧数据，并让标题显示范围对应的账号。
+    const ownerScopeKey = useOwnerDataScopeKey();
+    const ownerScopeKind = useOwnerScopeKind();
+    const focusedAccountDisplayName = useFocusedAccountDisplayName();
 
     const [pool, setPool] = useState<FriendNetworkPoolUser[]>([]);
     const [metLoaded, setMetLoaded] = useState(false);
@@ -66,13 +76,20 @@ export function useFriendNetworkPageState() {
         resolveInitialPageSize(pageSizes)
     );
     const currentUserIdRef = useRef(currentUserId);
+    const ownerScopeKeyRef = useRef(ownerScopeKey);
     const metLoadingRef = useRef(false);
 
     useEffect(() => {
         currentUserIdRef.current = currentUserId;
     }, [currentUserId]);
 
-    // 登出 / 切换账号：清空内存状态，防止旧账号数据污染新账号。
+    useEffect(() => {
+        ownerScopeKeyRef.current = ownerScopeKey;
+    }, [ownerScopeKey]);
+
+    // 登出 / 切换账号 / 聚焦与聚合范围切换：清空内存状态，防止旧范围的数据污染新范围。
+    // 范围切换不自动重载：加载「遇到过的玩家」会触发后台 1 人/秒的反查，
+    // 留给用户显式点击「加载」，与今天的账号切换行为一致。
     useEffect(() => {
         resetFriendNetworkAnalysis();
         setPool([]);
@@ -80,10 +97,11 @@ export function useFriendNetworkPageState() {
         setLoadError('');
         setSelectedFriendId('');
         setPageNum(1);
-    }, [currentUserId]);
+    }, [currentUserId, ownerScopeKey]);
 
     const loadMetUsers = useCallback(async () => {
         const expectedUserId = currentUserIdRef.current;
+        const expectedScopeKey = ownerScopeKeyRef.current;
         if (metLoadingRef.current || !expectedUserId) {
             return null;
         }
@@ -92,8 +110,11 @@ export function useFriendNetworkPageState() {
         setLoadError('');
         try {
             const logRows = await friendNetworkRepository.getMetUsers();
-            // 等待期间登出/切换账号：丢弃旧账号的数据。
-            if (currentUserIdRef.current !== expectedUserId) {
+            // 等待期间登出/切换账号或换了范围：丢弃旧范围的数据。
+            if (
+                currentUserIdRef.current !== expectedUserId ||
+                ownerScopeKeyRef.current !== expectedScopeKey
+            ) {
                 return null;
             }
             const nextPool = mergeMetPool({
@@ -103,7 +124,10 @@ export function useFriendNetworkPageState() {
             });
             setPool(nextPool);
             await ensurePersistedLoaded();
-            if (currentUserIdRef.current !== expectedUserId) {
+            if (
+                currentUserIdRef.current !== expectedUserId ||
+                ownerScopeKeyRef.current !== expectedScopeKey
+            ) {
                 return null;
             }
             seedPersistedResults(nextPool.map((user) => user.userId));
@@ -240,11 +264,13 @@ export function useFriendNetworkPageState() {
         },
         currentUserDisplayName,
         currentUserId,
+        focusedAccountDisplayName,
         friendOptions,
         isFriendsLoaded,
         loadError,
         metLoaded,
         metLoading,
+        ownerScopeKind,
         page: {
             num: safePageNum,
             size: pageSize,

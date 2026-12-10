@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 
 import type { AccountPresence } from '@/platform/tauri/bindings';
+import { isRealInstance } from '@/shared/utils/location';
 
 /**
  * 实时在场副行文案：`状态描述 · 位置`。
@@ -10,6 +11,8 @@ import type { AccountPresence } from '@/platform/tauri/bindings';
  * 调用方回退到账号同步状态文案（accountSyncStatusText）。
  *
  * `worldName` 由服务层用 worldId 查本地 world 缓存补齐；查不到时回退位置原文。
+ * 非实例位置（offline / offline:offline / traveling / private 等引导期瞬态）
+ * 不是可读地点，不拼进副行 —— 否则聚合卡会出现「在线 · offline:offline」。
  */
 export function accountPresenceLine(
     t: TFunction,
@@ -22,6 +25,8 @@ export function accountPresenceLine(
     const stateText =
         presence.statusDescription ||
         t(`accounts.aggregate.presence.${presence.state}`);
-    const place = presence.worldName || presence.location;
+    const place =
+        presence.worldName ||
+        (isRealInstance(presence.location) ? presence.location : '');
     return place ? `${stateText} · ${place}` : stateText;
 }

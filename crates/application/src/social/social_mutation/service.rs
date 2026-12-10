@@ -418,6 +418,9 @@ fn fallback_accept(
     let history_entry = history_entry("Friend", target_user_id, target_display_name);
     // 头像必须在 entry 移入闭包前取出（接受好友事件里的资料行通常带头像）。
     let avatar_url = entry.record.avatar_url().to_string();
+    // 接受好友事件的资料行通常带完整档案，一并落库，避免新好友第一条名册行
+    // 只有名字 / 头像、等下一轮温备才有签名与横幅。
+    let profile_json = vrcx_0_core::friends::friend_profile_json_from_record(&entry.record);
     let result = deps
         .realtime
         .run_scoped_friend_log_upsert(owner_user_id, endpoint, entry, || {
@@ -429,6 +432,7 @@ fn fallback_accept(
                     trust_level: None,
                     friend_number: Value::Null,
                     avatar_url,
+                    profile_json,
                 },
                 FriendLogUpsertOptionsInput {
                     history_entry: Some(history_entry),

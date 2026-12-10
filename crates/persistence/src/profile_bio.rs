@@ -279,6 +279,7 @@ mod tests {
                 trust_level: None,
                 friend_number: friend_number.into(),
                 avatar_url: String::new(),
+                profile_json: None,
             },
             FriendLogUpsertOptionsInput::default(),
         )

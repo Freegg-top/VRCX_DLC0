@@ -9,9 +9,14 @@
  * → runtime-host-desktop → src-tauri command；owner 由后端从活跃会话推导，
  * 前端不传 owner。命令失败时由调用方降级（读失败 → 空态，存失败 →
  * 仅本次会话），不崩页面。
+ *
+ * 多账号（第二波）：读快照命令带可选 `ownerUserIds`（聚焦单账号 / 聚合全部），
+ * 单账号 / 总开关关时不传参数；写快照仍是单账号写，保持不传。
  */
 import { commands } from '@/platform/tauri/bindings';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { isRecord } from '@/shared/utils/record';
+import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 /** 快照里的一个群组：id 必填，name 允许为空（读侧用 id 兜底显示）。 */
 export type FriendGroupRef = {
@@ -89,7 +94,10 @@ function normalizeRow(value: unknown): FriendGroupSnapshotRow | null {
 
 /** 读取当前账号全部好友的群组快照（owner 由后端推导）。 */
 async function getSnapshots(): Promise<FriendGroupSnapshotRow[]> {
-    const rows: unknown = await commands.appFriendGroupsSnapshotGet();
+    const rows: unknown = await callWithOwnerScope(
+        commands.appFriendGroupsSnapshotGet,
+        getOwnerDataScope()
+    );
     if (!Array.isArray(rows)) {
         return [];
     }

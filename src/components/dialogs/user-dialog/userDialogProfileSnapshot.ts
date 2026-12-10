@@ -1,3 +1,4 @@
+import { isSecondaryRosterRow } from '@/domain/friends/types';
 import userProfileRepository from '@/repositories/userProfileRepository';
 import { mergeCurrentUserPresenceFields } from '@/shared/utils/currentUserPresence';
 import { isRecord } from '@/shared/utils/record';
@@ -59,6 +60,22 @@ const LOCAL_SNAPSHOT_REFRESH_FIELDS = [
     '$travelingToLocation',
     '$travelingToTime'
 ];
+
+/**
+ * 副账号名册行里「只当初始值」的字段。
+ *
+ * 活跃账号名册的 `status` / `statusDescription` 来自实时投影，本地比远端准，
+ * 所以默认本地覆盖远端；但副账号行来自落库快照 / 第二通道，可能比资料卡
+ * 按需拉到的远端档案旧（远端 dialog 查询缓存只有 60s）。这类行只把签名 /
+ * 状态当开场值：远端有值就以远端为准，拉取失败时仍保留行里的值兜底。
+ *
+ * 在场类字段（`$presence` / `location` / `state` …）不在此列 —— 行里的在场
+ * 就是合流视图显示的那一份，资料卡要跟列表保持一致。
+ */
+const SECONDARY_SNAPSHOT_DEFERRED_FIELDS = new Set([
+    'status',
+    'statusDescription'
+]);
 
 const ID_ONLY_SEED_FIELDS = new Set([
     'id',
@@ -338,7 +355,13 @@ export function mergeLocalSnapshotIntoProfile(
     }
 
     const merged: UserDialogProfileRecord = { ...localSnapshot, ...profile };
+    // 副账号名册行：签名 / 状态只当初始值，远端有值就以远端为准
+    // （落库快照可能比按需拉到的档案旧，详见 SECONDARY_SNAPSHOT_DEFERRED_FIELDS）。
+    const deferToRemote = isSecondaryRosterRow(localSnapshot);
     for (const field of LOCAL_SNAPSHOT_REFRESH_FIELDS) {
+        if (deferToRemote && SECONDARY_SNAPSHOT_DEFERRED_FIELDS.has(field)) {
+            continue;
+        }
         if (hasRefreshValue(localSnapshot[field])) {
             merged[field] = localSnapshot[field];
         }

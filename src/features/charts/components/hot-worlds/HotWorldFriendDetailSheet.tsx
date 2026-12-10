@@ -6,10 +6,13 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountSigil } from '@/components/accounts/AccountSigil';
+import { useMultiAccountUi } from '@/components/accounts/useMultiAccountMode';
 import type {
     HotWorldFriendDetailRow,
     HotWorldRow
 } from '@/repositories/hotWorldsRepository';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { Separator } from '@/ui/shadcn/separator';
 import {
     Sheet,
@@ -18,6 +21,52 @@ import {
     SheetTitle
 } from '@/ui/shadcn/sheet';
 import { Spinner } from '@/ui/shadcn/spinner';
+
+/**
+ * Sheet 里的一位好友。
+ *
+ * 聚合态后端按「账号 × 好友」成行：同一位好友在两个账号下各占一行，
+ * 所以 key 必须带 owner；多账号 UI 可见时用纹章标出来源
+ * （单账号不显示，保持今天的外观）。
+ */
+function HotWorldFriendRow({
+    friend,
+    onOpenUser
+}: {
+    friend: HotWorldFriendDetailRow;
+    onOpenUser: (userId: string) => void;
+}) {
+    const multiAccountUi = useMultiAccountUi();
+    const ownerUserId = friend.ownerUserId?.trim() || '';
+    const identity = useAccountRegistryStore((state) =>
+        ownerUserId ? (state.identitiesById[ownerUserId] ?? null) : null
+    );
+    const ownerName = useAccountRegistryStore((state) =>
+        ownerUserId ? (state.accountsById[ownerUserId]?.displayName ?? '') : ''
+    );
+
+    return (
+        <button
+            type="button"
+            className="hover:bg-accent flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors"
+            onClick={() => onOpenUser(friend.userId)}
+        >
+            {multiAccountUi && identity ? (
+                <AccountSigil
+                    identity={identity}
+                    size={14}
+                    label={ownerName || ownerUserId}
+                />
+            ) : null}
+            <span className="min-w-0 flex-1 truncate">
+                {friend.displayName}
+            </span>
+            <span className="bg-muted text-muted-foreground shrink-0 rounded-md px-1.5 py-0.5 text-[11px] tabular-nums">
+                {friend.visitCount}×
+            </span>
+        </button>
+    );
+}
 
 /**
  * 「热门世界」好友详情 Sheet：点榜单行展开，列出访问过该世界的好友
@@ -112,21 +161,11 @@ export function HotWorldFriendDetailSheet({
                             ) : (
                                 <div className="space-y-0.5">
                                     {friendDetail.map((friend) => (
-                                        <button
-                                            key={friend.userId}
-                                            type="button"
-                                            className="hover:bg-accent flex w-full cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors"
-                                            onClick={() =>
-                                                onOpenUser(friend.userId)
-                                            }
-                                        >
-                                            <span className="min-w-0 flex-1 truncate">
-                                                {friend.displayName}
-                                            </span>
-                                            <span className="bg-muted text-muted-foreground shrink-0 rounded-md px-1.5 py-0.5 text-[11px] tabular-nums">
-                                                {friend.visitCount}×
-                                            </span>
-                                        </button>
+                                        <HotWorldFriendRow
+                                            key={`${friend.ownerUserId ?? ''}:${friend.userId}`}
+                                            friend={friend}
+                                            onOpenUser={onOpenUser}
+                                        />
                                     ))}
                                 </div>
                             )}

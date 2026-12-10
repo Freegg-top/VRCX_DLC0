@@ -52,9 +52,29 @@ fn insert_gps(
     location: &str,
     world_name: &str,
 ) {
+    insert_gps_for_prefix(
+        db,
+        USER_PREFIX,
+        created_at,
+        user_id,
+        display_name,
+        location,
+        world_name,
+    );
+}
+
+fn insert_gps_for_prefix(
+    db: &DatabaseService,
+    user_prefix: &str,
+    created_at: &str,
+    user_id: &str,
+    display_name: &str,
+    location: &str,
+    world_name: &str,
+) {
     db.execute_non_query(
         &format!(
-            "INSERT INTO {USER_PREFIX}_feed_gps
+            "INSERT INTO {user_prefix}_feed_gps
                 (created_at, user_id, display_name, location, world_name, previous_location, time, group_name)
              VALUES (@created_at, @user_id, @display_name, @location, @world_name, '', 0, '')"
         ),
@@ -329,4 +349,143 @@ fn hot_world_friend_detail_filters_by_world_and_orders_by_visits() {
     assert!(hot_world_friend_detail(&db, owner, "   ", 30)
         .unwrap()
         .is_empty());
+}
+
+#[test]
+fn hot_worlds_for_owners_unions_two_accounts() {
+    let db = test_db("owners-union");
+    let owner_a = OwnerId::new("usr_owner_a");
+    let owner_b = OwnerId::new("usr_owner_b");
+    ensure_realtime_tables(&db, "usrownera").unwrap();
+    ensure_realtime_tables(&db, "usrownerb").unwrap();
+    let at_1d = days_ago(1);
+    let at_2d = days_ago(2);
+
+    // A 账号：Alice 去 wrld_shared，Bob 也去 wrld_shared。
+    insert_gps_for_prefix(
+        &db,
+        "usrownera",
+        &at_1d,
+        "usr_friend_a",
+        "Alice",
+        "wrld_shared:1",
+        "Shared",
+    );
+    insert_gps_for_prefix(
+        &db,
+        "usrownera",
+        &at_2d,
+        "usr_friend_b",
+        "Bob",
+        "wrld_shared:2",
+        "Shared",
+    );
+    // B 账号：同一位 Alice 同一实例再出现一次（unique_friends 不能重复计）。
+    insert_gps_for_prefix(
+        &db,
+        "usrownerb",
+        &at_1d,
+        "usr_friend_a",
+        "Alice",
+        "wrld_shared:1",
+        "Shared",
+    );
+    // B 账号独有的世界。
+    insert_gps_for_prefix(
+        &db,
+        "usrownerb",
+        &at_2d,
+        "usr_friend_c",
+        "Carol",
+        "wrld_only_b:1",
+        "Only B",
+    );
+
+    let merged = hot_worlds_for_owners(&db, &[owner_a.clone(), owner_b], 30).unwrap();
+    assert_eq!(merged.len(), 2);
+    assert_eq!(merged[0].world_id, "wrld_shared");
+    assert_eq!(merged[0].visit_count, 3);
+    assert_eq!(merged[0].unique_friends, 2);
+    assert_eq!(merged[0].last_visited, at_1d);
+    assert_eq!(merged[1].world_id, "wrld_only_b");
+    assert_eq!(merged[1].visit_count, 1);
+    assert_eq!(merged[1].unique_friends, 1);
+
+    // 单账号旧路径只看自己的表。
+    let single = hot_worlds(&db, owner_a, 30).unwrap();
+    assert_eq!(single.len(), 1);
+    assert_eq!(single[0].world_id, "wrld_shared");
+    assert_eq!(single[0].visit_count, 2);
+}
+
+#[test]
+fn hot_world_friend_detail_for_owners_marks_source_account() {
+    let db = test_db("owners-detail");
+    let owner_a = OwnerId::new("usr_owner_a");
+    let owner_b = OwnerId::new("usr_owner_b");
+    ensure_realtime_tables(&db, "usrownera").unwrap();
+    ensure_realtime_tables(&db, "usrownerb").unwrap();
+    let at_1d = days_ago(1);
+    let at_2d = days_ago(2);
+
+    insert_gps_for_prefix(
+        &db,
+        "usrownera",
+        &at_1d,
+        "usr_bob",
+        "Bob",
+        "wrld_hot:1",
+        "Hot World",
+    );
+    insert_gps_for_prefix(
+        &db,
+        "usrownera",
+        &at_2d,
+        "usr_bob",
+        "Bob",
+        "wrld_hot:2",
+        "Hot World",
+    );
+    insert_gps_for_prefix(
+        &db,
+        "usrownera",
+        &at_1d,
+        "usr_alice",
+        "Alice",
+        "wrld_hot:1",
+        "Hot World",
+    );
+    insert_gps_for_prefix(
+        &db,
+        "usrownerb",
+        &at_1d,
+        "usr_bob",
+        "Bob",
+        "wrld_hot:1",
+        "Hot World",
+    );
+
+    let merged =
+        hot_world_friend_detail_for_owners(&db, &[owner_a.clone(), owner_b], "wrld_hot", 30)
+            .unwrap();
+    assert_eq!(
+        merged
+            .iter()
+            .map(|row| (
+                row.owner_user_id.as_str(),
+                row.user_id.as_str(),
+                row.visit_count
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            ("usr_owner_a", "usr_bob", 2),
+            ("usr_owner_a", "usr_alice", 1),
+            ("usr_owner_b", "usr_bob", 1),
+        ]
+    );
+
+    // 单账号旧路径返回行也带来源账号。
+    let single = hot_world_friend_detail(&db, owner_a, "wrld_hot", 30).unwrap();
+    assert_eq!(single.len(), 2);
+    assert!(single.iter().all(|row| row.owner_user_id == "usr_owner_a"));
 }

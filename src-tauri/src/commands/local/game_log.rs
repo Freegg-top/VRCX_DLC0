@@ -16,6 +16,7 @@ use vrcx_0_contracts::game_log::{
     GameLogWriteKind,
 };
 use vrcx_0_contracts::game_log_query::{GameLogQuery, GameLogQueryOutput};
+use vrcx_0_core::OwnerId;
 use vrcx_0_host_desktop::host_capabilities::{require_host_capability_supported, HostCapability};
 
 #[tauri::command(async)]
@@ -90,9 +91,13 @@ pub async fn app__game_log_instance_delete_by_location(
 pub async fn app__game_log_query(
     state: State<'_, AppState>,
     query: GameLogQuery,
+    owner_user_ids: Option<Vec<OwnerId>>,
 ) -> Result<GameLogQueryOutput, AppError> {
     let local_data = state.runtime_host().local_data().clone();
-    run_blocking("game log query", move || local_data.game_log_query(query)).await
+    run_blocking("game log query", move || {
+        local_data.game_log_query(query, owner_user_ids)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -100,10 +105,11 @@ pub async fn app__game_log_query(
 pub async fn app__game_log_previous_instances_by_group_id(
     state: State<'_, AppState>,
     group_id: String,
+    owner_user_ids: Option<Vec<OwnerId>>,
 ) -> Result<Vec<GameLogPreviousInstanceGroupOutput>, AppError> {
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("game log previous instances query", move || {
-        local_data.previous_instances_by_group_id(group_id)
+        local_data.previous_instances_by_group_id(group_id, owner_user_ids)
     })
     .await
 }
@@ -113,10 +119,11 @@ pub async fn app__game_log_previous_instances_by_group_id(
 pub async fn app__game_log_previous_instances_by_world_id(
     state: State<'_, AppState>,
     world_id: String,
+    owner_user_ids: Option<Vec<OwnerId>>,
 ) -> Result<Vec<GameLogPreviousInstanceWorldOutput>, AppError> {
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("game log previous instances by world query", move || {
-        local_data.previous_instances_by_world_id(world_id)
+        local_data.previous_instances_by_world_id(world_id, owner_user_ids)
     })
     .await
 }

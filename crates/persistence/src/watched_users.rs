@@ -1,8 +1,10 @@
+use std::collections::HashMap;
+
 use crate::common::{normalize_text, now_iso, row_string, ParamsBuilder};
 use crate::config;
 use crate::database::schema::{ensure_user_store_tables, table_column_names};
 use crate::database::DatabaseService;
-use crate::ownership::OwnerId;
+use crate::ownership::{normalized_owner_user_ids, OwnerId};
 use crate::realtime::normalize_user_table_prefix;
 use crate::Error;
 pub use vrcx_0_contracts::watched_users::WatchedUser;
@@ -31,7 +33,42 @@ pub fn watched_users_list(
     db: &DatabaseService,
     owner_user_id: OwnerId,
 ) -> Result<Vec<WatchedUser>, Error> {
-    let owner_user_id = normalize_text(owner_user_id.as_str());
+    watched_users_list_for_owners(db, std::slice::from_ref(&owner_user_id))
+}
+
+/// 跨账号关注列表：各账号分表逐表读取后按 user_id 合并，
+/// 同一玩家被多个账号关注时保留最早加入的那条（`added_at` 取最小，
+/// 相同时间保留列表中靠前账号的展示名），输出仍按加入时间升序。
+pub fn watched_users_list_for_owners(
+    db: &DatabaseService,
+    owner_user_ids: &[OwnerId],
+) -> Result<Vec<WatchedUser>, Error> {
+    let owners = normalized_owner_user_ids(owner_user_ids);
+    let mut merged = HashMap::<String, WatchedUser>::new();
+    for owner_user_id in &owners {
+        for row in watched_users_list_one(db, owner_user_id)? {
+            match merged.get(row.user_id.as_str()) {
+                Some(existing) if existing.added_at <= row.added_at => continue,
+                _ => {
+                    merged.insert(row.user_id.clone(), row);
+                }
+            }
+        }
+    }
+    let mut rows = merged.into_values().collect::<Vec<_>>();
+    rows.sort_by(|left, right| {
+        left.added_at
+            .cmp(&right.added_at)
+            .then_with(|| left.user_id.cmp(&right.user_id))
+    });
+    Ok(rows)
+}
+
+fn watched_users_list_one(
+    db: &DatabaseService,
+    owner_user_id: &str,
+) -> Result<Vec<WatchedUser>, Error> {
+    let owner_user_id = normalize_text(owner_user_id);
     if owner_user_id.is_empty() {
         return Ok(Vec::new());
     }

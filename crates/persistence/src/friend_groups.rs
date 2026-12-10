@@ -1,7 +1,9 @@
+use std::collections::BTreeMap;
+
 use crate::common::{normalize_text, now_iso, row_string, ParamsBuilder};
 use crate::database::schema::ensure_user_store_tables;
 use crate::database::DatabaseService;
-use crate::ownership::OwnerId;
+use crate::ownership::{normalized_owner_user_ids, OwnerId};
 use crate::realtime::normalize_user_table_prefix;
 use crate::Error;
 pub use vrcx_0_contracts::friend_groups::{
@@ -11,16 +13,50 @@ pub use vrcx_0_contracts::friend_groups::{
 #[cfg(test)]
 mod tests;
 
-/// 读取当前账号已持久化的全部好友分组快照。
+/// 读取一个账号已持久化的全部好友分组快照。
 ///
-/// 表名按 `user_prefix` 分账号隔离，查询天然只命中当前账号；
+/// 表名按 `user_prefix` 分账号隔离，查询天然只命中该账号；
 /// 旧数据里 `group_ids` 不是合法 JSON 数组时该行按「没有分组」处理，
 /// 空 `user_id` 行直接跳过。owner 为空时返回空列表（尚未登录）。
 pub fn friend_group_snapshot_list(
     db: &DatabaseService,
     owner_user_id: OwnerId,
 ) -> Result<Vec<FriendGroupSnapshotOutput>, Error> {
-    let owner_user_id = normalize_text(owner_user_id.as_str());
+    friend_group_snapshot_list_for_owners(db, std::slice::from_ref(&owner_user_id))
+}
+
+/// 跨账号好友分组快照：各账号分表逐表读取后按 user_id 合并，
+/// 同一好友在多个账号下看到的分组取并集（按分组 id 去重，先见先得），
+/// `updated_at` 取最新的一份。输出仍按 user_id 升序。
+pub fn friend_group_snapshot_list_for_owners(
+    db: &DatabaseService,
+    owner_user_ids: &[OwnerId],
+) -> Result<Vec<FriendGroupSnapshotOutput>, Error> {
+    let owners = normalized_owner_user_ids(owner_user_ids);
+    let mut merged = BTreeMap::<String, FriendGroupSnapshotOutput>::new();
+    for owner_user_id in &owners {
+        for row in friend_group_snapshot_list_one(db, owner_user_id)? {
+            match merged.get_mut(row.user_id.as_str()) {
+                Some(existing) => {
+                    merge_friend_groups(&mut existing.groups, &row.groups);
+                    if row.updated_at > existing.updated_at {
+                        existing.updated_at = row.updated_at;
+                    }
+                }
+                None => {
+                    merged.insert(row.user_id.clone(), row);
+                }
+            }
+        }
+    }
+    Ok(merged.into_values().collect())
+}
+
+fn friend_group_snapshot_list_one(
+    db: &DatabaseService,
+    owner_user_id: &str,
+) -> Result<Vec<FriendGroupSnapshotOutput>, Error> {
+    let owner_user_id = normalize_text(owner_user_id);
     if owner_user_id.is_empty() {
         return Ok(Vec::new());
     }
@@ -48,6 +84,17 @@ pub fn friend_group_snapshot_list(
             })
         })
         .collect())
+}
+
+fn merge_friend_groups(
+    existing: &mut Vec<FriendGroupRefOutput>,
+    incoming: &[FriendGroupRefOutput],
+) {
+    for group in incoming {
+        if !existing.iter().any(|current| current.id == group.id) {
+            existing.push(group.clone());
+        }
+    }
 }
 
 /// 保存一份好友分组快照（按 (账号, user_id) 覆盖写）。

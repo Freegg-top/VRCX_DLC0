@@ -21,11 +21,11 @@ use vrcx_0_contracts::game_log_query::{
 };
 
 use super::{
-    ensure_game_log_tables, get_previous_instances_by_group_id, get_previous_instances_by_world_id,
-    write_batch as write_game_log_batch, GameLogEntryDeleteKind, GameLogEventEntry,
-    GameLogExternalEntry, GameLogJoinLeaveEntry, GameLogLocationEntry, GameLogLocationTimeUpdate,
-    GameLogPortalSpawnEntry, GameLogResourceLoadEntry, GameLogVideoPlayEntry, GameLogWriteBatch,
-    GameLogWriteKind,
+    ensure_game_log_tables, get_previous_instances_by_group_id_for_owners,
+    get_previous_instances_by_world_id_for_owners, write_batch as write_game_log_batch,
+    GameLogEntryDeleteKind, GameLogEventEntry, GameLogExternalEntry, GameLogJoinLeaveEntry,
+    GameLogLocationEntry, GameLogLocationTimeUpdate, GameLogPortalSpawnEntry,
+    GameLogResourceLoadEntry, GameLogVideoPlayEntry, GameLogWriteBatch, GameLogWriteKind,
 };
 
 mod mutations;
@@ -37,11 +37,13 @@ mod sql;
 #[cfg(test)]
 mod aggregate_stats_tests;
 #[cfg(test)]
+mod owner_scope_tests;
+#[cfg(test)]
 mod recent_lookup_tests;
 #[cfg(test)]
 mod test_support;
 
-use params::{scoped_param_map, scoped_params};
+use params::scoped_params;
 use rows::{
     game_log_base_columns, game_log_batch_for_kind, game_log_filter_flags,
     game_log_row_from_unified_row,
@@ -58,4 +60,4 @@ pub use mutations::{
     game_log_entries_add, game_log_entry_delete, game_log_instance_delete,
     game_log_instance_delete_by_location,
 };
-pub use query::game_log_query;
+pub use query::{game_log_query, game_log_query_for_owners};

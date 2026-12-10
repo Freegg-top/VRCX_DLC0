@@ -161,6 +161,9 @@ impl WarmSyncStore for LocalWarmSyncStore {
                     friend_number: entry.friend_number,
                     created_at: created_at.clone(),
                     avatar_url: entry.avatar_url.clone(),
+                    // 温备 REST 行提取出的档案子集：非活跃账号好友行离线
+                    // 渲染签名 / 头像框 / 横幅 / 特效的唯一来源。
+                    profile_json: entry.profile_json.clone(),
                     // 名册同步不强制写历史；改名 / 信任等级变化仍由 upsert 自行记录。
                     force_history: false,
                 })
@@ -540,6 +543,7 @@ mod tests {
             trust_level: "Known".into(),
             friend_number: 1,
             avatar_url: avatar_url.into(),
+            profile_json: None,
         };
         let roster = || {
             vrcx_0_persistence::friends::friend_log_current_list(db.as_ref(), "usr_owner".into())
@@ -572,6 +576,66 @@ mod tests {
         assert_eq!(
             roster()[0].avatar_url,
             "https://images.example/new-thumb.png"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_friend_roster_persists_profile_json_and_blank_does_not_clear_it() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "vrcx-0-warm-sync-profile-{}-{nonce}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Arc::new(DatabaseService::new(&dir.join("VRCX-0.sqlite3")).unwrap());
+        let store = LocalWarmSyncStore::new(Arc::clone(&db));
+        let upsert = |profile_json: Option<&str>| WarmSyncFriendUpsert {
+            user_id: "usr_friend".into(),
+            display_name: "Friend".into(),
+            trust_level: "Known".into(),
+            friend_number: 1,
+            avatar_url: String::new(),
+            profile_json: profile_json.map(str::to_string),
+        };
+        let roster = || {
+            vrcx_0_persistence::friends::friend_log_current_list(db.as_ref(), "usr_owner".into())
+                .unwrap()
+        };
+
+        store
+            .write_friend_roster(
+                "usr_owner",
+                &[upsert(Some(
+                    r#"{"status":"join me","bannerUrl":"https://images.example/banner.png"}"#,
+                ))],
+                &[],
+            )
+            .unwrap();
+        assert_eq!(
+            roster()[0].profile_json.as_deref(),
+            Some(r#"{"status":"join me","bannerUrl":"https://images.example/banner.png"}"#)
+        );
+
+        // 温备行没有档案信息时不覆盖已有档案快照。
+        store
+            .write_friend_roster("usr_owner", &[upsert(None)], &[])
+            .unwrap();
+        assert_eq!(
+            roster()[0].profile_json.as_deref(),
+            Some(r#"{"status":"join me","bannerUrl":"https://images.example/banner.png"}"#)
+        );
+
+        // 有档案时覆盖。
+        store
+            .write_friend_roster("usr_owner", &[upsert(Some(r#"{"status":"busy"}"#))], &[])
+            .unwrap();
+        assert_eq!(
+            roster()[0].profile_json.as_deref(),
+            Some(r#"{"status":"busy"}"#)
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

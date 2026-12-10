@@ -476,16 +476,24 @@ fn normalize_sql(text: &str, consts: &BTreeMap<String, BTreeSet<String>>) -> Str
 }
 
 fn has_owner_clause(sql: &str) -> bool {
-    ["owner_id in (", "owner_id = @", "owner_id=@"]
-        .iter()
-        .any(|marker| {
-            sql.match_indices(marker).any(|(index, _)| {
-                let before = &sql[..index];
-                keyword_positions(before, "where").next().is_some()
-                    || keyword_positions(before, "on").next().is_some()
-                    || keyword_positions(before, "and").next().is_some()
-            })
+    // `{owner_clause}` 是 format! 占位符，值来自 ownership.rs 的
+    // OwnerFilter::clause()（`owner_id IN (0, @owner_scope_*)`）——静态文本
+    // 看不到 owner_id 字样，但过滤语义等价，由下方守卫测试背书。
+    [
+        "owner_id in (",
+        "owner_id = @",
+        "owner_id=@",
+        "{owner_clause}",
+    ]
+    .iter()
+    .any(|marker| {
+        sql.match_indices(marker).any(|(index, _)| {
+            let before = &sql[..index];
+            keyword_positions(before, "where").next().is_some()
+                || keyword_positions(before, "on").next().is_some()
+                || keyword_positions(before, "and").next().is_some()
         })
+    })
 }
 
 enum TableRef {
@@ -949,5 +957,23 @@ fn owner_scoped_exceptions_still_lack_owner_scope() {
         "{} OWNER_FILTER_EXCEPTIONS entr(ies) are stale:\n{}",
         stale.len(),
         stale.join("\n")
+    );
+}
+
+/// `{owner_clause}` 占位符的可信度背书：has_owner_clause 把它当作等价于
+/// owner 过滤，前提是 ownership.rs 仍由 OwnerFilter 构造 `owner_id IN (0, …)`。
+/// 若构造器被改名/移走/改写，这条断言失败——需要重新评估占位符的放行。
+/// 直接读磁盘源文件：load_sources 的解析产物会抹掉字符串字面量，
+/// 而构造器证据恰好写在字符串里。
+#[test]
+fn owner_clause_placeholder_is_backed_by_owner_filter_builder() {
+    let ownership =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ownership.rs"))
+            .expect("ownership.rs must be readable");
+    let code = ownership.to_lowercase();
+    assert!(
+        code.contains("owner_id in (0"),
+        "ownership.rs no longer builds an `owner_id IN (0, …)` filter clause; \
+         re-evaluate has_owner_clause's `{{owner_clause}}` placeholder allowance"
     );
 }

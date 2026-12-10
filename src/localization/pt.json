@@ -8215,6 +8215,7 @@
         "aggregate": {
             "label": "Contas online",
             "focus_account": "Focar em {name}",
+            "all_accounts": "Todas as contas",
             "presence": {
                 "online": "Online",
                 "idle": "Inativo",

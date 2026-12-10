@@ -7512,6 +7512,7 @@
         "aggregate": {
             "label": "Comptes en ligne",
             "focus_account": "Cibler {name}",
+            "all_accounts": "Tous les comptes",
             "presence": {
                 "online": "En ligne",
                 "idle": "Inactif",

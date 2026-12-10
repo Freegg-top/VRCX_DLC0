@@ -1,4 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { useMultiAccountStore } from '@/state/multiAccountStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 const tauriMock = vi.hoisted(() => ({
     commands: {
@@ -119,10 +126,10 @@ describe('gameLogPersistenceRepository', () => {
 
         expect(
             tauriMock.commands.appGameLogPreviousInstancesByGroupId
-        ).toHaveBeenCalledWith('grp_target');
+        ).toHaveBeenCalledWith('grp_target', null);
         expect(
             tauriMock.commands.appGameLogPreviousInstancesByWorldId
-        ).toHaveBeenCalledWith('wrld_target');
+        ).toHaveBeenCalledWith('wrld_target', null);
         expect(Array.from(groupRows.values())).toEqual([
             expect.objectContaining({
                 location: 'wrld_group:1~group(grp_target)'
@@ -175,17 +182,129 @@ describe('gameLogPersistenceRepository', () => {
         const players =
             await gameLogRepository.getPlayersFromInstance('wrld_test:12345');
 
-        expect(tauriMock.commands.appGameLogQuery).toHaveBeenCalledWith({
-            kind: 'playersFromInstanceRows',
-            params: {
-                location: 'wrld_test:12345'
-            }
-        });
+        expect(tauriMock.commands.appGameLogQuery).toHaveBeenCalledWith(
+            {
+                kind: 'playersFromInstanceRows',
+                params: {
+                    location: 'wrld_test:12345'
+                }
+            },
+            null
+        );
         expect(players.get('usr_ava')).toMatchObject({
             created_at: '2026-01-01T12:00:00.000Z',
             left_at: '2026-01-01T12:12:00.000Z',
             time: 540_000,
             count: 2
+        });
+    });
+
+    describe('owner data scope', () => {
+        afterEach(() => {
+            resetOwnerScopeStores();
+        });
+
+        it('passes no owner argument for single-account users', async () => {
+            seedOwnerScopeAccounts(['usr_self']);
+
+            await gameLogRepository.getGamelogDatabase(10);
+            await gameLogRepository.getPreviousInstancesByGroupId('grp_a');
+            await gameLogRepository.getPreviousInstancesByWorldId({
+                id: 'wrld_a'
+            });
+            await gameLogRepository.getPreviousInstancesByUserId({
+                id: 'usr_a'
+            });
+
+            expect(tauriMock.commands.appGameLogQuery).toHaveBeenCalledWith(
+                {
+                    kind: 'recentDatabase',
+                    params: {
+                        dateOffset: expect.any(String),
+                        maxTableSize: 10
+                    }
+                },
+                null
+            );
+            expect(
+                tauriMock.commands.appGameLogPreviousInstancesByGroupId
+            ).toHaveBeenCalledWith('grp_a', null);
+            expect(
+                tauriMock.commands.appGameLogPreviousInstancesByWorldId
+            ).toHaveBeenCalledWith('wrld_a', null);
+            expect(
+                tauriMock.commands.appInstanceHistoryQuery
+            ).toHaveBeenCalledWith({
+                userId: 'usr_a',
+                dateFrom: '',
+                dateTo: '',
+                limit: 0
+            });
+        });
+
+        it('appends every account for the merged view', async () => {
+            seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+
+            await gameLogRepository.getGamelogDatabase(10);
+            await gameLogRepository.getPreviousInstancesByGroupId('grp_a');
+            await gameLogRepository.getPreviousInstancesByWorldId({
+                id: 'wrld_a'
+            });
+            await gameLogRepository.getPreviousInstancesByUserId({
+                id: 'usr_a'
+            });
+
+            const merged = ['usr_self', 'usr_other'];
+            expect(tauriMock.commands.appGameLogQuery).toHaveBeenCalledWith(
+                {
+                    kind: 'recentDatabase',
+                    params: {
+                        dateOffset: expect.any(String),
+                        maxTableSize: 10
+                    }
+                },
+                merged
+            );
+            expect(
+                tauriMock.commands.appGameLogPreviousInstancesByGroupId
+            ).toHaveBeenCalledWith('grp_a', merged);
+            expect(
+                tauriMock.commands.appGameLogPreviousInstancesByWorldId
+            ).toHaveBeenCalledWith('wrld_a', merged);
+            expect(
+                tauriMock.commands.appInstanceHistoryQuery
+            ).toHaveBeenCalledWith({
+                userId: 'usr_a',
+                dateFrom: '',
+                dateTo: '',
+                limit: 0
+            });
+        });
+
+        it('appends only the focused account', async () => {
+            seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+            focusOwnerScopeAccount('usr_other');
+
+            await gameLogRepository.getPreviousInstancesByWorldId({
+                id: 'wrld_a'
+            });
+
+            expect(
+                tauriMock.commands.appGameLogPreviousInstancesByWorldId
+            ).toHaveBeenCalledWith('wrld_a', ['usr_other']);
+        });
+
+        it('never sends an owner scope when the master toggle is off', async () => {
+            seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+            useMultiAccountStore.getState().setEnabled(false);
+
+            await gameLogRepository.getPreviousInstancesByWorldId({
+                id: 'wrld_a'
+            });
+
+            expect(
+                tauriMock.commands.appGameLogPreviousInstancesByWorldId
+            ).toHaveBeenCalledWith('wrld_a', null);
         });
     });
 });

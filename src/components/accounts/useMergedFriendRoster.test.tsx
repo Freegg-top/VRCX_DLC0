@@ -3,7 +3,11 @@
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { FriendRecord, FriendRosterById } from '@/domain/friends/types';
+import {
+    SECONDARY_ROSTER_ROW_FLAG,
+    type FriendRecord,
+    type FriendRosterById
+} from '@/domain/friends/types';
 import type { AccountRecord } from '@/shared/accounts/identity';
 import { useAccountRealtimeStore } from '@/state/accountRealtimeStore';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
@@ -172,6 +176,75 @@ describe('buildMergedFriendRoster', () => {
             'usr_only_other'
         ]);
         expect(merged.ownersByFriendId?.usr_only_other).toEqual(['usr_other']);
+    });
+
+    it('carries the secondary row profile onto the synthesized row', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    {
+                        userId: 'usr_b',
+                        displayName: 'B',
+                        avatarUrl: 'https://example.test/thumb.png',
+                        presence: null,
+                        profile: {
+                            status: 'join me',
+                            statusDescription: '在摸鱼',
+                            iconFrame: 'invt_frame',
+                            nameplateEffect: 'invt_nameplate',
+                            profileEffect: 'invt_effect',
+                            bannerUrl: 'https://example.test/banner.png',
+                            bannerType: 'image',
+                            bannerColor: 'ff00aa',
+                            iconUrl: 'https://example.test/full.png',
+                            badges: [{ id: 'bdg_1' }],
+                            ageVerified: true,
+                            allowAvatarCopying: false
+                        }
+                    }
+                ])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+
+        const row = merged.friendsById.usr_b;
+        // 行内小字 / 头像框 / 铭牌与资料卡初始值都读这组字段。
+        expect(row.status).toBe('join me');
+        expect(row.statusDescription).toBe('在摸鱼');
+        expect(row.iconFrame).toBe('invt_frame');
+        expect(row.nameplateEffect).toBe('invt_nameplate');
+        expect(row.profileEffect).toBe('invt_effect');
+        expect(row.bannerUrl).toBe('https://example.test/banner.png');
+        expect(row.bannerType).toBe('image');
+        expect(row.bannerColor).toBe('ff00aa');
+        expect(row.badges).toEqual([{ id: 'bdg_1' }]);
+        expect(row.ageVerified).toBe(true);
+        expect(row.allowAvatarCopying).toBe(false);
+        // 行头像仍用名册缩略图：档案里的全尺寸 iconUrl 只做兜底。
+        expect(row.iconUrl).toBe('https://example.test/thumb.png');
+        // 资料卡据此把这条行的状态 / 签名当「初始值」而不是权威值。
+        expect(row[SECONDARY_ROSTER_ROW_FLAG]).toBe(true);
+    });
+
+    it('leaves profile fields unset when the secondary row has none', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([secondaryRow('usr_b', 'B')])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+
+        const row = merged.friendsById.usr_b;
+        // 不合成空签名 / 无装扮：缺字段就让消费方走缺省展示。
+        expect(row.statusDescription).toBeUndefined();
+        expect(row.iconFrame).toBeUndefined();
+        expect(row.badges).toBeUndefined();
     });
 
     it('buckets a secondary row by its real presence', () => {
@@ -389,6 +462,33 @@ describe('useMergedFriendRoster', () => {
         expect(result.current.isMerged).toBe(true);
         expect(result.current.orderedFriendIds).toEqual(['usr_a', 'usr_b']);
         expect(result.current.ownersByFriendId?.usr_b).toEqual(['usr_other']);
+    });
+
+    it('surfaces the hydrated signature of a secondary friend row', () => {
+        seedRegistry(['usr_self', 'usr_other']);
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_b',
+                        displayName: 'B',
+                        statusDescription: '在摸鱼',
+                        iconFrame: 'invt_frame'
+                    }
+                ]
+            }
+        ]);
+
+        const { result } = renderHook(() =>
+            useMergedFriendRoster(activeSource([]))
+        );
+
+        // 落库名册快照 → 副账号行 → 合成行：签名与装扮一路带到列表行。
+        expect(result.current.friendsById.usr_b.statusDescription).toBe(
+            '在摸鱼'
+        );
+        expect(result.current.friendsById.usr_b.iconFrame).toBe('invt_frame');
     });
 
     it('falls back to the active roster while the active account is focused', () => {

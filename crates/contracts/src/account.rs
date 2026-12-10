@@ -72,6 +72,12 @@ pub struct RuntimeSessionState {
 }
 
 /// 名册里的单个好友行（多账号好友合流显示用）。
+///
+/// `profileJson` 那一列存的是档案子集（见
+/// [`vrcx_0_core::friends::friend_profile_json`]），读出时平铺到下面这些
+/// 档案字段：非活跃（第二通道 / 温备）账号的好友行也能拿到「最后已知」
+/// 的签名、头像框、铭牌 / 资料特效、横幅与徽章。字段为 None 表示该账号
+/// 没有记录过（旧库 / 老事件），前端按「未知」处理。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountFriendEntry {
@@ -93,6 +99,82 @@ pub struct AccountFriendEntry {
     /// 最后已知在场变化时间（RFC3339，取最近一条在线/离线动态的 created_at）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_seen_at: Option<String>,
+    /// 最后已知自定义状态（`join me` / `active` / `ask me` / `busy`）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// 最后已知状态签名。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status_description: Option<String>,
+    /// 最后已知头像框（inventory template id）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_frame: Option<String>,
+    /// 最后已知铭牌特效（inventory template id）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nameplate_effect: Option<String>,
+    /// 最后已知资料页特效（inventory template id）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile_effect: Option<String>,
+    /// 最后已知资料横幅图片 URL。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub banner_url: Option<String>,
+    /// 最后已知横幅类型（`color` / `image` / `avatarBanner` 等）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub banner_type: Option<String>,
+    /// 最后已知横幅纯色（六位十六进制，无 `#`）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub banner_color: Option<String>,
+    /// 最后已知资料图（`iconUrl`，缩略图 / 资料图尺寸）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_url: Option<String>,
+    /// 最后已知勋章数组（原样保存 VRChat 载荷里的徽章对象；结构未知）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub badges: Option<Vec<serde_json::Value>>,
+    /// 最后已知「已通过年龄验证」标记。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub age_verified: Option<bool>,
+    /// 最后已知「允许拷贝形象」标记。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub allow_avatar_copying: Option<bool>,
+}
+
+impl AccountFriendEntry {
+    /// 把名册行的 `profile_json` 平铺到档案字段。
+    ///
+    /// 解析失败 / 载荷不是对象 / 键为空都保持 None（整组置 None，绝不 panic）：
+    /// 档案列可能来自旧版本或被外部写坏，宁可少显示也不能让名册读取失败。
+    /// 空串与 null 同「未知」处理，避免前端把空签名当成「已清空」。
+    pub fn apply_profile_json(&mut self, profile_json: Option<&str>) {
+        let parsed = profile_json
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .and_then(|value| serde_json::from_str::<serde_json::Value>(value).ok());
+        let object = parsed.as_ref().and_then(serde_json::Value::as_object);
+        let string_field = |key: &str| -> Option<String> {
+            object?
+                .get(key)?
+                .as_str()
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string)
+        };
+        let bool_field = |key: &str| -> Option<bool> { object?.get(key)?.as_bool() };
+        self.status = string_field("status");
+        self.status_description = string_field("statusDescription");
+        self.icon_frame = string_field("iconFrame");
+        self.nameplate_effect = string_field("nameplateEffect");
+        self.profile_effect = string_field("profileEffect");
+        self.banner_url = string_field("bannerUrl");
+        self.banner_type = string_field("bannerType");
+        self.banner_color = string_field("bannerColor");
+        self.icon_url = string_field("iconUrl");
+        self.badges = object
+            .and_then(|object| object.get("badges"))
+            .and_then(serde_json::Value::as_array)
+            .filter(|badges| !badges.is_empty())
+            .cloned();
+        self.age_verified = bool_field("ageVerified");
+        self.allow_avatar_copying = bool_field("allowAvatarCopying");
+    }
 }
 
 /// 单个账号的在场状态（聚合账号卡消费）。

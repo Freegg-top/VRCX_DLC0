@@ -108,6 +108,97 @@ fn empty_owner_or_target_is_rejected_or_graceful() {
     assert!(watched_users_list(&db, owner).unwrap().is_empty());
 }
 
+#[test]
+fn watched_users_list_for_owners_dedupes_and_keeps_earliest() {
+    let db = test_db("owners-merge");
+    let owner_a = OwnerId::new("usr_owner_a");
+    let owner_b = OwnerId::new("usr_owner_b");
+    let prefix_a = normalize_user_table_prefix(owner_a.as_str()).unwrap();
+    let prefix_b = normalize_user_table_prefix(owner_b.as_str()).unwrap();
+    ensure_user_store_tables(&db, &prefix_a).unwrap();
+    ensure_user_store_tables(&db, &prefix_b).unwrap();
+
+    insert_raw_watched(
+        &db,
+        &prefix_a,
+        "usr_w1",
+        "Old Name",
+        "2026-01-01T00:00:00.000Z",
+    );
+    insert_raw_watched(&db, &prefix_a, "usr_w2", "Bob", "2026-03-01T00:00:00.000Z");
+    // 同一玩家被 B 账号更晚关注（也改过展示名）：合并后保留最早那条。
+    insert_raw_watched(
+        &db,
+        &prefix_b,
+        "usr_w1",
+        "New Name",
+        "2026-02-01T00:00:00.000Z",
+    );
+    insert_raw_watched(
+        &db,
+        &prefix_b,
+        "usr_w3",
+        "Carol",
+        "2026-01-15T00:00:00.000Z",
+    );
+
+    let merged = watched_users_list_for_owners(&db, &[owner_a.clone(), owner_b]).unwrap();
+    assert_eq!(
+        merged
+            .iter()
+            .map(|entry| (
+                entry.user_id.as_str(),
+                entry.display_name.as_str(),
+                entry.added_at.as_str(),
+            ))
+            .collect::<Vec<_>>(),
+        vec![
+            ("usr_w1", "Old Name", "2026-01-01T00:00:00.000Z"),
+            ("usr_w3", "Carol", "2026-01-15T00:00:00.000Z"),
+            ("usr_w2", "Bob", "2026-03-01T00:00:00.000Z"),
+        ]
+    );
+
+    // 单账号旧路径仍按各自分表返回。
+    let list_a = watched_users_list(&db, owner_a).unwrap();
+    assert_eq!(
+        list_a
+            .iter()
+            .map(|entry| (entry.user_id.as_str(), entry.display_name.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("usr_w1", "Old Name"), ("usr_w2", "Bob")]
+    );
+    let list_b = watched_users_list(&db, OwnerId::new("usr_owner_b")).unwrap();
+    assert_eq!(
+        list_b
+            .iter()
+            .map(|entry| (entry.user_id.as_str(), entry.display_name.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("usr_w3", "Carol"), ("usr_w1", "New Name")]
+    );
+}
+
+fn insert_raw_watched(
+    db: &DatabaseService,
+    user_prefix: &str,
+    user_id: &str,
+    display_name: &str,
+    added_at: &str,
+) {
+    db.execute_non_query(
+        &format!(
+            "INSERT OR REPLACE INTO {user_prefix}_watched_users (user_id, display_name, added_at)
+             VALUES (@user_id, @display_name, @added_at)"
+        ),
+        &ParamsBuilder::new()
+            .set("user_id", user_id.to_string())
+            .set("display_name", display_name.to_string())
+            .set("added_at", added_at.to_string())
+            .build(),
+    )
+    .unwrap();
+}
+
 // 迁移相关测试使用带连字符的真实 usr_id，覆盖 user_prefix 派生逻辑。
 const OWNER_A: &str = "usr_3e988ab8-296b-47f8-8b9e-d79a1be0f7fb";
 const OWNER_B: &str = "usr_9a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9";

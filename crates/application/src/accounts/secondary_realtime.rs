@@ -241,6 +241,8 @@ pub struct SecondaryRealtimeRosterRow {
     pub user_id: String,
     pub display_name: String,
     pub trust_level: String,
+    /// 本地名册的档案子集 JSON（好友行离线渲染 + WS 补丁合并的底档）。
+    pub profile_json: Option<String>,
 }
 
 /// 每个账号持久化的第二通道状态。
@@ -669,6 +671,7 @@ impl SecondaryRealtimeRuntime {
                         user_id: row.user_id,
                         display_name: row.display_name,
                         trust_level: row.trust_level,
+                        profile_json: row.profile_json,
                     })
                     .collect(),
             )

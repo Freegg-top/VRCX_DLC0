@@ -8245,6 +8245,7 @@
         "aggregate": {
             "label": "Аккаунты в сети",
             "focus_account": "Сфокусироваться на {name}",
+            "all_accounts": "Все аккаунты",
             "presence": {
                 "online": "В сети",
                 "idle": "Неактивен",

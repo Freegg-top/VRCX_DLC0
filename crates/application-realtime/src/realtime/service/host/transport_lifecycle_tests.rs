@@ -1576,6 +1576,7 @@ fn pending_baseline_trust_feed_projects_once_after_start_without_rewriting() -> 
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             ..RealtimePersistenceBatch::default()
         },

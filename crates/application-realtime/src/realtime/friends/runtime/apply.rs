@@ -160,7 +160,7 @@ fn apply_change(
         }
         return None;
     }
-    record_profile_identity_change(output, &user_id, &patch, &previous.record, now);
+    record_profile_identity_change(output, &user_id, &patch, &previous.record, &record, now);
     output.persistence.feed_entries.extend(feeds);
     output.joining.extend(joining);
     output.persistence.feed_entries.extend(status_feed);
@@ -231,11 +231,12 @@ fn create_entry(
         return None;
     }
     let presence = Phase::initial(&evidence.claim, now.timestamp_ms, true);
+    let record = merge_profile(None, user_id, patch);
     if event_kind == FriendEventKind::Add {
         output
             .persistence
             .friend_log_upserts
-            .push(friend_log_upsert(user_id, patch, None, &now.iso));
+            .push(friend_log_upsert(user_id, patch, None, &record, &now.iso));
         output
             .persistence
             .feed_entries
@@ -248,7 +249,6 @@ fn create_entry(
             ));
         output.projection.friend_log_changed = true;
     }
-    let record = merge_profile(None, user_id, patch);
     output.joining.extend(joining_feed(
         user_id,
         &record,
@@ -380,6 +380,7 @@ fn record_profile_identity_change(
     user_id: &str,
     patch: &Value,
     previous: &FriendRecord,
+    record: &FriendRecord,
     now: &EventTime,
 ) {
     let next_name = meaningful_name(patch, user_id);
@@ -397,10 +398,15 @@ fn record_profile_identity_change(
     let next_avatar_url = vrcx_0_core::friends::avatar_url_from_value(patch);
     let avatar_changed =
         !next_avatar_url.trim().is_empty() && next_avatar_url.trim() != previous.avatar_url();
-    if !name_changed && !trust_differs && !avatar_changed {
+    // 档案（签名 / 头像框 / 横幅 / 特效 …）变化同样要落库：非活跃账号的
+    // 好友行只吃名册快照，没有这条触发就只能等下一轮温备全量同步。
+    let next_profile_json = vrcx_0_core::friends::friend_profile_json_from_record(record);
+    let profile_changed =
+        next_profile_json != vrcx_0_core::friends::friend_profile_json_from_record(previous);
+    if !name_changed && !trust_differs && !avatar_changed && !profile_changed {
         return;
     }
-    let upsert = friend_log_upsert(user_id, patch, Some(previous), &now.iso);
+    let upsert = friend_log_upsert(user_id, patch, Some(previous), record, &now.iso);
     if name_changed && !previous_name.is_empty() {
         output
             .persistence

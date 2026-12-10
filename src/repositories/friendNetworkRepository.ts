@@ -8,9 +8,15 @@
  *
  * 命令链：persistence → outbound-adapters::LocalDataStore → runtime-host-desktop
  * → src-tauri command（与 watched_users 同款）；owner 由后端从活跃会话推导。
+ *
+ * 多账号（第二波）：两个读命令带可选 `ownerUserIds` —— 聚焦只查该账号、
+ * 聚合合并全部账号；单账号 / 总开关关时不传参数，仍由后端按活跃会话推导。
+ * 写命令（save）仍是单账号写，保持不传。
  */
 import { commands } from '@/platform/tauri/bindings';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { isRecord } from '@/shared/utils/record';
+import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 /** 日志里同房遇到过、且还不是好友的玩家（旧版 getMetUsers 的行）。 */
 export type FriendNetworkMetUserRow = {
@@ -97,7 +103,10 @@ function normalizeAnalysisRow(value: unknown): FriendNetworkAnalysisRow | null {
 }
 
 async function getMetUsers(): Promise<FriendNetworkMetUserRow[]> {
-    const rows: unknown = await commands.appFriendNetworkMetUsersGet();
+    const rows: unknown = await callWithOwnerScope(
+        commands.appFriendNetworkMetUsersGet,
+        getOwnerDataScope()
+    );
     if (!Array.isArray(rows)) {
         return [];
     }
@@ -107,7 +116,10 @@ async function getMetUsers(): Promise<FriendNetworkMetUserRow[]> {
 }
 
 async function getAnalysis(): Promise<FriendNetworkAnalysisRow[]> {
-    const rows: unknown = await commands.appFriendNetworkAnalysisGet();
+    const rows: unknown = await callWithOwnerScope(
+        commands.appFriendNetworkAnalysisGet,
+        getOwnerDataScope()
+    );
     if (!Array.isArray(rows)) {
         return [];
     }

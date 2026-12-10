@@ -38,6 +38,9 @@ pub struct FriendLogCurrentEntryInput {
     /// 名册头像 URL（缩略图尺寸）；空串不覆盖已有值。
     #[serde(default)]
     pub avatar_url: String,
+    /// 好友档案子集 JSON（`friend_profile_json` 的产品）；None / 空串不覆盖已有值。
+    #[serde(default)]
+    pub profile_json: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -86,6 +89,12 @@ pub struct FriendLogCurrentOutput {
     pub friend_number: i64,
     /// 名册头像 URL（缩略图尺寸）；空串表示未记录。
     pub avatar_url: String,
+    /// 好友档案子集 JSON（`friend_profile_json` 的产品）；None 表示未记录。
+    ///
+    /// 第二通道用它给好友事件基线补水合档案，避免局部 WS 补丁把整份
+    /// 档案快照冲成只剩一个字段。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_json: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]

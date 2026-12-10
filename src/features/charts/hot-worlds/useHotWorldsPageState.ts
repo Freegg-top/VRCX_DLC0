@@ -5,6 +5,7 @@ import hotWorldsRepository, {
     type HotWorldRow
 } from '@/repositories/hotWorldsRepository';
 import { openUserDialog, openWorldDialog } from '@/services/dialogService';
+import { useOwnerDataScopeKey } from '@/state/ownerDataScope';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
 /** 可选周期（天），与旧版一致。 */
@@ -23,10 +24,14 @@ function isDayOption(value: number): value is HotWorldDayOption {
  *
  * days 切换会重新拉榜单并关闭好友详情 Sheet；Sheet 打开时按世界拉好友
  * 名单。登出 / 切换账号时清空数据，防止旧账号数据污染新账号。
+ *
+ * 多账号（第二波）：数据范围（聚焦 / 聚合）由仓储层决定，范围切换时
+ * 与切换账号一样重拉榜单。
  */
 export function useHotWorldsPageState() {
     const currentUserId =
         useRuntimeStore((state) => state.auth.currentUserId)?.trim() || '';
+    const ownerScopeKey = useOwnerDataScopeKey();
     const [days, setDays] = useState<HotWorldDayOption>(DEFAULT_DAYS);
     const [worlds, setWorlds] = useState<HotWorldRow[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -39,22 +44,29 @@ export function useHotWorldsPageState() {
     );
     const [isLoadingDetail, setIsLoadingDetail] = useState(false);
     const currentUserIdRef = useRef(currentUserId);
+    const ownerScopeKeyRef = useRef(ownerScopeKey);
     const loadSeqRef = useRef(0);
 
     useEffect(() => {
         currentUserIdRef.current = currentUserId;
     }, [currentUserId]);
 
+    useEffect(() => {
+        ownerScopeKeyRef.current = ownerScopeKey;
+    }, [ownerScopeKey]);
+
     const loadWorlds = useCallback(async (nextDays: number) => {
         const expectedUserId = currentUserIdRef.current;
+        const expectedScopeKey = ownerScopeKeyRef.current;
         const seq = ++loadSeqRef.current;
         setIsLoading(true);
         setLoadError('');
         try {
             const rows = await hotWorldsRepository.getHotWorlds(nextDays);
-            // 等待期间登出/切换账号或再次切换周期：丢弃过期结果。
+            // 等待期间登出/切换账号、换了范围或再次切换周期：丢弃过期结果。
             if (
                 currentUserIdRef.current !== expectedUserId ||
+                ownerScopeKeyRef.current !== expectedScopeKey ||
                 seq !== loadSeqRef.current
             ) {
                 return;
@@ -76,7 +88,7 @@ export function useHotWorldsPageState() {
         }
     }, []);
 
-    // 初次进入与登出/切换账号时重新加载。
+    // 初次进入、登出/切换账号与聚焦/聚合范围切换时重新加载。
     useEffect(() => {
         setWorlds([]);
         setSelectedWorld(null);
@@ -86,7 +98,7 @@ export function useHotWorldsPageState() {
             return;
         }
         void loadWorlds(days);
-    }, [currentUserId, days, loadWorlds]);
+    }, [currentUserId, days, loadWorlds, ownerScopeKey]);
 
     const changeDays = useCallback((nextDays: number) => {
         if (isDayOption(nextDays)) {
@@ -105,12 +117,16 @@ export function useHotWorldsPageState() {
             setFriendDetail([]);
             setIsLoadingDetail(true);
             const expectedUserId = currentUserIdRef.current;
+            const expectedScopeKey = ownerScopeKeyRef.current;
             try {
                 const rows = await hotWorldsRepository.getHotWorldFriendDetail(
                     world.worldId,
                     days
                 );
-                if (currentUserIdRef.current !== expectedUserId) {
+                if (
+                    currentUserIdRef.current !== expectedUserId ||
+                    ownerScopeKeyRef.current !== expectedScopeKey
+                ) {
                     return;
                 }
                 setFriendDetail(rows);

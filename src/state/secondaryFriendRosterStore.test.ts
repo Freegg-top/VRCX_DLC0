@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { onlinePresence } from '@/test/presenceFixtures';
 
-import { useSecondaryFriendRosterStore } from './secondaryFriendRosterStore';
+import {
+    useSecondaryFriendRosterStore,
+    type SecondaryRosterHydrationEntry
+} from './secondaryFriendRosterStore';
 
 function row(userId: string) {
     return useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
@@ -206,6 +209,208 @@ describe('secondaryFriendRosterStore', () => {
 
         expect(row('usr_a')?.displayName).toBe('A (db)');
         expect(row('usr_a')?.presence?.kind).toBe('online');
+    });
+
+    it('hydrates the profile field group once the backend ships it', () => {
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_a',
+                        displayName: 'A',
+                        status: 'join me',
+                        statusDescription: '在摸鱼',
+                        iconFrame: 'invt_frame',
+                        nameplateEffect: 'invt_nameplate',
+                        profileEffect: 'invt_effect',
+                        bannerUrl: 'https://img.test/banner.png',
+                        bannerType: 'image',
+                        bannerColor: 'ff00aa',
+                        iconUrl: 'https://img.test/full.png',
+                        badges: [{ id: 'bdg_1' }],
+                        ageVerified: false,
+                        allowAvatarCopying: true
+                    }
+                ]
+            }
+        ]);
+
+        expect(row('usr_a')?.profile).toEqual({
+            status: 'join me',
+            statusDescription: '在摸鱼',
+            iconFrame: 'invt_frame',
+            nameplateEffect: 'invt_nameplate',
+            profileEffect: 'invt_effect',
+            bannerUrl: 'https://img.test/banner.png',
+            bannerType: 'image',
+            bannerColor: 'ff00aa',
+            iconUrl: 'https://img.test/full.png',
+            badges: [{ id: 'bdg_1' }],
+            // false 是有效值：只有「不是布尔」才算缺失。
+            ageVerified: false,
+            allowAvatarCopying: true
+        });
+    });
+
+    it('ignores profile fields whose type does not match', () => {
+        // 故意喂一份类型不对的载荷（后端「没记录」给 null，或字段类型与契约不符）：
+        // 读取端必须按缺失处理，不合成假值。
+        const malformedEntry = {
+            userId: 'usr_a',
+            displayName: 'A',
+            statusDescription: null,
+            iconFrame: 42,
+            badges: 'bdg_1',
+            ageVerified: 'yes'
+        } as unknown as SecondaryRosterHydrationEntry;
+
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [malformedEntry]
+            }
+        ]);
+
+        expect(row('usr_a')?.profile).toBeUndefined();
+    });
+
+    it('keeps an empty status description as a real value', () => {
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_a',
+                        displayName: 'A',
+                        statusDescription: ''
+                    }
+                ]
+            }
+        ]);
+
+        // 空串 = 好友清空了签名：字段要留下，行内小字据此不显示（而不是回落旧值）。
+        expect(row('usr_a')?.profile).toEqual({ statusDescription: '' });
+    });
+
+    it('lets a realtime patch profile override the hydrated snapshot', () => {
+        const store = useSecondaryFriendRosterStore.getState();
+        store.hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_a',
+                        displayName: 'A',
+                        statusDescription: '旧签名',
+                        iconFrame: 'invt_frame'
+                    }
+                ]
+            }
+        ]);
+
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        statusDescription: '新签名'
+                    },
+                    presence: { rev: 1, view: onlinePresence() }
+                }
+            ],
+            1
+        );
+
+        // 补丁带到的字段压过落库快照；没带的字段保留旧值。
+        expect(row('usr_a')?.profile).toEqual({
+            statusDescription: '新签名',
+            iconFrame: 'invt_frame'
+        });
+    });
+
+    it('does not let a re-hydration overwrite patch profile fields', () => {
+        const store = useSecondaryFriendRosterStore.getState();
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        statusDescription: '实时签名'
+                    }
+                }
+            ],
+            1
+        );
+
+        store.hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_a',
+                        displayName: 'A',
+                        statusDescription: '落库签名',
+                        bannerUrl: 'https://img.test/banner.png'
+                    }
+                ]
+            }
+        ]);
+
+        // 实时补丁更准：落库快照只补补丁没带的字段。
+        expect(row('usr_a')?.profile).toEqual({
+            statusDescription: '实时签名',
+            bannerUrl: 'https://img.test/banner.png'
+        });
+    });
+
+    it('keeps the row revision stable for an equivalent badge payload', () => {
+        const store = useSecondaryFriendRosterStore.getState();
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        badges: [{ id: 'bdg_1' }]
+                    }
+                }
+            ],
+            1
+        );
+        const revision =
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.revision ?? 0;
+
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        // 每次载荷都是新数组引用，内容相同就不能算「行变了」。
+                        badges: [{ id: 'bdg_1' }]
+                    }
+                }
+            ],
+            2
+        );
+
+        expect(
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.revision
+        ).toBe(revision);
+        expect(row('usr_a')?.profile?.badges).toEqual([{ id: 'bdg_1' }]);
     });
 
     it('removes friends and prunes owners that left the registry', () => {

@@ -23,6 +23,9 @@ pub fn ensure_realtime_tables(db: &DatabaseService, user_prefix: &str) -> Result
         // 名册头像（多账号合流简行渲染好友头像；温备/实时通道写入，2026-12-09）
         let roster_table = format!("{user_prefix}_friend_log_current");
         add_column_if_missing(db, &roster_table, "avatar_url", "TEXT")?;
+        // 好友档案子集（签名 / 头像框 / 铭牌特效 / 资料特效 / 横幅 / 图标 / 徽章，
+        // JSON 一列存整组，避免为了几个展示字段把名册表加宽十列；2026-12-10）
+        add_column_if_missing(db, &roster_table, "profile_json", "TEXT")?;
         Ok(())
     })
 }
@@ -96,7 +99,7 @@ fn realtime_table_statements(user_prefix: &str) -> Vec<String> {
         format!("CREATE INDEX IF NOT EXISTS {user_prefix}_feed_mutual_created_id_idx ON {user_prefix}_feed_mutual (created_at DESC, id DESC)"),
         format!("CREATE TABLE IF NOT EXISTS {user_prefix}_self_profile_log (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL DEFAULT '', field TEXT NOT NULL DEFAULT '', value TEXT NOT NULL DEFAULT '', previous_value TEXT NOT NULL DEFAULT '')"),
         format!("CREATE INDEX IF NOT EXISTS {user_prefix}_self_profile_log_field_created_idx ON {user_prefix}_self_profile_log (field, created_at DESC, id DESC)"),
-        format!("CREATE TABLE IF NOT EXISTS {user_prefix}_friend_log_current (user_id TEXT PRIMARY KEY, display_name TEXT, trust_level TEXT, friend_number INTEGER, avatar_url TEXT)"),
+        format!("CREATE TABLE IF NOT EXISTS {user_prefix}_friend_log_current (user_id TEXT PRIMARY KEY, display_name TEXT, trust_level TEXT, friend_number INTEGER, avatar_url TEXT, profile_json TEXT)"),
         format!("CREATE TABLE IF NOT EXISTS {user_prefix}_friend_log_history (id INTEGER PRIMARY KEY, created_at TEXT, type TEXT, user_id TEXT, display_name TEXT, previous_display_name TEXT, trust_level TEXT, previous_trust_level TEXT, friend_number INTEGER)"),
         format!("CREATE INDEX IF NOT EXISTS {user_prefix}_friend_log_history_user_id_idx ON {user_prefix}_friend_log_history (user_id)"),
         format!("CREATE INDEX IF NOT EXISTS {user_prefix}_friend_log_history_time_idx ON {user_prefix}_friend_log_history (COALESCE(julianday(created_at), 0) DESC, id DESC)"),

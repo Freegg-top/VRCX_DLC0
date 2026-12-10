@@ -484,6 +484,7 @@ async fn friend_event_is_persisted_for_the_owner_and_projected_with_owner() {
             user_id: "usr_friend".into(),
             display_name: "Friend".into(),
             trust_level: "Known User".into(),
+            profile_json: None,
         }],
     );
     harness
@@ -575,6 +576,7 @@ async fn friend_projection_is_emitted_with_owner_and_channel_generation() {
             user_id: "usr_friend".into(),
             display_name: "Friend".into(),
             trust_level: "Known User".into(),
+            profile_json: None,
         }],
     );
     harness

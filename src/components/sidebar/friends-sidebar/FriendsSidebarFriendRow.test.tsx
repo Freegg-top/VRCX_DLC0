@@ -72,12 +72,66 @@ vi.mock('./FriendsSidebarActionItems', () => ({
 
 import {
     activePresence,
+    offlinePresence,
     onlinePresence,
     pendingPresence,
     travelingPresence
 } from '@/test/presenceFixtures';
 
 import { FriendRow } from './FriendsSidebarFriendRow';
+
+/** 被 mock 的行内容容器：只有头像框与 subline 两个子节点。 */
+function rowContentInnerHtml(html: string) {
+    return html.match(/<div data-status-dot="[^"]*">([\s\S]*?)<\/div>/)?.[1];
+}
+
+describe('FriendsSidebarFriendRow subline', () => {
+    it('shows the friend signature when the row has no location to show', () => {
+        const html = renderToStaticMarkup(
+            <FriendRow
+                friend={{
+                    id: 'usr_b',
+                    displayName: 'B',
+                    statusDescription: '在摸鱼',
+                    $presence: offlinePresence
+                }}
+            />
+        );
+
+        expect(html).toContain('在摸鱼');
+    });
+
+    it('renders no subline at all when the row has no signature', () => {
+        const html = renderToStaticMarkup(
+            <FriendRow
+                friend={{
+                    id: 'usr_b',
+                    displayName: 'B',
+                    $presence: offlinePresence
+                }}
+            />
+        );
+
+        // 缺签名不显示占位：行内容容器里什么都不渲染。
+        expect(rowContentInnerHtml(html)).toBe('');
+    });
+
+    it('keeps the location subline ahead of the signature for an online friend', () => {
+        const html = renderToStaticMarkup(
+            <FriendRow
+                friend={{
+                    id: 'usr_b',
+                    displayName: 'B',
+                    statusDescription: '在摸鱼',
+                    $presence: onlinePresence('wrld_friend:123')
+                }}
+            />
+        );
+
+        // 与活跃账号好友同一套优先级：在实例里显示位置，签名让位。
+        expect(html).not.toContain('在摸鱼');
+    });
+});
 
 describe('FriendsSidebarFriendRow instance timer', () => {
     it('times a remote friend in a grouped instance by that instance location', () => {

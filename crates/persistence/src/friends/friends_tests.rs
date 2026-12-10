@@ -44,6 +44,7 @@ fn current_entry(
         trust_level: trust_level.map(String::from),
         friend_number: Value::from(friend_number),
         avatar_url: String::new(),
+        profile_json: None,
     }
 }
 
@@ -377,6 +378,7 @@ fn friend_log_upsert_current_numbers_new_friends_like_the_realtime_writer() {
             trust_level: None,
             friend_number: Value::Null,
             avatar_url: String::new(),
+            profile_json: None,
         },
         FriendLogUpsertOptionsInput {
             history_entry: Some(history_entry("usr_bob", "Friend")),
@@ -757,6 +759,7 @@ fn friend_log_replace_current_persists_roster_avatar_urls() {
                 trust_level: Some("Known".into()),
                 friend_number: Value::from(1),
                 avatar_url: "https://images.example/alice-thumb.png".into(),
+                profile_json: None,
             },
             FriendLogCurrentEntryInput {
                 user_id: "usr_bob".into(),
@@ -764,6 +767,7 @@ fn friend_log_replace_current_persists_roster_avatar_urls() {
                 trust_level: None,
                 friend_number: Value::from(2),
                 avatar_url: String::new(),
+                profile_json: None,
             },
         ],
         FriendLogReplaceOptionsInput::default(),
@@ -786,6 +790,7 @@ fn friend_log_upsert_current_keeps_avatar_when_the_update_has_none() {
         trust_level: Some("Known".into()),
         friend_number: Value::from(1),
         avatar_url: avatar_url.into(),
+        profile_json: None,
     };
 
     friend_log_upsert_current(

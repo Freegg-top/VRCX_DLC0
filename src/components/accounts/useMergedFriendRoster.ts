@@ -1,7 +1,11 @@
 import { useMemo } from 'react';
 
 import type { PresenceView } from '@/domain/friends/presence';
-import type { FriendRecord, FriendRosterById } from '@/domain/friends/types';
+import {
+    SECONDARY_ROSTER_ROW_FLAG,
+    type FriendRecord,
+    type FriendRosterById
+} from '@/domain/friends/types';
 import { parseLocation } from '@/shared/utils/location';
 import { useAccountRealtimeStore } from '@/state/accountRealtimeStore';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
@@ -88,7 +92,13 @@ function presenceViewOf(
     };
 }
 
-/** 副账号行 → 合流列表可渲染的 FriendRecord（富字段留空，由行组件走缺省展示）。 */
+/**
+ * 副账号行 → 合流列表可渲染的 FriendRecord。
+ *
+ * 档案字段组（签名 / 装扮 / 横幅 / 徽章）原样铺到合成行上：行内小字、头像框 /
+ * 铭牌直接读它，资料卡也拿它当初始值（按需拉取仍会覆盖）。字段缺失就不铺，
+ * 消费方按缺省展示 —— 不合成「空签名」「无装扮」这类假值。
+ */
 function createSecondaryFriendRow(row: SecondaryFriendRow): FriendRecord {
     return {
         id: row.userId,
@@ -97,8 +107,11 @@ function createSecondaryFriendRow(row: SecondaryFriendRow): FriendRecord {
         tags: [],
         developerType: '',
         last_platform: '',
-        // 名册头像（Rust 契约带出；头像渲染走 userImage(iconUrl) 同款链路）
-        iconUrl: row.avatarUrl || undefined,
+        ...row.profile,
+        // 名册头像（Rust 契约带出；头像渲染走 userImage(iconUrl) 同款链路）。
+        // 头像优先用名册缩略图，档案里的 iconUrl 只做兜底，避免行头像换成全尺寸图。
+        iconUrl: row.avatarUrl || row.profile?.iconUrl || undefined,
+        [SECONDARY_ROSTER_ROW_FLAG]: true,
         $presence: presenceViewOf(row.presence),
         $trustLevel: '',
         $friendNumber: 0,

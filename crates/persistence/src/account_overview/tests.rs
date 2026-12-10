@@ -319,3 +319,135 @@ fn legacy_roster_tables_gain_an_empty_avatar_column() -> Result<(), Error> {
     assert_eq!(rows[0].avatar_url, "https://images.example/migrated.png");
     Ok(())
 }
+
+#[test]
+fn legacy_roster_tables_gain_a_nullable_profile_json_column_idempotently() -> Result<(), Error> {
+    let dir = TestDir::new("account-roster-legacy-profile");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    // 升级前的库：friend_log_current 既没有头像也没有档案列。
+    let prefix = normalize_user_table_prefix("usr_legacy_profile")?;
+    db.execute_non_query(
+        &format!(
+            "CREATE TABLE {prefix}_friend_log_current (user_id TEXT PRIMARY KEY, display_name TEXT, trust_level TEXT, friend_number INTEGER)"
+        ),
+        &Default::default(),
+    )?;
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_friend_log_current (user_id, display_name, trust_level, friend_number) VALUES ('usr_friend', 'Legacy Friend', 'Known', 1)"
+        ),
+        &Default::default(),
+    )?;
+
+    // 读路径先做幂等迁移（ALTER 补列）；旧行档案字段整组为 None。
+    let rows = account_friend_roster_rows(&db, "usr_legacy_profile")?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].status, None);
+    assert_eq!(rows[0].banner_url, None);
+    assert_eq!(rows[0].badges, None);
+
+    // 再跑一次迁移必须不报错（幂等），列仍然可用。
+    ensure_realtime_tables(&db, &prefix)?;
+    let columns = db.execute(
+        &format!("PRAGMA table_info({prefix}_friend_log_current)"),
+        &Default::default(),
+    )?;
+    let profile_columns = columns
+        .iter()
+        .filter(|row| row.get(1).and_then(|value| value.as_str()) == Some("profile_json"))
+        .count();
+    assert_eq!(profile_columns, 1, "profile_json 只应有一列");
+
+    // 迁移后写入的档案可正常平铺读出。
+    db.execute_non_query(
+        &format!(
+            "UPDATE {prefix}_friend_log_current SET profile_json = '{{\"status\":\"join me\",\"bannerColor\":\"ff8800\"}}' WHERE user_id = 'usr_friend'"
+        ),
+        &Default::default(),
+    )?;
+    let rows = account_friend_roster_rows(&db, "usr_legacy_profile")?;
+    assert_eq!(rows[0].status.as_deref(), Some("join me"));
+    assert_eq!(rows[0].banner_color.as_deref(), Some("ff8800"));
+    Ok(())
+}
+
+#[test]
+fn roster_rows_flatten_the_profile_json_snapshot() -> Result<(), Error> {
+    let dir = TestDir::new("account-roster-profile");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+    let prefix = normalize_user_table_prefix("usr_account_one")?;
+    // 一份完整档案：字符串字段 + 布尔字段 + 徽章数组。
+    let profile = serde_json::json!({
+        "status": "join me",
+        "statusDescription": "signature",
+        "iconFrame": "invt_frame",
+        "nameplateEffect": "invt_nameplate",
+        "profileEffect": "invt_profile",
+        "bannerUrl": "https://images.example/banner.png",
+        "bannerType": "image",
+        "bannerColor": "ff8800",
+        "iconUrl": "https://images.example/icon.png",
+        "badges": [{ "badgeId": "bdg_1", "shownBadge": true }],
+        "ageVerified": true,
+        "allowAvatarCopying": false
+    })
+    .to_string();
+    db.execute_non_query(
+        &format!(
+            "UPDATE {prefix}_friend_log_current SET profile_json = @profile WHERE user_id = 'usr_friend_a'"
+        ),
+        &crate::common::ParamsBuilder::new()
+            .set("profile", profile)
+            .build(),
+    )?;
+    // 坏 JSON：整组档案字段置 None，不影响名册与其他行。
+    db.execute_non_query(
+        &format!(
+            "UPDATE {prefix}_friend_log_current SET profile_json = '{{not-json' WHERE user_id = 'usr_friend_b'"
+        ),
+        &Default::default(),
+    )?;
+
+    let rows = account_friend_roster_rows(&db, "usr_account_one")?;
+    let friend_a = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_a")
+        .expect("friend a row");
+    assert_eq!(friend_a.status.as_deref(), Some("join me"));
+    assert_eq!(friend_a.status_description.as_deref(), Some("signature"));
+    assert_eq!(friend_a.icon_frame.as_deref(), Some("invt_frame"));
+    assert_eq!(friend_a.nameplate_effect.as_deref(), Some("invt_nameplate"));
+    assert_eq!(friend_a.profile_effect.as_deref(), Some("invt_profile"));
+    assert_eq!(
+        friend_a.banner_url.as_deref(),
+        Some("https://images.example/banner.png")
+    );
+    assert_eq!(friend_a.banner_type.as_deref(), Some("image"));
+    assert_eq!(friend_a.banner_color.as_deref(), Some("ff8800"));
+    assert_eq!(
+        friend_a.icon_url.as_deref(),
+        Some("https://images.example/icon.png")
+    );
+    assert_eq!(
+        friend_a.badges,
+        Some(vec![
+            serde_json::json!({ "badgeId": "bdg_1", "shownBadge": true })
+        ])
+    );
+    assert_eq!(friend_a.age_verified, Some(true));
+    assert_eq!(friend_a.allow_avatar_copying, Some(false));
+    // 在场字段与档案字段互不影响。
+    assert_eq!(friend_a.display_name, "Friend A");
+
+    let friend_b = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_b")
+        .expect("friend b row");
+    assert_eq!(friend_b.status, None);
+    assert_eq!(friend_b.banner_url, None);
+    assert_eq!(friend_b.badges, None);
+    assert_eq!(friend_b.age_verified, None);
+    assert_eq!(friend_b.display_name, "Friend B");
+    Ok(())
+}

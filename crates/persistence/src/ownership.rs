@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde_json::Value;
 pub(crate) use vrcx_0_core::OwnerId;
 
@@ -72,6 +74,79 @@ pub(crate) fn owner_id_for_filter(
     owner_user_id: &OwnerId,
 ) -> Result<OwnerRowId, Error> {
     Ok(owner_id_get(db, owner_user_id)?.unwrap_or(OwnerRowId::UNASSIGNED))
+}
+
+/// 归一化并去重一组账号 user id（去空白、保序）。
+pub(crate) fn normalized_owner_user_ids(owner_user_ids: &[OwnerId]) -> Vec<String> {
+    let mut normalized = Vec::with_capacity(owner_user_ids.len());
+    for owner_user_id in owner_user_ids {
+        let owner_user_id = normalize_text(owner_user_id.as_str());
+        if owner_user_id.is_empty() || normalized.contains(&owner_user_id) {
+            continue;
+        }
+        normalized.push(owner_user_id);
+    }
+    normalized
+}
+
+/// 跨账号查询全局 `gamelog_*` 表时的 owner 过滤子句。
+///
+/// 全局日志表用 `owner_id` 列区分账号，多账号聚合时把每个账号的 owner
+/// 字典 id 同时放进 `IN` 列表，而不是各账号分别跑一遍再合并；`0` 是旧库
+/// 未归属的历史行，所有账号都可见（与单账号语义一致）。
+pub(crate) struct OwnerIdFilter {
+    clause: String,
+    row_ids: Vec<OwnerRowId>,
+}
+
+impl OwnerIdFilter {
+    /// 形如 `owner_id IN (0, @owner_scope_0, @owner_scope_1)` 的 SQL 片段。
+    pub(crate) fn clause(&self) -> &str {
+        &self.clause
+    }
+
+    /// 供 `ParamsBuilder` 风格查询使用的参数。
+    pub(crate) fn params(&self) -> ParamsBuilder {
+        let mut builder = ParamsBuilder::new();
+        for (index, row_id) in self.row_ids.iter().enumerate() {
+            builder = builder.set(&format!("owner_scope_{index}"), *row_id);
+        }
+        builder
+    }
+
+    /// 供 `HashMap<String, Value>` 风格查询使用的参数。
+    pub(crate) fn param_map(&self) -> HashMap<String, Value> {
+        let mut params = HashMap::with_capacity(self.row_ids.len());
+        for (index, row_id) in self.row_ids.iter().enumerate() {
+            params.insert(format!("@owner_scope_{index}"), Value::from(*row_id));
+        }
+        params
+    }
+}
+
+/// 构造多账号 owner 过滤；空列表退化为只看 `owner_id = 0` 的历史行。
+pub(crate) fn owner_id_filter(
+    db: &DatabaseService,
+    owner_user_ids: &[OwnerId],
+) -> Result<OwnerIdFilter, Error> {
+    let normalized = normalized_owner_user_ids(owner_user_ids);
+    let mut row_ids = Vec::with_capacity(normalized.len());
+    for owner_user_id in &normalized {
+        row_ids.push(owner_id_for_filter(
+            db,
+            &OwnerId::new(owner_user_id.clone()),
+        )?);
+    }
+    let clause = if row_ids.is_empty() {
+        "owner_id IN (0)".to_string()
+    } else {
+        let placeholders = (0..row_ids.len())
+            .map(|index| format!("@owner_scope_{index}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("owner_id IN (0, {placeholders})")
+    };
+    Ok(OwnerIdFilter { clause, row_ids })
 }
 
 fn owner_row_id_lookup(

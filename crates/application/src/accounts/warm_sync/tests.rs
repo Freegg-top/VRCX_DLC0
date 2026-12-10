@@ -287,7 +287,40 @@ fn friend(name: &str) -> Value {
         "displayName": name,
         "tags": ["system_trust_trusted"],
         "currentAvatarThumbnailImageUrl": format!("https://images.example/{name}-thumb.png"),
+        "status": "join me",
+        "statusDescription": format!("{name} status"),
+        "iconFrame": "invt_frame",
+        "bannerUrl": format!("https://images.example/{name}-banner.png"),
+        "ageVerified": true,
+        "badges": [{ "badgeId": "bdg_1" }],
     })
+}
+
+#[test]
+fn plan_friend_roster_sync_carries_the_profile_subset() {
+    let entries = vec![
+        friend("alpha"),
+        // 只有基础字段的行：档案子集为空，持久化层保留旧值。
+        json!({ "id": "usr_bravo", "displayName": "Bravo", "tags": [] }),
+    ];
+    let (upserts, _) = plan_friend_roster_sync(&entries, &[], "usr_owner");
+
+    let alpha: serde_json::Value =
+        serde_json::from_str(upserts[0].profile_json.as_deref().expect("profile json")).unwrap();
+    assert_eq!(alpha["status"], json!("join me"));
+    assert_eq!(alpha["statusDescription"], json!("alpha status"));
+    assert_eq!(alpha["iconFrame"], json!("invt_frame"));
+    assert_eq!(
+        alpha["bannerUrl"],
+        json!("https://images.example/alpha-banner.png")
+    );
+    assert_eq!(alpha["ageVerified"], json!(true));
+    assert_eq!(alpha["badges"], json!([{ "badgeId": "bdg_1" }]));
+    // 展示名 / 头像不在档案子集里（各走自己的列）。
+    assert!(alpha.get("displayName").is_none());
+    assert!(alpha.get("currentAvatarThumbnailImageUrl").is_none());
+
+    assert_eq!(upserts[1].profile_json, None);
 }
 
 #[test]

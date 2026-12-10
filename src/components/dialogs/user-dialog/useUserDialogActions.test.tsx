@@ -421,7 +421,8 @@ describe('useUserDialogActions watch toggling', () => {
 
         expect(mocks.appWatchedUsersAdd).toHaveBeenCalledWith(
             'usr_target',
-            'Target'
+            'Target',
+            null
         );
         expect(mocks.appWatchedUsersRemove).not.toHaveBeenCalled();
         expect(useWatchedUsersStore.getState().userIds).toEqual({
@@ -431,7 +432,10 @@ describe('useUserDialogActions watch toggling', () => {
 
         await act(() => actions().toggleWatch());
 
-        expect(mocks.appWatchedUsersRemove).toHaveBeenCalledWith('usr_target');
+        expect(mocks.appWatchedUsersRemove).toHaveBeenCalledWith(
+            'usr_target',
+            null
+        );
         expect(useWatchedUsersStore.getState().userIds).toEqual({});
     });
 
@@ -453,7 +457,8 @@ describe('useUserDialogActions watch toggling', () => {
 
         expect(mocks.appWatchedUsersAdd).toHaveBeenCalledWith(
             'usr_target',
-            'usr_target'
+            'usr_target',
+            null
         );
         expect(useWatchedUsersStore.getState().userIds).toEqual({
             usr_target: 'usr_target'

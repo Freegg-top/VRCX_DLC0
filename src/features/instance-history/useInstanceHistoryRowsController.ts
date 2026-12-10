@@ -5,6 +5,7 @@ import { rowLocation } from '@/components/dialogs/previous-instances-table/previ
 import gameLogRepository from '@/repositories/gameLogRepository';
 import { toast } from '@/services/toastService';
 import { useModalStore } from '@/state/modalStore';
+import { useOwnerDataScopeKey } from '@/state/ownerDataScope';
 
 import type { InstanceHistoryEntryRow } from './instance-activity/instanceActivityTypes';
 import {
@@ -49,7 +50,10 @@ export function useInstanceHistoryRowsController({
         null
     );
     const isDayMode = mode === 'day';
-    const historyScopeKey = `${endpoint}\u0000${activeUserId}\u0000${mode}\u0000${reloadToken}`;
+    // 数据范围（聚焦 / 聚合）由仓储层决定：范围切换必须重新查询，
+    // 所以把它并进查询键（同时也是「丢弃过期结果」的判据）。
+    const ownerScopeKey = useOwnerDataScopeKey();
+    const historyScopeKey = `${endpoint}\u0000${activeUserId}\u0000${mode}\u0000${reloadToken}\u0000${ownerScopeKey}`;
     const fallbackAvailableDays = useMemo(
         () =>
             buildAvailableInstanceHistoryDays(

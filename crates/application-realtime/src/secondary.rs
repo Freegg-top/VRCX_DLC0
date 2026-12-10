@@ -49,6 +49,11 @@ pub struct SecondaryRosterEntry {
     pub user_id: String,
     pub display_name: String,
     pub trust_level: String,
+    /// 本地名册里落库的档案子集 JSON（`friend_log_current.profile_json`）。
+    ///
+    /// 基线记录带上它，WS 局部补丁（常常只带变化字段）合并后仍能拿到
+    /// 完整档案，不会把「最后已知」的横幅 / 特效冲成只剩签名。
+    pub profile_json: Option<String>,
 }
 
 /// 单个非活跃账号的实时在场快照（第二通道自身用户事件归约结果）。
@@ -213,15 +218,32 @@ impl SecondaryRealtimeChannel {
                     json!(trust_level.to_string()),
                 );
             }
+            let mut record = FriendRecord {
+                id: user_id.to_string(),
+                display_name: entry.display_name.trim().into(),
+                extra,
+                ..Default::default()
+            };
+            // 名册落库的档案子集回填基线：WS 补丁常常只带变化字段，
+            // 没有这份底档，第一次局部事件就会把整份档案快照冲成只剩一个键。
+            if let Some(profile_json) = entry.profile_json.as_deref() {
+                if let Ok(profile) = serde_json::from_str::<FriendRecord>(profile_json.trim()) {
+                    if !profile.status.is_empty() {
+                        record.status = profile.status;
+                    }
+                    if !profile.status_description.is_empty() {
+                        record.status_description = profile.status_description;
+                    }
+                    if !profile.icon_url.is_empty() {
+                        record.icon_url = profile.icon_url;
+                    }
+                    record.extra.extend(profile.extra);
+                }
+            }
             friends_by_id.insert(
                 user_id.to_string(),
                 FriendBaselineEntry {
-                    record: FriendRecord {
-                        id: user_id.to_string(),
-                        display_name: entry.display_name.trim().into(),
-                        extra,
-                        ..Default::default()
-                    },
+                    record,
                     // 本地名册没有在线状态：按离线处理，在线事件会正常产生 feed。
                     presence: FriendBaselinePresence::default(),
                 },
@@ -365,6 +387,7 @@ mod tests {
             user_id: "usr_friend".into(),
             display_name: "Old Name".into(),
             trust_level: "Known User".into(),
+            profile_json: None,
         }]
     }
 
@@ -410,6 +433,59 @@ mod tests {
                 .any(|entry| entry.owner_user_id().is_empty()),
             "channel output leaves owner stamping to the application layer"
         );
+    }
+
+    #[test]
+    fn hydrated_roster_profile_survives_partial_websocket_updates() {
+        let mut channel = channel();
+        channel.set_roster(
+            "usr_owner",
+            "https://api.vrchat.cloud/api/1",
+            "wss://pipeline.vrchat.cloud",
+            vec![SecondaryRosterEntry {
+                user_id: "usr_friend".into(),
+                display_name: "Friend".into(),
+                trust_level: "Known User".into(),
+                // 温备 / 上一通道留下的档案快照。
+                profile_json: Some(
+                    serde_json::json!({
+                        "statusDescription": "old signature",
+                        "bannerUrl": "https://images.example/banner.png",
+                        "iconFrame": "invt_frame"
+                    })
+                    .to_string(),
+                ),
+            }],
+        );
+
+        // 局部补丁只带签名：合并基线后仍要保留横幅 / 头像框。
+        let output = channel
+            .apply_message(&payload(json!({
+                "type": "friend-update",
+                "content": {
+                    "userId": "usr_friend",
+                    "user": {
+                        "id": "usr_friend",
+                        "statusDescription": "new signature"
+                    }
+                }
+            })))
+            .expect("partial profile update should apply");
+
+        let upsert = output
+            .persistence
+            .friend_log_upserts
+            .iter()
+            .find(|upsert| upsert.target_user_id == "usr_friend")
+            .expect("profile change should upsert the roster row");
+        let profile: serde_json::Value =
+            serde_json::from_str(upsert.profile_json.as_deref().expect("profile json")).unwrap();
+        assert_eq!(profile["statusDescription"], json!("new signature"));
+        assert_eq!(
+            profile["bannerUrl"],
+            json!("https://images.example/banner.png")
+        );
+        assert_eq!(profile["iconFrame"], json!("invt_frame"));
     }
 
     #[test]

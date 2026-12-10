@@ -8455,6 +8455,7 @@
         "aggregate": {
             "label": "在线账号",
             "focus_account": "聚焦 {name}",
+            "all_accounts": "全部账号",
             "presence": {
                 "online": "在线",
                 "idle": "闲置",

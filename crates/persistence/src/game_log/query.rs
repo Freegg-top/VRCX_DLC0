@@ -5,7 +5,7 @@ use sea_query::{Expr, ExprTrait, Order, Query, SqliteQueryBuilder};
 
 use crate::common::{ident, row_i64, row_string, ParamsBuilder};
 use crate::database::DatabaseService;
-use crate::ownership::{owner_id_for_filter, OwnerId};
+use crate::ownership::{owner_id_filter, owner_id_for_filter, OwnerId};
 use crate::Error;
 
 use super::schema::*;
@@ -46,20 +46,24 @@ fn location_before_or_at_sql() -> String {
         .to_string(SqliteQueryBuilder)
 }
 
-fn previous_instances_by_group_id_sql() -> &'static str {
-    "SELECT created_at, location, time, world_name, group_name
+fn previous_instances_by_group_id_sql(owner_clause: &str) -> String {
+    format!(
+        "SELECT created_at, location, time, world_name, group_name
      FROM gamelog_location
-     WHERE owner_id IN (0, @ownerId)
+     WHERE {owner_clause}
        AND location LIKE @groupId
      ORDER BY id DESC"
+    )
 }
 
-fn previous_instances_by_world_id_sql() -> &'static str {
-    "SELECT id, created_at, location, time, world_name, group_name
+fn previous_instances_by_world_id_sql(owner_clause: &str) -> String {
+    format!(
+        "SELECT id, created_at, location, time, world_name, group_name
      FROM gamelog_location
-     WHERE owner_id IN (0, @ownerId)
+     WHERE {owner_clause}
        AND world_id = @worldId
      ORDER BY id DESC"
+    )
 }
 
 fn last_location_sql() -> String {
@@ -347,14 +351,28 @@ pub fn get_previous_instances_by_group_id(
     owner_user_id: &OwnerId,
     group_id: &str,
 ) -> Result<Vec<GameLogPreviousInstanceGroupOutput>, Error> {
+    get_previous_instances_by_group_id_for_owners(db, std::slice::from_ref(owner_user_id), group_id)
+}
+
+/// 跨账号合并的「往期实例」：按 location 汇总多个账号的时长。
+pub fn get_previous_instances_by_group_id_for_owners(
+    db: &DatabaseService,
+    owner_user_ids: &[OwnerId],
+    group_id: &str,
+) -> Result<Vec<GameLogPreviousInstanceGroupOutput>, Error> {
     ensure_game_log_tables(db)?;
-    let args = owner_params(db, owner_user_id)?
+    let owner_filter = owner_id_filter(db, owner_user_ids)?;
+    let args = owner_filter
+        .params()
         .set("groupId", format!("%{}%", group_id.trim()))
         .build();
     let mut by_location = HashMap::<String, GameLogPreviousInstanceGroupOutput>::new();
     let mut location_order = Vec::<String>::new();
 
-    for row in db.execute(previous_instances_by_group_id_sql(), &args)? {
+    for row in db.execute(
+        &previous_instances_by_group_id_sql(owner_filter.clause()),
+        &args,
+    )? {
         let location = row_string(&row, 1);
         if !by_location.contains_key(&location) {
             location_order.push(location.clone());
@@ -387,12 +405,26 @@ pub fn get_previous_instances_by_world_id(
     owner_user_id: &OwnerId,
     world_id: &str,
 ) -> Result<Vec<GameLogPreviousInstanceWorldOutput>, Error> {
+    get_previous_instances_by_world_id_for_owners(db, std::slice::from_ref(owner_user_id), world_id)
+}
+
+/// 跨账号合并的「世界往期实例」：多个账号的访问行按时间倒序合流。
+pub fn get_previous_instances_by_world_id_for_owners(
+    db: &DatabaseService,
+    owner_user_ids: &[OwnerId],
+    world_id: &str,
+) -> Result<Vec<GameLogPreviousInstanceWorldOutput>, Error> {
     ensure_game_log_tables(db)?;
-    let args = owner_params(db, owner_user_id)?
+    let owner_filter = owner_id_filter(db, owner_user_ids)?;
+    let args = owner_filter
+        .params()
         .set("worldId", world_id.trim())
         .build();
     Ok(db
-        .execute(previous_instances_by_world_id_sql(), &args)?
+        .execute(
+            &previous_instances_by_world_id_sql(owner_filter.clause()),
+            &args,
+        )?
         .into_iter()
         .map(|row| GameLogPreviousInstanceWorldOutput {
             created_at: row_string(&row, 1),

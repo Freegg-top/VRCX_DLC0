@@ -379,6 +379,9 @@ fn init_friend_roster_records(
                 // 名册基线带上头像（缩略图尺寸），否则首次初始化后
                 // 非活跃账号聚焦会一直是黑头像，直到下一次改名同步。
                 avatar_url: entry.avatar_url().to_string(),
+                // 档案子集一并写入：首次初始化就要让非活跃账号的好友行
+                // 有签名 / 横幅 / 特效，而不是等下一轮温备。
+                profile_json: vrcx_0_core::friends::friend_profile_json_from_record(entry),
             }
         })
         .collect();
@@ -467,7 +470,20 @@ pub(crate) fn reconcile_friend_roster_records(
         let avatar_needs_update = existing_row.is_some_and(|row| {
             !next_avatar_url.trim().is_empty() && next_avatar_url.trim() != row.avatar_url.trim()
         });
-        if existing_row.is_some() && !name_changed && !trust_needs_update && !avatar_needs_update {
+        // 档案子集（签名 / 头像框 / 横幅 / 特效 …）变化同样触发 upsert：
+        // 非活跃账号的好友行只吃名册快照，档案不落库就只能等下一轮温备。
+        // 本次载荷没有档案信息（None）不算变化，避免缺字段的行每轮都刷一遍。
+        let next_profile_json = vrcx_0_core::friends::friend_profile_json_from_record(entry);
+        let profile_needs_update = existing_row.is_some_and(|row| {
+            next_profile_json.is_some()
+                && next_profile_json.as_deref() != row.profile_json.as_deref()
+        });
+        if existing_row.is_some()
+            && !name_changed
+            && !trust_needs_update
+            && !avatar_needs_update
+            && !profile_needs_update
+        {
             continue;
         }
         let display_name = if meaningful_name {
@@ -485,6 +501,7 @@ pub(crate) fn reconcile_friend_roster_records(
             friend_number,
             created_at: created_at.clone(),
             avatar_url: next_avatar_url.to_string(),
+            profile_json: next_profile_json,
             force_history: false,
         });
         if let Some(previous_display_name) = existing_row

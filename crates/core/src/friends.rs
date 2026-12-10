@@ -207,6 +207,76 @@ pub fn avatar_url_from_value(value: &Value) -> &str {
     ])
 }
 
+/// 名册快照要保留的好友档案字段（字符串类，驼峰键，与前端
+/// `FRIEND_PROFILE_STRING_FIELDS` 同名）。落库时序列化进
+/// `{prefix}_friend_log_current.profile_json`，非活跃账号的好友行离线渲染用。
+pub const FRIEND_PROFILE_STRING_KEYS: &[&str] = &[
+    "status",
+    "statusDescription",
+    "iconFrame",
+    "nameplateEffect",
+    "profileEffect",
+    "bannerUrl",
+    "bannerType",
+    "bannerColor",
+    "iconUrl",
+];
+
+/// 名册快照要保留的好友档案布尔字段（驼峰键，同前端
+/// `FRIEND_PROFILE_BOOLEAN_FIELDS`）。
+pub const FRIEND_PROFILE_BOOLEAN_KEYS: &[&str] = &["ageVerified", "allowAvatarCopying"];
+
+/// 名册快照要保留的勋章数组键（原样保存载荷里的徽章对象数组）。
+pub const FRIEND_PROFILE_BADGES_KEY: &str = "badges";
+
+/// 从好友 JSON（WS 载荷 / REST 名册行 / 资料行）提取档案子集并序列化。
+///
+/// 只取 [`FRIEND_PROFILE_STRING_KEYS`] / [`FRIEND_PROFILE_BOOLEAN_KEYS`] /
+/// [`FRIEND_PROFILE_BADGES_KEY`]，类型不符或空串的字段直接跳过（不写
+/// `null`）：名册读出侧把缺键当「未知」，由前端保留或清空该字段。
+/// 一个字段都没提到时返回 None——持久化层对 None 保留旧值，不会清空。
+pub fn friend_profile_json(value: &Value) -> Option<String> {
+    let object = value.as_object()?;
+    let mut profile = Map::new();
+    for key in FRIEND_PROFILE_STRING_KEYS {
+        if let Some(text) = object.get(*key).and_then(Value::as_str) {
+            if !text.trim().is_empty() {
+                profile.insert((*key).to_string(), Value::String(text.to_string()));
+            }
+        }
+    }
+    for key in FRIEND_PROFILE_BOOLEAN_KEYS {
+        if let Some(flag) = object.get(*key).and_then(Value::as_bool) {
+            profile.insert((*key).to_string(), Value::Bool(flag));
+        }
+    }
+    if let Some(badges) = object
+        .get(FRIEND_PROFILE_BADGES_KEY)
+        .and_then(Value::as_array)
+    {
+        if !badges.is_empty() {
+            profile.insert(
+                FRIEND_PROFILE_BADGES_KEY.to_string(),
+                Value::Array(badges.clone()),
+            );
+        }
+    }
+    if profile.is_empty() {
+        return None;
+    }
+    serde_json::to_string(&Value::Object(profile)).ok()
+}
+
+/// 从好友记录（WS patch 合并后的内存档案 / REST 好友对象）提取档案子集。
+///
+/// 内存记录里 `status` / `statusDescription` / `iconUrl` 是命名字段，其余档案
+/// 字段在 `extra` 里；整体序列化后走 [`friend_profile_json`] 统一取键，
+/// 保证 WS / 温备 / 基线三条写入路径的键集完全一致。
+pub fn friend_profile_json_from_record(record: &FriendRecord) -> Option<String> {
+    let value = serde_json::to_value(record).ok()?;
+    friend_profile_json(&value)
+}
+
 pub const FRIEND_PRESENCE_KEYS: &[&str] = &[
     "state",
     "location",
@@ -369,8 +439,10 @@ pub fn meaningful_display_name(
 #[cfg(test)]
 mod tests {
     use super::{
-        avatar_url_from_value, meaningful_display_name, FriendBaselineEntry,
-        FriendBaselinePresence, FriendRecord, FriendRosterBaseline, FRIEND_PRESENCE_KEYS,
+        avatar_url_from_value, friend_profile_json, friend_profile_json_from_record,
+        meaningful_display_name, FriendBaselineEntry, FriendBaselinePresence, FriendRecord,
+        FriendRosterBaseline, FRIEND_PRESENCE_KEYS, FRIEND_PROFILE_BADGES_KEY,
+        FRIEND_PROFILE_BOOLEAN_KEYS, FRIEND_PROFILE_STRING_KEYS,
     };
     use serde_json::{json, Value};
 
@@ -446,6 +518,115 @@ mod tests {
         assert_eq!(
             serialized["iconUrl"],
             "https://api.vrchat.cloud/api/1/image/file_icon/1/256"
+        );
+    }
+
+    #[test]
+    fn friend_profile_json_keeps_only_the_roster_profile_subset() {
+        let value = json!({
+            "id": "usr_friend",
+            "displayName": "Friend",
+            "status": "join me",
+            "statusDescription": "signature",
+            "iconFrame": "invt_frame",
+            "nameplateEffect": "invt_nameplate",
+            "profileEffect": "invt_profile",
+            "bannerUrl": "https://images.example/banner.png",
+            "bannerType": "image",
+            "bannerColor": "ff8800",
+            "iconUrl": "https://images.example/icon.png",
+            "ageVerified": true,
+            "allowAvatarCopying": false,
+            "badges": [{ "badgeId": "bdg_1", "shownBadge": true }],
+            "bio": "not part of the roster subset",
+            "tags": ["system_trust_known"]
+        });
+
+        let profile: serde_json::Value =
+            serde_json::from_str(&friend_profile_json(&value).expect("profile")).unwrap();
+        assert_eq!(profile["status"], json!("join me"));
+        assert_eq!(profile["statusDescription"], json!("signature"));
+        assert_eq!(profile["iconFrame"], json!("invt_frame"));
+        assert_eq!(profile["nameplateEffect"], json!("invt_nameplate"));
+        assert_eq!(profile["profileEffect"], json!("invt_profile"));
+        assert_eq!(
+            profile["bannerUrl"],
+            json!("https://images.example/banner.png")
+        );
+        assert_eq!(profile["bannerType"], json!("image"));
+        assert_eq!(profile["bannerColor"], json!("ff8800"));
+        assert_eq!(profile["iconUrl"], json!("https://images.example/icon.png"));
+        assert_eq!(profile["ageVerified"], json!(true));
+        assert_eq!(profile["allowAvatarCopying"], json!(false));
+        assert_eq!(
+            profile["badges"],
+            json!([{ "badgeId": "bdg_1", "shownBadge": true }])
+        );
+        // 只保留白名单键，bio / tags 这类载荷字段不落库。
+        let mut keys = profile
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>();
+        keys.sort();
+        let mut expected = FRIEND_PROFILE_STRING_KEYS
+            .iter()
+            .chain(FRIEND_PROFILE_BOOLEAN_KEYS.iter())
+            .map(|key| key.to_string())
+            .chain(std::iter::once(FRIEND_PROFILE_BADGES_KEY.to_string()))
+            .collect::<Vec<_>>();
+        expected.sort();
+        assert_eq!(keys, expected);
+    }
+
+    #[test]
+    fn friend_profile_json_skips_blank_and_wrong_types() {
+        // 空串 / null / 类型不符都不落库；bool 认得真值，坏类型跳过。
+        assert_eq!(
+            friend_profile_json(&json!({
+                "status": "",
+                "statusDescription": null,
+                "bannerColor": 42,
+                "ageVerified": "yes",
+                "badges": "not-an-array"
+            })),
+            None
+        );
+        // 全空载荷同样不产 JSON（持久化层据此保留旧值）。
+        assert_eq!(friend_profile_json(&json!({})), None);
+        assert_eq!(friend_profile_json(&Value::Null), None);
+    }
+
+    #[test]
+    fn friend_profile_json_from_record_reads_named_and_extra_fields() {
+        let record: FriendRecord = serde_json::from_value(json!({
+            "id": "usr_friend",
+            "displayName": "Friend",
+            "status": "active",
+            "statusDescription": "hi",
+            "iconUrl": "https://images.example/icon.png",
+            "bannerUrl": "https://images.example/banner.png",
+            "iconFrame": "invt_frame"
+        }))
+        .unwrap();
+
+        let profile: serde_json::Value =
+            serde_json::from_str(&friend_profile_json_from_record(&record).expect("profile"))
+                .unwrap();
+        assert_eq!(profile["status"], json!("active"));
+        assert_eq!(profile["statusDescription"], json!("hi"));
+        assert_eq!(profile["iconUrl"], json!("https://images.example/icon.png"));
+        assert_eq!(
+            profile["bannerUrl"],
+            json!("https://images.example/banner.png")
+        );
+        assert_eq!(profile["iconFrame"], json!("invt_frame"));
+
+        // 没有任何档案字段的记录不产 JSON。
+        assert_eq!(
+            friend_profile_json_from_record(&FriendRecord::default()),
+            None
         );
     }
 

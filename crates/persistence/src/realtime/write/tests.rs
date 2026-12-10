@@ -144,6 +144,7 @@ fn writes_friend_log_and_feed_rows() -> Result<(), crate::Error> {
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             feed_entries: vec![online_entry("2026-05-15T00:00:00Z", "wrld_1:123", "wrld_1")],
             ..RealtimePersistenceBatch::default()
@@ -202,6 +203,7 @@ fn friend_log_upsert_writes_avatar_and_blank_avatar_does_not_clear_it() -> Resul
                     friend_number: 12,
                     created_at: "2026-05-15T00:00:00Z".into(),
                     avatar_url: avatar_url.into(),
+                    profile_json: None,
                     force_history: false,
                 }],
                 ..RealtimePersistenceBatch::default()
@@ -231,6 +233,68 @@ fn friend_log_upsert_writes_avatar_and_blank_avatar_does_not_clear_it() -> Resul
     // 非空头像覆盖旧值。
     write("https://images.example/new.png")?;
     assert_eq!(avatar()?, "https://images.example/new.png");
+    Ok(())
+}
+
+#[test]
+fn friend_log_upsert_writes_profile_json_and_blank_does_not_clear_it() -> Result<(), crate::Error> {
+    let dir = TestDir::new("friend-log-profile");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let write = |profile_json: Option<&str>| {
+        write_realtime_batch(
+            &db,
+            &OwnerId::new("usr_self"),
+            &RealtimePersistenceBatch {
+                friend_log_upserts: vec![FriendLogUpsert {
+                    target_user_id: "usr_friend".into(),
+                    display_name: "Friend".into(),
+                    trust_level: "Known".into(),
+                    friend_number: 12,
+                    created_at: "2026-05-15T00:00:00Z".into(),
+                    avatar_url: String::new(),
+                    profile_json: profile_json.map(str::to_string),
+                    force_history: false,
+                }],
+                ..RealtimePersistenceBatch::default()
+            },
+        )
+    };
+    let profile = || -> Result<String, crate::Error> {
+        Ok(db
+            .execute(
+                "SELECT COALESCE(profile_json, '') FROM usrself_friend_log_current WHERE user_id = @user_id",
+                &ParamsBuilder::new().set("user_id", "usr_friend").build(),
+            )?
+            .first()
+            .and_then(|row| row.first())
+            .and_then(|value| value.as_str())
+            .unwrap_or_default()
+            .to_string())
+    };
+
+    write(Some(
+        r#"{"status":"join me","bannerUrl":"https://images.example/banner.png"}"#,
+    ))?;
+    assert_eq!(
+        profile()?,
+        r#"{"status":"join me","bannerUrl":"https://images.example/banner.png"}"#
+    );
+
+    // 局部事件没有档案信息（None / 空白）不得清掉已有档案快照。
+    write(None)?;
+    assert_eq!(
+        profile()?,
+        r#"{"status":"join me","bannerUrl":"https://images.example/banner.png"}"#
+    );
+    write(Some("   "))?;
+    assert_eq!(
+        profile()?,
+        r#"{"status":"join me","bannerUrl":"https://images.example/banner.png"}"#
+    );
+
+    // 非空档案覆盖旧值。
+    write(Some(r#"{"status":"busy"}"#))?;
+    assert_eq!(profile()?, r#"{"status":"busy"}"#);
     Ok(())
 }
 
@@ -386,6 +450,7 @@ fn friend_and_unfriend_feed_markers_are_skipped_not_persisted_as_feed_rows(
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             feed_entries: vec![relationship_entry("2026-05-15T00:00:00Z", false)],
             ..RealtimePersistenceBatch::default()
@@ -436,6 +501,7 @@ fn force_history_false_skips_friend_history_on_update() -> Result<(), crate::Err
             created_at: "2026-05-15T00:00:00Z".into(),
             force_history: false,
             avatar_url: String::new(),
+            profile_json: None,
         }],
         ..RealtimePersistenceBatch::default()
     };
@@ -465,6 +531,7 @@ fn display_name_change_on_update_writes_display_name_history() -> Result<(), cra
             created_at: "2026-05-15T00:00:00Z".into(),
             force_history: false,
             avatar_url: String::new(),
+            profile_json: None,
         }],
         ..RealtimePersistenceBatch::default()
     };
@@ -506,6 +573,7 @@ fn trust_change_on_update_writes_trust_history() -> Result<(), crate::Error> {
             created_at: created_at.into(),
             force_history: false,
             avatar_url: String::new(),
+            profile_json: None,
         }],
         ..RealtimePersistenceBatch::default()
     };
@@ -546,6 +614,7 @@ fn simultaneous_name_and_trust_change_writes_both_histories() -> Result<(), crat
             created_at: created_at.into(),
             force_history: false,
             avatar_url: String::new(),
+            profile_json: None,
         }],
         ..RealtimePersistenceBatch::default()
     };
@@ -585,6 +654,7 @@ fn empty_same_and_legacy_equivalent_trust_values_skip_history() -> Result<(), cr
             created_at: "2026-05-15T00:00:00Z".into(),
             force_history: false,
             avatar_url: String::new(),
+            profile_json: None,
         }],
         ..RealtimePersistenceBatch::default()
     };
@@ -623,6 +693,7 @@ fn failed_trust_batch_rolls_back_current_and_history() -> Result<(), crate::Erro
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -640,6 +711,7 @@ fn failed_trust_batch_rolls_back_current_and_history() -> Result<(), crate::Erro
                 created_at: "2026-05-15T00:00:01Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             feed_entries: vec![untabled_entry("2026-05-15T00:00:01Z")],
             ..RealtimePersistenceBatch::default()
@@ -674,6 +746,7 @@ fn unchanged_or_unknown_display_name_skips_display_name_history() -> Result<(), 
             created_at: "2026-05-15T00:00:00Z".into(),
             force_history: false,
             avatar_url: String::new(),
+            profile_json: None,
         }],
         ..RealtimePersistenceBatch::default()
     };
@@ -715,6 +788,7 @@ fn blank_display_name_persists_unknown_not_user_id() -> Result<(), crate::Error>
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -788,6 +862,7 @@ fn rolls_back_friend_log_rows_when_later_feed_entry_fails() -> Result<(), crate:
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             feed_entries: vec![untabled_entry("2026-05-15T00:00:01Z")],
             ..RealtimePersistenceBatch::default()

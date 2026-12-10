@@ -802,3 +802,53 @@ describe('UserDialogHeaderSection creator badge', () => {
         ).toBeNull();
     });
 });
+
+describe('UserDialogHeaderSection secondary account friend', () => {
+    it('renders the signature and badges of a non-active account friend', () => {
+        const headerModel = createHeaderModel();
+        // 副账号好友的资料卡：合并名册合成的行提供初始值（签名 / 徽章），
+        // 按需拉取还没回来或失败时也要能显示出来。
+        headerModel.isCurrentUser = false;
+        headerModel.isFriend = true;
+        headerModel.profile = {
+            id: 'usr_friend',
+            displayName: 'Friend',
+            $secondaryRosterRow: true,
+            statusDescription: '在摸鱼',
+            badges: [{ id: 'bdg_1', badgeName: 'Early Adopter' }]
+        };
+        headerModel.profileTitle = 'Friend';
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        expect(screen.getByText('在摸鱼')).toBeTruthy();
+        expect(screen.getByText('Early Adopter')).toBeTruthy();
+    });
+
+    it('renders no signature block when the row carries none', () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = false;
+        headerModel.isFriend = true;
+        headerModel.profile = {
+            id: 'usr_friend',
+            displayName: 'Friend',
+            $secondaryRosterRow: true
+        };
+        headerModel.profileTitle = 'Friend';
+
+        const { container } = render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        // 缺签名不显示占位块：签名行（whitespace-pre-wrap 容器）整个不渲染。
+        expect(container.querySelector('.whitespace-pre-wrap')).toBeNull();
+    });
+});

@@ -8250,6 +8250,7 @@
         "aggregate": {
             "label": "Online účty",
             "focus_account": "Zaměřit na {name}",
+            "all_accounts": "Všechny účty",
             "presence": {
                 "online": "Online",
                 "idle": "Neaktivní",

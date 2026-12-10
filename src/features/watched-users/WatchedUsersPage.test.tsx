@@ -305,7 +305,8 @@ describe('WatchedUsersPage', () => {
 
         await waitFor(() =>
             expect(mocks.appWatchedUsersRemove).toHaveBeenCalledWith(
-                'usr_alice'
+                'usr_alice',
+                null
             )
         );
         await waitFor(() => expect(screen.queryByText('Alice')).toBeNull());

@@ -23,15 +23,21 @@ import {
 } from '@/components/layout/ToolbarControls';
 import { commands, type WatchedUser } from '@/platform/tauri/bindings';
 import { toast } from '@/services/toastService';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
+import {
+    getOwnerDataScope,
+    useOwnerDataScopeKey
+} from '@/state/ownerDataScope';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useWatchedUsersStore } from '@/state/watchedUsersStore';
 import { Button } from '@/ui/shadcn/button';
 
 import { WatchedUserRow } from './WatchedUserRow';
 
-function watchedUsersQueryKey(ownerUserId: string) {
+function watchedUsersQueryKey(ownerUserId: string, ownerScopeKey: string) {
     // 后端会自动读取当前账号；query key 仍需包含账号，防止切换账号后复用旧列表。
-    return ['watched-users', ownerUserId] as const;
+    // 多账号（第二波）：范围（聚焦/聚合）也进 key，聚焦切换时不会复用上一个范围的列表。
+    return ['watched-users', ownerUserId, ownerScopeKey] as const;
 }
 
 function addedAtTimestamp(value: string) {
@@ -44,6 +50,7 @@ export function WatchedUsersPage() {
     const queryClient = useQueryClient();
     const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
     const ownerUserId = currentUserId?.trim() || '';
+    const ownerScopeKey = useOwnerDataScopeKey();
     const [search, setSearch] = useState('');
     const deferredSearch = useDeferredValue(search.trim().toLowerCase());
     const pendingRemovalIdsRef = useRef(new Set<string>());
@@ -51,8 +58,14 @@ export function WatchedUsersPage() {
         () => new Set()
     );
     const watchedUsersQuery = useQuery({
-        queryKey: watchedUsersQueryKey(ownerUserId),
-        queryFn: () => commands.appWatchedUsersList(),
+        queryKey: watchedUsersQueryKey(ownerUserId, ownerScopeKey),
+        // 读命令带可选 ownerUserIds：聚焦只查该账号、聚合合并全部账号；
+        // 单账号 / 总开关关时不传参数（零回归）。
+        queryFn: () =>
+            callWithOwnerScope(
+                commands.appWatchedUsersList,
+                getOwnerDataScope()
+            ),
         enabled: Boolean(ownerUserId)
     });
     const watchedUsers = useMemo(() => {
@@ -89,10 +102,12 @@ export function WatchedUsersPage() {
             pendingRemovalIdsRef.current.add(removalKey);
             setRemovingIds(new Set(pendingRemovalIdsRef.current));
             try {
-                await commands.appWatchedUsersRemove(user.userId);
+                // 合并行不带 owner 来源（后端合并去重），写 null = 当前活跃会话，
+                // 与聚合前的删除语义一致；行级归属待后端带出 ownerUserId 后升级。
+                await commands.appWatchedUsersRemove(user.userId, null);
                 // 后端删除成功后才更新两个缓存，失败时界面不能丢行。
                 queryClient.setQueryData<WatchedUser[]>(
-                    watchedUsersQueryKey(ownerUserId),
+                    watchedUsersQueryKey(ownerUserId, ownerScopeKey),
                     (current) =>
                         current?.filter(
                             (candidate) => candidate.userId !== user.userId
@@ -112,7 +127,7 @@ export function WatchedUsersPage() {
                 setRemovingIds(new Set(pendingRemovalIdsRef.current));
             }
         },
-        [ownerUserId, queryClient, t]
+        [ownerScopeKey, ownerUserId, queryClient, t]
     );
 
     const loading = Boolean(ownerUserId) && watchedUsersQuery.isPending;

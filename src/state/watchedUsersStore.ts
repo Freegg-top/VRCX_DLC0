@@ -85,7 +85,8 @@ export const useWatchedUsersStore = create<WatchedUsersStoreState>(
                 userIds: {}
             });
             void commands
-                .appWatchedUsersList()
+                // null = 当前活跃会话：关注徽标链路保持单账号语义（见 ownerDataScope 设计注记）。
+                .appWatchedUsersList(null)
                 .then((users) => {
                     // 请求返回前账号可能已经切换，丢弃过期结果。
                     if (get().ownerId !== normalizedOwnerId) {

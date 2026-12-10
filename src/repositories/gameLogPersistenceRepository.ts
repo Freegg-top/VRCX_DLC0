@@ -8,6 +8,7 @@ import {
     type GameLogWriteKind,
     type InstanceHistoryEntryOutput
 } from '@/platform/tauri/bindings';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import {
     DEFAULT_MAX_TABLE_SIZE,
     DEFAULT_SEARCH_LIMIT
@@ -17,6 +18,7 @@ import {
     hasGroupIdPrefix,
     hasWorldIdPrefix
 } from '@/shared/constants/vrchatIds';
+import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 type GameLogKind = Extract<GameLogWriteKind, 'Event' | 'External'>;
 
@@ -93,14 +95,25 @@ type GameLogQueryValueByKind = {
     >['value'];
 };
 
+/**
+ * 日志查询统一出口。
+ *
+ * 多账号（第二波）：`app__game_log_query` 带可选 `ownerUserIds` ——
+ * 聚焦只查该账号的分表、聚合合并全部账号；单账号 / 总开关关时不传参数，
+ * 仍由后端按活跃会话推导（零回归）。
+ */
 async function queryGameLog<K extends keyof GameLogQueryValueByKind>(
     kind: K,
     params: GameLogQueryParamsByKind[K]
 ): Promise<GameLogQueryValueByKind[K]> {
-    const output = await commands.appGameLogQuery({
-        kind,
-        params
-    } as GameLogQuery);
+    const output = await callWithOwnerScope(
+        commands.appGameLogQuery,
+        getOwnerDataScope(),
+        {
+            kind,
+            params
+        } as GameLogQuery
+    );
     return output.value as GameLogQueryValueByKind[K];
 }
 
@@ -205,7 +218,9 @@ const gameLog = {
     },
 
     async getPreviousInstancesByGroupId(groupId: string) {
-        const rows = await commands.appGameLogPreviousInstancesByGroupId(
+        const rows = await callWithOwnerScope(
+            commands.appGameLogPreviousInstancesByGroupId,
+            getOwnerDataScope(),
             normalizeGameLogIdentifier(groupId)
         );
         const data = new Map<string, (typeof rows)[number]>();
@@ -369,6 +384,8 @@ const gameLog = {
             return [];
         }
 
+        // 实例历史命令后端尚未加 ownerUserIds（无 *_for_owners 入口），
+        // 保持单账号查询；后端补上后改回 callWithOwnerScope 即可聚合。
         return commands.appInstanceHistoryQuery({
             userId: normalizedUserId,
             dateFrom,
@@ -378,7 +395,9 @@ const gameLog = {
     },
 
     getPreviousInstancesByWorldId(input: GameLogUserIdentity) {
-        return commands.appGameLogPreviousInstancesByWorldId(
+        return callWithOwnerScope(
+            commands.appGameLogPreviousInstancesByWorldId,
+            getOwnerDataScope(),
             normalizeGameLogIdentifier(input.id)
         );
     },

@@ -146,6 +146,7 @@ fn write_friends(db: &DatabaseService, user_ids: &[&str]) {
                 trust_level: None,
                 friend_number: serde_json::Value::Null,
                 avatar_url: String::new(),
+                profile_json: None,
             },
             FriendLogUpsertOptionsInput::default(),
         )

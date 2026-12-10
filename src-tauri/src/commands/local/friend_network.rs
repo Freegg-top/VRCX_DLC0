@@ -5,6 +5,7 @@ use tauri::State;
 use vrcx_0_contracts::friend_network::{
     FriendNetworkAnalysisOutput, FriendNetworkAnalysisSaveInput, FriendNetworkMetUserOutput,
 };
+use vrcx_0_core::OwnerId;
 
 use crate::commands::blocking::run_blocking;
 use crate::error::AppError;
@@ -12,28 +13,33 @@ use crate::state::AppState;
 
 /// 「好友的好友」日志池：当前账号同房遇到过的玩家。
 ///
-/// owner 由后端从认证会话取，不信任前端传参。
+/// owner 由后端从认证会话取，不信任前端传参；`ownerUserIds` 显式给出时
+/// 跨账号合并（None / 空 = 当前活跃会话）。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__friend_network_met_users_get(
     state: State<'_, AppState>,
+    owner_user_ids: Option<Vec<OwnerId>>,
 ) -> Result<Vec<FriendNetworkMetUserOutput>, AppError> {
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("friend network met users get", move || {
-        local_data.friend_network_met_users_get()
+        local_data.friend_network_met_users_get(owner_user_ids)
     })
     .await
 }
 
-/// 读取当前账号已持久化的「好友的好友」反查结果。
+/// 读取已持久化的「好友的好友」反查结果。
+///
+/// `ownerUserIds` 显式给出时跨账号合并（None / 空 = 当前活跃会话）。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__friend_network_analysis_get(
     state: State<'_, AppState>,
+    owner_user_ids: Option<Vec<OwnerId>>,
 ) -> Result<Vec<FriendNetworkAnalysisOutput>, AppError> {
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("friend network analysis get", move || {
-        local_data.friend_network_analysis_get()
+        local_data.friend_network_analysis_get(owner_user_ids)
     })
     .await
 }

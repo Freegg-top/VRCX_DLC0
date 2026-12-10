@@ -460,6 +460,111 @@ mod tests {
     }
 
     #[test]
+    fn profile_only_changes_upsert_the_roster_profile_snapshot() {
+        let runtime = runtime_with_online_status("active");
+
+        // 第一次事件带签名 / 头像框 / 横幅 / 年龄验证：档案必须写进名册快照。
+        let RealtimeFriendApplyResult::Output(first) =
+            runtime.apply_ws_message(&RealtimeWsMessagePayload {
+                json: json!({
+                    "type": "friend-update",
+                    "content": {
+                        "userId": "usr_friend",
+                        "user": {
+                            "id": "usr_friend",
+                            "displayName": "Friend",
+                            "state": "online",
+                            "status": "active",
+                            "statusDescription": "signature",
+                            "iconFrame": "invt_frame",
+                            "bannerUrl": "https://images.example/banner.png",
+                            "ageVerified": true
+                        }
+                    }
+                }),
+                raw: "{}".into(),
+                received_at: "2026-05-15T00:00:01Z".into(),
+            })
+        else {
+            panic!("profile update should produce an output");
+        };
+        // 名字 / 信任 / 头像都没变，本次 upsert 只能由档案变化触发。
+        assert_eq!(first.persistence.friend_log_upserts.len(), 1);
+        let upsert = &first.persistence.friend_log_upserts[0];
+        let first_profile: serde_json::Value =
+            serde_json::from_str(upsert.profile_json.as_deref().expect("profile json")).unwrap();
+        assert_eq!(first_profile["statusDescription"], json!("signature"));
+        assert_eq!(first_profile["iconFrame"], json!("invt_frame"));
+        assert_eq!(
+            first_profile["bannerUrl"],
+            json!("https://images.example/banner.png")
+        );
+        assert_eq!(first_profile["ageVerified"], json!(true));
+        assert!(first.projection.friend_log_changed);
+
+        // 第二次事件只换横幅：局部补丁合并后仍保留上一份档案的其余字段。
+        let RealtimeFriendApplyResult::Output(second) =
+            runtime.apply_ws_message(&RealtimeWsMessagePayload {
+                json: json!({
+                    "type": "friend-update",
+                    "content": {
+                        "userId": "usr_friend",
+                        "user": {
+                            "id": "usr_friend",
+                            "bannerUrl": "https://images.example/new-banner.png"
+                        }
+                    }
+                }),
+                raw: "{}".into(),
+                received_at: "2026-05-15T00:00:02Z".into(),
+            })
+        else {
+            panic!("banner-only update should still produce an output");
+        };
+        assert_eq!(second.persistence.friend_log_upserts.len(), 1);
+        let second_profile: serde_json::Value = serde_json::from_str(
+            second.persistence.friend_log_upserts[0]
+                .profile_json
+                .as_deref()
+                .expect("profile json"),
+        )
+        .unwrap();
+        assert_eq!(
+            second_profile["bannerUrl"],
+            json!("https://images.example/new-banner.png")
+        );
+        assert_eq!(second_profile["statusDescription"], json!("signature"));
+        assert_eq!(second_profile["iconFrame"], json!("invt_frame"));
+        assert_eq!(second_profile["ageVerified"], json!(true));
+
+        // 完全一样的补丁不再重复写名册（档案没变化；无在线证明的事件只会
+        // 触发资料 refetch，不会产生新的名册行写入）。
+        let RealtimeFriendApplyResult::Output(third) =
+            runtime.apply_ws_message(&RealtimeWsMessagePayload {
+                json: json!({
+                    "type": "friend-update",
+                    "content": {
+                        "userId": "usr_friend",
+                        "user": {
+                            "id": "usr_friend",
+                            "bannerUrl": "https://images.example/new-banner.png"
+                        }
+                    }
+                }),
+                raw: "{}".into(),
+                received_at: "2026-05-15T00:00:03Z".into(),
+            })
+        else {
+            panic!("unchanged profile update surfaces only the refetch hint");
+        };
+        assert!(third.persistence.friend_log_upserts.is_empty());
+        assert_eq!(
+            third.profile_refetch_user_ids,
+            vec!["usr_friend".to_string()]
+        );
+    }
+
+    #[test]
     fn stale_refetched_profile_does_not_overwrite_newer_websocket_location() {
         let runtime = runtime_with_online_status("active");
         let refetch_rev = runtime

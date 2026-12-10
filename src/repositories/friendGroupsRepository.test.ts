@@ -1,4 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { useMultiAccountStore } from '@/state/multiAccountStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 const mocks = vi.hoisted(() => ({
     snapshotGet: vi.fn(),
@@ -18,6 +25,11 @@ describe('friendGroupsRepository', () => {
     beforeEach(() => {
         mocks.snapshotGet.mockReset();
         mocks.snapshotSave.mockReset();
+        resetOwnerScopeStores();
+    });
+
+    afterEach(() => {
+        resetOwnerScopeStores();
     });
 
     it('reads snapshots through the bindings command', async () => {
@@ -49,7 +61,7 @@ describe('friendGroupsRepository', () => {
                 updatedAt: '2026-01-01T00:00:00.000Z'
             }
         ]);
-        expect(mocks.snapshotGet).toHaveBeenCalledWith();
+        expect(mocks.snapshotGet).toHaveBeenCalledWith(null);
     });
 
     it('accepts the id-only snapshot shape', async () => {
@@ -107,5 +119,62 @@ describe('friendGroupsRepository', () => {
         });
 
         expect(mocks.snapshotSave).not.toHaveBeenCalled();
+    });
+
+    describe('owner data scope', () => {
+        beforeEach(() => {
+            mocks.snapshotGet.mockResolvedValue([]);
+        });
+
+        it('passes no owner argument for single-account users', async () => {
+            seedOwnerScopeAccounts(['usr_self']);
+
+            await friendGroupsRepository.getSnapshots();
+
+            expect(mocks.snapshotGet).toHaveBeenCalledWith(null);
+        });
+
+        it('passes every account for the merged view', async () => {
+            seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+
+            await friendGroupsRepository.getSnapshots();
+
+            expect(mocks.snapshotGet).toHaveBeenCalledWith([
+                'usr_self',
+                'usr_other'
+            ]);
+        });
+
+        it('passes only the focused account', async () => {
+            seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+            focusOwnerScopeAccount('usr_other');
+
+            await friendGroupsRepository.getSnapshots();
+
+            expect(mocks.snapshotGet).toHaveBeenCalledWith(['usr_other']);
+        });
+
+        it('never sends an owner scope when the master toggle is off', async () => {
+            seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+            useMultiAccountStore.getState().setEnabled(false);
+
+            await friendGroupsRepository.getSnapshots();
+
+            expect(mocks.snapshotGet).toHaveBeenCalledWith(null);
+        });
+
+        it('keeps the save command single-account', async () => {
+            seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+
+            await friendGroupsRepository.saveSnapshot({
+                userId: 'usr_a',
+                groups: [{ id: 'grp_1', name: 'Group One' }]
+            });
+
+            expect(mocks.snapshotSave).toHaveBeenCalledWith({
+                userId: 'usr_a',
+                groups: [{ id: 'grp_1', name: 'Group One' }]
+            });
+        });
     });
 });

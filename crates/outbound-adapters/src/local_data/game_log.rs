@@ -82,6 +82,19 @@ impl LocalDataStore {
         )?)
     }
 
+    /// 跨账号 game log 查询（全局 gamelog 表按 owner_id 列表合并）。
+    pub fn game_log_query_for_owners(
+        &self,
+        owners: &[OwnerId],
+        query: GameLogQuery,
+    ) -> Result<GameLogQueryOutput> {
+        Ok(vrcx_0_persistence::game_log::game_log_query_for_owners(
+            self.db.as_ref(),
+            owners,
+            query,
+        )?)
+    }
+
     pub fn previous_instances_by_group_id(
         &self,
         owner: &OwnerId,
@@ -96,6 +109,21 @@ impl LocalDataStore {
         )
     }
 
+    /// 跨账号「往期实例」（group 维度，按 location 汇总时长）。
+    pub fn previous_instances_by_group_id_for_owners(
+        &self,
+        owners: &[OwnerId],
+        group_id: String,
+    ) -> Result<Vec<GameLogPreviousInstanceGroupOutput>> {
+        Ok(
+            vrcx_0_persistence::game_log::get_previous_instances_by_group_id_for_owners(
+                self.db.as_ref(),
+                owners,
+                &group_id,
+            )?,
+        )
+    }
+
     pub fn previous_instances_by_world_id(
         &self,
         owner: &OwnerId,
@@ -105,6 +133,21 @@ impl LocalDataStore {
             vrcx_0_persistence::game_log::get_previous_instances_by_world_id(
                 self.db.as_ref(),
                 owner,
+                &world_id,
+            )?,
+        )
+    }
+
+    /// 跨账号「往期实例」（world 维度，按时间倒序合流）。
+    pub fn previous_instances_by_world_id_for_owners(
+        &self,
+        owners: &[OwnerId],
+        world_id: String,
+    ) -> Result<Vec<GameLogPreviousInstanceWorldOutput>> {
+        Ok(
+            vrcx_0_persistence::game_log::get_previous_instances_by_world_id_for_owners(
+                self.db.as_ref(),
+                owners,
                 &world_id,
             )?,
         )

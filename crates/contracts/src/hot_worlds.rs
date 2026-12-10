@@ -26,6 +26,8 @@ pub struct HotWorldOutput {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct HotWorldFriendDetailOutput {
+    /// 这条访问记录所属的本地账号 user_id（多账号聚合时用于区分来源）。
+    pub owner_user_id: String,
     /// 好友的 user_id（usr_ 前缀）。
     pub user_id: String,
     /// 日志里该行记录的展示名。

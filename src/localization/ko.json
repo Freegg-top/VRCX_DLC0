@@ -8264,6 +8264,7 @@
         "aggregate": {
             "label": "온라인 계정",
             "focus_account": "{name}에 포커스",
+            "all_accounts": "모든 계정",
             "presence": {
                 "online": "온라인",
                 "idle": "자리 비움",

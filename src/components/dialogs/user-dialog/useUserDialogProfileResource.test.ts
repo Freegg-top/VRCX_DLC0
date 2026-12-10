@@ -479,3 +479,123 @@ describe('mergeLocalSnapshotIntoProfile', () => {
         ).toBe(seedData);
     });
 });
+
+describe('secondary account friend profile', () => {
+    // 副账号好友的种子：合并名册合成的行（带 $secondaryRosterRow 标记）。
+    const secondarySeed = {
+        id: 'usr_target',
+        displayName: 'Target',
+        $secondaryRosterRow: true,
+        status: 'join me',
+        statusDescription: '落库签名',
+        iconFrame: 'invt_frame',
+        nameplateEffect: 'invt_plate',
+        profileEffect: 'invt_effect',
+        bannerUrl: 'https://example.test/banner.png',
+        badges: [{ id: 'bdg_1' }],
+        $presence: { kind: 'offline' }
+    };
+
+    beforeEach(() => {
+        mocks.getFriendStatus.mockReset();
+        mocks.getFriendStatus.mockResolvedValue({
+            incomingRequest: false,
+            isFriend: false,
+            outgoingRequest: false
+        });
+        mocks.getUserAppearanceProfile.mockReset();
+        mocks.getUserAppearanceProfile.mockResolvedValue({
+            id: 'usr_target'
+        });
+        mocks.getUserProfile.mockReset();
+        mocks.getUserProfile.mockResolvedValue({
+            id: 'usr_target',
+            displayName: 'Target'
+        });
+    });
+
+    it('shows the row profile immediately as the initial value', () => {
+        const { result } = renderHook(() =>
+            useUserDialogProfileResource({
+                currentEndpoint: 'https://api.vrchat.cloud/api/1',
+                isFriend: false,
+                isTargetCurrentUser: false,
+                localSnapshot: secondarySeed,
+                normalizedUserId: 'usr_target',
+                updateEntityDialogMetadata: vi.fn()
+            })
+        );
+
+        // 远端还没回来：签名 / 装扮 / 横幅 / 徽章先用副账号行里的值渲染。
+        expect(result.current.profile).toEqual(
+            expect.objectContaining({
+                statusDescription: '落库签名',
+                iconFrame: 'invt_frame',
+                nameplateEffect: 'invt_plate',
+                profileEffect: 'invt_effect',
+                bannerUrl: 'https://example.test/banner.png',
+                badges: [{ id: 'bdg_1' }]
+            })
+        );
+    });
+
+    it('lets the fetched profile own the signature while keeping row decorations', async () => {
+        mocks.getUserProfile.mockResolvedValue({
+            id: 'usr_target',
+            displayName: 'Target',
+            status: 'active',
+            statusDescription: '远端签名'
+        });
+
+        const { result } = renderHook(() =>
+            useUserDialogProfileResource({
+                currentEndpoint: 'https://api.vrchat.cloud/api/1',
+                isFriend: false,
+                isTargetCurrentUser: false,
+                localSnapshot: secondarySeed,
+                normalizedUserId: 'usr_target',
+                updateEntityDialogMetadata: vi.fn()
+            })
+        );
+
+        await waitFor(() => {
+            expect(result.current.loadStatus).toBe('ready');
+        });
+        // 落库快照可能比远端旧：签名 / 状态以按需拉到的远端为准。
+        expect(result.current.profile?.statusDescription).toBe('远端签名');
+        expect(result.current.profile?.status).toBe('active');
+        // 远端没带的装扮字段仍由行里的值兜底。
+        expect(result.current.profile?.iconFrame).toBe('invt_frame');
+        expect(result.current.profile?.bannerUrl).toBe(
+            'https://example.test/banner.png'
+        );
+        // 在场仍跟列表行一致（合流视图显示的那一份）。
+        expect(result.current.profile?.$presence).toEqual({ kind: 'offline' });
+    });
+
+    it('keeps the row profile when the fetch fails', async () => {
+        mocks.getUserProfile.mockRejectedValue(new Error('offline'));
+
+        const { result } = renderHook(() =>
+            useUserDialogProfileResource({
+                currentEndpoint: 'https://api.vrchat.cloud/api/1',
+                isFriend: false,
+                isTargetCurrentUser: false,
+                localSnapshot: secondarySeed,
+                normalizedUserId: 'usr_target',
+                updateEntityDialogMetadata: vi.fn()
+            })
+        );
+
+        await waitFor(() => {
+            expect(result.current.loadStatus).toBe('ready');
+        });
+        expect(result.current.detail).toBe('offline');
+        expect(result.current.profile).toEqual(
+            expect.objectContaining({
+                statusDescription: '落库签名',
+                iconFrame: 'invt_frame'
+            })
+        );
+    });
+});

@@ -7,6 +7,7 @@ fn upsert<'a>(display_name: &'a str, trust_level: &'a str) -> FriendLogUpsertInp
         trust_level,
         friend_number: 0,
         avatar_url: "",
+        profile_json: None,
         force_history: false,
     }
 }
@@ -17,6 +18,7 @@ fn current<'a>(display_name: &'a str, trust_level: &'a str) -> FriendLogCurrent<
         trust_level,
         friend_number: 7,
         avatar_url: "",
+        profile_json: None,
     }
 }
 
@@ -173,5 +175,66 @@ fn a_new_avatar_replaces_the_existing_one_without_history() {
         .unwrap();
 
     assert_eq!(plan.avatar_url, "https://images.example/new.png");
+    assert!(plan.history.is_empty());
+}
+
+#[test]
+fn profile_json_is_carried_into_the_plan() {
+    let mut entry = upsert("Name", "Visitor");
+    entry.profile_json = Some(" {\"status\":\"join me\"} ");
+
+    let plan = plan_friend_log_upsert(entry, None, || Ok::<i64, ()>(1))
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(
+        plan.profile_json.as_deref(),
+        Some("{\"status\":\"join me\"}")
+    );
+}
+
+#[test]
+fn a_missing_or_blank_profile_json_keeps_the_existing_one() {
+    let existing = FriendLogCurrent {
+        profile_json: Some("{\"status\":\"active\"}"),
+        ..current("Name", "Visitor")
+    };
+
+    let plan = plan_friend_log_upsert(upsert("Name", "Visitor"), Some(existing), || {
+        Ok::<i64, ()>(1)
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        plan.profile_json.as_deref(),
+        Some("{\"status\":\"active\"}")
+    );
+
+    // 空白串同样视为「本次没有档案信息」，不清旧值。
+    let mut blank = upsert("Name", "Visitor");
+    blank.profile_json = Some("   ");
+    let plan = plan_friend_log_upsert(blank, Some(existing), || Ok::<i64, ()>(1))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        plan.profile_json.as_deref(),
+        Some("{\"status\":\"active\"}")
+    );
+}
+
+#[test]
+fn a_new_profile_json_replaces_the_existing_one_without_history() {
+    let existing = FriendLogCurrent {
+        profile_json: Some("{\"status\":\"active\"}"),
+        ..current("Name", "Visitor")
+    };
+    let mut entry = upsert("Name", "Visitor");
+    entry.profile_json = Some("{\"status\":\"busy\"}");
+
+    let plan = plan_friend_log_upsert(entry, Some(existing), || Ok::<i64, ()>(1))
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(plan.profile_json.as_deref(), Some("{\"status\":\"busy\"}"));
     assert!(plan.history.is_empty());
 }

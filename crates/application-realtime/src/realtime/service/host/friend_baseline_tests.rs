@@ -489,6 +489,7 @@ fn causal_sync_returns_canonical_snapshot_after_newer_friend_delete() -> Result<
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -581,6 +582,7 @@ fn causal_watermark_rejects_baseline_after_local_friend_log_mutation() -> Result
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -625,6 +627,7 @@ fn seed_numbered_friend_log_with_unfriended_top_number(
         created_at: "2026-05-15T00:00:00Z".into(),
         force_history: false,
         avatar_url: String::new(),
+        profile_json: None,
     };
     write_realtime_batch(
         runtime.database(),
@@ -778,6 +781,7 @@ fn seeded_friend_log(target_user_id: &str) -> Result<TestRealtimeStore> {
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -977,6 +981,7 @@ fn reconcile_records_display_name_change_for_existing_friend() -> Result<()> {
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -1044,6 +1049,135 @@ fn reconcile_records_display_name_change_for_existing_friend() -> Result<()> {
 }
 
 #[test]
+fn reconcile_records_profile_only_change_and_keeps_the_roster_snapshot() -> Result<()> {
+    let db = Arc::new(TestRealtimeStore::default());
+    db.config.set_bool("friendLogInit_usr_self", true)?;
+    write_realtime_batch(
+        &*db,
+        &OwnerId::new("usr_self"),
+        &RealtimePersistenceBatch {
+            friend_log_upserts: vec![FriendLogUpsert {
+                target_user_id: "usr_friend".into(),
+                display_name: "Friend".into(),
+                trust_level: "Known".into(),
+                friend_number: 1,
+                created_at: "2026-05-15T00:00:00Z".into(),
+                force_history: false,
+                avatar_url: String::new(),
+                profile_json: None,
+            }],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+
+    // 名字 / 信任 / 头像都没变，只有档案字段（横幅 / 签名）不同：
+    // 仍然要重写名册行，否则非活跃账号看不到最新档案。
+    let friends_by_id: HashMap<String, FriendRecord> = [(
+        "usr_friend".to_string(),
+        FriendRecord {
+            id: "usr_friend".into(),
+            display_name: "Friend".into(),
+            status: "join me".into(),
+            status_description: "signature".into(),
+            extra: [
+                ("$trustLevel".into(), json!("Known")),
+                (
+                    "bannerUrl".into(),
+                    json!("https://images.example/banner.png"),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+            ..FriendRecord::default()
+        },
+    )]
+    .into_iter()
+    .collect();
+
+    let outcome = reconcile_friend_roster_records(
+        db.as_ref(),
+        &db.config,
+        "usr_self",
+        &friends_by_id,
+        None,
+        false,
+        &no_verdicts(),
+    );
+    assert!(outcome.changed);
+    assert!(outcome.feed_entries.is_empty(), "档案变化不产生动态");
+
+    let current = friend_log_current_list(&*db, "usr_self".into())?;
+    assert_eq!(current.len(), 1);
+    let profile: serde_json::Value =
+        serde_json::from_str(current[0].profile_json.as_deref().expect("profile json")).unwrap();
+    assert_eq!(profile["status"], json!("join me"));
+    assert_eq!(profile["statusDescription"], json!("signature"));
+    assert_eq!(
+        profile["bannerUrl"],
+        json!("https://images.example/banner.png")
+    );
+
+    // 同一份档案再次对账不再写库（避免每轮全量名册都刷一遍）。
+    assert!(
+        !reconcile_friend_roster_records(
+            db.as_ref(),
+            &db.config,
+            "usr_self",
+            &friends_by_id,
+            None,
+            false,
+            &no_verdicts(),
+        )
+        .changed
+    );
+    Ok(())
+}
+
+#[test]
+fn init_roster_records_persist_the_profile_snapshot() -> Result<()> {
+    let db = Arc::new(TestRealtimeStore::default());
+    // 未初始化：走 replace 全量重建路径。
+    let friends_by_id: HashMap<String, FriendRecord> = [(
+        "usr_friend".to_string(),
+        FriendRecord {
+            id: "usr_friend".into(),
+            display_name: "Friend".into(),
+            status: "active".into(),
+            status_description: "signature".into(),
+            extra: [
+                ("$trustLevel".into(), json!("Known")),
+                ("iconFrame".into(), json!("invt_frame")),
+            ]
+            .into_iter()
+            .collect(),
+            ..FriendRecord::default()
+        },
+    )]
+    .into_iter()
+    .collect();
+
+    let outcome = reconcile_friend_roster_records(
+        db.as_ref(),
+        &db.config,
+        "usr_self",
+        &friends_by_id,
+        None,
+        false,
+        &no_verdicts(),
+    );
+    assert!(outcome.changed);
+
+    let current = friend_log_current_list(&*db, "usr_self".into())?;
+    assert_eq!(current.len(), 1);
+    let profile: serde_json::Value =
+        serde_json::from_str(current[0].profile_json.as_deref().expect("profile json")).unwrap();
+    assert_eq!(profile["status"], json!("active"));
+    assert_eq!(profile["statusDescription"], json!("signature"));
+    assert_eq!(profile["iconFrame"], json!("invt_frame"));
+    Ok(())
+}
+
+#[test]
 fn reconcile_records_and_projects_trust_only_change_once() -> Result<()> {
     let db = Arc::new(TestRealtimeStore::default());
     db.config.set_bool("friendLogInit_usr_self", true)?;
@@ -1059,6 +1193,7 @@ fn reconcile_records_and_projects_trust_only_change_once() -> Result<()> {
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -1144,6 +1279,7 @@ fn reconcile_skips_placeholder_records() -> Result<()> {
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -1283,6 +1419,7 @@ fn reconcile_updates_legacy_equivalent_trust_without_history_or_feed() -> Result
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -1505,6 +1642,7 @@ fn active_baseline_trust_change_fans_out_after_atomic_persistence() -> Result<()
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -1568,6 +1706,7 @@ fn active_baseline_uses_runtime_feed_persistence_state() -> Result<()> {
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -1928,6 +2067,7 @@ fn repeated_friend_delete_retries_after_persistence_failure_without_duplicate_fe
                 created_at: "2026-05-15T00:00:00Z".into(),
                 force_history: false,
                 avatar_url: String::new(),
+                profile_json: None,
             }],
             ..RealtimePersistenceBatch::default()
         },
@@ -2011,6 +2151,7 @@ fn disabled_feed_persistence_keeps_projection_and_other_batch_writes() -> Result
         created_at: "2026-06-21T00:00:00.000Z".into(),
         force_history: false,
         avatar_url: String::new(),
+        profile_json: None,
     });
     runtime.runtime().apply_friend_output(output);
 

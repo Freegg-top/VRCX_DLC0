@@ -44,6 +44,7 @@ pub(super) fn friend_log_upsert(
     user_id: &str,
     patch: &Value,
     previous: Option<&FriendRecord>,
+    profile: &FriendRecord,
     created_at: &str,
 ) -> FriendLogUpsert {
     FriendLogUpsert {
@@ -62,6 +63,9 @@ pub(super) fn friend_log_upsert(
             })
             .unwrap_or(0),
         avatar_url: avatar_url(patch, previous),
+        // 档案取「patch 合并进上一份记录」后的快照：WS 补丁常常只带变化字段，
+        // 直接序列化 patch 会把整份档案快照冲成只剩一个键。
+        profile_json: vrcx_0_core::friends::friend_profile_json_from_record(profile),
         created_at: created_at.to_string(),
         force_history: false,
     }

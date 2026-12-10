@@ -128,6 +128,20 @@ impl LocalDataRuntime {
         OwnerId::new(self.auth_scope.snapshot().current_user_id)
     }
 
+    /// 读命令的 owner 作用域：显式列表优先（Some 且非空 = 跨账号合并），
+    /// None / 空列表回落到当前活跃会话（与改造前行为一致）。
+    fn resolve_owner_user_ids(&self, owner_user_ids: Option<Vec<OwnerId>>) -> Vec<OwnerId> {
+        match owner_user_ids {
+            Some(owner_user_ids) if !owner_user_ids.is_empty() => owner_user_ids,
+            _ => vec![self.current_owner()],
+        }
+    }
+
+    /// 写命令的 owner：显式账号优先，缺省写到当前活跃会话的分表。
+    fn resolve_owner_user_id(&self, owner_user_id: Option<OwnerId>) -> OwnerId {
+        owner_user_id.unwrap_or_else(|| self.current_owner())
+    }
+
     fn game_state_store(&self) -> crate::game_state_store::PersistenceGameStateStore {
         crate::game_state_store::PersistenceGameStateStore::new(Arc::clone(&self.db))
     }
@@ -670,24 +684,50 @@ impl LocalDataRuntime {
         )
     }
 
-    pub fn game_log_query(&self, query: GameLogQuery) -> Result<GameLogQueryOutput> {
-        self.store.game_log_query(&self.current_owner(), query)
+    /// 游戏日志查询；`owner_user_ids` 为 None / 空列表时沿用当前活跃会话。
+    pub fn game_log_query(
+        &self,
+        query: GameLogQuery,
+        owner_user_ids: Option<Vec<OwnerId>>,
+    ) -> Result<GameLogQueryOutput> {
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            self.store.game_log_query(&owners[0], query)
+        } else {
+            self.store.game_log_query_for_owners(&owners, query)
+        }
     }
 
+    /// 往期实例（group 维度）；`owner_user_ids` 为 None / 空列表时沿用当前活跃会话。
     pub fn previous_instances_by_group_id(
         &self,
         group_id: String,
+        owner_user_ids: Option<Vec<OwnerId>>,
     ) -> Result<Vec<GameLogPreviousInstanceGroupOutput>> {
-        self.store
-            .previous_instances_by_group_id(&self.current_owner(), group_id)
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            self.store
+                .previous_instances_by_group_id(&owners[0], group_id)
+        } else {
+            self.store
+                .previous_instances_by_group_id_for_owners(&owners, group_id)
+        }
     }
 
+    /// 往期实例（world 维度）；`owner_user_ids` 为 None / 空列表时沿用当前活跃会话。
     pub fn previous_instances_by_world_id(
         &self,
         world_id: String,
+        owner_user_ids: Option<Vec<OwnerId>>,
     ) -> Result<Vec<GameLogPreviousInstanceWorldOutput>> {
-        self.store
-            .previous_instances_by_world_id(&self.current_owner(), world_id)
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            self.store
+                .previous_instances_by_world_id(&owners[0], world_id)
+        } else {
+            self.store
+                .previous_instances_by_world_id_for_owners(&owners, world_id)
+        }
     }
 
     pub fn world_friend_visits(&self, world_id: String) -> Result<WorldFriendVisitsOutput> {
@@ -748,14 +788,31 @@ impl LocalDataRuntime {
     }
 
     /// 「好友的好友」日志池：owner 取当前已认证账号；未登录时返回空列表。
-    pub fn friend_network_met_users_get(&self) -> Result<Vec<FriendNetworkMetUserOutput>> {
-        self.store.friend_network_met_users(self.current_owner())
+    /// `owner_user_ids` 为 None / 空列表时沿用当前活跃会话，Some(列表) 跨账号合并。
+    pub fn friend_network_met_users_get(
+        &self,
+        owner_user_ids: Option<Vec<OwnerId>>,
+    ) -> Result<Vec<FriendNetworkMetUserOutput>> {
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            self.store.friend_network_met_users(owners[0].clone())
+        } else {
+            self.store.friend_network_met_users_for_owners(&owners)
+        }
     }
 
     /// 已持久化的「好友的好友」反查结果；未登录时返回空列表。
-    pub fn friend_network_analysis_get(&self) -> Result<Vec<FriendNetworkAnalysisOutput>> {
-        self.store
-            .friend_network_analysis_list(self.current_owner())
+    /// Some(列表) 时按 user_id 合并各账号结果（最新反查时间优先）。
+    pub fn friend_network_analysis_get(
+        &self,
+        owner_user_ids: Option<Vec<OwnerId>>,
+    ) -> Result<Vec<FriendNetworkAnalysisOutput>> {
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            self.store.friend_network_analysis_list(owners[0].clone())
+        } else {
+            self.store.friend_network_analysis_list_for_owners(&owners)
+        }
     }
 
     /// 保存一次反查结果；未登录时报错（不允许把结果写到空账号下）。
@@ -773,23 +830,50 @@ impl LocalDataRuntime {
     }
 
     /// 「热门世界」榜单：owner 取当前已认证账号；未登录时返回空列表。
-    pub fn hot_worlds_get(&self, days: i64) -> Result<Vec<HotWorldOutput>> {
-        self.store.hot_worlds(self.current_owner(), days)
+    /// `owner_user_ids` 为 None / 空列表时沿用当前活跃会话，Some(列表) 跨账号合并。
+    pub fn hot_worlds_get(
+        &self,
+        days: i64,
+        owner_user_ids: Option<Vec<OwnerId>>,
+    ) -> Result<Vec<HotWorldOutput>> {
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            self.store.hot_worlds(owners[0].clone(), days)
+        } else {
+            self.store.hot_worlds_for_owners(&owners, days)
+        }
     }
 
     /// 「热门世界」好友详情：owner 取当前已认证账号；未登录时返回空列表。
+    /// Some(列表) 时按 (账号, 好友) 分组，返回行携带 `ownerUserId`。
     pub fn hot_world_friend_detail_get(
         &self,
         world_id: String,
         days: i64,
+        owner_user_ids: Option<Vec<OwnerId>>,
     ) -> Result<Vec<HotWorldFriendDetailOutput>> {
-        self.store
-            .hot_world_friend_detail(self.current_owner(), world_id, days)
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            self.store
+                .hot_world_friend_detail(owners[0].clone(), world_id, days)
+        } else {
+            self.store
+                .hot_world_friend_detail_for_owners(&owners, world_id, days)
+        }
     }
 
     /// 好友分组快照；未登录时返回空列表。
-    pub fn friend_groups_snapshot_get(&self) -> Result<Vec<FriendGroupSnapshotOutput>> {
-        self.store.friend_group_snapshot_list(self.current_owner())
+    /// Some(列表) 时按 user_id 合并各账号的分组并集。
+    pub fn friend_groups_snapshot_get(
+        &self,
+        owner_user_ids: Option<Vec<OwnerId>>,
+    ) -> Result<Vec<FriendGroupSnapshotOutput>> {
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            self.store.friend_group_snapshot_list(owners[0].clone())
+        } else {
+            self.store.friend_group_snapshot_list_for_owners(&owners)
+        }
     }
 
     /// 保存好友分组快照；未登录时报错（不允许把快照写到空账号下）。
@@ -805,12 +889,29 @@ impl LocalDataRuntime {
 
     /// 关注的非好友玩家：owner 取当前已认证账号，天然按账号隔离。
     /// 未登录时 list 返回空、add/toggle 报错。
-    pub fn watched_users_list(&self) -> Result<Vec<WatchedUser>> {
-        self.store.watched_users_list(self.current_owner())
+    ///
+    /// `owner_user_ids` 为 None / 空列表时沿用当前活跃会话，Some(列表) 跨账号合并
+    /// （同一玩家保留最早加入的一条）。
+    pub fn watched_users_list(
+        &self,
+        owner_user_ids: Option<Vec<OwnerId>>,
+    ) -> Result<Vec<WatchedUser>> {
+        let owners = self.resolve_owner_user_ids(owner_user_ids);
+        if owners.len() == 1 {
+            self.store.watched_users_list(owners[0].clone())
+        } else {
+            self.store.watched_users_list_for_owners(&owners)
+        }
     }
 
-    pub fn watched_users_add(&self, user_id: String, display_name: String) -> Result<WatchedUser> {
-        let owner = self.current_owner();
+    /// 加入关注；`owner_user_id` 指定写到哪个账号的分表，缺省为当前活跃会话。
+    pub fn watched_users_add(
+        &self,
+        user_id: String,
+        display_name: String,
+        owner_user_id: Option<OwnerId>,
+    ) -> Result<WatchedUser> {
+        let owner = self.resolve_owner_user_id(owner_user_id);
         if owner.is_empty() {
             return Err(vrcx_0_application_core::Error::Custom(
                 "Watching users requires an authenticated session.".into(),
@@ -819,16 +920,27 @@ impl LocalDataRuntime {
         self.store.watched_users_add(owner, user_id, display_name)
     }
 
-    pub fn watched_users_remove(&self, user_id: String) -> Result<bool> {
-        let owner = self.current_owner();
+    /// 取消关注；`owner_user_id` 指定操作哪个账号的分表，缺省为当前活跃会话。
+    pub fn watched_users_remove(
+        &self,
+        user_id: String,
+        owner_user_id: Option<OwnerId>,
+    ) -> Result<bool> {
+        let owner = self.resolve_owner_user_id(owner_user_id);
         if owner.is_empty() {
             return Ok(false);
         }
         self.store.watched_users_remove(owner, user_id)
     }
 
-    pub fn watched_users_toggle(&self, user_id: String, display_name: String) -> Result<bool> {
-        let owner = self.current_owner();
+    /// 切换关注状态；`owner_user_id` 指定操作哪个账号的分表，缺省为当前活跃会话。
+    pub fn watched_users_toggle(
+        &self,
+        user_id: String,
+        display_name: String,
+        owner_user_id: Option<OwnerId>,
+    ) -> Result<bool> {
+        let owner = self.resolve_owner_user_id(owner_user_id);
         if owner.is_empty() {
             return Err(vrcx_0_application_core::Error::Custom(
                 "Watching users requires an authenticated session.".into(),

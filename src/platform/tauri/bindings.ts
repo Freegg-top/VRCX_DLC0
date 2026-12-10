@@ -957,17 +957,26 @@ export const commands = {
         }),
     appGameLogEntryDelete: (kind: GameLogEntryDeleteKind, entry: JsonValue) =>
         __TAURI_INVOKE<number>('app__game_log_entry_delete', { kind, entry }),
-    appGameLogQuery: (query: GameLogQuery) =>
-        __TAURI_INVOKE<GameLogQueryOutput>('app__game_log_query', { query }),
-    appGameLogPreviousInstancesByGroupId: (groupId: string) =>
+    appGameLogQuery: (query: GameLogQuery, ownerUserIds: OwnerId[] | null) =>
+        __TAURI_INVOKE<GameLogQueryOutput>('app__game_log_query', {
+            query,
+            ownerUserIds
+        }),
+    appGameLogPreviousInstancesByGroupId: (
+        groupId: string,
+        ownerUserIds: OwnerId[] | null
+    ) =>
         __TAURI_INVOKE<GameLogPreviousInstanceGroupOutput[]>(
             'app__game_log_previous_instances_by_group_id',
-            { groupId }
+            { groupId, ownerUserIds }
         ),
-    appGameLogPreviousInstancesByWorldId: (worldId: string) =>
+    appGameLogPreviousInstancesByWorldId: (
+        worldId: string,
+        ownerUserIds: OwnerId[] | null
+    ) =>
         __TAURI_INVOKE<GameLogPreviousInstanceWorldOutput[]>(
             'app__game_log_previous_instances_by_world_id',
-            { worldId }
+            { worldId, ownerUserIds }
         ),
     appGameLogSessionsQuery: (input: GameLogSessionsQueryInput) =>
         __TAURI_INVOKE<GameLogSessionDto[]>('app__game_log_sessions_query', {
@@ -1065,16 +1074,23 @@ export const commands = {
     /**
      *  「好友的好友」日志池：当前账号同房遇到过的玩家。
      *
-     *  owner 由后端从认证会话取，不信任前端传参。
+     *  owner 由后端从认证会话取，不信任前端传参；`ownerUserIds` 显式给出时
+     *  跨账号合并（None / 空 = 当前活跃会话）。
      */
-    appFriendNetworkMetUsersGet: () =>
+    appFriendNetworkMetUsersGet: (ownerUserIds: OwnerId[] | null) =>
         __TAURI_INVOKE<FriendNetworkMetUserOutput[]>(
-            'app__friend_network_met_users_get'
+            'app__friend_network_met_users_get',
+            { ownerUserIds }
         ),
-    /**  读取当前账号已持久化的「好友的好友」反查结果。 */
-    appFriendNetworkAnalysisGet: () =>
+    /**
+     *  读取已持久化的「好友的好友」反查结果。
+     *
+     *  `ownerUserIds` 显式给出时跨账号合并（None / 空 = 当前活跃会话）。
+     */
+    appFriendNetworkAnalysisGet: (ownerUserIds: OwnerId[] | null) =>
         __TAURI_INVOKE<FriendNetworkAnalysisOutput[]>(
-            'app__friend_network_analysis_get'
+            'app__friend_network_analysis_get',
+            { ownerUserIds }
         ),
     /**  保存一次反查结果；`lastFetchedAt` 由后端写入，返回 null。 */
     appFriendNetworkAnalysisSave: (input: FriendNetworkAnalysisSaveInput) =>
@@ -1082,45 +1098,90 @@ export const commands = {
     /**
      *  「热门世界」榜单：好友们最近扎堆访问的世界（Top 20）。
      *
-     *  owner 由后端从认证会话取，不信任前端传参。
+     *  owner 由后端从认证会话取，不信任前端传参；`ownerUserIds` 显式给出时
+     *  跨账号合并（None / 空 = 当前活跃会话）。
      */
-    appHotWorldsGet: (days: number) =>
-        __TAURI_INVOKE<HotWorldOutput[]>('app__hot_worlds_get', { days }),
-    /**  「热门世界」好友详情：某个世界里访问过的好友名单。 */
-    appHotWorldFriendDetail: (worldId: string, days: number) =>
+    appHotWorldsGet: (days: number, ownerUserIds: OwnerId[] | null) =>
+        __TAURI_INVOKE<HotWorldOutput[]>('app__hot_worlds_get', {
+            days,
+            ownerUserIds
+        }),
+    /**
+     *  「热门世界」好友详情：某个世界里访问过的好友名单。
+     *
+     *  `ownerUserIds` 显式给出时跨账号合并，返回行带 `ownerUserId` 区分来源。
+     */
+    appHotWorldFriendDetail: (
+        worldId: string,
+        days: number,
+        ownerUserIds: OwnerId[] | null
+    ) =>
         __TAURI_INVOKE<HotWorldFriendDetailOutput[]>(
             'app__hot_world_friend_detail',
-            { worldId, days }
+            { worldId, days, ownerUserIds }
         ),
     /**
-     *  好友分组快照：当前账号缓存下来的各玩家分组列表。
+     *  好友分组快照：缓存下来的各玩家分组列表。
      *
      *  owner 由后端从认证会话取，不信任前端传参；未登录时返回空列表。
+     *  `ownerUserIds` 显式给出时跨账号合并（分组取并集）。
      */
-    appFriendGroupsSnapshotGet: () =>
+    appFriendGroupsSnapshotGet: (ownerUserIds: OwnerId[] | null) =>
         __TAURI_INVOKE<FriendGroupSnapshotOutput[]>(
-            'app__friend_groups_snapshot_get'
+            'app__friend_groups_snapshot_get',
+            { ownerUserIds }
         ),
     /**  保存一份好友分组快照；`updatedAt` 由后端写入，返回 null。 */
     appFriendGroupsSnapshotSave: (input: FriendGroupSnapshotSaveInput) =>
         __TAURI_INVOKE<null>('app__friend_groups_snapshot_save', { input }),
-    /**  读取当前账号关注的非好友玩家列表（owner 由后端从认证会话取，不信任前端传参）。 */
-    appWatchedUsersList: () =>
-        __TAURI_INVOKE<WatchedUser[]>('app__watched_users_list'),
-    /**  把一个非好友玩家加入关注（重复添加仅刷新展示名）。 */
-    appWatchedUsersAdd: (userId: string, displayName: string) =>
+    /**
+     *  读取关注的非好友玩家列表（owner 由后端从认证会话取，不信任前端传参）。
+     *
+     *  `ownerUserIds` 显式给出时跨账号合并（None / 空 = 当前活跃会话）。
+     */
+    appWatchedUsersList: (ownerUserIds: OwnerId[] | null) =>
+        __TAURI_INVOKE<WatchedUser[]>('app__watched_users_list', {
+            ownerUserIds
+        }),
+    /**
+     *  把一个非好友玩家加入关注（重复添加仅刷新展示名）。
+     *
+     *  `ownerUserId` 指定写到哪个账号的分表；缺省为当前活跃会话。
+     */
+    appWatchedUsersAdd: (
+        userId: string,
+        displayName: string,
+        ownerUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<WatchedUser>('app__watched_users_add', {
             userId,
-            displayName
+            displayName,
+            ownerUserId
         }),
-    /**  取消关注；返回此前是否在关注列表中。 */
-    appWatchedUsersRemove: (userId: string) =>
-        __TAURI_INVOKE<boolean>('app__watched_users_remove', { userId }),
-    /**  切换关注状态；返回切换后的关注状态（true = 已加入关注）。 */
-    appWatchedUsersToggle: (userId: string, displayName: string) =>
+    /**
+     *  取消关注；返回此前是否在关注列表中。
+     *
+     *  `ownerUserId` 指定操作哪个账号的分表；缺省为当前活跃会话。
+     */
+    appWatchedUsersRemove: (userId: string, ownerUserId: OwnerId | null) =>
+        __TAURI_INVOKE<boolean>('app__watched_users_remove', {
+            userId,
+            ownerUserId
+        }),
+    /**
+     *  切换关注状态；返回切换后的关注状态（true = 已加入关注）。
+     *
+     *  `ownerUserId` 指定操作哪个账号的分表；缺省为当前活跃会话。
+     */
+    appWatchedUsersToggle: (
+        userId: string,
+        displayName: string,
+        ownerUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<boolean>('app__watched_users_toggle', {
             userId,
-            displayName
+            displayName,
+            ownerUserId
         }),
     appWorldGet: (input: WorldGetInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>('app__world_get', { input }),
@@ -2761,7 +2822,15 @@ export const commands = {
 };
 
 /* Types */
-/**  名册里的单个好友行（多账号好友合流显示用）。 */
+/**
+ *  名册里的单个好友行（多账号好友合流显示用）。
+ *
+ *  `profileJson` 那一列存的是档案子集（见
+ *  [`vrcx_0_core::friends::friend_profile_json`]），读出时平铺到下面这些
+ *  档案字段：非活跃（第二通道 / 温备）账号的好友行也能拿到「最后已知」
+ *  的签名、头像框、铭牌 / 资料特效、横幅与徽章。字段为 None 表示该账号
+ *  没有记录过（旧库 / 老事件），前端按「未知」处理。
+ */
 export type AccountFriendEntry = {
     userId: string;
     displayName: string;
@@ -2780,6 +2849,30 @@ export type AccountFriendEntry = {
     location?: string | null;
     /**  最后已知在场变化时间（RFC3339，取最近一条在线/离线动态的 created_at）。 */
     lastSeenAt?: string | null;
+    /**  最后已知自定义状态（`join me` / `active` / `ask me` / `busy`）。 */
+    status?: string | null;
+    /**  最后已知状态签名。 */
+    statusDescription?: string | null;
+    /**  最后已知头像框（inventory template id）。 */
+    iconFrame?: string | null;
+    /**  最后已知铭牌特效（inventory template id）。 */
+    nameplateEffect?: string | null;
+    /**  最后已知资料页特效（inventory template id）。 */
+    profileEffect?: string | null;
+    /**  最后已知资料横幅图片 URL。 */
+    bannerUrl?: string | null;
+    /**  最后已知横幅类型（`color` / `image` / `avatarBanner` 等）。 */
+    bannerType?: string | null;
+    /**  最后已知横幅纯色（六位十六进制，无 `#`）。 */
+    bannerColor?: string | null;
+    /**  最后已知资料图（`iconUrl`，缩略图 / 资料图尺寸）。 */
+    iconUrl?: string | null;
+    /**  最后已知勋章数组（原样保存 VRChat 载荷里的徽章对象；结构未知）。 */
+    badges?: JsonValue[] | null;
+    /**  最后已知「已通过年龄验证」标记。 */
+    ageVerified?: boolean | null;
+    /**  最后已知「允许拷贝形象」标记。 */
+    allowAvatarCopying?: boolean | null;
 };
 
 /**  某账号的好友名册快照（多账号好友归属与合流显示，Rust-D）。 */
@@ -5683,6 +5776,13 @@ export type FriendLogCurrentOutput = {
     friendNumber: number;
     /**  名册头像 URL（缩略图尺寸）；空串表示未记录。 */
     avatarUrl: string;
+    /**
+     *  好友档案子集 JSON（`friend_profile_json` 的产品）；None 表示未记录。
+     *
+     *  第二通道用它给好友事件基线补水合档案，避免局部 WS 补丁把整份
+     *  档案快照冲成只剩一个字段。
+     */
+    profileJson?: string | null;
 };
 
 export type FriendLogHistoryCursor = {
@@ -6708,6 +6808,8 @@ export type HostSessionProjection = {
 
 /**  「热门世界」好友详情 Sheet 里的一位好友。 */
 export type HotWorldFriendDetailOutput = {
+    /**  这条访问记录所属的本地账号 user_id（多账号聚合时用于区分来源）。 */
+    ownerUserId: string;
     /**  好友的 user_id（usr_ 前缀）。 */
     userId: string;
     /**  日志里该行记录的展示名。 */

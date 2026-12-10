@@ -8271,6 +8271,7 @@
         "aggregate": {
             "label": "Cuentas en línea",
             "focus_account": "Enfocar {name}",
+            "all_accounts": "Todas las cuentas",
             "presence": {
                 "online": "En línea",
                 "idle": "Inactivo",

@@ -26,14 +26,23 @@ export function FriendGroupsPage() {
     const state = useFriendGroupsPageState();
     const { actions } = state;
 
+    // 标题里的账号名必须跟着数据范围走：聚合态挂的是全部账号的快照，
+    // 聚焦态挂聚焦账号名，单账号（多账号 UI 不可见）保持今天的行为。
+    const scopeAccountLabel =
+        state.ownerScopeKind === 'aggregate'
+            ? t('accounts.aggregate.all_accounts')
+            : state.ownerScopeKind === 'focused'
+              ? state.focusedAccountDisplayName
+              : state.currentUserDisplayName;
+
     return (
         <PageScaffold id="friend-groups">
             <PageHeader>
                 <PageTitle className="flex flex-wrap items-baseline gap-x-2">
                     <span>{t('view.friend_groups.header')}</span>
-                    {state.currentUserDisplayName ? (
+                    {scopeAccountLabel ? (
                         <span className="text-muted-foreground text-xs font-normal">
-                            {state.currentUserDisplayName}
+                            {scopeAccountLabel}
                         </span>
                     ) : null}
                 </PageTitle>

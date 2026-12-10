@@ -170,6 +170,7 @@ fn apply_unfriend_locally_without_baseline_falls_back_to_direct_persistence_writ
                 trust_level: Some("Visitor".into()),
                 friend_number: Value::from(1),
                 avatar_url: String::new(),
+                profile_json: None,
             },
             FriendLogUpsertOptionsInput {
                 history_entry: None,

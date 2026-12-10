@@ -254,3 +254,59 @@ fn empty_owner_or_target_is_rejected_or_graceful() {
     .is_err());
     assert!(friend_group_snapshot_list(&db, owner).unwrap().is_empty());
 }
+
+#[test]
+fn snapshot_list_for_owners_merges_groups_and_latest_timestamp() {
+    let db = test_db("owners-merge");
+    let owner_a = OwnerId::new("usr_owner_a");
+    let owner_b = OwnerId::new("usr_owner_b");
+    let prefix_a = normalize_user_table_prefix(owner_a.as_str()).unwrap();
+    let prefix_b = normalize_user_table_prefix(owner_b.as_str()).unwrap();
+    ensure_user_store_tables(&db, &prefix_a).unwrap();
+    ensure_user_store_tables(&db, &prefix_b).unwrap();
+
+    insert_raw_snapshot(
+        &db,
+        &prefix_a,
+        "usr_target",
+        r#"[{"id":"group_a","name":"Close"}]"#,
+        "2026-01-01T00:00:00.000Z",
+    );
+    insert_raw_snapshot(
+        &db,
+        &prefix_b,
+        "usr_target",
+        r#"[{"id":"group_b","name":"Favorites"}]"#,
+        "2026-02-01T00:00:00.000Z",
+    );
+    // 只在 B 账号出现的玩家。
+    insert_raw_snapshot(
+        &db,
+        &prefix_b,
+        "usr_solo",
+        r#"[{"id":"group_s","name":"Solo"}]"#,
+        "2026-01-15T00:00:00.000Z",
+    );
+
+    let merged = friend_group_snapshot_list_for_owners(&db, &[owner_a.clone(), owner_b]).unwrap();
+    assert_eq!(
+        merged
+            .iter()
+            .map(|row| row.user_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["usr_solo", "usr_target"]
+    );
+    assert_eq!(merged[0].groups, vec![group("group_s", "Solo")]);
+    assert_eq!(
+        merged[1].groups,
+        vec![group("group_a", "Close"), group("group_b", "Favorites")]
+    );
+    // 合并后取最新的更新时间。
+    assert_eq!(merged[1].updated_at, "2026-02-01T00:00:00.000Z");
+
+    // 单账号旧路径保持只看自己的分表。
+    let single = friend_group_snapshot_list(&db, owner_a).unwrap();
+    assert_eq!(single.len(), 1);
+    assert_eq!(single[0].groups, vec![group("group_a", "Close")]);
+    assert_eq!(single[0].updated_at, "2026-01-01T00:00:00.000Z");
+}

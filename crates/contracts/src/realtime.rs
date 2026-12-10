@@ -18,6 +18,14 @@ pub struct FriendLogUpsert {
     /// 空串表示本次事件没有头像信息：持久化层会保留已有值，不会被清空。
     #[serde(default)]
     pub avatar_url: String,
+    /// 好友档案子集 JSON（`vrcx_0_core::friends::friend_profile_json` 的产品，
+    /// 驼峰键：status / statusDescription / iconFrame / nameplateEffect /
+    /// profileEffect / bannerUrl / bannerType / bannerColor / iconUrl /
+    /// badges / ageVerified / allowAvatarCopying）。
+    ///
+    /// None 或空白表示本次事件没有档案信息：持久化层保留已有值，不会被清空。
+    #[serde(default)]
+    pub profile_json: Option<String>,
     #[serde(default)]
     pub force_history: bool,
 }

@@ -446,32 +446,41 @@ mod tests {
         };
 
         // 事件补丁里的缩略图优先。
+        let patch = json!({
+            "displayName": "Friend",
+            "currentAvatarThumbnailImageUrl": "https://images.example/new-thumb.png",
+            "currentAvatarImageUrl": "https://images.example/new-full.png"
+        });
+        let profile = apply::merge_profile(Some(&previous), "usr_friend", &patch);
         let upsert = crate::realtime::friends::runtime::social_feed::friend_log_upsert(
             "usr_friend",
-            &json!({
-                "displayName": "Friend",
-                "currentAvatarThumbnailImageUrl": "https://images.example/new-thumb.png",
-                "currentAvatarImageUrl": "https://images.example/new-full.png"
-            }),
+            &patch,
             Some(&previous),
+            &profile,
             "2026-05-15T00:00:00Z",
         );
         assert_eq!(upsert.avatar_url, "https://images.example/new-thumb.png");
 
         // 补丁没有头像字段时沿用上一份记录（不被空串覆盖）。
+        let patch = json!({"displayName": "Friend"});
+        let profile = apply::merge_profile(Some(&previous), "usr_friend", &patch);
         let upsert = crate::realtime::friends::runtime::social_feed::friend_log_upsert(
             "usr_friend",
-            &json!({"displayName": "Friend"}),
+            &patch,
             Some(&previous),
+            &profile,
             "2026-05-15T00:00:01Z",
         );
         assert_eq!(upsert.avatar_url, "https://images.example/old-thumb.png");
 
         // 缩略图缺失时用全尺寸字段兜底。
+        let patch = json!({"currentAvatarImageUrl": "https://images.example/full-only.png"});
+        let profile = apply::merge_profile(None, "usr_friend", &patch);
         let upsert = crate::realtime::friends::runtime::social_feed::friend_log_upsert(
             "usr_friend",
-            &json!({"currentAvatarImageUrl": "https://images.example/full-only.png"}),
+            &patch,
             None,
+            &profile,
             "2026-05-15T00:00:02Z",
         );
         assert_eq!(upsert.avatar_url, "https://images.example/full-only.png");

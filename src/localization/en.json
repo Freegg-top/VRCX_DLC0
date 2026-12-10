@@ -8538,6 +8538,7 @@
         "aggregate": {
             "label": "Online accounts",
             "focus_account": "Focus on {name}",
+            "all_accounts": "All accounts",
             "presence": {
                 "online": "Online",
                 "idle": "Idle",

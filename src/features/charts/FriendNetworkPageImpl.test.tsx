@@ -13,7 +13,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FriendRosterById } from '@/domain/friends/types';
 import type { FriendNetworkMetUserRow } from '@/repositories/friendNetworkRepository';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
+import {
+    focusOwnerScopeAccount,
+    ownerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 const mocks = vi.hoisted(() => ({
     getMetUsers: vi.fn(),
@@ -176,6 +183,7 @@ describe('FriendNetworkPage', () => {
     afterEach(() => {
         cleanup();
         resetFriendNetworkAnalysis();
+        resetOwnerScopeStores();
         for (const queryClient of queryClients) {
             queryClient.clear();
         }
@@ -332,5 +340,31 @@ describe('FriendNetworkPage', () => {
         await waitFor(() =>
             expect(mocks.getAllMutualFriends).toHaveBeenCalledTimes(2)
         );
+    });
+
+    it('labels the merged view neutrally instead of the active account', () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        renderPage();
+
+        expect(
+            screen.getByText('accounts.aggregate.all_accounts')
+        ).not.toBeNull();
+        expect(screen.queryByText('Me')).toBeNull();
+    });
+
+    it('labels the focused view with the focused account', () => {
+        useAccountRegistryStore.getState().setAccountRegistry({
+            accounts: [
+                ownerScopeAccount('usr_self'),
+                { ...ownerScopeAccount('usr_other'), displayName: 'Other' }
+            ],
+            identities: [],
+            order: ['usr_self', 'usr_other']
+        });
+        focusOwnerScopeAccount('usr_other');
+        renderPage();
+
+        expect(screen.getByText('Other')).not.toBeNull();
+        expect(screen.queryByText('Me')).toBeNull();
     });
 });

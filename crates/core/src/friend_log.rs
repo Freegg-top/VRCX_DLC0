@@ -9,6 +9,9 @@ pub struct FriendLogUpsertInput<'a> {
     pub friend_number: i64,
     /// 名册头像 URL（缩略图尺寸）；空串表示本次没有头像信息，保留已有值。
     pub avatar_url: &'a str,
+    /// 好友档案子集 JSON（`friend_profile_json` 的产品）；None / 空串表示
+    /// 本次事件没有档案信息，保留已有值。
+    pub profile_json: Option<&'a str>,
     pub force_history: bool,
 }
 
@@ -18,6 +21,7 @@ pub struct FriendLogCurrent<'a> {
     pub trust_level: &'a str,
     pub friend_number: i64,
     pub avatar_url: &'a str,
+    pub profile_json: Option<&'a str>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,6 +39,8 @@ pub struct FriendLogUpsertPlan {
     pub friend_number: i64,
     /// 合并后的名册头像 URL：入参为空串时沿用已有值（空串不覆盖）。
     pub avatar_url: String,
+    /// 合并后的档案 JSON：入参为 None / 空串时沿用已有值（空不覆盖）。
+    pub profile_json: Option<String>,
     pub history: Vec<FriendLogHistoryPlan>,
 }
 
@@ -67,6 +73,18 @@ pub fn plan_friend_log_upsert<E>(
     // （例如旧事件 / 精简补丁）把已知头像清空成黑头像。
     let existing_avatar_url = existing.map_or("", |existing| existing.avatar_url);
     let avatar_url = first_non_empty([entry.avatar_url, existing_avatar_url]);
+    // 档案 JSON 同款语义：本次没有档案信息（None / 空白）时沿用已有值，
+    // 避免状态 / 资料补丁把整份档案快照清空。
+    let profile_json = entry
+        .profile_json
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            existing
+                .and_then(|existing| existing.profile_json.map(str::to_string))
+                .filter(|value| !value.trim().is_empty())
+        });
     let history_row = |entry_type, previous_display_name: &str, previous_trust_level: &str| {
         FriendLogHistoryPlan {
             entry_type,
@@ -98,6 +116,7 @@ pub fn plan_friend_log_upsert<E>(
         trust_level: trust_level.to_string(),
         friend_number,
         avatar_url: avatar_url.to_string(),
+        profile_json,
         history,
     }))
 }

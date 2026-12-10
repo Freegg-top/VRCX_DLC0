@@ -563,10 +563,15 @@ export function useUserDialogActions({
         setActionStatus('watch');
         try {
             // 按操作前的关注状态显式调用添加/移除，命令本身幂等，不再盲 toggle。
+            // ownerUserId 显式 null = 写当前活跃会话（关注徽标链路保持单账号语义）。
             if (wasWatched) {
-                await commands.appWatchedUsersRemove(rosterUserId);
+                await commands.appWatchedUsersRemove(rosterUserId, null);
             } else {
-                await commands.appWatchedUsersAdd(rosterUserId, displayName);
+                await commands.appWatchedUsersAdd(
+                    rosterUserId,
+                    displayName,
+                    null
+                );
             }
             useWatchedUsersStore
                 .getState()

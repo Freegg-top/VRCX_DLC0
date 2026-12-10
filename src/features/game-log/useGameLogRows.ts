@@ -29,6 +29,7 @@ import gameLogRepository, {
     type GameLogFilterType
 } from '@/repositories/gameLogRepository';
 import { useFavoriteStore } from '@/state/favoriteStore';
+import { useOwnerDataScopeKey } from '@/state/ownerDataScope';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSessionStore } from '@/state/sessionStore';
@@ -66,6 +67,9 @@ export function useGameLogRows({
 }: UseGameLogRowsOptions) {
     const { t } = useTranslation();
     const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
+    // 日志查询的数据范围（聚焦 / 聚合）由仓储层决定；范围切换要重新查询，
+    // 否则页面还停在上一个范围的行。
+    const ownerScopeKey = useOwnerDataScopeKey();
     const addGameLogEventCount = useRuntimeStore(
         (state) => state.runtimeEvents.addGameLogEvent.count
     );
@@ -257,6 +261,7 @@ export function useGameLogRows({
         favoritesOnly,
         filters,
         isFavoritesLoaded,
+        ownerScopeKey,
         preferencesReady,
         refreshToken,
         sessionDateFrom,

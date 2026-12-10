@@ -26,7 +26,7 @@ use sha2::{Digest, Sha256};
 use tokio::time::Instant;
 use vrcx_0_application_core::{ConfigStore, Error, RequestPacer, Result};
 use vrcx_0_contracts::account::AccountSyncStatus;
-use vrcx_0_core::friends::avatar_url_from_value;
+use vrcx_0_core::friends::{avatar_url_from_value, friend_profile_json};
 use vrcx_0_core::json::RawJson;
 use vrcx_0_core::trust::compute_trust_level;
 use vrcx_0_core::vrchat_endpoints::normalize_vrchat_api_endpoint;
@@ -81,6 +81,9 @@ pub struct WarmSyncFriendUpsert {
     pub friend_number: i64,
     /// 名册头像 URL（缩略图尺寸）；空串不覆盖已有值。
     pub avatar_url: String,
+    /// 好友档案子集 JSON（`friend_profile_json` 的产品）；
+    /// None / 空白不覆盖已有值。
+    pub profile_json: Option<String>,
 }
 
 /// 温备 worker 拉取的数据源。
@@ -958,6 +961,9 @@ pub fn plan_friend_roster_sync(
             // 名册 API 行里带 currentAvatarThumbnailImageUrl（缩略图），
             // 与活跃账号内存名册 / 列表渲染用的尺寸保持一致。
             avatar_url: avatar_url_from_value(entry).to_string(),
+            // REST 好友对象是完整档案：签名 / 头像框 / 铭牌 / 资料特效 /
+            // 横幅 / 图标 / 徽章一次带齐，温备同步据此刷新「最后已知」。
+            profile_json: friend_profile_json(entry),
         });
     }
     let deletes = existing
