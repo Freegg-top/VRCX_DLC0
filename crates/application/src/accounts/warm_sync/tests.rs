@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use tokio::sync::{Barrier, Notify, Semaphore};
-use vrcx_0_application_core::{ConfigStore, Error, MemoryConfigStore, Result};
+use vrcx_0_application_core::{ConfigStore, Error, MemoryConfigStore, Result, RuntimeEventBus};
+use vrcx_0_contracts::feed_live::FeedLiveEntry;
 
 use super::*;
 use crate::accounts::secondary_realtime::ACCOUNT_REALTIME_CONFIG_KEY_PREFIX;
@@ -210,6 +211,10 @@ struct FakeStore {
     notification_writes: Mutex<Vec<String>>,
     moderation_writes: Mutex<Vec<(String, usize)>>,
     favorite_writes: Mutex<Vec<(String, usize, usize)>>,
+    /// 库内回放的在场状态（对账输入）。
+    presences: Mutex<HashMap<String, Vec<WarmSyncFriendPresence>>>,
+    /// 对账写出的 feed 事件。
+    presence_writes: Mutex<Vec<(String, Vec<FeedLiveEntry>)>>,
 }
 
 impl WarmSyncStore for FakeStore {
@@ -237,6 +242,24 @@ impl WarmSyncStore for FakeStore {
                 upserts.to_vec(),
                 deletes.to_vec(),
             ));
+        Ok(())
+    }
+
+    fn friend_presence(&self, owner_user_id: &str) -> Result<Vec<WarmSyncFriendPresence>> {
+        Ok(self
+            .presences
+            .lock()
+            .expect("presences lock")
+            .get(owner_user_id)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn write_friend_presence(&self, owner_user_id: &str, entries: &[FeedLiveEntry]) -> Result<()> {
+        self.presence_writes
+            .lock()
+            .expect("presence writes lock")
+            .push((owner_user_id.to_string(), entries.to_vec()));
         Ok(())
     }
 
@@ -284,6 +307,7 @@ struct Harness {
     config: Arc<MemoryConfigStore>,
     backend: Arc<FakeBackend>,
     store: Arc<FakeStore>,
+    event_bus: RuntimeEventBus,
 }
 
 impl Harness {
@@ -292,6 +316,8 @@ impl Harness {
         let credentials: Arc<dyn AuthCredentialStore> = config.clone();
         let config_store: Arc<dyn ConfigStore> = config.clone();
         let store = Arc::new(FakeStore::default());
+        // 事件总线的克隆共享同一个 sink / 测试事件缓冲：runtime 与断言看到同一份。
+        let event_bus = RuntimeEventBus::new();
         let runtime = Arc::new(WarmSyncRuntime::new(
             config_store,
             credentials,
@@ -299,13 +325,24 @@ impl Harness {
                 backend: Arc::clone(&backend),
             }),
             store.clone(),
+            event_bus.clone(),
         ));
         Self {
             runtime,
             config,
             backend,
             store,
+            event_bus,
         }
+    }
+
+    fn friend_projections(&self) -> Vec<Value> {
+        self.event_bus
+            .take_events_for_test()
+            .into_iter()
+            .filter(|event| event.name == "realtimeFriendProjection")
+            .map(|event| event.payload.into_value())
+            .collect()
     }
 }
 
@@ -322,6 +359,323 @@ fn friend(name: &str) -> Value {
         "ageVerified": true,
         "badges": [{ "badgeId": "bdg_1" }],
     })
+}
+
+/// 名册 API 行 + 在场字段（REST 好友行里 `platform` / `location` 决定真实状态）。
+fn presence_friend(name: &str, platform: &str, location: &str) -> Value {
+    let mut entry = friend(name);
+    entry["platform"] = json!(platform);
+    entry["location"] = json!(location);
+    entry
+}
+
+fn known_presence(
+    user_id: &str,
+    state: WarmSyncFriendState,
+    online_since: Option<&str>,
+    last_location: Option<&str>,
+) -> WarmSyncFriendPresence {
+    WarmSyncFriendPresence {
+        user_id: user_id.to_string(),
+        state: Some(state),
+        online_since: online_since.map(str::to_string),
+        last_location: last_location.map(str::to_string),
+    }
+}
+
+#[test]
+fn friend_state_judgement_follows_the_original_platform_rule() {
+    // 照老 VRCX：platform === 'web' → active；platform 非空 → online；否则 offline。
+    assert_eq!(
+        WarmSyncFriendState::from_api_row(&json!({ "platform": "web" })),
+        WarmSyncFriendState::Active
+    );
+    for platform in ["standalonewindows", "android", "ios", "standalonewindows64"] {
+        assert_eq!(
+            WarmSyncFriendState::from_api_row(&json!({ "platform": platform })),
+            WarmSyncFriendState::Online,
+            "{platform}"
+        );
+    }
+    for platform in ["", "offline"] {
+        assert_eq!(
+            WarmSyncFriendState::from_api_row(&json!({ "platform": platform })),
+            WarmSyncFriendState::Offline,
+            "{platform:?}"
+        );
+    }
+    // 缺字段 / 非字符串同样按离线处理。
+    assert_eq!(
+        WarmSyncFriendState::from_api_row(&json!({})),
+        WarmSyncFriendState::Offline
+    );
+    assert_eq!(
+        WarmSyncFriendState::from_api_row(&json!({ "platform": null })),
+        WarmSyncFriendState::Offline
+    );
+    // 库内事件类型回放。
+    assert_eq!(
+        WarmSyncFriendState::from_feed_type(Some("Online")),
+        Some(WarmSyncFriendState::Online)
+    );
+    assert_eq!(
+        WarmSyncFriendState::from_feed_type(Some("offline")),
+        Some(WarmSyncFriendState::Offline)
+    );
+    assert_eq!(WarmSyncFriendState::from_feed_type(Some("GPS")), None);
+    assert_eq!(WarmSyncFriendState::from_feed_type(None), None);
+}
+
+#[tokio::test]
+async fn presence_reconciliation_corrects_ghost_online_friends() {
+    let backend = Arc::new(FakeBackend::default());
+    let harness = Harness::new(Arc::clone(&backend));
+    seed_account(&harness.config, "usr_b", "ck_b");
+    // API 离线段：alpha 的 platform 为空 → 真实状态离线（幽灵在线场景）。
+    backend.script(
+        "usr_b",
+        WarmSyncFetchKind::FriendsOffline,
+        200,
+        &serde_json::to_string(&[presence_friend("alpha", "", "offline")]).unwrap(),
+    );
+    // 库内回放：alpha 最近一条事件是 Online（很早以前上线，最后一次位置 wrld_a:1）。
+    harness.store.presences.lock().unwrap().insert(
+        "usr_b".to_string(),
+        vec![known_presence(
+            "usr_alpha",
+            WarmSyncFriendState::Online,
+            Some("2020-01-01T00:00:00Z"),
+            Some("wrld_a:1"),
+        )],
+    );
+
+    let outcome = harness.runtime.run_round(None).await.expect("round");
+    assert_eq!(
+        outcome,
+        WarmSyncRoundOutcome::Completed {
+            synced: 1,
+            stale_credentials: 0,
+            failed: 0,
+            skipped: 0,
+            rate_limited: false,
+        }
+    );
+
+    // 落库一条 Offline 事件：位置沿用最后已知位置（主通道 Offline 的语义），
+    // time = 这段在线的时长。
+    let writes = harness.store.presence_writes.lock().unwrap();
+    assert_eq!(writes.len(), 1);
+    assert_eq!(writes[0].0, "usr_b");
+    assert_eq!(writes[0].1.len(), 1);
+    match &writes[0].1[0] {
+        FeedLiveEntry::Offline {
+            user_id,
+            display_name,
+            location,
+            world_name,
+            time,
+            ..
+        } => {
+            assert_eq!(user_id, "usr_alpha");
+            assert_eq!(display_name, "alpha");
+            assert_eq!(location, "wrld_a:1");
+            assert_eq!(world_name, "wrld_a");
+            assert!(time.is_some_and(|time| time > 0), "在线时长应当为正");
+        }
+        other => panic!("expected an Offline feed entry, got {other:?}"),
+    }
+    drop(writes);
+
+    // 投影一次：owner = 该账号、带 offline 在场补丁、generation 固定 0。
+    let projections = harness.friend_projections();
+    assert_eq!(projections.len(), 1);
+    let payload = &projections[0];
+    assert_eq!(payload["ownerUserId"], json!("usr_b"));
+    assert_eq!(
+        payload["generation"],
+        json!(WARM_SYNC_PRESENCE_PROJECTION_GENERATION)
+    );
+    let patches = payload["patches"].as_array().expect("patches");
+    assert_eq!(patches.len(), 1);
+    assert_eq!(patches[0]["userId"], json!("usr_alpha"));
+    assert_eq!(patches[0]["presence"]["view"]["kind"], json!("offline"));
+    assert_eq!(patches[0]["record"]["displayName"], json!("alpha"));
+    assert_eq!(
+        patches[0]["record"]["statusDescription"],
+        json!("alpha status")
+    );
+}
+
+#[tokio::test]
+async fn presence_reconciliation_marks_friends_online_when_the_api_says_so() {
+    let backend = Arc::new(FakeBackend::default());
+    let harness = Harness::new(Arc::clone(&backend));
+    seed_account(&harness.config, "usr_b", "ck_b");
+    // 在线段：bravo 在真实实例里（platform 非空 → online）。
+    backend.script(
+        "usr_b",
+        WarmSyncFetchKind::Friends,
+        200,
+        &serde_json::to_string(&[presence_friend("bravo", "standalonewindows", "wrld_b:2")])
+            .unwrap(),
+    );
+    // 库内状态是离线：需要补一条 Online 事件。
+    harness.store.presences.lock().unwrap().insert(
+        "usr_b".to_string(),
+        vec![known_presence(
+            "usr_bravo",
+            WarmSyncFriendState::Offline,
+            None,
+            None,
+        )],
+    );
+
+    harness.runtime.run_round(None).await.expect("round");
+
+    let writes = harness.store.presence_writes.lock().unwrap();
+    assert_eq!(writes.len(), 1);
+    match &writes[0].1[0] {
+        FeedLiveEntry::Online {
+            user_id,
+            location,
+            world_name,
+            time,
+            ..
+        } => {
+            assert_eq!(user_id, "usr_bravo");
+            assert_eq!(location, "wrld_b:2");
+            assert_eq!(world_name, "wrld_b");
+            assert_eq!(*time, None);
+        }
+        other => panic!("expected an Online feed entry, got {other:?}"),
+    }
+    drop(writes);
+
+    let projections = harness.friend_projections();
+    assert_eq!(projections.len(), 1);
+    let patches = projections[0]["patches"].as_array().expect("patches");
+    assert_eq!(patches.len(), 1);
+    assert_eq!(patches[0]["presence"]["view"]["kind"], json!("online"));
+    assert_eq!(
+        patches[0]["presence"]["view"]["place"]["location"]["tag"],
+        json!("wrld_b:2")
+    );
+    assert_eq!(
+        patches[0]["presence"]["view"]["platform"],
+        json!("standalonewindows")
+    );
+}
+
+#[tokio::test]
+async fn presence_reconciliation_treats_web_friends_as_active() {
+    let backend = Arc::new(FakeBackend::default());
+    let harness = Harness::new(Arc::clone(&backend));
+    seed_account(&harness.config, "usr_b", "ck_b");
+    // platform === 'web' → active（照老 VRCX 判定）。
+    backend.script(
+        "usr_b",
+        WarmSyncFetchKind::Friends,
+        200,
+        &serde_json::to_string(&[presence_friend("charlie", "web", "private")]).unwrap(),
+    );
+
+    harness.runtime.run_round(None).await.expect("round");
+
+    // 落库形态只有 Online（库里没有 active 档），位置用 API 行给的位置。
+    let writes = harness.store.presence_writes.lock().unwrap();
+    assert_eq!(writes.len(), 1);
+    match &writes[0].1[0] {
+        FeedLiveEntry::Online { location, .. } => assert_eq!(location, "private"),
+        other => panic!("expected an Online feed entry, got {other:?}"),
+    }
+    drop(writes);
+
+    // 投影携带 active 在场，前端会显示成「网页在线」而不是离线。
+    let projections = harness.friend_projections();
+    let patches = projections[0]["patches"].as_array().expect("patches");
+    assert_eq!(patches[0]["presence"]["view"]["kind"], json!("active"));
+    assert_eq!(patches[0]["presence"]["view"]["platform"], json!("web"));
+}
+
+#[tokio::test]
+async fn presence_reconciliation_is_silent_when_states_match() {
+    let backend = Arc::new(FakeBackend::default());
+    let harness = Harness::new(Arc::clone(&backend));
+    seed_account(&harness.config, "usr_b", "ck_b");
+    // API 与库内都说在线：无差异。
+    backend.script(
+        "usr_b",
+        WarmSyncFetchKind::Friends,
+        200,
+        &serde_json::to_string(&[presence_friend("alpha", "standalonewindows", "wrld_a:1")])
+            .unwrap(),
+    );
+    // 库内没有记录 + API 说离线：同样无差异（不需要给「从未在线」的好友写事件）。
+    backend.script(
+        "usr_b",
+        WarmSyncFetchKind::FriendsOffline,
+        200,
+        &serde_json::to_string(&[presence_friend("bravo", "", "offline")]).unwrap(),
+    );
+    harness.store.presences.lock().unwrap().insert(
+        "usr_b".to_string(),
+        vec![known_presence(
+            "usr_alpha",
+            WarmSyncFriendState::Online,
+            Some("2026-12-01T00:00:00Z"),
+            Some("wrld_a:1"),
+        )],
+    );
+
+    harness.runtime.run_round(None).await.expect("round");
+
+    assert!(
+        harness.store.presence_writes.lock().unwrap().is_empty(),
+        "no state change must not write any feed event"
+    );
+    assert!(
+        harness.friend_projections().is_empty(),
+        "no state change must not emit a projection"
+    );
+}
+
+#[tokio::test]
+async fn presence_reconciliation_only_touches_friends_in_the_api_roster() {
+    let backend = Arc::new(FakeBackend::default());
+    let harness = Harness::new(Arc::clone(&backend));
+    seed_account(&harness.config, "usr_b", "ck_b");
+    // API 名册只有 alpha（在线）。库里的 usr_gone 仍是 Online（旧好友的残留行）。
+    backend.script(
+        "usr_b",
+        WarmSyncFetchKind::Friends,
+        200,
+        &serde_json::to_string(&[presence_friend("alpha", "android", "wrld_a:1")]).unwrap(),
+    );
+    harness.store.presences.lock().unwrap().insert(
+        "usr_b".to_string(),
+        vec![
+            known_presence(
+                "usr_alpha",
+                WarmSyncFriendState::Online,
+                Some("2026-12-01T00:00:00Z"),
+                Some("wrld_a:1"),
+            ),
+            known_presence(
+                "usr_gone",
+                WarmSyncFriendState::Online,
+                Some("2026-12-01T00:00:00Z"),
+                Some("wrld_old:1"),
+            ),
+        ],
+    );
+
+    harness.runtime.run_round(None).await.expect("round");
+
+    assert!(
+        harness.store.presence_writes.lock().unwrap().is_empty(),
+        "friends outside the API roster must not be reconciled"
+    );
+    assert!(harness.friend_projections().is_empty());
 }
 
 #[test]

@@ -3,7 +3,10 @@ use std::path::PathBuf;
 use vrcx_0_contracts::account::{AccountOverview, AccountSyncStatus};
 use vrcx_0_core::OwnerId;
 
-use super::{account_friend_roster_rows, account_overview_get, account_overview_list};
+use super::{
+    account_friend_presence_states, account_friend_roster_rows, account_overview_get,
+    account_overview_list,
+};
 use crate::database::DatabaseService;
 use crate::realtime::{ensure_realtime_tables, normalize_user_table_prefix};
 use crate::Error;
@@ -449,5 +452,127 @@ fn roster_rows_flatten_the_profile_json_snapshot() -> Result<(), Error> {
     assert_eq!(friend_b.badges, None);
     assert_eq!(friend_b.age_verified, None);
     assert_eq!(friend_b.display_name, "Friend B");
+    Ok(())
+}
+
+#[test]
+fn presence_states_replay_the_latest_event_and_the_newest_location() -> Result<(), Error> {
+    let dir = TestDir::new("account-presence-states");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+    let prefix = normalize_user_table_prefix("usr_account_one")?;
+    // friend_a：先在线（旧位置），随后换实例（GPS 更新），仍是在线状态。
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type, location) VALUES ('2026-05-20T00:10:00Z', 'usr_friend_a', 'Friend A', 'Online', 'wrld_a:1')"
+        ),
+        &Default::default(),
+    )?;
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_gps (created_at, user_id, display_name, location) VALUES ('2026-05-20T01:20:00Z', 'usr_friend_a', 'Friend A', 'wrld_b:2')"
+        ),
+        &Default::default(),
+    )?;
+    // friend_b：最后一段是离线；它的最后一次 Online 位置仍作为「最后已知位置」。
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type, location) VALUES ('2026-05-20T02:00:00Z', 'usr_friend_b', 'Friend B', 'Online', 'wrld_c:1')"
+        ),
+        &Default::default(),
+    )?;
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type, location) VALUES ('2026-05-20T03:00:00Z', 'usr_friend_b', 'Friend B', 'Offline', 'wrld_c:1')"
+        ),
+        &Default::default(),
+    )?;
+    // 名册外的历史好友：对账不该看到它。
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type, location) VALUES ('2026-05-20T04:00:00Z', 'usr_gone', 'Gone', 'Online', 'wrld_d:1')"
+        ),
+        &Default::default(),
+    )?;
+
+    let states = account_friend_presence_states(&db, "usr_account_one")?;
+
+    assert_eq!(states.len(), 2, "只返回名册里的好友");
+    let friend_a = states
+        .iter()
+        .find(|row| row.user_id == "usr_friend_a")
+        .expect("friend a state");
+    assert_eq!(friend_a.state.as_deref(), Some("Online"));
+    assert_eq!(
+        friend_a.online_since.as_deref(),
+        Some("2026-05-20T00:10:00Z")
+    );
+    // 在线期间换过实例：最后已知位置取更新的 GPS 行。
+    assert_eq!(friend_a.last_location.as_deref(), Some("wrld_b:2"));
+
+    let friend_b = states
+        .iter()
+        .find(|row| row.user_id == "usr_friend_b")
+        .expect("friend b state");
+    assert_eq!(friend_b.state.as_deref(), Some("Offline"));
+    assert_eq!(
+        friend_b.online_since.as_deref(),
+        Some("2026-05-20T02:00:00Z")
+    );
+    assert_eq!(friend_b.last_location.as_deref(), Some("wrld_c:1"));
+    Ok(())
+}
+
+#[test]
+fn presence_states_prefer_the_online_event_location_when_gps_is_older() -> Result<(), Error> {
+    let dir = TestDir::new("account-presence-states-stale-gps");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+    let prefix = normalize_user_table_prefix("usr_account_one")?;
+    // 旧的 GPS 行（上一次在线会话遗留）不能压过更晚的 Online 事件位置。
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_gps (created_at, user_id, display_name, location) VALUES ('2026-05-20T01:00:00Z', 'usr_friend_a', 'Friend A', 'wrld_old:1')"
+        ),
+        &Default::default(),
+    )?;
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type, location) VALUES ('2026-05-20T02:00:00Z', 'usr_friend_a', 'Friend A', 'Online', 'wrld_new:1')"
+        ),
+        &Default::default(),
+    )?;
+
+    let states = account_friend_presence_states(&db, "usr_account_one")?;
+    let friend_a = states
+        .iter()
+        .find(|row| row.user_id == "usr_friend_a")
+        .expect("friend a state");
+    assert_eq!(friend_a.last_location.as_deref(), Some("wrld_new:1"));
+    Ok(())
+}
+
+#[test]
+fn presence_states_are_empty_for_friends_without_history() -> Result<(), Error> {
+    let dir = TestDir::new("account-presence-states-empty");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+
+    let states = account_friend_presence_states(&db, "usr_account_one")?;
+    assert_eq!(states.len(), 2);
+    assert!(states.iter().all(|row| row.state.is_none()));
+    assert!(states.iter().all(|row| row.online_since.is_none()));
+    // 种子数据里 friend_a 有一条 GPS 位置（没有在线/离线记录），
+    // friend_b 完全没有位置历史。
+    let friend_a = states
+        .iter()
+        .find(|row| row.user_id == "usr_friend_a")
+        .expect("friend a state");
+    assert_eq!(friend_a.last_location.as_deref(), Some("wrld_a:1"));
+    let friend_b = states
+        .iter()
+        .find(|row| row.user_id == "usr_friend_b")
+        .expect("friend b state");
+    assert_eq!(friend_b.last_location, None);
     Ok(())
 }

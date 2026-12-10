@@ -10,11 +10,12 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use vrcx_0_application::accounts::{
-    WarmSyncAccount, WarmSyncFetch, WarmSyncFetchKind, WarmSyncFetchResult, WarmSyncFriendRow,
-    WarmSyncFriendUpsert, WarmSyncNotificationWrite, WarmSyncRemote, WarmSyncSession,
-    WarmSyncSessionFuture, WarmSyncStore,
+    WarmSyncAccount, WarmSyncFetch, WarmSyncFetchKind, WarmSyncFetchResult, WarmSyncFriendPresence,
+    WarmSyncFriendRow, WarmSyncFriendState, WarmSyncFriendUpsert, WarmSyncNotificationWrite,
+    WarmSyncRemote, WarmSyncSession, WarmSyncSessionFuture, WarmSyncStore,
 };
 use vrcx_0_application_core::{Error, WebClient};
+use vrcx_0_contracts::feed_live::FeedLiveEntry;
 use vrcx_0_contracts::realtime::{FriendLogDelete, FriendLogUpsert};
 use vrcx_0_contracts::vrchat_api::{VrchatRequest, VrchatScope};
 use vrcx_0_core::json::RawJson;
@@ -215,6 +216,35 @@ impl WarmSyncStore for LocalWarmSyncStore {
                     created_at: created_at.clone(),
                 })
                 .collect(),
+            ..RealtimePersistenceBatch::default()
+        };
+        write_realtime_batch(&self.db, &OwnerId::new(owner_user_id), &batch)?;
+        Ok(())
+    }
+
+    fn friend_presence(&self, owner_user_id: &str) -> Result<Vec<WarmSyncFriendPresence>> {
+        Ok(
+            vrcx_0_persistence::account_overview::account_friend_presence_states(
+                &self.db,
+                owner_user_id,
+            )?
+            .into_iter()
+            .map(|row| WarmSyncFriendPresence {
+                state: WarmSyncFriendState::from_feed_type(row.state.as_deref()),
+                user_id: row.user_id,
+                online_since: row.online_since,
+                last_location: row.last_location,
+            })
+            .collect(),
+        )
+    }
+
+    fn write_friend_presence(&self, owner_user_id: &str, entries: &[FeedLiveEntry]) -> Result<()> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let batch = RealtimePersistenceBatch {
+            feed_entries: entries.to_vec(),
             ..RealtimePersistenceBatch::default()
         };
         write_realtime_batch(&self.db, &OwnerId::new(owner_user_id), &batch)?;
@@ -548,6 +578,93 @@ mod tests {
             endpoint: "https://api.example.test/api/1".into(),
             cookies: cookies.into(),
         }
+    }
+
+    #[test]
+    fn friend_presence_round_trips_the_latest_events_and_the_offline_location() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "vrcx-0-warm-sync-presence-{}-{nonce}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Arc::new(DatabaseService::new(&dir.join("VRCX-0.sqlite3")).unwrap());
+        let store = LocalWarmSyncStore::new(Arc::clone(&db));
+        store
+            .write_friend_roster(
+                "usr_owner",
+                &[WarmSyncFriendUpsert {
+                    user_id: "usr_friend".into(),
+                    display_name: "Friend".into(),
+                    trust_level: "Known".into(),
+                    friend_number: 1,
+                    avatar_url: String::new(),
+                    profile_json: None,
+                }],
+                &[],
+            )
+            .unwrap();
+
+        // 名册里还没有任何在场变化：状态留空（对账按「无记录」处理）。
+        let states = store.friend_presence("usr_owner").unwrap();
+        assert_eq!(states.len(), 1);
+        assert_eq!(states[0].state, None);
+        assert_eq!(states[0].last_location, None);
+
+        store
+            .write_friend_presence(
+                "usr_owner",
+                &[FeedLiveEntry::Online {
+                    created_at: "2026-12-01T00:00:00Z".into(),
+                    user_id: "usr_friend".into(),
+                    display_name: "Friend".into(),
+                    location: "wrld_a:1".into(),
+                    world_name: "wrld_a".into(),
+                    group_name: String::new(),
+                    time: None,
+                    world_id: None,
+                    display_location: None,
+                    owner_user_id: String::new(),
+                }],
+            )
+            .unwrap();
+        let states = store.friend_presence("usr_owner").unwrap();
+        assert_eq!(states[0].state, Some(WarmSyncFriendState::Online));
+        assert_eq!(
+            states[0].online_since.as_deref(),
+            Some("2026-12-01T00:00:00Z")
+        );
+        assert_eq!(states[0].last_location.as_deref(), Some("wrld_a:1"));
+
+        // 补一条 Offline：最新状态翻转，最近一次 Online 时间仍作为时长起点保留。
+        store
+            .write_friend_presence(
+                "usr_owner",
+                &[FeedLiveEntry::Offline {
+                    created_at: "2026-12-01T01:00:00Z".into(),
+                    user_id: "usr_friend".into(),
+                    display_name: "Friend".into(),
+                    location: "wrld_a:1".into(),
+                    world_name: "wrld_a".into(),
+                    group_name: String::new(),
+                    time: Some(3_600_000),
+                    world_id: None,
+                    display_location: None,
+                    owner_user_id: String::new(),
+                }],
+            )
+            .unwrap();
+        let states = store.friend_presence("usr_owner").unwrap();
+        assert_eq!(states[0].state, Some(WarmSyncFriendState::Offline));
+        assert_eq!(
+            states[0].online_since.as_deref(),
+            Some("2026-12-01T00:00:00Z")
+        );
+        assert_eq!(states[0].last_location.as_deref(), Some("wrld_a:1"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

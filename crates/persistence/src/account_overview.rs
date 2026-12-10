@@ -8,6 +8,7 @@
 use vrcx_0_contracts::account::{AccountFriendEntry, AccountOverview, AccountSyncStatus};
 use vrcx_0_core::OwnerId;
 
+use crate::activity::parse_activity_time_ms;
 use crate::common::{normalize_text, now_iso, row_i64, ParamsBuilder};
 use crate::database::DatabaseService;
 use crate::realtime::{ensure_realtime_tables, normalize_user_table_prefix};
@@ -174,4 +175,109 @@ pub fn account_friend_roster_rows(
             Some(entry)
         })
         .collect())
+}
+
+/// 温备在线状态对账用的「名册里每个好友的当前在场状态」快照。
+///
+/// 与 [`account_friend_roster_rows`] 同一套回放语义：`{prefix}_feed_online_offline`
+/// 里该好友最近一条记录就是当前状态（温备只用事件纠正状态，前端与名册读侧
+/// 都按「最近一条事件」解释）：
+/// - `state`：最近一条事件的 `type`（`Online` / `Offline`，原样返回）；
+/// - `online_since`：最近一条 **Online** 事件的 `created_at`。温备据此给
+///   Offline 事件补「在线时长」（主通道 Offline entry 的 `time` 语义相同）；
+/// - `last_location`：最后已知位置 —— 最近 Online 事件的位置与最新
+///   `feed_gps` 位置里更晚的那个。主通道的 Offline 事件上报的是「下线时
+///   仍持有的位置」，而好友在线期间换过实例时只有 GPS 表里那份是最新的。
+///
+/// 只返回 `{prefix}_friend_log_current` 名册里的好友：对账不碰名册外的
+/// 历史行（已删除好友的旧事件不该被复活成新事件）。
+pub fn account_friend_presence_states(
+    db: &DatabaseService,
+    owner_user_id: &str,
+) -> Result<Vec<AccountFriendPresenceState>, Error> {
+    let owner_user_id = normalize_text(owner_user_id);
+    if owner_user_id.is_empty() {
+        return Ok(Vec::new());
+    }
+    let user_prefix = normalize_user_table_prefix(&owner_user_id)?;
+    ensure_realtime_tables(db, &user_prefix)?;
+    // 六个标量子查询按 (user_id, created_at) 索引取每个好友的最近一行；
+    // 同一时间戳用自增 id 决胜（与名册读侧一致）。
+    let sql = format!(
+        "SELECT c.user_id, \
+         (SELECT o.type FROM {user_prefix}_feed_online_offline o WHERE o.user_id = c.user_id ORDER BY COALESCE(julianday(o.created_at), 0) DESC, o.id DESC LIMIT 1), \
+         (SELECT o.created_at FROM {user_prefix}_feed_online_offline o WHERE o.user_id = c.user_id AND o.type = 'Online' ORDER BY COALESCE(julianday(o.created_at), 0) DESC, o.id DESC LIMIT 1), \
+         (SELECT o.location FROM {user_prefix}_feed_online_offline o WHERE o.user_id = c.user_id AND o.type = 'Online' ORDER BY COALESCE(julianday(o.created_at), 0) DESC, o.id DESC LIMIT 1), \
+         (SELECT g.created_at FROM {user_prefix}_feed_gps g WHERE g.user_id = c.user_id ORDER BY COALESCE(julianday(g.created_at), 0) DESC, g.id DESC LIMIT 1), \
+         (SELECT g.location FROM {user_prefix}_feed_gps g WHERE g.user_id = c.user_id ORDER BY COALESCE(julianday(g.created_at), 0) DESC, g.id DESC LIMIT 1) \
+         FROM {user_prefix}_friend_log_current c WHERE c.user_id != '' ORDER BY c.user_id ASC"
+    );
+    Ok(db
+        .execute(&sql, &ParamsBuilder::new().build())?
+        .into_iter()
+        .filter_map(|row| {
+            let user_id = row.first()?.as_str().map(str::to_string)?;
+            if user_id.is_empty() {
+                return None;
+            }
+            let text_column = |index: usize| {
+                row.get(index)
+                    .and_then(|value| value.as_str())
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_string)
+            };
+            let state = text_column(1);
+            let online_since = text_column(2);
+            let online_location = text_column(3);
+            let last_gps_at = text_column(4);
+            let last_gps_location = text_column(5);
+            Some(AccountFriendPresenceState {
+                user_id,
+                state,
+                online_since: online_since.clone(),
+                last_location: newest_location(
+                    online_since.as_deref(),
+                    online_location,
+                    last_gps_at.as_deref(),
+                    last_gps_location,
+                ),
+            })
+        })
+        .collect())
+}
+
+/// 名册里一个好友的在场状态快照（[`account_friend_presence_states`] 的行）。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AccountFriendPresenceState {
+    pub user_id: String,
+    /// 最近一条 Online/Offline 事件的类型（原样 `Online` / `Offline`）。
+    pub state: Option<String>,
+    /// 最近一条 Online 事件的 `created_at`（Offline 事件的在线时长起点）。
+    pub online_since: Option<String>,
+    /// 最后已知位置（最近 Online 事件位置与最新 GPS 位置里更晚的那个）。
+    pub last_location: Option<String>,
+}
+
+/// 取「最近 Online 事件位置」与「最新 GPS 位置」中时间更晚的那个。
+///
+/// 时间戳解析失败时优先 Online 事件位置：它是最近一次状态变化的依据，
+/// 而 GPS 行可能是更早一次在线会话遗留的。
+fn newest_location(
+    online_at: Option<&str>,
+    online_location: Option<String>,
+    gps_at: Option<&str>,
+    gps_location: Option<String>,
+) -> Option<String> {
+    match (online_location, gps_location) {
+        (Some(online), Some(gps)) => {
+            let online_ms = online_at
+                .and_then(parse_activity_time_ms)
+                .unwrap_or(i64::MIN);
+            let gps_ms = gps_at.and_then(parse_activity_time_ms).unwrap_or(i64::MIN);
+            Some(if gps_ms > online_ms { gps } else { online })
+        }
+        (Some(online), None) => Some(online),
+        (None, gps) => gps,
+    }
 }

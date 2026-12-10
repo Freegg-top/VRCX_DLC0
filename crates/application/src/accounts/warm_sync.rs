@@ -6,6 +6,10 @@
 //!    为 false）本轮跳过；
 //! 2. 每个账号用自己 cookie 快照打开的隔离会话，串行拉好友名册 + 通知
 //!    （v1 / v2 / 隐藏好友请求），分页遵循 VRChat 的 `n` / `offset`；
+//!    名册两段（在线 / 离线）都完整后落库，并按 API 的权威在场状态对账：
+//!    与库内最近一条 Online/Offline 事件不一致的好友补一条 feed 事件，
+//!    同时 emit 一次好友投影（照老 VRCX `refreshFriendsStatus` 的方案——
+//!    API 说是什么状态就是什么状态，漏掉的事件最多存活到下一轮）；
 //!    随后做两类低频新鲜化（失败只记日志、不阻塞已同步的数据）：
 //!    - 屏蔽 / 静音快照 → 整体替换该账号自己的 `{prefix}_moderation`；
 //!    - 收藏世界 / 模型 → 摘要写入实体缓存（**不写**本地自建收藏表）；
@@ -27,10 +31,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tokio::time::Instant;
-use vrcx_0_application_core::{ConfigStore, Error, RequestPacer, Result};
+use vrcx_0_application_core::{ConfigStore, Error, RequestPacer, Result, RuntimeEventBus};
+use vrcx_0_application_realtime::{FriendProjection, FriendProjectionPatch};
 use vrcx_0_contracts::account::AccountSyncStatus;
-use vrcx_0_core::friends::{avatar_url_from_value, friend_profile_json};
+use vrcx_0_contracts::feed_live::FeedLiveEntry;
+use vrcx_0_core::friends::{
+    avatar_url_from_value, friend_profile_json, meaningful_display_name, FriendRecord,
+};
 use vrcx_0_core::json::RawJson;
+use vrcx_0_core::location::parse_location;
+use vrcx_0_core::presence::{Place, PresenceEntry, PresencePlace, PresenceView};
 use vrcx_0_core::trust::compute_trust_level;
 use vrcx_0_core::vrchat_endpoints::normalize_vrchat_api_endpoint;
 
@@ -90,6 +100,101 @@ pub struct WarmSyncFriendUpsert {
     /// None / 空白不覆盖已有值。
     pub profile_json: Option<String>,
 }
+
+/// 好友的真实在场状态（三档，与前端 / 主通道的 `StateBucket` 同义）。
+///
+/// 温备只按 REST 名册行的 `platform` 判定（照老 VRCX 的
+/// `refreshFriendsStatus` → `refetchBrokenFriends`）：
+/// `platform === 'web'` → active；`platform` 非空 → online；否则 offline。
+/// 与 `social_baseline` 的 `infer_state_from_platform` 同一判定。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WarmSyncFriendState {
+    Online,
+    Active,
+    Offline,
+}
+
+impl WarmSyncFriendState {
+    /// 从一条 REST 好友行判定真实状态。
+    pub fn from_api_row(entry: &Value) -> Self {
+        let platform = entry
+            .get("platform")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim();
+        if platform.is_empty() || platform.eq_ignore_ascii_case("offline") {
+            Self::Offline
+        } else if platform.eq_ignore_ascii_case("web") {
+            Self::Active
+        } else {
+            Self::Online
+        }
+    }
+
+    /// 从 `{prefix}_feed_online_offline.type` 回放状态（`Online` / `Offline`）。
+    /// 未知类型返回 None（按「没有历史记录」处理，下一轮会被纠正）。
+    pub fn from_feed_type(value: Option<&str>) -> Option<Self> {
+        match value.map(str::trim)? {
+            value if value.eq_ignore_ascii_case("online") => Some(Self::Online),
+            value if value.eq_ignore_ascii_case("offline") => Some(Self::Offline),
+            _ => None,
+        }
+    }
+
+    /// 是否算「在场」（含 web 的 active 档）。
+    pub fn is_present(self) -> bool {
+        !matches!(self, Self::Offline)
+    }
+}
+
+/// 库内回放出的好友在场状态（在线状态对账的输入）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WarmSyncFriendPresence {
+    pub user_id: String,
+    /// 最近一条 Online/Offline 事件归一化出的状态；
+    /// None = 名册里从未记录过在场变化。
+    pub state: Option<WarmSyncFriendState>,
+    /// 最近一条 Online 事件的 `created_at`（写 Offline 事件时作为在线时长起点）。
+    pub online_since: Option<String>,
+    /// 最后已知位置（最近 Online 事件位置与最新 GPS 位置里更晚的那个）。
+    pub last_location: Option<String>,
+}
+
+/// 一条「API 状态与库内状态不一致」的纠正（对账计划的一行）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct WarmSyncPresenceCorrection {
+    pub user_id: String,
+    pub display_name: String,
+    /// API 给出的真实状态（要写入 / 投影的目标状态）。
+    pub state: WarmSyncFriendState,
+    /// 写进 feed 事件、并参与投影 place 的位置：
+    /// Online / Active 用 API 行位置，Offline 用最后已知位置。
+    pub location: String,
+    /// API 行的 `travelingToLocation`（在线好友正在传送时投影 place 需要）。
+    pub traveling_to: String,
+    /// API 行的 `platform`（Active 档投影的平台；Online 档透传）。
+    pub platform: String,
+    /// Offline 事件的在线时长起点（最近一次 Online 事件时间）。
+    pub online_since: Option<String>,
+    /// 投影补丁携带的好友记录（REST 行反序列化）。
+    pub record: FriendRecord,
+}
+
+/// 温备对账投影使用的 generation。
+///
+/// 前端副账号名册的 generation 是「每个通道自己的代」，只对「比已见过的更小」
+/// 做丢弃；`0` 既不推进水位（`generation > 0` 才更新），也永远不会被判为回退，
+/// 因此固定用 0：温备轮是旁路纠错，不能挤掉 / 污染第二通道自己的代。
+/// （用递增计数反而会在通道换代后把它自己的投影判成旧批次。）
+pub const WARM_SYNC_PRESENCE_PROJECTION_GENERATION: u64 = 0;
+
+/// API 行没给位置时的在线哨兵（platform 非空但 location 为空是异常数据，
+/// 至少让事件保持「在线且位置未知」而不是落成离线）。
+const WARM_SYNC_UNKNOWN_ONLINE_LOCATION: &str = "private";
+
+/// 离线哨兵：好友没有任何历史位置时写进 Offline 事件的位置
+/// （与老 VRCX / feed 读侧约定的 `offline` 一致）。
+const WARM_SYNC_OFFLINE_LOCATION: &str = "offline";
 
 /// 温备 worker 拉取的数据源。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -199,6 +304,17 @@ pub trait WarmSyncStore: Send + Sync {
         deletes: &[String],
     ) -> Result<()>;
 
+    /// 该账号**名册里**每个好友当前的在场状态（`{prefix}_feed_online_offline`
+    /// 最近一条事件回放 + 最后已知位置），供在线状态对账。
+    ///
+    /// 名册外的历史行不返回：对账只纠正现存好友，不复活已删除好友的旧事件。
+    fn friend_presence(&self, owner_user_id: &str) -> Result<Vec<WarmSyncFriendPresence>>;
+
+    /// 把对账差异写成 `{prefix}_feed_online_offline` 的 Online / Offline 事件。
+    ///
+    /// 实现侧应保证一次调用是一个事务 / 一次批量写入：一轮最多几十条差异。
+    fn write_friend_presence(&self, owner_user_id: &str, entries: &[FeedLiveEntry]) -> Result<()>;
+
     fn write_notifications(
         &self,
         owner_user_id: &str,
@@ -303,6 +419,8 @@ pub struct WarmSyncRuntime {
     credentials: Arc<dyn AuthCredentialStore>,
     remote: Arc<dyn WarmSyncRemote>,
     store: Arc<dyn WarmSyncStore>,
+    /// 好友投影事件总线（与第二通道共用）：对账差异据此即时纠正前端名册。
+    event_bus: RuntimeEventBus,
     live: Mutex<WarmSyncLiveState>,
 }
 
@@ -312,12 +430,14 @@ impl WarmSyncRuntime {
         credentials: Arc<dyn AuthCredentialStore>,
         remote: Arc<dyn WarmSyncRemote>,
         store: Arc<dyn WarmSyncStore>,
+        event_bus: RuntimeEventBus,
     ) -> Self {
         Self {
             config,
             credentials,
             remote,
             store,
+            event_bus,
             live: Mutex::new(WarmSyncLiveState::default()),
         }
     }
@@ -649,6 +769,11 @@ impl WarmSyncRuntime {
                 error: error.to_string(),
             };
         }
+        // 1b) 在线状态对账（照老 VRCX `refreshFriendsStatus` 的方案）：
+        //     API 名册是权威在场状态，与库内回放的最近一条 Online/Offline 事件
+        //     比较，差异写成 feed 事件并投影一次好友补丁。任何漏掉的事件最多
+        //     存活到下一轮（15 分钟），比原版的 1 小时全量刷新更密。
+        self.reconcile_friend_presence(&account.user_id, &roster_rows);
 
         // 2) 通知（v1 / v2 / 隐藏好友请求）按账号自己的 owner 分表写入。
         let mut pages = HashMap::new();
@@ -721,6 +846,85 @@ impl WarmSyncRuntime {
         }
 
         AccountSyncOutcome::Synced
+    }
+
+    /// 把 API 权威在场状态与库内回放状态对账：差异写成 Online/Offline 事件，
+    /// 落库成功后 emit 一次好友投影（一次性带全部补丁）。
+    ///
+    /// 失败只记日志、不算本轮失败：名册 / 通知已经落库，对账是幂等的
+    /// （下一轮会基于同样的库内状态重算），不该因为一次本地写失败把
+    /// `last_synced_at` 推后。
+    fn reconcile_friend_presence(&self, owner_user_id: &str, roster_rows: &[Value]) {
+        let current = match self.store.friend_presence(owner_user_id) {
+            Ok(current) => current,
+            Err(error) => {
+                tracing::warn!(
+                    user_id = owner_user_id,
+                    error = %error,
+                    "warm sync friend presence read failed; skipping the presence reconciliation"
+                );
+                return;
+            }
+        };
+        let corrections = plan_friend_presence_sync(roster_rows, &current, owner_user_id);
+        if corrections.is_empty() {
+            // 无差异 = 不写行、不发投影（每轮只写真实变化，天然节流）。
+            return;
+        }
+        let now = Utc::now();
+        let created_at = now.to_rfc3339();
+        let now_ms = now.timestamp_millis();
+        let entries = corrections
+            .iter()
+            .map(|correction| presence_feed_entry(correction, &created_at, now_ms))
+            .collect::<Vec<_>>();
+        if let Err(error) = self.store.write_friend_presence(owner_user_id, &entries) {
+            tracing::warn!(
+                user_id = owner_user_id,
+                error = %error,
+                corrections = corrections.len(),
+                "warm sync friend presence write failed; the next round will retry"
+            );
+            return;
+        }
+        tracing::info!(
+            user_id = owner_user_id,
+            corrections = corrections.len(),
+            online = corrections
+                .iter()
+                .filter(|correction| correction.state.is_present())
+                .count(),
+            "warm sync corrected friend presence from the roster API"
+        );
+        self.emit_presence_corrections(owner_user_id, &corrections);
+    }
+
+    /// 把对账差异投影给前端（owner = 该账号）。
+    ///
+    /// 与其他好友投影同款载荷：`patches` 里每个差异好友带完整记录 + 新在场，
+    /// 前端按 `ownerUserId` 路由到副账号名册后直接应用 presence 补丁；
+    /// generation 固定 [`WARM_SYNC_PRESENCE_PROJECTION_GENERATION`]。
+    fn emit_presence_corrections(
+        &self,
+        owner_user_id: &str,
+        corrections: &[WarmSyncPresenceCorrection],
+    ) {
+        let mut projection = FriendProjection::new(WARM_SYNC_PRESENCE_PROJECTION_GENERATION, 0)
+            .with_owner_user_id(owner_user_id);
+        projection.patches = corrections
+            .iter()
+            .map(|correction| FriendProjectionPatch {
+                user_id: correction.user_id.clone(),
+                record: correction.record.clone(),
+                presence: PresenceEntry {
+                    // 主通道 commit 也是 rev 0：副账号名册完全不看 rev，
+                    // 主通道若因会话切换收到这批补丁会按自己的水位决定取舍。
+                    rev: 0,
+                    view: correction.presence_view(),
+                },
+            })
+            .collect();
+        self.event_bus.emit(projection);
     }
 
     /// 可选低频数据源（屏蔽 / 静音、收藏实体缓存）。
@@ -1122,6 +1326,215 @@ pub fn plan_friend_roster_sync(
         .map(|row| row.user_id.clone())
         .collect();
     (upserts, deletes)
+}
+
+/// 计算在线状态对账差异（照老 VRCX `refreshFriendsStatus`：API 说什么是状态，
+/// 就是什么状态）。
+///
+/// 判定规则（只在两个方向上写事件）：
+/// - API online / active，库内最近一条不是 Online（Offline 或无记录）→ Online 事件。
+///   库内没有 active 这种落库形态（`feed_online_offline` 只存 Online / Offline），
+///   web 在线的好友在库里也记成 Online —— 否则名册读侧回放出来的状态会把
+///   他们显示成离线；
+/// - API offline，库内最近一条是 Online → Offline 事件（幽灵在线的主场景）；
+/// - 其余组合 = 无差异，不写事件、不投影（对账本身即节流）。
+///
+/// 首轮全量对账会一次性把历史遗留的幽灵在线全部纠成 Offline——这是期望行为。
+/// 只对传入的 API 名册行做判定（名册外的好友 / 历史行不碰）。
+pub fn plan_friend_presence_sync(
+    entries: &[Value],
+    current: &[WarmSyncFriendPresence],
+    owner_user_id: &str,
+) -> Vec<WarmSyncPresenceCorrection> {
+    let owner_user_id = owner_user_id.trim();
+    let current_by_id = current
+        .iter()
+        .map(|row| (row.user_id.as_str(), row))
+        .collect::<HashMap<_, _>>();
+    let mut seen = HashSet::new();
+    let mut corrections = Vec::new();
+    for entry in entries {
+        let Some(object) = entry.as_object() else {
+            continue;
+        };
+        let user_id = object
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim();
+        if user_id.is_empty() || user_id == owner_user_id || !seen.insert(user_id.to_string()) {
+            continue;
+        }
+        let next = WarmSyncFriendState::from_api_row(entry);
+        let known = current_by_id.get(user_id).copied();
+        let known_state = known.and_then(|row| row.state);
+        let needs_correction = if next.is_present() {
+            known_state != Some(WarmSyncFriendState::Online)
+        } else {
+            known_state == Some(WarmSyncFriendState::Online)
+        };
+        if !needs_correction {
+            continue;
+        }
+        let display_name = meaningful_display_name(
+            object
+                .get("displayName")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+            object
+                .get("username")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+            user_id,
+        )
+        .unwrap_or_else(|| user_id.to_string());
+        let row_location = object
+            .get("location")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim();
+        let location = if next.is_present() {
+            // platform 有值但 location 为空 / 是 offline 是异常数据：至少别把
+            // 在线好友的位置写成 offline（会让动态流看起来像下线）。
+            if row_location.is_empty() || row_location.eq_ignore_ascii_case("offline") {
+                WARM_SYNC_UNKNOWN_ONLINE_LOCATION.to_string()
+            } else {
+                row_location.to_string()
+            }
+        } else {
+            known
+                .and_then(|row| row.last_location.as_deref())
+                .map(str::trim)
+                .filter(|location| !location.is_empty())
+                .unwrap_or(WARM_SYNC_OFFLINE_LOCATION)
+                .to_string()
+        };
+        let traveling_to = object
+            .get("travelingToLocation")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        let platform = object
+            .get("platform")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        corrections.push(WarmSyncPresenceCorrection {
+            user_id: user_id.to_string(),
+            display_name: display_name.clone(),
+            state: next,
+            location,
+            traveling_to,
+            platform,
+            // 在线时长只对 Offline 事件有意义（Online 方向的旧时间会误导读者）。
+            online_since: matches!(next, WarmSyncFriendState::Offline)
+                .then(|| known.and_then(|row| row.online_since.clone()))
+                .flatten(),
+            record: friend_record_from_api_row(entry, user_id, &display_name),
+        });
+    }
+    corrections
+}
+
+impl WarmSyncPresenceCorrection {
+    /// 对账差异的在场投影视图（形态与主通道 commit 的 `presence_view` 一致）。
+    fn presence_view(&self) -> PresenceView {
+        match self.state {
+            WarmSyncFriendState::Active => PresenceView::Active {
+                platform: self.platform.clone(),
+            },
+            WarmSyncFriendState::Online => PresenceView::Online {
+                place: PresencePlace::new(&Place::from_location(
+                    &self.location,
+                    &self.traveling_to,
+                )),
+                platform: self.platform.clone(),
+                online_since_ms: None,
+            },
+            WarmSyncFriendState::Offline => PresenceView::Offline,
+        }
+    }
+
+    /// 这段在线的时长（起点 = 最近一次 Online 事件时间）；web active 也算在线。
+    fn online_duration(&self, now_ms: i64) -> Option<i64> {
+        let since_ms = self
+            .online_since
+            .as_deref()
+            .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
+            .map(|value| value.timestamp_millis())?;
+        let duration = now_ms - since_ms;
+        (duration > 0).then_some(duration)
+    }
+}
+
+/// 一条 REST 名册行 → 投影用的 `FriendRecord`。
+///
+/// 行本身就是完整用户对象（camelCase / snake_case 混用，`date_joined` 等
+/// 历史键由 `FriendRecord` 的 rename 兼容），未知键原样进 `extra`，
+/// 前端读档案字段时与活跃账号名册同源。
+fn friend_record_from_api_row(entry: &Value, user_id: &str, display_name: &str) -> FriendRecord {
+    let mut record = serde_json::from_value::<FriendRecord>(entry.clone())
+        .ok()
+        .and_then(|record| record.normalized(user_id))
+        .unwrap_or_default();
+    record.id = user_id.to_string();
+    if record.display_name.trim().is_empty() {
+        record.display_name = display_name.into();
+    }
+    record
+}
+
+/// 对账差异 → `{prefix}_feed_online_offline` 的一条事件。
+///
+/// 形态与主通道 `friends/presence/feed.rs` 的 online / offline 一致：
+/// - Online：位置取 API 行（真实实例 / private / traveling）；
+/// - Offline：位置取最后已知位置（主通道写的是下线时仍持有的位置），
+///   `time` 是这段在线的时长（起点 = 最近一次 Online 事件时间）。
+fn presence_feed_entry(
+    correction: &WarmSyncPresenceCorrection,
+    created_at: &str,
+    now_ms: i64,
+) -> FeedLiveEntry {
+    let (world_name, group_name) = feed_location_names(&correction.location);
+    match correction.state {
+        WarmSyncFriendState::Online | WarmSyncFriendState::Active => FeedLiveEntry::Online {
+            created_at: created_at.to_string(),
+            user_id: correction.user_id.clone(),
+            display_name: correction.display_name.clone(),
+            location: correction.location.clone(),
+            world_name,
+            group_name,
+            time: None,
+            world_id: None,
+            display_location: None,
+            owner_user_id: String::new(),
+        },
+        WarmSyncFriendState::Offline => FeedLiveEntry::Offline {
+            created_at: created_at.to_string(),
+            user_id: correction.user_id.clone(),
+            display_name: correction.display_name.clone(),
+            location: correction.location.clone(),
+            world_name,
+            group_name,
+            time: correction.online_duration(now_ms),
+            world_id: None,
+            display_location: None,
+            owner_user_id: String::new(),
+        },
+    }
+}
+
+/// feed 事件的世界 / 群组名（与主通道 `presence/feed.rs::location_names` 同款）：
+/// 真实实例给世界 id / 群组 id；private / offline / traveling 等哨兵不给。
+/// 温备轮保持轻量，不为此额外查世界缓存。
+fn feed_location_names(location: &str) -> (String, String) {
+    let parsed = parse_location(location);
+    if !parsed.is_real_instance {
+        return (String::new(), String::new());
+    }
+    (parsed.world_id, parsed.group_id.unwrap_or_default())
 }
 
 fn cookies_fingerprint(cookies: &str) -> String {

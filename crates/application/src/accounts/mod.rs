@@ -38,12 +38,14 @@ pub use vrcx_0_contracts::account::{
     AccountSyncStatus, RuntimeSessionState,
 };
 pub use warm_sync::{
-    plan_friend_roster_sync, WarmSyncAccount, WarmSyncAccountStatus, WarmSyncFetch,
-    WarmSyncFetchKind, WarmSyncFetchResult, WarmSyncFriendRow, WarmSyncFriendUpsert,
-    WarmSyncNotificationWrite, WarmSyncRemote, WarmSyncRoundOutcome, WarmSyncRuntime,
+    plan_friend_presence_sync, plan_friend_roster_sync, WarmSyncAccount, WarmSyncAccountStatus,
+    WarmSyncFetch, WarmSyncFetchKind, WarmSyncFetchResult, WarmSyncFriendPresence,
+    WarmSyncFriendRow, WarmSyncFriendState, WarmSyncFriendUpsert, WarmSyncNotificationWrite,
+    WarmSyncPresenceCorrection, WarmSyncRemote, WarmSyncRoundOutcome, WarmSyncRuntime,
     WarmSyncSession, WarmSyncSessionFuture, WarmSyncState, WarmSyncStore,
     WARM_SYNC_DEFAULT_RATE_LIMIT_BACKOFF_SECONDS, WARM_SYNC_FRIEND_PAGE_SIZE,
     WARM_SYNC_MAX_ACCOUNT_CONCURRENCY, WARM_SYNC_MAX_PAGES,
     WARM_SYNC_MAX_RATE_LIMIT_BACKOFF_SECONDS, WARM_SYNC_NOTIFICATION_PAGE_SIZE,
-    WARM_SYNC_REQUEST_SPACING, WARM_SYNC_STATE_KEY_SUFFIX,
+    WARM_SYNC_PRESENCE_PROJECTION_GENERATION, WARM_SYNC_REQUEST_SPACING,
+    WARM_SYNC_STATE_KEY_SUFFIX,
 };

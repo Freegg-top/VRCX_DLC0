@@ -369,6 +369,8 @@ impl RuntimeHostContext {
                 vrcx_0_outbound_adapters::LocalWarmSyncStore::new(Arc::clone(&db))
                     .with_caches(Arc::clone(&world_cache), Arc::clone(&avatar_cache)),
             ),
+            // 名册在场状态对账差异走好友投影（与第二通道同一个 sink）。
+            event_bus.clone(),
         )));
         // 多账号阶段③+：非活跃账号的第二实时 WS 通道。
         // 每个账号的连接由 outbound 适配器现开隔离 Web 客户端（saved cookies），
