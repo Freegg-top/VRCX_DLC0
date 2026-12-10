@@ -263,7 +263,7 @@ describe('FriendListToolbar 批量删好友入口', () => {
     });
 });
 
-describe('FriendListToolbar 仅活跃账号可用的入口', () => {
+describe('FriendListToolbar 批量拉取入口', () => {
     beforeEach(() => {
         resetOwnerScopeStores();
     });
@@ -273,12 +273,39 @@ describe('FriendListToolbar 仅活跃账号可用的入口', () => {
         resetOwnerScopeStores();
     });
 
-    it('聚焦非活跃账号时禁用「加载共同好友」与「加载资料」', () => {
+    it('聚焦非活跃账号时「加载共同好友」与「加载资料」保持可用', () => {
         seedOwnerScopeAccounts(['usr_self', 'usr_other']);
         useRuntimeStore.getState().setAuthBootstrap({
             currentUserId: 'usr_self'
         });
         focusOwnerScopeAccount('usr_other');
+
+        renderToolbar({
+            friendNumberRemap: false,
+            onToggleFriendNumberRemap: vi.fn()
+        });
+
+        // 两个批量命令都已支持非活跃账号（ownerUserId / actingUserId）：
+        // 归属账号解析得出来（= 聚焦账号）就不该再锁。
+        expect(
+            screen
+                .getByRole('button', {
+                    name: 'view.friend_list.load_mutual_friends'
+                })
+                .hasAttribute('disabled')
+        ).toBe(false);
+        expect(
+            screen
+                .getByRole('button', { name: 'view.friend_list.load' })
+                .hasAttribute('disabled')
+        ).toBe(false);
+    });
+
+    it('解析不出归属账号（聚合态）时才禁用', () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_self'
+        });
 
         renderToolbar({
             friendNumberRemap: false,

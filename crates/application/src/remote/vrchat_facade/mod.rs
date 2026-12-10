@@ -95,7 +95,9 @@ mod tests {
 
     use crate::accounts::{ActingAccountClient, ActingAccountFuture};
     use crate::media::MediaUploadPreprocessor;
-    use crate::remote::{VrchatApiFuture, VrchatApiPort, VrchatApiRuntime};
+    use crate::remote::{
+        MediaAssetUploadRequest, VrchatApiFuture, VrchatApiPort, VrchatApiRuntime,
+    };
     use crate::social::{PrintFavoritesStore, ProfileBioRecord, ProfileBioStore};
 
     use super::VrchatRemoteFacade;
@@ -186,6 +188,51 @@ mod tests {
         }
     }
 
+    /// 按 owner 分表的打印收藏（验证 acting 读到的是副号自己的行）。
+    struct PerUserPrintFavorites {
+        users: Vec<(&'static str, &'static [&'static str])>,
+        reads: Mutex<Vec<String>>,
+    }
+
+    impl PerUserPrintFavorites {
+        fn new(users: Vec<(&'static str, &'static [&'static str])>) -> Self {
+            Self {
+                users,
+                reads: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl PrintFavoritesStore for PerUserPrintFavorites {
+        fn auto_delete_enabled(&self) -> vrcx_0_application_core::Result<bool> {
+            Ok(false)
+        }
+        fn auto_delete_limit(&self) -> vrcx_0_application_core::Result<String> {
+            Ok("60".into())
+        }
+        fn legacy_favorite_ids(&self) -> vrcx_0_application_core::Result<serde_json::Value> {
+            Ok(serde_json::json!([]))
+        }
+        fn favorite_ids(
+            &self,
+            user_id: &str,
+        ) -> vrcx_0_application_core::Result<Option<serde_json::Value>> {
+            self.reads.lock().unwrap().push(user_id.to_string());
+            Ok(self
+                .users
+                .iter()
+                .find(|(owner, _)| *owner == user_id)
+                .map(|(_, ids)| serde_json::json!(ids)))
+        }
+        fn write_favorite_ids(
+            &self,
+            _user_id: &str,
+            _ids: &serde_json::Value,
+        ) -> vrcx_0_application_core::Result<()> {
+            Ok(())
+        }
+    }
+
     struct EmptyProfileBio;
 
     impl ProfileBioStore for EmptyProfileBio {
@@ -237,6 +284,10 @@ mod tests {
     }
 
     fn fixture(name: &str) -> Fixture {
+        fixture_with_prints(name, Arc::new(EmptyPrintFavorites))
+    }
+
+    fn fixture_with_prints(name: &str, prints: Arc<dyn PrintFavoritesStore>) -> Fixture {
         let (dir, runtime, _) = runtime_with_active_session(name).expect("realtime test runtime");
         let auth_scope = RuntimeAuthScope::new();
         auth_scope.set("usr_main", "https://api.vrchat.cloud/api/1");
@@ -252,7 +303,7 @@ mod tests {
         let facade = VrchatRemoteFacade::new(
             api,
             Arc::new(PassthroughMediaUpload),
-            Arc::new(EmptyPrintFavorites),
+            prints,
             Arc::new(EmptyProfileBio),
             Arc::clone(runtime.runtime()),
             auth_scope,
@@ -315,5 +366,133 @@ mod tests {
             .as_deref()
             .unwrap_or_default()
             .contains("file"));
+    }
+
+    #[tokio::test]
+    async fn media_asset_upload_with_acting_identity_uses_the_isolated_client() {
+        let fixture = fixture("facade-asset-upload-acting");
+        let owner = OwnerId::new("usr_other");
+        fixture
+            .facade
+            .upload_media_asset(MediaAssetUploadRequest::Gallery {
+                image_data: "base64".into(),
+                acting_user_id: Some(owner.clone()),
+            })
+            .await
+            .unwrap();
+        // 缺省身份仍然走主会话（零回归）。
+        fixture
+            .facade
+            .upload_media_asset(MediaAssetUploadRequest::Gallery {
+                image_data: "base64".into(),
+                acting_user_id: None,
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(fixture.port.requests.lock().unwrap().len(), 1);
+        let requests = fixture.acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+        assert_eq!(requests[0].1.path.as_deref(), Some("file/image"));
+    }
+
+    #[tokio::test]
+    async fn prints_with_acting_identity_uses_the_isolated_client() {
+        let fixture = fixture("facade-prints-acting");
+        let owner = OwnerId::new("usr_other");
+        fixture
+            .facade
+            .prints("usr_main".into(), 10, Some(&owner))
+            .await
+            .unwrap();
+        // 缺省身份仍然走主会话（零回归）。
+        fixture
+            .facade
+            .prints("usr_main".into(), 10, None)
+            .await
+            .unwrap();
+
+        assert_eq!(fixture.port.requests.lock().unwrap().len(), 1);
+        let requests = fixture.acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+        assert!(requests[0]
+            .1
+            .path
+            .as_deref()
+            .unwrap_or_default()
+            .contains("prints"));
+    }
+
+    #[tokio::test]
+    async fn user_inventory_item_with_acting_identity_uses_the_isolated_client() {
+        let fixture = fixture("facade-inventory-item-acting");
+        let owner = OwnerId::new("usr_other");
+        fixture
+            .facade
+            .user_inventory_item("usr_other".into(), "inv_item".into(), Some(&owner))
+            .await
+            .unwrap();
+
+        assert!(fixture.port.requests.lock().unwrap().is_empty());
+        let requests = fixture.acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+    }
+
+    #[tokio::test]
+    async fn delete_print_checks_the_acting_favorites_and_uses_the_isolated_client() {
+        let store = Arc::new(PerUserPrintFavorites::new(vec![
+            ("usr_main", &["prnt_fav"][..]),
+            ("usr_other", &[][..]),
+        ]));
+        let fixture = fixture_with_prints("facade-delete-print-acting", store.clone());
+        let owner = OwnerId::new("usr_other");
+
+        // 主号收藏了该打印：主会话删除必须被拦住。
+        let blocked = fixture.facade.delete_print("prnt_fav".into(), None).await;
+        assert!(blocked.is_err());
+        assert!(fixture.acting.requests.lock().unwrap().is_empty());
+
+        // 副号没收藏：以副号身份可以删除，且请求走隔离客户端。
+        fixture
+            .facade
+            .delete_print("prnt_fav".into(), Some(&owner))
+            .await
+            .unwrap();
+        assert!(fixture.port.requests.lock().unwrap().is_empty());
+        let requests = fixture.acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+    }
+
+    #[tokio::test]
+    async fn print_favorites_are_read_per_acting_owner() {
+        let store = Arc::new(PerUserPrintFavorites::new(vec![
+            ("usr_main", &["prnt_main"][..]),
+            ("usr_other", &["prnt_sub"][..]),
+        ]));
+        let fixture = fixture_with_prints("facade-print-favorites-acting", store.clone());
+        let owner = OwnerId::new("usr_other");
+        let same_as_active = OwnerId::new("usr_main");
+
+        let main = fixture.facade.print_favorites(None).unwrap();
+        assert_eq!(main.favorite_ids, vec!["prnt_main".to_string()]);
+
+        let acting = fixture.facade.print_favorites(Some(&owner)).unwrap();
+        assert_eq!(acting.favorite_ids, vec!["prnt_sub".to_string()]);
+
+        // 指向活跃账号本身 = 主会话（零回归）。
+        let active = fixture
+            .facade
+            .print_favorites(Some(&same_as_active))
+            .unwrap();
+        assert_eq!(active.favorite_ids, vec!["prnt_main".to_string()]);
+
+        assert_eq!(
+            store.reads.lock().unwrap().as_slice(),
+            ["usr_main", "usr_other", "usr_main"]
+        );
     }
 }

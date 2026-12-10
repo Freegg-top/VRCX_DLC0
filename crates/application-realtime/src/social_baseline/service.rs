@@ -1,11 +1,15 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::future::Future;
+use std::pin::Pin;
 
 use vrcx_0_core::text::normalize_text;
 
 use serde_json::{json, Map, Number, Value};
 use std::sync::Arc;
-use vrcx_0_contracts::vrchat_api::{VrchatJsonResponse, VrchatRequest, VrchatScope};
+use vrcx_0_contracts::vrchat_api::{
+    VrchatJsonResponse, VrchatRequest, VrchatResponse, VrchatScope,
+};
 use vrcx_0_core::friends::FriendRecord;
 use vrcx_0_core::json::{text_of, RawJson};
 use vrcx_0_core::vrchat_endpoints::normalize_vrchat_api_endpoint;
@@ -23,6 +27,25 @@ use crate::social_baseline::types::{
 const FAVORITES_PAGE_SIZE: i32 = 300;
 const FAVORITE_GROUPS_PAGE_SIZE: i32 = 50;
 const FRIEND_PAGE_SIZE: i32 = 50;
+
+/// 以指定已保存账号执行 baseline 远端取数的发送器（多账号聚焦）。
+///
+/// 宿主用 `ActingAccountClient` 适配出这个闭包（独立 cookie jar，401/403
+/// 由适配器统一返回「该账号凭据已过期，请重新登录」）。
+pub type BaselineActingSend = Arc<
+    dyn Fn(
+            VrchatRequest,
+            VrchatScope,
+        ) -> Pin<Box<dyn Future<Output = Result<VrchatResponse>> + Send>>
+        + Send
+        + Sync,
+>;
+
+/// 一次「以副账号取数」的执行上下文（只保留发送器；目标账号写进请求的
+/// `user_id`，端点写进 `endpoint`）。
+pub(crate) struct ActingBaselineContext {
+    pub(crate) send: BaselineActingSend,
+}
 
 #[derive(Clone)]
 pub struct SocialBaselineDeps {

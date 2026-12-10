@@ -11,13 +11,27 @@ import {
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
-import { sortRows, type FriendLogRow } from './friendLogRows';
+import {
+    sortRows,
+    getFriendLogRowKey,
+    type FriendLogRow
+} from './friendLogRows';
 import { useFriendLogResolvedNames } from './useFriendLogResolvedNames';
 
 const FRIEND_HISTORY_PAGE_SIZE = 80;
 
 function cursorFor(row: FriendLogRow): FriendLogHistoryCursor {
     return { createdAt: row.created_at, rowId: row.rowId };
+}
+
+/**
+ * 行的唯一标识（带归属账号）。
+ *
+ * 聚合态下不同账号的 `rowId` 会撞号（各账号分表各自自增），只按 rowId 去重 /
+ * 标记删除会把别的账号的同名行一起吃掉。
+ */
+function rowIdentityOf(row: FriendLogRow, ownerUserId: string): string {
+    return getFriendLogRowKey(row, ownerUserId);
 }
 
 export function useFriendLogRows({
@@ -38,8 +52,11 @@ export function useFriendLogRows({
     const activeUserId =
         useRuntimeStore((state) => state.auth.currentUserId) ?? '';
     const endpoint = useRuntimeStore((state) => state.auth.currentUserEndpoint);
-    // 数据范围：聚焦 = 只查聚焦账号的好友日志（`appFriendLogHistoryQuery` 的
-    // `userId` 就是 owner）；聚合态整页被门拦下；单账号 / 总开关关 → 活跃账号。
+    // 数据范围：
+    // - 聚焦 = 只查聚焦账号（ownerUserIds = [focused]，userId 同样是聚焦账号）；
+    // - 聚合 = 合并注册表里全部账号（ownerUserIds = 全部，userId 给活跃账号兜底），
+    //   每行带 ownerUserId，前端据此画账号纹章、按行归属执行操作；
+    // - 单账号 / 总开关关 = null（不传，行为与今天完全一致）。
     const ownerScope = useOwnerDataScope();
     const ownerScopeKey = useOwnerDataScopeKey();
     const currentUserId =
@@ -67,11 +84,13 @@ export function useFriendLogRows({
     const cursorRef = useRef<FriendLogHistoryCursor | null>(null);
     const windowBeforeRef = useRef<FriendLogHistoryCursor | null>(null);
     const rowsRef = useRef(rows);
-    const deletedRowIdsRef = useRef(new Set<number>());
+    const deletedRowKeysRef = useRef(new Set<string>());
     const removeRow = useCallback((row: FriendLogRow) => {
-        deletedRowIdsRef.current.add(row.rowId);
+        const rowKey = rowIdentityOf(row, rowsOwnerUserIdRef.current);
+        deletedRowKeysRef.current.add(rowKey);
         const next = rowsRef.current.filter(
-            (current) => current.rowId !== row.rowId
+            (current) =>
+                rowIdentityOf(current, rowsOwnerUserIdRef.current) !== rowKey
         );
         rowsRef.current = next;
         setRows(next);
@@ -133,7 +152,7 @@ export function useFriendLogRows({
 
     useEffect(() => {
         const requestId = ++requestRef.current;
-        deletedRowIdsRef.current.clear();
+        deletedRowKeysRef.current.clear();
         const changedQuery = previousQueryRef.current !== normalQueryKey;
         previousQueryRef.current = normalQueryKey;
         if (changedQuery) {
@@ -164,15 +183,19 @@ export function useFriendLogRows({
         friendLogHistoryRepository
             .getFriendLogHistory(currentUserId, {
                 ...queryOptions,
+                ownerUserIds: ownerScope,
                 ...(searchMode
                     ? {}
                     : { cursor: windowBeforeRef.current, limit })
             })
             .then((nextRows) => {
                 if (requestRef.current !== requestId) return;
-                const retained = deletedRowIdsRef.current.size
+                const retained = deletedRowKeysRef.current.size
                     ? nextRows.filter(
-                          (row) => !deletedRowIdsRef.current.has(row.rowId)
+                          (row) =>
+                              !deletedRowKeysRef.current.has(
+                                  rowIdentityOf(row, currentUserId)
+                              )
                       )
                     : nextRows;
                 rowsRef.current = retained;
@@ -193,6 +216,7 @@ export function useFriendLogRows({
     }, [
         currentUserId,
         normalQueryKey,
+        ownerScope,
         queryKey,
         queryOptions,
         refreshToken,
@@ -218,6 +242,7 @@ export function useFriendLogRows({
         friendLogHistoryRepository
             .getFriendLogHistory(currentUserId, {
                 ...queryOptions,
+                ownerUserIds: ownerScope,
                 cursor,
                 limit: FRIEND_HISTORY_PAGE_SIZE
             })
@@ -227,13 +252,19 @@ export function useFriendLogRows({
                     ? cursorFor(older[older.length - 1])
                     : null;
                 setHasMore(older.length >= FRIEND_HISTORY_PAGE_SIZE);
-                const seen = new Set(rowsRef.current.map((row) => row.rowId));
+                const seen = new Set(
+                    rowsRef.current.map((row) =>
+                        rowIdentityOf(row, currentUserId)
+                    )
+                );
                 const next = [
                     ...rowsRef.current,
                     ...older.filter(
                         (row) =>
-                            !seen.has(row.rowId) &&
-                            !deletedRowIdsRef.current.has(row.rowId)
+                            !seen.has(rowIdentityOf(row, currentUserId)) &&
+                            !deletedRowKeysRef.current.has(
+                                rowIdentityOf(row, currentUserId)
+                            )
                     )
                 ];
                 const limit = Math.max(
@@ -261,7 +292,15 @@ export function useFriendLogRows({
                     setLoadingOlder(false);
                 }
             });
-    }, [currentUserId, hasMore, loadStatus, maxRows, queryOptions, searchMode]);
+    }, [
+        currentUserId,
+        hasMore,
+        loadStatus,
+        maxRows,
+        ownerScope,
+        queryOptions,
+        searchMode
+    ]);
 
     const visibleRows = useMemo(
         () =>

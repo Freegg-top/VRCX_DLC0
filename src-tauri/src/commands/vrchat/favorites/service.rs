@@ -21,6 +21,7 @@ use super::types::{
 pub async fn app__vrchat_favorite_worlds_get(
     state: State<'_, AppState>,
     input: VrchatFavoriteWorldsInput,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<VrchatResponse, AppError> {
     state
         .runtime_host()
@@ -31,6 +32,7 @@ pub async fn app__vrchat_favorite_worlds_get(
             input.owner_id,
             input.user_id,
             input.tag,
+            acting_user_id.as_ref(),
         )
         .await
         .map_err(AppError::from)
@@ -41,11 +43,17 @@ pub async fn app__vrchat_favorite_worlds_get(
 pub async fn app__vrchat_favorite_groups_get(
     state: State<'_, AppState>,
     input: VrchatFavoriteGroupsInput,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<VrchatResponse, AppError> {
     state
         .runtime_host()
         .vrchat_remote()
-        .favorite_groups(input.n, input.offset, input.owner_id)
+        .favorite_groups(
+            input.n,
+            input.offset,
+            input.owner_id,
+            acting_user_id.as_ref(),
+        )
         .await
         .map_err(AppError::from)
 }

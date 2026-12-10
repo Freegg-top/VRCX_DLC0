@@ -103,11 +103,11 @@ pub use instance_invite_batch::{
     WorldNameFuture, WorldNameResolver,
 };
 pub use moderation_sync::{
-    force_refresh_player_moderations, refresh_player_moderations, remote_moderation_inputs,
-    update_player_moderation, LocalModerationInput, LocalModerationOutput, ModerationSyncDeps,
-    ModerationSyncMutationInput, ModerationSyncMutationOutput, ModerationSyncRefreshInput,
-    ModerationSyncRefreshOutput, ModerationSyncRuntime, ModerationSyncStore, RemoteModerationInput,
-    RemoteModerationRow,
+    force_refresh_player_moderations, refresh_player_moderations, refresh_player_moderations_as,
+    remote_moderation_inputs, update_player_moderation, LocalModerationInput,
+    LocalModerationOutput, ModerationSyncDeps, ModerationSyncMutationInput,
+    ModerationSyncMutationOutput, ModerationSyncRefreshInput, ModerationSyncRefreshOutput,
+    ModerationSyncRuntime, ModerationSyncStore, RemoteModerationInput, RemoteModerationRow,
 };
 pub use mutual_graph_fetch::{
     get_user_mutual_friends_list, refresh_mutual_graph_friend, MutualGraphFetchCancelInput,

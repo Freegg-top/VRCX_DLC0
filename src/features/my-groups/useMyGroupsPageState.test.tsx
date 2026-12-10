@@ -48,8 +48,11 @@ vi.mock('@/repositories/configRepository', () => ({
     default: configMocks
 }));
 vi.mock('@/state/runtimeStore', () => ({
-    useRuntimeStore: (selector: (state: typeof runtimeState) => unknown) =>
-        selector(runtimeState)
+    useRuntimeStore: Object.assign(
+        (selector: (state: typeof runtimeState) => unknown) =>
+            selector(runtimeState),
+        { getState: () => runtimeState }
+    )
 }));
 vi.mock('@/services/toastService', () => ({
     toast: {
@@ -66,6 +69,12 @@ vi.mock('@/services/toastService', () => ({
 
 import { groupIdForRow } from '@/components/dialogs/user-dialog/userDialogGroupRows';
 import { useMyGroupsRevisionStore } from '@/state/myGroupsRevisionStore';
+import { useRuntimeSessionStateStore } from '@/state/runtimeSessionStateStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 import { useMyGroupsPageState } from './useMyGroupsPageState';
 
@@ -77,6 +86,8 @@ const groups = [
 describe('useMyGroupsPageState', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        resetOwnerScopeStores();
+        useRuntimeSessionStateStore.getState().resetRuntimeSessionState();
         useMyGroupsRevisionStore.setState({ revision: 0 });
         runtimeState.auth.currentUserId = 'usr_self';
         runtimeState.gameState.isGameRunning = false;
@@ -94,7 +105,30 @@ describe('useMyGroupsPageState', () => {
         configMocks.setBool.mockResolvedValue(null);
     });
 
-    afterEach(cleanup);
+    afterEach(() => {
+        cleanup();
+        resetOwnerScopeStores();
+        useRuntimeSessionStateStore.getState().resetRuntimeSessionState();
+    });
+
+    it('loads the focused account groups instead of the active one', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+
+        const { result } = renderHook(() => useMyGroupsPageState());
+
+        await waitFor(() => {
+            expect(result.current.status).toBe('ready');
+        });
+        expect(repositoryMocks.getUserGroups).toHaveBeenCalledWith({
+            userId: 'usr_other',
+            force: false
+        });
+        expect(result.current.currentUserId).toBe('usr_other');
+        expect(commandMocks.appVrchatGroupOrderGet).toHaveBeenCalledWith(
+            'usr_other'
+        );
+    });
 
     it('reloads fresh groups after a group changes outside the page', async () => {
         const { result } = renderHook(() => useMyGroupsPageState());

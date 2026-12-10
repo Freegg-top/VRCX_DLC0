@@ -17,10 +17,11 @@ import {
     type SecondaryFriendRow,
     type SecondaryRosterSlice
 } from '@/state/secondaryFriendRosterStore';
-import { onlinePresence } from '@/test/presenceFixtures';
+import { onlinePresence, offlinePresence } from '@/test/presenceFixtures';
 
 import {
     buildMergedFriendRoster,
+    createOwnerOnlineResolver,
     useMergedFriendRoster,
     type MergedRosterActiveSource
 } from './useMergedFriendRoster';
@@ -61,6 +62,25 @@ function activeSource(
         activeIds: [],
         offlineIds: [],
         orderedFriendIds: friendIds
+    };
+}
+
+/** 活跃账号名册里一条离线好友（onlineIds / activeIds 为空）。 */
+function activeSourceWithOfflineFriend(
+    friendId: string
+): MergedRosterActiveSource {
+    const source = activeSource([friendId]);
+    const offlineRow: FriendRecord = {
+        ...source.friendsById[friendId],
+        $presence: offlinePresence
+    };
+    return {
+        ...source,
+        friendsById: { [friendId]: offlineRow },
+        onlineIds: [],
+        activeIds: [],
+        offlineIds: [friendId],
+        orderedFriendIds: [friendId]
     };
 }
 
@@ -300,7 +320,26 @@ describe('buildMergedFriendRoster', () => {
         ]);
     });
 
-    it('falls back to account order between owners of the same priority', () => {
+    it('falls back to account order when both rows share a bucket', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_first', 'usr_second'],
+            secondaryRosters: {
+                usr_first: sliceOf([
+                    secondaryRow('usr_shared', 'First', { kind: 'offline' })
+                ]),
+                usr_second: sliceOf([
+                    secondaryRow('usr_shared', 'Second', { kind: 'offline' })
+                ])
+            },
+            isOwnerOnline: () => false,
+            focusedUserId: null
+        });
+
+        expect(merged.friendsById.usr_shared.displayName).toBe('First');
+    });
+
+    it('prefers the online row over an earlier offline row of another owner', () => {
         const merged = buildMergedFriendRoster({
             ...activeSource([]),
             accountOrder: ['usr_self', 'usr_first', 'usr_second'],
@@ -316,7 +355,103 @@ describe('buildMergedFriendRoster', () => {
             focusedUserId: null
         });
 
-        expect(merged.friendsById.usr_shared.displayName).toBe('First');
+        // 档位压过账号顺序：后面那个账号的行在线，就该显示它那一行。
+        expect(merged.friendsById.usr_shared.displayName).toBe('Second');
+        expect(merged.onlineIds).toEqual(['usr_shared']);
+        expect(merged.offlineIds).toEqual([]);
+    });
+
+    it('prefers an online secondary row over the active account offline row', () => {
+        // 活跃账号的行离线、另一个账号的行在线：共友不能再被算进「离线」。
+        const source = activeSourceWithOfflineFriend('usr_shared');
+        const merged = buildMergedFriendRoster({
+            ...source,
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    secondaryRow('usr_shared', 'Fresh', {
+                        kind: 'online',
+                        location: 'wrld_9:9'
+                    })
+                ])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+
+        expect(merged.friendsById.usr_shared.displayName).toBe('Fresh');
+        expect(merged.onlineIds).toEqual(['usr_shared']);
+        expect(merged.offlineIds).toEqual([]);
+        // 归属仍按账号显示顺序列出全部账号。
+        expect(merged.ownersByFriendId?.usr_shared).toEqual([
+            'usr_self',
+            'usr_other'
+        ]);
+    });
+
+    it('keeps the active account row when both rows share a bucket', () => {
+        const source = activeSourceWithOfflineFriend('usr_shared');
+        const merged = buildMergedFriendRoster({
+            ...source,
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    secondaryRow('usr_shared', 'Stale', { kind: 'offline' })
+                ])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+
+        // 同档位（都离线）→ 活跃账号优先，保留它的富字段行。
+        expect(merged.friendsById.usr_shared).toBe(
+            source.friendsById.usr_shared
+        );
+        expect(merged.offlineIds).toEqual(['usr_shared']);
+    });
+
+    it('buckets a row without presence data as active while its owner is online', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([secondaryRow('usr_unknown', 'Unknown')])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+
+        // owner 在线：没有在场数据 ≠ 离线 → 归「活跃中」。
+        expect(merged.activeIds).toEqual(['usr_unknown']);
+        expect(merged.offlineIds).toEqual([]);
+        expect(merged.friendsById.usr_unknown.$presence).toEqual({
+            kind: 'active',
+            platform: ''
+        });
+        // 三桶加总必须等于总数。
+        expect(
+            merged.onlineIds.length +
+                merged.activeIds.length +
+                merged.offlineIds.length
+        ).toBe(Object.keys(merged.friendsById).length);
+    });
+
+    it('keeps a row without presence data offline while its owner is offline', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([secondaryRow('usr_unknown', 'Unknown')])
+            },
+            isOwnerOnline: () => false,
+            focusedUserId: null
+        });
+
+        expect(merged.offlineIds).toEqual(['usr_unknown']);
+        expect(merged.activeIds).toEqual([]);
+        expect(merged.friendsById.usr_unknown.$presence).toEqual({
+            kind: 'offline'
+        });
     });
 
     it('counts the union of every account roster', () => {
@@ -372,8 +507,47 @@ describe('buildMergedFriendRoster', () => {
         expect(merged.offlineIds).toEqual(['usr_a']);
         expect(merged.friendsById.usr_b.$presence.kind).toBe('online');
         expect(merged.isMerged).toBe(false);
+        expect(merged.scope).toBe('focused');
         // 聚焦态不显示纹章：不下发归属。
         expect(merged.ownersByFriendId).toBeNull();
+    });
+
+    it('buckets a focused row without presence data by its owner state', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([secondaryRow('usr_unknown', 'Unknown')])
+            },
+            isOwnerOnline: () => true,
+            focusedUserId: 'usr_other'
+        });
+
+        // 聚焦账号在线：没有在场数据的行归「活跃中」，不进离线桶。
+        expect(merged.activeIds).toEqual(['usr_unknown']);
+        expect(merged.offlineIds).toEqual([]);
+    });
+
+    it('returns an empty scoped roster when the focused account has no slice', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource(['usr_a']),
+            accountOrder: ['usr_self', 'usr_other', 'usr_focused'],
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    secondaryRow('usr_b', 'b', { kind: 'online' })
+                ])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: 'usr_focused'
+        });
+
+        // 聚焦账号的名册切片缺失（落库名册里没有它）→ 空名册，绝不回退合流
+        // （回退会把别的账号的好友显示在聚焦账号名下）。
+        expect(merged.isMerged).toBe(false);
+        expect(merged.scope).toBe('focused');
+        expect(merged.orderedFriendIds).toEqual([]);
+        expect(merged.onlineIds).toEqual([]);
+        expect(merged.friendsById).toEqual({});
     });
 
     it('returns the untouched source for a single account', () => {
@@ -552,5 +726,100 @@ describe('useMergedFriendRoster', () => {
         expect(result.current.friendsById.usr_shared.displayName).toBe(
             'Second'
         );
+    });
+
+    it('returns an empty scoped roster while the focused account has no slice', () => {
+        seedRegistry(['usr_self', 'usr_other', 'usr_focused']);
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    { userId: 'usr_b', displayName: 'B', state: 'online' }
+                ]
+            }
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_focused');
+
+        const { result } = renderHook(() =>
+            useMergedFriendRoster(activeSource(['usr_a']))
+        );
+
+        // 聚焦账号没有名册切片 → 空名册（不回退合流，避免显示别的账号的好友）。
+        expect(result.current.scope).toBe('focused');
+        expect(result.current.isMerged).toBe(false);
+        expect(result.current.orderedFriendIds).toEqual([]);
+    });
+
+    it('keeps the focused scope while the focused account has a slice', () => {
+        seedRegistry(['usr_self', 'usr_other']);
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    { userId: 'usr_b', displayName: 'B', state: 'online' }
+                ]
+            }
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_other');
+
+        const { result } = renderHook(() =>
+            useMergedFriendRoster(activeSource(['usr_a']))
+        );
+
+        expect(result.current.scope).toBe('focused');
+        expect(result.current.orderedFriendIds).toEqual(['usr_b']);
+    });
+});
+
+describe('createOwnerOnlineResolver', () => {
+    it('treats the active account as offline when its switch is explicitly off', () => {
+        const isOwnerOnline = createOwnerOnlineResolver({
+            activeUserId: 'usr_self',
+            realtimeEnabledByUserId: { usr_self: false },
+            accountsById: {}
+        });
+
+        // 右键「设为离线」对活跃账号同样生效（先查开关，再看是不是活跃账号）。
+        expect(isOwnerOnline('usr_self')).toBe(false);
+    });
+
+    it('keeps the active account online by default', () => {
+        const isOwnerOnline = createOwnerOnlineResolver({
+            activeUserId: 'usr_self',
+            realtimeEnabledByUserId: {},
+            accountsById: {}
+        });
+
+        expect(isOwnerOnline('usr_self')).toBe(true);
+    });
+
+    it('prefers the explicit switch over the registry channel state', () => {
+        const isOwnerOnline = createOwnerOnlineResolver({
+            activeUserId: null,
+            realtimeEnabledByUserId: { usr_other: false, usr_on: true },
+            accountsById: {
+                usr_other: { syncStatus: 'realtime' },
+                usr_on: { syncStatus: undefined }
+            }
+        });
+
+        expect(isOwnerOnline('usr_other')).toBe(false);
+        expect(isOwnerOnline('usr_on')).toBe(true);
+    });
+
+    it('falls back to the registry channel state for accounts without a switch', () => {
+        const isOwnerOnline = createOwnerOnlineResolver({
+            activeUserId: null,
+            realtimeEnabledByUserId: {},
+            accountsById: {
+                usr_realtime: { syncStatus: 'realtime' },
+                usr_idle: { syncStatus: 'idle' },
+                usr_unknown: undefined
+            }
+        });
+
+        expect(isOwnerOnline('usr_realtime')).toBe(true);
+        expect(isOwnerOnline('usr_idle')).toBe(false);
+        expect(isOwnerOnline('usr_unknown')).toBe(false);
     });
 });

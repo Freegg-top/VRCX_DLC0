@@ -22,6 +22,11 @@ import { isRecord } from '@/shared/utils/record';
 
 type TranslateKey = (key: string) => string;
 
+/** 导航项的点击动作（路由型条目没有 action）。 */
+export type NavAction =
+    | { type: 'tool'; toolKey: string }
+    | { type: 'direct-access' };
+
 export type NavDefinition = {
     key: string;
     icon?: string;
@@ -32,7 +37,7 @@ export type NavDefinition = {
     routeName?: string | null;
     routeParams?: Record<string, string>;
     path?: string;
-    action?: { type: 'tool'; toolKey: string } | null;
+    action?: NavAction | null;
 };
 
 type NavLayoutItem = {
@@ -86,6 +91,44 @@ export {
     NAV_LAYOUT_UPDATED_EVENT,
     NAV_SHORTCUT_REQUESTED_EVENT
 };
+
+/**
+ * 旧版导航 key → 新版导航 key 的别名映射（迁移用）。
+ *
+ * `charts-instance`：旧版它就是「实例活动」图表页（VRCX-src
+ * `src/shared/constants/ui.js:145` + `src/plugins/router.js:145` →
+ * `views/Charts/components/InstanceActivity.vue`），新版这个页面已经移植，
+ * 只是导航 key 换成了 `charts-friend-activity`（`/charts/friend-activity`）。
+ * 旧布局里的这个条目按别名解析成新 key 直接可用，不算「待支持」。
+ */
+export const NAV_KEY_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+    'charts-instance': 'charts-friend-activity'
+});
+
+function resolveNavKey(key: string): string {
+    return NAV_KEY_ALIASES[key] ?? key;
+}
+
+/**
+ * 动作型导航项（旧版 `src/shared/constants/ui.js:180-185` 的 direct-access：
+ * 图标 + tooltip / labelKey + action）。
+ *
+ * 新版 `shared/constants/ui.ts` 里没有它（只有快捷键注册
+ * `shared/keyboard/shortcutRegistry.ts:60` 与标题栏动作），所以在模型层补齐：
+ * 旧布局里的 direct-access 条目继续可用，不再算「待支持」。
+ *
+ * 刻意不进 `buildAppendDefinitions` —— 不会自动出现在每个人的导航里，
+ * 只有布局里本来就有（或用户在自定义导航里手动加）时才出现。
+ */
+export const ACTION_NAV_DEFINITIONS: readonly NavDefinition[] = Object.freeze([
+    {
+        key: 'direct-access',
+        icon: 'lucide:Compass',
+        tooltip: 'prompt.direct_access_omni.header',
+        labelKey: 'prompt.direct_access_omni.header',
+        action: { type: 'direct-access' }
+    }
+]);
 
 export const routePathByName = Object.freeze({
     feed: '/feed',
@@ -282,16 +325,16 @@ function normalizeHiddenKeys(
         return normalized;
     }
     for (const key of hiddenKeys) {
-        if (
-            typeof key !== 'string' ||
-            !key ||
-            seen.has(key) ||
-            !definitionMap.has(key)
-        ) {
+        if (typeof key !== 'string' || !key) {
             continue;
         }
-        seen.add(key);
-        normalized.push(key);
+        // 旧 key 按别名解析（charts-instance → charts-friend-activity）。
+        const resolvedKey = resolveNavKey(key);
+        if (seen.has(resolvedKey) || !definitionMap.has(resolvedKey)) {
+            continue;
+        }
+        seen.add(resolvedKey);
+        normalized.push(resolvedKey);
     }
     return normalized;
 }
@@ -357,19 +400,22 @@ function sanitizeNavLayout({
         target: NavLayoutEntry[] = normalized,
         sourceEntry: unknown = null
     ) => {
+        const rawKey = typeof key === 'string' ? key : '';
+        // 旧版 key 先按别名解析（charts-instance → charts-friend-activity）。
+        const resolvedKey = resolveNavKey(rawKey);
         if (
-            typeof key !== 'string' ||
-            !key ||
-            usedKeys.has(key) ||
-            hiddenSet.has(key) ||
-            !definitionMap.has(key)
+            !resolvedKey ||
+            usedKeys.has(resolvedKey) ||
+            hiddenSet.has(resolvedKey) ||
+            !definitionMap.has(resolvedKey)
         ) {
-            if (typeof key === 'string' && key && isUnsupportedKey(key)) {
-                recordUnsupportedKey(key);
+            // 「待支持」提示里显示用户布局里的原 key（可读名映射吃原 key）。
+            if (rawKey && isUnsupportedKey(resolvedKey)) {
+                recordUnsupportedKey(rawKey);
             }
             return;
         }
-        const definition = definitionMap.get(key);
+        const definition = definitionMap.get(resolvedKey);
         const defaultIcon = normalizeNavIconKey(
             definition?.icon,
             DEFAULT_NAV_ICON_KEY
@@ -378,12 +424,12 @@ function sanitizeNavLayout({
             isRecord(sourceEntry) ? sourceEntry.icon : undefined,
             defaultIcon
         );
-        const entry: NavLayoutItem = { type: 'item', key };
+        const entry: NavLayoutItem = { type: 'item', key: resolvedKey };
         if (icon && icon !== defaultIcon) {
             entry.icon = icon;
         }
         target.push(entry);
-        usedKeys.add(key);
+        usedKeys.add(resolvedKey);
     };
 
     if (Array.isArray(layout)) {
@@ -408,15 +454,17 @@ function sanitizeNavLayout({
                 const folderItems: NavFolderItem[] = [];
                 const items = Array.isArray(entry.items) ? entry.items : [];
                 for (const item of items) {
-                    const key = getFolderItemKey(item);
+                    const rawKey = getFolderItemKey(item);
+                    // 旧版 key 先按别名解析（charts-instance → charts-friend-activity）。
+                    const key = resolveNavKey(rawKey);
                     if (
                         !key ||
                         usedKeys.has(key) ||
                         hiddenSet.has(key) ||
                         !definitionMap.has(key)
                     ) {
-                        if (key && isUnsupportedKey(key)) {
-                            recordUnsupportedKey(key);
+                        if (rawKey && isUnsupportedKey(key)) {
+                            recordUnsupportedKey(rawKey);
                         }
                         continue;
                     }
@@ -564,7 +612,13 @@ export async function loadNavMenuModel({
     t: TranslateKey;
 }) {
     const dashboardDefinitions = buildDashboardNavDefinitions(dashboards);
-    const definitions = [...navDefinitions, ...dashboardDefinitions];
+    const definitions = [
+        ...navDefinitions,
+        // 动作型导航项（direct-access）：进 definitions（可解析 / 可隐藏 / 可在
+        // 自定义导航里手动添加），但刻意不进 appendDefinitions（不会自动出现）。
+        ...ACTION_NAV_DEFINITIONS,
+        ...dashboardDefinitions
+    ];
     const definitionMap = createNavDefinitionMap(definitions);
     const defaultLayout = insertDashboardEntries(
         createBaseDefaultNavLayout(t),
@@ -599,15 +653,19 @@ export async function loadNavMenuModel({
         }
     }
 
+    // 旧版布局里的隐藏 key 先归一化（别名解析 + 丢掉已不存在的定义），
+    // 与 saveNavMenuModel 返回的形状保持一致 —— 自定义导航对话框拿到的
+    // hiddenKeys 必须都能在 definitions 里找到。
+    const normalizedHiddenKeys = normalizeHiddenKeys(hiddenKeys, definitionMap);
     const { layout: sanitizedLayout, unsupportedKeys } = sanitizeNavLayout({
         layout,
-        hiddenKeys,
+        hiddenKeys: normalizedHiddenKeys,
         definitions,
         appendDefinitions: buildAppendDefinitions(
             navDefinitions,
             dashboardDefinitions,
             layout,
-            hiddenKeys
+            normalizedHiddenKeys
         ),
         t
     });
@@ -635,7 +693,7 @@ export async function loadNavMenuModel({
     return {
         definitions,
         definitionMap,
-        hiddenKeys,
+        hiddenKeys: normalizedHiddenKeys,
         layout: sanitizedLayout,
         defaultLayout,
         menuItems,
@@ -657,7 +715,13 @@ export async function saveNavMenuModel({
     t: TranslateKey;
 }) {
     const dashboardDefinitions = buildDashboardNavDefinitions(dashboards);
-    const definitions = [...navDefinitions, ...dashboardDefinitions];
+    const definitions = [
+        ...navDefinitions,
+        // 动作型导航项（direct-access）：进 definitions（可解析 / 可隐藏 / 可在
+        // 自定义导航里手动添加），但刻意不进 appendDefinitions（不会自动出现）。
+        ...ACTION_NAV_DEFINITIONS,
+        ...dashboardDefinitions
+    ];
     const definitionMap = createNavDefinitionMap(definitions);
     const normalizedHiddenKeys = normalizeHiddenKeys(
         (Array.isArray(hiddenKeys) ? hiddenKeys : []).filter(

@@ -36,8 +36,13 @@ interface AvatarByIdOptions {
     avatarId?: string;
 }
 
+/**
+ * 「我的模型」读命令的入参。
+ *
+ * 刻意没有 `currentUserId`：账号身份只由动作身份（`resolveActingUserId()`）决定，
+ * 旧签名里的 `currentUserId` 从来没被命令用过，留着只会让调用方以为它在起作用。
+ */
 interface MyAvatarsOptions {
-    currentUserId?: string;
     currentAvatarId?: string;
     previousAvatarSwapTime?: number;
 }
@@ -86,7 +91,9 @@ async function getMyAvatarById({ avatarId }: AvatarByIdOptions = {}) {
     }
 
     const avatar = await commands.appMyAvatarByIdGet({
-        avatarId: normalizedAvatarId
+        avatarId: normalizedAvatarId,
+        // 聚焦非活跃账号 → 以该账号读模型；缺省不带字段（零回归）。
+        ...actingUserIdFields(resolveActingUserId())
     });
     return isRecord(avatar) ? avatar : null;
 }
@@ -99,7 +106,9 @@ async function getMyAvatars({
         currentAvatarId,
         previousAvatarSwapTime: Number.isFinite(previousAvatarSwapTime)
             ? previousAvatarSwapTime
-            : 0
+            : 0,
+        // 聚焦非活跃账号 → 以该账号读「我的模型」；缺省不带字段（零回归）。
+        ...actingUserIdFields(resolveActingUserId())
     });
     return (Array.isArray(avatars) ? avatars : []).filter(
         (avatar): avatar is MyAvatarRecord => isRecord(avatar)

@@ -64,8 +64,34 @@
         "remove_failed": "プレイヤーのウォッチを解除できませんでした。",
         "actions": {
             "open_profile": "{name} のプロフィールを開く",
-            "unwatch": "ウォッチを解除"
-        }
+            "unwatch": "ウォッチを解除",
+            "add_to_cloud_lookup": "Add {name} to Cloud Lookup"
+        },
+        "source_cloud": "Cloud",
+        "source_local": "Local",
+        "add": {
+            "label": "Add player",
+            "placeholder": "User ID (usr_...), profile link, or player name",
+            "hint": "Paste a VRChat user ID or profile link, or type a player name — matching candidates appear below the input; click one to add.",
+            "submit": "Add",
+            "resolving": "Resolving…",
+            "candidates": "Candidate players",
+            "source_local": "Local",
+            "source_friend": "Friend",
+            "source_vrc": "VRChat",
+            "invalid": "User ID must start with usr_",
+            "duplicate": "This player is already on the watch list",
+            "not_found": "No player found for that name: {name}",
+            "resolve_failed": "Failed to resolve the player name; please add by user ID instead.",
+            "added": "Added {name} to the watch list",
+            "failed": "The player could not be watched. Please try again."
+        },
+        "cloud": {
+            "disabled_title": "Cloud alerts not enabled",
+            "disabled_description": "With a valid DLCX license, you get alerts when watched players are observed. Local feed tracking works regardless.",
+            "open_settings": "Open DLCX Settings"
+        },
+        "cloud_lookup_failed": "The player could not be added to Cloud Lookup."
     },
     "assistant": {
         "title": "ソーシャル AI",
@@ -923,7 +949,16 @@
         }
     },
     "nav": {
-        "unsupported_items": "{count} 件はまだ対応していません"
+        "unsupported_items": "{count} 件はまだ対応していません",
+        "unsupported_dialog": {
+            "title": "Unsupported navigation items",
+            "description": "These items come from an older layout and are not available in this version yet. You can remove them or keep them for now.",
+            "clean": "Remove stale entries",
+            "cleaned": "Stale entries removed"
+        },
+        "unsupported_item": {
+            "explore_instances": "Explore Instances"
+        }
     },
     "nav_tooltip": {
         "friends_locations": "フレンドの現在地",
@@ -2442,6 +2477,9 @@
             "dynamic": {
                 "refreshed_mutuals_for_value": "{value} の共通のフレンドを更新しました",
                 "could_not_load_mutuals_for_value": "{value} の共通のフレンドを取得できませんでした"
+            },
+            "hot_worlds": {
+                "name_not_cached": "Name not cached, click to view world details"
             }
         },
         "tools": {
@@ -3128,7 +3166,8 @@
                 "vr": "VR",
                 "media": "メディア",
                 "integrations": "連携",
-                "feedback": "フィードバック"
+                "feedback": "フィードバック",
+                "dlcx": "DLCX"
             },
             "feedback": {
                 "title": "フィードバックを送信",
@@ -4011,6 +4050,66 @@
                 "placeholder": "設定を検索",
                 "results": "設定の検索結果",
                 "no_results": "一致する設定がありません"
+            },
+            "dlcx": {
+                "license": {
+                    "header": "DLCX License",
+                    "description": "Your DLCX license key authorizes access to the cloud observation API.",
+                    "how_to_get": "Get a key: sign in at freegg.top → open the DLCX console (api.freegg.top/dlcx/#/access) → My Access → create an API Token.",
+                    "key_label": "License Key",
+                    "key_description": "Applied automatically to all DLCX cloud requests — no extra setup needed.",
+                    "key_placeholder": "Paste your license key",
+                    "save": "Save",
+                    "test": "Test Connection",
+                    "status_label": "License Status",
+                    "status_unknown": "Not Verified",
+                    "status_checking": "Checking...",
+                    "status_ok": "Active",
+                    "status_invalid": "Invalid (401)",
+                    "status_expired": "Expired (403)",
+                    "status_offline": "Offline",
+                    "saved": "License key saved",
+                    "not_configured": "Enter a license key first",
+                    "result_ok": "Connection OK: license is valid",
+                    "result_invalid": "License rejected: key is invalid (401)",
+                    "result_expired": "License revoked or expired (403)",
+                    "result_offline": "Cannot reach the DLCX cloud service"
+                },
+                "endpoint": {
+                    "header": "Cloud Endpoint",
+                    "base_label": "API Base URL",
+                    "base_description": "Leave blank to restore the default endpoint.",
+                    "save": "Save",
+                    "saved": "Cloud endpoint saved",
+                    "invalid": "Invalid API base URL (must be a valid http(s) origin)"
+                },
+                "data_reporting": {
+                    "header": "Data Reporting",
+                    "description": "Manage the features that upload data you choose to share with the DLCX cloud. All reporting features are off by default and can be enabled or disabled at any time.",
+                    "ingest": {
+                        "enable": "Upload Public Instance Rosters (Beta)",
+                        "enable_description": "When enabled, you automatically contribute to public instance population statistics. Can be disabled at any time. Your own data will be hidden from DLCX observations while enabled."
+                    },
+                    "discovery": {
+                        "enable": "Discover Worlds Anonymously",
+                        "enable_description": "Only your current world ID is reported; your user ID, instance ID, friends, rosters, and location history are never uploaded."
+                    }
+                },
+                "features": {
+                    "header": "Feature Toggles",
+                    "trace": "Observation History",
+                    "trace_description": "Show cloud observation details in user cards.",
+                    "watch_push": "Watch Alerts",
+                    "watch_push_description": "Get notified when a watchlisted user is seen.",
+                    "block_alerts": "Block Alerts",
+                    "block_alerts_description": "Warn when a blocked user shows up nearby."
+                },
+                "onboarding": {
+                    "header": "Onboarding Guide",
+                    "replay_label": "Replay the feature guide:",
+                    "replay_button": "Replay Guide",
+                    "coming_soon": "Coming soon"
+                }
             }
         },
         "dashboard": {
@@ -4676,6 +4775,18 @@
             "empty_title": "グループがありません",
             "empty_description": "VRChat で参加したグループがここに表示されます。",
             "empty_search": "該当するグループはありません。"
+        },
+        "dlcx": {
+            "push": {
+                "watch_title": "{name} appeared in {world}",
+                "watch_with": "With {names}",
+                "watch_with_more": "With {names} and {count} more in the same instance",
+                "block_title": "Blocked user spotted: {name}",
+                "block_world": "Location: {world}",
+                "block_roster": "Roster: {names}",
+                "license_invalid": "DLCX license rejected (401); realtime stream stopped",
+                "license_expired": "DLCX license expired or revoked (403); realtime stream stopped"
+            }
         }
     },
     "dialog": {
@@ -4868,7 +4979,12 @@
                 "instance_age_restricted": "年齢制限あり",
                 "instance_age_restricted_tooltip": "年齢制限のあるインスタンス",
                 "show_mutual_friends": "共通のフレンドを公開",
-                "show_discord_connections": "連携した Discord を公開"
+                "show_discord_connections": "連携した Discord を公開",
+                "cloud_observation": "Cloud Observed",
+                "cloud_observation_last": "Last {last}",
+                "cloud_observation_tooltip": "{count} cloud observations in total; last observed {last}",
+                "cloud_observation_tooltip_last": "Last cloud observation {last}",
+                "cloud_observation_none": "No cloud observation records (not configured / no data / hidden)"
             },
             "groups": {
                 "header": "グループ",
@@ -7712,7 +7828,15 @@
         "desktop_widget_off": "デスクトップのオーバーレイはオフです",
         "desktop_widget_on": "デスクトップのオーバーレイはオンです",
         "desktop_widget_click_through": "デスクトップのオーバーレイはオンです（クリックを透過中）",
-        "desktop_widget_failed": "デスクトップのオーバーレイを変更できませんでした"
+        "desktop_widget_failed": "デスクトップのオーバーレイを変更できませんでした",
+        "dlcx": "Cloud",
+        "dlcx_invalid": "Cloud: Invalid license",
+        "dlcx_expired": "Cloud: License expired",
+        "dlcx_live": "Cloud: Live",
+        "dlcx_connecting": "Cloud: Connecting",
+        "dlcx_paused": "Cloud: Paused",
+        "dlcx_error": "Cloud: Connection failed",
+        "dlcx_api": "DLCX API: {apiBase}"
     },
     "component": {
         "favorite_action_menu": {
@@ -8267,6 +8391,9 @@
                 "offline": "オフライン"
             }
         },
-        "relogin": "再ログイン"
+        "relogin": "再ログイン",
+        "focused": {
+            "acting_write_locked": "This action isn't available for the focused account yet — switch back to the active account"
+        }
     }
 }

@@ -13,8 +13,9 @@ use vrcx_0_vrchat_protocol::media::{
     MediaFileListParams, PrintUploadParams, ProfileDecorationEquipSlot,
 };
 
+use crate::accounts::acting_target;
 use crate::media::prepare_media_upload_request;
-use crate::social::ensure_print_deletable;
+use crate::social::{ensure_print_deletable, favorite_state, PrintFavoriteState};
 
 use super::VrchatRemoteFacade;
 
@@ -191,54 +192,90 @@ impl VrchatRemoteFacade {
         &self,
         input: MediaAssetUploadRequest,
     ) -> Result<VrchatResponse> {
+        // 动作身份在请求体里（`assetKind` 内部标签枚举）：缺省 / 同活跃账号 → 主会话。
+        let acting_user_id = input.acting_user_id().cloned();
         let (asset_kind, request) = asset_upload_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), input)?;
-        self.execute_media_upload(
+        self.execute_media_upload_as(
             "app__vrchat_media_asset_upload",
             format!("Uploading media asset {asset_kind}."),
             request,
+            acting_user_id.as_ref(),
         )
         .await
     }
 
-    pub async fn prints(&self, user_id: String, n: i32) -> Result<VrchatResponse> {
+    pub async fn prints(
+        &self,
+        user_id: String,
+        n: i32,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
         let detail = format!("Getting prints for user {user_id}.");
         let request = prints_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), user_id, n)?;
-        self.execute(
+        self.execute_as(
             "app__vrchat_media_prints_get",
             detail,
             request,
             VrchatScope::VrchatMedia,
+            acting_user_id,
         )
         .await
     }
 
-    pub async fn print(&self, print_id: String) -> Result<VrchatResponse> {
+    pub async fn print(
+        &self,
+        print_id: String,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
         let detail = format!("Getting print {print_id}.");
         let request = print_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), print_id)?;
-        self.execute(
+        self.execute_as(
             "app__vrchat_media_print_get",
             detail,
             request,
             VrchatScope::VrchatMedia,
+            acting_user_id,
         )
         .await
     }
 
-    pub async fn delete_print(&self, print_id: String) -> Result<VrchatResponse> {
-        ensure_print_deletable(
-            self.prints.as_ref(),
-            &self.auth_scope.snapshot().current_user_id,
-            &print_id,
-        )?;
+    pub async fn delete_print(
+        &self,
+        print_id: String,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        // 收藏校验必须落在同一个账号的收藏行上：副号的收藏不影响主号删除判断。
+        let owner = self.owner_user_id(acting_user_id);
+        ensure_print_deletable(self.prints.as_ref(), &owner, &print_id)?;
         let detail = format!("Deleting print {print_id}.");
         let request = print_delete_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), print_id)?;
-        self.execute(
+        self.execute_as(
             "app__vrchat_media_print_delete",
             detail,
             request,
             VrchatScope::VrchatMedia,
+            acting_user_id,
         )
         .await
+    }
+
+    /// 打印收藏列表：本地 per-owner 数据，不发远程请求。
+    ///
+    /// `actingUserId` 指向副号时读该账号自己的收藏行；缺省 = 活跃会话（零回归）。
+    pub fn print_favorites(&self, acting_user_id: Option<&OwnerId>) -> Result<PrintFavoriteState> {
+        Ok(favorite_state(
+            self.prints.as_ref(),
+            &self.owner_user_id(acting_user_id),
+        )?)
+    }
+
+    /// 解析本地 per-owner 数据（打印收藏）落在哪个账号：
+    /// `Some(其他已保存账号)` → 该账号；缺省 / 空值 / 同活跃账号 → 活跃会话。
+    fn owner_user_id(&self, acting_user_id: Option<&OwnerId>) -> String {
+        let active_user_id = self.auth_scope.snapshot().current_user_id;
+        acting_target(acting_user_id, &active_user_id)
+            .map(|owner| owner.as_str().to_string())
+            .unwrap_or(active_user_id)
     }
 
     pub async fn inventory_items(
@@ -337,6 +374,7 @@ impl VrchatRemoteFacade {
         &self,
         user_id: String,
         inventory_id: String,
+        acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let detail = format!("Getting inventory item {inventory_id}.");
         let request = user_inventory_item_get_input(
@@ -344,11 +382,12 @@ impl VrchatRemoteFacade {
             user_id,
             inventory_id,
         )?;
-        self.execute(
+        self.execute_as(
             "app__vrchat_media_user_inventory_item_get",
             detail,
             request,
             VrchatScope::VrchatMedia,
+            acting_user_id,
         )
         .await
     }

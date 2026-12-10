@@ -3,11 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
-    AccountBoundActionsHint,
-    AccountBoundActionTooltip,
-    useAccountBoundActionLock
-} from '@/components/accounts/accountBoundActionLock';
-import {
     commands,
     type SavedGroupFavoritesSnapshot
 } from '@/platform/tauri/bindings';
@@ -33,9 +28,7 @@ import {
 
 export function SavedGroupFavoriteButton({ groupId }: { groupId: string }) {
     const { t } = useTranslation();
-    // 聚合态只读：收藏分组是账号维度的写操作。
-    const { locked: accountActionsLocked, lockHint } =
-        useAccountBoundActionLock();
+    // 群组收藏是 VRCX 本地功能（机器级），不跟随 VRChat 账号：聚合态同样可用。
     const [snapshot, setSnapshot] = useState<SavedGroupFavoritesSnapshot>({
         collections: []
     });
@@ -105,31 +98,27 @@ export function SavedGroupFavoriteButton({ groupId }: { groupId: string }) {
 
     return (
         <DropdownMenu>
-            <AccountBoundActionTooltip locked={accountActionsLocked}>
-                <HintTooltip label={t('saved_group_favorites.toggle')}>
-                    <DropdownMenuTrigger
-                        render={
-                            <Button
-                                type="button"
-                                size="icon-lg"
-                                variant={
-                                    favoriteCollection ? 'secondary' : 'outline'
+            <HintTooltip label={t('saved_group_favorites.toggle')}>
+                <DropdownMenuTrigger
+                    render={
+                        <Button
+                            type="button"
+                            size="icon-lg"
+                            variant={
+                                favoriteCollection ? 'secondary' : 'outline'
+                            }
+                            disabled={busy}
+                        >
+                            <StarIcon
+                                className={
+                                    favoriteCollection ? 'fill-current' : ''
                                 }
-                                disabled={busy || accountActionsLocked}
-                                title={lockHint || undefined}
-                            >
-                                <StarIcon
-                                    className={
-                                        favoriteCollection ? 'fill-current' : ''
-                                    }
-                                />
-                            </Button>
-                        }
-                    />
-                </HintTooltip>
-            </AccountBoundActionTooltip>
+                            />
+                        </Button>
+                    }
+                />
+            </HintTooltip>
             <DropdownMenuContent align="end" className="w-64">
-                <AccountBoundActionsHint locked={accountActionsLocked} />
                 {favoriteCollection ? (
                     <DropdownMenuGroup>
                         <DropdownMenuLabel>
@@ -137,7 +126,7 @@ export function SavedGroupFavoriteButton({ groupId }: { groupId: string }) {
                         </DropdownMenuLabel>
                         <DropdownMenuItem
                             variant="destructive"
-                            disabled={busy || accountActionsLocked}
+                            disabled={busy}
                             onClick={() =>
                                 void mutate(() =>
                                     removeSavedGroupFavorite(groupId)
@@ -161,7 +150,7 @@ export function SavedGroupFavoriteButton({ groupId }: { groupId: string }) {
                             {snapshot.collections.map((collection) => (
                                 <DropdownMenuItem
                                     key={collection.id}
-                                    disabled={busy || accountActionsLocked}
+                                    disabled={busy}
                                     onClick={() =>
                                         void mutate(() =>
                                             addSavedGroupFavorite({
@@ -180,7 +169,7 @@ export function SavedGroupFavoriteButton({ groupId }: { groupId: string }) {
                         ) : null}
                         <DropdownMenuGroup>
                             <DropdownMenuItem
-                                disabled={busy || accountActionsLocked}
+                                disabled={busy}
                                 onClick={() => {
                                     void createAndAdd();
                                 }}

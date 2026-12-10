@@ -60,7 +60,7 @@ function selectRequestedRemoteEntityIds({
 
 export function useFavoritesCollectionsState({
     currentEndpoint,
-    currentUserId,
+    targetUserId,
     kind,
     loadAllRemoteDetails,
     selectedGroupKey,
@@ -68,7 +68,8 @@ export function useFavoritesCollectionsState({
     visibleWorldIds
 }: {
     currentEndpoint: string;
-    currentUserId: string;
+    /** 收藏页的目标账号：聚焦账号（聚焦态）或会话账号（聚合态 / 单账号）。 */
+    targetUserId: string;
     kind: FavoriteKind;
     loadAllRemoteDetails: boolean;
     selectedGroupKey: string;
@@ -113,7 +114,7 @@ export function useFavoritesCollectionsState({
     const unknownFavoriteUserIdsKey = favoriteFriendFactIds
         .filter(
             (userId) =>
-                userId !== currentUserId &&
+                userId !== targetUserId &&
                 !friendsById[userId]?.displayName &&
                 !knownFavoriteUsersById[userId]?.displayName &&
                 !fetchedFavoriteUsersById[userId]
@@ -251,7 +252,7 @@ export function useFavoritesCollectionsState({
 
     useEffect(() => {
         let active = true;
-        if (kind !== 'avatar' || !currentUserId) {
+        if (kind !== 'avatar' || !targetUserId) {
             setAvatarHistory([]);
             return () => {
                 active = false;
@@ -259,7 +260,7 @@ export function useFavoritesCollectionsState({
         }
         setAvatarHistoryLoading(true);
         avatarLocalRepository
-            .getAvatarHistory(currentUserId)
+            .getAvatarHistory(targetUserId)
             .then((rows) => {
                 if (active) {
                     setAvatarHistory(rows);
@@ -278,7 +279,7 @@ export function useFavoritesCollectionsState({
         return () => {
             active = false;
         };
-    }, [currentUserId, kind]);
+    }, [targetUserId, kind]);
 
     return {
         avatarHistory,

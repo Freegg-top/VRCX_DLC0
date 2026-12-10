@@ -171,29 +171,61 @@ pub async fn get_user_mutual_friends_list(
     deps: MutualGraphRequestDeps<'_>,
     realtime: &RealtimeHostRuntime,
     input: UserMutualFriendsListInput,
+    acting_user_id: Option<&OwnerId>,
 ) -> Result<UserMutualFriendsListOutput> {
-    let expected_scope = MUTUAL_FRIENDS_LIST_GATE.require_active(deps.auth_scope)?;
     let user_id = normalize_id(&input.user_id);
     if user_id.is_empty() {
         return Err(Error::Custom(
             "User mutual friends list requires a user id.".into(),
         ));
     }
+    // 动作身份：actingUserId 指向其他已保存账号时用该账号的隔离客户端
+    // （允许非活跃账号），否则保持「必须活跃会话」的原语义。
+    let active_scope = deps.auth_scope.snapshot();
+    let acting = crate::accounts::resolve_acting(
+        deps.acting,
+        acting_user_id,
+        &active_scope.current_user_id,
+    )?;
+    let (owner_user_id, endpoint, target, expected_scope) = match acting {
+        Some(acting) => (
+            OwnerId::new(acting.owner.as_str()),
+            acting.endpoint()?,
+            MutualGraphRequestTarget::Acting {
+                client: acting.client,
+                owner: acting.owner,
+            },
+            None,
+        ),
+        None => {
+            let scope = MUTUAL_FRIENDS_LIST_GATE.require_active(deps.auth_scope)?;
+            (
+                OwnerId::new(scope.current_user_id.clone()),
+                scope.endpoint.clone(),
+                MutualGraphRequestTarget::Main(deps.remote),
+                Some(scope),
+            )
+        }
+    };
     let cancel_flag = AtomicBool::new(false);
     let mut context = MutualGraphFetchContext {
-        target: MutualGraphRequestTarget::Main(deps.remote),
-        endpoint: &expected_scope.endpoint,
+        target,
+        endpoint: &endpoint,
         cancel_flag: &cancel_flag,
         auth_scope: deps.auth_scope,
-        expected_scope: Some(&expected_scope),
+        expected_scope: expected_scope.as_ref(),
         pacer: RequestPacer::new(MUTUAL_GRAPH_REQUEST_INTERVAL),
     };
     let result = fetch_mutual_friend_rows(&mut context, &user_id).await?;
-    MUTUAL_GRAPH_GATE.ensure_matches(deps.auth_scope, &expected_scope)?;
+    if let Some(scope) = &expected_scope {
+        MUTUAL_GRAPH_GATE.ensure_matches(deps.auth_scope, scope)?;
+    }
 
-    let backfills_graph =
-        user_id != expected_scope.current_user_id && realtime.is_current_friend(&user_id);
-    let owner_user_id = OwnerId::new(expected_scope.current_user_id);
+    // 回填只对主会话名册有意义；acting 账号的名册不在实时运行时里，
+    // 无法确认目标是否为其好友，因此不写回该账号的 mutual graph。
+    let backfills_graph = expected_scope.as_ref().is_some_and(|scope| {
+        user_id != scope.current_user_id && realtime.is_current_friend(&user_id)
+    });
 
     match result {
         MutualFriendRowsResult::OptedOut => {

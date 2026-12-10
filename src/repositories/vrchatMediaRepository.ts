@@ -243,6 +243,19 @@ async function executeMediaCommand<TJson = MediaApiRecord>(
     }
 }
 
+/**
+ * 读命令按动作身份取数后，同一实体在不同账号下的结果不同。
+ * 共享缓存（`fetchCachedData`）必须按账号隔离，否则聚焦切换后会把上一个账号的
+ * 结果喂给当前账号（装扮索引 / 库存模板的 staleTime 以小时计）。
+ * 未切身份（主会话）时键保持原样，零回归。
+ */
+function accountScopedQueryKey(
+    queryKey: readonly unknown[],
+    actingUserId: string | undefined
+): readonly unknown[] {
+    return actingUserId ? [...queryKey, { actingUserId }] : queryKey;
+}
+
 async function getFiles(
     params: MediaFileListParams = {}
 ): Promise<VrchatRequestResponse<MediaFileRecord[]>> {
@@ -250,7 +263,9 @@ async function getFiles(
     return executeMediaCommand<MediaFileRecord[]>(
         () =>
             commands.appVrchatMediaFilesGet({
-                params: normalizedParams
+                params: normalizedParams,
+                // 聚焦非活跃账号 → 以该账号读相册；缺省不带字段（零回归）。
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             params: normalizedParams
@@ -479,7 +494,9 @@ async function getPrints({
         () =>
             commands.appVrchatMediaPrintsGet({
                 userId: normalizedUserId,
-                n
+                n,
+                // 聚焦非活跃账号 → 以该账号读打印；缺省不带字段（零回归）。
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             params: {
@@ -501,7 +518,9 @@ async function getPrint(printId: string) {
     return executeMediaCommand(
         () =>
             commands.appVrchatMediaPrintGet({
-                printId: normalizedPrintId
+                printId: normalizedPrintId,
+                // 聚焦非活跃账号 → 以该账号读打印；缺省不带字段（零回归）。
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             extra: {
@@ -533,8 +552,23 @@ async function deletePrint(printId: string) {
     );
 }
 
+/**
+ * 打印收藏夹是账号维度的本地数据（per-owner 分表）。
+ *
+ * 后端 `app__vrchat_prints_favorites_list` 的动作身份是**命令级位置参数**
+ * （第 1 位、类型 `OwnerId | null`），不是 input 结构字段，所以这里按位置传
+ * `resolveActingUserId() ?? null`（`null` = 主会话，零回归）。
+ *
+ * 注意：当前 `src/platform/tauri/bindings.ts` 里该命令仍是零参包装
+ * （`() => invoke(name)`，实参不会进入 invoke payload），重新生成 bindings 后本调用才真正生效；
+ * 断言只是为了让调用形态先按契约落地并通过类型检查。
+ */
 async function getPrintFavorites(): Promise<PrintFavoriteState> {
-    return commands.appVrchatPrintsFavoritesList();
+    const listPrintFavorites =
+        commands.appVrchatPrintsFavoritesList as unknown as (
+            actingUserId: string | null
+        ) => Promise<PrintFavoriteState>;
+    return listPrintFavorites(resolveActingUserId() ?? null);
 }
 
 async function setPrintFavorite(
@@ -581,7 +615,9 @@ async function getInventoryItems(
     return executeMediaCommand<InventoryItemsResponse>(
         () =>
             commands.appVrchatMediaInventoryItemsGet({
-                params: normalizedParams
+                params: normalizedParams,
+                // 聚焦非活跃账号 → 以该账号读库存；缺省不带字段（零回归）。
+                ...actingUserIdFields(resolveActingUserId())
             }),
         {
             params: normalizedParams
@@ -593,8 +629,11 @@ async function collectInventoryItems(
     input: InventoryItemsCollectInput = {}
 ): Promise<InventoryItemsCollectResult> {
     try {
-        const result =
-            await commands.appVrchatMediaInventoryItemsCollect(input);
+        const result = await commands.appVrchatMediaInventoryItemsCollect({
+            ...input,
+            // 聚焦非活跃账号 → 以该账号读库存；缺省不带字段（零回归）。
+            ...actingUserIdFields(resolveActingUserId())
+        });
         const items = result.items.flatMap((value) => {
             if (!value || typeof value !== 'object' || Array.isArray(value)) {
                 return [];
@@ -625,17 +664,24 @@ async function getInventoryTemplate(
         );
     }
 
+    // 键与载荷取同一个动作身份：聚焦在请求飞行途中切换也不会串账号。
+    const actingUserId = resolveActingUserId();
     return fetchCachedData({
-        queryKey: queryKeys.inventoryTemplate(
-            normalizedInventoryTemplateId,
-            DEFAULT_VRCHAT_API_ENDPOINT
+        queryKey: accountScopedQueryKey(
+            queryKeys.inventoryTemplate(
+                normalizedInventoryTemplateId,
+                DEFAULT_VRCHAT_API_ENDPOINT
+            ),
+            actingUserId
         ),
         policy: entityQueryPolicies.inventoryTemplate,
         queryFn: () =>
             executeMediaCommand<InventoryItemRecord>(
                 () =>
                     commands.appVrchatMediaInventoryTemplateGet({
-                        inventoryTemplateId: normalizedInventoryTemplateId
+                        inventoryTemplateId: normalizedInventoryTemplateId,
+                        // 聚焦非活跃账号 → 以该账号读库存；缺省不带字段（零回归）。
+                        ...actingUserIdFields(actingUserId)
                     }),
                 {
                     extra: {
@@ -653,17 +699,23 @@ function isInventoryItemRecord(value: unknown): value is InventoryItemRecord {
 async function getCosmeticsIndex(
     itemType: ProfileDecorationEquipSlot
 ): Promise<InventoryItemRecord[]> {
+    // 键与载荷取同一个动作身份：装扮索引是账号维度数据，缓存必须按账号隔离。
+    const actingUserId = resolveActingUserId();
     return fetchCachedData({
-        queryKey: queryKeys.cosmeticsIndex(
-            itemType,
-            DEFAULT_VRCHAT_API_ENDPOINT
+        queryKey: accountScopedQueryKey(
+            queryKeys.cosmeticsIndex(itemType, DEFAULT_VRCHAT_API_ENDPOINT),
+            actingUserId
         ),
         policy: entityQueryPolicies.cosmeticsIndex,
         queryFn: async () => {
             try {
                 const response = await executeMediaCommand<unknown>(
                     () =>
-                        commands.appVrchatMediaCosmeticsIndexGet({ itemType }),
+                        commands.appVrchatMediaCosmeticsIndexGet({
+                            itemType,
+                            // 聚焦非活跃账号 → 以该账号读装扮索引；缺省不带字段。
+                            ...actingUserIdFields(actingUserId)
+                        }),
                     { extra: { itemType } }
                 );
                 return Array.isArray(response.json)
@@ -764,13 +816,18 @@ async function getUserInventoryItem(
         );
     }
 
+    // 键与载荷取同一个动作身份：物品是否可见取决于用谁的凭据读，缓存必须按账号隔离。
+    const actingUserId = resolveActingUserId();
     return fetchCachedData({
-        queryKey: queryKeys.userInventoryItem(
-            {
-                inventoryId: normalizedInventoryId,
-                userId: normalizedUserId
-            },
-            DEFAULT_VRCHAT_API_ENDPOINT
+        queryKey: accountScopedQueryKey(
+            queryKeys.userInventoryItem(
+                {
+                    inventoryId: normalizedInventoryId,
+                    userId: normalizedUserId
+                },
+                DEFAULT_VRCHAT_API_ENDPOINT
+            ),
+            actingUserId
         ),
         policy: entityQueryPolicies.inventoryCollection,
         force: options.force,
@@ -779,7 +836,9 @@ async function getUserInventoryItem(
                 () =>
                     commands.appVrchatMediaUserInventoryItemGet({
                         userId: normalizedUserId,
-                        inventoryId: normalizedInventoryId
+                        inventoryId: normalizedInventoryId,
+                        // 聚焦非活跃账号 → 以该账号读库存物品；缺省不带字段（零回归）。
+                        ...actingUserIdFields(actingUserId)
                     }),
                 {
                     extra: {

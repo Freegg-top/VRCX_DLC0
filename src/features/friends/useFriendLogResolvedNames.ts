@@ -6,8 +6,9 @@ import {
     useRef,
     useState
 } from 'react';
-import { useShallow } from 'zustand/react/shallow';
+import { shallow } from 'zustand/shallow';
 
+import { useMergedFriendRoster } from '@/components/accounts/useMergedFriendRoster';
 import { commands } from '@/platform/tauri/bindings';
 import { getKnownUserFact } from '@/services/userFactAccessService';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
@@ -42,18 +43,46 @@ export function useFriendLogResolvedNames(
         }
         return userIds;
     }, [rows]);
-    const rosterNamesById = useFriendRosterStore(
-        useShallow((state) => {
-            const names: Record<string, string> = {};
-            for (const userId of retainedUserIds) {
-                names[userId] = resolveDisplayNameCandidate(
-                    state.friendsById[userId]?.displayName,
-                    userId
-                );
-            }
-            return names;
-        })
+    // 名册按当前 scope 派生：聚合 = 各账号好友合并去重，聚焦 = 聚焦账号名册，
+    // 单账号 / 总开关关 = 活跃账号名册（与今天一致）。
+    const activeRosterUserId = useFriendRosterStore(
+        (state) => state.currentUserId
     );
+    const activeFriendsById = useFriendRosterStore(
+        (state) => state.friendsById
+    );
+    const onlineIds = useFriendRosterStore((state) => state.onlineIds);
+    const activeIds = useFriendRosterStore((state) => state.activeIds);
+    const offlineIds = useFriendRosterStore((state) => state.offlineIds);
+    const orderedFriendIds = useFriendRosterStore(
+        (state) => state.orderedFriendIds
+    );
+    const roster = useMergedFriendRoster({
+        activeUserId: activeRosterUserId,
+        friendsById: activeFriendsById,
+        onlineIds,
+        activeIds,
+        offlineIds,
+        orderedFriendIds
+    });
+    // 名字表必须**引用稳定**：合并名册每次重算都会换 friendsById 引用（哪怕改的是
+    // 无关好友的状态），直接 useMemo 会让 resolveSyncName / 行数组整体重算。这里按
+    // 浅比较复用上一份引用 —— 改版前用的是 useShallow 选择器，语义一致。
+    const computedRosterNames = useMemo(() => {
+        const names: Record<string, string> = {};
+        for (const userId of retainedUserIds) {
+            names[userId] = resolveDisplayNameCandidate(
+                roster.friendsById[userId]?.displayName,
+                userId
+            );
+        }
+        return names;
+    }, [retainedUserIds, roster.friendsById]);
+    const rosterNamesRef = useRef(computedRosterNames);
+    if (!shallow(rosterNamesRef.current, computedRosterNames)) {
+        rosterNamesRef.current = computedRosterNames;
+    }
+    const rosterNamesById = rosterNamesRef.current;
     const [namesById, setNamesById] = useState<Record<string, string>>({});
     const [attemptedUserIds, setAttemptedUserIds] = useState(
         () => new Set<string>()

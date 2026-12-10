@@ -87,6 +87,9 @@ export function buildMutualFriendsBaseGraph(
         const metadata = metaMap.get(normalizedId);
         const node: MutualFriendNode = {
             id: normalizedId,
+            // 节点显示名优先：标签表来自「当前视角账号」的名册（聚焦副号时是
+            // 副号自己的名册）。确实拿不到名字（对方不在名册里）才回退 id，
+            // 悬停卡片里仍然保留 id 供对照。
             label: friendLabelsById?.[normalizedId] || normalizedId,
             lastFetchedAt: metadata?.lastFetchedAt ?? null,
             optedOut: Boolean(metadata?.optedOut),

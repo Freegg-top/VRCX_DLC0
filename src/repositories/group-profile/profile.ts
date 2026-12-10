@@ -1,3 +1,5 @@
+import type { QueryKey } from '@tanstack/react-query';
+
 import type {
     GroupProfileRecord,
     GroupRoleRecord
@@ -9,6 +11,10 @@ import {
 } from '@/lib/entityQueryCache';
 import { commands } from '@/platform/tauri/bindings';
 import type { UserGroupsOverviewOutput } from '@/platform/tauri/bindings';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { createDefaultGroupRef } from '@/shared/utils/groupTransforms';
 import { DEFAULT_VRCHAT_API_ENDPOINT } from '@/shared/vrchatEndpoint';
 
@@ -26,6 +32,20 @@ import {
     parseInteger,
     unwrapVrchatGroupResponse
 } from './shared';
+
+/**
+ * 切身份时把动作身份并进缓存键。
+ *
+ * 同一个 `userId` / `groupId` 用不同账号的隔离客户端读到的数据不一样
+ * （群组可见性、成员权限都跟账号走），共用一个键会让聚焦切换后读到上一个账号的缓存。
+ * 不切身份（单账号 / 聚焦活跃账号）时键逐字节不变 —— 零回归。
+ */
+function withActingUserId(
+    queryKey: QueryKey,
+    actingUserId: string | undefined
+): QueryKey {
+    return actingUserId ? [...queryKey, { actingUserId }] : queryKey;
+}
 
 function normalizeGroupRoles(values: unknown): GroupRoleRecord[] {
     if (!Array.isArray(values)) {
@@ -108,12 +128,18 @@ export function normalize(group: GroupRecord): GroupProfileRecord {
     return normalizeGroupProfile(group);
 }
 
+/** 群组资料查询入参：可选的动作身份（缺省 = 主会话，与改造前一致）。 */
+type GroupProfileQueryInput = GroupProfileInput & {
+    actingUserId?: string | null;
+};
+
 export async function getGroupProfile({
     groupId,
     includeRoles = true,
     force = false,
-    dialog = false
-}: GroupProfileInput): Promise<GroupProfileRecord> {
+    dialog = false,
+    actingUserId
+}: GroupProfileQueryInput): Promise<GroupProfileRecord> {
     const normalizedGroupId = normalizeEntityId(groupId);
     if (!normalizedGroupId) {
         throw new Error(
@@ -121,11 +147,15 @@ export async function getGroupProfile({
         );
     }
 
+    const scopedActingUserId = actingUserId ?? undefined;
     return fetchCachedData({
-        queryKey: queryKeys.group(
-            normalizedGroupId,
-            includeRoles,
-            DEFAULT_VRCHAT_API_ENDPOINT
+        queryKey: withActingUserId(
+            queryKeys.group(
+                normalizedGroupId,
+                includeRoles,
+                DEFAULT_VRCHAT_API_ENDPOINT
+            ),
+            scopedActingUserId
         ),
         policy: dialog
             ? entityQueryPolicies.groupDialog
@@ -134,15 +164,17 @@ export async function getGroupProfile({
         queryFn: () =>
             fetchGroupProfile({
                 groupId: normalizedGroupId,
-                includeRoles
+                includeRoles,
+                actingUserId: scopedActingUserId
             })
     });
 }
 
 export async function fetchGroupProfile({
     groupId,
-    includeRoles = true
-}: GroupProfileInput): Promise<GroupProfileRecord> {
+    includeRoles = true,
+    actingUserId
+}: GroupProfileQueryInput): Promise<GroupProfileRecord> {
     const normalizedGroupId = normalizeEntityId(groupId);
     if (!normalizedGroupId) {
         throw new Error(
@@ -153,7 +185,8 @@ export async function fetchGroupProfile({
     const response = unwrapVrchatGroupResponse<GroupRecord>(
         await commands.appVrchatGroupGet({
             groupId: normalizedGroupId,
-            includeRoles
+            includeRoles,
+            ...actingUserIdFields(actingUserId ?? undefined)
         }),
         `groups/${encodeURIComponent(normalizedGroupId)}`
     );
@@ -171,17 +204,20 @@ export async function getUserGroups({
         );
     }
 
+    // 聚焦非活跃账号 → 以该账号的隔离客户端读它的群组；缺省不带字段（零回归）。
+    const actingUserId = resolveActingUserId();
     const rows = await fetchCachedData<GroupUserGroupRow[]>({
-        queryKey: queryKeys.userGroups(
-            normalizedUserId,
-            DEFAULT_VRCHAT_API_ENDPOINT
+        queryKey: withActingUserId(
+            queryKeys.userGroups(normalizedUserId, DEFAULT_VRCHAT_API_ENDPOINT),
+            actingUserId
         ),
         policy: entityQueryPolicies.groupCollection,
         force,
         queryFn: async () => {
             const response = unwrapVrchatGroupResponse<GroupUserGroupRow[]>(
                 await commands.appVrchatGroupUserGroupsGet({
-                    userId: normalizedUserId
+                    userId: normalizedUserId,
+                    ...actingUserIdFields(actingUserId)
                 }),
                 `users/${encodeURIComponent(normalizedUserId)}/groups`
             );
@@ -206,14 +242,20 @@ export async function getUserGroupsOverview({
         );
     }
 
+    // 聚焦非活跃账号 → 以该账号的隔离客户端读它的群组权限；缺省不带字段（零回归）。
+    const actingUserId = resolveActingUserId();
     return fetchCachedData<UserGroupsOverviewOutput>({
-        queryKey: queryKeys.userGroupsOverview(normalizedUserId, endpoint),
+        queryKey: withActingUserId(
+            queryKeys.userGroupsOverview(normalizedUserId, endpoint),
+            actingUserId
+        ),
         policy: entityQueryPolicies.groupCollection,
         force,
         queryFn: () =>
             commands.appUserGroupsOverviewGet({
                 currentUserId: normalizedUserId,
-                endpoint
+                endpoint,
+                ...actingUserIdFields(actingUserId)
             })
     });
 }

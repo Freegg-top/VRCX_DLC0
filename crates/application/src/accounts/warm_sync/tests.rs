@@ -215,6 +215,8 @@ struct FakeStore {
     presences: Mutex<HashMap<String, Vec<WarmSyncFriendPresence>>>,
     /// 对账写出的 feed 事件。
     presence_writes: Mutex<Vec<(String, Vec<FeedLiveEntry>)>>,
+    /// 对账写出的三档在场快照行。
+    presence_state_writes: Mutex<Vec<(String, Vec<FriendPresenceStateRow>)>>,
 }
 
 impl WarmSyncStore for FakeStore {
@@ -260,6 +262,18 @@ impl WarmSyncStore for FakeStore {
             .lock()
             .expect("presence writes lock")
             .push((owner_user_id.to_string(), entries.to_vec()));
+        Ok(())
+    }
+
+    fn write_friend_presence_states(
+        &self,
+        owner_user_id: &str,
+        rows: &[FriendPresenceStateRow],
+    ) -> Result<()> {
+        self.presence_state_writes
+            .lock()
+            .expect("presence state writes lock")
+            .push((owner_user_id.to_string(), rows.to_vec()));
         Ok(())
     }
 
@@ -1337,4 +1351,50 @@ async fn optional_source_unauthorized_still_marks_credentials_stale() {
         harness.runtime.account_status("usr_b").unwrap().sync_status,
         AccountSyncStatus::StaleCredentials
     );
+}
+
+#[tokio::test]
+async fn warm_sync_writes_the_three_bucket_presence_snapshot_from_the_roster_api() {
+    let backend = Arc::new(FakeBackend::default());
+    let harness = Harness::new(Arc::clone(&backend));
+    seed_account(&harness.config, "usr_b", "ck_b");
+    backend.script(
+        "usr_b",
+        WarmSyncFetchKind::Friends,
+        200,
+        &serde_json::to_string(&[
+            // web 在线：active 档（旧口径只能落成 Online）。
+            presence_friend("charlie", "web", "private"),
+            presence_friend("alpha", "standalonewindows", "wrld_a:1"),
+        ])
+        .unwrap(),
+    );
+    backend.script(
+        "usr_b",
+        WarmSyncFetchKind::FriendsOffline,
+        200,
+        &serde_json::to_string(&[presence_friend("bravo", "", "offline")]).unwrap(),
+    );
+
+    harness.runtime.run_round(None).await.expect("round");
+
+    // 名册 API 的三档在场写进快照表（与第二通道连接刷新同一套写入路径）。
+    let writes = harness.store.presence_state_writes.lock().unwrap();
+    assert_eq!(
+        writes.len(),
+        1,
+        "one bulk snapshot write per synced account"
+    );
+    let (owner, rows) = &writes[0];
+    assert_eq!(owner, "usr_b");
+    let state_of = |user_id: &str| {
+        rows.iter()
+            .find(|row| row.user_id == user_id)
+            .map(|row| row.state.as_str())
+            .unwrap_or_default()
+    };
+    assert_eq!(state_of("usr_charlie"), "active");
+    assert_eq!(state_of("usr_alpha"), "online");
+    assert_eq!(state_of("usr_bravo"), "offline");
+    assert!(rows.iter().all(|row| !row.updated_at.trim().is_empty()));
 }

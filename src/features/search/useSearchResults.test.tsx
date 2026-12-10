@@ -5,6 +5,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSessionStore } from '@/state/sessionStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 import { resetSearchPageState } from './searchPageStore';
 import { useSearchResults } from './useSearchResults';
@@ -40,10 +45,31 @@ const options = {
 
 beforeEach(() => {
     resetSearchPageState();
+    resetOwnerScopeStores();
     vi.clearAllMocks();
 });
 
 describe('search page session', () => {
+    it('drops the previous account results when the focused account changes', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_self');
+        getGroups.mockResolvedValue({
+            json: [{ id: 'grp_ocean', name: 'Ocean' }]
+        });
+        const { result, unmount } = renderHook(() => useSearchResults(options));
+
+        await act(async () => result.current.handleSearch());
+        expect(result.current.groupResults).toHaveLength(1);
+
+        await act(async () => {
+            focusOwnerScopeAccount('usr_other');
+        });
+
+        expect(result.current.groupResults).toEqual([]);
+        expect(result.current.hasGroupSearched).toBe(false);
+        unmount();
+    });
+
     it('keeps results and pagination on remount without searching again', async () => {
         getGroups.mockResolvedValue({
             json: [{ id: 'grp_ocean', name: 'Ocean' }]

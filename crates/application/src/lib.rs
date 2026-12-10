@@ -3,6 +3,7 @@ pub mod auth;
 pub mod avatars;
 pub mod collections;
 pub mod discovery;
+pub mod dlcx_watch;
 pub mod favorites;
 pub mod game;
 pub mod media;

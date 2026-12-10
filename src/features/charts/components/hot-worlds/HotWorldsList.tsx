@@ -74,6 +74,15 @@ export function HotWorldsList({
                                         className="block max-w-[380px] cursor-pointer truncate text-sm font-medium hover:underline"
                                         role="button"
                                         tabIndex={0}
+                                        // 名字其实存的是世界 ID（解析不到真名）时，
+                                        // title 给出可读提示；否则补全被截断的全名。
+                                        title={
+                                            world.worldNameIsId
+                                                ? t(
+                                                      'view.charts.hot_worlds.name_not_cached'
+                                                  )
+                                                : world.worldName
+                                        }
                                         onClick={(event) => {
                                             event.stopPropagation();
                                             onOpenWorld(world.worldId);

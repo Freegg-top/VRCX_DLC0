@@ -33,6 +33,15 @@
 //!   自卡显示的也是该账号自己的个性装扮（与活跃账号 currentUser 路径对齐）。
 //!   在线期间自身 user-update 到达时按 60 秒节流补拉（常量
 //!   `SECONDARY_SELF_PROFILE_REFRESH_THROTTLE`），通道停止 / 换代后结果丢弃；
+//! - 通道连接成功后**立刻拉一次全量好友名册**（与主会话同一 API 口径：
+//!   `GET auth/user/friends`，`n=50` + `offline=false/true` 两段合并、`offset`
+//!   分页），按 API 的权威在场把三档状态（`active` / `online` / `offline`）
+//!   写进该账号的 `{prefix}_friend_presence_state`，并把**全部好友**的在场
+//!   逐条投影给前端（复用既有 friend projection 事件，owner = 该通道账号，
+//!   按块发送）。WS 只推动增量，连接期间状态没变过 / 离线期间上下线的好友
+//!   不会自己纠正——这里是权威快照的即时对齐点（30 秒节流 + 在途防重）。
+//!   15 分钟温备对账继续兜底，两条路径共用同一张快照表的单调写入，不会
+//!   互相盖回旧值；
 //! - 通道存活期间每 300 秒用该账号隔离客户端刷新一次群组实例
 //!   （[`SecondaryRealtimeRemote::group_instances`]），投影的 `userId` 是
 //!   本通道账号；前端按 payload 的 userId 分流各账号的群组实例列表。
@@ -68,20 +77,26 @@ use vrcx_0_application_core::{
     ConfigStore, Error, FileCache, Result, RuntimeEventBus, TaskSpawnOutcome, TaskSupervisor,
 };
 use vrcx_0_application_realtime::{
-    resolve_secondary_avatar_feed_entry, FriendIconChange, FriendWake, InstanceDwellRegistry,
-    RealtimeFeedProjection, RealtimeFeedUpsert, RealtimeFriendOutput, RealtimeMessageSink,
-    RealtimeNotificationOutput, RealtimeSessionContext, RealtimeTransportTermination,
-    RealtimeWsMessagePayload, RealtimeWsStatus, SecondaryPresenceSnapshot,
-    SecondaryRealtimeChannel, SecondaryRosterEntry,
+    resolve_secondary_avatar_feed_entry, FriendIconChange, FriendProjection, FriendProjectionPatch,
+    FriendWake, InstanceDwellRegistry, RealtimeFeedProjection, RealtimeFeedUpsert,
+    RealtimeFriendOutput, RealtimeMessageSink, RealtimeNotificationOutput, RealtimeSessionContext,
+    RealtimeTransportTermination, RealtimeWsMessagePayload, RealtimeWsStatus,
+    SecondaryPresenceSnapshot, SecondaryRealtimeChannel, SecondaryRosterEntry,
 };
 use vrcx_0_contracts::account::{AccountRealtimeSettings, AccountSyncStatus};
 use vrcx_0_contracts::feed_live::FeedLiveEntry;
 use vrcx_0_contracts::realtime::RealtimePersistenceBatch;
+use vrcx_0_core::friends::{avatar_url_from_value, meaningful_display_name, FriendRecord};
+use vrcx_0_core::presence::PresenceEntry;
 use vrcx_0_core::vrchat_endpoints::{
     normalize_vrchat_api_endpoint, normalize_vrchat_websocket_endpoint,
 };
 use vrcx_0_core::OwnerId;
 
+use super::presence::{
+    api_row_presence_view, FriendPresenceKind, FriendPresenceStateRow, FRIEND_STATE_OFFLINE,
+    FRIEND_STATE_ONLINE,
+};
 use super::MULTI_ACCOUNT_ENABLED_CONFIG_KEY;
 use crate::auth::{saved_credential_session_data, saved_snapshot, AuthCredentialStore};
 use crate::game::{BackgroundGroupInstancesRefresh, RuntimeGroupInstancesProjection};
@@ -114,6 +129,19 @@ const SECONDARY_PROFILE_REFETCH_CONCURRENCY: usize = 3;
 /// 「在线期间改资料」兜底（自身 user-update 是唯一信号）。装扮变化比好友档案
 /// 信号稀疏得多，60 秒窗口足以覆盖，又不会让改一次资料连打几个 GET。
 const SECONDARY_SELF_PROFILE_REFRESH_THROTTLE: Duration = Duration::from_secs(60);
+/// 连接时全量好友名册刷新的最小间隔（同一账号）。
+///
+/// WS 连接抖动（连上→立刻断）会让每次 `Connected` 都触发一次名册拉取；
+/// 30 秒窗口足够覆盖一次重连风暴，又不会让「刚上线」的账号等下一轮温备。
+/// 连接立即断开再重连时，上一次刷新最多 30 秒旧，仍在可接受范围内。
+pub const SECONDARY_ROSTER_REFRESH_MIN_INTERVAL: Duration = Duration::from_secs(30);
+/// 全量好友名册每页条数（与主会话 `FRIEND_PAGE_SIZE` 同口径）。
+pub const SECONDARY_ROSTER_PAGE_SIZE: i32 = 50;
+/// 连接时全量投影每块的好友数。
+///
+/// 名册可能有上千好友：一次事件塞全文会让 IPC 序列化与前端批量应用出现
+/// 长任务。分块后前端逐块增量应用（同一通道代，顺序无关）。
+const SECONDARY_ROSTER_PROJECTION_CHUNK: usize = 250;
 
 /// 一个可以从 saved credentials 恢复的第二通道账号。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -197,6 +225,9 @@ pub type SecondaryRealtimeFuture = BoxFuture<'static, RealtimeTransportTerminati
 /// 单次档案补拉的结果：完整用户对象（`GET /users/{id}` 的原样 JSON）。
 pub type SecondaryRealtimeProfileFuture = BoxFuture<'static, Result<Value>>;
 
+/// 单次全量好友名册拉取的结果：好友对象数组（在线段 + `offline=true` 段合并去重后）。
+pub type SecondaryRealtimeFriendRosterFuture = BoxFuture<'static, Result<Vec<Value>>>;
+
 /// 单次群组实例刷新的结果（实例行 + 抓取时间）。
 pub type SecondaryGroupInstancesFuture =
     BoxFuture<'static, Result<BackgroundGroupInstancesRefresh>>;
@@ -244,12 +275,38 @@ pub trait SecondaryRealtimeRemote: Send + Sync {
     /// **该账号自己的隔离会话**（saved cookies 快照）。第二通道据此按账号
     /// 产出 `RuntimeGroupInstancesProjection`，前端按 payload 的 `userId` 分流。
     fn group_instances(&self, account: SecondaryRealtimeAccount) -> SecondaryGroupInstancesFuture;
+
+    /// 以该账号身份拉取**全量好友名册**（`GET auth/user/friends`）。
+    ///
+    /// 与主会话同一 API 口径：`n` 每页 [`SECONDARY_ROSTER_PAGE_SIZE`] 条、
+    /// `offset` 分页，`offline=false`（在线段）与 `offline=true`（离线 /
+    /// 含离线段，不同文档版本语义有歧义）两段都拉后按 user id 合并去重。
+    ///
+    /// 第二通道只订阅 WS 增量，连接期间状态没变过的好友不会自己纠正；
+    /// 连接成功后的这一次全量拉取是「权威快照即时对齐」的数据源。请求走
+    /// 该账号自己的隔离客户端（saved cookies 快照），401 / 403 / 429 的
+    /// 状态码保留在错误里，由调用方只记日志、不重试（下一轮温备兜底）。
+    fn friend_roster(
+        &self,
+        account: SecondaryRealtimeAccount,
+    ) -> SecondaryRealtimeFriendRosterFuture;
 }
 
 /// 第二通道落库端口（owner 分表由实现保证）。
 pub trait SecondaryRealtimeStore: Send + Sync {
     fn friend_roster(&self, owner_user_id: &str) -> Result<Vec<SecondaryRealtimeRosterRow>>;
     fn write_batch(&self, owner_user_id: &OwnerId, batch: &RealtimePersistenceBatch) -> Result<()>;
+
+    /// 写入该账号的好友在场快照（`{prefix}_friend_presence_state`）。
+    ///
+    /// 三档状态（`active` / `online` / `offline`）来自连接时的全量名册刷新
+    /// 或 WS 在场变化；实现侧应保证单调（`updated_at` 更旧的观察不覆盖更新
+    /// 的行），这样连接刷新、WS 事件与 15 分钟温备对账可以安全交错。
+    fn write_friend_presence_states(
+        &self,
+        owner_user_id: &str,
+        rows: &[FriendPresenceStateRow],
+    ) -> Result<()>;
 }
 
 /// 通道首次启动时的即时同步端口（生产实现转发给温备单账号同步）。
@@ -408,6 +465,8 @@ pub struct SecondaryRealtimeRuntimeDeps {
     group_instance_interval: Duration,
     /// 自身档案补拉的节流窗口（生产 60s；测试注入更短的窗口）。
     self_profile_refresh_throttle: Duration,
+    /// 连接时全量好友名册刷新的最小间隔（生产 30s；测试注入更短的间隔）。
+    roster_refresh_interval: Duration,
     /// 群组顺序来源（宿主注入；缺失 = 投影带 None）。
     group_order: Option<Arc<dyn SecondaryGroupOrderSource>>,
     /// 通道首次启动时的即时同步（None = 不触发，测试 / 精简宿主）。
@@ -436,6 +495,7 @@ impl SecondaryRealtimeRuntimeDeps {
             reconnect_max: SECONDARY_REALTIME_RECONNECT_MAX,
             group_instance_interval: SECONDARY_GROUP_INSTANCE_CADENCE,
             self_profile_refresh_throttle: SECONDARY_SELF_PROFILE_REFRESH_THROTTLE,
+            roster_refresh_interval: SECONDARY_ROSTER_REFRESH_MIN_INTERVAL,
             group_order: None,
             sync_trigger: None,
         }
@@ -457,6 +517,12 @@ impl SecondaryRealtimeRuntimeDeps {
     /// 测试用：覆盖自身档案补拉的节流窗口。
     pub fn with_self_profile_refresh_throttle(mut self, throttle: Duration) -> Self {
         self.self_profile_refresh_throttle = throttle;
+        self
+    }
+
+    /// 测试用：覆盖连接时全量好友名册刷新的最小间隔。
+    pub fn with_roster_refresh_interval(mut self, interval: Duration) -> Self {
+        self.roster_refresh_interval = interval;
         self
     }
 
@@ -506,6 +572,15 @@ struct SecondaryRealtimeLiveState {
     /// 与好友侧补拉同样在排程时写入（失败不重试）。通道停止 / 换代时随
     /// 通道一起清掉：重新上线必须先拉一次，自卡不能空着等 60 秒。
     self_profile_fetch_at: HashMap<String, i64>,
+    /// owner → 上次连接时全量好友名册刷新的毫秒时间戳（30 秒节流）。
+    ///
+    /// 与自身档案不同，通道停止时**不清**：WS 抖动导致的快速「断开→重连」
+    /// 不该把每个 `Connected` 都变成一次两段分页的 REST 拉取。
+    roster_refresh_at: HashMap<String, i64>,
+    /// 正在进行连接时全量名册刷新的账号（在途防重：重连不并发拉两份名册）。
+    ///
+    /// 用 RAII guard 清理，panic / 任务取消时不会把账号永久卡在「在途」。
+    roster_refresh_in_flight: HashSet<String>,
     next_generation: u64,
 }
 
@@ -538,6 +613,7 @@ pub struct SecondaryRealtimeRuntime {
     reconnect_max: Duration,
     group_instance_interval: Duration,
     self_profile_refresh_throttle: Duration,
+    roster_refresh_interval: Duration,
     /// 可后置注入（组装时拿不到宿主的分组顺序源）。
     group_order: Mutex<Option<Arc<dyn SecondaryGroupOrderSource>>>,
     sync_trigger: Option<Arc<dyn SecondaryRealtimeSyncTrigger>>,
@@ -558,6 +634,7 @@ impl SecondaryRealtimeRuntime {
             reconnect_max: deps.reconnect_max,
             group_instance_interval: deps.group_instance_interval,
             self_profile_refresh_throttle: deps.self_profile_refresh_throttle,
+            roster_refresh_interval: deps.roster_refresh_interval,
             group_order: Mutex::new(deps.group_order),
             sync_trigger: deps.sync_trigger,
             live: Mutex::new(SecondaryRealtimeLiveState::default()),
@@ -1371,6 +1448,162 @@ impl SecondaryRealtimeRuntime {
         self.emit_self_update(&owner_user_id, generation, &snapshot);
     }
 
+    /// 连接成功后的全量好友名册刷新（30 秒节流 + 在途防重）。
+    ///
+    /// 触发点只有一处：WS `Connected`（见 `SecondaryRealtimeMessageSink`）。
+    /// 第二通道只订阅增量事件——连接期间状态没变过的好友不会自己纠正，离线
+    /// 期间上下线的好友也只有在「下一条事件」到达时才会被看到。连接时的全量
+    /// 拉取是权威快照的即时对齐点；15 分钟温备对账继续兜底。
+    ///
+    /// 与自身档案补拉的差别：通道停止时不清节流痕迹（WS 抖动的快速重连
+    /// 不该每次都打一轮分页 REST），但在途标记一定会清（RAII guard）。
+    fn schedule_roster_refresh(self: &Arc<Self>, context: &Arc<ChannelContext>, generation: u64) {
+        let owner_user_id = context.owner_user_id.as_str().to_string();
+        let now_ms = Utc::now().timestamp_millis();
+        let throttle_ms =
+            i64::try_from(self.roster_refresh_interval.as_millis()).unwrap_or(i64::MAX);
+        {
+            let mut live = match self.live.lock() {
+                Ok(live) => live,
+                Err(error) => {
+                    tracing::warn!("secondary realtime live lock failed: {error}");
+                    return;
+                }
+            };
+            // 锁内复查通道代：与 stop_account / finish_channel 的移除串行化，
+            // 换代后旧连接不再排新请求。
+            if !live
+                .channels
+                .get(owner_user_id.as_str())
+                .is_some_and(|handle| handle.generation == generation)
+            {
+                return;
+            }
+            if live
+                .roster_refresh_in_flight
+                .contains(owner_user_id.as_str())
+            {
+                tracing::debug!(
+                    user_id = %owner_user_id,
+                    "secondary realtime roster refresh skipped; one is already running"
+                );
+                return;
+            }
+            if live
+                .roster_refresh_at
+                .get(owner_user_id.as_str())
+                .is_some_and(|last_ms| now_ms.saturating_sub(*last_ms) < throttle_ms)
+            {
+                tracing::debug!(
+                    user_id = %owner_user_id,
+                    "secondary realtime roster refresh skipped; a recent one already ran"
+                );
+                return;
+            }
+            live.roster_refresh_at.insert(owner_user_id.clone(), now_ms);
+            live.roster_refresh_in_flight.insert(owner_user_id.clone());
+        }
+        let runtime = Arc::clone(self);
+        let task_context = Arc::clone(context);
+        let guard = RosterRefreshGuard {
+            runtime: Arc::downgrade(self),
+            owner_user_id: owner_user_id.clone(),
+        };
+        let outcome = self.tasks.spawn(async move {
+            let _guard = guard;
+            runtime
+                .refresh_friend_roster(task_context, generation)
+                .await;
+        });
+        if outcome != TaskSpawnOutcome::Scheduled {
+            // 任务没跑起来：在途标记与节流痕迹都要回滚，下一次 Connected 还能重试。
+            self.clear_roster_refresh(&owner_user_id);
+            tracing::warn!(
+                user_id = %owner_user_id,
+                "secondary realtime friend roster refresh could not be scheduled"
+            );
+        }
+    }
+
+    fn clear_roster_refresh(&self, owner_user_id: &str) {
+        if let Ok(mut live) = self.live.lock() {
+            live.roster_refresh_in_flight.remove(owner_user_id);
+            live.roster_refresh_at.remove(owner_user_id);
+        }
+    }
+
+    /// 拉一次全量好友名册 → 落库三档在场快照 → 全量投影给前端。
+    ///
+    /// 调用方负责节流 / 在途防重；这里只做一次「拉取 → 写入 → 投影」。
+    /// 通道停止 / 换代后结果整份丢弃（与档案补拉同策略），绝不写入过期名册。
+    async fn refresh_friend_roster(self: Arc<Self>, context: Arc<ChannelContext>, generation: u64) {
+        let owner_user_id = context.owner_user_id.clone();
+        // 排程到真正开跑之间通道可能已经停止：先校验一次代，省掉一次无用请求。
+        if !self.is_current_generation(&owner_user_id, generation) {
+            return;
+        }
+        let result = self.remote.friend_roster(context.account.clone()).await;
+        let roster = match result {
+            Ok(roster) => roster,
+            Err(error) => {
+                // 401 / 403 / 429 保留在错误里只记日志：WS 认证状态由 supervisor
+                // 自己判定（AuthExpired 会走既有 stale 语义），一次 REST 失败不该
+                // 停通道；下一轮温备对账会兜底。
+                tracing::warn!(
+                    user_id = %owner_user_id.as_str(),
+                    error = %error,
+                    "secondary realtime friend roster refresh failed"
+                );
+                return;
+            }
+        };
+        if !self.is_current_generation(&owner_user_id, generation) {
+            return;
+        }
+        let updated_at = Utc::now().to_rfc3339();
+        let rows = roster
+            .iter()
+            .filter_map(|entry| {
+                FriendPresenceStateRow::from_api_row(entry, owner_user_id.as_str(), &updated_at)
+            })
+            .collect::<Vec<_>>();
+        if !rows.is_empty() {
+            if let Err(error) = self
+                .store
+                .write_friend_presence_states(owner_user_id.as_str(), &rows)
+            {
+                // 落库失败仍继续投影：前端当前会话的在场是对的，库里由下一轮
+                // WS 事件 / 温备对账补齐。
+                tracing::warn!(
+                    user_id = %owner_user_id.as_str(),
+                    error = %error,
+                    rows = rows.len(),
+                    "secondary realtime friend presence snapshot persistence failed"
+                );
+            }
+        }
+        let patches = roster_projection_patches(&roster, owner_user_id.as_str());
+        if patches.is_empty() {
+            return;
+        }
+        // 拉取是 HTTP 往返，返回时通道可能已停止 / 换代：投影前再校验一次。
+        if !self.is_current_generation(&owner_user_id, generation) {
+            return;
+        }
+        let total = patches.len();
+        for chunk in patches.chunks(SECONDARY_ROSTER_PROJECTION_CHUNK) {
+            let mut projection =
+                FriendProjection::new(generation, 0).with_owner_user_id(owner_user_id.as_str());
+            projection.patches = chunk.to_vec();
+            self.event_bus.emit(projection);
+        }
+        tracing::info!(
+            user_id = %owner_user_id.as_str(),
+            friends = total,
+            "secondary realtime friend roster refreshed on connect"
+        );
+    }
+
     /// 第二通道通知落库 + 投影发射。
     ///
     /// 与主通道不同，这里**不**做重富化（世界名 / 图片 / 发送者名补全），
@@ -1443,6 +1676,24 @@ impl SecondaryRealtimeRuntime {
         self.schedule_profile_refetches(owner_user_id, generation, context, refetch_user_ids);
         if !persisted {
             return;
+        }
+        // 在场切换同步写三档快照（`{prefix}_friend_presence_state`）：名册读侧
+        // 优先消费它，重启 / 重连后不会退回旧档位；`active` 只有好友投影补丁
+        // 的视图能区分。只有真正的 Online/Offline 事件才会走到这里（天然节流）。
+        let presence_rows =
+            presence_state_rows_from_output(&feed_entries, &projection, &Utc::now().to_rfc3339());
+        if !presence_rows.is_empty() {
+            if let Err(error) = self
+                .store
+                .write_friend_presence_states(owner_user_id.as_str(), &presence_rows)
+            {
+                tracing::warn!(
+                    user_id = owner_user_id.as_str(),
+                    error = %error,
+                    rows = presence_rows.len(),
+                    "secondary realtime friend presence snapshot persistence failed"
+                );
+            }
         }
         // 多账号：好友投影与主通道同款 payload，owner = 本通道账号，
         // generation = 本通道代；前端按 owner 把名册补丁分流到对应账号。
@@ -1877,6 +2128,10 @@ impl RealtimeMessageSink for SecondaryRealtimeMessageSink {
                     // 自卡装扮只能来自该账号自己的完整档案（WS 自身事件不带
                     // 完整装扮）：连上就补拉一次，60 秒节流防重连风暴。
                     runtime.schedule_self_profile_fetch(&self.context, generation);
+                    // 全量好友名册刷新：WS 只推增量，连接期间状态没变过 /
+                    // 离线期间上下线的好友不会自己纠正——连上就按 API 的
+                    // 权威在场对齐一次，并全量投影响应前端名册。
+                    runtime.schedule_roster_refresh(&self.context, generation);
                 }
             }
             RealtimeWsStatus::Idle
@@ -1914,6 +2169,132 @@ impl RealtimeMessageSink for SecondaryRealtimeMessageSink {
 fn reconnect_delay(attempt: u32, initial: Duration, max: Duration) -> Duration {
     let factor = 1_u32.checked_shl(attempt.min(16)).unwrap_or(u32::MAX);
     initial.saturating_mul(factor).min(max)
+}
+
+/// 在途名册刷新标记的清理守卫。
+///
+/// 任务 panic / 被丢弃 / 正常完成都会 drop 它并把账号从 `roster_refresh_in_flight`
+/// 移除——否则一次异常会把该账号的连接刷新永久卡死（只能重启进程）。
+struct RosterRefreshGuard {
+    runtime: Weak<SecondaryRealtimeRuntime>,
+    owner_user_id: String,
+}
+
+impl Drop for RosterRefreshGuard {
+    fn drop(&mut self) {
+        let Some(runtime) = self.runtime.upgrade() else {
+            return;
+        };
+        let Ok(mut live) = runtime.live.lock() else {
+            return;
+        };
+        live.roster_refresh_in_flight.remove(&self.owner_user_id);
+    }
+}
+
+/// 全量名册 → 好友投影补丁（每位好友一条，覆盖全部好友，含离线纠正）。
+///
+/// `record` 只带最小可渲染字段（id / 名字 / 名册头像）：档案字段由落库名册
+/// 水合与后续 WS 补丁维护，这里不重复搬运整份用户对象（上千好友时事件会
+/// 膨胀到兆级）。`presence` 用与主通道同形的视图，`active` 档由此进入前端。
+fn roster_projection_patches(entries: &[Value], owner_user_id: &str) -> Vec<FriendProjectionPatch> {
+    let owner_user_id = owner_user_id.trim();
+    let mut seen = HashSet::new();
+    let mut patches = Vec::new();
+    for entry in entries {
+        let Some(object) = entry.as_object() else {
+            continue;
+        };
+        let user_id = object
+            .get("id")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim();
+        if user_id.is_empty() || user_id == owner_user_id || !seen.insert(user_id.to_string()) {
+            continue;
+        }
+        let display_name = meaningful_display_name(
+            object
+                .get("displayName")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+            object
+                .get("username")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+            user_id,
+        )
+        .unwrap_or_else(|| user_id.to_string());
+        let mut record = FriendRecord {
+            id: user_id.to_string(),
+            display_name: display_name.into(),
+            ..FriendRecord::default()
+        };
+        // 名册头像（缩略图尺寸，与落库 `avatar_url` 同一取值函数）：前端补丁
+        // 合并只从 `iconUrl` 读头像，缺失好友（本地名册还没有的）也能先显示。
+        record.icon_url = avatar_url_from_value(entry).to_string();
+        let kind = FriendPresenceKind::from_api_row(entry);
+        patches.push(FriendProjectionPatch {
+            user_id: user_id.to_string(),
+            record,
+            presence: PresenceEntry {
+                // 与主通道 / 温备对账一致用 rev 0：副账号名册不看 rev。
+                rev: 0,
+                view: api_row_presence_view(kind, entry),
+            },
+        });
+    }
+    patches
+}
+
+/// 从一批落库结果里挑出「在场刚发生变化」的好友，生成三档快照行。
+///
+/// WS 输出里只有真正的在场切换才会产生 Online / Offline feed 事件（状态 /
+/// 位置之外的事件不会），所以这里天然按变化节流。档位与位置优先取同一份
+/// 输出里好友投影补丁的在场视图（`active` 只有那里能区分）；补丁缺该好友时
+/// 回退到 feed 事件本身（Online / Offline 两档）。
+fn presence_state_rows_from_output(
+    entries: &[FeedLiveEntry],
+    projection: &FriendProjection,
+    updated_at: &str,
+) -> Vec<FriendPresenceStateRow> {
+    let patches_by_id = projection
+        .patches
+        .iter()
+        .map(|patch| (patch.user_id.as_str(), patch))
+        .collect::<HashMap<_, _>>();
+    let mut seen = HashSet::new();
+    let mut rows = Vec::new();
+    for entry in entries {
+        let (user_id, fallback_state, fallback_location) = match entry {
+            FeedLiveEntry::Online {
+                user_id, location, ..
+            } => (user_id, FRIEND_STATE_ONLINE, location.as_str()),
+            FeedLiveEntry::Offline { user_id, .. } => (user_id, FRIEND_STATE_OFFLINE, ""),
+            _ => continue,
+        };
+        if user_id.trim().is_empty() || !seen.insert(user_id.clone()) {
+            continue;
+        }
+        let row = patches_by_id
+            .get(user_id.as_str())
+            .and_then(|patch| {
+                FriendPresenceStateRow::from_presence_view(
+                    user_id,
+                    &patch.presence.view,
+                    updated_at,
+                )
+            })
+            .unwrap_or_else(|| FriendPresenceStateRow {
+                user_id: user_id.clone(),
+                state: fallback_state.to_string(),
+                location: fallback_location.to_string(),
+                platform: String::new(),
+                updated_at: updated_at.to_string(),
+            });
+        rows.push(row);
+    }
+    rows
 }
 
 async fn wait_cancelled(cancel_rx: &mut watch::Receiver<u64>, generation: u64) {

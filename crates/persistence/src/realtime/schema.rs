@@ -100,6 +100,10 @@ fn realtime_table_statements(user_prefix: &str) -> Vec<String> {
         format!("CREATE TABLE IF NOT EXISTS {user_prefix}_self_profile_log (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL DEFAULT '', field TEXT NOT NULL DEFAULT '', value TEXT NOT NULL DEFAULT '', previous_value TEXT NOT NULL DEFAULT '')"),
         format!("CREATE INDEX IF NOT EXISTS {user_prefix}_self_profile_log_field_created_idx ON {user_prefix}_self_profile_log (field, created_at DESC, id DESC)"),
         format!("CREATE TABLE IF NOT EXISTS {user_prefix}_friend_log_current (user_id TEXT PRIMARY KEY, display_name TEXT, trust_level TEXT, friend_number INTEGER, avatar_url TEXT, profile_json TEXT)"),
+        // 好友在场快照（副账号名册读侧的权威「最后已知状态」，三档
+        // online / active / offline）。写入方：第二通道连接时的全量名册刷新、
+        // 第二通道 WS 在场变化、温备对账；没有 owner_id 列（按账号前缀分表）。
+        format!("CREATE TABLE IF NOT EXISTS {user_prefix}_friend_presence_state (user_id TEXT PRIMARY KEY, state TEXT NOT NULL DEFAULT '', location TEXT NOT NULL DEFAULT '', platform TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '')"),
         format!("CREATE TABLE IF NOT EXISTS {user_prefix}_friend_log_history (id INTEGER PRIMARY KEY, created_at TEXT, type TEXT, user_id TEXT, display_name TEXT, previous_display_name TEXT, trust_level TEXT, previous_trust_level TEXT, friend_number INTEGER)"),
         format!("CREATE INDEX IF NOT EXISTS {user_prefix}_friend_log_history_user_id_idx ON {user_prefix}_friend_log_history (user_id)"),
         format!("CREATE INDEX IF NOT EXISTS {user_prefix}_friend_log_history_time_idx ON {user_prefix}_friend_log_history (COALESCE(julianday(created_at), 0) DESC, id DESC)"),

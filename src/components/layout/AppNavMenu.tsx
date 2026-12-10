@@ -1,5 +1,12 @@
 import { PanelLeftIcon, PanelLeftOpenIcon, SettingsIcon } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+    useContext,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 
@@ -63,6 +70,7 @@ import {
     type NavMenuItem,
     type NavMenuModel
 } from './navMenuModel';
+import { QuickSearchContext } from './useQuickSearchActions';
 
 type Navigation = ReturnType<typeof useNavigate>;
 type RouteLocation = ReturnType<typeof useLocation>;
@@ -514,7 +522,15 @@ export function AppNavMenu({ isCollapsed }: { isCollapsed: boolean }) {
 
     const shouldShowCreateDashboard = showNewDashboardButton;
 
+    // direct-access 导航项（动作型）复用快捷键 / 标题栏同一个入口。
+    // 用 context 而不是 useQuickSearchActions：没有 Provider 时不抛错，只是点了没反应。
+    const quickSearchActions = useContext(QuickSearchContext);
+
     async function handleSelectEntry(entry: NavMenuItem) {
+        if (entry.action?.type === 'direct-access') {
+            quickSearchActions?.openDirectAccessFromClipboard();
+            return;
+        }
         if (entry.action?.type === 'tool') {
             await triggerToolByKey(entry.action.toolKey, { navigate, t });
             return;
@@ -631,6 +647,30 @@ export function AppNavMenu({ isCollapsed }: { isCollapsed: boolean }) {
         }
     }
 
+    /**
+     * 「清理失效条目」：navLayout 已经是 sanitize 过的（失效 key 早已被丢弃），
+     * 把它原样写回配置即完成清理；saveNavMenuModel 的 sanitize 路径保证
+     * 写回去的布局不再带这些 key，提示条随之消失。
+     */
+    async function handleCleanUnsupportedKeys() {
+        try {
+            await saveAndApplyNavLayout(navLayout, navHiddenKeys);
+            toast.add({
+                type: 'success',
+                title: t('nav.unsupported_dialog.cleaned')
+            });
+        } catch (error) {
+            toast.add({
+                type: 'error',
+                title: t(
+                    'component.app_nav_menu.toast.failed_to_save_custom_navigation'
+                )
+            });
+            // 让对话框保持打开（调用方 catch 掉）。
+            throw error;
+        }
+    }
+
     return (
         <>
             <AppNavCreateDashboardHeader
@@ -642,6 +682,7 @@ export function AppNavMenu({ isCollapsed }: { isCollapsed: boolean }) {
             <AppNavMenuContent
                 menuItems={menuItems}
                 unsupportedKeys={unsupportedKeys}
+                onCleanUnsupportedKeys={handleCleanUnsupportedKeys}
                 isCollapsed={isCollapsed}
                 shortcutHintsVisible={shortcutHintsVisible && !isCollapsed}
                 shortcutPositionByIndex={shortcutPositionByIndex}

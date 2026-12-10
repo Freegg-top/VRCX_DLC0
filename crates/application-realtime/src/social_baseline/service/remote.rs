@@ -7,7 +7,10 @@ use serde_json::Value;
 use tokio::time::{timeout_at, Instant};
 use vrcx_0_application_core::{Error, RateLimitBackoff, Result};
 
-use super::{object_field, SocialBaselineDeps, VrchatJsonResponse, VrchatRequest, VrchatScope};
+use super::{
+    object_field, ActingBaselineContext, SocialBaselineDeps, VrchatJsonResponse, VrchatRequest,
+    VrchatScope,
+};
 
 #[cfg(test)]
 use std::sync::Arc;
@@ -52,9 +55,15 @@ type RemoteFetchResult<T> = std::result::Result<T, RemoteFetchError>;
 
 pub(crate) async fn execute_vrchat_json_request(
     deps: &SocialBaselineDeps,
+    acting: Option<&ActingBaselineContext>,
     request: VrchatRequest,
 ) -> Result<Value> {
-    let response = deps.web.execute_api(request, VrchatScope::Vrchat).await?;
+    let response = match acting {
+        // 聚焦副账号：请求走该账号的隔离客户端（401/403 由适配器统一
+        // 返回「该账号凭据已过期，请重新登录」）。
+        Some(acting) => (acting.send)(request, VrchatScope::Vrchat).await?,
+        None => deps.web.execute_api(request, VrchatScope::Vrchat).await?,
+    };
 
     let response = VrchatJsonResponse::from(&response);
     if response.is_failure() {
@@ -70,6 +79,7 @@ pub(crate) async fn execute_vrchat_json_request(
 
 pub(super) async fn fetch_paged_array<F>(
     deps: &SocialBaselineDeps,
+    acting: Option<&ActingBaselineContext>,
     page_size: i32,
     max_offset: Option<i32>,
     build_request: F,
@@ -81,7 +91,7 @@ where
         let build_request = build_request.clone();
         async move {
             let request = build_request(n, offset).map_err(RemoteFetchError::from)?;
-            let json = execute_vrchat_json_page_request(deps, request).await?;
+            let json = execute_vrchat_json_page_request(deps, acting, request).await?;
             Ok(match json {
                 Value::Array(rows) => rows,
                 _ => Vec::new(),
@@ -94,9 +104,15 @@ where
 
 async fn execute_vrchat_json_page_request(
     deps: &SocialBaselineDeps,
+    acting: Option<&ActingBaselineContext>,
     request: VrchatRequest,
 ) -> RemoteFetchResult<Value> {
-    let response = deps.web.execute_api(request, VrchatScope::Vrchat).await?;
+    let response = match acting {
+        Some(acting) => (acting.send)(request, VrchatScope::Vrchat)
+            .await
+            .map_err(RemoteFetchError::from)?,
+        None => deps.web.execute_api(request, VrchatScope::Vrchat).await?,
+    };
 
     let response = VrchatJsonResponse::from(&response);
     if response.is_failure() {
@@ -323,7 +339,7 @@ where
         .retry(
             || async move {
                 let request = build_request(user_id_ref)?;
-                Some(execute_vrchat_json_page_request(deps, request).await)
+                Some(execute_vrchat_json_page_request(deps, None, request).await)
             },
             |result| matches!(result, Some(Err(RemoteFetchError::RateLimited(_)))),
         )

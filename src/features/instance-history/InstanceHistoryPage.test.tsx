@@ -7,6 +7,9 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppToastOptions } from '@/services/toastService';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useFriendRosterStore } from '@/state/friendRosterStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
 import {
     focusOwnerScopeAccount,
     resetOwnerScopeStores,
@@ -22,6 +25,10 @@ const mocks = vi.hoisted(() => ({
     queryInstanceHistoryRows: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
+    pickerOptions: [] as {
+        label: unknown;
+        user?: Record<string, unknown> | null;
+    }[],
     runtimeState: {
         auth: {
             currentUserId: 'usr_self',
@@ -200,9 +207,14 @@ vi.mock('@/components/date-time-range-picker/DateTimeRangePicker', () => ({
 }));
 
 vi.mock('@/components/search/UserPickerRow', () => ({
-    UserPickerRow: ({ option }: { option: { label: string } }) => (
-        <span>{option.label}</span>
-    )
+    UserPickerRow: ({
+        option
+    }: {
+        option: { label: ReactNode; user?: Record<string, unknown> | null };
+    }) => {
+        mocks.pickerOptions.push(option);
+        return <span>{option.label}</span>;
+    }
 }));
 
 vi.mock(
@@ -412,34 +424,126 @@ describe('InstanceHistoryPage', () => {
     afterEach(() => {
         cleanup();
         resetOwnerScopeStores();
+        useFriendRosterStore.getState().resetRoster();
     });
 
     beforeEach(() => {
         resetOwnerScopeStores();
+        useFriendRosterStore.getState().resetRoster();
         mocks.confirm.mockReset();
         mocks.deleteGameLogInstance.mockReset();
         mocks.queryInstanceHistoryRows.mockReset();
         mocks.toastError.mockReset();
         mocks.toastSuccess.mockReset();
+        mocks.pickerOptions.length = 0;
         mocks.confirm.mockResolvedValue({ ok: true, reason: 'ok' });
         mocks.deleteGameLogInstance.mockResolvedValue(undefined);
         mocks.queryInstanceHistoryRows.mockResolvedValue([]);
+        // 目标名单按 scope 派生（合并名册），不再是全局 userFacts。
+        useFriendRosterStore.getState().setRosterSnapshot({
+            currentUserId: 'usr_self',
+            friendsById: {
+                usr_other: {
+                    id: 'usr_other',
+                    displayName: 'Other User',
+                    username: 'other',
+                    iconUrl: 'https://api.vrchat.cloud/file/file_other/1/file'
+                }
+            }
+        });
     });
 
-    it('locks the page in the aggregate view without mounting the page body', () => {
+    it('renders the page body in the aggregate view', async () => {
         seedOwnerScopeAccounts(['usr_self', 'usr_other']);
 
         renderPage();
 
+        await waitFor(() =>
+            expect(mocks.queryInstanceHistoryRows).toHaveBeenCalledTimes(1)
+        );
+        expect(screen.getByTestId('history-list')).not.toBeNull();
         expect(
             document.querySelector('[data-account-bound-page-gate]')
-        ).not.toBeNull();
-        expect(
-            screen.getByText('accounts.aggregate.actions_locked')
-        ).not.toBeNull();
-        // 页面主体的 hooks 一个都不跑：历史查询不会以任何账号的身份发出。
-        expect(mocks.queryInstanceHistoryRows).not.toHaveBeenCalled();
-        expect(screen.queryByTestId('history-list')).toBeNull();
+        ).toBeNull();
+        // 聚合态默认目标 = 活跃账号自己，owner 范围由查询层按 scope 追加。
+        expect(mocks.queryInstanceHistoryRows).toHaveBeenCalledWith(
+            expect.objectContaining({ userId: 'usr_self' })
+        );
+    });
+
+    it('defaults the target to the focused account', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+
+        renderPage();
+
+        await waitFor(() =>
+            expect(mocks.queryInstanceHistoryRows).toHaveBeenCalledTimes(1)
+        );
+        expect(mocks.queryInstanceHistoryRows).toHaveBeenCalledWith(
+            expect.objectContaining({ userId: 'usr_other' })
+        );
+    });
+
+    it('lists one self row per scoped account, each with its own avatar', async () => {
+        useMultiAccountStore.setState({ enabled: true });
+        useAccountRegistryStore.getState().setAccountRegistry({
+            accounts: [
+                {
+                    userId: 'usr_self',
+                    displayName: 'Self User',
+                    username: 'self',
+                    avatarUrl: 'https://api.vrchat.cloud/file/file_self/1/file',
+                    session: 'active',
+                    friendCount: 0,
+                    feedCount: 0,
+                    unreadNotificationCount: 0
+                },
+                {
+                    userId: 'usr_third',
+                    displayName: 'Third User',
+                    username: 'third',
+                    avatarUrl:
+                        'https://api.vrchat.cloud/file/file_third/1/file',
+                    session: 'offline',
+                    friendCount: 0,
+                    feedCount: 0,
+                    unreadNotificationCount: 0
+                }
+            ],
+            identities: [
+                {
+                    userId: 'usr_self',
+                    slot: 1,
+                    abbreviation: 'SU',
+                    abbreviationKind: 'latin'
+                },
+                {
+                    userId: 'usr_third',
+                    slot: 2,
+                    abbreviation: 'TU',
+                    abbreviationKind: 'latin'
+                }
+            ],
+            order: ['usr_self', 'usr_third']
+        });
+
+        renderPage();
+
+        await waitFor(() =>
+            expect(mocks.queryInstanceHistoryRows).toHaveBeenCalledTimes(1)
+        );
+        const selfIconsById = new Map<string, unknown>();
+        for (const option of mocks.pickerOptions) {
+            const userId = String(option.user?.id ?? '');
+            if (userId === 'usr_self' || userId === 'usr_third') {
+                selfIconsById.set(userId, option.user?.iconUrl);
+            }
+        }
+        expect([...selfIconsById.entries()]).toEqual([
+            ['usr_self', 'https://api.vrchat.cloud/file/file_self/1/file'],
+            ['usr_third', 'https://api.vrchat.cloud/file/file_third/1/file']
+        ]);
     });
 
     it('renders the page body once an account is focused', async () => {

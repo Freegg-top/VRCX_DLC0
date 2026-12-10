@@ -1,41 +1,27 @@
 import { commands } from '@/platform/tauri/bindings';
-import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
-import {
-    actingUserIdFields,
-    resolveActingUserId
-} from '@/services/actingIdentityService';
 
 /**
  * 「收藏群组」的四个写命令（服务层）。
  *
- * 收藏分组是账号维度的数据（每个账号自己的分组与收藏关系），
- * 聚合态下没有「以谁的身份写」的答案，所以四个命令统一在这里拦一道：
- * - 聚合态（多账号 UI 可见且未聚焦）→ 抛「聚焦账号后可用」，UI 入口同时禁用；
- * - 聚焦 / 单账号 → 放行，聚焦非活跃账号时带 `actingUserId` 以该账号执行。
+ * 用户定案（2026-12-11）：收藏群组是 **VRCX 自己的机器级功能**，不是 VRChat 账号的
+ * 功能 —— 单账号还是多账号、聚焦还是聚合，展示与写入都完全一致。
  *
- * 页面（SavedGroupFavoritesPage）与群组弹窗里的收藏按钮共用这一层，
- * 避免两处各写一遍命令调用而漏掉拦截。
+ * 因此这里**不传 actingUserId**（后端输入结构里没有该字段，传了会被静默丢弃），
+ * 也**不做聚合态拦截**：聚合态下同样可写。
+ *
+ * 页面（SavedGroupFavoritesPage）与群组弹窗里的收藏按钮共用这一层。
  */
 
 export async function createSavedGroupCollection(
     name: string
 ): Promise<number> {
-    throwIfAccountBoundActionLocked();
-    return commands.appSavedGroupCollectionCreate({
-        name,
-        // 聚焦非活跃账号 → 以该账号身份写入；缺省不带字段（零回归）。
-        ...actingUserIdFields(resolveActingUserId())
-    });
+    return commands.appSavedGroupCollectionCreate({ name });
 }
 
 export async function deleteSavedGroupCollection(
     collectionId: string
 ): Promise<number> {
-    throwIfAccountBoundActionLocked();
-    return commands.appSavedGroupCollectionDelete({
-        collectionId,
-        ...actingUserIdFields(resolveActingUserId())
-    });
+    return commands.appSavedGroupCollectionDelete({ collectionId });
 }
 
 export async function addSavedGroupFavorite({
@@ -45,20 +31,11 @@ export async function addSavedGroupFavorite({
     collectionId: string;
     groupId: string;
 }): Promise<number> {
-    throwIfAccountBoundActionLocked();
-    return commands.appSavedGroupFavoriteAdd({
-        collectionId,
-        groupId,
-        ...actingUserIdFields(resolveActingUserId())
-    });
+    return commands.appSavedGroupFavoriteAdd({ collectionId, groupId });
 }
 
 export async function removeSavedGroupFavorite(
     groupId: string
 ): Promise<number> {
-    throwIfAccountBoundActionLocked();
-    return commands.appSavedGroupFavoriteRemove({
-        groupId,
-        ...actingUserIdFields(resolveActingUserId())
-    });
+    return commands.appSavedGroupFavoriteRemove({ groupId });
 }

@@ -5,11 +5,13 @@ import {
     cleanup,
     render,
     renderHook,
-    screen
+    screen,
+    waitFor
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const commandMocks = vi.hoisted(() => ({
+    appVrchatGroupGet: vi.fn(),
     appVrchatGroupMemberKick: vi.fn(),
     appVrchatGroupMemberBan: vi.fn(),
     appVrchatGroupMemberUnban: vi.fn(),
@@ -406,7 +408,7 @@ describe('group moderation aggregate lock', () => {
         expect(storeMocks.moderatableGroups).not.toHaveBeenCalled();
     });
 
-    it('renders the page body once an account is focused', () => {
+    it('renders the page body once an account is focused', async () => {
         seedOwnerScopeAccounts(['usr_self', 'usr_other']);
         focusOwnerScopeAccount('usr_other');
 
@@ -415,6 +417,33 @@ describe('group moderation aggregate lock', () => {
         expect(
             document.querySelector('[data-account-bound-page-gate]')
         ).toBeNull();
-        expect(storeMocks.moderatableGroups).toHaveBeenCalled();
+        expect(storeMocks.moderatableGroups).toHaveBeenCalledWith({
+            currentUserId: 'usr_other',
+            endpoint: 'https://api.vrchat.cloud/api/1'
+        });
+        await waitFor(() =>
+            expect(commandMocks.appVrchatGroupGet).toHaveBeenCalledWith({
+                groupId: 'grp_a',
+                includeRoles: true,
+                actingUserId: 'usr_other'
+            })
+        );
+    });
+
+    it('reads the page as the session account for single-account users', async () => {
+        seedOwnerScopeAccounts(['usr_self']);
+
+        render(<GroupModerationPage />);
+
+        expect(storeMocks.moderatableGroups).toHaveBeenCalledWith({
+            currentUserId: 'usr_self',
+            endpoint: 'https://api.vrchat.cloud/api/1'
+        });
+        await waitFor(() =>
+            expect(commandMocks.appVrchatGroupGet).toHaveBeenCalledWith({
+                groupId: 'grp_a',
+                includeRoles: true
+            })
+        );
     });
 });

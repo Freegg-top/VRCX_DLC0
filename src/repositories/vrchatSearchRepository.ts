@@ -5,6 +5,10 @@ import {
     type UserSearchParams,
     type WorldSearchParams
 } from '@/platform/tauri/bindings';
+import {
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 
 import {
     type VrchatRequestResponse,
@@ -76,7 +80,9 @@ async function getWorlds(
     const normalizedParams = normalizeParams(params);
     const response = await commands.appVrchatSearchWorldsGet({
         params: normalizedParams,
-        option
+        option,
+        // 聚焦非活跃账号 → 以该账号的隔离客户端搜索；缺省不带字段（零回归）。
+        ...actingUserIdFields(resolveActingUserId())
     });
     const path = option ? `worlds/${encodeURIComponent(option)}` : 'worlds';
     return unwrapVrchatSearchResponse<SearchWorldJson[]>(
@@ -93,7 +99,8 @@ async function getWorldById(worldId: string) {
     const normalizedWorldId = worldId.trim();
     const response = await commands.appVrchatSearchWorldsGet({
         params: {},
-        option: normalizedWorldId
+        option: normalizedWorldId,
+        ...actingUserIdFields(resolveActingUserId())
     });
     return unwrapVrchatSearchResponse<SearchWorldJson>(
         response,
@@ -106,7 +113,8 @@ async function getWorldById(worldId: string) {
 async function getUsers(params: UserSearchParams = {}) {
     const normalizedParams = normalizeParams(params);
     const response = await commands.appVrchatSearchUsersGet({
-        params: normalizedParams
+        params: normalizedParams,
+        ...actingUserIdFields(resolveActingUserId())
     });
     return unwrapVrchatSearchResponse<SearchUserJson[]>(
         response,
@@ -118,7 +126,8 @@ async function getUsers(params: UserSearchParams = {}) {
 async function getGroups(params: GroupSearchParams = {}) {
     const normalizedParams = normalizeParams(params);
     const response = await commands.appVrchatSearchGroupsGet({
-        params: normalizedParams
+        params: normalizedParams,
+        ...actingUserIdFields(resolveActingUserId())
     });
     return unwrapVrchatSearchResponse<SearchGroupJson[]>(
         response,
@@ -130,7 +139,8 @@ async function getGroups(params: GroupSearchParams = {}) {
 async function getGroupsStrictSearch(params: GroupSearchParams = {}) {
     const normalizedParams = normalizeParams(params);
     const response = await commands.appVrchatSearchGroupsStrictGet({
-        params: normalizedParams
+        params: normalizedParams,
+        ...actingUserIdFields(resolveActingUserId())
     });
     return unwrapVrchatSearchResponse<SearchGroupJson[]>(
         response,

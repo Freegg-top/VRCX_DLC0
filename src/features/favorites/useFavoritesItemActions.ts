@@ -54,7 +54,8 @@ export function useFavoritesItemActions({
     setCreatingLocalGroup,
     setNewLocalGroupName,
     setSelectedGroupKey,
-    setSelectedSource
+    setSelectedSource,
+    targetUserId
 }: {
     avatarHistoryLoading: boolean;
     canInviteFromCurrentLocation: boolean;
@@ -74,6 +75,13 @@ export function useFavoritesItemActions({
     setNewLocalGroupName(value: string): void;
     setSelectedGroupKey(value: string): void;
     setSelectedSource(value: FavoriteSource): void;
+    /**
+     * 收藏页的目标账号（聚焦账号 / 会话账号）。
+     *
+     * 模型「历史」区是账号维度数据：聚焦副号时读 / 清的都必须是**该账号**的
+     * 本地模型历史，而不是活跃账号的。
+     */
+    targetUserId: string;
 }) {
     const { t } = useTranslation();
     const confirm = useModalStore((state) => state.confirm);
@@ -82,13 +90,13 @@ export function useFavoritesItemActions({
     }
 
     async function refreshAvatarHistory() {
-        if (kind !== 'avatar' || !currentUserId || avatarHistoryLoading) {
+        if (kind !== 'avatar' || !targetUserId || avatarHistoryLoading) {
             return;
         }
         setAvatarHistoryLoading(true);
         try {
             const rows =
-                await avatarLocalRepository.getAvatarHistory(currentUserId);
+                await avatarLocalRepository.getAvatarHistory(targetUserId);
             setAvatarHistory(rows);
         } catch (error) {
             toast.add({
@@ -117,7 +125,7 @@ export function useFavoritesItemActions({
             return;
         }
         try {
-            await avatarLocalRepository.clearAvatarHistory(currentUserId);
+            await avatarLocalRepository.clearAvatarHistory(targetUserId);
             setAvatarHistory([]);
             if (selectedSource === 'history') {
                 setSelectedGroupKey('');

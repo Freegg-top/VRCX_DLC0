@@ -93,6 +93,7 @@ function renderActions(
     overrides: {
         kind?: 'friend' | 'world' | 'avatar';
         selectedSource?: 'remote' | 'local' | 'history';
+        targetUserId?: string;
     } = {}
 ) {
     const setAvatarHistory = vi.fn();
@@ -116,7 +117,8 @@ function renderActions(
             setCreatingLocalGroup: vi.fn(),
             setNewLocalGroupName: vi.fn(),
             setSelectedGroupKey,
-            setSelectedSource: vi.fn()
+            setSelectedSource: vi.fn(),
+            targetUserId: overrides.targetUserId ?? 'usr_self'
         })
     );
     return { ...hook, setAvatarHistory, setSelectedGroupKey };
@@ -164,6 +166,22 @@ describe('useFavoritesItemActions', () => {
                 title: 'view.favorite.success.avatar_history_cleared'
             })
         );
+    });
+
+    it('clears the focused account history instead of the active account one', async () => {
+        mocks.confirm.mockResolvedValue({ ok: true, value: undefined });
+        mocks.clearAvatarHistory.mockResolvedValue(undefined);
+        const rendered = renderActions({
+            kind: 'avatar',
+            selectedSource: 'history',
+            targetUserId: 'usr_other'
+        });
+
+        await act(async () =>
+            rendered.result.current.handleAvatarHistoryClear()
+        );
+
+        expect(mocks.clearAvatarHistory).toHaveBeenCalledWith('usr_other');
     });
 
     it('does not send an invite after the confirmation is cancelled', async () => {

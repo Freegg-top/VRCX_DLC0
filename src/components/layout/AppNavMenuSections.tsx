@@ -4,10 +4,20 @@ import {
     PlusIcon,
     CircleHelpIcon
 } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ShortcutKey } from '@/components/keyboard/ShortcutHintPanel';
 import { cn } from '@/lib/utils';
+import { Button } from '@/ui/shadcn/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle
+} from '@/ui/shadcn/dialog';
 import {
     SidebarContent,
     SidebarFooter,
@@ -29,6 +39,13 @@ import {
     NavMenuFolderItem
 } from './AppNavMenuParts';
 import type { NavMenuItem } from './navMenuModel';
+import { getUnsupportedNavKeyLabel } from './navUnsupportedKeys';
+
+/** 翻译函数的最小形状（i18next 的 t 满足；缺键时原样返回键名）。 */
+type TranslateKey = (
+    key: string,
+    options?: { defaultValue?: string }
+) => unknown;
 
 function AppNavCreateDashboardHeader({
     visible,
@@ -70,30 +87,63 @@ function AppNavCreateDashboardHeader({
     );
 }
 
-// 旧版布局迁移过来时，未移植功能的条目 key 会被丢弃。这里给一个禁用态的弱化条目，
-// 悬停 title 里列出被忽略的 key，避免用户完全无感。
+/**
+ * 待支持条目的可读名：优先走语言包（主会话补键），缺键时用静态映射的兜底名，
+ * 映射里没有的 key 原样显示（保证以后新增的未知 key 也看得到）。
+ */
+function unsupportedKeyLabel(key: string, t: TranslateKey): string {
+    const entry = getUnsupportedNavKeyLabel(key);
+    if (!entry) {
+        return key;
+    }
+    const translated = t(entry.i18nKey, { defaultValue: entry.fallback });
+    // i18next 缺键时原样返回键名（测试里的 t 也是）：这种情况下用兜底名。
+    return typeof translated === 'string' && translated !== entry.i18nKey
+        ? translated
+        : entry.fallback;
+}
+
+// 旧版布局迁移过来时，未移植功能的条目 key 会被丢弃。这里给一条可点击的提示：
+// 点开列出各项的可读名称，并提供「清理失效条目」（把净化后的布局写回配置，
+// 清理后这条提示消失）。悬停 title 同样列出可读名称。
 function AppNavUnsupportedNotice({
-    unsupportedKeys
+    unsupportedKeys,
+    onCleanUnsupportedKeys
 }: {
     unsupportedKeys: string[];
+    onCleanUnsupportedKeys: () => void | Promise<void>;
 }) {
     const { t } = useTranslation();
+    const [dialogOpen, setDialogOpen] = useState(false);
+    const [cleaning, setCleaning] = useState(false);
 
     if (!unsupportedKeys.length) {
         return null;
+    }
+
+    const labels = unsupportedKeys.map((key) => unsupportedKeyLabel(key, t));
+
+    async function handleClean() {
+        setCleaning(true);
+        try {
+            await onCleanUnsupportedKeys();
+            setDialogOpen(false);
+        } catch {
+            // 保存失败：对话框保持打开（调用方已经提示错误）。
+        } finally {
+            setCleaning(false);
+        }
     }
 
     return (
         <SidebarMenuItem>
             <SidebarMenuButton
                 type="button"
-                disabled
-                title={unsupportedKeys.join('\n')}
+                title={labels.join('\n')}
                 className={cn(
-                    // 禁用态默认 pointer-events-none，会让原生 title 无法悬停出现，这里恢复悬停；
-                    // 按钮本身仍是 disabled，点击不会触发任何行为。
-                    'text-sidebar-foreground/45 pointer-events-auto! cursor-not-allowed [&_.lucide]:opacity-50'
+                    'text-sidebar-foreground/65 [&_.lucide]:opacity-70'
                 )}
+                onClick={() => setDialogOpen(true)}
             >
                 <CircleHelpIcon />
                 <span>
@@ -102,6 +152,53 @@ function AppNavUnsupportedNotice({
                     })}
                 </span>
             </SidebarMenuButton>
+            <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+                <DialogContent className="sm:max-w-sm">
+                    <DialogHeader>
+                        <DialogTitle>
+                            {t('nav.unsupported_dialog.title')}
+                        </DialogTitle>
+                        <DialogDescription>
+                            {t('nav.unsupported_dialog.description')}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <ul className="flex max-h-[40vh] flex-col gap-1 overflow-auto py-1">
+                        {unsupportedKeys.map((key, index) => (
+                            <li
+                                key={key}
+                                className="flex items-center gap-2 rounded-md border px-2 py-1.5 text-sm"
+                            >
+                                <span className="min-w-0 flex-1 truncate">
+                                    {labels[index]}
+                                </span>
+                                <span className="text-muted-foreground shrink-0 text-xs">
+                                    {key}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setDialogOpen(false)}
+                        >
+                            {t('common.actions.cancel')}
+                        </Button>
+                        <Button
+                            type="button"
+                            size="sm"
+                            disabled={cleaning}
+                            onClick={() => {
+                                void handleClean();
+                            }}
+                        >
+                            {t('nav.unsupported_dialog.clean')}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </SidebarMenuItem>
     );
 }
@@ -109,6 +206,7 @@ function AppNavUnsupportedNotice({
 function AppNavMenuContent({
     menuItems,
     unsupportedKeys,
+    onCleanUnsupportedKeys,
     isCollapsed,
     shortcutHintsVisible,
     shortcutPositionByIndex,
@@ -126,6 +224,8 @@ function AppNavMenuContent({
 }: NavMenuActionHandlers & {
     menuItems: NavMenuItem[];
     unsupportedKeys: string[];
+    /** 「清理失效条目」：把净化后的布局写回配置（navMenuModel 的 sanitize 路径）。 */
+    onCleanUnsupportedKeys: () => void | Promise<void>;
     isCollapsed: boolean;
     shortcutHintsVisible: boolean;
     shortcutPositionByIndex: ReadonlyMap<string, number>;
@@ -213,6 +313,7 @@ function AppNavMenuContent({
                             })}
                             <AppNavUnsupportedNotice
                                 unsupportedKeys={unsupportedKeys}
+                                onCleanUnsupportedKeys={onCleanUnsupportedKeys}
                             />
                         </SidebarMenu>
                     </SidebarGroupContent>

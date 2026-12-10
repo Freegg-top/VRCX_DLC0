@@ -10,9 +10,10 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use vrcx_0_application::accounts::{
-    WarmSyncAccount, WarmSyncFetch, WarmSyncFetchKind, WarmSyncFetchResult, WarmSyncFriendPresence,
-    WarmSyncFriendRow, WarmSyncFriendState, WarmSyncFriendUpsert, WarmSyncNotificationWrite,
-    WarmSyncRemote, WarmSyncSession, WarmSyncSessionFuture, WarmSyncStore,
+    FriendPresenceStateRow, WarmSyncAccount, WarmSyncFetch, WarmSyncFetchKind, WarmSyncFetchResult,
+    WarmSyncFriendPresence, WarmSyncFriendRow, WarmSyncFriendState, WarmSyncFriendUpsert,
+    WarmSyncNotificationWrite, WarmSyncRemote, WarmSyncSession, WarmSyncSessionFuture,
+    WarmSyncStore,
 };
 use vrcx_0_application_core::{Error, WebClient};
 use vrcx_0_contracts::feed_live::FeedLiveEntry;
@@ -249,6 +250,31 @@ impl WarmSyncStore for LocalWarmSyncStore {
         };
         write_realtime_batch(&self.db, &OwnerId::new(owner_user_id), &batch)?;
         Ok(())
+    }
+
+    fn write_friend_presence_states(
+        &self,
+        owner_user_id: &str,
+        rows: &[FriendPresenceStateRow],
+    ) -> Result<()> {
+        // 与第二通道连接刷新同一张表、同一份单调写入路径：温备轮不会把
+        // 副通道刚写下的新状态盖回旧值。
+        Ok(vrcx_0_persistence::realtime::friend_presence_state_upsert(
+            &self.db,
+            owner_user_id,
+            &rows
+                .iter()
+                .map(
+                    |row| vrcx_0_persistence::realtime::FriendPresenceSnapshotRow {
+                        user_id: row.user_id.clone(),
+                        state: row.state.clone(),
+                        location: row.location.clone(),
+                        platform: row.platform.clone(),
+                        updated_at: row.updated_at.clone(),
+                    },
+                )
+                .collect::<Vec<_>>(),
+        )?)
     }
 
     fn write_notifications(
@@ -868,4 +894,58 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+#[test]
+fn presence_state_writes_reach_the_roster_read_model_as_active() {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!(
+        "vrcx-0-warm-sync-presence-state-{}-{nonce}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = Arc::new(DatabaseService::new(&dir.join("VRCX-0.sqlite3")).unwrap());
+    let store = LocalWarmSyncStore::new(Arc::clone(&db));
+    store
+        .write_friend_roster(
+            "usr_owner",
+            &[WarmSyncFriendUpsert {
+                user_id: "usr_friend".into(),
+                display_name: "Friend".into(),
+                trust_level: "Known".into(),
+                friend_number: 1,
+                avatar_url: String::new(),
+                profile_json: None,
+            }],
+            &[],
+        )
+        .unwrap();
+
+    // 与第二通道连接刷新同一套写入：三档快照。
+    store
+        .write_friend_presence_states(
+            "usr_owner",
+            &[FriendPresenceStateRow {
+                user_id: "usr_friend".into(),
+                state: "active".into(),
+                location: String::new(),
+                platform: "web".into(),
+                updated_at: "2026-12-11T00:00:00Z".into(),
+            }],
+        )
+        .unwrap();
+
+    let rows =
+        vrcx_0_persistence::account_overview::account_friend_roster_rows(&db, "usr_owner").unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].state.as_deref(), Some("active"));
+    assert_eq!(rows[0].location, None);
+    assert_eq!(
+        rows[0].last_seen_at.as_deref(),
+        Some("2026-12-11T00:00:00Z")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

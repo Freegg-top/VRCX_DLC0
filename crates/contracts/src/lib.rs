@@ -11,6 +11,7 @@ pub mod community_theme_protocol;
 mod data_dir_migration;
 pub mod database_maintenance;
 mod database_upgrade;
+pub mod dlcx_watch;
 mod entity_cache;
 pub mod external_api;
 mod favorites;

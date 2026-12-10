@@ -81,6 +81,11 @@ interface UserEndpointInput {
 
 interface MutualFriendsInput extends UserEndpointInput {
     signal?: AbortSignal;
+    /**
+     * 动作身份（多账号）：以该已保存账号的身份拉共同好友。
+     * 缺省 = 活跃会话（命令不带该字段，零回归）。
+     */
+    actingUserId?: string;
 }
 
 const MUTUAL_FRIENDS_REQUEST_CONCURRENCY = 3;
@@ -362,29 +367,44 @@ async function getRepresentedGroup({ userId, force = false }: UserGroupsInput) {
     });
 }
 
-async function getAllMutualFriends({ userId, signal }: MutualFriendsInput) {
+async function getAllMutualFriends({
+    userId,
+    signal,
+    actingUserId
+}: MutualFriendsInput) {
     const normalizedUserId = userId?.trim() ?? '';
     if (!normalizedUserId) {
         throw new Error(
             'UserProfileRepository.getAllMutualFriends requires a user id.'
         );
     }
+    const normalizedActingUserId = actingUserId?.trim() || null;
 
     const { rows, persisted } = await limitMutualFriendsRequest(() => {
         signal?.throwIfAborted();
-        return commands.appUserMutualFriendsListGet({
-            userId: normalizedUserId
-        });
+        // 末尾可选参数：缺省传 null = 活跃会话（Rust 侧 Option 视同不传）。
+        return commands.appUserMutualFriendsListGet(
+            { userId: normalizedUserId },
+            normalizedActingUserId
+        );
     });
     const candidates: unknown[] = rows;
     const mutualFriendRows = candidates.filter(isUserMutualFriendRow);
-    setCachedQueryData(
-        queryKeys.userMutualFriends(
-            normalizedUserId,
-            DEFAULT_VRCHAT_API_ENDPOINT
-        ),
-        mutualFriendRows
-    );
+    // 共同好友是「以某个账号身份」的结果：切身份时写进带身份后缀的键，
+    // 绝不覆盖主会话那条共享缓存（否则聚焦副号的反查会污染活跃账号的读数）。
+    const cacheKey = normalizedActingUserId
+        ? [
+              ...queryKeys.userMutualFriends(
+                  normalizedUserId,
+                  DEFAULT_VRCHAT_API_ENDPOINT
+              ),
+              { actingUserId: normalizedActingUserId }
+          ]
+        : queryKeys.userMutualFriends(
+              normalizedUserId,
+              DEFAULT_VRCHAT_API_ENDPOINT
+          );
+    setCachedQueryData(cacheKey, mutualFriendRows);
     return {
         rows: mutualFriendRows,
         persisted

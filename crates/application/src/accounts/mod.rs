@@ -9,6 +9,7 @@
 //! 只从 saved credentials 里恢复每个账号自己的 cookie 快照。
 
 mod acting;
+mod presence;
 mod secondary_realtime;
 mod warm_sync;
 
@@ -22,16 +23,22 @@ pub use acting::{
     acting_client_unavailable, acting_target, resolve_acting, ActingAccountClient,
     ActingAccountFuture, ActingRequest, ACTING_ACCOUNT_CREDENTIALS_EXPIRED,
 };
+pub use presence::{
+    api_row_presence_view, FriendPresenceKind, FriendPresenceStateRow, FRIEND_STATE_ACTIVE,
+    FRIEND_STATE_OFFLINE, FRIEND_STATE_ONLINE, FRIEND_UNKNOWN_ONLINE_LOCATION,
+};
 pub use secondary_realtime::{
     account_realtime_enabled, SavedCredentialRealtimeAccountSource, SecondaryGroupInstancesFuture,
     SecondaryGroupOrderSource, SecondaryRealtimeAccount, SecondaryRealtimeAccountSource,
-    SecondaryRealtimeAccountStatus, SecondaryRealtimeChannelState, SecondaryRealtimeFuture,
-    SecondaryRealtimeProfileFuture, SecondaryRealtimeRemote, SecondaryRealtimeRosterRow,
-    SecondaryRealtimeRuntime, SecondaryRealtimeRuntimeDeps, SecondaryRealtimeStore,
-    SecondaryRealtimeSyncTrigger, SecondarySelfUpdateProjection, WarmSyncStartTrigger,
-    ACCOUNT_REALTIME_CONFIG_KEY_PREFIX, REALTIME_CHANNEL_STATE_KEY_SUFFIX,
-    SECONDARY_GROUP_INSTANCE_CADENCE, SECONDARY_REALTIME_RECONNECT_INITIAL,
-    SECONDARY_REALTIME_RECONNECT_MAX, SECONDARY_REALTIME_START_SYNC_MIN_INTERVAL,
+    SecondaryRealtimeAccountStatus, SecondaryRealtimeChannelState,
+    SecondaryRealtimeFriendRosterFuture, SecondaryRealtimeFuture, SecondaryRealtimeProfileFuture,
+    SecondaryRealtimeRemote, SecondaryRealtimeRosterRow, SecondaryRealtimeRuntime,
+    SecondaryRealtimeRuntimeDeps, SecondaryRealtimeStore, SecondaryRealtimeSyncTrigger,
+    SecondarySelfUpdateProjection, WarmSyncStartTrigger, ACCOUNT_REALTIME_CONFIG_KEY_PREFIX,
+    REALTIME_CHANNEL_STATE_KEY_SUFFIX, SECONDARY_GROUP_INSTANCE_CADENCE,
+    SECONDARY_REALTIME_RECONNECT_INITIAL, SECONDARY_REALTIME_RECONNECT_MAX,
+    SECONDARY_REALTIME_START_SYNC_MIN_INTERVAL, SECONDARY_ROSTER_PAGE_SIZE,
+    SECONDARY_ROSTER_REFRESH_MIN_INTERVAL,
 };
 pub use vrcx_0_contracts::account::{
     AccountMultiAccountSettings, AccountPresence, AccountPresenceState, AccountRealtimeSettings,

@@ -12,7 +12,8 @@ export type StatusBarVisibilityKey =
     | 'uptime'
     | 'zoom'
     | 'clocks'
-    | 'servers';
+    | 'servers'
+    | 'dlcx';
 
 export type StatusBarVisibility = Record<StatusBarVisibilityKey, boolean>;
 

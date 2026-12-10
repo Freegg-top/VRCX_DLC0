@@ -38,7 +38,8 @@ export function useModerationPageController({
     const shiftHeld = useShiftKeyHeld();
     const actions = useModerationRowActions({
         setDetail: rowsState.setDetail,
-        setRows: rowsState.setRows
+        setRows: rowsState.setRows,
+        reloadRows: rowsState.reloadRows
     });
     const columns = useModerationColumns({
         deletingModerationKey: actions.deletingModerationKey,

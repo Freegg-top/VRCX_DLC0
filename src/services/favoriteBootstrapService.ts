@@ -1,7 +1,14 @@
 import { commands, type RawJson } from '@/platform/tauri/bindings';
+import { resolveActingUserId } from '@/services/actingIdentityService';
 import { isRecord } from '@/shared/utils/record';
-import { useFavoriteStore } from '@/state/favoriteStore';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
+import {
+    resolveFavoritesTargetUserId,
+    useFavoriteStore
+} from '@/state/favoriteStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSessionStore } from '@/state/sessionStore';
 
@@ -38,16 +45,28 @@ function getDisplayName(user: Record<string, unknown> | null | undefined) {
     );
 }
 
-function favoriteBootstrapKey(userId: string, endpoint = '') {
-    return `${userId}\u0000${endpoint}`;
+function favoriteBootstrapKey(
+    userId: string,
+    endpoint = '',
+    actingUserId: string | null = null
+) {
+    return `${userId}\u0000${endpoint}\u0000${actingUserId ?? ''}`;
 }
 
+/**
+ * 结果是否仍然「对当前目标账号有效」。
+ *
+ * 判据是**请求时带的目标账号**（聚焦账号或会话账号）现在还是不是目标 ——
+ * 不再用活跃 `currentUserId` 二次否决：聚焦非活跃账号时活跃账号本来就不同，
+ * 旧判据会把副号的收藏结果整份当 stale 丢掉。
+ * 聚焦切换 / 会话轮换 / 端点变更 / 登出仍然会让在途结果作废。
+ */
 function isCurrentFavoriteBootstrapTarget(userId: string, endpoint = '') {
     const runtimeState = useRuntimeStore.getState();
     const sessionState = useSessionStore.getState();
 
     return (
-        runtimeState.auth.currentUserId === userId &&
+        resolveFavoritesTargetUserId() === userId &&
         runtimeState.auth.currentUserEndpoint === endpoint &&
         sessionState.isLoggedIn &&
         sessionState.sessionPhase === 'ready'
@@ -58,8 +77,10 @@ async function runFavoriteBootstrap({
     userId,
     endpoint = '',
     currentUserSnapshot,
+    actingUserId,
     isCurrentTarget
 }: FavoriteBootstrapOptions & {
+    actingUserId: string | null;
     isCurrentTarget: () => boolean;
 }): Promise<FavoriteBootstrapResult> {
     const currentSnapshot = isRecord(currentUserSnapshot)
@@ -73,7 +94,11 @@ async function runFavoriteBootstrap({
     }
 
     const displayName = getDisplayName(currentSnapshot) || normalizedUserId;
-    const friendRosterById = useFriendRosterStore.getState().friendsById;
+    // 切身份（聚焦副号）时不能拿活跃账号的名册去映射副号的收藏好友：
+    // 后端查不到就回退到收藏自身的 favoriteId（即好友 userId），这才是对的。
+    const friendRosterById = actingUserId
+        ? {}
+        : useFriendRosterStore.getState().friendsById;
 
     useFavoriteStore
         .getState()
@@ -90,12 +115,16 @@ async function runFavoriteBootstrap({
             `Loading favorites baseline for ${displayName}.`
         );
 
-    const result = await commands.appSocialFavoritesBaselineGet({
-        userId: normalizedUserId,
-        endpoint,
-        currentUserSnapshot: currentSnapshot,
-        friendRosterById
-    });
+    const result = await commands.appSocialFavoritesBaselineGet(
+        {
+            userId: normalizedUserId,
+            endpoint,
+            currentUserSnapshot: currentSnapshot,
+            friendRosterById
+        },
+        // 聚焦非活跃账号 → 后端以该账号的会话取收藏；null = 活跃会话（零回归）。
+        actingUserId
+    );
     const snapshot = result.snapshot;
 
     if (result.stale || !snapshot) {
@@ -150,7 +179,15 @@ export function bootstrapFavorites(
         );
     }
 
-    const activeKey = favoriteBootstrapKey(normalizedUserId, options.endpoint);
+    // 动作身份在**发起请求时**现算：聚焦非活跃账号 → 该账号；否则 null = 活跃会话。
+    // 调用方不必各自再算一遍（少一处漏传就少一处「聚焦仍读活跃账号」）。
+    const actingUserId = resolveActingUserId() ?? null;
+
+    const activeKey = favoriteBootstrapKey(
+        normalizedUserId,
+        options.endpoint,
+        actingUserId
+    );
     const activeHydration = activeHydrations.get(activeKey);
     if (activeHydration && !activeHydration.invalidated) {
         return activeHydration.promise;
@@ -181,11 +218,18 @@ export function bootstrapFavorites(
     };
     const unsubscribeSession = useSessionStore.subscribe(invalidateIfStale);
     const unsubscribeRuntime = useRuntimeStore.subscribe(invalidateIfStale);
+    // 聚焦切换同样会让在途结果作废：旧账号的收藏不能落进新账号的 scope。
+    const unsubscribeScope = useAccountScopeStore.subscribe(invalidateIfStale);
+    const unsubscribeMultiAccount =
+        useMultiAccountStore.subscribe(invalidateIfStale);
+    const unsubscribeRegistry =
+        useAccountRegistryStore.subscribe(invalidateIfStale);
 
     hydration.promise = runFavoriteBootstrap({
         ...options,
         userId: normalizedUserId,
         currentUserSnapshot,
+        actingUserId,
         isCurrentTarget
     })
         .catch((error: unknown) => {
@@ -210,6 +254,9 @@ export function bootstrapFavorites(
         .finally(() => {
             unsubscribeSession();
             unsubscribeRuntime();
+            unsubscribeScope();
+            unsubscribeMultiAccount();
+            unsubscribeRegistry();
             if (activeHydrations.get(activeKey) === hydration) {
                 activeHydrations.delete(activeKey);
             }

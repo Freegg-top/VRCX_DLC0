@@ -1,8 +1,8 @@
 import { GlobeIcon, RefreshCwIcon, ShuffleIcon } from 'lucide-react';
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useShallow } from 'zustand/react/shallow';
 
+import { useMergedFriendRoster } from '@/components/accounts/useMergedFriendRoster';
 import { EmptyState } from '@/components/layout/PageScaffold';
 import type { FriendRecord } from '@/domain/friends/types';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
@@ -41,15 +41,38 @@ export function SearchHotTabPanel({ active }: { active: boolean }) {
     const [recentFriendCounts, setRecentFriendCounts] = useState<
         Partial<Record<SearchHotMode, Record<string, number>>>
     >({});
-    const friendsInWorlds = useFriendRosterStore(
-        useShallow((state) =>
-            active
-                ? state.onlineIds
-                      .map((friendId) => state.friendsById[friendId])
-                      .filter((friend) => friend && hotWorldIdOfFriend(friend))
-                : NO_FRIENDS
-        )
+    // 搜索是账号绑定页面（聚合态整页被门挡住）：活跃账号的内存名册交给合并名册
+    // 选择器，聚焦非活跃账号时它返回该账号自己的名册行 —— 否则热门世界卡片上的
+    // 「好友在这里」永远画的是活跃账号的好友。
+    const activeUserId = useFriendRosterStore((state) => state.currentUserId);
+    const friendsById = useFriendRosterStore((state) => state.friendsById);
+    const onlineIds = useFriendRosterStore((state) => state.onlineIds);
+    const activeIds = useFriendRosterStore((state) => state.activeIds);
+    const offlineIds = useFriendRosterStore((state) => state.offlineIds);
+    const orderedFriendIds = useFriendRosterStore(
+        (state) => state.orderedFriendIds
     );
+    const roster = useMergedFriendRoster({
+        activeUserId,
+        friendsById,
+        onlineIds,
+        activeIds,
+        offlineIds,
+        orderedFriendIds
+    });
+    const friendsInWorlds = useMemo<FriendRecord[]>(() => {
+        if (!active) {
+            return NO_FRIENDS;
+        }
+        const friends: FriendRecord[] = [];
+        for (const friendId of roster.onlineIds) {
+            const friend = roster.friendsById[friendId];
+            if (friend && hotWorldIdOfFriend(friend)) {
+                friends.push(friend);
+            }
+        }
+        return friends;
+    }, [active, roster]);
     const friendsByWorld = useMemo(
         () => groupFriendsByWorld(friendsInWorlds),
         [friendsInWorlds]

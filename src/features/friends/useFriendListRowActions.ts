@@ -1,12 +1,15 @@
 import {
     useCallback,
     useEffect,
+    useMemo,
     useRef,
     type Dispatch,
     type SetStateAction
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useMergedFriendRoster } from '@/components/accounts/useMergedFriendRoster';
+import { useMultiAccountUi } from '@/components/accounts/useMultiAccountMode';
 import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
 import {
     actionErrorTitle,
@@ -21,6 +24,7 @@ import friendRelationshipService from '@/services/friendRelationshipService';
 import { loadFriendMutualStats } from '@/services/friendStatsService';
 import { startMutualGraphFetch } from '@/services/mutualGraphFetchService';
 import { toast } from '@/services/toastService';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useFriendStatsStore } from '@/state/friendStatsStore';
 import { useModalStore } from '@/state/modalStore';
@@ -43,6 +47,61 @@ type MutualGraphSnapshotScope = {
     ownerUserId: string;
     runId?: number;
 };
+
+/**
+ * 当前列表的归属账号（批量命令只能以一个账号的身份跑）。
+ *
+ * 解析顺序：
+ * 1. 聚焦账号 —— 页面是账号绑定页，屏幕上的行就是这个账号的名册；
+ * 2. 聚合态（多账号且未聚焦）：行的显式 owner（合并名册给出的归属）唯一时用它，
+ *    跨了多个账号就解析不出来；
+ * 3. 单账号 / 总开关关：会话账号。
+ *
+ * 返回空串 = 解析不出归属账号 —— 只有这种情况才禁用批量拉取。
+ */
+function useListOwnerUserId(rosterRows: readonly FriendListRow[]): string {
+    const multiAccountUi = useMultiAccountUi();
+    const focusedUserId = useAccountScopeStore((state) => state.focusedUserId);
+    const sessionUserId = useRuntimeStore((state) => state.auth.currentUserId);
+    const roster = useMergedFriendRoster({
+        activeUserId: useFriendRosterStore((state) => state.currentUserId),
+        friendsById: useFriendRosterStore((state) => state.friendsById),
+        onlineIds: useFriendRosterStore((state) => state.onlineIds),
+        activeIds: useFriendRosterStore((state) => state.activeIds),
+        offlineIds: useFriendRosterStore((state) => state.offlineIds),
+        orderedFriendIds: useFriendRosterStore(
+            (state) => state.orderedFriendIds
+        )
+    });
+    // 聚合态：逐行取显式 owner，全部同属一个账号才认为「解析得出来」。
+    const explicitOwnerUserId = useMemo(() => {
+        const ownersByFriendId = roster.ownersByFriendId;
+        if (!ownersByFriendId) {
+            return '';
+        }
+        const distinct = new Set<string>();
+        for (const row of rosterRows) {
+            const friendId = normalizeId(row?.id);
+            const owners = friendId ? ownersByFriendId[friendId] : null;
+            for (const owner of owners ?? []) {
+                const ownerUserId = normalizeId(owner);
+                if (ownerUserId) {
+                    distinct.add(ownerUserId);
+                }
+            }
+        }
+        return distinct.size === 1 ? [...distinct][0] : '';
+    }, [roster.ownersByFriendId, rosterRows]);
+
+    if (!multiAccountUi) {
+        return normalizeId(sessionUserId);
+    }
+    const focused = normalizeId(focusedUserId);
+    if (focused) {
+        return focused;
+    }
+    return explicitOwnerUserId;
+}
 
 export function useFriendListRowActions({
     filteredRows,
@@ -95,8 +154,16 @@ export function useFriendListRowActions({
     );
     const handledMutualGraphRunRef = useRef('');
     const bulkUnfriendRunRef = useRef(0);
+    /**
+     * 批量命令的归属账号（解析规则见 useListOwnerUserId）：
+     * 聚合态用行的显式 owner，聚焦态用聚焦账号，单账号用会话账号。
+     * 解析不出来（聚合态下名册跨了多个账号）时为空串 —— 只有这种情况才禁用
+     * 「加载共同好友」「拉取缺失的字段」；聚焦副号不再是禁用理由
+     * （`appMutualGraphFetchStart` / `appFriendProfileLoadStart` 都已支持非活跃账号）。
+     */
+    const listOwnerUserId = useListOwnerUserId(rosterRows);
     const isMutualFetching =
-        mutualGraphOwnerUserId === currentUserId &&
+        mutualGraphOwnerUserId === listOwnerUserId &&
         (mutualGraphStatus === 'running' || mutualGraphStatus === 'cancelling');
     const isLoadingUserDetails =
         friendProfileLoadStatus === 'running' ||
@@ -507,12 +574,12 @@ export function useFriendListRowActions({
     }
 
     function loadFriendUserDetails() {
-        // 批量拉取好友资料是活跃会话的命令（无 actingUserId）：
-        // 聚焦非活跃账号时拉的是另一个账号的好友，与当前行无关 —— 拦下。
-        if (resolveActingUserId()) {
+        // 只有解析不出归属账号才拦（聚合态跨账号）；聚焦副号不再是理由 ——
+        // startFriendProfileLoad 自己会带上 actingUserId（后端早已支持非活跃账号）。
+        if (!listOwnerUserId) {
             toast.add({
                 type: 'warning',
-                title: t('accounts.only_active_actions')
+                title: t('accounts.aggregate.actions_locked')
             });
             return;
         }
@@ -534,22 +601,26 @@ export function useFriendListRowActions({
 
     async function loadMutualFriends() {
         if (
-            !currentUserId ||
+            !listOwnerUserId ||
             isMutualFetching ||
             useRoomMutualScanStore.getState().running
         ) {
             return;
         }
-        // 共同好友图按 ownerUserId 拉取，没有 actingUserId：
-        // 聚焦非活跃账号时「行是副号的、owner 是活跃账号的」—— 拦下。
-        if (resolveActingUserId()) {
-            toast.add({
-                type: 'warning',
-                title: t('accounts.only_active_actions')
-            });
+        // 任何账号的共同好友抓取都在跑时不再起新的（后端单通道）。
+        const mutualGraphState = useRuntimeStore.getState().mutualGraph;
+        if (
+            mutualGraphState.status === 'running' ||
+            mutualGraphState.status === 'cancelling'
+        ) {
             return;
         }
-        if (currentUserSnapshot?.hasSharedConnectionsOptOut) {
+        // 「已关闭共同好友显示」是活跃会话账号的快照：只有归属就是活跃账号时
+        // 才拦，聚焦副号时不能拿另一个账号的开关挡住它。
+        if (
+            currentUserSnapshot?.hasSharedConnectionsOptOut &&
+            listOwnerUserId === normalizeId(currentUserId)
+        ) {
             toast.add({
                 type: 'warning',
                 title: t(
@@ -576,8 +647,12 @@ export function useFriendListRowActions({
         });
         try {
             await startMutualGraphFetch({
-                ownerUserId: currentUserId,
-                endpoint: currentEndpoint,
+                // 图谱归属账号 = 列表归属账号（聚焦副号时就是副号，不是活跃账号）。
+                ownerUserId: listOwnerUserId,
+                endpoint:
+                    listOwnerUserId === normalizeId(currentUserId)
+                        ? currentEndpoint
+                        : '',
                 friendIds: friendSnapshot.map((friend) =>
                     normalizeId(friend?.id)
                 )

@@ -1,10 +1,10 @@
 import { ChevronsUpDownIcon, ChevronUpIcon, UserRoundIcon } from 'lucide-react';
-import type { ChangeEvent } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
-import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
+import { AccountSigil } from '@/components/accounts/AccountSigil';
 import {
     DateTimeRangePicker,
     type DateTimeRangeValue
@@ -59,14 +59,16 @@ import {
     type InstanceHistoryMode
 } from '@/features/instance-history/instanceHistoryDayMode';
 import { formatCompactDateTime, timeToText } from '@/lib/dateTime';
-import { useKnownUserFact } from '@/lib/useKnownUser';
+import { useKnownUserFact, useKnownUserFacts } from '@/lib/useKnownUser';
 import {
     knownUserName,
-    useKnownUserOptions,
+    useScopedKnownUserOptions,
     type KnownUserOption
 } from '@/lib/useKnownUserOptions';
 import { useTodayDate } from '@/lib/useTodayDate';
 import { cn } from '@/lib/utils';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useOwnerDataScope } from '@/state/ownerDataScope';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { Button } from '@/ui/shadcn/button';
 import { Field, FieldContent, FieldGroup, FieldLabel } from '@/ui/shadcn/field';
@@ -102,29 +104,32 @@ import { useInstanceHistoryRowsController } from './useInstanceHistoryRowsContro
 type TargetOption = {
     value: string;
     label: string;
+    /** 聚合态的「自己」行：文本 + 账号纹章（多账号同名时靠它区分）。 */
+    labelNode?: ReactNode;
     user: KnownUserOption;
 };
 
 const CHART_LOADING_INDICATOR_DELAY_MS = 150;
 
 /**
- * 实例历史页（账号绑定页面）。
+ * 实例历史页（聚合 / 聚焦双态）。
  *
- * 实例历史与按日活动都读某个确定账号自己的分表 —— 聚合态整页不可用
- * （门挡住，页面主体的 hooks / 查询全部不跑）；聚焦某个账号后显示该账号的
- * 历史。路由与导航项保持可见可点。薄壳页（好友的活动记录）自动继承这层门。
+ * 数据范围由查询层按 owner scope 决定：
+ * - 聚合态：owner = 注册表全部账号（各账号分表合并），目标 userId 用选择器选中的那个；
+ * - 聚焦态：owner = 聚焦账号，默认目标就是聚焦账号自己；
+ * - 单账号 / 总开关关：owner 不传（活跃会话），行为与今天一致。
+ *
+ * 目标名单同样按 scope 派生（合并名册），不再用只有活跃账号好友的全局 userFacts。
  */
 export function InstanceHistoryPage({
     embedded = false,
     defaultMode
 }: { embedded?: boolean; defaultMode?: InstanceHistoryMode } = {}) {
     return (
-        <AccountBoundPageGate>
-            <InstanceHistoryPageContent
-                embedded={embedded}
-                defaultMode={defaultMode}
-            />
-        </AccountBoundPageGate>
+        <InstanceHistoryPageContent
+            embedded={embedded}
+            defaultMode={defaultMode}
+        />
     );
 }
 
@@ -178,8 +183,29 @@ function InstanceHistoryPageContent({
         location: string;
         leftAtMs: number;
     } | null>(null);
-    const activeUserId = paramUserId || normalizeUserId(currentUserId);
-    const isSelfScope = activeUserId === normalizeUserId(currentUserId);
+    const activeAccountId = normalizeUserId(currentUserId);
+    // 数据范围：null = 单账号（活跃会话），[focused] = 聚焦，[全部] = 聚合。
+    // 查询层（instanceHistoryScopedQueries / instanceActivityScopedQueries）按同一个
+    // scope 追加 ownerUserIds，页面这里只需要把「默认目标」与「名单」对齐到它。
+    const ownerScope = useOwnerDataScope();
+    const accountsById = useAccountRegistryStore((state) => state.accountsById);
+    const identitiesById = useAccountRegistryStore(
+        (state) => state.identitiesById
+    );
+    const scopedUserIds = useMemo(() => {
+        if (ownerScope?.length) {
+            return ownerScope;
+        }
+        return activeAccountId ? [activeAccountId] : [];
+    }, [activeAccountId, ownerScope]);
+    // 默认目标 = 当前视角账号自己：聚焦态是聚焦账号，聚合 / 单账号是活跃账号。
+    const selfUserId =
+        (ownerScope?.length === 1 ? normalizeUserId(ownerScope[0]) : '') ||
+        activeAccountId;
+    const activeUserId = paramUserId || selfUserId;
+    // 目标是不是「自己的某个账号」：聚合态下各账号都是自己，日期区间按自己处理。
+    const isSelfScope =
+        Boolean(activeUserId) && scopedUserIds.includes(activeUserId);
     const dateRange = dateRangeState.range;
     const activityRuntime = useInstanceActivityRuntime(activeUserId);
     const activitySettings = useInstanceActivitySettings();
@@ -191,70 +217,133 @@ function InstanceHistoryPageContent({
         selectedDate: isDayMode ? selectedDayForData : ''
     });
 
-    const otherKnownUsers = useKnownUserOptions({
-        enabled: targetPickerOpen,
+    // 目标名单按 scope 派生（聚合 = 各账号好友合并去重；聚焦 = 聚焦账号名册），
+    // 选择器关闭时也保持计算 —— 工具栏触发按钮的目标名要用它。
+    const otherKnownUsers = useScopedKnownUserOptions({
+        enabled: true,
         endpoint,
-        excludeUserId: currentUserId,
+        excludeUserIds: scopedUserIds,
         query: targetSearch
     });
-    const knownUsers = useMemo<KnownUserOption[]>(
+    const selfFactsById = useKnownUserFacts(scopedUserIds, { endpoint });
+    const selfOptions = useMemo<KnownUserOption[]>(
         () =>
-            currentUserId
-                ? [
-                      {
-                          id: currentUserId,
-                          displayName: currentUserDisplayName,
-                          endpoint
-                      },
-                      ...otherKnownUsers
-                  ]
-                : otherKnownUsers,
-        [currentUserDisplayName, currentUserId, endpoint, otherKnownUsers]
+            scopedUserIds.map((userId) => {
+                const account = accountsById[userId];
+                const fact = selfFactsById[userId];
+                return {
+                    id: userId,
+                    endpoint,
+                    displayName:
+                        account?.displayName ||
+                        fact?.displayName ||
+                        (userId === activeAccountId
+                            ? currentUserDisplayName
+                            : '') ||
+                        userId,
+                    username: account?.username || fact?.username || '',
+                    // 「自己」行的头像：注册表头像（= VRChat iconUrl）优先，
+                    // 缺失时回落到当前会话快照 / 已知用户事实 —— 没有 iconUrl 时
+                    // UserPickerRow 只能渲染占位图标，行与其它好友行对不齐。
+                    iconUrl: account?.avatarUrl || fact?.iconUrl || undefined
+                };
+            }),
+        [
+            accountsById,
+            activeAccountId,
+            currentUserDisplayName,
+            endpoint,
+            scopedUserIds,
+            selfFactsById
+        ]
     );
     const activeKnownUser = useKnownUserFact(activeUserId, { endpoint });
+    const selfLabel = t('view.instance_history.label.self');
+    const hasMultipleSelfAccounts = scopedUserIds.length > 1;
 
     const activeUserLabel =
-        (activeUserId && activeUserId === normalizeUserId(currentUserId)
-            ? t('view.instance_history.label.self')
+        (activeUserId && scopedUserIds.includes(activeUserId)
+            ? hasMultipleSelfAccounts
+                ? `${selfLabel} · ${
+                      knownUserName(
+                          selfOptions.find(
+                              (option) =>
+                                  normalizeUserId(option.id) === activeUserId
+                          )
+                      ) || activeUserId
+                  }`
+                : selfLabel
             : knownUserName(activeKnownUser)) ||
-        (activeUserId === currentUserId ? currentUserDisplayName : '') ||
+        knownUserName(
+            otherKnownUsers.find(
+                (user) => normalizeUserId(user.id) === activeUserId
+            )
+        ) ||
         t('view.instance_history.label.selected_user');
 
     const targetOptions = useMemo(() => {
         const query = targetSearch.trim().toLowerCase();
-        const selfId = normalizeUserId(currentUserId);
-        const options = knownUsers
-            .map((user): TargetOption => ({
-                value: normalizeUserId(user?.id),
-                label:
-                    normalizeUserId(user?.id) === normalizeUserId(currentUserId)
-                        ? t('view.instance_history.label.self')
-                        : knownUserName(user) ||
-                          t('view.instance_history.label.unnamed_user'),
-                user
-            }))
-            .filter((option) => {
-                if (!option.value) {
-                    return false;
-                }
-                if (!query) {
-                    return true;
-                }
-                return (
-                    option.label.toLowerCase().includes(query) ||
-                    option.value.toLowerCase().includes(query)
-                );
-            });
+        const options: TargetOption[] = [];
+        const pushOption = (option: TargetOption) => {
+            if (!option.value) {
+                return;
+            }
+            if (
+                query &&
+                !option.label.toLowerCase().includes(query) &&
+                !option.value.toLowerCase().includes(query)
+            ) {
+                return;
+            }
+            options.push(option);
+        };
 
-        const selfIndex = options.findIndex(
-            (option) => option.value === selfId
-        );
-        if (selfIndex > 0) {
-            const [selfOption] = options.splice(selfIndex, 1);
-            options.unshift(selfOption);
+        // 「自己」行永远排在最前，且按 scope 顺序逐账号列出（聚合态多条）。
+        for (const user of selfOptions) {
+            const value = normalizeUserId(user.id);
+            const name = knownUserName(user) || value;
+            const identity = identitiesById[value];
+            pushOption({
+                value,
+                label: hasMultipleSelfAccounts
+                    ? `${selfLabel} · ${name}`
+                    : selfLabel,
+                labelNode: hasMultipleSelfAccounts ? (
+                    <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="min-w-0 truncate">
+                            {selfLabel} · {name}
+                        </span>
+                        {identity ? (
+                            <AccountSigil
+                                identity={identity}
+                                size={14}
+                                label={name}
+                            />
+                        ) : null}
+                    </span>
+                ) : undefined,
+                user
+            });
+        }
+        for (const user of otherKnownUsers) {
+            pushOption({
+                value: normalizeUserId(user.id),
+                label:
+                    knownUserName(user) ||
+                    t('view.instance_history.label.unnamed_user'),
+                user
+            });
         }
         return options;
-    }, [currentUserId, knownUsers, targetSearch, t]);
+    }, [
+        hasMultipleSelfAccounts,
+        identitiesById,
+        otherKnownUsers,
+        selfLabel,
+        selfOptions,
+        t,
+        targetSearch
+    ]);
 
     const reloadDayData = useCallback(() => {
         setReloadToken((value) => value + 1);
@@ -476,7 +565,8 @@ function InstanceHistoryPageContent({
     }) {
         setSearchParams(
             buildInstanceHistorySearchParams({
-                currentUserId: normalizeUserId(currentUserId),
+                // 「自己」= 当前视角账号（聚焦账号 / 活跃账号）；选到它时 URL 不留 id。
+                currentUserId: selfUserId,
                 mode: nextMode,
                 userId: nextUserId
             })
@@ -496,7 +586,7 @@ function InstanceHistoryPageContent({
         if (!nextUserId) {
             return;
         }
-        const nextIsSelfScope = nextUserId === normalizeUserId(currentUserId);
+        const nextIsSelfScope = scopedUserIds.includes(nextUserId);
         setDateRangeState((currentState) =>
             resolveScopedInstanceHistoryDateRange({
                 isDayMode,
@@ -696,7 +786,14 @@ function InstanceHistoryPageContent({
                                                         }}
                                                     >
                                                         <UserPickerRow
-                                                            option={option}
+                                                            option={
+                                                                option.labelNode
+                                                                    ? {
+                                                                          ...option,
+                                                                          label: option.labelNode
+                                                                      }
+                                                                    : option
+                                                            }
                                                             selected={
                                                                 option.value ===
                                                                 activeUserId

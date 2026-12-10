@@ -11,7 +11,13 @@ import { toast } from '@/services/toastService';
 import { isRecord } from '@/shared/utils/record';
 import { normalizeString } from '@/shared/utils/string';
 import { useFavoriteImportStore } from '@/state/favoriteImportStore';
-import { useFavoriteStore } from '@/state/favoriteStore';
+import {
+    ACTING_UNSUPPORTED_WRITE_LOCKED_I18N_KEY,
+    isActingUnsupportedWriteLocked,
+    resolveFavoritesTargetUserId,
+    resolveFavoritesTargetUserSnapshot,
+    useFavoriteStore
+} from '@/state/favoriteStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
 import { bootstrapFavorites } from './favoriteBootstrapService';
@@ -56,12 +62,15 @@ function normalizeFavoriteType(
         : fallback;
 }
 
-function getRuntimeAuth() {
+function getTargetAuth() {
     const runtimeState = useRuntimeStore.getState();
+    // 目标账号（聚焦账号 / 会话账号），不是活跃账号：导入页在聚焦态下展示的是
+    // 该账号的收藏，导入完成后必须按**同一个账号**重拉快照。
+    const targetUserId = resolveFavoritesTargetUserId();
     return {
         endpoint: runtimeState.auth.currentUserEndpoint || '',
-        currentUserId: runtimeState.auth.currentUserId || '',
-        currentUserSnapshot: runtimeState.auth.currentUserSnapshot || null
+        currentUserId: targetUserId,
+        currentUserSnapshot: resolveFavoritesTargetUserSnapshot(targetUserId)
     };
 }
 
@@ -80,7 +89,7 @@ function getRemoteFavoriteGroups(type: FavoriteImportKind | null) {
 }
 
 function refreshFavoritesSnapshot() {
-    const auth = getRuntimeAuth();
+    const auth = getTargetAuth();
     if (!auth.currentUserId || !auth.currentUserSnapshot) {
         return Promise.resolve();
     }
@@ -365,6 +374,11 @@ async function runFavoriteImport({
     target: FavoriteImportTarget | null;
     sessionId: number;
 }): Promise<FavoriteImportStatus> {
+    // 安全锁（临时）：后端 appFavoriteImportStart 还没接 acting，聚焦副号时它会静默
+    // 写到会话账号 —— 在 acting 到位之前一律拦下（调用方会把错误写进对话框错误列表）。
+    if (isActingUnsupportedWriteLocked()) {
+        throw new Error(i18n.t(ACTING_UNSUPPORTED_WRITE_LOCKED_I18N_KEY));
+    }
     const store = useFavoriteImportStore.getState();
     store.setLoading(true);
     setProgress(operation, 0, ids.length);

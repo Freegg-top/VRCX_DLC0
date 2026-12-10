@@ -22,7 +22,9 @@ vi.mock('@/platform/tauri/bindings', async () =>
 vi.mock('@/repositories/configRepository', () => ({
     default: {
         getString: vi.fn(() => Promise.resolve(null)),
-        setString: vi.fn(() => Promise.resolve())
+        getBool: vi.fn(() => Promise.resolve(false)),
+        setString: vi.fn(() => Promise.resolve()),
+        setBool: vi.fn(() => Promise.resolve())
     }
 }));
 

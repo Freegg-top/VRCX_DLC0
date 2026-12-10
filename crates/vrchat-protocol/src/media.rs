@@ -213,19 +213,32 @@ pub fn asset_upload_input(
     input: MediaAssetUploadRequest,
 ) -> Result<(MediaAssetKind, VrchatRequest), HttpApiError> {
     let (asset_kind, request) = match input {
-        MediaAssetUploadRequest::Gallery { image_data } => (
+        MediaAssetUploadRequest::Gallery {
+            image_data,
+            acting_user_id: _,
+        } => (
             MediaAssetKind::Gallery,
             tagged_image_upload_input(endpoint, image_data, "gallery", false)?,
         ),
-        MediaAssetUploadRequest::Icons { image_data } => (
+        MediaAssetUploadRequest::Icons {
+            image_data,
+            acting_user_id: _,
+        } => (
             MediaAssetKind::Icons,
             tagged_image_upload_input(endpoint, image_data, "icon", true)?,
         ),
-        MediaAssetUploadRequest::Emojis { image_data, params } => (
+        MediaAssetUploadRequest::Emojis {
+            image_data,
+            params,
+            acting_user_id: _,
+        } => (
             MediaAssetKind::Emojis,
             image_upload_input(endpoint, "file/image", image_data, params, true)?,
         ),
-        MediaAssetUploadRequest::Stickers { image_data } => (
+        MediaAssetUploadRequest::Stickers {
+            image_data,
+            acting_user_id: _,
+        } => (
             MediaAssetKind::Stickers,
             sticker_upload_input(endpoint, image_data)?,
         ),
@@ -233,6 +246,7 @@ pub fn asset_upload_input(
             image_data,
             crop_white_border,
             params,
+            acting_user_id: _,
         } => (
             MediaAssetKind::Prints,
             print_upload_input(endpoint, image_data, crop_white_border, params)?,

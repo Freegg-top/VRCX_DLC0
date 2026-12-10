@@ -1095,10 +1095,13 @@ export const commands = {
             'app__mutual_graph_friend_refresh',
             { input }
         ),
-    appUserMutualFriendsListGet: (input: UserMutualFriendsListInput) =>
+    appUserMutualFriendsListGet: (
+        input: UserMutualFriendsListInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<UserMutualFriendsListOutput>(
             'app__user_mutual_friends_list_get',
-            { input }
+            { input, actingUserId }
         ),
     /**
      *  关注玩家的共同好友快照（档案对话框「共同好友」页签数据通路）。
@@ -1364,10 +1367,13 @@ export const commands = {
             'app__friend_log_current_list',
             { userId }
         ),
-    appFriendLogHistoryQuery: (query: FriendLogHistoryQueryInput) =>
-        __TAURI_INVOKE<FriendLogHistoryOutput[]>(
+    appFriendLogHistoryQuery: (
+        query: FriendLogHistoryQueryInput,
+        ownerUserIds: OwnerId[] | null
+    ) =>
+        __TAURI_INVOKE<FriendLogHistoryRowOutput[]>(
             'app__friend_log_history_query',
-            { query }
+            { query, ownerUserIds }
         ),
     appFriendLogHistoryDelete: (
         userId: string,
@@ -1477,6 +1483,20 @@ export const commands = {
         __TAURI_INVOKE<number>('app__runtime_discord_reconcile_request'),
     appRuntimeBackgroundJobRecord: (input: RuntimeJobRecordInput) =>
         __TAURI_INVOKE<void>('app__runtime_background_job_record', { input }),
+    /**
+     *  启动 DLCX 云端观测流 (SSE)。
+     *
+     *  参数顺序固定为 `base_url`, `license_key`; JS 侧按 Tauri 默认规则传
+     *  `{ baseUrl, licenseKey }`。同一时刻只允许一条流: 重复调用会先停掉旧流
+     *  (旧任务 abort 且不再发事件)。`base_url` 非 https 或非法时直接返回错误,
+     *  不发射任何事件。
+     *
+     *  状态与数据经两条全局事件下发: `dlcx-watch-state` / `dlcx-watch-chunk`。
+     */
+    appDlcxWatchStart: (baseUrl: string, licenseKey: string) =>
+        __TAURI_INVOKE<null>('app_dlcx_watch_start', { baseUrl, licenseKey }),
+    /**  停止 DLCX 云端观测流 (幂等)。不发射事件, 由前端自行维护展示状态。 */
+    appDlcxWatchStop: () => __TAURI_INVOKE<null>('app_dlcx_watch_stop'),
     appExternalApiAvatarSearchGet: (input: ExternalApiAvatarSearchInput) =>
         __TAURI_INVOKE<ExternalApiAvatarSearchResponse>(
             'app__external_api_avatar_search_get',
@@ -1661,10 +1681,13 @@ export const commands = {
             input,
             actingUserId
         }),
-    appVrchatFavoriteGroupsGet: (input: VrchatFavoriteGroupsInput) =>
+    appVrchatFavoriteGroupsGet: (
+        input: VrchatFavoriteGroupsInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_favorite_groups_get',
-            { input }
+            { input, actingUserId }
         ),
     /**  远程收藏分组清空；`actingUserId` 语义同上。 */
     appVrchatFavoriteGroupClear: (
@@ -1684,10 +1707,13 @@ export const commands = {
             'app__vrchat_favorite_group_save',
             { input, actingUserId }
         ),
-    appVrchatFavoriteWorldsGet: (input: VrchatFavoriteWorldsInput) =>
+    appVrchatFavoriteWorldsGet: (
+        input: VrchatFavoriteWorldsInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_favorite_worlds_get',
-            { input }
+            { input, actingUserId }
         ),
     /**
      *  本地收藏添加；`ownerUserId` 指定写到哪个账号的 owner 范围
@@ -2113,8 +2139,17 @@ export const commands = {
         __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_media_prints_get', {
             input
         }),
-    appVrchatPrintsFavoritesList: () =>
-        __TAURI_INVOKE<PrintFavoriteState>('app__vrchat_prints_favorites_list'),
+    /**
+     *  打印收藏列表：本地 per-owner 数据（不发远程请求）。
+     *
+     *  `actingUserId` 为 Some(其他已保存账号) 时读该账号自己的收藏行；
+     *  缺省 / 与活跃账号相同 = 活跃会话（与改造前完全一致）。
+     */
+    appVrchatPrintsFavoritesList: (actingUserId: OwnerId | null) =>
+        __TAURI_INVOKE<PrintFavoriteState>(
+            'app__vrchat_prints_favorites_list',
+            { actingUserId }
+        ),
     appVrchatPrintsFavoriteSet: (input: VrchatPrintFavoriteSetInput) =>
         __TAURI_INVOKE<PrintFavoriteState>('app__vrchat_prints_favorite_set', {
             input
@@ -2183,10 +2218,13 @@ export const commands = {
         __TAURI_INVOKE<RoomMutualCountsEntry[]>('app__room_mutual_counts_get', {
             input
         }),
-    appModerationSyncRefresh: (input: ModerationSyncRefreshInput) =>
+    appModerationSyncRefresh: (
+        input: ModerationSyncRefreshInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<ModerationSyncRefreshOutput>(
             'app__moderation_sync_refresh',
-            { input }
+            { input, actingUserId }
         ),
     appModerationSyncUpdate: (input: ModerationSyncMutationInput) =>
         __TAURI_INVOKE<ModerationSyncMutationOutput>(
@@ -2237,10 +2275,13 @@ export const commands = {
         __TAURI_INVOKE<SocialBaselineRefreshOutput>(
             'app__social_baseline_refresh'
         ),
-    appSocialFavoritesBaselineGet: (input: SocialFavoritesBaselineInput) =>
+    appSocialFavoritesBaselineGet: (
+        input: SocialFavoritesBaselineInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<SocialFavoritesBaselineOutput>(
             'app__social_favorites_baseline_get',
-            { input }
+            { input, actingUserId }
         ),
     appSocialFriendRosterBaselineGet: (
         input: SocialFriendRosterBaselineInput
@@ -2304,10 +2345,13 @@ export const commands = {
             'app__vrchat_tools_group_event_follow',
             { input }
         ),
-    appVrchatEconomyLicensedAvatarsGet: (input: VrchatEconomyPageInput) =>
+    appVrchatEconomyLicensedAvatarsGet: (
+        input: VrchatEconomyPageInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_economy_licensed_avatars_get',
-            { input }
+            { input, actingUserId }
         ),
     appVrchatEconomyPurchasesGet: (input: VrchatEconomyPurchasesInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
@@ -5130,6 +5174,35 @@ export type DesktopWidgetSnapshot = {
     clickThrough: boolean;
 };
 
+/**  `dlcx-watch-chunk` 事件 payload: 服务端原始文本块, 可能含半行。 */
+export type DlcxWatchChunkPayload = {
+    chunk: string;
+};
+
+/**
+ *  流连接状态。前端据此决定是否退避重连:
+ *  - `connecting` 握手中
+ *  - `live` 已收到 200, 开始推 chunk
+ *  - `error` 本次连接失败 (网络 / 握手超时 / 非 401/403 的 HTTP 错误), 可重连
+ *  - `expired` 握手 403: license 过期, 永久停止
+ *  - `invalid` 握手 401: license 无效, 永久停止
+ *  - `closed` 已建立的流 EOF 或读中断, 可重连
+ */
+export type DlcxWatchState =
+    | 'connecting'
+    | 'live'
+    | 'error'
+    | 'expired'
+    | 'invalid'
+    | 'closed';
+
+/**  `dlcx-watch-state` 事件 payload。 */
+export type DlcxWatchStatePayload = {
+    state: DlcxWatchState;
+    message: string | null;
+    httpStatus: number | null;
+};
+
 export type EmojiLoopStyle = 'pingpong';
 
 export type EmojiUploadParams =
@@ -5989,18 +6062,6 @@ export type FriendLogHistoryEntryInput = {
     friendNumber?: JsonValue;
 };
 
-export type FriendLogHistoryOutput = {
-    rowId: number;
-    createdAt: string;
-    type: string;
-    userId: string;
-    displayName: string;
-    previousDisplayName: string;
-    trustLevel: string;
-    previousTrustLevel: string;
-    friendNumber: number;
-};
-
 export type FriendLogHistoryQueryInput = {
     userId: string;
     targetUserId?: string;
@@ -6010,6 +6071,33 @@ export type FriendLogHistoryQueryInput = {
     dateTo?: string;
     cursor: FriendLogHistoryCursor | null;
     limit: number | null;
+};
+
+/**
+ *  好友日志历史行（查询结果）：在原有行字段上带来源账号，供多账号聚合
+ *  视图画账号徽章 / 生成行 key。
+ */
+export type FriendLogHistoryRowOutput = {
+    /**  行所属账号（单账号模式 = 查询账号；聚合模式 = 该行所在的 owner 分表）。 */
+    ownerUserId: string;
+    /**
+     *  跨账号全局唯一的游标用 row id。
+     *
+     *  单账号模式 = 该账号分表的真实 row id；多账号聚合模式 = 编码后的
+     *  全局 id（高位是 owner 排序位次，低位是真实 row id），保证前端沿用
+     *  `{createdAt, rowId}` 游标翻页时不漏不重。
+     */
+    rowId: number;
+    /**  该行在自己账号分表里的真实 row id（聚合模式下行 key / 删除用）。 */
+    sourceRowId: number;
+    createdAt: string;
+    type: string;
+    userId: string;
+    displayName: string;
+    previousDisplayName: string;
+    trustLevel: string;
+    previousTrustLevel: string;
+    friendNumber: number;
 };
 
 export type FriendLogNameResolutionInput = {
@@ -7527,15 +7615,25 @@ export type McpServerStatus = {
 };
 
 export type MediaAssetUploadRequest =
-    | { assetKind: 'gallery'; imageData: string }
-    | { assetKind: 'icons'; imageData: string }
-    | { assetKind: 'emojis'; imageData: string; params: EmojiUploadParams }
-    | { assetKind: 'stickers'; imageData: string }
+    | { assetKind: 'gallery'; imageData: string; actingUserId?: OwnerId | null }
+    | { assetKind: 'icons'; imageData: string; actingUserId?: OwnerId | null }
+    | {
+          assetKind: 'emojis';
+          imageData: string;
+          params: EmojiUploadParams;
+          actingUserId?: OwnerId | null;
+      }
+    | {
+          assetKind: 'stickers';
+          imageData: string;
+          actingUserId?: OwnerId | null;
+      }
     | {
           assetKind: 'prints';
           imageData: string;
           cropWhiteBorder: boolean;
           params: PrintUploadParams;
+          actingUserId?: OwnerId | null;
       };
 
 export type MediaFileListParams = {
@@ -9855,10 +9953,14 @@ export type VrchatMediaLegacyImageUploadInput = {
     imageUrl?: string;
     base64File?: string;
     fileSizeInBytes?: number | null;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaPrintIdInput = {
     printId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaPrintUploadInput = {
@@ -9872,6 +9974,8 @@ export type VrchatMediaPrintUploadInput = {
 export type VrchatMediaPrintsInput = {
     userId?: string;
     n?: number;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatMediaProfileDecorationEquipInput = {
@@ -9896,6 +10000,8 @@ export type VrchatMediaRewardRedeemInput = {
 export type VrchatMediaUserInventoryItemInput = {
     userId?: string;
     inventoryId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatPrintFavoriteSetInput = {

@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
 
-import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import {
     PageDescription,
     PageHeader,
@@ -10,18 +9,14 @@ import {
 import { InstanceHistoryPage } from '@/features/instance-history/InstanceHistoryPage';
 
 /**
- * 好友的活动记录（账号绑定页面）。
+ * 好友的活动记录（聚合 / 聚焦双态）。
  *
  * 薄壳：复用「实例历史」的按日活动图表，初始即 day 模式。
- * 门包在薄壳最外层 —— 聚合态整页不可用，标题与说明文案也不显示，
- * 只留锁定态 + 账号快捷选择；聚焦后显示该账号的好友活动记录。
+ * 聚合态不再锁页 —— 内层的 InstanceHistoryPage 按 owner scope 合并各账号数据，
+ * 目标名单同样按 scope 派生（聚合 = 各账号好友合并去重）。
  */
 export function FriendActivityPage() {
-    return (
-        <AccountBoundPageGate>
-            <FriendActivityPageContent />
-        </AccountBoundPageGate>
-    );
+    return <FriendActivityPageContent />;
 }
 
 function FriendActivityPageContent() {

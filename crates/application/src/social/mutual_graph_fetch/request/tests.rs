@@ -106,6 +106,7 @@ async fn non_friend_and_pending_request_lists_only_backfill_after_friend_add() -
             UserMutualFriendsListInput {
                 user_id: "usr_target".into(),
             },
+            None,
         )
         .await?;
         assert_eq!(result.rows, vec![RawJson::from(remote.rows[0].clone())]);
@@ -137,6 +138,7 @@ async fn non_friend_and_pending_request_lists_only_backfill_after_friend_add() -
         UserMutualFriendsListInput {
             user_id: "usr_target".into(),
         },
+        None,
     )
     .await?;
     assert!(result.persisted);
@@ -170,6 +172,7 @@ async fn empty_non_friend_list_does_not_create_an_isolated_node() -> Result<()> 
         UserMutualFriendsListInput {
             user_id: "usr_target".into(),
         },
+        None,
     )
     .await?;
     assert!(result.rows.is_empty());
@@ -209,6 +212,7 @@ async fn unavailable_lists_only_update_opt_out_metadata_for_current_friends() ->
                 UserMutualFriendsListInput {
                     user_id: "usr_target".into(),
                 },
+                None,
             )
             .await;
             assert!(result.is_err());
@@ -269,6 +273,7 @@ async fn friend_removed_during_list_request_is_not_backfilled() -> Result<()> {
         UserMutualFriendsListInput {
             user_id: "usr_target".into(),
         },
+        None,
     )
     .await?;
     assert_eq!(result.rows.len(), 1);
@@ -352,6 +357,56 @@ async fn friend_refresh_with_acting_identity_uses_the_isolated_client() -> Resul
     assert_eq!(
         commits[0].mutual_ids.as_deref(),
         Some(["usr_mutual".to_string()].as_slice())
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn mutual_friends_list_with_acting_identity_uses_the_isolated_client() -> Result<()> {
+    let (_dir, runtime, _session) = runtime_with_active_session("mutual-list-acting")?;
+    runtime
+        .auth_scope()
+        .set("usr_main", "https://api.vrchat.cloud/api/1");
+    let store = RecordingStore::default();
+    let remote = ResponsePort {
+        status: 500,
+        rows: json!({}),
+        before_response: || {},
+        sent: Mutex::default(),
+    };
+    let acting = ActingRefreshClient {
+        calls: Mutex::new(Vec::new()),
+    };
+    let deps =
+        MutualGraphRequestDeps::new(&store, &remote, runtime.auth_scope()).with_acting(&acting);
+
+    let result = get_user_mutual_friends_list(
+        deps,
+        runtime.runtime(),
+        UserMutualFriendsListInput {
+            user_id: "usr_target".into(),
+        },
+        Some(&OwnerId::new("usr_other")),
+    )
+    .await?;
+
+    assert_eq!(
+        result.rows,
+        vec![RawJson::from(json!([{ "id": "usr_mutual" }])[0].clone())]
+    );
+    assert!(!result.persisted);
+    assert!(store.commits.lock().unwrap().is_empty());
+    assert!(remote.sent.lock().unwrap().is_empty());
+    let calls = acting.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "usr_other");
+    assert_eq!(
+        calls[0].1.path.as_deref(),
+        Some("users/usr%5Ftarget/mutuals/friends")
+    );
+    assert_eq!(
+        calls[0].1.endpoint.as_deref(),
+        Some("https://api.example.test/api/1")
     );
     Ok(())
 }

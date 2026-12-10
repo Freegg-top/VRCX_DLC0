@@ -105,9 +105,9 @@ export function FriendListToolbar({
     // 聚合态只读：删好友 / 批量删好友必须绑定账号身份（页面已被门挡住，这里是入口层兜底）。
     const { locked: accountActionsLocked, lockHint } =
         useAccountBoundActionLock();
-    // 批量命令 / 批量拉取没有 actingUserId，只能走活跃会话：聚焦非活跃账号时
-    // 入口禁用 + 提示。活跃账号的判定与 resolveActingUserId() 保持同一口径
-    // （后端会话态镜像优先，否则回落 runtimeStore.auth）。
+    // 批量删好友命令没有 actingUserId，只能走活跃会话：聚焦非活跃账号时入口禁用 + 提示。
+    // 活跃账号的判定与 resolveActingUserId() 保持同一口径（后端会话态镜像优先，
+    // 否则回落 runtimeStore.auth）。
     const multiAccountUi = useMultiAccountUi();
     const focusedUserId = useAccountScopeStore((state) => state.focusedUserId);
     const authUserId = useRuntimeStore((state) => state.auth.currentUserId);
@@ -129,9 +129,14 @@ export function FriendListToolbar({
     const bulkHint = requiresActiveAccount
         ? t('accounts.only_active_actions')
         : lockHint;
-    const activeAccountHint = requiresActiveAccount
-        ? t('accounts.only_active_actions')
-        : '';
+    // 「加载共同好友」「拉取缺失的字段」都已经支持非活跃账号
+    // （appFriendProfileLoadStart / appMutualGraphFetchStart 都带归属账号），
+    // 旧的「必须活跃账号」拦截是 stale 的。唯一该禁用的情况是解析不出归属账号：
+    // 聚焦 → 聚焦账号；单账号 → 会话账号；聚合态（行的归属不止一个）解析不出 → 禁用。
+    const listOwnerUserId = !multiAccountUi
+        ? activeUserId || ''
+        : focusedUserId || '';
+    const cannotResolveOwner = !listOwnerUserId;
     const {
         activeSearchFilterIds,
         favoritesOnly,
@@ -160,6 +165,10 @@ export function FriendListToolbar({
     const roomMutualScanRunning = useRoomMutualScanStore(
         (state) => state.running
     );
+    // 「已关闭共同好友显示」是活跃会话账号的快照：只有列表归属就是活跃账号时
+    // 才对按钮生效，聚焦副号时不能拿另一个账号的开关把它锁住。
+    const mutualOptOutApplies =
+        isMutualOptOut && listOwnerUserId === (activeUserId || '');
     const statusDetail = isMutualFetching
         ? t('view.friend_list.loading.loading_mutual_friends_progress', {
               current: mutualProgress?.current ?? 0,
@@ -264,42 +273,37 @@ export function FriendListToolbar({
                             />
                         </span>
                     </Tooltip>
-                    <HintTooltip hint={activeAccountHint}>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            disabled={
-                                isMutualOptOut ||
-                                isMutualFetching ||
-                                roomMutualScanRunning ||
-                                !currentUserId ||
-                                requiresActiveAccount
-                            }
-                            onClick={onLoadMutualFriends}
-                        >
-                            {isMutualFetching ? (
-                                <Spinner data-icon="inline-start" />
-                            ) : (
-                                <WaypointsIcon data-icon="inline-start" />
-                            )}
-                            {t('view.friend_list.load_mutual_friends')}
-                        </Button>
-                    </HintTooltip>
-                    <HintTooltip hint={activeAccountHint}>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            disabled={!currentUserId || requiresActiveAccount}
-                            onClick={onLoadFriendUserDetails}
-                        >
-                            {isLoadingUserDetails ? (
-                                <Spinner data-icon="inline-start" />
-                            ) : (
-                                <UserRoundSearchIcon data-icon="inline-start" />
-                            )}
-                            {t('view.friend_list.load')}
-                        </Button>
-                    </HintTooltip>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={
+                            mutualOptOutApplies ||
+                            isMutualFetching ||
+                            roomMutualScanRunning ||
+                            cannotResolveOwner
+                        }
+                        onClick={onLoadMutualFriends}
+                    >
+                        {isMutualFetching ? (
+                            <Spinner data-icon="inline-start" />
+                        ) : (
+                            <WaypointsIcon data-icon="inline-start" />
+                        )}
+                        {t('view.friend_list.load_mutual_friends')}
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={cannotResolveOwner}
+                        onClick={onLoadFriendUserDetails}
+                    >
+                        {isLoadingUserDetails ? (
+                            <Spinner data-icon="inline-start" />
+                        ) : (
+                            <UserRoundSearchIcon data-icon="inline-start" />
+                        )}
+                        {t('view.friend_list.load')}
+                    </Button>
                     <TableColumnVisibilityMenu
                         table={table}
                         onResetLayout={onResetTableLayout}

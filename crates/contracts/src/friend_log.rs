@@ -135,3 +135,28 @@ pub struct FriendLogHistoryOutput {
     pub previous_trust_level: String,
     pub friend_number: i64,
 }
+
+/// 好友日志历史行（查询结果）：在原有行字段上带来源账号，供多账号聚合
+/// 视图画账号徽章 / 生成行 key。
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FriendLogHistoryRowOutput {
+    /// 行所属账号（单账号模式 = 查询账号；聚合模式 = 该行所在的 owner 分表）。
+    pub owner_user_id: String,
+    /// 跨账号全局唯一的游标用 row id。
+    ///
+    /// 单账号模式 = 该账号分表的真实 row id；多账号聚合模式 = 编码后的
+    /// 全局 id（高位是 owner 排序位次，低位是真实 row id），保证前端沿用
+    /// `{createdAt, rowId}` 游标翻页时不漏不重。
+    pub row_id: i64,
+    /// 该行在自己账号分表里的真实 row id（聚合模式下行 key / 删除用）。
+    pub source_row_id: i64,
+    pub created_at: String,
+    pub r#type: String,
+    pub user_id: String,
+    pub display_name: String,
+    pub previous_display_name: String,
+    pub trust_level: String,
+    pub previous_trust_level: String,
+    pub friend_number: i64,
+}

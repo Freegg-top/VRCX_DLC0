@@ -106,7 +106,7 @@ function seedAccounts(focusedUserId: string | null) {
     useAccountScopeStore.setState({ focusedUserId });
 }
 
-describe('FriendLogPage account gate', () => {
+describe('FriendLogPage owner scope', () => {
     beforeEach(() => {
         mocks.controller.mockReturnValue(controllerValue());
         useMultiAccountStore.setState({ enabled: true });
@@ -120,15 +120,16 @@ describe('FriendLogPage account gate', () => {
 
     afterEach(cleanup);
 
-    it('does not mount the page body in aggregate mode', () => {
+    it('mounts the page body in aggregate mode', () => {
         seedAccounts(null);
 
         render(<FriendLogPage />);
 
+        // 聚合态不再锁页：合并范围与行纹章由 controller / 行组件决定。
+        expect(mocks.controller).toHaveBeenCalled();
         expect(
-            screen.getByText('accounts.aggregate.actions_locked')
-        ).not.toBeNull();
-        expect(mocks.controller).not.toHaveBeenCalled();
+            screen.queryByText('accounts.aggregate.actions_locked')
+        ).toBeNull();
     });
 
     it('mounts the page body when an account is focused', () => {

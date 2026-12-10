@@ -1,9 +1,54 @@
 use serde_json::json;
+use vrcx_0_core::OwnerId;
 
 use super::{
     EmojiUploadParams, ImageAnimationStyle, ImageMaskTag, InstanceCreateRegion,
-    InstanceCreateRequest, InstanceCreateType, MediaFileListParams, ProfileDecorationEquipSlot,
+    InstanceCreateRequest, InstanceCreateType, MediaAssetUploadRequest, MediaFileListParams,
+    ProfileDecorationEquipSlot,
 };
+
+#[test]
+fn media_asset_upload_accepts_the_acting_identity_for_every_asset_kind() {
+    let inputs = [
+        json!({ "assetKind": "gallery", "imageData": "g", "actingUserId": "usr_other" }),
+        json!({ "assetKind": "icons", "imageData": "i", "actingUserId": "usr_other" }),
+        json!({
+            "assetKind": "emojis",
+            "imageData": "e",
+            "params": { "tag": "emoji", "animationStyle": "bounce", "maskTag": "square" },
+            "actingUserId": "usr_other"
+        }),
+        json!({ "assetKind": "stickers", "imageData": "s", "actingUserId": "usr_other" }),
+        json!({
+            "assetKind": "prints",
+            "imageData": "p",
+            "cropWhiteBorder": false,
+            "params": { "note": "n", "timestamp": "2026-08-19T00:00:00Z" },
+            "actingUserId": "usr_other"
+        }),
+    ];
+    for input in inputs {
+        let parsed: MediaAssetUploadRequest =
+            serde_json::from_value(input).expect("uploadAssetImage sends actingUserId");
+        assert_eq!(
+            parsed.acting_user_id(),
+            Some(&OwnerId::new("usr_other")),
+            "every asset kind must expose the acting identity"
+        );
+    }
+
+    let defaulted: MediaAssetUploadRequest =
+        serde_json::from_value(json!({ "assetKind": "gallery", "imageData": "g" })).unwrap();
+    assert_eq!(defaulted.acting_user_id(), None);
+
+    // 未知字段仍然被拒绝（deny_unknown_fields 保留）。
+    assert!(serde_json::from_value::<MediaAssetUploadRequest>(json!({
+        "assetKind": "gallery",
+        "imageData": "g",
+        "future": true
+    }))
+    .is_err());
+}
 
 #[test]
 fn remote_inputs_reject_invalid_pagination_and_unknown_fields() {

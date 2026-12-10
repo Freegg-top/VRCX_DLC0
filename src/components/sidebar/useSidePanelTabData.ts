@@ -9,13 +9,13 @@ import {
     type FavoriteGroupItem
 } from '@/shared/utils/sidebarTabLayout';
 import { useFavoriteStore } from '@/state/favoriteStore';
-import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useSidebarTabStore } from '@/state/sidebarTabStore';
 
 import type {
     SidePanelPreferences,
     SidePanelTabItem
 } from './side-panel/sidePanelTypes';
+import { useFriendsSidebarRosterState } from './useFriendsSidebarRosterState';
 
 type SidePanelTabDataInput = {
     activeTab: string;
@@ -29,8 +29,11 @@ export function useSidePanelTabData({
     setActiveTab
 }: SidePanelTabDataInput) {
     const { t } = useTranslation();
-    const friendsById = useFriendRosterStore((state) => state.friendsById);
-    const onlineIds = useFriendRosterStore((state) => state.onlineIds);
+    // 图标条数字与下方列表同源：吃合并 / 聚焦名册（useFriendsSidebarRosterState）。
+    // 直接读 friendRosterStore 的话，多账号下 rail 数字是活跃账号口径，
+    // 与下方合并列表对不上（好友 tab 与收藏集合 tab 都是）。
+    // 单账号时合并选择器原样返回活跃账号名册，行为与今天完全一致。
+    const { friendsById, onlineIds } = useFriendsSidebarRosterState();
     const favoriteLoadStatus = useFavoriteStore((state) => state.loadStatus);
     const favoriteFriendGroups = useFavoriteStore(
         (state) => state.favoriteFriendGroups

@@ -24,7 +24,12 @@ import { userFacingErrorMessage } from '@/lib/errorDisplay';
 import { cn } from '@/lib/utils';
 import type { UserGroupsOverviewGroup } from '@/platform/tauri/bindings';
 import groupProfileRepository from '@/repositories/groupProfileRepository';
+import { resolveActingUserId } from '@/services/actingIdentityService';
 import { convertFileUrlToImageUrl } from '@/services/entityMediaService';
+import {
+    useOwnerDataScope,
+    useOwnerDataScopeKey
+} from '@/state/ownerDataScope';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { Button } from '@/ui/shadcn/button';
 import { ScrollArea } from '@/ui/shadcn/scroll-area';
@@ -252,10 +257,15 @@ function GroupModerationPageContent() {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const { groupId = '' } = useParams();
-    const currentUserId =
-        useRuntimeStore((state) => state.auth.currentUserId) || '';
+    const authUserId = useRuntimeStore((state) => state.auth.currentUserId);
     const endpoint =
         useRuntimeStore((state) => state.auth.currentUserEndpoint) || '';
+    // 视角账号：聚焦 → 聚焦账号（可管理群组与权限都按它算）；
+    // 单账号 → 会话账号。聚合态整页被 AccountBoundPageGate 挡住，不可达。
+    const ownerScope = useOwnerDataScope();
+    const ownerScopeKey = useOwnerDataScopeKey();
+    const currentUserId =
+        (ownerScope?.length === 1 ? ownerScope[0] : '') || authUserId || '';
 
     const {
         status: listStatus,
@@ -281,8 +291,9 @@ function GroupModerationPageContent() {
         let active = true;
         setProfileStatus('running');
         setProfileError('');
+        // 聚焦非活跃账号 → 群组资料（成员权限 / 可管理页签）按该账号的隔离客户端读。
         groupProfileRepository
-            .getGroupProfile({ groupId })
+            .getGroupProfile({ groupId, actingUserId: resolveActingUserId() })
             .then((nextProfile) => {
                 if (!active) {
                     return;
@@ -308,7 +319,7 @@ function GroupModerationPageContent() {
         return () => {
             active = false;
         };
-    }, [groupId, endpoint, profileReloadToken, t]);
+    }, [groupId, endpoint, ownerScopeKey, profileReloadToken, t]);
 
     return (
         <PageScaffold className="group-moderation" flushBottom>

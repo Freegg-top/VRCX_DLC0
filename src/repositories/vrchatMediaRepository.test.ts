@@ -1,6 +1,20 @@
-import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    expectTypeOf,
+    it,
+    vi
+} from 'vitest';
 
 import type * as EntityQueryCache from '@/lib/entityQueryCache';
+import { useRuntimeSessionStateStore } from '@/state/runtimeSessionStateStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 const commandMocks = vi.hoisted(() => ({
     appVrchatMediaCosmeticsIndexGet: vi.fn(),
@@ -9,11 +23,14 @@ const commandMocks = vi.hoisted(() => ({
     appVrchatMediaInventoryItemsCollect: vi.fn(),
     appVrchatMediaInventoryItemsGet: vi.fn(),
     appVrchatMediaInventoryTemplateGet: vi.fn(),
+    appVrchatMediaPrintGet: vi.fn(),
+    appVrchatMediaPrintsGet: vi.fn(),
     appVrchatMediaProfileDecorationEquip: vi.fn(),
     appVrchatMediaProfileDecorationUnequip: vi.fn(),
     appVrchatMediaPrintUpload: vi.fn(),
     appVrchatMediaUserInventoryItemGet: vi.fn(),
     appVrchatPrintsFavoriteSet: vi.fn(),
+    appVrchatPrintsFavoritesList: vi.fn(),
     appVrchatMediaAvatarImageUploadLegacy: vi.fn()
 }));
 
@@ -47,12 +64,19 @@ function success(data: unknown = { ok: true }) {
 describe('vrchatMediaRepository', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        resetOwnerScopeStores();
+        useRuntimeSessionStateStore.getState().resetRuntimeSessionState();
         for (const command of Object.values(commandMocks)) {
             command.mockResolvedValue(success());
         }
         cacheMocks.fetchCachedData.mockImplementation(async (options) =>
             options.queryFn()
         );
+    });
+
+    afterEach(() => {
+        resetOwnerScopeStores();
+        useRuntimeSessionStateStore.getState().resetRuntimeSessionState();
     });
 
     it('forwards file query params and echoes them with the response metadata', async () => {
@@ -478,6 +502,201 @@ describe('vrchatMediaRepository', () => {
             imageUrl: 'old.png',
             base64File: 'abc',
             fileSizeInBytes: null
+        });
+    });
+
+    describe('acting identity', () => {
+        beforeEach(() => {
+            seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+            useRuntimeSessionStateStore.getState().setRuntimeSessionState({
+                activeAccountUserId: 'usr_self',
+                onlineAccountIds: ['usr_self', 'usr_other'],
+                source: 'command'
+            });
+        });
+
+        it('reads the gallery as the focused account', async () => {
+            focusOwnerScopeAccount('usr_other');
+
+            await vrchatMediaRepository.getFileList({
+                tag: 'gallery',
+                n: 100
+            });
+
+            expect(commandMocks.appVrchatMediaFilesGet).toHaveBeenCalledWith({
+                params: { tag: 'gallery', n: 100 },
+                actingUserId: 'usr_other'
+            });
+        });
+
+        it('reads inventory items and the collected listing as the focused account', async () => {
+            focusOwnerScopeAccount('usr_other');
+            commandMocks.appVrchatMediaInventoryItemsCollect.mockResolvedValueOnce(
+                { items: [], truncated: false }
+            );
+
+            await vrchatMediaRepository.getInventoryItems({ n: 100 });
+            await vrchatMediaRepository.collectInventoryItems({
+                types: ['emoji']
+            });
+
+            expect(
+                commandMocks.appVrchatMediaInventoryItemsGet
+            ).toHaveBeenCalledWith({
+                params: { n: 100 },
+                actingUserId: 'usr_other'
+            });
+            expect(
+                commandMocks.appVrchatMediaInventoryItemsCollect
+            ).toHaveBeenCalledWith({
+                types: ['emoji'],
+                actingUserId: 'usr_other'
+            });
+        });
+
+        it('reads inventory templates as the focused account and isolates their cache entry', async () => {
+            focusOwnerScopeAccount('usr_other');
+
+            await vrchatMediaRepository.getInventoryTemplate('invt_frame');
+
+            expect(
+                commandMocks.appVrchatMediaInventoryTemplateGet
+            ).toHaveBeenCalledWith({
+                inventoryTemplateId: 'invt_frame',
+                actingUserId: 'usr_other'
+            });
+            expect(cacheMocks.fetchCachedData).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    queryKey: [
+                        'inventory',
+                        'template',
+                        'invt_frame',
+                        { endpoint: 'https://api.vrchat.cloud/api/1' },
+                        { actingUserId: 'usr_other' }
+                    ]
+                })
+            );
+        });
+
+        it('reads the cosmetics index as the focused account and isolates its cache entry', async () => {
+            focusOwnerScopeAccount('usr_other');
+            commandMocks.appVrchatMediaCosmeticsIndexGet.mockResolvedValueOnce(
+                success([{ id: 'invt_frame', name: 'Frame' }])
+            );
+
+            await vrchatMediaRepository.getProfileDecorationTemplate(
+                'iconFrame',
+                'invt_frame'
+            );
+
+            expect(
+                commandMocks.appVrchatMediaCosmeticsIndexGet
+            ).toHaveBeenCalledWith({
+                itemType: 'iconFrame',
+                actingUserId: 'usr_other'
+            });
+            expect(cacheMocks.fetchCachedData).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    queryKey: [
+                        'cosmetics',
+                        'index',
+                        'iconFrame',
+                        { endpoint: 'https://api.vrchat.cloud/api/1' },
+                        { actingUserId: 'usr_other' }
+                    ]
+                })
+            );
+        });
+
+        it('keeps payloads and shared cache keys untouched when the focused account is the session one', async () => {
+            focusOwnerScopeAccount('usr_self');
+
+            await vrchatMediaRepository.getInventoryTemplate('invt_frame');
+
+            expect(
+                commandMocks.appVrchatMediaInventoryTemplateGet
+            ).toHaveBeenCalledWith({
+                inventoryTemplateId: 'invt_frame'
+            });
+            expect(cacheMocks.fetchCachedData).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    queryKey: [
+                        'inventory',
+                        'template',
+                        'invt_frame',
+                        { endpoint: 'https://api.vrchat.cloud/api/1' }
+                    ]
+                })
+            );
+        });
+
+        it('reads prints and a single print as the focused account', async () => {
+            focusOwnerScopeAccount('usr_other');
+
+            await vrchatMediaRepository.getPrints({
+                userId: 'usr_other',
+                n: 100
+            });
+            await vrchatMediaRepository.getPrint('print_1');
+
+            expect(commandMocks.appVrchatMediaPrintsGet).toHaveBeenCalledWith({
+                userId: 'usr_other',
+                n: 100,
+                actingUserId: 'usr_other'
+            });
+            expect(commandMocks.appVrchatMediaPrintGet).toHaveBeenCalledWith({
+                printId: 'print_1',
+                actingUserId: 'usr_other'
+            });
+        });
+
+        it('reads print favorites as the focused account through the positional command argument', async () => {
+            focusOwnerScopeAccount('usr_other');
+
+            await vrchatMediaRepository.getPrintFavorites();
+
+            expect(
+                commandMocks.appVrchatPrintsFavoritesList
+            ).toHaveBeenCalledWith('usr_other');
+        });
+
+        it('passes null for print favorites while acting as the session account', async () => {
+            focusOwnerScopeAccount('usr_self');
+
+            await vrchatMediaRepository.getPrintFavorites();
+
+            expect(
+                commandMocks.appVrchatPrintsFavoritesList
+            ).toHaveBeenCalledWith(null);
+        });
+
+        it('reads a user inventory item as the focused account and isolates its cache entry', async () => {
+            focusOwnerScopeAccount('usr_other');
+
+            await vrchatMediaRepository.getUserInventoryItem({
+                inventoryId: 'inv_1',
+                userId: 'usr_other'
+            });
+
+            expect(
+                commandMocks.appVrchatMediaUserInventoryItemGet
+            ).toHaveBeenCalledWith({
+                userId: 'usr_other',
+                inventoryId: 'inv_1',
+                actingUserId: 'usr_other'
+            });
+            expect(cacheMocks.fetchCachedData).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    queryKey: [
+                        'inventory',
+                        'item',
+                        'usr_other',
+                        'inv_1',
+                        { endpoint: 'https://api.vrchat.cloud/api/1' },
+                        { actingUserId: 'usr_other' }
+                    ]
+                })
+            );
         });
     });
 });

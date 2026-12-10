@@ -5,6 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { commands, type ClipboardImage } from '@/platform/tauri/bindings';
 import type { AppToastOptions } from '@/services/toastService';
+import { useRuntimeSessionStateStore } from '@/state/runtimeSessionStateStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 const mediaMocks = vi.hoisted(() => ({
     equipProfileDecoration: vi.fn(),
@@ -112,6 +118,8 @@ describe('useInventoryPageState', () => {
     afterEach(() => {
         cleanup();
         vi.restoreAllMocks();
+        resetOwnerScopeStores();
+        useRuntimeSessionStateStore.getState().resetRuntimeSessionState();
     });
 
     it.each(['emojis', 'stickers'] as const)(
@@ -431,5 +439,68 @@ describe('useInventoryPageState', () => {
             })
         );
         expect(toastMocks.error).not.toHaveBeenCalled();
+    });
+
+    it('reloads the inventory for the newly focused account and drops the previous rows', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        useRuntimeSessionStateStore.getState().setRuntimeSessionState({
+            activeAccountUserId: 'usr_self',
+            onlineAccountIds: ['usr_self', 'usr_other'],
+            source: 'command'
+        });
+        mediaMocks.getFileList.mockResolvedValue({
+            json: [{ id: 'file_from_session_account' }]
+        });
+
+        const { result, rerender } = renderHook(() => useInventoryPageState());
+        await waitFor(() => {
+            expect(result.current.rowsByScope['emojis:custom']).toEqual([
+                { id: 'file_from_session_account' }
+            ]);
+        });
+        expect(mediaMocks.getFileList).toHaveBeenCalledTimes(2);
+
+        mediaMocks.getFileList.mockResolvedValue({
+            json: [{ id: 'file_from_focused_account' }]
+        });
+        await act(async () => {
+            focusOwnerScopeAccount('usr_other');
+        });
+        rerender();
+
+        await waitFor(() => {
+            expect(result.current.rowsByScope['emojis:custom']).toEqual([
+                { id: 'file_from_focused_account' }
+            ]);
+        });
+        expect(mediaMocks.getFileList).toHaveBeenCalledTimes(4);
+    });
+
+    it('equips a profile decoration owned by the focused account', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        useRuntimeSessionStateStore.getState().setRuntimeSessionState({
+            activeAccountUserId: 'usr_self',
+            onlineAccountIds: ['usr_self', 'usr_other'],
+            source: 'command'
+        });
+        focusOwnerScopeAccount('usr_other');
+        const { result } = renderHook(() => useInventoryPageState());
+
+        await act(async () => {
+            await result.current.setProfileDecorationEquipped({
+                id: 'inv_frame',
+                holderId: 'usr_other',
+                itemType: 'iconFrame',
+                equipSlot: '',
+                equipSlots: ['iconFrame'],
+                flags: ['equippable']
+            });
+        });
+
+        expect(mediaMocks.equipProfileDecoration).toHaveBeenCalledWith({
+            expectedUserId: 'usr_other',
+            inventoryId: 'inv_frame',
+            equipSlot: 'iconFrame'
+        });
     });
 });

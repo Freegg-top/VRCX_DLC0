@@ -10,19 +10,35 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WatchedUser } from '@/platform/tauri/bindings';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
+import {
+    resetDLCXSettingsStoreForTests,
+    useDLCXSettingsStore
+} from '@/state/dlcxSettingsStore';
+import {
+    DLCX_WATCHLIST_CONFIG_KEY,
+    resetDLCXWatchlistStoreForTests,
+    useDLCXWatchlistStore
+} from '@/state/dlcxWatchlistStore';
 import { useMultiAccountStore } from '@/state/multiAccountStore';
 import { useWatchedUsersStore } from '@/state/watchedUsersStore';
 
 const mocks = vi.hoisted(() => ({
     appWatchedUsersList: vi.fn(),
     appWatchedUsersRemove: vi.fn(),
+    appWatchedUsersAdd: vi.fn(),
+    configGetString: vi.fn(),
+    configSetString: vi.fn(),
+    getIsolatedUserIds: vi.fn(),
     getUserProfile: vi.fn(),
     openUserDialog: vi.fn(),
+    resolveLocalCandidates: vi.fn(),
+    resolvePlayerInput: vi.fn(),
     toastAdd: vi.fn(),
     runtimeState: {
         auth: {
@@ -35,8 +51,40 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/platform/tauri/bindings', () => ({
     commands: {
         appWatchedUsersList: mocks.appWatchedUsersList,
-        appWatchedUsersRemove: mocks.appWatchedUsersRemove
+        appWatchedUsersRemove: mocks.appWatchedUsersRemove,
+        appWatchedUsersAdd: mocks.appWatchedUsersAdd
     }
+}));
+
+vi.mock('@/repositories/configRepository', () => ({
+    default: {
+        getString: mocks.configGetString,
+        setString: mocks.configSetString
+    }
+}));
+
+vi.mock('@/features/cloud-lookup/dlcxIsolated', () => ({
+    getIsolatedUserIds: mocks.getIsolatedUserIds,
+    isUserIsolated: (userId: string, isolatedIds: Set<string> | null) =>
+        Boolean(
+            isolatedIds?.has(
+                String(userId || '')
+                    .trim()
+                    .toLowerCase()
+            )
+        )
+}));
+
+vi.mock('@/services/dlcxResolve', () => ({
+    classifyPlayerInput: (text: unknown) => {
+        const value = String(text ?? '').trim();
+        return /^usr_[a-z0-9-]+$/i.test(value)
+            ? { type: 'usrId', value }
+            : { type: 'name', value };
+    },
+    mergePlayerCandidates: (candidates: unknown[]) => candidates,
+    resolveLocalCandidates: mocks.resolveLocalCandidates,
+    resolvePlayerInput: mocks.resolvePlayerInput
 }));
 
 vi.mock('@/state/runtimeStore', () => ({
@@ -97,6 +145,16 @@ function watchedUser(overrides: Partial<WatchedUser> = {}): WatchedUser {
 
 const queryClients: QueryClient[] = [];
 
+function LocationProbe() {
+    const location = useLocation();
+    return (
+        <span data-testid="location">
+            {location.pathname}
+            {location.search}
+        </span>
+    );
+}
+
 function renderPage() {
     const queryClient = new QueryClient({
         defaultOptions: {
@@ -108,7 +166,23 @@ function renderPage() {
     queryClients.push(queryClient);
     return render(
         <QueryClientProvider client={queryClient}>
-            <WatchedUsersPage />
+            <MemoryRouter initialEntries={['/watched-users']}>
+                <LocationProbe />
+                <Routes>
+                    <Route
+                        path="/watched-users"
+                        element={<WatchedUsersPage />}
+                    />
+                    <Route
+                        path="/cloud-lookup"
+                        element={<div>cloud-lookup-page</div>}
+                    />
+                    <Route
+                        path="/settings"
+                        element={<div>settings-page</div>}
+                    />
+                </Routes>
+            </MemoryRouter>
         </QueryClientProvider>
     );
 }
@@ -121,11 +195,42 @@ function rowFor(displayName: string) {
     return row;
 }
 
+function setLicensed(licensed: boolean) {
+    useDLCXSettingsStore.setState({
+        status: 'ready',
+        licenseKey: licensed ? 'license-key' : '',
+        licenseStatus: licensed ? 'ok' : 'unknown'
+    });
+}
+
+function setCloudWatchlist(userIds: string[]) {
+    useDLCXWatchlistStore.setState({ status: 'ready', watchlist: userIds });
+}
+
 describe('WatchedUsersPage', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.appWatchedUsersList.mockResolvedValue([]);
         mocks.appWatchedUsersRemove.mockResolvedValue(true);
+        mocks.appWatchedUsersAdd.mockImplementation(
+            (userId: string, displayName: string) =>
+                Promise.resolve({
+                    userId,
+                    displayName,
+                    addedAt: '2026-03-04T05:06:07.000Z'
+                })
+        );
+        mocks.configGetString.mockImplementation(
+            (_key: string, defaultValue: unknown = '') =>
+                Promise.resolve(String(defaultValue ?? ''))
+        );
+        mocks.configSetString.mockResolvedValue(null);
+        mocks.getIsolatedUserIds.mockResolvedValue(new Set<string>());
+        mocks.resolveLocalCandidates.mockResolvedValue([]);
+        mocks.resolvePlayerInput.mockResolvedValue({
+            status: 'notFound',
+            candidates: []
+        });
         mocks.getUserProfile.mockImplementation(
             ({ userId }: { userId: string }) =>
                 Promise.resolve({
@@ -134,6 +239,10 @@ describe('WatchedUsersPage', () => {
                     iconUrl: `https://example.test/${userId}.png`
                 })
         );
+        resetDLCXSettingsStoreForTests();
+        resetDLCXWatchlistStoreForTests();
+        setLicensed(false);
+        setCloudWatchlist([]);
         useWatchedUsersStore.getState().resetWatchedUsers();
         useWatchedUsersStore.setState({
             ownerId: 'usr_self',
@@ -367,6 +476,257 @@ describe('WatchedUsersPage', () => {
     });
 });
 
+describe('WatchedUsersPage cloud source', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.appWatchedUsersList.mockResolvedValue([]);
+        mocks.appWatchedUsersRemove.mockResolvedValue(true);
+        mocks.appWatchedUsersAdd.mockResolvedValue({
+            userId: 'usr_new',
+            displayName: 'New',
+            addedAt: '2026-03-04T05:06:07.000Z'
+        });
+        mocks.configGetString.mockImplementation(
+            (_key: string, defaultValue: unknown = '') =>
+                Promise.resolve(String(defaultValue ?? ''))
+        );
+        mocks.configSetString.mockResolvedValue(null);
+        mocks.getIsolatedUserIds.mockResolvedValue(new Set<string>());
+        mocks.resolveLocalCandidates.mockResolvedValue([]);
+        mocks.resolvePlayerInput.mockResolvedValue({
+            status: 'notFound',
+            candidates: []
+        });
+        mocks.getUserProfile.mockImplementation(
+            ({ userId }: { userId: string }) =>
+                Promise.resolve({
+                    id: userId,
+                    displayName: `Name ${userId}`,
+                    iconUrl: `https://example.test/${userId}.png`
+                })
+        );
+        resetDLCXSettingsStoreForTests();
+        resetDLCXWatchlistStoreForTests();
+        setLicensed(true);
+        setCloudWatchlist([]);
+        useWatchedUsersStore.getState().resetWatchedUsers();
+        useWatchedUsersStore.setState({
+            ownerId: 'usr_self',
+            status: 'ready',
+            userIds: {}
+        });
+    });
+
+    afterEach(() => {
+        cleanup();
+        for (const queryClient of queryClients) {
+            queryClient.clear();
+        }
+        queryClients.length = 0;
+    });
+
+    it('merges cloud and local rows with source badges', async () => {
+        mocks.appWatchedUsersList.mockResolvedValue([watchedUser()]);
+        setCloudWatchlist(['usr_cloud', 'usr_alice']);
+
+        renderPage();
+
+        expect(await screen.findByText('Name usr_cloud')).not.toBeNull();
+        expect(screen.getByText('Name usr_alice')).not.toBeNull();
+        // 云端行带「云端」徽章; 两侧都有的行同时带「本地」。
+        expect(
+            within(rowFor('Name usr_cloud')).getByTestId('watched-source-cloud')
+        ).not.toBeNull();
+        const merged = rowFor('Name usr_alice');
+        expect(
+            within(merged).getByTestId('watched-source-cloud')
+        ).not.toBeNull();
+        expect(
+            within(merged).getByTestId('watched-source-local')
+        ).not.toBeNull();
+    });
+
+    it('hides cloud rows when the isolation list is unavailable (fail-closed)', async () => {
+        mocks.appWatchedUsersList.mockResolvedValue([watchedUser()]);
+        setCloudWatchlist(['usr_cloud']);
+        mocks.getIsolatedUserIds.mockResolvedValue(null);
+
+        renderPage();
+
+        expect(await screen.findByText('Name usr_alice')).not.toBeNull();
+        await waitFor(() =>
+            expect(screen.queryByText('Name usr_cloud')).toBeNull()
+        );
+        // 本地行不受影响。
+        expect(
+            within(rowFor('Name usr_alice')).getByTestId('watched-source-local')
+        ).not.toBeNull();
+    });
+
+    it('hides isolated players from both sources', async () => {
+        mocks.appWatchedUsersList.mockResolvedValue([watchedUser()]);
+        setCloudWatchlist(['usr_cloud', 'usr_alice']);
+        mocks.getIsolatedUserIds.mockResolvedValue(new Set(['usr_alice']));
+
+        renderPage();
+
+        expect(await screen.findByText('Name usr_cloud')).not.toBeNull();
+        expect(screen.queryByText('Name usr_alice')).toBeNull();
+    });
+
+    it('hides cloud rows when no license is configured', async () => {
+        setLicensed(false);
+        mocks.appWatchedUsersList.mockResolvedValue([watchedUser()]);
+        setCloudWatchlist(['usr_cloud']);
+
+        renderPage();
+
+        expect(await screen.findByText('Alice')).not.toBeNull();
+        await waitFor(() =>
+            expect(screen.queryByText('Name usr_cloud')).toBeNull()
+        );
+        expect(screen.getByTestId('watched-license-banner')).not.toBeNull();
+    });
+
+    it('shows the license banner and navigates to the DLCX settings tab', async () => {
+        const user = userEvent.setup();
+        setLicensed(false);
+
+        renderPage();
+
+        expect(
+            await screen.findByText('watchedUsers.cloud.disabled_title')
+        ).not.toBeNull();
+        await user.click(screen.getByTestId('watched-open-dlcx-settings'));
+
+        expect(await screen.findByText('settings-page')).not.toBeNull();
+        expect(screen.getByTestId('location').textContent).toBe(
+            '/settings?tab=dlcx'
+        );
+    });
+
+    it('writes new entries to the cloud watchlist when licensed', async () => {
+        const user = userEvent.setup();
+        mocks.resolvePlayerInput.mockResolvedValue({
+            status: 'selected',
+            candidate: {
+                usrId: 'usr_new',
+                displayName: 'New',
+                source: 'local'
+            },
+            candidates: []
+        });
+
+        renderPage();
+        await user.type(screen.getByTestId('watched-users-add-input'), 'New');
+        await user.click(screen.getByTestId('watched-users-add-submit'));
+
+        await waitFor(() =>
+            expect(mocks.configSetString).toHaveBeenCalledWith(
+                DLCX_WATCHLIST_CONFIG_KEY,
+                JSON.stringify(['usr_new'])
+            )
+        );
+        expect(mocks.appWatchedUsersAdd).not.toHaveBeenCalled();
+        expect(useDLCXWatchlistStore.getState().watchlist).toEqual(['usr_new']);
+    });
+
+    it('writes new entries to the local table without a license', async () => {
+        const user = userEvent.setup();
+        setLicensed(false);
+        mocks.resolvePlayerInput.mockResolvedValue({
+            status: 'selected',
+            candidate: {
+                usrId: 'usr_new',
+                displayName: 'New',
+                source: 'local'
+            },
+            candidates: []
+        });
+
+        renderPage();
+        await user.type(screen.getByTestId('watched-users-add-input'), 'New');
+        await user.click(screen.getByTestId('watched-users-add-submit'));
+
+        await waitFor(() =>
+            expect(mocks.appWatchedUsersAdd).toHaveBeenCalledWith(
+                'usr_new',
+                'New',
+                null
+            )
+        );
+        expect(mocks.configSetString).not.toHaveBeenCalled();
+    });
+
+    it('rejects duplicates and invalid ids', async () => {
+        const user = userEvent.setup();
+        mocks.appWatchedUsersList.mockResolvedValue([watchedUser()]);
+        setCloudWatchlist([]);
+
+        renderPage();
+        expect(await screen.findByText('Alice')).not.toBeNull();
+
+        await user.type(
+            screen.getByTestId('watched-users-add-input'),
+            'usr_alice'
+        );
+        await user.click(screen.getByTestId('watched-users-add-submit'));
+        await waitFor(() =>
+            expect(mocks.toastAdd).toHaveBeenCalledWith({
+                type: 'error',
+                title: 'watchedUsers.add.duplicate'
+            })
+        );
+        expect(mocks.configSetString).not.toHaveBeenCalled();
+    });
+
+    it('removes an entry from both sources at once', async () => {
+        const user = userEvent.setup();
+        mocks.appWatchedUsersList.mockResolvedValue([watchedUser()]);
+        setCloudWatchlist(['usr_alice']);
+
+        renderPage();
+        expect(await screen.findByText('Alice')).not.toBeNull();
+        await user.click(
+            within(rowFor('Alice')).getByRole('button', {
+                name: 'watchedUsers.actions.unwatch'
+            })
+        );
+
+        await waitFor(() =>
+            expect(mocks.appWatchedUsersRemove).toHaveBeenCalledWith(
+                'usr_alice',
+                null
+            )
+        );
+        await waitFor(() =>
+            expect(mocks.configSetString).toHaveBeenCalledWith(
+                DLCX_WATCHLIST_CONFIG_KEY,
+                JSON.stringify([])
+            )
+        );
+        await waitFor(() => expect(screen.queryByText('Alice')).toBeNull());
+    });
+
+    it('adds a row to cloud lookup and navigates there', async () => {
+        const user = userEvent.setup();
+        mocks.appWatchedUsersList.mockResolvedValue([watchedUser()]);
+
+        renderPage();
+        expect(await screen.findByText('Alice')).not.toBeNull();
+        await user.click(
+            within(rowFor('Alice')).getByRole('button', {
+                name: 'watchedUsers.actions.add_to_cloud_lookup'
+            })
+        );
+
+        expect(await screen.findByText('cloud-lookup-page')).not.toBeNull();
+        expect(useDLCXSettingsStore.getState().cloudLookupTargets).toContain(
+            'usr_alice'
+        );
+    });
+});
+
 describe('WatchedUsersPage account scope', () => {
     function seedAccounts(focusedUserId: string | null) {
         useMultiAccountStore.setState({ enabled: true });
@@ -381,6 +741,24 @@ describe('WatchedUsersPage account scope', () => {
     }
 
     beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.appWatchedUsersList.mockResolvedValue([]);
+        mocks.appWatchedUsersRemove.mockResolvedValue(true);
+        mocks.configGetString.mockImplementation(
+            (_key: string, defaultValue: unknown = '') =>
+                Promise.resolve(String(defaultValue ?? ''))
+        );
+        mocks.configSetString.mockResolvedValue(null);
+        mocks.getIsolatedUserIds.mockResolvedValue(new Set<string>());
+        mocks.getUserProfile.mockResolvedValue({
+            id: 'usr_alice',
+            displayName: 'Alice',
+            iconUrl: 'https://example.test/usr_alice.png'
+        });
+        resetDLCXSettingsStoreForTests();
+        resetDLCXWatchlistStoreForTests();
+        setLicensed(false);
+        setCloudWatchlist([]);
         useMultiAccountStore.setState({ enabled: true });
         useAccountRegistryStore.setState({ accounts: [], order: [] });
         useAccountScopeStore.setState({ focusedUserId: null });

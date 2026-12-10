@@ -1484,8 +1484,9 @@
     }
 }
 
-/* 侧栏聚焦头像的呼吸：scale 1.0 → 1.04 循环（rail 宽 36px，1.06 会裁边；
-   reduced motion 时不挂这个动画）。 */
+/* 侧栏聚焦头像的呼吸：scale 1.0 → 1.08 循环 2.4s，叠一圈色环明暗脉冲
+   （峰值视觉外沿 36px × 1.08 = 38.88px：账号簇间距 12px 保证相邻头像净空 ≥ 2px，
+   rail 宽 40px 保证峰值不被裁切；reduced motion 时两个动画都不挂）。 */
 @keyframes account-focus-breathe {
     0%,
     100% {
@@ -1493,8 +1494,39 @@
     }
 
     50% {
-        transform: scale(1.04);
+        transform: scale(1.08);
     }
+}
+
+@keyframes account-focus-ring-pulse {
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.55;
+    }
+}
+
+/* 账号簇：聚焦头像的选中底 + 2px 色环（画在头像自带槽位色环之外）。
+   环色优先跟随主题主色（社区主题 / 主题色），缺省用语义在线绿 ——
+   不用 --primary（默认主题下是近黑 / 近白中性色，聚焦态几乎看不出来）。 */
+.account-focus-ring {
+    --account-focus-ring-color: var(--vrcx-theme-primary, var(--status-online));
+    background-color: color-mix(
+        in oklab,
+        var(--account-focus-ring-color) 18%,
+        transparent
+    );
+    box-shadow: 0 0 0 2px var(--account-focus-ring-color);
+}
+
+.dark .account-focus-ring {
+    --account-focus-ring-color: var(
+        --vrcx-theme-primary-dark,
+        var(--status-online)
+    );
 }
 
 @keyframes indeterminate-progress {

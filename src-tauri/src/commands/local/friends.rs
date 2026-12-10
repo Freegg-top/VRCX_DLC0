@@ -7,8 +7,8 @@ use crate::error::AppError;
 use crate::state::AppState;
 
 use vrcx_0_contracts::friend_log::{
-    FriendLogCurrentOutput, FriendLogHistoryEntryInput, FriendLogHistoryOutput,
-    FriendLogHistoryQueryInput,
+    FriendLogCurrentOutput, FriendLogHistoryEntryInput, FriendLogHistoryQueryInput,
+    FriendLogHistoryRowOutput,
 };
 use vrcx_0_contracts::profile_bio::ProfileBioOutput;
 use vrcx_0_core::OwnerId;
@@ -45,10 +45,11 @@ pub async fn app__friend_log_history_delete(
 pub async fn app__friend_log_history_query(
     state: State<'_, AppState>,
     query: FriendLogHistoryQueryInput,
-) -> Result<Vec<FriendLogHistoryOutput>, AppError> {
+    owner_user_ids: Option<Vec<OwnerId>>,
+) -> Result<Vec<FriendLogHistoryRowOutput>, AppError> {
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("friend log history query", move || {
-        local_data.friend_log_history_query(query)
+        local_data.friend_log_history_query(query, owner_user_ids)
     })
     .await
 }

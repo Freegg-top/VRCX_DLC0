@@ -25,6 +25,7 @@ import type {
     GalleryControllerDeps,
     GalleryCropRequest
 } from './galleryTypes';
+import { useActingUserId } from './useActingUserId';
 import { useGalleryActions } from './useGalleryActions';
 import { useGalleryBulkActions } from './useGalleryBulkActions';
 import { useGalleryRuntimeState } from './useGalleryRuntimeState';
@@ -57,6 +58,8 @@ export function useGalleryPageController() {
         refreshMediaProfile,
         userIcon
     } = useGalleryRuntimeState();
+    // 相册 / 图标 / 打印读命令按动作身份取数：聚焦切换必须整页重取。
+    const actingUserId = useActingUserId();
     const [activeTab, setActiveTabState] = useState(() =>
         sanitizeGalleryTab(searchParams.get('tab'))
     );
@@ -102,6 +105,7 @@ export function useGalleryPageController() {
         redeemReward
     } = useGalleryActions({
         activeTab,
+        actingUserId,
         cropRequest,
         currentEndpoint,
         currentUserId,
@@ -154,7 +158,7 @@ export function useGalleryPageController() {
             return;
         }
         refreshAllRef.current();
-    }, [currentEndpoint, currentUserId]);
+    }, [actingUserId, currentEndpoint, currentUserId]);
 
     useEffect(() => {
         const nextTab = sanitizeGalleryTab(searchParams.get('tab'));

@@ -45,7 +45,15 @@ pub trait LegacyMediaUploadPort: Send + Sync {
 
 pub struct LegacyMediaUploadDeps<'a> {
     pub(crate) port: &'a dyn LegacyMediaUploadPort,
-    pub mutation: vrcx_0_application_core::AuthenticatedMutationContext<'a>,
+    pub(crate) session: LegacyMediaUploadSession<'a>,
+}
+
+/// 一次 legacy 媒体上传的执行身份。
+pub(crate) enum LegacyMediaUploadSession<'a> {
+    /// 活跃会话：端点取主会话快照，全链路经过 mutation gate（零回归）。
+    Active(vrcx_0_application_core::AuthenticatedMutationContext<'a>),
+    /// 指定已保存账号：端点取该账号 saved credentials，由隔离客户端发出。
+    Acting(crate::accounts::ActingRequest<'a>),
 }
 
 impl<'a> LegacyMediaUploadDeps<'a> {
@@ -53,7 +61,30 @@ impl<'a> LegacyMediaUploadDeps<'a> {
         port: &'a dyn LegacyMediaUploadPort,
         mutation: vrcx_0_application_core::AuthenticatedMutationContext<'a>,
     ) -> Self {
-        Self { port, mutation }
+        Self {
+            port,
+            session: LegacyMediaUploadSession::Active(mutation),
+        }
+    }
+
+    /// 以指定已保存账号身份上传：端点取该账号 saved credentials，
+    /// 请求由该账号的隔离客户端发出（401 / 403 由 `ActingAccountClient`
+    /// 统一转成「该账号凭据已过期，请重新登录」）。
+    pub fn for_acting(
+        port: &'a dyn LegacyMediaUploadPort,
+        acting: crate::accounts::ActingRequest<'a>,
+    ) -> Self {
+        Self {
+            port,
+            session: LegacyMediaUploadSession::Acting(acting),
+        }
+    }
+
+    pub(crate) fn endpoint(&self) -> Result<String> {
+        match &self.session {
+            LegacyMediaUploadSession::Active(mutation) => Ok(mutation.scope().endpoint.clone()),
+            LegacyMediaUploadSession::Acting(acting) => acting.endpoint(),
+        }
     }
 }
 

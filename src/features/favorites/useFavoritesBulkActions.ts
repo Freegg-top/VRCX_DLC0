@@ -16,6 +16,10 @@ import {
     resolveActingUserId
 } from '@/services/actingIdentityService';
 import { toast } from '@/services/toastService';
+import {
+    ACTING_UNSUPPORTED_WRITE_LOCKED_I18N_KEY,
+    isActingUnsupportedWriteLocked
+} from '@/state/favoriteStore';
 import { useModalStore } from '@/state/modalStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
@@ -105,6 +109,14 @@ export function useFavoritesBulkActions({
 
     async function bulkRemoveSelection() {
         if (!currentUserId || !selectedContentItems.length) {
+            return;
+        }
+        // 安全锁（临时）：后端批量删除还没接 acting，聚焦副号时不能让它静默写到会话账号。
+        if (isActingUnsupportedWriteLocked()) {
+            toast.add({
+                type: 'error',
+                title: t(ACTING_UNSUPPORTED_WRITE_LOCKED_I18N_KEY)
+            });
             return;
         }
         const batchOwnerUserId = currentUserId;
@@ -228,6 +240,14 @@ export function useFavoritesBulkActions({
         mode: FavoriteTransferMode
     ) {
         if (!selectedContentItems.length) {
+            return;
+        }
+        // 安全锁（临时）：后端 transfer 还没接 acting，语义同 bulkRemoveSelection。
+        if (isActingUnsupportedWriteLocked()) {
+            toast.add({
+                type: 'error',
+                title: t(ACTING_UNSUPPORTED_WRITE_LOCKED_I18N_KEY)
+            });
             return;
         }
         const batches = groupFavoriteItemsBySourceGroup(selectedContentItems);

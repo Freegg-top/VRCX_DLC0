@@ -9,9 +9,10 @@ use vrcx_0_core::FavoriteEntityKind;
 use super::{
     auth_scope_matches, execute_vrchat_json_request, fetch_paged_array, json, normalize_endpoint,
     normalize_text, object_field, object_field_normalized, object_field_string,
-    stale_favorites_output, unique_values, value_as_i64, value_as_string, BTreeMap, Map, RawJson,
-    SocialBaselineDeps, SocialFavoritesBaselineInput, SocialFavoritesBaselineOutput,
-    SocialFavoritesBaselineRequest, FAVORITES_PAGE_SIZE, FAVORITE_GROUPS_PAGE_SIZE,
+    stale_favorites_output, unique_values, value_as_i64, value_as_string, ActingBaselineContext,
+    BTreeMap, BaselineActingSend, Map, RawJson, SocialBaselineDeps, SocialFavoritesBaselineInput,
+    SocialFavoritesBaselineOutput, SocialFavoritesBaselineRequest, FAVORITES_PAGE_SIZE,
+    FAVORITE_GROUPS_PAGE_SIZE,
 };
 use crate::social_baseline::types::{FavoriteBaselineSnapshot, FavoriteGroupOutput};
 use vrcx_0_core::OwnerId;
@@ -420,9 +421,17 @@ fn build_pending_favorites_detail(
     )
 }
 
+/// 收藏 baseline 入口（活跃会话）。
+///
+/// `acting` 为 `Some((owner, endpoint, send))` 时表示「聚焦副账号」：
+/// - 本地收藏从该账号的 owner 分表读取；
+/// - 远端收藏 / 分组 / 上限全部走该账号的隔离客户端；
+/// - 不再用活跃会话的 auth scope 判定 stale（新鲜度由 acting 账号的凭据
+///   决定：拉取失败会直接返回「该账号凭据已过期，请重新登录」）。
 pub async fn build_favorites_baseline(
     deps: SocialBaselineDeps,
     input: SocialFavoritesBaselineInput,
+    acting: Option<(OwnerId, String, BaselineActingSend)>,
 ) -> Result<SocialFavoritesBaselineOutput> {
     let SocialFavoritesBaselineInput {
         user_id,
@@ -430,14 +439,29 @@ pub async fn build_favorites_baseline(
         current_user_snapshot,
         friend_roster_by_id,
     } = input;
+    let (request, acting) = match acting {
+        Some((owner, endpoint, send)) => (
+            SocialFavoritesBaselineRequest {
+                user_id: owner.as_str().to_string(),
+                endpoint,
+                current_user_snapshot,
+            },
+            Some(ActingBaselineContext { send }),
+        ),
+        None => (
+            SocialFavoritesBaselineRequest {
+                user_id,
+                endpoint,
+                current_user_snapshot,
+            },
+            None,
+        ),
+    };
     build_favorites_baseline_inner(
         deps,
-        SocialFavoritesBaselineRequest {
-            user_id,
-            endpoint,
-            current_user_snapshot,
-        },
+        request,
         FriendRosterView::Raw(friend_roster_by_id.as_value()),
+        acting.as_ref(),
     )
     .await
 }
@@ -447,7 +471,8 @@ pub async fn build_favorites_baseline_from_friend_records(
     request: SocialFavoritesBaselineRequest,
     friends_by_id: &HashMap<String, FriendRecord>,
 ) -> Result<SocialFavoritesBaselineOutput> {
-    build_favorites_baseline_inner(deps, request, FriendRosterView::Typed(friends_by_id)).await
+    build_favorites_baseline_inner(deps, request, FriendRosterView::Typed(friends_by_id), None)
+        .await
 }
 
 pub async fn build_favorites_baseline_from_friend_ids(
@@ -459,6 +484,7 @@ pub async fn build_favorites_baseline_from_friend_ids(
         deps,
         request,
         FriendRosterView::Ids(friend_ids_by_roster_id),
+        None,
     )
     .await
 }
@@ -467,6 +493,7 @@ async fn build_favorites_baseline_inner(
     deps: SocialBaselineDeps,
     request: SocialFavoritesBaselineRequest,
     friend_roster: FriendRosterView<'_>,
+    acting: Option<&ActingBaselineContext>,
 ) -> Result<SocialFavoritesBaselineOutput> {
     let user_id = normalize_text(if request.user_id.is_empty() {
         object_field_string(request.current_user_snapshot.as_value(), &["id"])
@@ -478,27 +505,35 @@ async fn build_favorites_baseline_inner(
             "SocialFavoritesBaselineGet requires an authenticated user id.".into(),
         ));
     }
-    if !auth_scope_matches(&deps, &user_id, &request.endpoint) {
+    // 主会话路径保持原来的 auth scope 硬门；聚焦副号时按 acting 账号取数，
+    // 不再和活跃会话比较。
+    if acting.is_none() && !auth_scope_matches(&deps, &user_id, &request.endpoint) {
         return Ok(stale_favorites_output(user_id));
     }
+    let endpoint = normalize_endpoint(&request.endpoint);
 
     let favorite_limits_response = execute_vrchat_json_request(
         &deps,
-        deps.remote_requests
-            .favorite_limits(normalize_endpoint(&request.endpoint))?,
+        acting,
+        deps.remote_requests.favorite_limits(endpoint.clone())?,
     )
     .await?;
-    let remote_favorites = fetch_paged_array(&deps, FAVORITES_PAGE_SIZE, None, |n, offset| {
-        deps.remote_requests
-            .favorites(normalize_endpoint(&request.endpoint), n, offset)
-    })
-    .await?;
-    let remote_favorite_groups =
-        fetch_paged_array(&deps, FAVORITE_GROUPS_PAGE_SIZE, None, |n, offset| {
-            deps.remote_requests
-                .favorite_groups(normalize_endpoint(&request.endpoint), n, offset)
+    let remote_favorites =
+        fetch_paged_array(&deps, acting, FAVORITES_PAGE_SIZE, None, |n, offset| {
+            deps.remote_requests.favorites(endpoint.clone(), n, offset)
         })
         .await?;
+    let remote_favorite_groups = fetch_paged_array(
+        &deps,
+        acting,
+        FAVORITE_GROUPS_PAGE_SIZE,
+        None,
+        |n, offset| {
+            deps.remote_requests
+                .favorite_groups(endpoint.clone(), n, offset)
+        },
+    )
+    .await?;
 
     let owner = OwnerId::new(user_id.clone());
     let local_rows = |kind| deps.store.favorite_list(Some(&owner), kind);
@@ -590,7 +625,7 @@ async fn build_favorites_baseline_inner(
         detail,
     };
 
-    if !auth_scope_matches(&deps, &user_id, &request.endpoint) {
+    if acting.is_none() && !auth_scope_matches(&deps, &user_id, &request.endpoint) {
         return Ok(stale_favorites_output(user_id));
     }
 
@@ -605,6 +640,7 @@ async fn build_favorites_baseline_inner(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vrcx_0_contracts::vrchat_api::VrchatRequest;
 
     fn avatar_row(avatar_id: &str, group_id: i64) -> FavoriteRow {
         FavoriteRow::new(
@@ -639,5 +675,181 @@ mod tests {
         assert_eq!(groups["7"], vec!["avtr_2", "avtr_1"]);
         assert!(groups["8"].is_empty());
         assert_eq!(list, vec!["avtr_1", "avtr_2"]);
+    }
+
+    #[derive(Default)]
+    struct FakeBaselineRequests;
+
+    fn fake_request(endpoint: String, path: &str) -> VrchatRequest {
+        VrchatRequest {
+            endpoint: Some(endpoint),
+            path: Some(path.to_string()),
+            method: Some("GET".into()),
+            ..Default::default()
+        }
+    }
+
+    impl crate::RealtimeRemoteRequests for FakeBaselineRequests {
+        fn current_user(&self, endpoint: String) -> Result<VrchatRequest> {
+            Ok(fake_request(endpoint, "auth/user"))
+        }
+
+        fn user(&self, endpoint: String, user_id: String) -> Result<(String, VrchatRequest)> {
+            Ok((
+                user_id.clone(),
+                fake_request(endpoint, &format!("users/{user_id}")),
+            ))
+        }
+
+        fn friend_status(
+            &self,
+            endpoint: String,
+            user_id: String,
+        ) -> Result<(String, VrchatRequest)> {
+            Ok((
+                user_id.clone(),
+                fake_request(endpoint, &format!("users/{user_id}")),
+            ))
+        }
+
+        fn favorite_limits(&self, endpoint: String) -> Result<VrchatRequest> {
+            Ok(fake_request(endpoint, "auth/user/favoritelimits"))
+        }
+
+        fn favorites(&self, endpoint: String, _n: i32, _offset: i32) -> Result<VrchatRequest> {
+            Ok(fake_request(endpoint, "favorites"))
+        }
+
+        fn favorite_groups(
+            &self,
+            endpoint: String,
+            _n: i32,
+            _offset: i32,
+        ) -> Result<VrchatRequest> {
+            Ok(fake_request(endpoint, "favorite/groups"))
+        }
+
+        fn friends(
+            &self,
+            endpoint: String,
+            _offline: bool,
+            _n: i32,
+            _offset: i32,
+        ) -> Result<VrchatRequest> {
+            Ok(fake_request(endpoint, "auth/user/friends"))
+        }
+
+        fn world(&self, endpoint: String, world_id: String) -> Result<(String, VrchatRequest)> {
+            Ok((
+                world_id.clone(),
+                fake_request(endpoint, &format!("worlds/{world_id}")),
+            ))
+        }
+
+        fn group(&self, endpoint: String, group_id: String) -> Result<VrchatRequest> {
+            Ok(fake_request(endpoint, &format!("groups/{group_id}")))
+        }
+
+        fn user_mutual_friends(
+            &self,
+            endpoint: String,
+            user_id: String,
+            _n: i32,
+            _offset: i32,
+        ) -> Result<(String, VrchatRequest)> {
+            Ok((
+                user_id.clone(),
+                fake_request(endpoint, &format!("users/{user_id}/mutual")),
+            ))
+        }
+
+        fn invite_send(
+            &self,
+            endpoint: String,
+            _receiver_user_id: String,
+            _body: Value,
+        ) -> Result<(String, VrchatRequest)> {
+            Ok((String::new(), fake_request(endpoint, "invite")))
+        }
+
+        fn notification_hide(
+            &self,
+            endpoint: String,
+            _notification_id: String,
+            _version: i64,
+            _notification_type: String,
+            _sender_user_id: String,
+        ) -> Result<(String, VrchatRequest)> {
+            Ok((String::new(), fake_request(endpoint, "notifications")))
+        }
+    }
+
+    /// 聚焦副账号：远端取数走 acting 发送器、跳过活跃会话的 stale 硬门，
+    /// 本地收藏读 acting 账号的 owner 分表。
+    #[tokio::test]
+    async fn acting_baseline_reads_through_the_acting_sender_and_skips_the_scope_gate() {
+        use std::sync::{Arc, Mutex};
+
+        use vrcx_0_application_core::{
+            ConfigStore, MemoryConfigStore, NoopWebClientPort, RuntimeAuthScope, WebClient,
+        };
+        use vrcx_0_contracts::vrchat_api::VrchatResponse;
+
+        let auth_scope = RuntimeAuthScope::new();
+        auth_scope.set("usr_active", "https://api.vrchat.cloud/api/1");
+        let deps = SocialBaselineDeps::new(
+            Arc::new(crate::test_store::TestRealtimeStore::default()),
+            Arc::new(MemoryConfigStore::default()) as Arc<dyn ConfigStore>,
+            Arc::new(FakeBaselineRequests),
+            Arc::new(WebClient::new(NoopWebClientPort)),
+            auth_scope,
+        );
+        let sent = Arc::new(Mutex::new(Vec::<String>::new()));
+        let sender_sent = Arc::clone(&sent);
+        let send: BaselineActingSend = Arc::new(
+            move |request: VrchatRequest, _scope: vrcx_0_contracts::vrchat_api::VrchatScope| {
+                let path = request.path.clone().unwrap_or_default();
+                sender_sent.lock().unwrap().push(path.clone());
+                let data = if path == "auth/user/favoritelimits" {
+                    "{}"
+                } else {
+                    "[]"
+                }
+                .to_string();
+                Box::pin(async move { Ok(VrchatResponse { status: 200, data }) })
+                    as std::pin::Pin<
+                        Box<dyn std::future::Future<Output = Result<VrchatResponse>> + Send>,
+                    >
+            },
+        );
+
+        let output = build_favorites_baseline(
+            deps,
+            SocialFavoritesBaselineInput {
+                user_id: "usr_other".into(),
+                endpoint: "https://api.vrchat.cloud/api/1".into(),
+                current_user_snapshot: RawJson::from(serde_json::json!({
+                    "id": "usr_other",
+                    "displayName": "Other",
+                })),
+                friend_roster_by_id: RawJson::from(serde_json::json!({})),
+            },
+            Some((
+                OwnerId::new("usr_other"),
+                "https://api.example.test/api/1".into(),
+                send,
+            )),
+        )
+        .await
+        .unwrap();
+
+        assert!(!output.stale);
+        assert_eq!(output.user_id, "usr_other");
+        let snapshot = output.snapshot.expect("acting snapshot");
+        assert_eq!(snapshot.current_user_id, "usr_other");
+        let sent = sent.lock().unwrap();
+        assert!(sent.iter().any(|path| path == "auth/user/favoritelimits"));
+        assert!(sent.iter().any(|path| path == "favorites"));
+        assert!(sent.iter().any(|path| path == "favorite/groups"));
     }
 }

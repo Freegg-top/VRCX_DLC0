@@ -3,14 +3,16 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
-import { openUserDialog } from '@/services/dialogService';
 import {
-    refreshModerationSync,
-    updateModerationSync
-} from '@/services/moderationSyncService';
+    actingUserIdFields,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
+import { openUserDialog } from '@/services/dialogService';
+import { updateModerationSync } from '@/services/moderationSyncService';
 import { useModalStore } from '@/state/modalStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
+import { readModerationViewUserId } from './moderationAccountScope';
 import { getModerationRowKey } from './moderationPageState';
 import type {
     DeleteModerationOptions,
@@ -21,17 +23,19 @@ import type {
 type ModerationRowActionsOptions = {
     setDetail: Dispatch<SetStateAction<string>>;
     setRows: Dispatch<SetStateAction<ModerationRow[]>>;
+    /** 刷新远端快照 + 按范围重读本地列表（删除行之后复用）。 */
+    reloadRows: () => Promise<ModerationRow[]>;
 };
 
 export function useModerationRowActions({
     setDetail,
-    setRows
+    setRows,
+    reloadRows
 }: ModerationRowActionsOptions) {
     const { t } = useTranslation();
     const currentEndpoint = useRuntimeStore(
         (state) => state.auth.currentUserEndpoint
     );
-    const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
     const confirm = useModalStore((state) => state.confirm);
     const [deletingModerationKey, setDeletingModerationKey] = useState('');
 
@@ -39,13 +43,13 @@ export function useModerationRowActions({
         row: ModerationRow,
         { skipConfirm = false }: DeleteModerationOptions = {}
     ) => {
-        const ownerUserId = currentUserId;
-        // 聚合态只读：服务层兜底，UI 已禁用删除按钮。
-        if (
-            !ownerUserId ||
-            row.sourceUserId !== ownerUserId ||
-            blockAccountBoundAction()
-        ) {
+        // 行归属账号：聚焦 = 聚焦账号、单账号 = 会话账号；
+        // 聚合态的合并行没有归属（空串）且写操作锁定 —— 绝不回落活跃账号。
+        const ownerUserId = row.sourceUserId;
+        if (!ownerUserId || blockAccountBoundAction()) {
+            return;
+        }
+        if (readModerationViewUserId() !== ownerUserId) {
             return;
         }
         const result = skipConfirm
@@ -61,7 +65,7 @@ export function useModerationRowActions({
               });
         if (
             !result.ok ||
-            useRuntimeStore.getState().auth.currentUserId !== ownerUserId ||
+            readModerationViewUserId() !== ownerUserId ||
             useRuntimeStore.getState().auth.currentUserEndpoint !==
                 currentEndpoint
         ) {
@@ -78,20 +82,18 @@ export function useModerationRowActions({
                 targetUserId,
                 targetDisplayName: row.targetDisplayName || targetUserId,
                 type,
-                enabled: false
+                enabled: false,
+                // 聚焦非活跃账号 → 以该账号身份解除；缺省不带字段（零回归）。
+                ...actingUserIdFields(resolveActingUserId())
             });
             if (
-                useRuntimeStore.getState().auth.currentUserId !== ownerUserId ||
+                readModerationViewUserId() !== ownerUserId ||
                 useRuntimeStore.getState().auth.currentUserEndpoint !==
                     currentEndpoint
             ) {
                 return;
             }
-            const response = await refreshModerationSync({
-                userId: ownerUserId,
-                endpoint: currentEndpoint
-            });
-            setRows(response.rows);
+            setRows(await reloadRows());
             setDetail(
                 t('view.moderation.dynamic.deleted_value_for_value', {
                     value: row.type || 'moderation',

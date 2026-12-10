@@ -22,11 +22,12 @@ pub async fn app__social_baseline_refresh(
 pub async fn app__social_favorites_baseline_get(
     state: State<'_, AppState>,
     input: SocialFavoritesBaselineInput,
+    acting_user_id: Option<vrcx_0_core::OwnerId>,
 ) -> Result<SocialFavoritesBaselineOutput, AppError> {
     Ok(state
         .runtime_host()
         .social()
-        .favorites_baseline(input)
+        .favorites_baseline(input, acting_user_id)
         .await?)
 }
 

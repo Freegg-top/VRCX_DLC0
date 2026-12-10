@@ -4,6 +4,8 @@ import friendNetworkRepository, {
     type FriendNetworkAnalysisRow
 } from '@/repositories/friendNetworkRepository';
 import userProfileRepository from '@/repositories/userProfileRepository';
+import { resolveActingUserId } from '@/services/actingIdentityService';
+import { getOwnerDataScope } from '@/state/ownerDataScope';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
 /**
@@ -87,18 +89,39 @@ function sleep(ms: number) {
     });
 }
 
+/**
+ * 反查目标账号（= 结果归属账号）。
+ *
+ * 与 `friendNetworkRepository.saveAnalysis` 写分表用的是**同一套解析**
+ * （`getOwnerDataScope()`：聚焦 = `[聚焦账号]`，单账号 / 聚合 = 不传 → 活跃会话），
+ * 所以「抓取用的账号」与「保存写入的 owner 分表」永远是同一个账号：
+ * 聚焦副号时两者都是副号，聚合态两者都是活跃会话。
+ * 各账号独立计算，不做跨账号合并。
+ */
+function resolveTargetOwnerUserId(): string {
+    const scope = getOwnerDataScope();
+    const scoped = scope && scope.length === 1 ? scope[0].trim() : '';
+    return (
+        scoped || useRuntimeStore.getState().auth.currentUserId?.trim() || ''
+    );
+}
+
 function isSessionActive() {
-    const currentUserId =
-        useRuntimeStore.getState().auth.currentUserId?.trim() || '';
-    return Boolean(ownerUserId) && currentUserId === ownerUserId;
+    return Boolean(ownerUserId) && resolveTargetOwnerUserId() === ownerUserId;
 }
 
 async function persistAnalysis(
     userId: string,
     friendIds: string[],
-    optedOut: boolean
+    optedOut: boolean,
+    expectedOwnerUserId: string
 ) {
     if (persistenceUnavailable) {
+        return;
+    }
+    // 落库前再核对一次归属：等待期间切了聚焦账号 / 登出就整条丢弃，
+    // 绝不能把 A 账号抓到的结果写进 B 账号的分表（写命令按 getOwnerDataScope() 落表）。
+    if (resolveTargetOwnerUserId() !== expectedOwnerUserId) {
         return;
     }
     try {
@@ -136,7 +159,7 @@ async function runLoop() {
     setProgress({ running: true });
     while (queue.length) {
         if (token !== loopToken || !isSessionActive()) {
-            // 登出/切换账号：清空队列，防止旧账号数据继续拉取/写入。
+            // 登出 / 切换账号 / 换了聚焦账号：清空队列，防止旧账号数据继续拉取/写入。
             queue.length = 0;
             queuedIds.clear();
             break;
@@ -147,11 +170,23 @@ async function runLoop() {
         }
         queuedIds.delete(userId);
         try {
+            // 抓取身份：聚焦非活跃账号时以该账号身份请求（`actingUserId`），
+            // 否则缺省走主会话 —— 与 resolveTargetOwnerUserId() 的归属严格同账号。
+            const actingUserId = resolveActingUserId();
             const { rows } = await userProfileRepository.getAllMutualFriends({
-                userId
+                userId,
+                ...(actingUserId ? { actingUserId } : {})
             });
             if (token !== loopToken) {
+                // 已被 reset 接手：状态由 resetFriendNetworkAnalysis 复位。
                 return;
+            }
+            if (!isSessionActive()) {
+                // 抓取期间换了归属账号（切聚焦 / 登出）：这一条既不进内存也不落库，
+                // 直接收尾，防止 A 账号的结果挂到 B 账号的名下。
+                queue.length = 0;
+                queuedIds.clear();
+                break;
             }
             const friendIds = new Set<string>();
             for (const row of rows) {
@@ -165,15 +200,21 @@ async function runLoop() {
                 friendIds
             });
             bumpResults();
-            void persistAnalysis(userId, [...friendIds], false);
+            void persistAnalysis(userId, [...friendIds], false, ownerUserId);
         } catch (error) {
             if (token !== loopToken) {
                 return;
             }
+            if (!isSessionActive()) {
+                // 同上：归属账号换了，403/404 这类「最终答案」也不能记到新账号名下。
+                queue.length = 0;
+                queuedIds.clear();
+                break;
+            }
             if (isMutualsUnavailable(error)) {
                 results.set(userId, { state: 'none', friendIds: new Set() });
                 bumpResults();
-                void persistAnalysis(userId, [], true);
+                void persistAnalysis(userId, [], true, ownerUserId);
             } else {
                 // 瞬态失败：保持未分析状态，后续刷新可重试。
                 console.error(
@@ -259,15 +300,14 @@ export async function startFriendNetworkAnalysis(
     userIds: readonly string[],
     { force = false }: { force?: boolean } = {}
 ): Promise<void> {
-    const currentUserId =
-        useRuntimeStore.getState().auth.currentUserId?.trim() || '';
-    if (!currentUserId) {
+    const targetOwnerUserId = resolveTargetOwnerUserId();
+    if (!targetOwnerUserId) {
         return;
     }
-    if (ownerUserId && ownerUserId !== currentUserId) {
+    if (ownerUserId && ownerUserId !== targetOwnerUserId) {
         resetFriendNetworkAnalysis();
     }
-    ownerUserId = currentUserId;
+    ownerUserId = targetOwnerUserId;
     await ensurePersistedLoaded();
     if (!isSessionActive()) {
         return;

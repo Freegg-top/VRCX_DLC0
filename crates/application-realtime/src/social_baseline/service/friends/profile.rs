@@ -38,7 +38,7 @@ pub(super) async fn fetch_all_friends(
     endpoint: &str,
     offline: bool,
 ) -> Result<Vec<Value>> {
-    let rows = fetch_paged_array(deps, FRIEND_PAGE_SIZE, None, |n, offset| {
+    let rows = fetch_paged_array(deps, None, FRIEND_PAGE_SIZE, None, |n, offset| {
         deps.remote_requests
             .friends(endpoint.to_string(), offline, n, offset)
     })

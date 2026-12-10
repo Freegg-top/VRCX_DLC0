@@ -168,6 +168,7 @@ pub(crate) async fn build_friend_roster_baseline(
 
     let current_user = execute_vrchat_json_request(
         &deps,
+        None,
         deps.remote_requests.current_user(input.endpoint.clone())?,
     )
     .await

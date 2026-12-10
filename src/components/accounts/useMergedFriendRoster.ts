@@ -6,6 +6,7 @@ import {
     type FriendRecord,
     type FriendRosterById
 } from '@/domain/friends/types';
+import type { AccountRecord } from '@/shared/accounts/identity';
 import { parseLocation } from '@/shared/utils/location';
 import { useAccountRealtimeStore } from '@/state/accountRealtimeStore';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
@@ -33,6 +34,16 @@ export type MergedRosterActiveSource = {
     orderedFriendIds: readonly string[];
 };
 
+/**
+ * 合并名册的数据视角（决定消费方该用谁的名册载入状态）。
+ *
+ * - `active`：单账号 / 聚焦活跃账号 —— 原样返回活跃账号名册；
+ * - `merged`：多账号合流（未聚焦）；
+ * - `focused`：聚焦某个副账号 —— 只看它自己的名册切片；切片缺失时是**空名册**，
+ *   绝不回退合流（回退会把别的账号的好友显示在聚焦账号名下）。
+ */
+export type MergedRosterScope = 'active' | 'merged' | 'focused';
+
 export type MergedFriendRoster = {
     friendsById: FriendRosterById;
     onlineIds: readonly string[];
@@ -47,6 +58,8 @@ export type MergedFriendRoster = {
     ownersByFriendId: Record<string, readonly string[]> | null;
     /** 合流态：多账号且未聚焦。 */
     isMerged: boolean;
+    /** 数据视角：见 {@link MergedRosterScope}。 */
+    scope: MergedRosterScope;
 };
 
 export type BuildMergedFriendRosterInput = MergedRosterActiveSource & {
@@ -54,13 +67,32 @@ export type BuildMergedFriendRosterInput = MergedRosterActiveSource & {
     accountOrder: readonly string[];
     /** 各副账号的实时名册切片（活跃账号不在其中）。 */
     secondaryRosters: Record<string, SecondaryRosterSlice>;
-    /** 账号是否在线（活跃会话 / 独立实时通道已连接）。 */
+    /** 账号是否在线（决定「没有在场数据」的行归哪一桶）。 */
     isOwnerOnline(ownerUserId: string): boolean;
     /** 聚焦账号；null 为合流。 */
     focusedUserId: string | null;
 };
 
 const EMPTY_OWNERS: readonly string[] = [];
+
+/** 聚焦账号没有名册切片时用的空切片（引用稳定，避免 memo 失效）。 */
+const EMPTY_SECONDARY_SLICE: SecondaryRosterSlice = {
+    rowsById: {},
+    lastGeneration: 0,
+    revision: 0
+};
+
+type RosterBucket = 'online' | 'active' | 'offline';
+
+/** presence 档位排序：online / active 压过 offline（选行决胜的第一关键字）。 */
+const BUCKET_RANK: Record<RosterBucket, number> = {
+    online: 0,
+    active: 1,
+    offline: 2
+};
+
+/** 档位权重：保证「档位」永远压过「账号优先级」这一档。 */
+const BUCKET_RANK_WEIGHT = 1000;
 
 function normalizeId(value: unknown): string {
     return typeof value === 'string' ? value.trim() : '';
@@ -69,13 +101,20 @@ function normalizeId(value: unknown): string {
 /**
  * 副账号行的精简在场 → 主名册的 PresenceView。
  *
- * 没有在场数据（离线账号的水合行）一律按离线归桶，但仍保留显示名 / 头像，
- * 这样合流视图里看到的是「上一次的记录」而不是一条恒离线的空行。
+ * 没有在场数据（落库快照行 / 实时补丁还没到）时**不能一律算离线**：
+ * owner 的实时通道在线说明这份名册正在被刷新，只是这一行还没收到 presence，
+ * 归「活跃中」；owner 离线才归离线。显示名 / 头像照旧保留。
  */
 function presenceViewOf(
-    presence: SecondaryFriendPresence | null
+    presence: SecondaryFriendPresence | null,
+    ownerOnline: boolean
 ): PresenceView {
-    if (!presence || presence.kind === 'offline') {
+    if (!presence) {
+        return ownerOnline
+            ? { kind: 'active', platform: '' }
+            : { kind: 'offline' };
+    }
+    if (presence.kind === 'offline') {
         return { kind: 'offline' };
     }
     if (presence.kind === 'active') {
@@ -99,7 +138,10 @@ function presenceViewOf(
  * 铭牌直接读它，资料卡也拿它当初始值（按需拉取仍会覆盖）。字段缺失就不铺，
  * 消费方按缺省展示 —— 不合成「空签名」「无装扮」这类假值。
  */
-function createSecondaryFriendRow(row: SecondaryFriendRow): FriendRecord {
+function createSecondaryFriendRow(
+    row: SecondaryFriendRow,
+    ownerOnline: boolean
+): FriendRecord {
     return {
         id: row.userId,
         displayName: row.displayName || row.userId,
@@ -112,7 +154,7 @@ function createSecondaryFriendRow(row: SecondaryFriendRow): FriendRecord {
         // 头像优先用名册缩略图，档案里的 iconUrl 只做兜底，避免行头像换成全尺寸图。
         iconUrl: row.avatarUrl || row.profile?.iconUrl || undefined,
         [SECONDARY_ROSTER_ROW_FLAG]: true,
-        $presence: presenceViewOf(row.presence),
+        $presence: presenceViewOf(row.presence, ownerOnline),
         $trustLevel: '',
         $friendNumber: 0,
         $trustClass: '',
@@ -135,8 +177,8 @@ function compareSecondaryRows(left: FriendRecord, right: FriendRecord): number {
     return left.id.localeCompare(right.id);
 }
 
-function bucketOf(row: FriendRecord): 'online' | 'active' | 'offline' {
-    switch (row.$presence.kind) {
+function bucketOfView(view: PresenceView): RosterBucket {
+    switch (view.kind) {
         case 'online':
         case 'pendingOffline':
             return 'online';
@@ -145,6 +187,10 @@ function bucketOf(row: FriendRecord): 'online' | 'active' | 'offline' {
         default:
             return 'offline';
     }
+}
+
+function bucketOf(row: FriendRecord): RosterBucket {
+    return bucketOfView(row.$presence);
 }
 
 function filterIds(
@@ -157,10 +203,13 @@ function filterIds(
 /**
  * 合并名册：活跃账号的内存名册（富字段）+ 各副账号的实时名册行。
  *
- * - 同一好友被多账号共有时只出一行：在线账号 > 离线账号，同优先级内活跃账号优先、
- *   其余按账号顺序；显示行取优先 owner 的那一行（含它的 presence）。
- * - 行按真实 presence 分桶；没有在场数据的行归 OFFLINE 组。
- * - 聚焦态：直接取该账号自己的行（保留 presence），不再回退「合成简行」。
+ * - 同一好友被多账号共有时只出一行：**按 presence 档位决胜**（online / active
+ *   压过 offline），同档位内活跃账号优先、其余按账号顺序；显示行取胜出 owner 的
+ *   那一行（含它的 presence）。
+ * - 行按真实 presence 分桶；没有在场数据的行按 owner 是否在线归「活跃中 / 离线」。
+ * - 聚焦态：直接取该账号自己的行（保留 presence），不再回退「合成简行」；
+ *   切片缺失（落库名册里没有这个 owner / 还没水合）时给一份**空名册**，
+ *   绝不回退合流 —— 回退会把别的账号的好友显示在聚焦账号名下。
  * - 单账号：原样返回同一批引用，不触发任何额外重渲染。
  */
 export function buildMergedFriendRoster({
@@ -188,7 +237,8 @@ export function buildMergedFriendRoster({
             offlineIds,
             orderedFriendIds,
             ownersByFriendId: null,
-            isMerged: false
+            isMerged: false,
+            scope: 'active'
         };
     }
 
@@ -199,8 +249,14 @@ export function buildMergedFriendRoster({
             : accountOrder;
 
     // 聚焦非活跃账号：只看它自己的名册行（保留实时 presence），不下发纹章。
+    // 切片缺失（该账号没有落库名册 / 还没水合）时给空名册：宁可空，也不能把
+    // 别的账号的好友显示在聚焦账号名下。
     if (focused) {
-        return buildFocusedRoster(secondaryRosters[focused]);
+        const slice = secondaryRosters[focused];
+        return buildFocusedRoster(
+            slice ?? EMPTY_SECONDARY_SLICE,
+            isOwnerOnline(focused)
+        );
     }
 
     // friendId → 归属账号（按账号显示顺序）。
@@ -220,29 +276,51 @@ export function buildMergedFriendRoster({
         }
     }
 
-    // 显示行归属优先级：在线账号 > 离线账号；同优先级内活跃账号优先，其余按账号顺序。
-    const priorityOrder = [...ownerOrder].sort((left, right) => {
-        const leftOnline = isOwnerOnline(left) ? 0 : 1;
-        const rightOnline = isOwnerOnline(right) ? 0 : 1;
-        if (leftOnline !== rightOnline) {
-            return leftOnline - rightOnline;
+    /**
+     * 某个 owner 那一行的选行权重（越小越优先）。
+     *
+     * 第一关键字是**这一行自己的 presence 档位**（online / active 压过 offline），
+     * 第二关键字才是账号优先级（活跃账号优先，其余按账号显示顺序）。
+     * 账号是否在线不再直接决定选行 —— 它只影响「没有在场数据」的行归哪一桶。
+     */
+    const rowRank = (ownerUserId: string, friendId: string): number | null => {
+        const ownerPriority =
+            ownerUserId === activeUserId
+                ? 0
+                : ownerOrder.indexOf(ownerUserId) + 1;
+        if (ownerUserId === activeUserId) {
+            const row = friendsById[friendId];
+            if (!row) {
+                return null;
+            }
+            return (
+                BUCKET_RANK[bucketOf(row)] * BUCKET_RANK_WEIGHT + ownerPriority
+            );
         }
-        if (left === activeUserId) {
-            return -1;
+        const row = secondaryRosters[ownerUserId]?.rowsById[friendId];
+        if (!row) {
+            return null;
         }
-        if (right === activeUserId) {
-            return 1;
-        }
-        return ownerOrder.indexOf(left) - ownerOrder.indexOf(right);
-    });
+        const bucket = bucketOfView(
+            presenceViewOf(row.presence, isOwnerOnline(ownerUserId))
+        );
+        return BUCKET_RANK[bucket] * BUCKET_RANK_WEIGHT + ownerPriority;
+    };
 
     const mergedFriendsById: FriendRosterById = {};
     const secondaryRows: FriendRecord[] = [];
     const activeKept = new Set<string>();
     for (const [friendId, owners] of ownersByFriend) {
-        const displayOwner = priorityOrder.find((ownerUserId) =>
-            owners.includes(ownerUserId)
-        );
+        let displayOwner: string | null = null;
+        let bestRank = Number.POSITIVE_INFINITY;
+        for (const ownerUserId of owners) {
+            const rank = rowRank(ownerUserId, friendId);
+            if (rank === null || rank >= bestRank) {
+                continue;
+            }
+            bestRank = rank;
+            displayOwner = ownerUserId;
+        }
         if (!displayOwner) {
             continue;
         }
@@ -255,7 +333,10 @@ export function buildMergedFriendRoster({
         if (!row) {
             continue;
         }
-        const synthesized = createSecondaryFriendRow(row);
+        const synthesized = createSecondaryFriendRow(
+            row,
+            isOwnerOnline(displayOwner)
+        );
         mergedFriendsById[friendId] = synthesized;
         secondaryRows.push(synthesized);
     }
@@ -296,20 +377,25 @@ export function buildMergedFriendRoster({
         offlineIds: mergedOfflineIds,
         orderedFriendIds: mergedOrderedIds,
         ownersByFriendId,
-        isMerged: true
+        isMerged: true,
+        scope: 'merged'
     };
 }
 
-/** 聚焦某个副账号：整份名册按真实 presence 分桶（没有在场数据的归离线）。 */
+/**
+ * 聚焦某个副账号：整份名册按真实 presence 分桶
+ * （没有在场数据的行按 owner 是否在线归「活跃中 / 离线」）。
+ */
 function buildFocusedRoster(
-    slice: SecondaryRosterSlice | undefined
+    slice: SecondaryRosterSlice,
+    ownerOnline: boolean
 ): MergedFriendRoster {
     const friendsById: FriendRosterById = {};
     const onlineIds: string[] = [];
     const activeIds: string[] = [];
     const offlineIds: string[] = [];
-    const rows = Object.values(slice?.rowsById ?? {})
-        .map(createSecondaryFriendRow)
+    const rows = Object.values(slice.rowsById ?? {})
+        .map((row) => createSecondaryFriendRow(row, ownerOnline))
         .sort(compareSecondaryRows);
     for (const row of rows) {
         friendsById[row.id] = row;
@@ -329,7 +415,41 @@ function buildFocusedRoster(
         offlineIds,
         orderedFriendIds: [...onlineIds, ...activeIds, ...offlineIds],
         ownersByFriendId: null,
-        isMerged: false
+        isMerged: false,
+        scope: 'focused'
+    };
+}
+
+/**
+ * 账号是否在线（决定「没有在场数据」的行归哪一桶）。
+ *
+ * - 显式写过的开关最优先：`false` = 离线 —— 右键「设为离线」对活跃账号同样生效；
+ * - 活跃会话账号：主通道在线，恒 true；
+ * - 副账号：镜像未水合时以注册表的通道状态为准
+ *   （`syncStatus === 'realtime'` = 独立实时通道在线）。
+ */
+export function createOwnerOnlineResolver({
+    activeUserId,
+    realtimeEnabledByUserId,
+    accountsById
+}: {
+    activeUserId: string | null;
+    realtimeEnabledByUserId: Record<string, boolean>;
+    accountsById: Record<string, Pick<AccountRecord, 'syncStatus'> | undefined>;
+}): (ownerUserId: string) => boolean {
+    const normalizedActiveUserId = normalizeId(activeUserId);
+    return (ownerUserId: string): boolean => {
+        const enabled = realtimeEnabledByUserId[ownerUserId];
+        if (enabled === false) {
+            return false;
+        }
+        if (ownerUserId === normalizedActiveUserId) {
+            return true;
+        }
+        if (enabled === true) {
+            return true;
+        }
+        return accountsById[ownerUserId]?.syncStatus === 'realtime';
     };
 }
 
@@ -368,28 +488,13 @@ export function useMergedFriendRoster(
         orderedFriendIds
     } = active;
 
-    /**
-     * 账号是否在线（决定同一好友多账号共有时显示谁的那一行）。
-     *
-     * - 活跃会话账号：主通道在线，恒 true；
-     * - 副账号：显式写过的开关优先（false = 离线）；镜像未水合时以注册表的
-     *   通道状态为准（`syncStatus === 'realtime'` = 独立实时通道在线）。
-     */
     const isOwnerOnline = useMemo(
         () =>
-            (ownerUserId: string): boolean => {
-                if (ownerUserId === activeUserId) {
-                    return true;
-                }
-                const enabled = realtimeEnabledByUserId[ownerUserId];
-                if (enabled === false) {
-                    return false;
-                }
-                if (enabled === true) {
-                    return true;
-                }
-                return accountsById[ownerUserId]?.syncStatus === 'realtime';
-            },
+            createOwnerOnlineResolver({
+                activeUserId,
+                realtimeEnabledByUserId,
+                accountsById
+            }),
         [accountsById, activeUserId, realtimeEnabledByUserId]
     );
 

@@ -50,7 +50,10 @@ export function resolveDisplayNameCandidate(value: unknown, userId: string) {
 }
 
 export function getFriendLogRowKey(row: FriendLogRow, ownerUserId = '') {
-    const owner = normalizeUserId(ownerUserId);
+    // 聚合态每行自带 ownerUserId：不同账号的 rowId 会撞号，行 key 必须带归属，
+    // 否则虚拟列表 / 表格会出现重复 key（行错位、删除态串行）。
+    const owner =
+        normalizeUserId(row.ownerUserId) || normalizeUserId(ownerUserId);
     const rowId = row.rowId;
     if (rowId > 0) {
         return `${owner}:row:${rowId}`;

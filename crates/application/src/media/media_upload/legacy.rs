@@ -8,8 +8,9 @@ use vrcx_0_core::files::extract_file_id;
 use vrcx_0_core::json::JsonExt;
 
 use super::{
-    LegacyEntityImageKind, LegacyEntityImageUploadInput, LegacyMediaUploadDeps,
-    LegacyMediaUploadGate, LegacyMediaUploadGateFuture, LegacyMediaUploadRequest,
+    types::LegacyMediaUploadSession, LegacyEntityImageKind, LegacyEntityImageUploadInput,
+    LegacyMediaUploadDeps, LegacyMediaUploadGate, LegacyMediaUploadGateFuture,
+    LegacyMediaUploadRequest,
 };
 
 const LEGACY_MEDIA_REMOTE_MUTATION_INTERVAL: Duration = Duration::from_millis(250);
@@ -33,6 +34,23 @@ impl LegacyMediaUploadGate for LegacyMediaMutationGate<'_> {
 
     fn after_request(&self) -> Result<()> {
         self.mutation.ensure_current()
+    }
+}
+
+/// 动作身份上传的 gate：不触碰主会话。
+///
+/// 隔离客户端自身按 250ms 限速，401 / 403 由 `ActingAccountClient` 统一报
+/// 「该账号凭据已过期，请重新登录」；主会话切号 / 退出不应中断副号上传，
+/// 因此这里不做会话校验。
+struct LegacyMediaUnscopedGate;
+
+impl LegacyMediaUploadGate for LegacyMediaUnscopedGate {
+    fn before_request(&self) -> LegacyMediaUploadGateFuture<'_> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn after_request(&self) -> Result<()> {
+        Ok(())
     }
 }
 
@@ -77,17 +95,22 @@ pub async fn upload_legacy_entity_image(
     }
 
     let request = LegacyMediaUploadRequest {
-        endpoint: deps.mutation.scope().endpoint.clone(),
+        endpoint: deps.endpoint()?,
         entity_id,
         source_file_id,
         base64_file: input.base64_file,
         file_size_in_bytes: input.file_size_in_bytes,
         kind,
     };
-    let gate = LegacyMediaMutationGate {
-        mutation: &deps.mutation,
+    let result = match &deps.session {
+        LegacyMediaUploadSession::Active(mutation) => {
+            let gate = LegacyMediaMutationGate { mutation };
+            deps.port.upload(request, &gate).await?
+        }
+        LegacyMediaUploadSession::Acting(_) => {
+            deps.port.upload(request, &LegacyMediaUnscopedGate).await?
+        }
     };
-    let result = deps.port.upload(request, &gate).await?;
 
     if result.entity.as_value().text_field("imageUrl") != result.image_url {
         return Err(Error::Custom(format!(
@@ -124,9 +147,41 @@ mod tests {
     use vrcx_0_application_core::{
         AuthenticatedMutationContext, RemoteMutationGate, RuntimeAuthScope,
     };
+    use vrcx_0_contracts::vrchat_api::{VrchatRequest, VrchatScope};
+    use vrcx_0_core::OwnerId;
 
     use super::*;
+    use crate::accounts::{ActingAccountClient, ActingAccountFuture, ActingRequest};
     use crate::media::{LegacyMediaUploadFuture, LegacyMediaUploadPort, LegacyMediaUploadResult};
+
+    struct FakeActingClient {
+        endpoint: String,
+        requests: Mutex<Vec<String>>,
+    }
+
+    impl ActingAccountClient for FakeActingClient {
+        fn send<'a>(
+            &'a self,
+            acting_user_id: &'a OwnerId,
+            _request: VrchatRequest,
+            _scope: VrchatScope,
+        ) -> ActingAccountFuture<'a> {
+            self.requests
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(acting_user_id.as_str().to_string());
+            Box::pin(async {
+                Ok(vrcx_0_contracts::vrchat_api::VrchatResponse {
+                    status: 200,
+                    data: "{}".into(),
+                })
+            })
+        }
+
+        fn endpoint(&self, _acting_user_id: &OwnerId) -> Result<String> {
+            Ok(self.endpoint.clone())
+        }
+    }
 
     struct FakeUploadPort {
         requests: Mutex<Vec<LegacyMediaUploadRequest>>,
@@ -217,6 +272,59 @@ mod tests {
         assert_eq!(requests[0].source_file_id, "file_source");
         assert_eq!(requests[0].file_size_in_bytes, Some(123));
         assert_eq!(requests[0].kind, LegacyEntityImageKind::Avatar);
+    }
+
+    #[tokio::test]
+    async fn acting_identity_uses_the_account_endpoint_without_a_main_session() {
+        let acting_client = FakeActingClient {
+            endpoint: "https://other.example.test/api/1".into(),
+            requests: Mutex::new(Vec::new()),
+        };
+        let port = FakeUploadPort {
+            requests: Mutex::new(Vec::new()),
+            result: LegacyMediaUploadResult {
+                entity: json!({ "id": "avtr_1", "imageUrl": "https://media/file/file_new/2/file" })
+                    .into(),
+                image_url: "https://media/file/file_new/2/file".into(),
+                file_id: "file_new".into(),
+                file_version: 2,
+            },
+        };
+        // 主会话完全未登录：动作身份上传不应要求活跃会话。
+        let auth_scope = RuntimeAuthScope::new();
+        assert!(AuthenticatedMutationContext::capture(
+            &auth_scope,
+            &RemoteMutationGate::default(),
+            "Legacy media mutation",
+        )
+        .is_err());
+        let owner = OwnerId::new("usr_other");
+        let acting = ActingRequest {
+            client: &acting_client,
+            owner: &owner,
+        };
+
+        let response = upload_legacy_entity_image(
+            LegacyMediaUploadDeps::for_acting(&port, acting),
+            input("avtr_1", "https://media/file/file_source/1/file", "encoded"),
+            LegacyEntityImageKind::Avatar,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(response.status, 200);
+        let requests = port
+            .requests
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].endpoint, "https://other.example.test/api/1");
+        // 端口由宿主按账号装配：本层不直接调用动作客户端。
+        assert!(acting_client
+            .requests
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .is_empty());
     }
 
     #[tokio::test]

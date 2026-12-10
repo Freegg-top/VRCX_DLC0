@@ -79,7 +79,7 @@ fn creation_normalizes_name_generates_id_and_invalidates_after_success() {
 }
 
 #[test]
-fn validation_precedes_authentication_and_never_calls_storage() {
+fn validation_precedes_storage_and_logged_out_uses_the_machine_owner() {
     let (runtime, port, scope) = runtime();
     scope.set("", "");
     assert_eq!(
@@ -99,11 +99,28 @@ fn validation_precedes_authentication_and_never_calls_storage() {
             .to_string(),
         "Saved group favorite requires a canonical group ID."
     );
+    // 无账号登录时群组收藏仍可读写：回落到机器级 owner 哨兵。
+    runtime.snapshot().unwrap();
     assert_eq!(
-        runtime.snapshot().unwrap_err().to_string(),
-        "Saved group favorites require an authenticated session."
+        port.calls.lock().unwrap()[0],
+        vec!["snapshot", MACHINE_OWNER_USER_ID]
     );
-    assert!(port.calls.lock().unwrap().is_empty());
+}
+
+#[test]
+fn logged_out_writes_land_in_the_machine_owner_scope() {
+    let (runtime, port, scope) = runtime();
+    scope.set("", "");
+    runtime
+        .add_group(SavedGroupFavoriteAddInput {
+            collection_id: "c".into(),
+            group_id: GROUP.into(),
+        })
+        .unwrap();
+    let calls = port.calls.lock().unwrap();
+    assert_eq!(calls[0][0], "add");
+    assert_eq!(calls[0][1], MACHINE_OWNER_USER_ID);
+    assert_eq!(calls[1][0], "changed");
 }
 
 #[test]

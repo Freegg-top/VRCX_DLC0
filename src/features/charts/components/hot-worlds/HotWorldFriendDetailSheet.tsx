@@ -101,6 +101,14 @@ export function HotWorldFriendDetailSheet({
                         <button
                             type="button"
                             className="cursor-pointer text-left text-base font-semibold hover:underline"
+                            // 标题用解析后的名字；仍是 ID 时给出「名称未缓存」提示。
+                            title={
+                                selectedWorld?.worldNameIsId
+                                    ? t(
+                                          'view.charts.hot_worlds.name_not_cached'
+                                      )
+                                    : selectedWorld?.worldName
+                            }
                             onClick={() => {
                                 if (selectedWorld?.worldId) {
                                     onOpenWorld(selectedWorld.worldId);

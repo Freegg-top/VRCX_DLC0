@@ -130,6 +130,9 @@ vi.mock('@/ui/shadcn/resizable', () => ({
     )
 }));
 
+import { useFavoriteStore } from '@/state/favoriteStore';
+import { useRuntimeStore } from '@/state/runtimeStore';
+import { useSessionStore } from '@/state/sessionStore';
 import {
     focusOwnerScopeAccount,
     resetOwnerScopeStores,
@@ -206,6 +209,9 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     resetOwnerScopeStores();
+    useRuntimeStore.getState().resetRuntimeState();
+    useSessionStore.getState().resetSessionState();
+    useFavoriteStore.getState().resetFavorites();
 });
 
 describe.each(PAGES)('收藏页门控 · $label', ({ kind, Page }) => {
@@ -270,5 +276,83 @@ describe.each(PAGES)('收藏页门控 · $label', ({ kind, Page }) => {
                 commandMock('appFavoriteLocalSnapshot')
             ).toHaveBeenCalledWith('world', null);
         }
+    });
+
+    it('聚焦非活跃账号：baseline 按聚焦账号取数并带 acting 身份', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+        commandMock('appSocialFavoritesBaselineGet').mockResolvedValue({
+            count: 0,
+            snapshot: { currentUserId: 'usr_other', detail: 'loaded' },
+            stale: false,
+            userId: 'usr_other'
+        });
+
+        renderPage(Page);
+
+        await waitFor(() =>
+            expect(
+                commandMock('appSocialFavoritesBaselineGet')
+            ).toHaveBeenCalled()
+        );
+        const [input, actingUserId] = commandMock(
+            'appSocialFavoritesBaselineGet'
+        ).mock.calls[0];
+        expect(input.userId).toBe('usr_other');
+        expect(actingUserId).toBe('usr_other');
+        // 目标账号自己的快照：聚焦副号时不能拿活跃账号的快照顶替。
+        expect(input.currentUserSnapshot).toMatchObject({ id: 'usr_other' });
+        if (kind === 'avatar') {
+            await waitFor(() =>
+                expect(mocks.getAvatarHistory).toHaveBeenCalledWith('usr_other')
+            );
+        }
+    });
+
+    it('切换聚焦账号：清空上一个账号的收藏并按新账号重拉', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_self',
+            currentUserEndpoint: 'https://api.vrchat.cloud/api/1',
+            currentUserSnapshot: { id: 'usr_self', displayName: 'Self' }
+        });
+        useSessionStore.getState().setSessionState({
+            isLoggedIn: true,
+            sessionPhase: 'ready'
+        });
+        commandMock('appSocialFavoritesBaselineGet').mockImplementation(
+            async (input: { userId?: string }) => ({
+                count: 1,
+                snapshot: {
+                    currentUserId: input.userId,
+                    detail: `loaded ${input.userId}`,
+                    favoriteFriendIds: [`friend_of_${input.userId}`]
+                },
+                stale: false,
+                userId: input.userId
+            })
+        );
+        focusOwnerScopeAccount('usr_self');
+
+        renderPage(Page);
+        await waitFor(() =>
+            expect(useFavoriteStore.getState().currentUserId).toBe('usr_self')
+        );
+        expect(useFavoriteStore.getState().favoriteFriendIds).toEqual([
+            'friend_of_usr_self'
+        ]);
+
+        focusOwnerScopeAccount('usr_other');
+
+        await waitFor(() =>
+            expect(useFavoriteStore.getState().currentUserId).toBe('usr_other')
+        );
+        // 上一个账号的收藏不得残留，新账号的收藏整体换上来。
+        expect(useFavoriteStore.getState().favoriteFriendIds).toEqual([
+            'friend_of_usr_other'
+        ]);
+        expect(
+            commandMock('appSocialFavoritesBaselineGet')
+        ).toHaveBeenCalledTimes(2);
     });
 });

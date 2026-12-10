@@ -19,12 +19,13 @@ use vrcx_0_core::OwnerId;
 
 use super::{
     reconnect_delay, SecondaryGroupOrderSource, SecondaryRealtimeAccount,
-    SecondaryRealtimeAccountSource, SecondaryRealtimeFuture, SecondaryRealtimeProfileFuture,
-    SecondaryRealtimeRemote, SecondaryRealtimeRosterRow, SecondaryRealtimeRuntime,
-    SecondaryRealtimeRuntimeDeps, SecondaryRealtimeStore, SecondaryRealtimeSyncTrigger,
-    ACCOUNT_REALTIME_CONFIG_KEY_PREFIX, SECONDARY_REALTIME_RECONNECT_INITIAL,
-    SECONDARY_REALTIME_RECONNECT_MAX,
+    SecondaryRealtimeAccountSource, SecondaryRealtimeFriendRosterFuture, SecondaryRealtimeFuture,
+    SecondaryRealtimeProfileFuture, SecondaryRealtimeRemote, SecondaryRealtimeRosterRow,
+    SecondaryRealtimeRuntime, SecondaryRealtimeRuntimeDeps, SecondaryRealtimeStore,
+    SecondaryRealtimeSyncTrigger, ACCOUNT_REALTIME_CONFIG_KEY_PREFIX,
+    SECONDARY_REALTIME_RECONNECT_INITIAL, SECONDARY_REALTIME_RECONNECT_MAX,
 };
+use crate::accounts::FriendPresenceStateRow;
 use crate::game::BackgroundGroupInstancesRefresh;
 use vrcx_0_core::json::RawJson;
 
@@ -92,6 +93,8 @@ impl SecondaryRealtimeAccountSource for TestAccountSource {
 struct TestStore {
     roster: Mutex<HashMap<String, Vec<SecondaryRealtimeRosterRow>>>,
     writes: Mutex<Vec<(OwnerId, RealtimePersistenceBatch)>>,
+    /// 连接时全量名册刷新 / WS 在场变化写下的三档快照行。
+    presence_states: Mutex<Vec<(String, Vec<FriendPresenceStateRow>)>>,
 }
 
 impl TestStore {
@@ -142,6 +145,18 @@ impl SecondaryRealtimeStore for TestStore {
             .push((owner_user_id.clone(), batch.clone()));
         Ok(())
     }
+
+    fn write_friend_presence_states(
+        &self,
+        owner_user_id: &str,
+        rows: &[FriendPresenceStateRow],
+    ) -> vrcx_0_application_core::Result<()> {
+        self.presence_states
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push((owner_user_id.to_string(), rows.to_vec()));
+        Ok(())
+    }
 }
 
 #[derive(Clone)]
@@ -171,6 +186,9 @@ struct TestRemote {
     /// 群组实例轮询返回的行 + 调用次数。
     group_instances: Mutex<Vec<Value>>,
     group_instance_fetches: AtomicUsize,
+    /// 连接时全量好友名册 API 返回的行（在线段 / 离线段合并后的形态）。
+    roster_rows: Mutex<Vec<Value>>,
+    roster_fetches: AtomicUsize,
 }
 
 impl TestRemote {
@@ -183,7 +201,20 @@ impl TestRemote {
             profile_gates: Arc::new(Mutex::new(HashMap::new())),
             group_instances: Mutex::new(Vec::new()),
             group_instance_fetches: AtomicUsize::new(0),
+            roster_rows: Mutex::new(Vec::new()),
+            roster_fetches: AtomicUsize::new(0),
         }
+    }
+
+    fn set_roster_rows(&self, rows: Vec<Value>) {
+        *self
+            .roster_rows
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = rows;
+    }
+
+    fn roster_fetches(&self) -> usize {
+        self.roster_fetches.load(Ordering::SeqCst)
     }
 
     fn set_group_instances(&self, rows: Vec<Value>) {
@@ -361,6 +392,19 @@ impl SecondaryRealtimeRemote for TestRemote {
             })
         })
     }
+
+    fn friend_roster(
+        &self,
+        _account: SecondaryRealtimeAccount,
+    ) -> SecondaryRealtimeFriendRosterFuture {
+        self.roster_fetches.fetch_add(1, Ordering::SeqCst);
+        let rows = self
+            .roster_rows
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        Box::pin(async move { Ok(rows) })
+    }
 }
 
 fn emit(
@@ -405,7 +449,7 @@ fn harness_with_trigger(
     input: impl IntoIterator<Item = ScriptStep>,
     sync_trigger: Option<Arc<dyn SecondaryRealtimeSyncTrigger>>,
 ) -> Harness {
-    build_harness(input, sync_trigger, None)
+    build_harness(input, sync_trigger, None, Duration::ZERO)
 }
 
 /// 自身档案补拉节流窗口更短的 harness（真实 60s 窗口测试等不起）。
@@ -413,13 +457,22 @@ fn harness_with_self_profile_throttle(
     input: impl IntoIterator<Item = ScriptStep>,
     throttle: Duration,
 ) -> Harness {
-    build_harness(input, None, Some(throttle))
+    build_harness(input, None, Some(throttle), Duration::ZERO)
+}
+
+/// 连接时全量名册刷新带节流的 harness（测「30 秒内重连不重复拉名册」）。
+fn harness_with_roster_refresh_interval(
+    input: impl IntoIterator<Item = ScriptStep>,
+    interval: Duration,
+) -> Harness {
+    build_harness(input, None, None, interval)
 }
 
 fn build_harness(
     input: impl IntoIterator<Item = ScriptStep>,
     sync_trigger: Option<Arc<dyn SecondaryRealtimeSyncTrigger>>,
     self_profile_throttle: Option<Duration>,
+    roster_refresh_interval: Duration,
 ) -> Harness {
     let config = MemoryConfigStore::default();
     let store = Arc::new(TestStore::default());
@@ -438,7 +491,10 @@ fn build_harness(
     .with_reconnect_backoff(Duration::from_millis(5), Duration::from_millis(20))
     // 群组实例轮询在测试里用 50ms 节奏：真实 300s 节奏下测试无法观察
     // 「停通道后循环自灭」。
-    .with_group_instance_interval(Duration::from_millis(50));
+    .with_group_instance_interval(Duration::from_millis(50))
+    // 连接时的全量名册刷新默认不节流（每个 Connected 都刷新）：绝大多数
+    // 测试不设名册，刷新是空转、不产生事件；需要验证节流的测试另行注入。
+    .with_roster_refresh_interval(roster_refresh_interval);
     if let Some(sync_trigger) = sync_trigger {
         deps = deps.with_sync_trigger(sync_trigger);
     }
@@ -1544,4 +1600,208 @@ async fn stopping_the_channel_discards_an_in_flight_self_profile_fetch() {
         harness.runtime.presence_snapshot(OWNER).is_none(),
         "通道停止后在场快照清空，装扮也一起丢弃"
     );
+}
+
+fn roster_friend(id: &str, name: &str, platform: &str, location: &str) -> Value {
+    json!({
+        "id": id,
+        "displayName": name,
+        "username": name.to_lowercase(),
+        "platform": platform,
+        "location": location,
+        "currentAvatarThumbnailImageUrl": format!("https://images.example/{id}-thumb.png"),
+    })
+}
+
+#[tokio::test]
+async fn connect_refreshes_the_full_roster_projects_every_friend_and_stores_three_buckets() {
+    let harness = harness([ScriptStep::Wait]);
+    harness.remote.set_roster_rows(vec![
+        // 在线（在游戏中）。
+        roster_friend("usr_game", "Game", "standalonewindows", "wrld_a:1"),
+        // 在线但不在游戏里：必须有 active 档。
+        roster_friend("usr_web", "Web", "web", ""),
+        // 之前在线、现在已离线：必须被纠正（不能只补新增）。
+        roster_friend("usr_off", "Off", "", "offline"),
+        // 自己不进名册。
+        roster_friend(OWNER, "Owner", "web", ""),
+    ]);
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(
+        || harness.remote.roster_fetches() == 1,
+        "connect-time roster fetch",
+    )
+    .await;
+
+    // 落库口径：三档快照（active / online / offline），owner = 通道账号。
+    wait_until(
+        || {
+            harness
+                .store
+                .presence_states
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .iter()
+                .any(|(owner, rows)| owner == OWNER && rows.len() == 3)
+        },
+        "presence snapshot rows",
+    )
+    .await;
+    let (owner, rows) = harness
+        .store
+        .presence_states
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .iter()
+        .find(|(owner, rows)| owner == OWNER && rows.len() == 3)
+        .cloned()
+        .expect("presence snapshot write");
+    assert_eq!(owner, OWNER);
+    let state_of = |user_id: &str| {
+        rows.iter()
+            .find(|row| row.user_id == user_id)
+            .map(|row| row.state.as_str())
+            .unwrap_or_default()
+    };
+    assert_eq!(state_of("usr_game"), "online");
+    assert_eq!(state_of("usr_web"), "active");
+    assert_eq!(state_of("usr_off"), "offline");
+    assert!(
+        rows.iter().all(|row| row.user_id != OWNER),
+        "自己不进好友名册"
+    );
+    let web_row = rows
+        .iter()
+        .find(|row| row.user_id == "usr_web")
+        .expect("web row");
+    assert_eq!(web_row.platform, "web");
+
+    // 投影：一次覆盖全部好友（含离线纠正），owner = 通道账号。
+    let mut seen = Vec::new();
+    wait_until(
+        || {
+            seen.extend(harness.event_bus.take_events_for_test());
+            seen.iter().any(|event| {
+                event.name == "realtimeFriendProjection"
+                    && event.payload["ownerUserId"] == OWNER
+                    && event.payload["patches"]
+                        .as_array()
+                        .is_some_and(|patches| patches.len() == 3)
+            })
+        },
+        "full friend projection",
+    )
+    .await;
+    let patches = seen
+        .iter()
+        .filter(|event| {
+            event.name == "realtimeFriendProjection" && event.payload["ownerUserId"] == OWNER
+        })
+        .flat_map(|event| {
+            event.payload["patches"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>();
+    let patch_of = |user_id: &str| {
+        patches
+            .iter()
+            .find(|patch| patch["userId"] == user_id)
+            .unwrap_or_else(|| panic!("patch for {user_id}"))
+    };
+    assert_eq!(patch_of("usr_web")["presence"]["view"]["kind"], "active");
+    assert_eq!(patch_of("usr_game")["presence"]["view"]["kind"], "online");
+    assert_eq!(
+        patch_of("usr_game")["presence"]["view"]["place"]["location"]["tag"],
+        "wrld_a:1"
+    );
+    assert_eq!(patch_of("usr_off")["presence"]["view"]["kind"], "offline");
+    assert_eq!(
+        patch_of("usr_off")["record"]["displayName"],
+        "Off",
+        "未知好友也要带最小可渲染字段"
+    );
+
+    harness.runtime.stop_all();
+}
+
+#[tokio::test]
+async fn connect_roster_refresh_is_throttled_across_rapid_reconnects() {
+    // 一小时节流窗口：第一次连上刷新，第二次重连必须跳过。
+    let harness = harness_with_roster_refresh_interval(
+        [ScriptStep::UnexpectedExit, ScriptStep::Wait],
+        Duration::from_secs(3600),
+    );
+    harness.remote.set_roster_rows(vec![roster_friend(
+        "usr_game", "Game", "android", "wrld_a:1",
+    )]);
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(|| harness.remote.runs() >= 2, "reconnect").await;
+    wait_until(
+        || harness.remote.roster_fetches() == 1,
+        "exactly one roster fetch",
+    )
+    .await;
+    // 给第二次 Connected 一点时间：如果节流失效，这里会变成 2。
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(
+        harness.remote.roster_fetches(),
+        1,
+        "快速重连不该重复拉全量名册"
+    );
+
+    harness.runtime.stop_all();
+}
+
+#[tokio::test]
+async fn ws_presence_changes_are_written_into_the_presence_snapshot() {
+    let harness = harness([ScriptStep::EmitAndWait(friend_online_event())]);
+    harness.store.seed_roster(
+        OWNER,
+        vec![SecondaryRealtimeRosterRow {
+            user_id: "usr_friend".into(),
+            display_name: "Friend".into(),
+            trust_level: "Known User".into(),
+            profile_json: None,
+        }],
+    );
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(
+        || {
+            harness
+                .store
+                .presence_states
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .iter()
+                .any(|(owner, rows)| {
+                    owner == OWNER
+                        && rows.iter().any(|row| {
+                            row.user_id == "usr_friend"
+                                && row.state == "online"
+                                && row.location == "wrld_1:1"
+                        })
+                })
+        },
+        "WS presence snapshot write",
+    )
+    .await;
+
+    harness.runtime.stop_all();
 }

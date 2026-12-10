@@ -7,6 +7,7 @@
 //! - [`LocalSecondaryRealtimeStore`]：把好友事件批次写进该账号自己的
 //!   `{prefix}_*` 分表（复用实时链路的 `write_realtime_batch`）。
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,13 +15,15 @@ use futures_util::StreamExt;
 use serde_json::Value;
 use tokio::sync::watch;
 use vrcx_0_application::accounts::{
-    SecondaryGroupInstancesFuture, SecondaryRealtimeAccount, SecondaryRealtimeFuture,
-    SecondaryRealtimeProfileFuture, SecondaryRealtimeRemote, SecondaryRealtimeRosterRow,
-    SecondaryRealtimeStore,
+    FriendPresenceStateRow, SecondaryGroupInstancesFuture, SecondaryRealtimeAccount,
+    SecondaryRealtimeFriendRosterFuture, SecondaryRealtimeFuture, SecondaryRealtimeProfileFuture,
+    SecondaryRealtimeRemote, SecondaryRealtimeRosterRow, SecondaryRealtimeStore,
+    SECONDARY_ROSTER_PAGE_SIZE,
 };
 use vrcx_0_application_core::{Error, Result, WebClient};
 use vrcx_0_application_realtime::{
-    RealtimeMessageSink, RealtimeSessionContext, RealtimeTransportTermination, RealtimeWsStatus,
+    RealtimeMessageSink, RealtimeSessionContext, RealtimeStore, RealtimeTransportTermination,
+    RealtimeWsStatus,
 };
 use vrcx_0_contracts::realtime::RealtimePersistenceBatch;
 use vrcx_0_contracts::vrchat_api::{VrchatJsonResponse, VrchatScope};
@@ -31,8 +34,12 @@ use vrcx_0_vrchat_client::realtime::{
     heartbeat, Error as RealtimeTransportError, RealtimeFrame, HEARTBEAT_INTERVAL,
 };
 
+use crate::realtime_store::FriendPresenceStateSink;
+
 const AUTH_BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+/// 全量好友名册的最大翻页数（防异常响应导致无限翻页）：50 条/页 × 60 页。
+const SECONDARY_ROSTER_MAX_PAGES: usize = 60;
 
 /// 第二通道的隔离 WS 连接工厂。
 pub struct VrchatSecondaryRealtimeRemote {
@@ -137,6 +144,77 @@ impl SecondaryRealtimeRemote for VrchatSecondaryRealtimeRemote {
                 &account.user_id,
             )
             .await
+        })
+    }
+
+    fn friend_roster(
+        &self,
+        account: SecondaryRealtimeAccount,
+    ) -> SecondaryRealtimeFriendRosterFuture {
+        let web = Arc::clone(&self.web);
+        Box::pin(async move {
+            // 与 WS 连接 / 档案补拉同一条隔离路径：现开空 jar 客户端并恢复
+            // 该账号的 cookie 快照，绝不借用活跃会话的共享 jar。
+            let isolated = web.isolated_client().ok_or_else(|| {
+                Error::Custom(
+                    "the current web transport does not support isolated clients, so secondary realtime friend roster cannot run"
+                        .into(),
+                )
+            })?;
+            isolated.clear_cookies();
+            isolated.set_cookies(&account.cookies)?;
+            // 与主会话同一 API 口径（`fetch_all_friends`）：每页 n=50、offset
+            // 分页；`offline=false` 与 `offline=true` 两段都拉。VRChat 对
+            // `offline=true` 的语义在不同文档版本里有歧义（“包含离线”vs
+            // “仅离线”），两段合并按 user id 去重、在线段优先，两种语义都成立。
+            let mut seen = HashSet::new();
+            let mut rows = Vec::new();
+            for offline in [false, true] {
+                let mut offset = 0_i32;
+                for _ in 0..SECONDARY_ROSTER_MAX_PAGES {
+                    let request = vrcx_0_vrchat_protocol::friends::friends_get_input(
+                        account.endpoint.clone(),
+                        offline,
+                        SECONDARY_ROSTER_PAGE_SIZE,
+                        offset,
+                    );
+                    let response = isolated.execute_api(request, VrchatScope::Vrchat).await?;
+                    let json = VrchatJsonResponse::parse(response.status, &response.data);
+                    // 401 / 403 / 429 都带状态码返回：调用方只记日志、不重试
+                    // （下一轮温备兜底）；WS 的认证状态由 supervisor 自己判定。
+                    if let Some(failure) =
+                        json.failure_or("secondary realtime friend roster fetch failed")
+                    {
+                        return Err(Error::from(failure));
+                    }
+                    let Value::Array(page) = json.json else {
+                        return Err(Error::Custom(format!(
+                            "secondary realtime friend roster returned a non-array payload (HTTP {})",
+                            response.status
+                        )));
+                    };
+                    let page_len = page.len();
+                    for entry in page {
+                        let Some(user_id) = entry
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|user_id| !user_id.is_empty())
+                        else {
+                            continue;
+                        };
+                        if !seen.insert(user_id.to_string()) {
+                            continue;
+                        }
+                        rows.push(entry);
+                    }
+                    if page_len < SECONDARY_ROSTER_PAGE_SIZE as usize {
+                        break;
+                    }
+                    offset = offset.saturating_add(SECONDARY_ROSTER_PAGE_SIZE);
+                }
+            }
+            Ok(rows)
         })
     }
 }
@@ -392,13 +470,25 @@ async fn wait_until_cancelled(cancel_rx: &mut watch::Receiver<u64>, generation: 
 }
 
 /// 第二通道落库适配器：复用实时链路的 owner 分表写入。
+///
+/// 生产装配只传一个 [`RealtimeStore`]（`PersistenceRealtimeStore`），它同时
+/// 实现 [`FriendPresenceStateSink`]；泛型构造让宿主不必感知在场快照端口。
 pub struct LocalSecondaryRealtimeStore {
-    realtime: Arc<dyn vrcx_0_application_realtime::RealtimeStore>,
+    realtime: Arc<dyn RealtimeStore>,
+    presence: Arc<dyn FriendPresenceStateSink>,
 }
 
 impl LocalSecondaryRealtimeStore {
-    pub fn new(realtime: Arc<dyn vrcx_0_application_realtime::RealtimeStore>) -> Self {
-        Self { realtime }
+    pub fn new<T>(realtime: Arc<T>) -> Self
+    where
+        T: RealtimeStore + FriendPresenceStateSink + 'static,
+    {
+        let realtime_store: Arc<dyn RealtimeStore> = realtime.clone();
+        let presence: Arc<dyn FriendPresenceStateSink> = realtime;
+        Self {
+            realtime: realtime_store,
+            presence,
+        }
     }
 }
 
@@ -420,6 +510,15 @@ impl SecondaryRealtimeStore for LocalSecondaryRealtimeStore {
     fn write_batch(&self, owner_user_id: &OwnerId, batch: &RealtimePersistenceBatch) -> Result<()> {
         self.realtime.write_realtime_batch(owner_user_id, batch)?;
         Ok(())
+    }
+
+    fn write_friend_presence_states(
+        &self,
+        owner_user_id: &str,
+        rows: &[FriendPresenceStateRow],
+    ) -> Result<()> {
+        self.presence
+            .write_friend_presence_states(owner_user_id, rows)
     }
 }
 

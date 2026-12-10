@@ -36,6 +36,13 @@ vi.mock('@/services/toastService', () => ({
 }));
 
 import { useMyGroupsRevisionStore } from '@/state/myGroupsRevisionStore';
+import { useRuntimeSessionStateStore } from '@/state/runtimeSessionStateStore';
+import { useRuntimeStore } from '@/state/runtimeStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 import { useMyGroupMembershipLists } from './useMyGroupMembershipLists';
 
@@ -52,6 +59,11 @@ const rowsByStatus: Record<string, unknown[]> = {
 describe('useMyGroupMembershipLists', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        resetOwnerScopeStores();
+        useRuntimeSessionStateStore.getState().resetRuntimeSessionState();
+        useRuntimeStore.setState((state) => ({
+            auth: { ...state.auth, currentUserId: 'usr_self' }
+        }));
         useMyGroupsRevisionStore.setState({ revision: 0 });
         commandMocks.appVrchatGroupMembershipListGet.mockImplementation(
             async ({ status }: { status: string }) =>
@@ -67,6 +79,35 @@ describe('useMyGroupMembershipLists', () => {
 
     afterEach(() => {
         cleanup();
+        resetOwnerScopeStores();
+        useRuntimeSessionStateStore.getState().resetRuntimeSessionState();
+    });
+
+    it('reads the membership lists as the focused account', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+
+        const hook = renderHook(() => useMyGroupMembershipLists('usr_other'));
+        await waitFor(() => expect(hook.result.current.status).toBe('ready'));
+
+        expect(
+            commandMocks.appVrchatGroupMembershipListGet
+        ).toHaveBeenCalledWith({
+            userId: 'usr_other',
+            status: 'invited',
+            actingUserId: 'usr_other'
+        });
+    });
+
+    it('omits actingUserId for single-account users', async () => {
+        await renderLoaded();
+
+        expect(
+            commandMocks.appVrchatGroupMembershipListGet
+        ).toHaveBeenCalledWith({
+            userId: 'usr_self',
+            status: 'invited'
+        });
     });
 
     async function renderLoaded() {

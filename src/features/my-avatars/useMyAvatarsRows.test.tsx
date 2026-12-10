@@ -3,7 +3,13 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useRuntimeSessionStateStore } from '@/state/runtimeSessionStateStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 import type { MyAvatarsSource } from './myAvatarsTypes';
 import { useMyAvatarsRows } from './useMyAvatarsRows';
@@ -34,6 +40,8 @@ function changeAvatar(currentAvatar: string, previousAvatarSwapTime: number) {
 }
 
 beforeEach(() => {
+    resetOwnerScopeStores();
+    useRuntimeSessionStateStore.getState().resetRuntimeSessionState();
     mocks.getMyAvatars.mockReset().mockResolvedValue([]);
     mocks.getLicensedAvatars.mockReset().mockResolvedValue([]);
     useRuntimeStore.setState((state) => ({
@@ -42,7 +50,11 @@ beforeEach(() => {
     changeAvatar('avtr_first', 10);
 });
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    resetOwnerScopeStores();
+    useRuntimeSessionStateStore.getState().resetRuntimeSessionState();
+});
 
 describe('useMyAvatarsRows', () => {
     it('does not reload licensed avatars on an avatar change after manual refresh', async () => {
@@ -65,7 +77,6 @@ describe('useMyAvatarsRows', () => {
 
         await act(async () => rerender({ source: 'own' }));
         expect(mocks.getMyAvatars).toHaveBeenCalledExactlyOnceWith({
-            currentUserId: 'usr_self',
             currentAvatarId: 'avtr_second',
             previousAvatarSwapTime: 20
         });
@@ -78,10 +89,56 @@ describe('useMyAvatarsRows', () => {
 
         expect(mocks.getMyAvatars).toHaveBeenCalledTimes(2);
         expect(mocks.getMyAvatars).toHaveBeenLastCalledWith({
-            currentUserId: 'usr_self',
             currentAvatarId: 'avtr_second',
             previousAvatarSwapTime: 20
         });
         expect(mocks.getLicensedAvatars).not.toHaveBeenCalled();
+    });
+
+    it('reads licensed avatars for the focused account instead of the session one', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+
+        renderHook(() => useMyAvatarsRows('licensed'));
+        await act(async () => {});
+
+        expect(mocks.getLicensedAvatars).toHaveBeenCalledWith({
+            userId: 'usr_other',
+            force: false
+        });
+    });
+
+    it('drops the session account live swap inputs while acting as another account', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+
+        renderHook(() => useMyAvatarsRows('own'));
+        await act(async () => {});
+
+        expect(mocks.getMyAvatars).toHaveBeenCalledExactlyOnceWith({
+            currentAvatarId: '',
+            previousAvatarSwapTime: 0
+        });
+    });
+
+    it('reloads when the focused account changes while the page stays open', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+
+        const { rerender } = renderHook(() => useMyAvatarsRows('licensed'));
+        await act(async () => {});
+        expect(mocks.getLicensedAvatars).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            focusOwnerScopeAccount('usr_self');
+        });
+        rerender();
+        await act(async () => {});
+
+        expect(mocks.getLicensedAvatars).toHaveBeenCalledTimes(2);
+        expect(mocks.getLicensedAvatars).toHaveBeenLastCalledWith({
+            userId: 'usr_self',
+            force: false
+        });
     });
 });

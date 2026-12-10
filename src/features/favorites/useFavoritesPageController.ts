@@ -10,6 +10,10 @@ import {
     type LocalInstanceActionGateTarget
 } from '@/shared/utils/invite';
 import { useFavoriteRevisionStore } from '@/state/favoriteRevisionStore';
+import {
+    isFavoritesTargetReloadPending,
+    useFavoriteStore
+} from '@/state/favoriteStore';
 import { useOwnerDataScopeKey } from '@/state/ownerDataScope';
 
 import { normalizeFavoriteSearchValue } from './favoritesItems';
@@ -63,7 +67,7 @@ export function useFavoritesPageController({ kind }: { kind: FavoriteKind }) {
     const [visibleWorldIds, setVisibleWorldIds] = useState<string[]>([]);
     const collections = useFavoritesCollectionsState({
         currentEndpoint: runtime.currentEndpoint,
-        currentUserId: runtime.currentUserId,
+        targetUserId: runtime.targetUserId,
         kind,
         loadAllRemoteDetails,
         selectedGroupKey: filters.selectedGroupKey,
@@ -131,7 +135,6 @@ export function useFavoritesPageController({ kind }: { kind: FavoriteKind }) {
         currentEndpoint: runtime.currentEndpoint,
         currentInviteLocation: runtime.currentInviteLocation,
         currentUserId: runtime.currentUserId,
-        currentUserSnapshot: runtime.currentUserSnapshot,
         friendsById: collections.actionInputs.friendsById,
         friendsMap: collections.actionInputs.friendsMap,
         kind,
@@ -151,7 +154,9 @@ export function useFavoritesPageController({ kind }: { kind: FavoriteKind }) {
         setNewLocalGroupName,
         setSelectedGroupKey: filters.setSelectedGroupKey,
         setSelectedKeys: selection.setSelectedKeys,
-        setSelectedSource: filters.setSelectedSource
+        setSelectedSource: filters.setSelectedSource,
+        targetUserId: runtime.targetUserId,
+        targetUserSnapshot: runtime.targetUserSnapshot
     });
 
     useFavoritesSelectedGroupSync({
@@ -172,17 +177,52 @@ export function useFavoritesPageController({ kind }: { kind: FavoriteKind }) {
     useLayoutEffect(() => {
         refreshFavoritesRef.current = actions.refreshFavorites;
     });
-    // 多账号（第二波）：聚焦切换 / 账号增减会改变数据范围，范围键一变就按新范围
-    // 静默重拉一次（单账号用户范围恒为 ''，不会触发额外请求）。
+    // 多账号（第二波）：聚焦切换 / 账号增减会改变数据范围。本地世界收藏走 ownerUserIds
+    // 范围链，只有这里会按新范围重拉；baseline 由全局订阅（state/favoriteStore）按新
+    // 目标账号重拉，页面不再重复发同一个请求（单账号用户范围恒为 ''，不会触发）。
     const ownerScopeKey = useOwnerDataScopeKey();
     const previousOwnerScopeKeyRef = useRef(ownerScopeKey);
+    const reloadLocalWorldFavorites =
+        collections.actionInputs.reloadLocalWorldFavorites;
     useEffect(() => {
         if (previousOwnerScopeKeyRef.current === ownerScopeKey) {
             return;
         }
         previousOwnerScopeKeyRef.current = ownerScopeKey;
+        if (kind === 'world') {
+            void reloadLocalWorldFavorites();
+        }
+    }, [kind, ownerScopeKey, reloadLocalWorldFavorites]);
+    // store 里已载入的账号与目标账号对不上就补拉一次（挂载时 store 还不是目标账号、
+    // 会话账号轮换等）。**目标账号本身变了**的情况交给全局订阅：它同步清空 store 并
+    // 按新账号重拉，页面再发一次就是重复请求。
+    const favoriteStoreUserId = useFavoriteStore(
+        (state) => state.currentUserId
+    );
+    const previousTargetUserIdRef = useRef(runtime.targetUserId);
+    const bootstrapTargetRef = useRef('');
+    useEffect(() => {
+        const targetUserId = runtime.targetUserId;
+        const targetChanged = previousTargetUserIdRef.current !== targetUserId;
+        previousTargetUserIdRef.current = targetUserId;
+        if (
+            targetChanged ||
+            !targetUserId ||
+            favoriteStoreUserId === targetUserId
+        ) {
+            bootstrapTargetRef.current = '';
+            return;
+        }
+        if (
+            actions.refreshing ||
+            isFavoritesTargetReloadPending(targetUserId) ||
+            bootstrapTargetRef.current === targetUserId
+        ) {
+            return;
+        }
+        bootstrapTargetRef.current = targetUserId;
         void refreshFavoritesRef.current({ silent: true });
-    }, [ownerScopeKey]);
+    }, [actions.refreshing, favoriteStoreUserId, runtime.targetUserId]);
     useEffect(() => {
         if (actions.refreshing) {
             return;

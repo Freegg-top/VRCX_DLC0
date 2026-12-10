@@ -170,6 +170,8 @@ describe('AccountCluster', () => {
         // rail 里整列居中。
         expect(cluster?.className).toContain('items-center');
         expect(cluster?.className).not.toContain('items-start');
+        // 间距 12px：聚焦头像呼吸峰值（36px × 1.08）与相邻头像（34px）净空 ≥ 2px。
+        expect(cluster?.className).toContain('gap-3');
 
         const avatars = container.querySelectorAll('[data-account-avatar]');
         expect(avatars).toHaveLength(2);
@@ -563,8 +565,8 @@ describe('AccountCluster', () => {
         expect(tooltips).toContain('USR_A');
     });
 
-    // —— 任务 2：聚焦头像特效（选中底 + 2px accent 色环 + 呼吸）——
-    it('marks the focused avatar with the selected surface, accent ring and breathing', () => {
+    // —— 任务 2：聚焦头像特效（选中底 + 2px 聚焦色环 + 呼吸）——
+    it('marks the focused avatar with the focus ring and breathing', () => {
         seedRegistry([record('usr_a', { session: 'active' }), record('usr_b')]);
         useAccountScopeStore.getState().setFocusedUserId('usr_b');
         const { container } = render(<AccountCluster />);
@@ -573,16 +575,22 @@ describe('AccountCluster', () => {
             '[data-account-cluster-item="usr_b"]'
         );
         expect(focused?.getAttribute('aria-pressed')).toBe('true');
-        // 呼吸动画类名（scale 1.0→1.06 循环 2s）。
+        // 呼吸动画类名（scale 1.0→1.08 循环 2.4s）。
         expect(focused?.className).toContain(
-            'animate-[account-focus-breathe_2s_ease-in-out_infinite]'
+            'animate-[account-focus-breathe_2.4s_ease-in-out_infinite]'
         );
-        // 选中底 + 色环的承载元素：背景取选中面，box-shadow 为 2px accent。
+        expect(focused?.className).toContain('motion-reduce:animate-none');
+        // 选中底 + 色环的承载元素：颜色由 globals.css 的 .account-focus-ring 给
+        // （主题主色，缺省语义在线绿 —— 不再用近黑 / 近白的 --primary）。
         const ring = focused?.querySelector('[data-account-focus-ring]');
         expect(ring).not.toBeNull();
-        const style = ring?.getAttribute('style') ?? '';
-        expect(style).toContain('var(--state-selected-surface)');
-        expect(style).toContain('0 0 0 2px var(--primary)');
+        expect(ring?.className).toContain('account-focus-ring');
+        expect(ring?.className).toContain('-inset-0.5');
+        expect(ring?.getAttribute('style') ?? '').not.toContain('--primary');
+        // 色环随呼吸做明暗脉冲（不外扩，不占额外净空）。
+        expect(ring?.className).toContain(
+            'animate-[account-focus-ring-pulse_2.4s_ease-in-out_infinite]'
+        );
         // 未聚焦的账号不带特效，只压暗。
         const other = container.querySelector<HTMLButtonElement>(
             '[data-account-cluster-item="usr_a"]'
@@ -602,10 +610,10 @@ describe('AccountCluster', () => {
             '[data-account-cluster-item="usr_b"]'
         );
         expect(focused?.className).not.toContain('account-focus-breathe');
-        // 色环 + 选中底仍然保留。
-        expect(
-            focused?.querySelector('[data-account-focus-ring]')
-        ).not.toBeNull();
+        // 色环 + 选中底仍然保留，但不再脉冲。
+        const ring = focused?.querySelector('[data-account-focus-ring]');
+        expect(ring).not.toBeNull();
+        expect(ring?.className).not.toContain('account-focus-ring-pulse');
     });
 
     it('leaves the merged view with no focus effect at all', () => {

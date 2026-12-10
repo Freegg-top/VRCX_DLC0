@@ -494,7 +494,9 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                             </TabsContent>
                         ))}
                     </div>
-                    <div className="vrcx-0-side-panel-rail flex w-9 shrink-0 [scrollbar-width:none] flex-col items-center gap-0.5 overflow-y-auto pt-4 pb-1.5 [&::-webkit-scrollbar]:hidden">
+                    {/* rail 宽 40px：聚焦头像呼吸峰值视觉 38.88px（36px × 1.08），
+                        36px 行宽 + overflow-y-auto 会把峰值横向裁掉。 */}
+                    <div className="vrcx-0-side-panel-rail flex w-10 shrink-0 [scrollbar-width:none] flex-col items-center gap-0.5 overflow-y-auto pt-4 pb-1.5 [&::-webkit-scrollbar]:hidden">
                         <SidePanelAccountArea />
                         <TabsList
                             variant="underline"

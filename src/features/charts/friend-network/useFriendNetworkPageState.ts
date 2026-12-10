@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useMergedFriendRoster } from '@/components/accounts/useMergedFriendRoster';
+import { useMultiAccountUi } from '@/components/accounts/useMultiAccountMode';
 import type { FriendPickerOption } from '@/components/friends/FriendPicker';
 import friendNetworkRepository from '@/repositories/friendNetworkRepository';
 import { openUserDialog } from '@/services/dialogService';
 import { userImage } from '@/services/entityMediaService';
 import { DEFAULT_TABLE_PAGE_SIZES } from '@/shared/constants/settings';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useModalStore } from '@/state/modalStore';
 import {
@@ -33,6 +36,10 @@ import {
 
 const DEFAULT_PAGE_SIZE = 50;
 
+function normalizeId(value: unknown): string {
+    return typeof value === 'string' ? value.trim() : '';
+}
+
 function resolveInitialPageSize(pageSizes: readonly number[]): number {
     if (pageSizes.includes(DEFAULT_PAGE_SIZE)) {
         return DEFAULT_PAGE_SIZE;
@@ -47,10 +54,47 @@ export function useFriendNetworkPageState() {
         useRuntimeStore((state) => state.auth.currentUserId)?.trim() || '';
     const currentUserDisplayName =
         useRuntimeStore((state) => state.auth.currentUserDisplayName) || '';
-    const friendsById = useFriendRosterStore((state) => state.friendsById);
-    const isFriendsLoaded = useFriendRosterStore(
+    // 名册数据源：活跃账号的内存名册交给合并名册选择器 —— 聚焦非活跃账号时
+    // 它返回该账号自己的名册行（筛选框 / 房主信号 / 「已是好友」判定都必须是
+    // 当前视角账号的，不能再拿活跃账号的名册顶替）。
+    const activeRosterUserId = normalizeId(
+        useFriendRosterStore((state) => state.currentUserId)
+    );
+    const activeFriendsById = useFriendRosterStore(
+        (state) => state.friendsById
+    );
+    const activeOnlineIds = useFriendRosterStore((state) => state.onlineIds);
+    const activeActiveIds = useFriendRosterStore((state) => state.activeIds);
+    const activeOfflineIds = useFriendRosterStore((state) => state.offlineIds);
+    const activeOrderedFriendIds = useFriendRosterStore(
+        (state) => state.orderedFriendIds
+    );
+    const activeRosterReady = useFriendRosterStore(
         (state) => state.loadStatus === 'ready'
     );
+    const roster = useMergedFriendRoster({
+        activeUserId: activeRosterUserId,
+        friendsById: activeFriendsById,
+        onlineIds: activeOnlineIds,
+        activeIds: activeActiveIds,
+        offlineIds: activeOfflineIds,
+        orderedFriendIds: activeOrderedFriendIds
+    });
+    const friendsById = roster.friendsById;
+    // 当前视角账号：聚焦账号优先（多账号 UI 不可见时聚焦态忽略），否则活跃会话账号。
+    const multiAccountUi = useMultiAccountUi();
+    const focusedUserId = normalizeId(
+        useAccountScopeStore((state) => state.focusedUserId)
+    );
+    const scopedUserId = multiAccountUi ? focusedUserId : '';
+    const rosterOwnerUserId =
+        scopedUserId || activeRosterUserId || currentUserId;
+    // 副账号名册来自实时切片 / 落库快照，没有 loadStatus：视角不是活跃名册时
+    // 一律视为已就绪（空名册就是空名册，不卡住「加载」按钮）。
+    const isFriendsLoaded =
+        !scopedUserId || scopedUserId === activeRosterUserId
+            ? activeRosterReady
+            : true;
     const tablePageSizes = usePreferencesStore((state) => state.tablePageSizes);
     const pageSizes = useMemo(
         () =>
@@ -75,13 +119,13 @@ export function useFriendNetworkPageState() {
     const [pageSize, setPageSize] = useState(() =>
         resolveInitialPageSize(pageSizes)
     );
-    const currentUserIdRef = useRef(currentUserId);
+    const rosterOwnerUserIdRef = useRef(rosterOwnerUserId);
     const ownerScopeKeyRef = useRef(ownerScopeKey);
     const metLoadingRef = useRef(false);
 
     useEffect(() => {
-        currentUserIdRef.current = currentUserId;
-    }, [currentUserId]);
+        rosterOwnerUserIdRef.current = rosterOwnerUserId;
+    }, [rosterOwnerUserId]);
 
     useEffect(() => {
         ownerScopeKeyRef.current = ownerScopeKey;
@@ -100,7 +144,8 @@ export function useFriendNetworkPageState() {
     }, [currentUserId, ownerScopeKey]);
 
     const loadMetUsers = useCallback(async () => {
-        const expectedUserId = currentUserIdRef.current;
+        // 归属账号按「当前视角账号」算（聚焦 = 聚焦账号），反查与落库都以它为准。
+        const expectedUserId = rosterOwnerUserIdRef.current;
         const expectedScopeKey = ownerScopeKeyRef.current;
         if (metLoadingRef.current || !expectedUserId) {
             return null;
@@ -112,7 +157,7 @@ export function useFriendNetworkPageState() {
             const logRows = await friendNetworkRepository.getMetUsers();
             // 等待期间登出/切换账号或换了范围：丢弃旧范围的数据。
             if (
-                currentUserIdRef.current !== expectedUserId ||
+                rosterOwnerUserIdRef.current !== expectedUserId ||
                 ownerScopeKeyRef.current !== expectedScopeKey
             ) {
                 return null;
@@ -125,7 +170,7 @@ export function useFriendNetworkPageState() {
             setPool(nextPool);
             await ensurePersistedLoaded();
             if (
-                currentUserIdRef.current !== expectedUserId ||
+                rosterOwnerUserIdRef.current !== expectedUserId ||
                 ownerScopeKeyRef.current !== expectedScopeKey
             ) {
                 return null;
@@ -189,6 +234,8 @@ export function useFriendNetworkPageState() {
         );
     }, [analysis.running, confirm, loadMetUsers, metLoading, pool, t]);
 
+    // 筛选框里的好友必须来自当前视角账号的名册（聚焦副号 = 该副号自己的好友），
+    // 不能拿活跃账号的名册顶替 —— 这正是「聚焦后筛选框是另一个账号的好友」的成因。
     const friendOptions = useMemo<FriendPickerOption[]>(() => {
         return Object.values(friendsById)
             .filter((friend) => friend?.id && friend.displayName)

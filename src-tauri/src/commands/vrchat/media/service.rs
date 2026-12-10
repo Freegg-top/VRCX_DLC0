@@ -11,6 +11,7 @@ use vrcx_0_application::media::{
 use vrcx_0_application::remote::MediaAssetUploadRequest;
 use vrcx_0_application::social::{PrintFavoriteBulkResult, PrintFavoriteState};
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
+use vrcx_0_core::OwnerId;
 
 use super::types::{
     VrchatMediaAvatarGalleryImageUploadInput, VrchatMediaAvatarGalleryOrderInput,
@@ -41,6 +42,7 @@ async fn run_legacy_entity_image_upload(
             },
             kind,
             command,
+            input.acting_user_id.as_ref(),
         )
         .await?)
 }
@@ -203,7 +205,7 @@ pub async fn app__vrchat_media_prints_get(
     state
         .runtime_host()
         .vrchat_remote()
-        .prints(input.user_id, input.n)
+        .prints(input.user_id, input.n, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -217,7 +219,7 @@ pub async fn app__vrchat_media_print_get(
     state
         .runtime_host()
         .vrchat_remote()
-        .print(input.print_id)
+        .print(input.print_id, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -231,17 +233,25 @@ pub async fn app__vrchat_media_print_delete(
     state
         .runtime_host()
         .vrchat_remote()
-        .delete_print(input.print_id)
+        .delete_print(input.print_id, input.acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
 
+/// 打印收藏列表：本地 per-owner 数据（不发远程请求）。
+///
+/// `actingUserId` 为 Some(其他已保存账号) 时读该账号自己的收藏行；
+/// 缺省 / 与活跃账号相同 = 活跃会话（与改造前完全一致）。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__vrchat_prints_favorites_list(
     state: State<'_, AppState>,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<PrintFavoriteState, AppError> {
-    Ok(state.runtime_host().media().print_favorites()?)
+    Ok(state
+        .runtime_host()
+        .vrchat_remote()
+        .print_favorites(acting_user_id.as_ref())?)
 }
 
 #[tauri::command]
@@ -366,7 +376,11 @@ pub async fn app__vrchat_media_user_inventory_item_get(
     state
         .runtime_host()
         .vrchat_remote()
-        .user_inventory_item(input.user_id, input.inventory_id)
+        .user_inventory_item(
+            input.user_id,
+            input.inventory_id,
+            input.acting_user_id.as_ref(),
+        )
         .await
         .map_err(AppError::from)
 }

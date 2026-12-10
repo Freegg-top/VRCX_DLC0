@@ -23,6 +23,7 @@ import {
 
 import type { FavoriteGroupView } from '../favoritesTypes';
 import { isFavoriteMoveTargetOverCapacity } from '../favoriteTransfer';
+import { useActingUnsupportedWriteLock } from '../useActingUnsupportedWriteLock';
 
 type FavoritesSelectionBarProps = {
     selectedCount: number;
@@ -139,8 +140,14 @@ function FavoritesSelectionBar({
     // 聚合态只读：移动 / 复制到分组 / 批量取消收藏 / 调整顺序都是写操作。
     const { locked: accountActionsLocked, lockHint } =
         useAccountBoundActionLock();
-    const lockedTitle = lockHint || undefined;
+    // 安全锁（临时）：聚焦到别的账号时，批量删除 / 移动 / 复制还没接 acting，
+    // 必须禁用 —— 否则会静默写到会话账号。本地排序（appLocalFavoriteReorder）
+    // 已接 acting，不在锁内。
+    const { locked: actingWriteLocked, lockHint: actingWriteLockHint } =
+        useActingUnsupportedWriteLock();
+    const lockedTitle = lockHint || actingWriteLockHint || undefined;
     const writeActionsDisabled = actionsDisabled || accountActionsLocked;
+    const transferActionsDisabled = writeActionsDisabled || actingWriteLocked;
 
     if (selectedCount === 0) {
         return null;
@@ -166,6 +173,14 @@ function FavoritesSelectionBar({
                     className="text-muted-foreground px-1.5 text-xs"
                 >
                     {lockHint}
+                </span>
+            ) : null}
+            {actingWriteLocked ? (
+                <span
+                    data-acting-unsupported-write-hint=""
+                    className="text-muted-foreground px-1.5 text-xs"
+                >
+                    {actingWriteLockHint}
                 </span>
             ) : null}
             {onMoveToTop ? (
@@ -213,7 +228,7 @@ function FavoritesSelectionBar({
                 listLabel={t('view.favorite.action.copy_to')}
                 targets={copyTargets}
                 selectedCount={selectedCount}
-                actionsDisabled={writeActionsDisabled}
+                actionsDisabled={transferActionsDisabled}
                 onSelect={onCopySelection}
             />
             <FavoriteTransferTargetsMenu
@@ -223,7 +238,7 @@ function FavoritesSelectionBar({
                 listLabel={t('view.favorite.action.move_to')}
                 targets={moveTargets}
                 selectedCount={selectedCount}
-                actionsDisabled={writeActionsDisabled}
+                actionsDisabled={transferActionsDisabled}
                 onSelect={onMoveSelection}
             />
             <Button
@@ -231,7 +246,7 @@ function FavoritesSelectionBar({
                 size="sm"
                 variant="ghost"
                 title={lockedTitle}
-                disabled={writeActionsDisabled}
+                disabled={transferActionsDisabled}
                 onClick={onBulkRemove}
             >
                 <Trash2Icon data-icon="inline-start" />

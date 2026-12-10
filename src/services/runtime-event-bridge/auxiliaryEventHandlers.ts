@@ -13,7 +13,10 @@ import { printCleanupWarningMessageKey } from '@/shared/utils/printFavoriteMessa
 import { isRecord } from '@/shared/utils/record';
 import { normalizeVrchatEndpointDomain } from '@/shared/vrchatEndpoint';
 import { useFavoriteRevisionStore } from '@/state/favoriteRevisionStore';
-import { useFavoriteStore } from '@/state/favoriteStore';
+import {
+    resolveFavoritesTargetUserId,
+    useFavoriteStore
+} from '@/state/favoriteStore';
 import { usePrintFavoriteStore } from '@/state/printFavoriteStore';
 import {
     createGroupInstancesState,
@@ -130,12 +133,19 @@ function applyFavoriteChange(change: FavoriteChange): void {
     }
 }
 
+/**
+ * 增量事件是否属于当前收藏 scope。
+ *
+ * 账号判据与 `resolveFavoritesTargetUserId()` 同一口径（聚焦账号优先）：聚焦副号时
+ * 该账号的收藏变更必须能落进 store，否则只能手动刷新。未聚焦 / 单账号时目标账号就是
+ * 会话账号，与改造前逐字节一致。端点仍按会话端点比对（前端没有分账号 endpoint）。
+ */
 function matchesCurrentFavoriteAuthScope(
     payload: FavoritesChangedEventPayload
 ): boolean {
     const auth = useRuntimeStore.getState().auth;
     return (
-        payload.ownerUserId.trim() === (auth.currentUserId ?? '').trim() &&
+        payload.ownerUserId.trim() === resolveFavoritesTargetUserId() &&
         normalizeVrchatEndpointDomain(payload.endpoint) ===
             normalizeVrchatEndpointDomain(auth.currentUserEndpoint)
     );

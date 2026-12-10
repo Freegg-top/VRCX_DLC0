@@ -465,9 +465,13 @@ describe('UserProfileRepository', () => {
 
         expect(
             tauriMock.commands.appUserMutualFriendsListGet
-        ).toHaveBeenCalledWith({
-            userId: 'usr_target'
-        });
+        ).toHaveBeenCalledWith(
+            {
+                userId: 'usr_target'
+            },
+            // 末尾可选参数：缺省 = 活跃会话（Rust Option 视同不传）。
+            null
+        );
         expect(result).toEqual({
             rows: [{ id: 'usr_mutual', futureField: 'keep' }],
             persisted: true

@@ -30,6 +30,7 @@ import {
 } from '@/ui/shadcn/dropdown-menu';
 
 import type { FriendLogRow } from '../friendLogRows';
+import { FriendLogOwnerSigil } from './FriendLogOwnerSigil';
 
 const FRIEND_LOG_TYPE_GROUPS = [
     {
@@ -168,6 +169,16 @@ export function renderUserCell(row: FriendLogRow) {
     ) : (
         <div className="text-sm font-medium">{displayName}</div>
     );
+    // 聚合态行尾挂账号纹章（聚焦 / 单账号时组件自己返回 null，不产生 DOM）。
+    const ownerSigil = <FriendLogOwnerSigil ownerUserId={row?.ownerUserId} />;
+    const labeledUser = ownerSigil ? (
+        <span className="inline-flex min-w-0 items-center gap-1.5 align-middle">
+            {userLabel}
+            {ownerSigil}
+        </span>
+    ) : (
+        userLabel
+    );
 
     if (row?.type === 'DisplayName') {
         return (
@@ -176,7 +187,7 @@ export function renderUserCell(row: FriendLogRow) {
                     {row.previousDisplayName || ''}
                 </span>
                 <ArrowRightIcon className="text-muted-foreground size-3.5" />
-                {userLabel}
+                {labeledUser}
             </div>
         );
     }
@@ -184,7 +195,7 @@ export function renderUserCell(row: FriendLogRow) {
     if (row?.type === 'TrustLevel') {
         return (
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                {userLabel}
+                {labeledUser}
                 <span className="inline-flex items-center gap-1">
                     <span className="text-muted-foreground">
                         {row.previousTrustLevel || ''}
@@ -196,5 +207,5 @@ export function renderUserCell(row: FriendLogRow) {
         );
     }
 
-    return userLabel;
+    return labeledUser;
 }

@@ -9,10 +9,7 @@ import {
     type VrchatFavoriteWorldsInput
 } from '@/platform/tauri/bindings';
 import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
-import {
-    actingUserIdFields,
-    resolveActingUserId
-} from '@/services/actingIdentityService';
+import { resolveActingUserId } from '@/services/actingIdentityService';
 
 import { collectPages } from './pagination';
 import { unwrapVrchatResponse } from './vrchatRequest';
@@ -77,13 +74,17 @@ async function getFavoriteWorlds({
     userId = '',
     tag = ''
 }: VrchatFavoriteWorldsInput = {}) {
-    const response = await commands.appVrchatFavoriteWorldsGet({
-        n,
-        offset,
-        ownerId,
-        userId,
-        tag
-    });
+    const response = await commands.appVrchatFavoriteWorldsGet(
+        {
+            n,
+            offset,
+            ownerId,
+            userId,
+            tag
+        },
+        // 聚焦非活跃账号 → 以该账号身份读；缺省 null = 活跃会话（零回归）。
+        resolveActingUserId() ?? null
+    );
     return unwrapVrchatFavoriteResponse(
         response,
         'worlds/favorites',
@@ -116,11 +117,15 @@ async function getFavoriteGroups({
     offset = 0,
     ownerId = ''
 }: VrchatFavoriteGroupsInput = {}) {
-    const response = await commands.appVrchatFavoriteGroupsGet({
-        n,
-        offset,
-        ownerId
-    });
+    const response = await commands.appVrchatFavoriteGroupsGet(
+        {
+            n,
+            offset,
+            ownerId
+        },
+        // 语义同 getFavoriteWorlds。
+        resolveActingUserId() ?? null
+    );
     return unwrapVrchatFavoriteResponse(
         response,
         'favorite/groups',

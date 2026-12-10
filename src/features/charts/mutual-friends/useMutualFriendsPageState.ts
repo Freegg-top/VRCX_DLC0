@@ -160,9 +160,11 @@ export function useMutualFriendsPageState() {
             buildMutualFriendExcludePickerOptions(
                 snapshot.snapshotData.snapshot,
                 friendsById,
-                currentUserId
+                // 「自己」是当前视角账号（聚焦账号），不是活跃会话账号 ——
+                // 否则聚焦副号时，副号自己会被当成可排除的节点列进选择器。
+                ownerUserId
             ),
-        [currentUserId, friendsById, snapshot.snapshotData.snapshot]
+        [friendsById, ownerUserId, snapshot.snapshotData.snapshot]
     );
 
     const selectedNode = useMemo(

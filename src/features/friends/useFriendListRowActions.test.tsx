@@ -30,7 +30,13 @@ const mocks = vi.hoisted(() => ({
     },
     friendState: {
         applyFriendPatch: vi.fn(),
-        friendsById: {} as Record<string, FriendListRow>
+        friendsById: {} as Record<string, FriendListRow>,
+        // 合并名册选择器（useMergedFriendRoster）读的字段：按真实 store 的形状给全。
+        currentUserId: 'usr_self' as string | null,
+        onlineIds: [] as string[],
+        activeIds: [] as string[],
+        offlineIds: [] as string[],
+        orderedFriendIds: [] as string[]
     },
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
@@ -122,7 +128,9 @@ function deferred<Value>() {
 
 const friend: FriendListRow = {
     id: 'usr_friend',
-    displayName: 'Friend'
+    displayName: 'Friend',
+    // 真实名册行一定带 $presence（合并名册按它分桶）。
+    $presence: { kind: 'offline' }
 };
 
 function renderActions() {
@@ -232,9 +240,35 @@ describe('useFriendListRowActions', () => {
         );
     });
 
-    it('blocks active-account-only loaders while a non-active account is focused', async () => {
+    it('runs the bulk loaders for the focused account', async () => {
         seedOwnerScopeAccounts(['usr_self', 'usr_other']);
         focusOwnerScopeAccount('usr_other');
+        vi.mocked(startFriendProfileLoad).mockResolvedValue(undefined);
+        const { result } = renderActions();
+
+        await act(async () => {
+            result.current.loadMutualFriends();
+            result.current.loadFriendUserDetails();
+        });
+
+        // 两个批量命令都已支持非活跃账号：聚焦副号不再拦，
+        // 共同好友图按「列表归属账号」（副号）去抓。
+        expect(vi.mocked(startFriendProfileLoad)).toHaveBeenCalled();
+        expect(vi.mocked(startMutualGraphFetch)).toHaveBeenCalledWith({
+            ownerUserId: 'usr_other',
+            endpoint: '',
+            friendIds: ['usr_friend']
+        });
+        expect(mocks.toastWarning).not.toHaveBeenCalledWith(
+            expect.objectContaining({
+                title: 'accounts.only_active_actions'
+            })
+        );
+    });
+
+    it('blocks the bulk loaders only when no owning account can be resolved', async () => {
+        // 聚合态（未聚焦）且名册跨账号：解析不出归属账号 → 拦下。
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
         const { result } = renderActions();
 
         await act(async () => {
@@ -244,12 +278,6 @@ describe('useFriendListRowActions', () => {
 
         expect(vi.mocked(startMutualGraphFetch)).not.toHaveBeenCalled();
         expect(vi.mocked(startFriendProfileLoad)).not.toHaveBeenCalled();
-        expect(mocks.toastWarning).toHaveBeenCalledWith(
-            expect.objectContaining({
-                type: 'warning',
-                title: 'accounts.only_active_actions'
-            })
-        );
     });
 
     it('unfriends again once an account is focused', async () => {

@@ -38,20 +38,20 @@ export function useFriendLogRowActions({
     const { t } = useTranslation();
     const confirm = useModalStore((state) => state.confirm);
     const [deletingRowKey, setDeletingRowKey] = useState('');
-    // 聚焦态：owner 显式指向聚焦账号，活跃会话是谁不影响删除目标；
-    // 非聚焦态（单账号 / 旧路径）：仍要求活跃会话没换人（零回归）。
-    const ownerIsActive =
-        normalizeUserId(currentUserId) === normalizeUserId(activeUserId);
+    const scopeOwnerUserId = normalizeUserId(currentUserId);
 
     async function handleDeleteRow(
         row: FriendLogRow,
         { skipConfirm = false }: DeleteFriendLogRowOptions = {}
     ) {
-        const ownerUserId = normalizeUserId(currentUserId);
+        // 删除目标 = 行所属账号：聚合态每行自带 ownerUserId，绝不回退到活跃账号；
+        // 行没带归属时（聚焦 / 单账号 / 后端未盖章）才是当前视角账号。
+        const ownerUserId =
+            normalizeUserId(row?.ownerUserId) || scopeOwnerUserId;
         if (
             !ownerUserId ||
             !row ||
-            rowsOwnerUserId !== ownerUserId ||
+            rowsOwnerUserId !== scopeOwnerUserId ||
             loadStatus === 'running'
         ) {
             return;
@@ -60,6 +60,8 @@ export function useFriendLogRowActions({
         if (blockAccountBoundAction()) {
             return;
         }
+        // 只有删除目标正好是活跃会话账号时，才要求「活跃会话没换人」。
+        const ownerIsActive = ownerUserId === normalizeUserId(activeUserId);
         const rowKey = getFriendLogRowKey(row, ownerUserId);
 
         const result = skipConfirm
@@ -81,7 +83,7 @@ export function useFriendLogRowActions({
                 normalizeUserId(
                     useRuntimeStore.getState().auth.currentUserId
                 ) !== ownerUserId) ||
-            rowsOwnerUserIdRef.current !== ownerUserId
+            rowsOwnerUserIdRef.current !== scopeOwnerUserId
         ) {
             setDetail(
                 'Friend history owner changed before delete; refresh and try again.'
@@ -102,7 +104,7 @@ export function useFriendLogRowActions({
                     normalizeUserId(
                         useRuntimeStore.getState().auth.currentUserId
                     ) !== ownerUserId) ||
-                rowsOwnerUserIdRef.current !== ownerUserId
+                rowsOwnerUserIdRef.current !== scopeOwnerUserId
             ) {
                 return;
             }

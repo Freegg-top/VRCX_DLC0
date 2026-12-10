@@ -22,6 +22,7 @@ fn gallery_and_icon_assets_use_expected_tags_and_matching_modes() {
         ENDPOINT.into(),
         MediaAssetUploadRequest::Gallery {
             image_data: "gallery-image".into(),
+            acting_user_id: None,
         },
     )
     .unwrap();
@@ -40,6 +41,7 @@ fn gallery_and_icon_assets_use_expected_tags_and_matching_modes() {
         ENDPOINT.into(),
         MediaAssetUploadRequest::Icons {
             image_data: "icon-image".into(),
+            acting_user_id: None,
         },
     )
     .unwrap();
@@ -67,6 +69,7 @@ fn emoji_and_sticker_assets_use_expected_params_and_mask() {
                 frames_over_time: 15,
                 loop_style: Some(EmojiLoopStyle::PingPong),
             },
+            acting_user_id: None,
         },
     )
     .unwrap();
@@ -94,6 +97,7 @@ fn emoji_and_sticker_assets_use_expected_params_and_mask() {
         ENDPOINT.into(),
         MediaAssetUploadRequest::Stickers {
             image_data: "sticker-image".into(),
+            acting_user_id: None,
         },
     )
     .unwrap();
@@ -122,6 +126,7 @@ fn print_assets_use_print_route_and_crop_flag() {
                 note: "caption".into(),
                 timestamp: "2026-08-19T00:00:00Z".into(),
             },
+            acting_user_id: None,
         },
     )
     .unwrap();

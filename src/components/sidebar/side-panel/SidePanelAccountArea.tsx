@@ -55,8 +55,10 @@ export function SidePanelAccountArea() {
     return (
         <div
             data-side-panel-account-area=""
-            // 纯竖排：与 rail 的 tab 图标列同宽同节奏（36px 行宽 / 32px 节距）。
-            className="flex shrink-0 flex-col items-center gap-1"
+            // 纯竖排：与 rail 的 tab 图标列同宽同节奏（40px 行宽）。
+            // gap 8px：聚焦头像呼吸峰值比 28px 按钮盒外扩 5.44px，
+            // 上下相邻的图标按钮（28px）净空仍有 ≈ 2.56px（≥ 2px）。
+            className="flex shrink-0 flex-col items-center gap-2"
         >
             {/* 回到聚合：常态显示，聚合态置灰（悬停提示保留，聚焦态可点） */}
             {showRestoreMerged ? (

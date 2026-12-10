@@ -23,7 +23,6 @@ export function useFavoritesActions({
     currentEndpoint,
     currentInviteLocation,
     currentUserId,
-    currentUserSnapshot,
     friendsById,
     friendsMap,
     kind,
@@ -41,7 +40,9 @@ export function useFavoritesActions({
     setNewLocalGroupName,
     setSelectedGroupKey,
     setSelectedKeys,
-    setSelectedSource
+    setSelectedSource,
+    targetUserId,
+    targetUserSnapshot
 }: {
     allItems: FavoriteItem[];
     avatarHistoryLoading: boolean;
@@ -49,7 +50,6 @@ export function useFavoritesActions({
     currentEndpoint: string;
     currentInviteLocation: string;
     currentUserId: string;
-    currentUserSnapshot: CurrentUserSnapshotState | null;
     friendsById: FriendRosterById;
     friendsMap: Map<string, FriendRecord>;
     kind: FavoriteKind;
@@ -68,6 +68,10 @@ export function useFavoritesActions({
     setSelectedGroupKey(value: string): void;
     setSelectedKeys(value: string[] | ((current: string[]) => string[])): void;
     setSelectedSource(value: FavoriteSource): void;
+    /** 收藏页的目标账号（聚焦账号 / 会话账号）。 */
+    targetUserId: string;
+    /** 目标账号自己的 currentUserSnapshot。 */
+    targetUserSnapshot: CurrentUserSnapshotState | null;
 }) {
     const navigate = useNavigate();
     const [refreshing, setRefreshing] = useState(false);
@@ -79,8 +83,8 @@ export function useFavoritesActions({
     const collectionActions = useFavoritesCollectionActions({
         allItems,
         currentEndpoint,
-        currentUserId,
-        currentUserSnapshot,
+        targetUserId,
+        targetUserSnapshot,
         kind,
         localGroups,
         reloadLocalWorldFavorites,
@@ -112,7 +116,8 @@ export function useFavoritesActions({
         setCreatingLocalGroup,
         setNewLocalGroupName,
         setSelectedGroupKey,
-        setSelectedSource
+        setSelectedSource,
+        targetUserId
     });
     const bulkActions = useFavoritesBulkActions({
         currentEndpoint,

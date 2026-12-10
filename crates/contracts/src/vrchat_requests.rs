@@ -1,5 +1,6 @@
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
 use vrcx_0_core::friends::UserStatus;
+use vrcx_0_core::OwnerId;
 
 fn deserialize_optional_nonnegative_i32<'de, D>(
     deserializer: D,
@@ -465,22 +466,51 @@ pub enum ProfileDecorationEquipSlot {
 #[serde(tag = "assetKind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum MediaAssetUploadRequest {
     #[serde(rename_all = "camelCase")]
-    Gallery { image_data: String },
+    Gallery {
+        image_data: String,
+        #[serde(default)]
+        acting_user_id: Option<OwnerId>,
+    },
     #[serde(rename_all = "camelCase")]
-    Icons { image_data: String },
+    Icons {
+        image_data: String,
+        #[serde(default)]
+        acting_user_id: Option<OwnerId>,
+    },
     #[serde(rename_all = "camelCase")]
     Emojis {
         image_data: String,
         params: EmojiUploadParams,
+        #[serde(default)]
+        acting_user_id: Option<OwnerId>,
     },
     #[serde(rename_all = "camelCase")]
-    Stickers { image_data: String },
+    Stickers {
+        image_data: String,
+        #[serde(default)]
+        acting_user_id: Option<OwnerId>,
+    },
     #[serde(rename_all = "camelCase")]
     Prints {
         image_data: String,
         crop_white_border: bool,
         params: PrintUploadParams,
+        #[serde(default)]
+        acting_user_id: Option<OwnerId>,
     },
+}
+
+impl MediaAssetUploadRequest {
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+    pub fn acting_user_id(&self) -> Option<&OwnerId> {
+        match self {
+            Self::Gallery { acting_user_id, .. }
+            | Self::Icons { acting_user_id, .. }
+            | Self::Emojis { acting_user_id, .. }
+            | Self::Stickers { acting_user_id, .. }
+            | Self::Prints { acting_user_id, .. } => acting_user_id.as_ref(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]

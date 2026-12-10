@@ -31,8 +31,8 @@ import type {
 export function useFavoritesCollectionActions({
     allItems,
     currentEndpoint,
-    currentUserId,
-    currentUserSnapshot,
+    targetUserId,
+    targetUserSnapshot,
     kind,
     localGroups,
     reloadLocalWorldFavorites,
@@ -48,8 +48,10 @@ export function useFavoritesCollectionActions({
 }: {
     allItems: FavoriteItem[];
     currentEndpoint: string;
-    currentUserId: string;
-    currentUserSnapshot: CurrentUserSnapshotState | null;
+    /** 收藏页的目标账号：聚焦账号（聚焦态）或会话账号（聚合态 / 单账号）。 */
+    targetUserId: string;
+    /** 目标账号自己的 currentUserSnapshot（不能拿活跃账号的顶替）。 */
+    targetUserSnapshot: CurrentUserSnapshotState | null;
     kind: FavoriteKind;
     localGroups: FavoriteGroupView[];
     reloadLocalWorldFavorites(): Promise<boolean>;
@@ -72,7 +74,7 @@ export function useFavoritesCollectionActions({
         if (refreshing) {
             return false;
         }
-        if (!currentUserId || !currentUserSnapshot) {
+        if (!targetUserId || !targetUserSnapshot) {
             console.warn(
                 'Favorites refresh skipped: no authenticated user context available.'
             );
@@ -84,10 +86,12 @@ export function useFavoritesCollectionActions({
         }
         setRefreshing(true);
         try {
+            // 目标账号（聚焦账号 / 会话账号）而不是活跃账号；acting 身份由
+            // bootstrap 服务在发请求时现算（聚焦非活跃账号 → 该账号）。
             await bootstrapFavorites({
-                userId: currentUserId,
+                userId: targetUserId,
                 endpoint: currentEndpoint,
-                currentUserSnapshot
+                currentUserSnapshot: targetUserSnapshot
             });
             if (kind === 'world') {
                 if (!silent) {
@@ -98,7 +102,7 @@ export function useFavoritesCollectionActions({
             }
             if (kind === 'avatar') {
                 const rows =
-                    await avatarLocalRepository.getAvatarHistory(currentUserId);
+                    await avatarLocalRepository.getAvatarHistory(targetUserId);
                 setAvatarHistory(rows);
             }
             if (!silent) {

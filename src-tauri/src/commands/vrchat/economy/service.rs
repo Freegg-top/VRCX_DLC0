@@ -16,11 +16,12 @@ use super::types::{
 pub async fn app__vrchat_economy_licensed_avatars_get(
     state: State<'_, AppState>,
     input: VrchatEconomyPageInput,
+    acting_user_id: Option<vrcx_0_core::OwnerId>,
 ) -> Result<VrchatResponse, AppError> {
     state
         .runtime_host()
         .vrchat_remote()
-        .licensed_avatars(input.n, input.offset)
+        .licensed_avatars(input.n, input.offset, acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }

@@ -127,8 +127,21 @@ function renderPage() {
 }
 
 function setRoster(friendsById: FriendRosterById) {
+    // 直接 setState 绕过了 store 的归一化（它总会补 `$presence`）——
+    // 合并名册按 presence 分桶，这里补上真实名册行一定有的字段。
+    const normalized = Object.fromEntries(
+        Object.entries(friendsById).map(([userId, friend]) => [
+            userId,
+            {
+                ...friend,
+                $presence: (friend as { $presence?: unknown }).$presence ?? {
+                    kind: 'offline'
+                }
+            }
+        ])
+    ) as FriendRosterById;
     useFriendRosterStore.setState({
-        friendsById,
+        friendsById: normalized,
         loadStatus: 'ready',
         currentUserId: 'usr_self'
     });

@@ -42,6 +42,13 @@ vi.mock('@/ui/shadcn/dropdown-menu', () => {
     };
 });
 
+import { useRuntimeStore } from '@/state/runtimeStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
+
 import type { FavoriteGroupView } from '../favoritesTypes';
 import { FavoritesSelectionBar } from './FavoritesSelectionBar';
 
@@ -68,7 +75,11 @@ function createProps(
 }
 
 describe('FavoritesSelectionBar', () => {
-    afterEach(cleanup);
+    afterEach(() => {
+        cleanup();
+        resetOwnerScopeStores();
+        useRuntimeStore.getState().resetRuntimeState();
+    });
 
     it('does not render bulk controls without a selection', () => {
         render(
@@ -159,5 +170,46 @@ describe('FavoritesSelectionBar', () => {
 
         fireEvent.click(targets[1]);
         expect(props.onMoveSelection).toHaveBeenCalledWith(localAvailable);
+    });
+
+    it('locks transfer and bulk remove while focused on another account', () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_self',
+            currentUserEndpoint: 'https://api.vrchat.cloud/api/1'
+        });
+        focusOwnerScopeAccount('usr_other');
+        const props = createProps({
+            onMoveToTop: vi.fn(),
+            onMoveToBottom: vi.fn()
+        });
+
+        render(<FavoritesSelectionBar {...props} />);
+
+        // 后端批量写命令还没接 acting：聚焦副号时必须禁用，绝不能静默写到会话账号。
+        for (const name of [
+            'view.favorite.action.copy_to',
+            'view.favorite.action.move',
+            'view.favorite.bulk_unfavorite'
+        ]) {
+            expect(
+                (screen.getByRole('button', { name }) as HTMLButtonElement)
+                    .disabled
+            ).toBe(true);
+        }
+        // 本地排序（已接 acting）与复制 ID 不在锁内。
+        for (const name of [
+            'view.favorite.order.move_to_top',
+            'view.favorite.order.move_to_bottom',
+            'view.favorite.action.copy_ids'
+        ]) {
+            expect(
+                (screen.getByRole('button', { name }) as HTMLButtonElement)
+                    .disabled
+            ).toBe(false);
+        }
+        expect(
+            document.querySelector('[data-acting-unsupported-write-hint]')
+        ).not.toBeNull();
     });
 });

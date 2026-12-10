@@ -40,7 +40,20 @@ pub async fn refresh_player_moderations(
     deps: ModerationSyncDeps<'_>,
     input: ModerationSyncRefreshInput,
 ) -> Result<ModerationSyncRefreshOutput> {
-    refresh_player_moderations_with_policy(runtime, deps, input, false).await
+    refresh_player_moderations_as(runtime, deps, input, None).await
+}
+
+/// 多账号聚焦：`acting_user_id` 指向其他已保存账号时用该账号的隔离客户端
+/// 拉取远端屏蔽 / 静音列表，并把快照写进该账号自己的 owner 分表。
+///
+/// 缺省 / 空值 / 与活跃账号相同 → 走原来的主会话路径（零回归）。
+pub async fn refresh_player_moderations_as(
+    runtime: &ModerationSyncRuntime,
+    deps: ModerationSyncDeps<'_>,
+    input: ModerationSyncRefreshInput,
+    acting_user_id: Option<OwnerId>,
+) -> Result<ModerationSyncRefreshOutput> {
+    refresh_player_moderations_with_policy(runtime, deps, input, false, acting_user_id).await
 }
 
 pub async fn force_refresh_player_moderations(
@@ -48,7 +61,7 @@ pub async fn force_refresh_player_moderations(
     deps: ModerationSyncDeps<'_>,
     input: ModerationSyncRefreshInput,
 ) -> Result<ModerationSyncRefreshOutput> {
-    refresh_player_moderations_with_policy(runtime, deps, input, true).await
+    refresh_player_moderations_with_policy(runtime, deps, input, true, None).await
 }
 
 async fn refresh_player_moderations_with_policy(
@@ -56,7 +69,26 @@ async fn refresh_player_moderations_with_policy(
     deps: ModerationSyncDeps<'_>,
     input: ModerationSyncRefreshInput,
     force: bool,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<ModerationSyncRefreshOutput> {
+    let active_user_id = deps.auth_scope.snapshot().current_user_id;
+    let acting_owner =
+        crate::accounts::acting_target(acting_user_id.as_ref(), &active_user_id).cloned();
+    if let Some(owner) = acting_owner {
+        let acting = deps
+            .acting
+            .ok_or_else(crate::accounts::acting_client_unavailable)?;
+        let endpoint = normalize_endpoint(&acting.endpoint(&owner)?);
+        let user_id = owner.as_str().to_string();
+        let scope = deps.auth_scope.snapshot();
+        let key = runtime.cache_key(&scope, &user_id, &endpoint);
+        return runtime
+            .resolve(key, force, move || async move {
+                load_player_moderations(deps, user_id, endpoint, Some((acting, owner))).await
+            })
+            .await;
+    }
+
     let user_id = normalize_text(input.user_id);
     if user_id.is_empty() {
         return Ok(ModerationSyncRefreshOutput {
@@ -72,7 +104,7 @@ async fn refresh_player_moderations_with_policy(
     let key = runtime.cache_key(&scope, &user_id, &endpoint);
     runtime
         .resolve(key, force, move || async move {
-            load_player_moderations(deps, user_id, endpoint).await
+            load_player_moderations(deps, user_id, endpoint, None).await
         })
         .await
 }
@@ -81,9 +113,12 @@ async fn load_player_moderations(
     deps: ModerationSyncDeps<'_>,
     user_id: String,
     endpoint: String,
+    acting: Option<(&dyn crate::accounts::ActingAccountClient, OwnerId)>,
 ) -> Result<ModerationSyncRefreshOutput> {
-    let (remote_count, rows) = fetch_remote_moderations(&deps, &endpoint).await?;
-    let accepted = should_write_refresh_snapshot(&deps, &user_id, &endpoint);
+    let (remote_count, rows) = fetch_remote_moderations(&deps, &endpoint, acting.as_ref()).await?;
+    // 动作身份：远端列表就是用该账号凭据拉到的，快照直接写进它的 owner
+    // 分表（不再要求活跃会话的 auth scope 匹配）。
+    let accepted = acting.is_some() || should_write_refresh_snapshot(&deps, &user_id, &endpoint);
     let local_count = if accepted {
         let local_inputs: Vec<RemoteModerationInput> = rows
             .iter()
@@ -274,9 +309,15 @@ fn normalize_endpoint(endpoint: &str) -> String {
 
 async fn execute_vrchat_json_request(
     deps: &ModerationSyncDeps<'_>,
+    acting: Option<(&dyn crate::accounts::ActingAccountClient, &OwnerId)>,
     request: VrchatRequest,
 ) -> Result<Value> {
-    let response = deps.remote.send(request, VrchatScope::Vrchat).await?;
+    let response = match acting {
+        // 副账号凭据失效时由 ActingAccountClient 统一返回
+        // ACTING_ACCOUNT_CREDENTIALS_EXPIRED，这里原样透传。
+        Some((client, owner)) => client.send(owner, request, VrchatScope::Vrchat).await?,
+        None => deps.remote.send(request, VrchatScope::Vrchat).await?,
+    };
 
     let response = VrchatJsonResponse::from(&response);
     if let Some(failure) = response.failure_or("VRChat moderation request failed") {
@@ -352,9 +393,11 @@ pub fn remote_moderation_inputs(json: &Value) -> Vec<RemoteModerationInput> {
 async fn fetch_remote_moderations(
     deps: &ModerationSyncDeps<'_>,
     endpoint: &str,
+    acting: Option<&(&dyn crate::accounts::ActingAccountClient, OwnerId)>,
 ) -> Result<(usize, Vec<RemoteModerationRow>)> {
     let json = execute_vrchat_json_request(
         deps,
+        acting.map(|(client, owner)| (*client, owner)),
         vrcx_0_vrchat_protocol::moderation::player_moderations_get_input(normalize_endpoint(
             endpoint,
         )),
@@ -397,6 +440,7 @@ mod tests {
     #[derive(Default)]
     struct FakeModerationStore {
         rows: Mutex<HashMap<String, LocalModerationOutput>>,
+        snapshot_owner: Mutex<Option<String>>,
     }
 
     impl FakeModerationStore {
@@ -407,14 +451,25 @@ mod tests {
                 .get(owner)
                 .cloned()
         }
+
+        fn snapshot_owner(&self) -> Option<String> {
+            self.snapshot_owner
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clone()
+        }
     }
 
     impl ModerationSyncStore for FakeModerationStore {
         fn sync_snapshot(
             &self,
-            _owner: OwnerId,
+            owner: OwnerId,
             _rows: Vec<RemoteModerationInput>,
         ) -> Result<Vec<LocalModerationOutput>> {
+            *self
+                .snapshot_owner
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = Some(owner.as_str().to_string());
             Ok(Vec::new())
         }
 
@@ -467,7 +522,7 @@ mod tests {
                     .push((acting_user_id.as_str().to_string(), request));
                 Ok(vrcx_0_contracts::vrchat_api::VrchatResponse {
                     status: 200,
-                    data: "{}".into(),
+                    data: "[]".into(),
                 })
             })
         }
@@ -550,6 +605,50 @@ mod tests {
             .get_row("usr_other")
             .is_some_and(|row| row.block && !row.mute));
         assert!(store.get_row("usr_self").is_none());
+    }
+
+    #[tokio::test]
+    async fn acting_refresh_fetches_with_the_acting_client_and_writes_its_owner_scope() {
+        let store = FakeModerationStore::default();
+        let acting = FakeActing::default();
+        let main = FakeMainRemote::default();
+        let auth_scope = RuntimeAuthScope::new();
+        auth_scope.set("usr_self", "https://api.vrchat.cloud/api/1");
+        let mutation_gate = RemoteMutationGate::default();
+        let runtime = ModerationSyncRuntime::new();
+        let deps =
+            ModerationSyncDeps::new(&store, &main, &auth_scope, &mutation_gate, Some(&acting));
+
+        let output = refresh_player_moderations_as(
+            &runtime,
+            deps,
+            ModerationSyncRefreshInput {
+                user_id: "usr_self".into(),
+                endpoint: "https://api.vrchat.cloud/api/1".into(),
+            },
+            Some(OwnerId::new("usr_other")),
+        )
+        .await
+        .unwrap();
+
+        assert!(output.accepted);
+        assert_eq!(output.user_id, "usr_other");
+        assert_eq!(store.snapshot_owner().as_deref(), Some("usr_other"));
+        assert!(main
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty());
+        let requests = acting
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+        assert_eq!(
+            requests[0].1.path.as_deref(),
+            Some("auth/user/playermoderations")
+        );
     }
 
     #[test]

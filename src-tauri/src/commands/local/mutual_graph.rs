@@ -69,10 +69,11 @@ pub async fn app__mutual_graph_friend_refresh(
 pub async fn app__user_mutual_friends_list_get(
     state: State<'_, AppState>,
     input: UserMutualFriendsListInput,
+    acting_user_id: Option<vrcx_0_core::OwnerId>,
 ) -> Result<UserMutualFriendsListOutput, AppError> {
     Ok(state
         .runtime_host()
         .local_data()
-        .user_mutual_friends_list(input)
+        .user_mutual_friends_list(input, acting_user_id)
         .await?)
 }

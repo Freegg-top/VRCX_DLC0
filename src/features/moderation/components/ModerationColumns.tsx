@@ -13,12 +13,12 @@ import {
     DATA_TABLE_PRIMARY_CELL_CLASS_NAME
 } from '@/components/data-table/DataTableView';
 import { formatDateFilter } from '@/lib/dateTime';
-import { useRuntimeStore } from '@/state/runtimeStore';
 import { HintTooltip } from '@/ui/hint-tooltip';
 import { Button } from '@/ui/shadcn/button';
 import { Spinner } from '@/ui/shadcn/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/shadcn/tooltip';
 
+import { useModerationAccountScope } from '../moderationAccountScope';
 import {
     getModerationRowKey,
     resolveModerationTypeLabel
@@ -41,8 +41,8 @@ type ModerationColumnsOptions = {
 };
 
 /**
- * 来源单元格：聚合态在账号名左侧挂账号纹章（这一行屏蔽属于哪个账号）。
- * 聚焦 / 单账号不挂（只有一个归属，纹章没有信息量）。
+ * 来源单元格：账号纹章只在聚合态挂（这一行屏蔽属于哪个账号）。
+ * 聚焦 / 单账号不挂（只有一个归属，纹章没有信息量）；聚合态整页被门挡住。
  */
 function ModerationSourceCell({
     sourceUserId,
@@ -82,7 +82,8 @@ export function useModerationColumns({
     shiftHeld
 }: ModerationColumnsOptions) {
     const { t } = useTranslation();
-    const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
+    // 视角账号：聚焦 → 聚焦账号；单账号 → 会话账号（聚合态整页被门挡住）。
+    const { viewUserId } = useModerationAccountScope();
     // 聚合态只读：删除屏蔽行必须以该行所属账号的身份执行。
     const { locked: accountActionsLocked, lockHint } =
         useAccountBoundActionLock();
@@ -253,9 +254,10 @@ export function useModerationColumns({
                 cell: ({ row }) => {
                     const original = row.original;
                     const rowKey = getModerationRowKey(original);
+                    // 只有属于视角账号的行可删（以该账号身份执行）。
                     const canDelete =
-                        Boolean(currentUserId) &&
-                        original.sourceUserId === currentUserId;
+                        Boolean(viewUserId) &&
+                        original.sourceUserId === viewUserId;
                     const isDeleting = deletingModerationKey === rowKey;
                     if (!canDelete) {
                         return null;
@@ -311,14 +313,14 @@ export function useModerationColumns({
             }
         ],
         [
-            currentUserId,
             accountActionsLocked,
             deletingModerationKey,
             lockHint,
             onDeleteModeration,
             onOpenUser,
             shiftHeld,
-            t
+            t,
+            viewUserId
         ]
     );
 }

@@ -7,11 +7,6 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import {
-    AccountBoundActionsHint,
-    useAccountBoundActionLock
-} from '@/components/accounts/accountBoundActionLock';
-import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { GroupCard } from '@/components/groups/GroupCard';
 import {
     EmptyState,
@@ -79,9 +74,6 @@ function SavedGroupFavoriteCard({
     onRemove(groupId: string): void;
 }) {
     const { t } = useTranslation();
-    // 聚合态只读：取消收藏是账号维度的写操作。
-    const { locked: accountActionsLocked, lockHint } =
-        useAccountBoundActionLock();
     const group = profile || { id: groupId, name: groupId };
 
     return (
@@ -110,14 +102,10 @@ function SavedGroupFavoriteCard({
                         />
                     </HintTooltip>
                     <DropdownMenuContent align="end" className="w-48">
-                        <AccountBoundActionsHint
-                            locked={accountActionsLocked}
-                        />
                         <DropdownMenuGroup>
                             <DropdownMenuItem
                                 variant="destructive"
-                                title={lockHint || undefined}
-                                disabled={busy || accountActionsLocked}
+                                disabled={busy}
                                 onClick={() => onRemove(groupId)}
                             >
                                 <Trash2Icon data-icon="inline-start" />
@@ -131,19 +119,15 @@ function SavedGroupFavoriteCard({
     );
 }
 
+/**
+ * 收藏群组页（机器级功能）。
+ *
+ * 用户定案（2026-12-11）：这是 VRCX 自己的功能，不是 VRChat 账号的功能 ——
+ * **不区分单账号还是多账号**，聚合态与聚焦态展示、写入完全一致（机器级数据）。
+ * 因此这里没有账号绑定门，也没有「仅聚焦可用」的锁。
+ */
 export function SavedGroupFavoritesPage() {
-    // 聚合态整页不可用：收藏分组是账号维度的数据，聚焦某个账号后才显示该账号的分组。
-    return (
-        <AccountBoundPageGate>
-            <SavedGroupFavoritesPageContent />
-        </AccountBoundPageGate>
-    );
-}
-
-function SavedGroupFavoritesPageContent() {
     const { t } = useTranslation();
-    const { locked: accountActionsLocked, lockHint } =
-        useAccountBoundActionLock();
     const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
     const [snapshot, setSnapshot] = useState<SavedGroupFavoritesSnapshot>({
         collections: []
@@ -162,6 +146,8 @@ function SavedGroupFavoritesPageContent() {
     const load = useCallback(async () => {
         setLoading(true);
         try {
+            // 这里只是「有没有登录会话」的开关（群组资料要凭会话拉），
+            // 不是账号范围：数据本身是机器级的，与聚焦 / 聚合无关。
             if (!currentUserId) {
                 setSnapshot({ collections: [] });
                 setProfiles(new Map());
@@ -465,8 +451,7 @@ function SavedGroupFavoritesPageContent() {
                             {t('common.actions.cancel')}
                         </AlertDialogCancel>
                         <AlertDialogAction
-                            disabled={busy || accountActionsLocked}
-                            title={lockHint || undefined}
+                            disabled={busy}
                             onClick={() => {
                                 if (!deletingCollection) {
                                     return;

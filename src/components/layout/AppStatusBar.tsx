@@ -32,8 +32,54 @@ const DEFAULT_VISIBILITY: StatusBarVisibility = {
     uptime: false,
     zoom: true,
     clocks: true,
-    servers: true
+    servers: true,
+    dlcx: true
 };
+
+const VISIBILITY_KEYS = Object.keys(
+    DEFAULT_VISIBILITY
+) as StatusBarVisibilityKey[];
+
+/**
+ * 归一化已保存的可见性: 只保留已知键, 布尔化取值, 并兼容旧版按键名 oversee
+ * 保存的 DLCX 开关 (旧版 dlcx 段曾用 oversee 命名)。
+ */
+function normalizeVisibility(
+    parsed: Record<string, unknown>
+): StatusBarVisibility {
+    const next = { ...DEFAULT_VISIBILITY };
+    for (const key of VISIBILITY_KEYS) {
+        if (key in parsed) {
+            next[key] = Boolean(parsed[key]);
+        }
+    }
+    if (!('dlcx' in parsed) && 'oversee' in parsed) {
+        next.dlcx = Boolean(parsed.oversee);
+    }
+    return next;
+}
+
+function resolveSavedVisibility(
+    savedVisibility: string | null,
+    savedDlcxVisibility: string | null
+): StatusBarVisibility {
+    let next = { ...DEFAULT_VISIBILITY };
+    if (savedVisibility) {
+        try {
+            const parsed = JSON.parse(savedVisibility) as unknown;
+            if (parsed && typeof parsed === 'object') {
+                next = normalizeVisibility(parsed as Record<string, unknown>);
+            }
+        } catch {
+            next = { ...DEFAULT_VISIBILITY };
+        }
+    }
+    // 独立键优先: 存在时覆盖 JSON 里的值。
+    if (savedDlcxVisibility === 'true' || savedDlcxVisibility === 'false') {
+        next.dlcx = savedDlcxVisibility === 'true';
+    }
+    return next;
+}
 
 export function AppStatusBar({
     className,
@@ -59,51 +105,62 @@ export function AppStatusBar({
         Promise.all([
             configRepository.getString(STATUS_BAR_CONFIG_KEYS.visibility, null),
             configRepository.getString(STATUS_BAR_CONFIG_KEYS.clocks, null),
-            configRepository.getString(STATUS_BAR_CONFIG_KEYS.clockCount, null)
+            configRepository.getString(STATUS_BAR_CONFIG_KEYS.clockCount, null),
+            configRepository.getString(
+                STATUS_BAR_CONFIG_KEYS.dlcxVisibility,
+                null
+            )
         ])
-            .then(([savedVisibility, savedClocks, savedClockCount]) => {
-                if (!active) {
-                    return;
-                }
-
-                if (savedVisibility) {
-                    try {
-                        setVisibility({
-                            ...DEFAULT_VISIBILITY,
-                            ...JSON.parse(savedVisibility)
-                        });
-                    } catch {
-                        setVisibility(DEFAULT_VISIBILITY);
+            .then(
+                ([
+                    savedVisibility,
+                    savedClocks,
+                    savedClockCount,
+                    savedDlcxVisibility
+                ]) => {
+                    if (!active) {
+                        return;
                     }
-                }
 
-                if (savedClocks) {
-                    try {
-                        const parsed = JSON.parse(savedClocks);
-                        if (Array.isArray(parsed) && parsed.length > 0) {
-                            const defaults = createDefaultClocks();
-                            const nextClocks = defaults.map(
-                                (defaultClock, index) => {
-                                    const entry = parsed[index];
-                                    return entry
-                                        ? { offset: parseClockOffset(entry) }
-                                        : defaultClock;
-                                }
-                            );
-                            setClocks(nextClocks);
+                    setVisibility(
+                        resolveSavedVisibility(
+                            savedVisibility,
+                            savedDlcxVisibility
+                        )
+                    );
+
+                    if (savedClocks) {
+                        try {
+                            const parsed = JSON.parse(savedClocks);
+                            if (Array.isArray(parsed) && parsed.length > 0) {
+                                const defaults = createDefaultClocks();
+                                const nextClocks = defaults.map(
+                                    (defaultClock, index) => {
+                                        const entry = parsed[index];
+                                        return entry
+                                            ? {
+                                                  offset: parseClockOffset(
+                                                      entry
+                                                  )
+                                              }
+                                            : defaultClock;
+                                    }
+                                );
+                                setClocks(nextClocks);
+                            }
+                        } catch {
+                            // no-op
                         }
-                    } catch {
-                        // no-op
                     }
-                }
 
-                if (savedClockCount !== null) {
-                    const parsedClockCount = Number(savedClockCount);
-                    if (parsedClockCount >= 0 && parsedClockCount <= 3) {
-                        setClockCount(parsedClockCount);
+                    if (savedClockCount !== null) {
+                        const parsedClockCount = Number(savedClockCount);
+                        if (parsedClockCount >= 0 && parsedClockCount <= 3) {
+                            setClockCount(parsedClockCount);
+                        }
                     }
                 }
-            })
+            )
             .catch(() => {});
 
         return () => {
@@ -129,6 +186,24 @@ export function AppStatusBar({
                               )
                 });
             });
+        if (nextVisibility.dlcx !== visibility.dlcx) {
+            configRepository
+                .setString(
+                    STATUS_BAR_CONFIG_KEYS.dlcxVisibility,
+                    nextVisibility.dlcx ? 'true' : 'false'
+                )
+                .catch((error: unknown) => {
+                    toast.add({
+                        type: 'error',
+                        title:
+                            error instanceof Error
+                                ? error.message
+                                : t(
+                                      'component.app_status_bar.toast.failed_to_save_status_bar_visibility'
+                                  )
+                    });
+                });
+        }
     }
 
     function toggleVisibility(key: StatusBarVisibilityKey, checked: boolean) {

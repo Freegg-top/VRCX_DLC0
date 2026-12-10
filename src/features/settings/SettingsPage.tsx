@@ -1,6 +1,7 @@
 import {
     BellIcon,
     BotIcon,
+    CloudIcon,
     ImageIcon,
     type LucideIcon,
     MessageSquareIcon,
@@ -31,6 +32,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/ui/shadcn/tabs';
 import { RestartPendingNotice } from './components/RestartPendingNotice';
 import { SettingsAdvancedTab } from './components/settings-tabs/SettingsAdvancedTab';
 import { SettingsAiTab } from './components/settings-tabs/SettingsAiTab';
+import { SettingsDlcxTab } from './components/settings-tabs/SettingsDlcxTab';
 import { SettingsFeedbackTab } from './components/settings-tabs/SettingsFeedbackTab';
 import { SettingsIntegrationsTab } from './components/settings-tabs/SettingsIntegrationsTab';
 import { SettingsInterfaceTab } from './components/settings-tabs/SettingsInterfaceTab';
@@ -52,6 +54,7 @@ const SETTINGS_TAB_ICONS: Record<string, LucideIcon> = {
     system: MonitorIcon,
     interface: PaletteIcon,
     social: UsersIcon,
+    dlcx: CloudIcon,
     ai: BotIcon,
     notifications: BellIcon,
     vr: RectangleGogglesIcon,
@@ -64,6 +67,7 @@ const SETTINGS_TAB_ICONS: Record<string, LucideIcon> = {
 const MemoSettingsSystemTab = memo(SettingsSystemTab);
 const MemoSettingsInterfaceTab = memo(SettingsInterfaceTab);
 const MemoSettingsSocialTab = memo(SettingsSocialTab);
+const MemoSettingsDlcxTab = memo(SettingsDlcxTab);
 const MemoSettingsNotificationsTab = memo(SettingsNotificationsTab);
 const MemoSettingsVrTab = memo(SettingsVrTab);
 const MemoSettingsMediaTab = memo(SettingsMediaTab);
@@ -180,6 +184,7 @@ function SettingsPageContent() {
                         <MemoSettingsSystemTab />
                         <MemoSettingsInterfaceTab />
                         <MemoSettingsSocialTab />
+                        <MemoSettingsDlcxTab />
                         <MemoSettingsNotificationsTab />
                         <MemoSettingsVrTab />
                         <MemoSettingsMediaTab />

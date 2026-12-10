@@ -47,6 +47,7 @@ use vrcx_0_core::vrchat_endpoints::normalize_vrchat_api_endpoint;
 use crate::auth::{saved_credential_session_data, saved_snapshot, AuthCredentialStore};
 use crate::social::{build_notification_sync_write, NotificationPages};
 
+use super::presence::{FriendPresenceKind, FriendPresenceStateRow};
 use super::secondary_realtime::account_realtime_enabled;
 use super::MULTI_ACCOUNT_ENABLED_CONFIG_KEY;
 
@@ -116,18 +117,15 @@ pub enum WarmSyncFriendState {
 
 impl WarmSyncFriendState {
     /// 从一条 REST 好友行判定真实状态。
+    ///
+    /// 与第二通道连接刷新 / WS 事件共用同一份三档判定
+    /// （[`FriendPresenceKind::from_api_row`]）：`platform === 'web'` → active；
+    /// platform 非空 → online；否则 offline（平台缺失但位置是在场证据时按在线）。
     pub fn from_api_row(entry: &Value) -> Self {
-        let platform = entry
-            .get("platform")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .trim();
-        if platform.is_empty() || platform.eq_ignore_ascii_case("offline") {
-            Self::Offline
-        } else if platform.eq_ignore_ascii_case("web") {
-            Self::Active
-        } else {
-            Self::Online
+        match FriendPresenceKind::from_api_row(entry) {
+            FriendPresenceKind::Online => Self::Online,
+            FriendPresenceKind::Active => Self::Active,
+            FriendPresenceKind::Offline => Self::Offline,
         }
     }
 
@@ -314,6 +312,18 @@ pub trait WarmSyncStore: Send + Sync {
     ///
     /// 实现侧应保证一次调用是一个事务 / 一次批量写入：一轮最多几十条差异。
     fn write_friend_presence(&self, owner_user_id: &str, entries: &[FeedLiveEntry]) -> Result<()>;
+
+    /// 把 API 名册的权威在场写进该账号自己的 `{prefix}_friend_presence_state`。
+    ///
+    /// 与第二通道连接刷新 / WS 在场变化**同一套写入路径**（实现侧单调：
+    /// `updated_at` 更旧的观察不会覆盖更新的行），温备轮只是兜底，不会把
+    /// 副通道刚写下的新状态盖回旧值。这是 `AccountFriendEntry.state` 能表达
+    /// `active` 档的持久化来源。
+    fn write_friend_presence_states(
+        &self,
+        owner_user_id: &str,
+        rows: &[FriendPresenceStateRow],
+    ) -> Result<()>;
 
     fn write_notifications(
         &self,
@@ -773,7 +783,16 @@ impl WarmSyncRuntime {
         //     API 名册是权威在场状态，与库内回放的最近一条 Online/Offline 事件
         //     比较，差异写成 feed 事件并投影一次好友补丁。任何漏掉的事件最多
         //     存活到下一轮（15 分钟），比原版的 1 小时全量刷新更密。
+        //
+        //     先把三档快照（含 active）写进 `{prefix}_friend_presence_state`：
+        //     名册读侧优先消费它，feed 事件只负责动态流与离线时长。两条写入
+        //     共用同一张快照表的单调保护，不会互相盖回旧值。
+        //
+        //     顺序：先对账 feed 事件、再写快照。快照的 `updated_at` 因此严格
+        //     晚于本轮纠正事件的 `created_at`，名册读侧（按时间戳取新者）才会
+        //     选到能表达 active 的快照，而不是本轮刚落库的 Online 事件。
         self.reconcile_friend_presence(&account.user_id, &roster_rows);
+        self.write_friend_presence_snapshot(&account.user_id, &roster_rows);
 
         // 2) 通知（v1 / v2 / 隐藏好友请求）按账号自己的 owner 分表写入。
         let mut pages = HashMap::new();
@@ -846,6 +865,37 @@ impl WarmSyncRuntime {
         }
 
         AccountSyncOutcome::Synced
+    }
+
+    /// 把 API 名册的权威在场（三档：online / active / offline）写进该账号的
+    /// `{prefix}_friend_presence_state`。
+    ///
+    /// 这是副账号名册读侧（`AccountFriendEntry.state`）的持久化来源：过去
+    /// 只能回放 Online/Offline 事件，web 在线的好友只能落成 online，离线期间
+    /// 状态没变过的好友也停在旧事件上。失败只记日志、不算本轮失败（名册 /
+    /// 通知已落库，下一轮会重写；快照表的单调保护让重写安全）。
+    fn write_friend_presence_snapshot(&self, owner_user_id: &str, roster_rows: &[Value]) {
+        let updated_at = Utc::now().to_rfc3339();
+        let rows = roster_rows
+            .iter()
+            .filter_map(|entry| {
+                FriendPresenceStateRow::from_api_row(entry, owner_user_id, &updated_at)
+            })
+            .collect::<Vec<_>>();
+        if rows.is_empty() {
+            return;
+        }
+        if let Err(error) = self
+            .store
+            .write_friend_presence_states(owner_user_id, &rows)
+        {
+            tracing::warn!(
+                user_id = owner_user_id,
+                error = %error,
+                rows = rows.len(),
+                "warm sync friend presence snapshot write failed; the next round will retry"
+            );
+        }
     }
 
     /// 把 API 权威在场状态与库内回放状态对账：差异写成 Online/Offline 事件，

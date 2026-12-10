@@ -6,7 +6,7 @@ import {
     SparklesIcon,
     UsersRoundIcon
 } from 'lucide-react';
-import { memo, type ReactNode, useMemo } from 'react';
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { shallow } from 'zustand/shallow';
 
@@ -31,16 +31,25 @@ import {
 import { TranslatableText } from '@/components/translation/TranslatableText';
 import type { EntityRecord } from '@/domain/entities/shared';
 import type { UserProfileEntity } from '@/domain/entities/user';
-import { formatDateTime } from '@/lib/dateTime';
+import { formatDateTime, formatRelativeTime } from '@/lib/dateTime';
 import { useWorldSummaries } from '@/lib/useWorldSummaries';
 import { cn } from '@/lib/utils';
 import { openWorldDialog } from '@/services/dialogService';
+import {
+    getCloudObservationSummary,
+    isDLCXLicenseAvailable,
+    type CloudObservationSummary
+} from '@/services/dlcxUserCardData';
 import { convertFileUrlToImageUrl } from '@/services/entityMediaService';
 import type { UserDialogPreviousInstance } from '@/services/userDialogSessionCacheService';
 import type { UserDialogRelationshipEvent } from '@/services/userDialogSessionCacheService';
 import { parseLocation } from '@/shared/utils/location';
 import { replaceBioSymbols } from '@/shared/utils/string';
 import { useAssistantChatStore } from '@/state/assistantChatStore';
+import {
+    useDLCXSettingsStore,
+    type DLCXSettingsStoreState
+} from '@/state/dlcxSettingsStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { HintTooltip } from '@/ui/hint-tooltip';
 import { Button } from '@/ui/shadcn/button';
@@ -908,6 +917,94 @@ function UserCreditsStat({ userId }: { userId: string }) {
     );
 }
 
+/**
+ * 云端观测摘要行 (移植自旧版 UserDialogInfoTab.vue):
+ * getUserHistory(id, 1) → first/last seen + count, 5 分钟 TTL 缓存, 隔离名单 fail-closed。
+ * 受 DLCX「云端追踪」开关与 license 门控: 关闭或未授权时整行不渲染。
+ */
+function UserCloudObservationStat({ userId }: { userId: string }) {
+    const { t } = useTranslation();
+    // enableTrace 由设置页写入, 可能尚未落地: 可选链兜底, 缺省视为开启。
+    const enableTrace = useDLCXSettingsStore(
+        (state) =>
+            (state as DLCXSettingsStoreState & { enableTrace?: boolean })
+                .enableTrace ?? true
+    );
+    const licenseKey = useDLCXSettingsStore((state) => state.licenseKey);
+    const licenseStatus = useDLCXSettingsStore((state) => state.licenseStatus);
+    const enabled =
+        enableTrace && isDLCXLicenseAvailable({ licenseKey, licenseStatus });
+    const [summary, setSummary] = useState<CloudObservationSummary | null>(
+        null
+    );
+
+    useEffect(() => {
+        if (!enabled || !userId) {
+            setSummary(null);
+            return;
+        }
+        let cancelled = false;
+        setSummary(null);
+        void getCloudObservationSummary(userId)
+            .then((result) => {
+                if (!cancelled) {
+                    setSummary(result);
+                }
+            })
+            .catch(() => {
+                // 请求失败静默: 保持「暂无记录」, 下次打开资料卡可重试。
+                if (!cancelled) {
+                    setSummary(null);
+                }
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [enabled, userId]);
+
+    if (!enabled) {
+        return null;
+    }
+
+    const lastLabel = summary?.lastSeen
+        ? formatRelativeTime(summary.lastSeen, { minUnit: 'minute' })
+        : '';
+    const count = summary?.count;
+    const tooltip = lastLabel
+        ? Number.isFinite(count)
+            ? t('dialog.user.info.cloud_observation_tooltip', {
+                  last: lastLabel,
+                  count
+              })
+            : t('dialog.user.info.cloud_observation_tooltip_last', {
+                  last: lastLabel
+              })
+        : t('dialog.user.info.cloud_observation_none');
+
+    return (
+        <Tooltip>
+            <TooltipTrigger
+                render={
+                    <div className="min-w-0">
+                        <InfoStat
+                            label={t('dialog.user.info.cloud_observation')}
+                            value={
+                                lastLabel
+                                    ? t(
+                                          'dialog.user.info.cloud_observation_last',
+                                          { last: lastLabel }
+                                      )
+                                    : ''
+                            }
+                        />
+                    </div>
+                }
+            />
+            <TooltipContent side="right">{tooltip}</TooltipContent>
+        </Tooltip>
+    );
+}
+
 export function UserDialogActivitySummaryPanel({
     friendedAt,
     relationshipHistory = [],
@@ -1007,6 +1104,9 @@ export function UserDialogActivitySummaryPanel({
                             label={t('dialog.user.info.time_together')}
                             value={timeSpentText}
                         />
+                        {profile.id ? (
+                            <UserCloudObservationStat userId={profile.id} />
+                        ) : null}
                         <UserRelationshipStat
                             friendedAt={friendedAt}
                             history={relationshipHistory}

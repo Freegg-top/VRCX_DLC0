@@ -72,6 +72,7 @@ export function StatusSegment({
     labelClassName,
     onClick,
     onContextMenu,
+    testId,
     tooltip,
     valueClassName
 }: {
@@ -90,6 +91,7 @@ export function StatusSegment({
     labelClassName?: string;
     onClick?: MouseEventHandler<HTMLButtonElement>;
     onContextMenu?: MouseEventHandler<HTMLButtonElement>;
+    testId?: string;
     tooltip?: ReactNode;
     valueClassName?: string;
 }) {
@@ -139,6 +141,7 @@ export function StatusSegment({
                 type="button"
                 variant="ghost"
                 size="sm"
+                data-testid={testId}
                 className={cn(
                     'h-6 min-w-0 shrink-0 justify-start gap-1.5 rounded-none px-2 text-left font-normal',
                     className
@@ -162,6 +165,7 @@ export function StatusSegment({
 
     const segment = (
         <div
+            data-testid={testId}
             className={cn(
                 'flex h-6 min-w-0 shrink-0 items-center gap-1.5 px-2',
                 className

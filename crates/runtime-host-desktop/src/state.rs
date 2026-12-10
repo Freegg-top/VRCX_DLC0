@@ -185,6 +185,7 @@ pub struct DesktopRuntimeHostState {
     data_dir: DesktopDataDirRuntime,
     profile_backup: DesktopProfileBackupRuntime,
     external_api: ExternalApiRuntime,
+    dlcx_watch: vrcx_0_application::dlcx_watch::DlcxWatchService,
     groups: DesktopGroupRuntime,
     social: DesktopSocialRuntime,
     media: DesktopMediaRuntime,
@@ -341,6 +342,7 @@ impl DesktopRuntimeHostState {
             data_dir: local.data_dir,
             profile_backup: local.profile_backup,
             external_api: remote.external_api,
+            dlcx_watch: remote.dlcx_watch,
             groups: remote.groups,
             social: remote.social,
             media: remote.media,
@@ -474,6 +476,11 @@ impl DesktopRuntimeHostState {
 
     pub fn external_api(&self) -> &ExternalApiRuntime {
         &self.external_api
+    }
+
+    /// DLCX 云端观测流 (SSE): 全局单例, 不属于任何 VRChat 账号。
+    pub fn dlcx_watch(&self) -> &vrcx_0_application::dlcx_watch::DlcxWatchService {
+        &self.dlcx_watch
     }
 
     pub fn media(&self) -> &DesktopMediaRuntime {

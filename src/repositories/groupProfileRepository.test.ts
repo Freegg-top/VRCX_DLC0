@@ -1,11 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useRuntimeSessionStateStore } from '@/state/runtimeSessionStateStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
+
 const tauriMock = vi.hoisted(() => ({
     commands: {
         appVrchatGroupGet: vi.fn(),
         appVrchatGroupUserInstancesGet: vi.fn(),
         appVrchatGroupUserGroupsGet: vi.fn(),
-        appVrchatGroupLogsGet: vi.fn()
+        appVrchatGroupLogsGet: vi.fn(),
+        appUserGroupsOverviewGet: vi.fn()
     }
 }));
 
@@ -17,6 +25,8 @@ const { normalize } = groupProfileRepository;
 
 describe('GroupProfileRepository', () => {
     beforeEach(() => {
+        resetOwnerScopeStores();
+        useRuntimeSessionStateStore.getState().resetRuntimeSessionState();
         for (const command of Object.values(tauriMock.commands)) {
             command.mockReset();
             command.mockResolvedValue({
@@ -152,6 +162,68 @@ describe('GroupProfileRepository', () => {
 
         expect(groups).toHaveLength(1);
         expect(groups[0].id).toBe('grp_real_1');
+    });
+
+    it('reads user groups and the overview as the focused account', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+
+        await groupProfileRepository.getUserGroups({
+            userId: 'usr_focused_groups'
+        });
+        await groupProfileRepository.getUserGroupsOverview({
+            userId: 'usr_focused_overview',
+            endpoint: 'https://api.example.test/api/1'
+        });
+
+        expect(
+            tauriMock.commands.appVrchatGroupUserGroupsGet
+        ).toHaveBeenCalledWith({
+            userId: 'usr_focused_groups',
+            actingUserId: 'usr_other'
+        });
+        expect(
+            tauriMock.commands.appUserGroupsOverviewGet
+        ).toHaveBeenCalledWith({
+            currentUserId: 'usr_focused_overview',
+            endpoint: 'https://api.example.test/api/1',
+            actingUserId: 'usr_other'
+        });
+    });
+
+    it('omits actingUserId for single-account users', async () => {
+        await groupProfileRepository.getUserGroups({
+            userId: 'usr_single_groups'
+        });
+        await groupProfileRepository.getUserGroupsOverview({
+            userId: 'usr_single_overview',
+            endpoint: 'https://api.example.test/api/1'
+        });
+
+        expect(
+            tauriMock.commands.appVrchatGroupUserGroupsGet
+        ).toHaveBeenCalledWith({
+            userId: 'usr_single_groups'
+        });
+        expect(
+            tauriMock.commands.appUserGroupsOverviewGet
+        ).toHaveBeenCalledWith({
+            currentUserId: 'usr_single_overview',
+            endpoint: 'https://api.example.test/api/1'
+        });
+    });
+
+    it('reads a group profile with an explicit acting identity', async () => {
+        await groupProfileRepository.getGroupProfile({
+            groupId: 'grp_acting',
+            actingUserId: 'usr_other'
+        });
+
+        expect(tauriMock.commands.appVrchatGroupGet).toHaveBeenCalledWith({
+            groupId: 'grp_acting',
+            includeRoles: true,
+            actingUserId: 'usr_other'
+        });
     });
 
     it('unwraps string error bodies from failed group requests', async () => {

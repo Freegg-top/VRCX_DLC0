@@ -16,6 +16,8 @@ import type { EmojiUploadSettings } from './inventoryHelpers';
 export type GalleryAuthTarget = {
     endpoint: string;
     userId: string;
+    /** 动作身份：聚焦副号时读命令以该账号发出；缺省 = 主会话。 */
+    actingUserId?: string;
 };
 
 export type GalleryCropRequest = {
@@ -52,6 +54,8 @@ type ToastApi = {
 
 export type GalleryControllerDeps = {
     activeTab: GalleryTab;
+    /** 动作身份（聚焦账号）；缺省 = 主会话。 */
+    actingUserId?: string;
     cropRequest: GalleryCropRequest | null;
     currentEndpoint: string;
     currentUserId: string | null;

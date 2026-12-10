@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
+import { useDLCXSettingsStore } from '@/state/dlcxSettingsStore';
 import {
     ContextMenuCheckboxItem,
     ContextMenuContent,
@@ -46,6 +47,10 @@ export function StatusBarContextMenuContent({
     visibility
 }: StatusBarContextMenuContentProps) {
     const { t } = useTranslation();
+    // 照旧版: 仅在已配置卡密时出现 DLCX 显隐项 (未配置时底栏本来就不显示)。
+    const dlcxConfigured = useDLCXSettingsStore((state) =>
+        Boolean(state.licenseKey.trim())
+    );
 
     return (
         <ContextMenuContent className="w-52">
@@ -66,6 +71,17 @@ export function StatusBarContextMenuContent({
                         {key === 'steamvr' ? 'SteamVR' : t(label)}
                     </ContextMenuCheckboxItem>
                 ))}
+                {dlcxConfigured ? (
+                    <ContextMenuCheckboxItem
+                        checked={Boolean(visibility.dlcx)}
+                        onClick={(event) => event.preventDefault()}
+                        onCheckedChange={(checked) =>
+                            onToggleVisibility('dlcx', checked)
+                        }
+                    >
+                        {t('status_bar.dlcx')}
+                    </ContextMenuCheckboxItem>
+                ) : null}
             </ContextMenuGroup>
             <ContextMenuSeparator />
             <ContextMenuSub>

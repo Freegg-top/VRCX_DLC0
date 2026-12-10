@@ -270,6 +270,120 @@ fn roster_rows_carry_the_last_known_presence_from_feed_tables() -> Result<(), Er
 }
 
 #[test]
+fn roster_rows_prefer_the_presence_snapshot_and_expose_the_active_bucket() -> Result<(), Error> {
+    let dir = TestDir::new("account-roster-presence-snapshot");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+    let prefix = normalize_user_table_prefix("usr_account_one")?;
+    // 旧快照：friend_a / friend_b 都停在 Online 事件上（连接期间没变过）。
+    for user_id in ["usr_friend_a", "usr_friend_b"] {
+        db.execute_non_query(
+            &format!(
+                "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type, location) VALUES ('2026-05-20T00:10:00Z', '{user_id}', 'Friend', 'Online', 'wrld_old:1')"
+            ),
+            &Default::default(),
+        )?;
+    }
+    // 连接时的全量刷新写下的快照：friend_a 是 web 的 active 档，
+    // friend_b 已经被纠正为离线。
+    crate::realtime::friend_presence_state_upsert(
+        &db,
+        "usr_account_one",
+        &[
+            crate::realtime::FriendPresenceSnapshotRow {
+                user_id: "usr_friend_a".into(),
+                state: "active".into(),
+                location: String::new(),
+                platform: "web".into(),
+                updated_at: "2026-05-20T04:00:00Z".into(),
+            },
+            crate::realtime::FriendPresenceSnapshotRow {
+                user_id: "usr_friend_b".into(),
+                state: "offline".into(),
+                location: String::new(),
+                platform: String::new(),
+                updated_at: "2026-05-20T04:00:00Z".into(),
+            },
+        ],
+    )?;
+
+    let rows = account_friend_roster_rows(&db, "usr_account_one")?;
+    let friend_a = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_a")
+        .expect("friend a row");
+    assert_eq!(
+        friend_a.state.as_deref(),
+        Some("active"),
+        "快照能表达 active 档"
+    );
+    assert_eq!(friend_a.location, None, "active 档没有位置");
+    assert_eq!(
+        friend_a.last_seen_at.as_deref(),
+        Some("2026-05-20T04:00:00Z"),
+        "最后在场时间取快照的观察时间"
+    );
+
+    let friend_b = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_b")
+        .expect("friend b row");
+    assert_eq!(
+        friend_b.state.as_deref(),
+        Some("offline"),
+        "快照纠正了停在旧 Online 事件上的幽灵在线"
+    );
+    assert_eq!(friend_b.location, None);
+    Ok(())
+}
+
+#[test]
+fn roster_rows_keep_a_newer_feed_event_over_an_older_snapshot() -> Result<(), Error> {
+    let dir = TestDir::new("account-roster-snapshot-vs-event");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+    let prefix = normalize_user_table_prefix("usr_account_one")?;
+    crate::realtime::friend_presence_state_upsert(
+        &db,
+        "usr_account_one",
+        &[crate::realtime::FriendPresenceSnapshotRow {
+            user_id: "usr_friend_a".into(),
+            state: "offline".into(),
+            location: String::new(),
+            platform: String::new(),
+            updated_at: "2026-05-20T04:00:00Z".into(),
+        }],
+    )?;
+    // 快照之后才落库的在线事件（例如只写事件的路径）：事件更新，应以事件为准。
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type, location) VALUES ('2026-05-20T05:00:00Z', 'usr_friend_a', 'Friend A', 'Online', 'wrld_new:1')"
+        ),
+        &Default::default(),
+    )?;
+    // 事件回放路径的位置取最新 GPS 行（既有语义），这里同步补一条更新的。
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_gps (created_at, user_id, display_name, location) VALUES ('2026-05-20T05:00:00Z', 'usr_friend_a', 'Friend A', 'wrld_new:1')"
+        ),
+        &Default::default(),
+    )?;
+
+    let rows = account_friend_roster_rows(&db, "usr_account_one")?;
+    let friend_a = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_a")
+        .expect("friend a row");
+    assert_eq!(friend_a.state.as_deref(), Some("online"));
+    assert_eq!(friend_a.location.as_deref(), Some("wrld_new:1"));
+    assert_eq!(
+        friend_a.last_seen_at.as_deref(),
+        Some("2026-05-20T05:00:00Z")
+    );
+    Ok(())
+}
+
+#[test]
 fn roster_rows_without_presence_history_keep_the_fields_empty() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-no-presence");
     let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
@@ -574,5 +688,53 @@ fn presence_states_are_empty_for_friends_without_history() -> Result<(), Error> 
         .find(|row| row.user_id == "usr_friend_b")
         .expect("friend b state");
     assert_eq!(friend_b.last_location, None);
+    Ok(())
+}
+
+#[test]
+fn roster_rows_take_the_newer_of_snapshot_and_gps_locations_for_online_friends() -> Result<(), Error>
+{
+    let dir = TestDir::new("account-roster-snapshot-location");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+    // 旧的 GPS 行（离线前最后一次位置）不能压过连接刷新写下的新位置。
+    crate::realtime::friend_presence_state_upsert(
+        &db,
+        "usr_account_one",
+        &[crate::realtime::FriendPresenceSnapshotRow {
+            user_id: "usr_friend_a".into(),
+            state: "online".into(),
+            location: "wrld_new:1".into(),
+            platform: "standalonewindows".into(),
+            updated_at: "2026-05-20T04:00:00Z".into(),
+        }],
+    )?;
+
+    let rows = account_friend_roster_rows(&db, "usr_account_one")?;
+    let friend_a = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_a")
+        .expect("friend a row");
+    assert_eq!(friend_a.state.as_deref(), Some("online"));
+    assert_eq!(
+        friend_a.location.as_deref(),
+        Some("wrld_new:1"),
+        "快照位置比旧 GPS 行新"
+    );
+
+    // 反过来：WS / 温备之后落库的 GPS 行更新时，用它。
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {}_feed_gps (created_at, user_id, display_name, location) VALUES ('2026-05-20T05:00:00Z', 'usr_friend_a', 'Friend A', 'wrld_newer:2')",
+            normalize_user_table_prefix("usr_account_one")?
+        ),
+        &Default::default(),
+    )?;
+    let rows = account_friend_roster_rows(&db, "usr_account_one")?;
+    let friend_a = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_a")
+        .expect("friend a row");
+    assert_eq!(friend_a.location.as_deref(), Some("wrld_newer:2"));
     Ok(())
 }

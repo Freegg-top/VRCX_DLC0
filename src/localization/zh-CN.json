@@ -64,8 +64,34 @@
         "remove_failed": "无法取消关注该玩家。",
         "actions": {
             "open_profile": "打开 {name} 的玩家档案",
-            "unwatch": "取消关注"
-        }
+            "unwatch": "取消关注",
+            "add_to_cloud_lookup": "将 {name} 添加到云端查询"
+        },
+        "source_cloud": "云端",
+        "source_local": "本地",
+        "add": {
+            "label": "添加玩家",
+            "placeholder": "用户 ID（usr_...）、资料链接或玩家名称",
+            "hint": "支持粘贴 VRChat 用户 ID 或资料链接，也可输入玩家名称——匹配到的候选会展开在输入框下方，点击即可添加。",
+            "submit": "添加",
+            "resolving": "解析中…",
+            "candidates": "候选玩家",
+            "source_local": "本地",
+            "source_friend": "好友",
+            "source_vrc": "VRChat",
+            "invalid": "用户 ID 需以 usr_ 开头",
+            "duplicate": "该玩家已在关注名单中",
+            "not_found": "未找到该名称的玩家：{name}",
+            "resolve_failed": "玩家名称解析失败，请改用用户 ID 添加。",
+            "added": "已将 {name} 加入关注名单",
+            "failed": "添加关注失败，请稍后重试。"
+        },
+        "cloud": {
+            "disabled_title": "云端提醒未启用",
+            "disabled_description": "配置 DLCX 卡密后，云端观测到关注玩家时会推送提醒；未配置也不影响本地动态追踪。",
+            "open_settings": "前往 DLCX 设置"
+        },
+        "cloud_lookup_failed": "添加到云端查询失败。"
     },
     "assistant": {
         "title": "AI 助手",
@@ -927,7 +953,16 @@
         }
     },
     "nav": {
-        "unsupported_items": "{count} 项待支持"
+        "unsupported_items": "{count} 项待支持",
+        "unsupported_dialog": {
+            "title": "待支持的导航项",
+            "description": "这些导航项来自旧版布局，当前版本还没有移植对应功能。可以清理掉它们，或先保留。",
+            "clean": "清理失效条目",
+            "cleaned": "已清理失效条目"
+        },
+        "unsupported_item": {
+            "explore_instances": "探索实例"
+        }
     },
     "nav_tooltip": {
         "friends_locations": "好友位置",
@@ -2510,7 +2545,8 @@
                     "friends_who_visited": "访问过的好友"
                 },
                 "no_friend_data": "没有好友访问数据",
-                "friend_visits": "{count} 次访问"
+                "friend_visits": "{count} 次访问",
+                "name_not_cached": "名称未缓存，点击查看世界详情"
             },
             "mutual_friend": {
                 "tab_label": "好友关系图",
@@ -3301,7 +3337,8 @@
                 "vr": "VR",
                 "media": "媒体",
                 "integrations": "集成",
-                "feedback": "反馈"
+                "feedback": "反馈",
+                "dlcx": "DLCX 监察"
             },
             "feedback": {
                 "title": "发送反馈",
@@ -4184,6 +4221,66 @@
                 "placeholder": "搜索设置",
                 "results": "设置搜索结果",
                 "no_results": "没有匹配的设置"
+            },
+            "dlcx": {
+                "license": {
+                    "header": "DLCX 授权",
+                    "description": "使用 DLCX 授权密钥访问云端观测 API。",
+                    "how_to_get": "密钥获取：登录 freegg.top → 打开 DLCX 控制台（api.freegg.top/dlcx/#/access）→ 我的接入 → 创建 API Token 即可获得。",
+                    "key_label": "授权密钥",
+                    "key_description": "填写后自动用于所有 DLCX 云端请求，无需其他设置。",
+                    "key_placeholder": "粘贴授权密钥",
+                    "save": "保存",
+                    "test": "测试连接",
+                    "status_label": "密钥状态",
+                    "status_unknown": "未验证",
+                    "status_checking": "检测中...",
+                    "status_ok": "有效",
+                    "status_invalid": "无效 (401)",
+                    "status_expired": "已过期 (403)",
+                    "status_offline": "离线",
+                    "saved": "授权密钥已保存",
+                    "not_configured": "请先填写授权密钥",
+                    "result_ok": "连接成功：授权有效",
+                    "result_invalid": "授权被拒绝：密钥无效 (401)",
+                    "result_expired": "授权已吊销或过期 (403)",
+                    "result_offline": "无法连接 DLCX 云端服务"
+                },
+                "endpoint": {
+                    "header": "云端地址",
+                    "base_label": "API 地址",
+                    "base_description": "留空恢复默认地址。",
+                    "save": "保存",
+                    "saved": "云端地址已保存",
+                    "invalid": "API 地址无效（需为合法的 http(s) 地址）"
+                },
+                "data_reporting": {
+                    "header": "数据上报",
+                    "description": "在这里管理你选择向 DLCX 云端上传哪些数据的功能。所有上报功能均默认关闭，可随时开启或关闭。",
+                    "ingest": {
+                        "enable": "上报公开房间名单（内测）",
+                        "enable_description": "开启后自动参与公开房间人数统计，可随时关闭。开启后自身数据将被隐藏，不会出现在 DLCX 观测中。"
+                    },
+                    "discovery": {
+                        "enable": "匿名发现世界",
+                        "enable_description": "仅上报当前世界ID；不上传用户ID、实例ID、好友、名单或位置历史"
+                    }
+                },
+                "features": {
+                    "header": "功能开关",
+                    "trace": "观测历史",
+                    "trace_description": "控制用户卡中云端观测信息的展示。",
+                    "watch_push": "关注提醒",
+                    "watch_push_description": "关注名单中的用户被观测到时推送提醒。",
+                    "block_alerts": "黑名单提醒",
+                    "block_alerts_description": "被拉黑的用户出现在附近时提醒。"
+                },
+                "onboarding": {
+                    "header": "新手向导",
+                    "replay_label": "重播功能向导：",
+                    "replay_button": "重播向导",
+                    "coming_soon": "即将支持"
+                }
             }
         },
         "dashboard": {
@@ -4849,6 +4946,18 @@
             "empty_title": "还没有群组",
             "empty_description": "你在 VRChat 中加入的群组会显示在这里。",
             "empty_search": "没有匹配的群组。"
+        },
+        "dlcx": {
+            "push": {
+                "watch_title": "{name} 出现在 {world}",
+                "watch_with": "与 {names} 同房",
+                "watch_with_more": "与 {names} 等 {count} 人同房",
+                "block_title": "黑名单用户出现：{name}",
+                "block_world": "位置：{world}",
+                "block_roster": "在场：{names}",
+                "license_invalid": "DLCX License 无效（401），实时流已停止",
+                "license_expired": "DLCX License 已过期或被吊销（403），实时流已停止"
+            }
         }
     },
     "dialog": {
@@ -5041,7 +5150,12 @@
                 "instance_age_restricted": "年龄限制",
                 "instance_age_restricted_tooltip": "位于年龄限制房间",
                 "show_mutual_friends": "是否允许查看共同好友",
-                "show_discord_connections": "是否允许查看绑定的 Discord 账号信息"
+                "show_discord_connections": "是否允许查看绑定的 Discord 账号信息",
+                "cloud_observation": "云端观测",
+                "cloud_observation_last": "最近出现 {last}",
+                "cloud_observation_tooltip": "云端观测共 {count} 条记录，最近一次 {last}",
+                "cloud_observation_tooltip_last": "最近一次云端观测 {last}",
+                "cloud_observation_none": "暂无云端观测记录（未配置/无数据/已隐藏）"
             },
             "groups": {
                 "header": "群组",
@@ -7908,7 +8022,15 @@
         "desktop_widget_off": "桌面叠加界面已关闭",
         "desktop_widget_on": "桌面叠加界面已开启",
         "desktop_widget_click_through": "桌面叠加界面已开启（鼠标穿透）",
-        "desktop_widget_failed": "无法更新桌面叠加界面"
+        "desktop_widget_failed": "无法更新桌面叠加界面",
+        "dlcx": "云端",
+        "dlcx_invalid": "云端: 密钥无效",
+        "dlcx_expired": "云端: 授权过期",
+        "dlcx_live": "云端: 实时在线",
+        "dlcx_connecting": "云端: 连接中",
+        "dlcx_paused": "云端: 已暂停",
+        "dlcx_error": "云端: 连接失败",
+        "dlcx_api": "DLCX API: {apiBase}"
     },
     "component": {
         "favorite_action_menu": {
@@ -8463,7 +8585,10 @@
                 "offline": "离线"
             }
         },
-        "relogin": "重新登录"
+        "relogin": "重新登录",
+        "focused": {
+            "acting_write_locked": "聚焦账号暂不支持此操作，请切回当前登录账号"
+        }
     },
     "friend_network": {
         "header": "好友的好友",

@@ -41,8 +41,8 @@ use vrcx_0_contracts::feed::{
 };
 use vrcx_0_contracts::friend_groups::{FriendGroupSnapshotOutput, FriendGroupSnapshotSaveInput};
 use vrcx_0_contracts::friend_log::{
-    FriendLogCurrentOutput, FriendLogHistoryEntryInput, FriendLogHistoryOutput,
-    FriendLogHistoryQueryInput,
+    FriendLogCurrentOutput, FriendLogHistoryCursor, FriendLogHistoryEntryInput,
+    FriendLogHistoryOutput, FriendLogHistoryQueryInput, FriendLogHistoryRowOutput,
 };
 use vrcx_0_contracts::friend_network::{
     FriendNetworkAnalysisOutput, FriendNetworkAnalysisSaveInput, FriendNetworkMetUserOutput,
@@ -348,15 +348,18 @@ impl LocalDataRuntime {
     pub async fn user_mutual_friends_list(
         &self,
         input: UserMutualFriendsListInput,
+        acting_user_id: Option<OwnerId>,
     ) -> Result<UserMutualFriendsListOutput> {
         get_user_mutual_friends_list(
             MutualGraphRequestDeps::new(
                 self.mutual_graph_store.as_ref(),
                 self.mutual_graph_remote.as_ref(),
                 &self.auth_scope,
-            ),
+            )
+            .with_acting(self.acting.as_ref()),
             &self.realtime,
             input,
+            acting_user_id.as_ref(),
         )
         .await
     }
@@ -690,11 +693,52 @@ impl LocalDataRuntime {
         self.store.friend_log_history_delete(user_id, entry)
     }
 
+    /// 好友日志历史查询。
+    ///
+    /// `owner_user_ids` 为 None / 空列表时保持现状（单账号，owner 取
+    /// `query.user_id`）；Some(非空) 时跨账号聚合，每行带 `owner_user_id`。
+    ///
+    /// 聚合分页的游标是**全局一致**的：每个 owner 分表在自己的 row id 区间
+    /// 里编码成全局 id（高位 = owner 位次，低位 = 真实 row id），前端沿用
+    /// `{createdAt, rowId}` 游标即可不漏不重。
     pub fn friend_log_history_query(
         &self,
         query: FriendLogHistoryQueryInput,
-    ) -> Result<Vec<FriendLogHistoryOutput>> {
-        self.store.friend_log_history_query(query)
+        owner_user_ids: Option<Vec<OwnerId>>,
+    ) -> Result<Vec<FriendLogHistoryRowOutput>> {
+        let owners = friend_log_owner_scope(owner_user_ids);
+        if owners.is_empty() {
+            return self.friend_log_history_for_owner(query);
+        }
+        if owners.len() == 1 {
+            let mut query = query;
+            query.user_id = owners[0].as_str().to_string();
+            return self.friend_log_history_for_owner(query);
+        }
+        self.friend_log_history_for_owners(query, &owners)
+    }
+
+    fn friend_log_history_for_owner(
+        &self,
+        query: FriendLogHistoryQueryInput,
+    ) -> Result<Vec<FriendLogHistoryRowOutput>> {
+        let owner_user_id = query.user_id.trim().to_string();
+        Ok(self
+            .store
+            .friend_log_history_query(query)?
+            .into_iter()
+            .map(|row| friend_log_history_row(&owner_user_id, row.row_id, row.row_id, row))
+            .collect())
+    }
+
+    fn friend_log_history_for_owners(
+        &self,
+        query: FriendLogHistoryQueryInput,
+        owners: &[OwnerId],
+    ) -> Result<Vec<FriendLogHistoryRowOutput>> {
+        friend_log_history_aggregate(query, owners, |owner_query| {
+            self.store.friend_log_history_query(owner_query)
+        })
     }
 
     pub fn game_log_entries_add(&self, kind: GameLogWriteKind, entries: Vec<Value>) -> Result<u64> {
@@ -1272,5 +1316,338 @@ impl InstanceHistoryQueries for MultiOwnerInstanceHistoryQueries<'_> {
             date_to,
             limit,
         )
+    }
+}
+
+/// 多账号好友日志聚合：每个 owner 分表占一个连续的 row id 区间。
+///
+/// 编码后的全局 row id = `(owner_count - 1 - owner_rank) * STRIDE + 真实 row id`，
+/// 因此按全局 id 降序 = `created_at DESC, owner 位次 ASC, 真实 row id DESC`；
+/// 每账号 2^32 行的区间对好友日志足够，且编码值远小于 JS 安全整数上限。
+const FRIEND_LOG_OWNER_ROW_STRIDE: i64 = 1 << 32;
+
+/// 归一化显式 owner 列表（去空白、排序、去重）。排序保证翻页时 owner 位次
+/// 稳定，与前端传入顺序无关。
+fn friend_log_owner_scope(owner_user_ids: Option<Vec<OwnerId>>) -> Vec<OwnerId> {
+    let Some(owner_user_ids) = owner_user_ids else {
+        return Vec::new();
+    };
+    let mut owners: Vec<OwnerId> = owner_user_ids
+        .into_iter()
+        .map(|owner| OwnerId::new(owner.as_str().trim().to_string()))
+        .filter(|owner| !owner.is_empty())
+        .collect();
+    owners.sort();
+    owners.dedup();
+    owners
+}
+
+/// `created_at` → 毫秒时间戳，与 SQLite `julianday()` 可解析的格式对齐；
+/// 无法解析时按 0 处理（与 `COALESCE(julianday(created_at), 0)` 一致）。
+fn friend_log_created_at_key(created_at: &str) -> i64 {
+    let created_at = created_at.trim();
+    if created_at.is_empty() {
+        return 0;
+    }
+    if let Ok(parsed) = chrono::DateTime::parse_from_rfc3339(created_at) {
+        return parsed.timestamp_millis();
+    }
+    if let Ok(parsed) = chrono::NaiveDateTime::parse_from_str(created_at, "%Y-%m-%d %H:%M:%S%.f") {
+        return parsed.and_utc().timestamp_millis();
+    }
+    0
+}
+
+fn friend_log_history_row(
+    owner_user_id: &str,
+    row_id: i64,
+    source_row_id: i64,
+    row: FriendLogHistoryOutput,
+) -> FriendLogHistoryRowOutput {
+    FriendLogHistoryRowOutput {
+        owner_user_id: owner_user_id.to_string(),
+        row_id,
+        source_row_id,
+        created_at: row.created_at,
+        r#type: row.r#type,
+        user_id: row.user_id,
+        display_name: row.display_name,
+        previous_display_name: row.previous_display_name,
+        trust_level: row.trust_level,
+        previous_trust_level: row.previous_trust_level,
+        friend_number: row.friend_number,
+    }
+}
+
+/// 多账号聚合查询的纯逻辑：按 owner 分表查询、换算全局游标、合并排序、
+/// 截断到 limit。`fetch` 代表单个 owner 分表的持久层查询（同一套 SQL 语义：
+/// `(julianday(created_at), id) < (cursor.created_at, cursor.row_id)`）。
+fn friend_log_history_aggregate<F>(
+    query: FriendLogHistoryQueryInput,
+    owners: &[OwnerId],
+    mut fetch: F,
+) -> Result<Vec<FriendLogHistoryRowOutput>>
+where
+    F: FnMut(FriendLogHistoryQueryInput) -> Result<Vec<FriendLogHistoryOutput>>,
+{
+    let limit = query.limit;
+    // 游标里的 row_id 是上一页最后一行的全局 id：反解出 owner 位次与
+    // 该分表的真实 row id，再按全局排序 `created_at DESC, owner ASC,
+    // row_id DESC` 的语义给每个分表换算成它自己的游标。
+    let cursor = query.cursor.as_ref().map(|cursor| {
+        let (rank, source_row_id) = friend_log_decode_cursor(cursor.row_id, owners.len());
+        (cursor.created_at.clone(), rank, source_row_id)
+    });
+    let mut rows = Vec::new();
+    for (rank, owner) in owners.iter().enumerate() {
+        let mut owner_query = query.clone();
+        owner_query.user_id = owner.as_str().to_string();
+        if let Some((cursor_created_at, cursor_rank, cursor_source_row_id)) = cursor.as_ref() {
+            // 同一时间戳下：排在游标之前的 owner 已在该时间戳返回过，
+            // 严格取更早；排在游标之后的 owner 该时间戳全部属于下一页；
+            // 游标所在 owner 只取真实 row id 更小的行。
+            let row_id = friend_log_owner_cursor_row_id(rank, *cursor_rank, *cursor_source_row_id);
+            owner_query.cursor = Some(FriendLogHistoryCursor {
+                created_at: cursor_created_at.clone(),
+                row_id,
+            });
+        }
+        for row in fetch(owner_query)? {
+            let global_row_id = friend_log_global_row_id(rank, owners.len(), row.row_id);
+            rows.push(friend_log_history_row(
+                owner.as_str(),
+                global_row_id,
+                row.row_id,
+                row,
+            ));
+        }
+    }
+    rows.sort_by(|left, right| {
+        friend_log_created_at_key(&right.created_at)
+            .cmp(&friend_log_created_at_key(&left.created_at))
+            .then_with(|| right.row_id.cmp(&left.row_id))
+    });
+    if let Some(limit) = limit {
+        rows.truncate(limit as usize);
+    }
+    Ok(rows)
+}
+
+/// 聚合模式下的全局 row id（降序 = owner 位次升序 + 真实 row id 降序）。
+fn friend_log_global_row_id(owner_rank: usize, owner_count: usize, source_row_id: i64) -> i64 {
+    (owner_count as i64 - 1 - owner_rank as i64) * FRIEND_LOG_OWNER_ROW_STRIDE + source_row_id
+}
+
+/// 反解游标的全局 row id → (owner 位次, 真实 row id)。
+fn friend_log_decode_cursor(global_row_id: i64, owner_count: usize) -> (usize, i64) {
+    let owner_count = owner_count as i64;
+    let reversed_rank = global_row_id.div_euclid(FRIEND_LOG_OWNER_ROW_STRIDE);
+    let rank = (owner_count - 1 - reversed_rank).clamp(0, owner_count - 1) as usize;
+    (rank, global_row_id.rem_euclid(FRIEND_LOG_OWNER_ROW_STRIDE))
+}
+
+/// 把全局游标换算成某个 owner 分表自己的 `(created_at, row_id)` 游标。
+fn friend_log_owner_cursor_row_id(
+    owner_rank: usize,
+    cursor_rank: usize,
+    cursor_source_row_id: i64,
+) -> i64 {
+    match owner_rank.cmp(&cursor_rank) {
+        std::cmp::Ordering::Less => i64::MIN,
+        std::cmp::Ordering::Equal => cursor_source_row_id,
+        std::cmp::Ordering::Greater => i64::MAX,
+    }
+}
+
+#[cfg(test)]
+mod friend_log_aggregation_tests {
+    use super::*;
+
+    fn row(
+        owner: &str,
+        owner_rank: usize,
+        owner_count: usize,
+        source_row_id: i64,
+        created_at: &str,
+    ) -> FriendLogHistoryRowOutput {
+        FriendLogHistoryRowOutput {
+            owner_user_id: owner.into(),
+            row_id: friend_log_global_row_id(owner_rank, owner_count, source_row_id),
+            source_row_id,
+            created_at: created_at.into(),
+            r#type: String::new(),
+            user_id: String::new(),
+            display_name: String::new(),
+            previous_display_name: String::new(),
+            trust_level: String::new(),
+            previous_trust_level: String::new(),
+            friend_number: 0,
+        }
+    }
+
+    #[test]
+    fn global_row_ids_are_unique_and_decode_back_to_the_owner_rank() {
+        let owners = 3;
+        let mut seen = std::collections::BTreeSet::new();
+        for rank in 0..owners {
+            for source_row_id in [1, 7, 42, (1 << 31) - 1] {
+                let global = friend_log_global_row_id(rank, owners, source_row_id);
+                assert!(seen.insert(global), "global row id collision: {global}");
+                assert_eq!(
+                    friend_log_decode_cursor(global, owners),
+                    (rank, source_row_id)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn global_row_id_descending_matches_owner_rank_ascending_then_row_id_descending() {
+        let owners = 2;
+        let mut ids = vec![
+            friend_log_global_row_id(0, owners, 5),
+            friend_log_global_row_id(0, owners, 9),
+            friend_log_global_row_id(1, owners, 5),
+            friend_log_global_row_id(1, owners, 9),
+        ];
+        ids.sort_unstable_by(|left, right| right.cmp(left));
+        let decoded: Vec<(usize, i64)> = ids
+            .iter()
+            .map(|id| friend_log_decode_cursor(*id, owners))
+            .collect();
+        assert_eq!(decoded, vec![(0, 9), (0, 5), (1, 9), (1, 5)]);
+    }
+
+    #[test]
+    fn per_owner_cursors_resume_after_the_same_global_cursor() {
+        // 游标来自 owner 位次 1 / 真实 row id 5：位次 0 已在该时间戳返回过，
+        // 位次 1 只取更小的行，位次 2 该时间戳全部属于下一页。
+        assert_eq!(friend_log_owner_cursor_row_id(0, 1, 5), i64::MIN);
+        assert_eq!(friend_log_owner_cursor_row_id(1, 1, 5), 5);
+        assert_eq!(friend_log_owner_cursor_row_id(2, 1, 5), i64::MAX);
+    }
+
+    #[test]
+    fn merged_rows_sort_like_the_global_cursor_order_and_truncate_to_limit() {
+        let mut rows = vec![
+            row("usr_b", 1, 2, 9, "2026-01-01T00:00:02.000Z"),
+            row("usr_a", 0, 2, 5, "2026-01-01T00:00:02.000Z"),
+            row("usr_a", 0, 2, 9, "2026-01-01T00:00:02.000Z"),
+            row("usr_b", 1, 2, 1, "2026-01-01T00:00:01.000Z"),
+        ];
+        rows.sort_by(|left, right| {
+            friend_log_created_at_key(&right.created_at)
+                .cmp(&friend_log_created_at_key(&left.created_at))
+                .then_with(|| right.row_id.cmp(&left.row_id))
+        });
+        rows.truncate(3);
+        let order: Vec<(&str, i64)> = rows
+            .iter()
+            .map(|row| (row.owner_user_id.as_str(), row.source_row_id))
+            .collect();
+        assert_eq!(order, vec![("usr_a", 9), ("usr_a", 5), ("usr_b", 9)]);
+        // 同一时间戳内 owner 位次升序 + 真实 row id 降序。
+        let ids: Vec<i64> = rows.iter().map(|row| row.row_id).collect();
+        assert_eq!(ids[0], friend_log_global_row_id(0, 2, 9));
+        assert_eq!(ids[1], friend_log_global_row_id(0, 2, 5));
+        assert_eq!(ids[2], friend_log_global_row_id(1, 2, 9));
+    }
+
+    /// 两个账号分表 + 撞号 row id：按 limit 逐页 loadOlder，必须不漏不重。
+    #[test]
+    fn paging_across_owners_with_colliding_row_ids_returns_every_row_once() {
+        use chrono::{SecondsFormat, TimeZone, Utc};
+        use std::collections::BTreeMap;
+
+        let timestamp = |ms: i64| {
+            Utc.timestamp_millis_opt(ms)
+                .unwrap()
+                .to_rfc3339_opts(SecondsFormat::Millis, true)
+        };
+        let tables: BTreeMap<&str, Vec<(i64, i64)>> = BTreeMap::from([
+            ("usr_a", vec![(1000, 1), (2000, 2), (2000, 3), (3000, 4)]),
+            ("usr_b", vec![(2000, 1), (2500, 2), (3000, 3)]),
+        ]);
+        let fetch = |query: FriendLogHistoryQueryInput| {
+            let mut table = tables
+                .get(query.user_id.as_str())
+                .cloned()
+                .unwrap_or_default();
+            if let Some(cursor) = &query.cursor {
+                let cursor_key = friend_log_created_at_key(&cursor.created_at);
+                table.retain(|(created_at, row_id)| {
+                    (*created_at, *row_id) < (cursor_key, cursor.row_id)
+                });
+            }
+            table.sort_by(|left, right| right.0.cmp(&left.0).then_with(|| right.1.cmp(&left.1)));
+            if let Some(limit) = query.limit {
+                table.truncate(limit as usize);
+            }
+            Ok(table
+                .into_iter()
+                .map(|(created_at, row_id)| FriendLogHistoryOutput {
+                    row_id,
+                    created_at: timestamp(created_at),
+                    r#type: String::new(),
+                    user_id: String::new(),
+                    display_name: String::new(),
+                    previous_display_name: String::new(),
+                    trust_level: String::new(),
+                    previous_trust_level: String::new(),
+                    friend_number: 0,
+                })
+                .collect())
+        };
+        let owners = vec![OwnerId::new("usr_a"), OwnerId::new("usr_b")];
+
+        let mut all = Vec::new();
+        let mut cursor = None;
+        loop {
+            let page = friend_log_history_aggregate(
+                FriendLogHistoryQueryInput {
+                    cursor: cursor.clone(),
+                    limit: Some(2),
+                    ..Default::default()
+                },
+                &owners,
+                fetch,
+            )
+            .unwrap();
+            if page.is_empty() {
+                break;
+            }
+            cursor = page.last().map(|row| FriendLogHistoryCursor {
+                created_at: row.created_at.clone(),
+                row_id: row.row_id,
+            });
+            all.extend(page);
+        }
+
+        let keys: Vec<(&str, i64)> = all
+            .iter()
+            .map(|row| (row.owner_user_id.as_str(), row.source_row_id))
+            .collect();
+        assert_eq!(
+            keys,
+            vec![
+                ("usr_a", 4),
+                ("usr_b", 3),
+                ("usr_b", 2),
+                ("usr_a", 3),
+                ("usr_a", 2),
+                ("usr_b", 1),
+                ("usr_a", 1),
+            ]
+        );
+        let unique: std::collections::BTreeSet<(&str, i64)> = keys.iter().copied().collect();
+        assert_eq!(unique.len(), keys.len(), "翻页出现重复行");
+        assert_eq!(keys.len(), 7, "翻页漏行");
+        // 排序必须与游标比较表达式一致：created_at 降序，同一时间戳下全局
+        // row id 降序（= owner 位次升序 + 真实 row id 降序）。
+        assert!(all.windows(2).all(|pair| {
+            let left = friend_log_created_at_key(&pair[0].created_at);
+            let right = friend_log_created_at_key(&pair[1].created_at);
+            left > right || (left == right && pair[0].row_id > pair[1].row_id)
+        }));
     }
 }

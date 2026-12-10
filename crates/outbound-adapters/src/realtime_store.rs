@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use vrcx_0_application::accounts::FriendPresenceStateRow;
 use vrcx_0_application_realtime::{RealtimeStore, SocialMutationStore};
 use vrcx_0_contracts::feed::{
     FeedLatestQueryInput, FeedLiveEntryInput, FeedReadModelOutput, FeedSearchQueryInput,
@@ -179,6 +180,46 @@ impl SocialMutationStore for PersistenceRealtimeStore {
             &self.db,
             user_id.to_string(),
             notification_id.to_string(),
+        )?)
+    }
+}
+
+/// 好友在场快照（`{prefix}_friend_presence_state`）的写入端口。
+///
+/// 单独拆一个 trait（而不是并进 `RealtimeStore`）：`RealtimeStore` 在
+/// application-realtime 里是主通道的稳定端口，副账号的连接刷新只需要
+/// 「再会写这张表」这一项能力。宿主装配时 `PersistenceRealtimeStore` 同时
+/// 实现两者，`LocalSecondaryRealtimeStore::new` 用泛型一次收下（装配代码
+/// 不需要感知这个端口）。
+pub trait FriendPresenceStateSink: Send + Sync {
+    fn write_friend_presence_states(
+        &self,
+        owner_user_id: &str,
+        rows: &[FriendPresenceStateRow],
+    ) -> crate::Result<()>;
+}
+
+impl FriendPresenceStateSink for PersistenceRealtimeStore {
+    fn write_friend_presence_states(
+        &self,
+        owner_user_id: &str,
+        rows: &[FriendPresenceStateRow],
+    ) -> crate::Result<()> {
+        Ok(vrcx_0_persistence::realtime::friend_presence_state_upsert(
+            &self.db,
+            owner_user_id,
+            &rows
+                .iter()
+                .map(
+                    |row| vrcx_0_persistence::realtime::FriendPresenceSnapshotRow {
+                        user_id: row.user_id.clone(),
+                        state: row.state.clone(),
+                        location: row.location.clone(),
+                        platform: row.platform.clone(),
+                        updated_at: row.updated_at.clone(),
+                    },
+                )
+                .collect::<Vec<_>>(),
         )?)
     }
 }

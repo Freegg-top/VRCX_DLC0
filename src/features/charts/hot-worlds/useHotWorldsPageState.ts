@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import hotWorldsRepository, {
+    applyResolvedWorldNames,
     type HotWorldFriendDetailRow,
     type HotWorldRow
 } from '@/repositories/hotWorldsRepository';
@@ -27,6 +28,9 @@ function isDayOption(value: number): value is HotWorldDayOption {
  *
  * 多账号（第二波）：数据范围（聚焦 / 聚合）由仓储层决定，范围切换时
  * 与切换账号一样重拉榜单。
+ *
+ * 世界名补全：名字其实是 ID（`wrld_***`）的行在榜单渲染之后才去解析，
+ * 解析回来只做局部更新 —— 榜单不等这个结果，查不到就继续显示 ID。
  */
 export function useHotWorldsPageState() {
     const currentUserId =
@@ -55,38 +59,94 @@ export function useHotWorldsPageState() {
         ownerScopeKeyRef.current = ownerScopeKey;
     }, [ownerScopeKey]);
 
-    const loadWorlds = useCallback(async (nextDays: number) => {
-        const expectedUserId = currentUserIdRef.current;
-        const expectedScopeKey = ownerScopeKeyRef.current;
-        const seq = ++loadSeqRef.current;
-        setIsLoading(true);
-        setLoadError('');
-        try {
-            const rows = await hotWorldsRepository.getHotWorlds(nextDays);
-            // 等待期间登出/切换账号、换了范围或再次切换周期：丢弃过期结果。
-            if (
-                currentUserIdRef.current !== expectedUserId ||
-                ownerScopeKeyRef.current !== expectedScopeKey ||
-                seq !== loadSeqRef.current
-            ) {
+    /**
+     * 批量补世界名（不阻塞榜单）：只查名字其实是 ID 的行，一次请求。
+     *
+     * 解析回来后局部更新榜单行与已打开的 Sheet 标题；解析不到的行保持显示 ID，
+     * 由 UI 给「名称未缓存」提示。等待期间登出 / 切换账号、换了范围或再次
+     * 拉榜，则丢弃这份结果。
+     */
+    const resolveNames = useCallback(
+        async (
+            rows: HotWorldRow[],
+            expectedUserId: string,
+            expectedScopeKey: string,
+            seq: number
+        ) => {
+            const pendingIds = rows
+                .filter((row) => row.worldNameIsId)
+                .map((row) => row.worldId);
+            if (pendingIds.length === 0) {
                 return;
             }
-            setWorlds(rows);
-        } catch (error) {
-            if (seq !== loadSeqRef.current) {
-                return;
+            try {
+                const names =
+                    await hotWorldsRepository.resolveWorldNames(pendingIds);
+                if (
+                    currentUserIdRef.current !== expectedUserId ||
+                    ownerScopeKeyRef.current !== expectedScopeKey ||
+                    seq !== loadSeqRef.current ||
+                    names.size === 0
+                ) {
+                    return;
+                }
+                setWorlds((previous) =>
+                    applyResolvedWorldNames(previous, names)
+                );
+                // Sheet 标题跟着解析结果走（按 worldId 对上才更新）。
+                setSelectedWorld((previous) =>
+                    previous
+                        ? (applyResolvedWorldNames([previous], names)[0] ??
+                          previous)
+                        : previous
+                );
+            } catch (error) {
+                console.warn(
+                    '[hot-worlds] failed to resolve world names:',
+                    error
+                );
             }
-            console.error('[hot-worlds] failed to load hot worlds:', error);
-            setWorlds([]);
-            setLoadError(
-                error instanceof Error ? error.message : String(error ?? '')
-            );
-        } finally {
-            if (seq === loadSeqRef.current) {
-                setIsLoading(false);
+        },
+        []
+    );
+
+    const loadWorlds = useCallback(
+        async (nextDays: number) => {
+            const expectedUserId = currentUserIdRef.current;
+            const expectedScopeKey = ownerScopeKeyRef.current;
+            const seq = ++loadSeqRef.current;
+            setIsLoading(true);
+            setLoadError('');
+            try {
+                const rows = await hotWorldsRepository.getHotWorlds(nextDays);
+                // 等待期间登出/切换账号、换了范围或再次切换周期：丢弃过期结果。
+                if (
+                    currentUserIdRef.current !== expectedUserId ||
+                    ownerScopeKeyRef.current !== expectedScopeKey ||
+                    seq !== loadSeqRef.current
+                ) {
+                    return;
+                }
+                setWorlds(rows);
+                // 榜单已经上屏，名字解析在后面慢慢补（不阻塞渲染）。
+                void resolveNames(rows, expectedUserId, expectedScopeKey, seq);
+            } catch (error) {
+                if (seq !== loadSeqRef.current) {
+                    return;
+                }
+                console.error('[hot-worlds] failed to load hot worlds:', error);
+                setWorlds([]);
+                setLoadError(
+                    error instanceof Error ? error.message : String(error ?? '')
+                );
+            } finally {
+                if (seq === loadSeqRef.current) {
+                    setIsLoading(false);
+                }
             }
-        }
-    }, []);
+        },
+        [resolveNames]
+    );
 
     // 初次进入、登出/切换账号与聚焦/聚合范围切换时重新加载。
     useEffect(() => {

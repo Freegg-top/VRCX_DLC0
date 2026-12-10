@@ -58,26 +58,23 @@ describe('FriendActivityPage', () => {
         expect(mocks.instanceHistoryProps[0]?.defaultMode).toBe('day');
     });
 
-    it('locks the whole page in the aggregate view without mounting the shell', () => {
+    it('renders the shell in the aggregate view', () => {
         seedOwnerScopeAccounts(['usr_self', 'usr_other']);
 
         render(<FriendActivityPage />);
 
+        // 聚合态不再锁页：薄壳与内层页面都渲染，合并范围由内层按 owner scope 决定。
         expect(
             document.querySelector('[data-account-bound-page-gate]')
-        ).not.toBeNull();
-        expect(
-            screen.getByText('accounts.aggregate.actions_locked')
-        ).not.toBeNull();
-        // 薄壳自己的标题 / 说明文案与内层页面都不渲染。
-        expect(
-            screen.queryByText('view.charts.friend_activity.header')
         ).toBeNull();
         expect(
-            screen.queryByText('view.charts.friend_activity.intro')
-        ).toBeNull();
-        expect(screen.queryByTestId('instance-history')).toBeNull();
-        expect(mocks.instanceHistoryProps).toHaveLength(0);
+            screen.getByText('view.charts.friend_activity.header')
+        ).not.toBeNull();
+        expect(
+            screen.getByText('view.charts.friend_activity.intro')
+        ).not.toBeNull();
+        expect(screen.getByTestId('instance-history')).not.toBeNull();
+        expect(mocks.instanceHistoryProps).toHaveLength(1);
     });
 
     it('renders the shell once an account is focused', () => {

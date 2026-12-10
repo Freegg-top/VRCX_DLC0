@@ -10,6 +10,7 @@ import vrchatSearchRepository from '@/repositories/vrchatSearchRepository';
 import worldProfileRepository from '@/repositories/worldProfileRepository';
 import { toast } from '@/services/toastService';
 import { isAvatarSearchQueryLongEnough } from '@/shared/utils/avatarSearchQuery';
+import { useOwnerDataScopeKey } from '@/state/ownerDataScope';
 
 import {
     DEFAULT_SEARCH_PAGE_SIZE,
@@ -352,11 +353,11 @@ export function useSearchResults({
         setGroupRequest(null);
         setAvatarRequest(null);
     }, [
-        setSearchText,
         setIsUserLoading,
         setIsWorldLoading,
         setIsGroupLoading,
         setIsAvatarLoading,
+        setSearchText,
         setUserResults,
         setWorldResults,
         setGroupResults,
@@ -366,6 +367,18 @@ export function useSearchResults({
         setGroupRequest,
         setAvatarRequest
     ]);
+
+    // 视角账号换了：搜索结果按账号身份隔离（远端请求走该账号的隔离客户端），
+    // 上一页账号的结果不能留在页面上，切换聚焦时整页复位。
+    const ownerScopeKey = useOwnerDataScopeKey();
+    const ownerScopeKeyRef = useRef(ownerScopeKey);
+    useEffect(() => {
+        if (ownerScopeKeyRef.current === ownerScopeKey) {
+            return;
+        }
+        ownerScopeKeyRef.current = ownerScopeKey;
+        handleClearSearch();
+    }, [handleClearSearch, ownerScopeKey]);
 
     const handleWorldCategoryChange = useCallback(
         (value: string | null) => {

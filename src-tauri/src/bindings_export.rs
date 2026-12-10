@@ -33,6 +33,7 @@ use vrcx_0_assistant::{
     AssistantDoneEvent, AssistantErrorEvent, AssistantToolCallEvent, AssistantToolResultEvent,
     AssistantTurnEntitiesEvent,
 };
+use vrcx_0_contracts::dlcx_watch::{DlcxWatchChunkPayload, DlcxWatchStatePayload};
 use vrcx_0_core::realtime::RealtimeWsStatusPayload;
 use vrcx_0_core::screenshots::{ScreenshotExportProgress, ScreenshotLibraryScanStatus};
 use vrcx_0_host_desktop::tts::TtsVoice;
@@ -121,6 +122,8 @@ pub fn builder() -> Builder<tauri::Wry> {
         .typ::<AssistantErrorEvent>()
         .typ::<BackendRuntimeEventPayloadMap>()
         .typ::<BackendRuntimeTelemetry>()
+        .typ::<DlcxWatchStatePayload>()
+        .typ::<DlcxWatchChunkPayload>()
         .typ::<vrcx_0_runtime_host_desktop::deep_link::DeepLinkAction>()
         .typ::<FriendProjection>()
         .typ::<GameLogProjection>()
@@ -470,6 +473,8 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::application::lifecycle::app__runtime_group_instances_refresh,
             commands::application::lifecycle::app__runtime_discord_reconcile_request,
             commands::application::lifecycle::app__runtime_background_job_record,
+            commands::integrations::dlcx_watch::app_dlcx_watch_start,
+            commands::integrations::dlcx_watch::app_dlcx_watch_stop,
             commands::integrations::external_api::service::app__external_api_avatar_search_get,
             commands::integrations::external_api::service::app__external_api_github_contributors_get,
             commands::integrations::external_api::service::app__external_api_github_releases_get,

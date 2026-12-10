@@ -1,5 +1,14 @@
+// @vitest-environment jsdom
+
+import {
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    waitFor
+} from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { SidebarProvider } from '@/ui/shadcn/sidebar';
 
@@ -21,12 +30,34 @@ vi.mock('react-i18next', async (importOriginal) => {
     };
 });
 
-function renderNavMenu(unsupportedKeys: string[]) {
-    return renderToStaticMarkup(
+// 真实挂载（不是 renderToStaticMarkup）时 SidebarProvider 的 use-mobile 会读 matchMedia。
+beforeAll(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        dispatchEvent: () => false
+    }));
+});
+
+afterEach(() => {
+    cleanup();
+});
+
+function navMenuElement(
+    unsupportedKeys: string[],
+    onCleanUnsupportedKeys: () => void | Promise<void> = () => undefined
+) {
+    return (
         <SidebarProvider>
             <AppNavMenuContent
                 menuItems={[]}
                 unsupportedKeys={unsupportedKeys}
+                onCleanUnsupportedKeys={onCleanUnsupportedKeys}
                 isCollapsed={false}
                 shortcutHintsVisible={false}
                 shortcutPositionByIndex={new Map()}
@@ -44,6 +75,10 @@ function renderNavMenu(unsupportedKeys: string[]) {
             />
         </SidebarProvider>
     );
+}
+
+function renderNavMenu(unsupportedKeys: string[]) {
+    return renderToStaticMarkup(navMenuElement(unsupportedKeys));
 }
 
 describe('AppNavFooter', () => {
@@ -83,20 +118,74 @@ describe('AppNavFooter', () => {
 });
 
 describe('AppNavMenuContent unsupported notice', () => {
-    it('appends a disabled notice listing the ignored keys', () => {
-        const markup = renderNavMenu(['explore-instances', 'charts-instance']);
+    it('appends a clickable notice listing the readable names', () => {
+        const markup = renderNavMenu(['explore-instances', 'unknown-key']);
 
         expect(markup).toContain('nav.unsupported_items 2');
-        // title 里列出被忽略的 key
-        expect(markup).toContain('explore-instances');
-        expect(markup).toContain('charts-instance');
-        // 禁用态：按钮不可点击
-        expect(markup).toContain('disabled=""');
+        // 可读名称：静态映射里的走兜底名，没有映射的原样显示 key。
+        expect(markup).toContain('探索实例');
+        expect(markup).toContain('unknown-key');
+        // 不再是禁用态：点击会弹出对话框。
+        expect(markup).not.toContain('disabled=""');
     });
 
     it('renders no notice when every layout key is supported', () => {
         const markup = renderNavMenu([]);
 
         expect(markup).not.toContain('nav.unsupported_items');
+    });
+
+    it('opens a dialog that lists the entries and cleans them on request', async () => {
+        const onClean = vi.fn(() => Promise.resolve());
+        render(navMenuElement(['explore-instances'], onClean));
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'nav.unsupported_items 1' })
+        );
+
+        expect(
+            await screen.findByText('nav.unsupported_dialog.title')
+        ).toBeTruthy();
+        expect(screen.getByText('探索实例')).toBeTruthy();
+        expect(screen.getByText('explore-instances')).toBeTruthy();
+
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'nav.unsupported_dialog.clean'
+            })
+        );
+
+        await waitFor(() => {
+            expect(onClean).toHaveBeenCalledTimes(1);
+        });
+        // 清理完成后对话框关闭。
+        await waitFor(() => {
+            expect(
+                screen.queryByText('nav.unsupported_dialog.title')
+            ).toBeNull();
+        });
+    });
+
+    it('keeps the dialog open when cleaning fails', async () => {
+        const onClean = vi.fn(() => Promise.reject(new Error('boom')));
+        render(navMenuElement(['explore-instances'], onClean));
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'nav.unsupported_items 1' })
+        );
+        expect(
+            await screen.findByText('nav.unsupported_dialog.title')
+        ).toBeTruthy();
+
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'nav.unsupported_dialog.clean'
+            })
+        );
+
+        await waitFor(() => {
+            expect(onClean).toHaveBeenCalledTimes(1);
+        });
+        expect(screen.queryByText('nav.unsupported_dialog.title')).toBeTruthy();
     });
 });

@@ -81,13 +81,15 @@ mod tests;
 /// 在场字段的取数路径（`{prefix}_friend_log_current` 本身**没有**在数列，
 /// 只有 user_id / display_name / trust_level / friend_number / avatar_url /
 /// profile_json）：
-/// - `state`：该账号自己的 `{prefix}_feed_online_offline` 最近一条的 `type`
-///   （Online / Offline），归一化成小写；无记录为 None。这是离线账号
-///   「好友最后已知状态」的唯一持久化来源（在线账号实时在场走实时投影）；
-/// - `location`：`{prefix}_feed_gps` 最近一条 `location`；最后状态是离线
-///   或无记录时不给位置（离线时的位置会误导 UI）；
-/// - `lastSeenAt`：最近一条在线/离线动态的 `created_at`（最后一次看到该
-///   好友在场变化的时间）。
+/// - `state` / `location` / `lastSeenAt`：优先取该账号自己的
+///   `{prefix}_friend_presence_state`（第二通道连接时的全量名册刷新、WS 在场
+///   变化与温备对账写入的三档快照 `online` / `active` / `offline`）。它是
+///   「最近一次被观察到的真实在场」，能表达 `active`（在线但不在游戏里），
+///   也能纠正「好友在离线期间上下线」造成的落库快照停滞；
+/// - 快照行缺失、或该好友的 `{prefix}_feed_online_offline` 最近一条事件比快照
+///   更晚（旧库 / 只写了事件的路径）时，回退到事件回放：`type` 归一化成小写，
+///   位置取最后已知位置（最后状态是离线时不给位置，避免误导 UI）；
+/// - `lastSeenAt`：快照的观察时间，或最近一条在线/离线动态的 `created_at`。
 ///
 /// 档案字段（签名 / 头像框 / 铭牌特效 / 资料特效 / 横幅 / 图标 / 徽章）来自
 /// `profile_json`，由 `AccountFriendEntry::apply_profile_json` 平铺；解析失败
@@ -104,14 +106,18 @@ pub fn account_friend_roster_rows(
     ensure_realtime_tables(db, &user_prefix)?;
     // 头像 / 档案列由 ALTER 补列，旧库可能为 NULL，统一兜底成空串 / None。
     // 在场子查询按 (user_id, created_at) 索引取每人最近一行；同一时间戳用
-    // 自增 id 决胜，保证结果稳定。
+    // 自增 id 决胜，保证结果稳定。在场快照表按 user_id LEFT JOIN（缺失 = 回退事件回放）。
     let sql = format!(
         "SELECT c.user_id, COALESCE(c.display_name, ''), COALESCE(c.avatar_url, ''), \
          (SELECT o.type FROM {user_prefix}_feed_online_offline o WHERE o.user_id = c.user_id ORDER BY COALESCE(julianday(o.created_at), 0) DESC, o.id DESC LIMIT 1), \
          (SELECT o.created_at FROM {user_prefix}_feed_online_offline o WHERE o.user_id = c.user_id ORDER BY COALESCE(julianday(o.created_at), 0) DESC, o.id DESC LIMIT 1), \
          (SELECT g.location FROM {user_prefix}_feed_gps g WHERE g.user_id = c.user_id ORDER BY COALESCE(julianday(g.created_at), 0) DESC, g.id DESC LIMIT 1), \
+         (SELECT g.created_at FROM {user_prefix}_feed_gps g WHERE g.user_id = c.user_id ORDER BY COALESCE(julianday(g.created_at), 0) DESC, g.id DESC LIMIT 1), \
+         p.state, p.location, p.updated_at, \
          c.profile_json \
-         FROM {user_prefix}_friend_log_current c WHERE c.user_id != ''"
+         FROM {user_prefix}_friend_log_current c \
+         LEFT JOIN {user_prefix}_friend_presence_state p ON p.user_id = c.user_id \
+         WHERE c.user_id != ''"
     );
     Ok(db
         .execute(&sql, &ParamsBuilder::new().build())?
@@ -129,27 +135,29 @@ pub fn account_friend_roster_rows(
                 .get(2)
                 .and_then(|value| value.as_str().map(str::to_string))
                 .unwrap_or_default();
-            let state = row
-                .get(3)
-                .and_then(|value| value.as_str())
-                .map(|value| value.trim().to_ascii_lowercase())
-                .filter(|value| !value.is_empty());
-            let last_seen_at = row
-                .get(4)
-                .and_then(|value| value.as_str())
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(str::to_string);
-            let location = if state.as_deref() == Some("offline") {
-                // 离线后的旧位置不再可信：不给位置，让 UI 只显示「离线」。
-                None
-            } else {
-                row.get(5)
+            let text_column = |index: usize| {
+                row.get(index)
                     .and_then(|value| value.as_str())
                     .map(str::trim)
                     .filter(|value| !value.is_empty())
                     .map(str::to_string)
             };
+            let feed_state = text_column(3).map(|value| value.to_ascii_lowercase());
+            let feed_created_at = text_column(4);
+            let gps_location = text_column(5);
+            let gps_created_at = text_column(6);
+            let snapshot_state = text_column(7).map(|value| value.to_ascii_lowercase());
+            let snapshot_location = text_column(8);
+            let snapshot_updated_at = text_column(9);
+            let (state, location, last_seen_at) = prefer_presence_snapshot(
+                feed_state,
+                feed_created_at,
+                gps_location,
+                gps_created_at,
+                snapshot_state,
+                snapshot_location,
+                snapshot_updated_at,
+            );
             let mut entry = AccountFriendEntry {
                 user_id,
                 display_name,
@@ -171,10 +179,68 @@ pub fn account_friend_roster_rows(
                 age_verified: None,
                 allow_avatar_copying: None,
             };
-            entry.apply_profile_json(row.get(6).and_then(|value| value.as_str()));
+            entry.apply_profile_json(row.get(10).and_then(|value| value.as_str()));
             Some(entry)
         })
         .collect())
+}
+
+/// 名册行的在场三字段：快照优先，事件回放兜底。
+///
+/// 快照（`{prefix}_friend_presence_state`）是「最近一次被观察到的真实在场」，
+/// 能表达 `active`，并由写入侧保证单调（更旧的观察不会覆盖更新的行）。
+/// 但旧库 / 只写事件的路径可能让最近一条 Online/Offline 事件比快照更晚
+/// （例如这一版之前落库的历史），此时事件回放才是更新的观察——按时间戳取新者。
+///
+/// 位置：`online` 档取「快照位置」与「最新 GPS 位置」中更晚的一份（快照是
+/// 连接时 API 的原样位置，GPS 是 WS / 温备落的位置事件；两者都可能更旧）；
+/// `active`（web 在线）与 `offline` 不给位置——前者的 API 位置本来就是空，
+/// 后者是下线后的旧位置，都会让 UI 误以为好友还在某个实例里。
+fn prefer_presence_snapshot(
+    feed_state: Option<String>,
+    feed_created_at: Option<String>,
+    gps_location: Option<String>,
+    gps_created_at: Option<String>,
+    snapshot_state: Option<String>,
+    snapshot_location: Option<String>,
+    snapshot_updated_at: Option<String>,
+) -> (Option<String>, Option<String>, Option<String>) {
+    let feed_observation = feed_created_at.as_deref().and_then(parse_activity_time_ms);
+    let snapshot_observation = snapshot_updated_at
+        .as_deref()
+        .and_then(parse_activity_time_ms);
+    let use_snapshot = match (snapshot_state.as_deref(), feed_state.as_deref()) {
+        (Some(_), None) => true,
+        // 时间戳缺失 / 解析失败：保守取快照（它由更晚引入的写入路径维护）。
+        (Some(_), Some(_)) => match (snapshot_observation, feed_observation) {
+            (Some(snapshot_ms), Some(feed_ms)) => snapshot_ms >= feed_ms,
+            _ => true,
+        },
+        (None, _) => false,
+    };
+    let state = if use_snapshot {
+        snapshot_state
+    } else {
+        feed_state
+    };
+    let location = match state.as_deref() {
+        Some("offline") | Some("active") => None,
+        Some("online") => newest_location(
+            snapshot_updated_at.as_deref(),
+            snapshot_location,
+            gps_created_at.as_deref(),
+            gps_location,
+        ),
+        // 没有在场记录的旧数据保留历史行为：位置照旧回放 GPS（前端 presence
+        // 为 null 时不会消费它）。
+        _ => gps_location,
+    };
+    let last_seen_at = if use_snapshot {
+        snapshot_updated_at
+    } else {
+        feed_created_at
+    };
+    (state, location, last_seen_at)
 }
 
 /// 温备在线状态对账用的「名册里每个好友的当前在场状态」快照。

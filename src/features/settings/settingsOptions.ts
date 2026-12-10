@@ -145,7 +145,24 @@ export const translationProviderOptions = [
     labelKey?: string;
 }>;
 
-export const settingsTabs = SETTINGS_TABS;
+const DLCX_SETTINGS_TAB = ['dlcx', 'view.settings.category.dlcx'] as const;
+
+/**
+ * 设置页页签列表: 在共享 manifest 的基础上插入 DLCX 页。
+ * 位置沿用旧版设置页 (system / interface / social / **dlcx** / notifications ...)。
+ */
+export const settingsTabs: ReadonlyArray<readonly [string, string]> = (() => {
+    const socialIndex = SETTINGS_TABS.findIndex(
+        ([value]) => value === 'social'
+    );
+    const insertAt =
+        socialIndex === -1 ? SETTINGS_TABS.length : socialIndex + 1;
+    return [
+        ...SETTINGS_TABS.slice(0, insertAt),
+        DLCX_SETTINGS_TAB,
+        ...SETTINGS_TABS.slice(insertAt)
+    ];
+})();
 
 export function resolveActiveSettingsTab(
     requestedTab: string,

@@ -1,121 +1,42 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 
 import {
     STORAGE_KEYS,
-    readStoredJson,
-    writeStoredText
+    readStoredText,
+    removeStored
 } from '@/lib/browserStorage';
 import { setRightSidebarOpenPreference } from '@/services/preferencesService';
-import { isRecord } from '@/shared/utils/record';
 import { useShellStore } from '@/state/shellStore';
 
-import { getDefaultHiddenSidePanelPath } from './sidePanelRoutes';
+const legacyRouteOpenStateStorageKey = STORAGE_KEYS.rightSidebarRouteOpenState;
 
-const sidePanelRouteOpenStateStorageKey =
-    STORAGE_KEYS.rightSidebarRouteOpenState;
-const sidePanelRouteOpenStateEvent =
-    'vrcx-main-layout-right-sidebar-route-open-state-change';
-
-type SidePanelRouteOpenState = Record<string, boolean>;
-
-function readSidePanelRouteOpenState(): SidePanelRouteOpenState {
-    const value = readStoredJson(sidePanelRouteOpenStateStorageKey);
-    if (!isRecord(value)) {
-        return {};
-    }
-    return Object.fromEntries(
-        Object.entries(value).filter(
-            (entry): entry is [string, boolean] => typeof entry[1] === 'boolean'
-        )
-    );
-}
-
-function writeSidePanelRouteOpenState(routeKey: string, open: boolean) {
-    const nextState: SidePanelRouteOpenState = {
-        ...readSidePanelRouteOpenState(),
-        [routeKey]: Boolean(open)
-    };
-
-    writeStoredText(
-        sidePanelRouteOpenStateStorageKey,
-        JSON.stringify(nextState)
-    );
-
-    window.dispatchEvent(
-        new CustomEvent(sidePanelRouteOpenStateEvent, {
-            detail: { routeKey, open: Boolean(open) }
-        })
-    );
-}
-
-export function useRightSidePanelVisibility(pathname: string) {
-    const routeKey = getDefaultHiddenSidePanelPath(pathname);
+/**
+ * 右栏可见性：任何路由都跟随全局开关。
+ *
+ * 定案「任何页面都保持右栏（方便切换聚焦账号）」——历史上按路由默认隐藏右栏的
+ * 白名单已清空（见 sidePanelRoutes.ts），这里把按路由分支的死代码一并删掉：
+ * `routeKey` / `setSidePanelOpen` / 按路由的 localStorage 开关都不再有消费者。
+ *
+ * `pathname` 形参保留是为了不改动调用方签名（AppShellLayout / 标题栏 / 全局快捷键
+ * / mac 原生菜单都传了当前路径）。
+ */
+export function useRightSidePanelVisibility(_pathname: string) {
     const rightSidebarOpen = useShellStore((state) => state.rightSidebarOpen);
-    const [routeOpenState, setRouteOpenState] = useState(
-        readSidePanelRouteOpenState
-    );
-    const sidePanelOpen = routeKey
-        ? routeOpenState[routeKey] === true
-        : rightSidebarOpen;
 
     useEffect(() => {
-        const handleRouteStateChange = (event: Event) => {
-            const detail =
-                event instanceof CustomEvent && isRecord(event.detail)
-                    ? event.detail
-                    : null;
-            if (detail && typeof detail.routeKey === 'string') {
-                const routeKey = detail.routeKey;
-                setRouteOpenState((currentState) => ({
-                    ...currentState,
-                    [routeKey]: detail.open === true
-                }));
-                return;
-            }
-            setRouteOpenState(readSidePanelRouteOpenState());
-        };
-        const handleStorage = (event: StorageEvent) => {
-            if (
-                event.key === sidePanelRouteOpenStateStorageKey ||
-                event.key === null
-            ) {
-                setRouteOpenState(readSidePanelRouteOpenState());
-            }
-        };
-
-        window.addEventListener(
-            sidePanelRouteOpenStateEvent,
-            handleRouteStateChange
-        );
-        window.addEventListener('storage', handleStorage);
-        return () => {
-            window.removeEventListener(
-                sidePanelRouteOpenStateEvent,
-                handleRouteStateChange
-            );
-            window.removeEventListener('storage', handleStorage);
-        };
+        // 旧版本写下的「按路由的右栏开关」已经没有任何消费者：直接清掉，
+        // 免得它们被当成「用户显式关过」而让右栏在这些路由上消失。
+        if (readStoredText(legacyRouteOpenStateStorageKey) !== null) {
+            removeStored(legacyRouteOpenStateStorageKey);
+        }
     }, []);
 
-    const setSidePanelOpen = useCallback(
-        (open: boolean) => {
-            if (routeKey) {
-                writeSidePanelRouteOpenState(routeKey, open);
-                return;
-            }
-            void setRightSidebarOpenPreference(open);
-        },
-        [routeKey]
-    );
-
     const toggleSidePanelOpen = useCallback(() => {
-        setSidePanelOpen(!sidePanelOpen);
-    }, [setSidePanelOpen, sidePanelOpen]);
+        void setRightSidebarOpenPreference(!rightSidebarOpen);
+    }, [rightSidebarOpen]);
 
     return {
-        routeKey,
-        sidePanelOpen,
-        setSidePanelOpen,
+        sidePanelOpen: rightSidebarOpen,
         toggleSidePanelOpen
     };
 }

@@ -9,6 +9,7 @@ import {
 import { commands } from '@/platform/tauri/bindings';
 import type { AvatarProfileRecord } from '@/repositories/avatarProfileRepository';
 import avatarProfileRepository from '@/repositories/avatarProfileRepository';
+import { resolveActingUserId } from '@/services/actingIdentityService';
 import { isRecord } from '@/shared/utils/record';
 import { DEFAULT_VRCHAT_API_ENDPOINT } from '@/shared/vrchatEndpoint';
 
@@ -122,6 +123,8 @@ async function getLicensedAvatars({
     userId: string;
     force?: boolean;
 }): Promise<AvatarProfileRecord[]> {
+    // 整页拉取期间锁定同一个动作身份：翻页途中切聚焦不会混进别的账号的数据。
+    const actingUserId = resolveActingUserId();
     const rows = await fetchCachedData({
         queryKey: queryKeys.licensedAvatars(
             userId,
@@ -133,10 +136,14 @@ async function getLicensedAvatars({
             collectPages(LICENSED_PAGE_SIZE, async (offset) =>
                 records<Record<string, unknown>>(
                     unwrapVrchatResponse<unknown>(
-                        await commands.appVrchatEconomyLicensedAvatarsGet({
-                            n: LICENSED_PAGE_SIZE,
-                            offset
-                        }),
+                        await commands.appVrchatEconomyLicensedAvatarsGet(
+                            {
+                                n: LICENSED_PAGE_SIZE,
+                                offset
+                            },
+                            // 聚焦非活跃账号 → 以该账号读授权模型；null = 主会话（零回归）。
+                            actingUserId ?? null
+                        ),
                         'avatars/licensed'
                     ).json
                 )

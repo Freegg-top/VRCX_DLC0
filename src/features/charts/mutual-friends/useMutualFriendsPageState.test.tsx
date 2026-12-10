@@ -5,6 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MUTUAL_GRAPH_LAYOUT_DEFAULTS } from '@/lib/mutual-friends/mutualFriendsSettings';
 import { useMutualFriendsSigmaLifecycle } from '@/lib/mutual-friends/useMutualFriendsSigmaLifecycle';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
+import { useSecondaryFriendRosterStore } from '@/state/secondaryFriendRosterStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 import { useMutualFriendsPageState } from './useMutualFriendsPageState';
 
@@ -58,11 +64,15 @@ describe('mutual friends graph data dependencies', () => {
                 }
             });
         }
+        resetOwnerScopeStores();
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
     });
 
     afterEach(() => {
         cleanup();
         vi.unstubAllGlobals();
+        resetOwnerScopeStores();
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
     });
 
     it('keeps layout inputs stable on presence changes while updating selected friend details', () => {
@@ -142,6 +152,39 @@ describe('mutual friends graph data dependencies', () => {
             ['usr_a', 'a_username'],
             ['usr_b', 'usr_b']
         ]);
+    });
+
+    it('names nodes from the focused account roster instead of the active one', () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+        // 活跃账号的名册里 usr_a / usr_b 叫自己的 id；聚焦账号的名册里它们有真名。
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    { userId: 'usr_a', displayName: 'Focused A' },
+                    { userId: 'usr_b', displayName: 'Focused B' }
+                ]
+            }
+        ]);
+        mocks.snapshotData.snapshot = new Map([['usr_a', ['usr_b']]]);
+
+        const { result } = renderHook(useMutualFriendsPageState);
+        const graph = vi.mocked(useMutualFriendsSigmaLifecycle).mock.calls[0][0]
+            .graph;
+
+        // 聚焦态拿不到名字时才会退化成 usr_xxxx —— 这里必须显示显示名。
+        expect(graph.nodes.map((node) => [node.id, node.label])).toEqual([
+            ['usr_a', 'Focused A'],
+            ['usr_b', 'Focused B']
+        ]);
+        expect(
+            result.current.exclusions.excludePickerOptions.map(
+                (option) => option.label
+            )
+        ).toEqual(['Focused A', 'Focused B']);
+        // 图谱归属账号是聚焦账号（不是活跃会话账号）。
+        expect(result.current.graph.currentUserId).toBe('usr_other');
     });
 });
 

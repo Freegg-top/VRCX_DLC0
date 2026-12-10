@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use vrcx_0_application::auth::VrchatConfigRuntime;
+use vrcx_0_application::dlcx_watch::DlcxWatchService;
 use vrcx_0_application::favorites::FavoriteDetailsRuntime;
 use vrcx_0_application::game::InstanceLaunchRuntime;
 use vrcx_0_application::remote::{VrchatApiRuntime, VrchatRemoteFacade, WorldRemoteRuntime};
@@ -31,6 +32,7 @@ pub(crate) struct RemoteRuntimes {
     pub(crate) avatars: DesktopAvatarRuntime,
     pub(crate) instance_launch: InstanceLaunchRuntime,
     pub(crate) external_api: ExternalApiRuntime,
+    pub(crate) dlcx_watch: DlcxWatchService,
     pub(crate) groups: DesktopGroupRuntime,
     pub(crate) social: DesktopSocialRuntime,
     pub(crate) media: DesktopMediaRuntime,
@@ -99,6 +101,11 @@ pub(crate) fn build_remote_runtimes(
         context.diagnostics().clone(),
         context.sync().clone(),
         telemetry.clone(),
+    );
+    // DLCX 云端观测流: 长连接走独立 reqwest 出口 (系统代理), 事件经全局 event bus 广播。
+    let dlcx_watch = DlcxWatchService::new(
+        Arc::new(vrcx_0_outbound_adapters::ReqwestDlcxWatchTransport::new()),
+        context.event_bus().clone(),
     );
     let groups = DesktopGroupRuntime::new(
         Arc::clone(runtime.web_client()),
@@ -221,6 +228,7 @@ pub(crate) fn build_remote_runtimes(
         avatars,
         instance_launch,
         external_api,
+        dlcx_watch,
         groups,
         social,
         media,

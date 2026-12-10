@@ -64,8 +64,10 @@ vi.mock('@/services/favoriteBootstrapService', () => ({
     bootstrapFavorites: mocks.bootstrapFavorites
 }));
 
+import { importFavoriteImportRows } from '@/services/favoriteImportService';
 import { useFavoriteImportStore } from '@/state/favoriteImportStore';
 import { useFavoriteStore } from '@/state/favoriteStore';
+import { useRuntimeStore } from '@/state/runtimeStore';
 import {
     focusOwnerScopeAccount,
     resetOwnerScopeStores,
@@ -193,6 +195,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     resetOwnerScopeStores();
+    useRuntimeStore.getState().resetRuntimeState();
 });
 
 describe.each(KINDS)('收藏导入页门控 · %s', (kind) => {
@@ -221,7 +224,7 @@ describe.each(KINDS)('收藏导入页门控 · %s', (kind) => {
         expect(commandMock('appFavoriteList')).not.toHaveBeenCalled();
     });
 
-    it('聚焦态：主体渲染、导入会话打开、范围带 [focusedUserId]、写流程可达', async () => {
+    it('聚焦态：主体渲染、导入会话打开、范围带 [focusedUserId]', async () => {
         seedOwnerScopeAccounts(['usr_self', 'usr_other']);
         focusOwnerScopeAccount('usr_other');
 
@@ -237,6 +240,21 @@ describe.each(KINDS)('收藏导入页门控 · %s', (kind) => {
                 commandMock('appFavoriteLocalSnapshot')
             ).toHaveBeenCalledWith('world', ['usr_other']);
         }
+    });
+
+    it('聚焦会话账号自己：写流程可达', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_self');
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_self',
+            currentUserEndpoint: 'https://api.vrchat.cloud/api/1'
+        });
+
+        renderImportPage(kind);
+
+        await waitFor(() =>
+            expect(useFavoriteImportStore.getState().open).toBe(true)
+        );
 
         await clickImport(kind);
 
@@ -270,5 +288,64 @@ describe.each(KINDS)('收藏导入页门控 · %s', (kind) => {
         await clickImport(kind);
 
         expect(commandMock('appFavoriteImportStart')).toHaveBeenCalled();
+    });
+
+    it('聚焦非活跃账号：导入写命令被安全锁拦下（UI 禁用 + 服务层零调用）', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_self',
+            currentUserEndpoint: 'https://api.vrchat.cloud/api/1'
+        });
+
+        renderImportPage(kind);
+        await waitFor(() =>
+            expect(useFavoriteImportStore.getState().open).toBe(true)
+        );
+
+        const idPrefix =
+            kind === 'world' ? 'wrld' : kind === 'avatar' ? 'avtr' : 'usr';
+        act(() => {
+            useFavoriteImportStore.setState({
+                input: `${idPrefix}_00000000-0000-0000-0000-000000000001`,
+                remoteGroupName: 'group',
+                rows: [{ id: `${kind}_1` }]
+            });
+            useFavoriteStore.setState({
+                [REMOTE_GROUPS_KEY[kind]]: [
+                    {
+                        capacity: 100,
+                        count: 0,
+                        displayName: 'Group',
+                        name: 'group',
+                        type: kind
+                    }
+                ]
+            });
+        });
+
+        // 后端 appFavoriteImportStart 还没接 acting：聚焦副号时绝不能静默写到会话账号。
+        for (const name of [
+            'dialog.favorite_import.label.process_list',
+            'view.favorite.import'
+        ]) {
+            expect(
+                (screen.getByRole('button', { name }) as HTMLButtonElement)
+                    .disabled
+            ).toBe(true);
+        }
+        expect(
+            document.querySelector('[data-acting-unsupported-write-hint]')
+        ).not.toBeNull();
+
+        // 绕过 UI 直接调服务层也必须拦下。
+        await act(async () => {
+            await importFavoriteImportRows();
+        });
+
+        expect(commandMock('appFavoriteImportStart')).not.toHaveBeenCalled();
+        expect(useFavoriteImportStore.getState().errors).toContain(
+            'accounts.focused.acting_write_locked'
+        );
     });
 });

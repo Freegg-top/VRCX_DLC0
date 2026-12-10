@@ -6,6 +6,7 @@ import vrchatMediaRepository, {
     type InventoryItemRecord,
     type MediaFileRecord
 } from '@/repositories/vrchatMediaRepository';
+import { resolveActingUserId } from '@/services/actingIdentityService';
 import { refreshCurrentUser } from '@/services/backgroundMaintenanceSessionService';
 import { refreshInventoryBundles } from '@/services/inventoryBundleService';
 import { toast } from '@/services/toastService';
@@ -33,12 +34,15 @@ import {
     type InventoryUploadTarget,
     type EmojiUploadSettings
 } from './inventoryHelpers';
+import { useActingUserId } from './useActingUserId';
 import { useImageUploadIntake } from './useImageUploadIntake';
 
 type InventoryAuthTarget = {
     endpoint: string;
     userId: string;
     websocket: string;
+    /** 动作身份：聚焦副号时读命令以该账号发出；缺省 = 主会话。 */
+    actingUserId?: string;
 };
 
 export type InventoryRow = MediaFileRecord & Partial<InventoryItemRecord>;
@@ -57,9 +61,12 @@ type InventoryCropRequest = {
 };
 
 function inventoryAuthTargetKey(authTarget: InventoryAuthTarget) {
-    return [authTarget.endpoint, authTarget.userId, authTarget.websocket].join(
-        '\u0000'
-    );
+    return [
+        authTarget.endpoint,
+        authTarget.userId,
+        authTarget.websocket,
+        authTarget.actingUserId || ''
+    ].join('\u0000');
 }
 
 function getInventoryAuthTarget(): InventoryAuthTarget {
@@ -67,7 +74,8 @@ function getInventoryAuthTarget(): InventoryAuthTarget {
     return {
         userId: auth.currentUserId || '',
         endpoint: auth.currentUserEndpoint || '',
-        websocket: auth.currentUserWebsocket || ''
+        websocket: auth.currentUserWebsocket || '',
+        actingUserId: resolveActingUserId()
     };
 }
 
@@ -143,6 +151,7 @@ export function useInventoryPageState() {
     const currentUserSnapshot = useRuntimeStore(
         (state) => state.auth.currentUserSnapshot
     );
+    const actingUserId = useActingUserId();
     const confirm = useModalStore((state) => state.confirm);
     const prompt = useModalStore((state) => state.prompt);
     const openImagePreview = useModalStore((state) => state.openImagePreview);
@@ -160,7 +169,9 @@ export function useInventoryPageState() {
     const currentAuthTargetKey = inventoryAuthTargetKey({
         userId: currentUserId || '',
         endpoint: currentEndpoint || '',
-        websocket: currentUserWebsocket || ''
+        websocket: currentUserWebsocket || '',
+        // 库存读命令按动作身份取数：聚焦切换要清空旧行并重新拉取。
+        actingUserId
     });
     const [scopeStateAuthTargetKey, setScopeStateAuthTargetKey] =
         useState(currentAuthTargetKey);
@@ -543,10 +554,10 @@ export function useInventoryPageState() {
         if (inventoryAuthTargetKey(authTarget) !== currentAuthTargetKey) {
             return;
         }
-        const mutation = resolveProfileDecorationMutation(
-            item,
-            authTarget.userId
-        );
+        // 行是按动作身份拉回来的，holder 判定与 expectedUserId 必须跟着同一账号走，
+        // 否则聚焦副号时会把副号的装扮当成「别人的」而直接放弃装备。
+        const ownerUserId = authTarget.actingUserId || authTarget.userId;
+        const mutation = resolveProfileDecorationMutation(item, ownerUserId);
         if (!mutation) {
             return;
         }
@@ -563,12 +574,12 @@ export function useInventoryPageState() {
             try {
                 if (isUnequip) {
                     await vrchatMediaRepository.unequipProfileDecoration({
-                        expectedUserId: authTarget.userId,
+                        expectedUserId: ownerUserId,
                         equipSlot: mutation.equipSlot
                     });
                 } else {
                     await vrchatMediaRepository.equipProfileDecoration({
-                        expectedUserId: authTarget.userId,
+                        expectedUserId: ownerUserId,
                         inventoryId: mutation.inventoryId,
                         equipSlot: mutation.equipSlot
                     });

@@ -46,7 +46,13 @@ async function fetchMembershipList(
 ): Promise<MyGroupMembershipRow[]> {
     const status = listStatusByKind[kind];
     const response = unwrapVrchatResponse<unknown>(
-        await commands.appVrchatGroupMembershipListGet({ userId, status }),
+        await commands.appVrchatGroupMembershipListGet({
+            userId,
+            status,
+            // 聚焦非活跃账号 → 以该账号的隔离客户端读它的受邀 / 申请 / 已拉黑群组；
+            // 缺省不带字段（零回归）。
+            ...actingUserIdFields(resolveActingUserId())
+        }),
         `users/${encodeURIComponent(userId)}/groups/${status}`
     );
     const rows = Array.isArray(response.json) ? response.json : [];

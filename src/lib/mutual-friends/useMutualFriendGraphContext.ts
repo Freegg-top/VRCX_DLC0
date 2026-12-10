@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
+import { useMergedFriendRoster } from '@/components/accounts/useMergedFriendRoster';
 import mutualGraphPersistenceRepository from '@/repositories/mutualGraphPersistenceRepository';
 import { useResolvedThemeMode } from '@/services/themeService';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
@@ -49,9 +50,19 @@ export function useMutualFriendGraphContext(
                 state.mutualGraph.status === 'cancelling')
     );
     const friendLabelsById = useMutualFriendLabels();
-    const orderedFriendIds = useFriendRosterStore(
-        (state) => state.orderedFriendIds
-    );
+    // 覆盖率按「当前视角账号」的好友数算：聚焦副号时活跃名册的 orderedFriendIds
+    // 不是它的好友数，会把「该建图」的提示算反。
+    const roster = useMergedFriendRoster({
+        activeUserId: useFriendRosterStore((state) => state.currentUserId),
+        friendsById: useFriendRosterStore((state) => state.friendsById),
+        onlineIds: useFriendRosterStore((state) => state.onlineIds),
+        activeIds: useFriendRosterStore((state) => state.activeIds),
+        offlineIds: useFriendRosterStore((state) => state.offlineIds),
+        orderedFriendIds: useFriendRosterStore(
+            (state) => state.orderedFriendIds
+        )
+    });
+    const orderedFriendIds = roster.orderedFriendIds;
     const isDarkMode = useResolvedThemeMode() === 'dark';
     const excludedFriendIds = useMutualFriendsExclusionStore(
         (state) => state.excludedFriendIds

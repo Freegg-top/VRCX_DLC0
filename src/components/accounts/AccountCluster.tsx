@@ -28,7 +28,9 @@ import { ACCOUNT_ADDED_FADE_CLASS_NAME } from './accountAddedFade';
 import { AccountAvatar } from './AccountAvatar';
 import {
     ACCOUNT_FOCUS_BREATHE_CLASS_NAME,
-    ACCOUNT_FOCUS_RING_ATTRIBUTE
+    ACCOUNT_FOCUS_RING_ATTRIBUTE,
+    ACCOUNT_FOCUS_RING_CLASS_NAME,
+    ACCOUNT_FOCUS_RING_PULSE_CLASS_NAME
 } from './accountFocusEffect';
 import { accountTooltipText } from './accountSyncStatus';
 import { useAccountRealtimeEnabled } from './useAccountRealtimeEnabled';
@@ -48,19 +50,31 @@ const AVATAR_BUTTON_CLASS_NAME =
 /** 侧栏账号区头像尺寸（AccountAvatar 的像素尺寸）。 */
 const AVATAR_SIZE = 28;
 
-/** 聚焦态的选中底 + 2px accent 色环（画在头像自带槽位色环之外）。
- *  inset 收半档：rail 宽 36px，28px 头像 + 4px 环（视觉 40px）会被右缘裁切；
- *  2px 外扩正好贴边。 */
-function AccountFocusRing() {
+/**
+ * 头像之间的间距（gap-3 = 12px）。
+ *
+ * 几何预算：相邻头像的视觉外沿在呼吸峰值也必须留 ≥ 2px 净空 ——
+ * 聚焦头像 36px × 1.08 = 38.88px（半径 19.44px）+ 邻居槽位色环 34px（半径 17px）
+ * ⇒ 圆心距 ≥ 38.44px ⇒ 间距 ≥ 10.44px。8px 会让峰值互相压到（−0.44px），
+ * 所以取 12px（峰值净空 ≈ 3.56px）。
+ */
+const AVATAR_GAP_CLASS_NAME = 'gap-3';
+
+/**
+ * 聚焦态的选中底（18% 聚焦色）+ 2px 聚焦色环（画在头像自带槽位色环之外）。
+ * 颜色由 globals.css 的 `.account-focus-ring` 给（主题主色，缺省语义在线绿）；
+ * `pulse` 时色环随呼吸做明暗脉冲（不外扩，不占额外净空）。
+ */
+function AccountFocusRing({ pulse }: { pulse: boolean }) {
     return (
         <span
             aria-hidden="true"
             {...{ [ACCOUNT_FOCUS_RING_ATTRIBUTE]: '' }}
-            className="pointer-events-none absolute -inset-0.5 rounded-full"
-            style={{
-                backgroundColor: 'var(--state-selected-surface)',
-                boxShadow: '0 0 0 2px var(--primary)'
-            }}
+            className={cn(
+                ACCOUNT_FOCUS_RING_CLASS_NAME,
+                'pointer-events-none absolute -inset-0.5 rounded-full',
+                pulse && ACCOUNT_FOCUS_RING_PULSE_CLASS_NAME
+            )}
         />
     );
 }
@@ -179,14 +193,14 @@ function AccountClusterEntry({
 }
 
 /**
- * 右侧栏最右竖排图标栏（rail）里的账号区：28px 头像竖排（gap 4px）+ [+] + 溢出 +N。
+ * 右侧栏最右竖排图标栏（rail）里的账号区：28px 头像竖排（gap 12px）+ [+] + 溢出 +N。
  *
  * 点击聚焦、再点恢复合流；右键打开管理菜单。
  * 单账号（或「多账号模式」总开关关）时不上色环，只留 1px 中性描边，
  * 且不提供聚焦动作 —— 与今天的单账号形态逐字节一致。
  * tooltip 带温备态（同步中… / 凭据过期 / 同步于 N 分钟前），分钟粒度刷新；
  * rail 贴着窗口右缘，所以 tooltip 一律往左弹。
- * 聚焦头像带选中底 + 2px accent 色环 + 呼吸（见 accountFocusEffect）。
+ * 聚焦头像带选中底 + 2px 聚焦色环 + 呼吸（见 accountFocusEffect）。
  */
 export function AccountCluster() {
     const { t } = useTranslation();
@@ -215,12 +229,18 @@ export function AccountCluster() {
     // 呼吸动画：reducedMotionAndBlur 时静止，只保留色环 + 选中底。
     const focusBreatheClassName =
         !reducedMotionAndBlur && ACCOUNT_FOCUS_BREATHE_CLASS_NAME;
+    // 色环明暗脉冲与呼吸同开同关（系统 prefers-reduced-motion 由
+    // motion-reduce:animate-none 兜底）。
+    const focusRingPulse = !reducedMotionAndBlur;
 
     return (
         <div
             data-account-cluster=""
-            // rail 内：整列居中（头像 / +N / [+] 都在 36px 行宽的中线上）。
-            className="flex shrink-0 flex-col items-center gap-1"
+            // rail 内：整列居中（头像 / +N / [+] 都在 40px 行宽的中线上）。
+            className={cn(
+                'flex shrink-0 flex-col items-center',
+                AVATAR_GAP_CLASS_NAME
+            )}
         >
             {visibleAccounts.map((account) => {
                 const identity = identitiesById[account.userId] ?? null;
@@ -254,7 +274,9 @@ export function AccountCluster() {
                                 }
                             }}
                         >
-                            {isFocused ? <AccountFocusRing /> : null}
+                            {isFocused ? (
+                                <AccountFocusRing pulse={focusRingPulse} />
+                            ) : null}
                             <AccountAvatar
                                 account={account}
                                 identity={identity}
@@ -303,7 +325,7 @@ export function AccountCluster() {
                     >
                         {multiAccountUi &&
                         focusedUserId === overflowAccounts[0].userId ? (
-                            <AccountFocusRing />
+                            <AccountFocusRing pulse={focusRingPulse} />
                         ) : null}
                         +{overflowAccounts.length}
                     </button>

@@ -14,11 +14,12 @@ use crate::state::AppState;
 pub async fn app__moderation_sync_refresh(
     state: State<'_, AppState>,
     input: ModerationSyncRefreshInput,
+    acting_user_id: Option<vrcx_0_core::OwnerId>,
 ) -> Result<ModerationSyncRefreshOutput, AppError> {
     state
         .runtime_host()
         .social()
-        .moderation_refresh(input)
+        .moderation_refresh(input, acting_user_id)
         .await
         .map_err(AppError::from)
 }

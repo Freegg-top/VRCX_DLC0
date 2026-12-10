@@ -59,16 +59,20 @@ describe('friendLogHistoryRepository', () => {
             }
         );
 
-        expect(commandMocks.appFriendLogHistoryQuery).toHaveBeenCalledWith({
-            userId: 'owner_user',
-            targetUserId: 'target_user',
-            types: ['Friend', 'DisplayName', 'TrustLevel'],
-            excludedTypes: [],
-            dateFrom: '',
-            dateTo: '',
-            cursor: null,
-            limit: null
-        });
+        expect(commandMocks.appFriendLogHistoryQuery).toHaveBeenCalledWith(
+            {
+                userId: 'owner_user',
+                targetUserId: 'target_user',
+                types: ['Friend', 'DisplayName', 'TrustLevel'],
+                excludedTypes: [],
+                dateFrom: '',
+                dateTo: '',
+                cursor: null,
+                limit: null
+            },
+            // 未指定 ownerUserIds → 单账号（null = 主会话）。
+            null
+        );
         expect(rows).toEqual([
             {
                 rowId: 1,
@@ -103,7 +107,8 @@ describe('friendLogHistoryRepository', () => {
                 dateTo: '2026-09-02T23:59:59.999Z',
                 limit: null,
                 cursor: null
-            })
+            }),
+            null
         );
         const cursor = { createdAt: '2026-09-01T00:00:00Z', rowId: 42 };
         await friendLogHistoryRepository.getFriendLogHistory('usr_owner', {
@@ -116,7 +121,8 @@ describe('friendLogHistoryRepository', () => {
                 cursor,
                 limit: 80,
                 excludedTypes: ['Unfriend']
-            })
+            }),
+            null
         );
     });
 });

@@ -15,6 +15,7 @@ import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
 import { resolveActingUserId } from '@/services/actingIdentityService';
 import { toast } from '@/services/toastService';
 import { useMyGroupsRevisionStore } from '@/state/myGroupsRevisionStore';
+import { useOwnerDataScope } from '@/state/ownerDataScope';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
 import { moveGroupInOrder, normalizeGroupOrder } from './myGroupsOrder';
@@ -54,7 +55,12 @@ function matchesSearch(group: MyGroupRow, query: string) {
 
 export function useMyGroupsPageState() {
     const { t } = useTranslation();
-    const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
+    const authUserId = useRuntimeStore((state) => state.auth.currentUserId);
+    // 视角账号：聚焦 → 聚焦账号（读它的群组、以它的身份发请求）；
+    // 单账号 → 会话账号。聚合态整页被 AccountBoundPageGate 挡住，不可达。
+    const ownerScope = useOwnerDataScope();
+    const currentUserId =
+        (ownerScope?.length === 1 ? ownerScope[0] : '') || authUserId;
     const registryPrefs = useRuntimeStore(
         (state) => state.hostCapabilities.registryPrefs
     );

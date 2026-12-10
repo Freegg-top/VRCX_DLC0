@@ -16,6 +16,7 @@ import {
     ServersSegment
 } from './ConnectionSegments';
 import { DesktopWidgetToggle } from './DesktopWidgetToggle';
+import { DlcxSegment } from './DlcxSegment';
 import { DoNotDisturbMenu } from './DoNotDisturbMenu';
 import { GameIsolationToggle } from './GameIsolationToggle';
 import {
@@ -100,6 +101,7 @@ export const StatusBarFooter = forwardRef<HTMLElement, StatusBarFooterProps>(
                         {connections}
                         {visibility.vrchat ? <VrchatSegment /> : null}
                         {visibility.steamvr ? <SteamVrSegment /> : null}
+                        {visibility.dlcx ? <DlcxSegment /> : null}
                         {visibility.instanceQueue ? (
                             <InstanceQueueSegment />
                         ) : null}

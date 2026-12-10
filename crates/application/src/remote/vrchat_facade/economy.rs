@@ -1,6 +1,7 @@
 use vrcx_0_application_core::Result;
 use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
 use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::economy::{
     balance_get_input, licensed_avatars_get_input, purchases_get_input, store_get_input,
     transactions_get_input,
@@ -9,12 +10,20 @@ use vrcx_0_vrchat_protocol::economy::{
 use super::VrchatRemoteFacade;
 
 impl VrchatRemoteFacade {
-    pub async fn licensed_avatars(&self, n: i32, offset: i32) -> Result<VrchatResponse> {
-        self.execute(
+    /// licensed（已授权）模型列表；`acting_user_id` 为 Some(其他已保存账号)
+    /// 时用该账号的隔离客户端取数（缺省 = 主会话，零回归）。
+    pub async fn licensed_avatars(
+        &self,
+        n: i32,
+        offset: i32,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        self.execute_as(
             "app__vrchat_economy_licensed_avatars_get",
             "Getting licensed avatars.",
             licensed_avatars_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), n, offset),
             VrchatScope::Vrchat,
+            acting_user_id,
         )
         .await
     }

@@ -25,6 +25,24 @@ use vrcx_0_persistence::DatabaseService;
 
 use crate::Result;
 
+/// 收藏 baseline 的「副账号取数」发送器（与 application-realtime 的
+/// `BaselineActingSend` 结构相同；该别名未从 crate 根导出，这里本地声明）。
+type BaselineActingSend = Arc<
+    dyn Fn(
+            vrcx_0_contracts::vrchat_api::VrchatRequest,
+            vrcx_0_contracts::vrchat_api::VrchatScope,
+        ) -> std::pin::Pin<
+            Box<
+                dyn std::future::Future<
+                        Output = vrcx_0_application_core::Result<
+                            vrcx_0_contracts::vrchat_api::VrchatResponse,
+                        >,
+                    > + Send,
+            >,
+        > + Send
+        + Sync,
+>;
+
 #[derive(Clone)]
 pub struct DesktopSocialRuntime {
     pub(crate) db: Arc<DatabaseService>,
@@ -145,6 +163,7 @@ impl DesktopSocialRuntime {
     pub async fn favorites_baseline(
         &self,
         input: SocialFavoritesBaselineInput,
+        acting_user_id: Option<vrcx_0_core::OwnerId>,
     ) -> Result<SocialFavoritesBaselineOutput> {
         let command = "app__social_favorites_baseline_get";
         self.diagnostics.record_command(
@@ -152,8 +171,35 @@ impl DesktopSocialRuntime {
             RuntimeOperationStatus::Running,
             "Favorites baseline started.",
         );
+        let acting = match self.acting_identity(acting_user_id.as_ref()) {
+            Some(owner) => {
+                let endpoint = self.acting.endpoint(owner)?;
+                let client = Arc::clone(&self.acting);
+                let send_owner = owner.clone();
+                let send: BaselineActingSend = Arc::new(
+                    move |request: vrcx_0_contracts::vrchat_api::VrchatRequest,
+                          scope: vrcx_0_contracts::vrchat_api::VrchatScope|
+                          -> std::pin::Pin<
+                        Box<
+                            dyn std::future::Future<
+                                    Output = vrcx_0_application_core::Result<
+                                        vrcx_0_contracts::vrchat_api::VrchatResponse,
+                                    >,
+                                > + Send,
+                        >,
+                    > {
+                        let client = Arc::clone(&client);
+                        let owner = send_owner.clone();
+                        Box::pin(async move { client.send(&owner, request, scope).await })
+                    },
+                );
+                Some((owner.clone(), endpoint, send))
+            }
+            None => None,
+        };
         let result =
-            build_favorites_baseline(self.authenticated.social_baseline_deps(), input).await;
+            build_favorites_baseline(self.authenticated.social_baseline_deps(), input, acting)
+                .await;
         match &result {
             Ok(output) => {
                 self.authenticated.update_favorites_baseline(output.clone());
@@ -267,6 +313,7 @@ impl DesktopSocialRuntime {
     pub async fn moderation_refresh(
         &self,
         input: ModerationSyncRefreshInput,
+        acting_user_id: Option<vrcx_0_core::OwnerId>,
     ) -> Result<ModerationSyncRefreshOutput> {
         let command = "app__moderation_sync_refresh";
         self.diagnostics.record_command(
@@ -274,10 +321,11 @@ impl DesktopSocialRuntime {
             RuntimeOperationStatus::Running,
             "Moderation snapshot refresh started.",
         );
-        let result = application::refresh_player_moderations(
+        let result = application::refresh_player_moderations_as(
             &self.moderation_sync,
             self.moderation_deps(),
             input,
+            acting_user_id,
         )
         .await;
         match &result {

@@ -39,7 +39,7 @@ function renderCollections(kind: FavoriteKind) {
     return renderHook(() =>
         useFavoritesCollectionsState({
             currentEndpoint: 'https://example.test',
-            currentUserId: 'usr_self',
+            targetUserId: 'usr_self',
             kind,
             loadAllRemoteDetails: false,
             selectedGroupKey: '',

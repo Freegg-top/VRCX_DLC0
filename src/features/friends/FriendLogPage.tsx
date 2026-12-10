@@ -1,7 +1,6 @@
 import { HistoryIcon, SearchXIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import {
     EmptyState,
     LoadingState,
@@ -15,14 +14,16 @@ import { FriendLogPageToolbar } from './components/FriendLogPageToolbar';
 import { FriendLogVirtualList } from './components/FriendLogVirtualList';
 import { useFriendLogPageController } from './useFriendLogPageController';
 
+/**
+ * 好友日志页（聚合 / 聚焦双态）。
+ *
+ * 聚合态合并各账号的好友日志（行尾挂账号纹章）；聚焦某个账号后只显示该账号的
+ * 好友日志。行级操作按行所属账号执行，聚合态下不会回退到活跃账号。
+ */
 export function FriendLogPage({
     embedded = false
 }: { embedded?: boolean } = {}) {
-    return (
-        <AccountBoundPageGate>
-            <FriendLogPageBody embedded={embedded} />
-        </AccountBoundPageGate>
-    );
+    return <FriendLogPageBody embedded={embedded} />;
 }
 
 function FriendLogPageBody({ embedded }: { embedded: boolean }) {

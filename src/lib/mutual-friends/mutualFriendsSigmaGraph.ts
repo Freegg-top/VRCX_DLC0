@@ -69,6 +69,8 @@ type MutualFriendsNodeAttributes = Record<string, unknown> & {
     label: string;
     lastFetchedAt: string | null;
     mutualCount: number;
+    /** 节点的真实 userId（画布上只显示 displayName）。 */
+    nodeId: string;
     optedOut: boolean;
     size: number;
     type: string;
@@ -352,6 +354,8 @@ export async function buildSigmaGraph({
         graph.addNode(node.id, {
             label: truncateMutualFriendLabel(node.label, 20),
             fullLabel: node.label,
+            // 节点上画的是显示名；id 只留给悬停卡片，方便和 VRChat 侧对照。
+            nodeId: node.id,
             size: baseSize,
             baseSize,
             degree: node.degree,

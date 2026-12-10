@@ -2,6 +2,7 @@ import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate
 import { PageScaffold } from '@/components/layout/PageScaffold';
 import { AvatarProviderSettingsDialog } from '@/components/search/AvatarProviderSettingsDialog';
 import { cn } from '@/lib/utils';
+import { useOwnerDataScopeKey } from '@/state/ownerDataScope';
 import { Tabs } from '@/ui/shadcn/tabs';
 
 import { SearchControlBand } from './components/SearchControlBand';
@@ -32,6 +33,8 @@ export function SearchPage({ embedded = false }: { embedded?: boolean } = {}) {
 
 function SearchPageContent({ embedded }: { embedded: boolean }) {
     const { config, filters, results } = useSearchPageController();
+    // 视角账号换了：热门页签的实例列表与好友数都按账号读，整块重挂载后重拉。
+    const ownerScopeKey = useOwnerDataScopeKey();
     const searchedByTab: Record<string, boolean> = {
         user: results.hasUserSearched,
         world: results.hasWorldSearched,
@@ -137,6 +140,7 @@ function SearchPageContent({ embedded }: { embedded: boolean }) {
                                 onClear={results.handleClearSearch}
                             />
                             <SearchHotTabPanel
+                                key={ownerScopeKey}
                                 active={filters.activeTab === 'hot'}
                             />
                         </div>

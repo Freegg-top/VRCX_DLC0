@@ -306,6 +306,16 @@ export const ConfigKeys = defineConfigKeys({
     statusBarClocks: { type: 'string', default: null },
     statusBarClockCount: { type: 'string', default: null },
 
+    // ── DLCX Cloud ───────────────────────────────────
+    // 键名沿用旧版 configs 表 (VRCX_oversee_*)，旧版安装升级后配置无缝继承。
+    // 默认值与 src/state/dlcxSettingsStore.ts 的 DLCX_FEATURE_DEFAULTS 保持一致:
+    // 功能开关默认开启, 数据上报涉及隐私默认关闭。
+    oversee_enableTrace: { type: 'bool', default: true },
+    oversee_enableWatchPush: { type: 'bool', default: true },
+    oversee_enableBlockAlerts: { type: 'bool', default: true },
+    oversee_ingestEnabled: { type: 'bool', default: false },
+    oversee_discoveryEnabled: { type: 'bool', default: false },
+
     // ── Game State ───────────────────────────────────
     lastGameOfflineAt: { type: 'string', default: null },
     lastGameSessionMs: { type: 'string', default: null },
@@ -373,5 +383,8 @@ export const SCREENSHOT_GALLERY_CONFIG_KEYS = Object.freeze({
 export const STATUS_BAR_CONFIG_KEYS = Object.freeze({
     visibility: 'VRCX_statusBarVisibility',
     clocks: 'VRCX_statusBarClocks',
-    clockCount: 'VRCX_statusBarClockCount'
+    clockCount: 'VRCX_statusBarClockCount',
+    // DLCX 云数据库连接指示的显隐。整体可见性仍写入 visibility (JSON)，
+    // 这里额外落一把独立键, 便于单读/单写与旧版 (oversee) 配置迁移。
+    dlcxVisibility: 'VRCX_statusBarDlcxVisibility'
 });

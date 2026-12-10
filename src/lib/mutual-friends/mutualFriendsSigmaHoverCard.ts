@@ -7,6 +7,8 @@ interface HoverCardNodeData {
     size: number;
     label?: string | null;
     fullLabel?: string;
+    /** 节点的真实 userId；标题是显示名时补一行 id 方便对照。 */
+    nodeId?: string;
     lastFetchedAt?: string | null;
     optedOut?: boolean;
     mutualCount?: number;
@@ -60,6 +62,11 @@ export function drawMutualFriendHoverCard(
     const lineGap = 3;
 
     const subLines: string[] = [];
+    // 标题是显示名时补一行 userId：节点上只画名字，id 留在卡片里供对照
+    // （拿不到名字的节点标题本身就是 id，不重复）。
+    if (data.nodeId && data.nodeId !== title) {
+        subLines.push(data.nodeId);
+    }
     if (Number.isFinite(data.mutualCount)) {
         subLines.push(`${data.mutualCount} ${strings.connections}`);
     }

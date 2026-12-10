@@ -64,8 +64,34 @@
         "remove_failed": "無法取消關注該玩家。",
         "actions": {
             "open_profile": "開啟 {name} 的玩家檔案",
-            "unwatch": "取消關注"
-        }
+            "unwatch": "取消關注",
+            "add_to_cloud_lookup": "將 {name} 新增至雲端查詢"
+        },
+        "source_cloud": "雲端",
+        "source_local": "本機",
+        "add": {
+            "label": "新增玩家",
+            "placeholder": "使用者 ID（usr_...）、資料連結或玩家名稱",
+            "hint": "支援貼上 VRChat 使用者 ID 或資料連結，也可輸入玩家名稱——符合的候選會展開在輸入框下方，點擊即可新增。",
+            "submit": "新增",
+            "resolving": "解析中…",
+            "candidates": "候選玩家",
+            "source_local": "本機",
+            "source_friend": "好友",
+            "source_vrc": "VRChat",
+            "invalid": "使用者 ID 需以 usr_ 開頭",
+            "duplicate": "該玩家已在關注名單中",
+            "not_found": "找不到該名稱的玩家：{name}",
+            "resolve_failed": "玩家名稱解析失敗，請改用使用者 ID 新增。",
+            "added": "已將 {name} 加入關注名單",
+            "failed": "新增關注失敗，請稍後再試。"
+        },
+        "cloud": {
+            "disabled_title": "雲端提醒未啟用",
+            "disabled_description": "設定 DLCX 卡密後，雲端觀測到關注玩家時會推送提醒；未設定也不影響本機動態追蹤。",
+            "open_settings": "前往 DLCX 設定"
+        },
+        "cloud_lookup_failed": "新增至雲端查詢失敗。"
     },
     "assistant": {
         "title": "社交 AI",
@@ -927,7 +953,16 @@
         }
     },
     "nav": {
-        "unsupported_items": "{count} 項待支援"
+        "unsupported_items": "{count} 項待支援",
+        "unsupported_dialog": {
+            "title": "待支援的導覽項目",
+            "description": "這些導覽項目來自舊版版面，目前版本尚未移植對應功能。可以清除它們，或先保留。",
+            "clean": "清除失效項目",
+            "cleaned": "已清除失效項目"
+        },
+        "unsupported_item": {
+            "explore_instances": "探索實例"
+        }
     },
     "nav_tooltip": {
         "friends_locations": "好友位置",
@@ -2510,7 +2545,8 @@
                     "friends_who_visited": "造訪過的好友"
                 },
                 "no_friend_data": "沒有好友造訪資料",
-                "friend_visits": "{count} 次造訪"
+                "friend_visits": "{count} 次造訪",
+                "name_not_cached": "名稱未快取，點擊查看世界詳情"
             },
             "mutual_friend": {
                 "tab_label": "共同好友關係圖",
@@ -3301,7 +3337,8 @@
                 "vr": "VR",
                 "media": "媒體",
                 "integrations": "整合",
-                "feedback": "意見回饋"
+                "feedback": "意見回饋",
+                "dlcx": "DLCX 監察"
             },
             "feedback": {
                 "title": "傳送意見回饋",
@@ -4184,6 +4221,66 @@
                 "placeholder": "搜尋設定",
                 "results": "設定搜尋結果",
                 "no_results": "沒有符合的設定"
+            },
+            "dlcx": {
+                "license": {
+                    "header": "DLCX 授權",
+                    "description": "使用 DLCX 授權金鑰存取雲端觀測 API。",
+                    "how_to_get": "金鑰取得：登入 freegg.top → 開啟 DLCX 控制台（api.freegg.top/dlcx/#/access）→ 我的接入 → 建立 API Token 即可取得。",
+                    "key_label": "授權金鑰",
+                    "key_description": "填寫後自動用於所有 DLCX 雲端請求，無需其他設定。",
+                    "key_placeholder": "貼上授權金鑰",
+                    "save": "儲存",
+                    "test": "測試連線",
+                    "status_label": "金鑰狀態",
+                    "status_unknown": "未驗證",
+                    "status_checking": "檢測中...",
+                    "status_ok": "有效",
+                    "status_invalid": "無效 (401)",
+                    "status_expired": "已過期 (403)",
+                    "status_offline": "離線",
+                    "saved": "授權金鑰已儲存",
+                    "not_configured": "請先填寫授權金鑰",
+                    "result_ok": "連線成功：授權有效",
+                    "result_invalid": "授權被拒絕：金鑰無效 (401)",
+                    "result_expired": "授權已吊銷或過期 (403)",
+                    "result_offline": "無法連線 DLCX 雲端服務"
+                },
+                "endpoint": {
+                    "header": "雲端位址",
+                    "base_label": "API 位址",
+                    "base_description": "留空恢復預設位址。",
+                    "save": "儲存",
+                    "saved": "雲端位址已儲存",
+                    "invalid": "API 位址無效（需為合法的 http(s) 位址）"
+                },
+                "data_reporting": {
+                    "header": "資料上報",
+                    "description": "在這裡管理你選擇向 DLCX 雲端上傳哪些資料的功能。所有上報功能均預設關閉，可隨時開啟或關閉。",
+                    "ingest": {
+                        "enable": "上報公開房間名單（內測）",
+                        "enable_description": "開啟後自動參與公開房間人數統計，可隨時關閉。開啟後自身資料將被隱藏，不會出現在 DLCX 觀測中。"
+                    },
+                    "discovery": {
+                        "enable": "匿名探索世界",
+                        "enable_description": "僅上報目前世界 ID；不上傳使用者 ID、實例 ID、好友、名單或位置歷史"
+                    }
+                },
+                "features": {
+                    "header": "功能開關",
+                    "trace": "觀測歷史",
+                    "trace_description": "控制使用者卡片中雲端觀測資訊的顯示。",
+                    "watch_push": "關注提醒",
+                    "watch_push_description": "關注名單中的使用者被觀測到時推送提醒。",
+                    "block_alerts": "黑名單提醒",
+                    "block_alerts_description": "被封鎖的使用者出現在附近時提醒。"
+                },
+                "onboarding": {
+                    "header": "新手導覽",
+                    "replay_label": "重播功能導覽：",
+                    "replay_button": "重播導覽",
+                    "coming_soon": "即將支援"
+                }
             }
         },
         "dashboard": {
@@ -4849,6 +4946,18 @@
             "empty_title": "還沒有群組",
             "empty_description": "你在 VRChat 中加入的群組會顯示在這裡。",
             "empty_search": "沒有符合的群組。"
+        },
+        "dlcx": {
+            "push": {
+                "watch_title": "{name} 出現在 {world}",
+                "watch_with": "與 {names} 同房",
+                "watch_with_more": "與 {names} 等 {count} 人同房",
+                "block_title": "黑名單用戶出現：{name}",
+                "block_world": "位置：{world}",
+                "block_roster": "在場：{names}",
+                "license_invalid": "DLCX License 無效（401），即時流已停止",
+                "license_expired": "DLCX License 已過期或被吊銷（403），即時流已停止"
+            }
         }
     },
     "dialog": {
@@ -5041,7 +5150,12 @@
                 "instance_age_restricted": "年齡限制",
                 "instance_age_restricted_tooltip": "在有年齡限制的房間中",
                 "show_mutual_friends": "顯示共同好友",
-                "show_discord_connections": "顯示 Discord 連結"
+                "show_discord_connections": "顯示 Discord 連結",
+                "cloud_observation": "雲端觀測",
+                "cloud_observation_last": "最近出現 {last}",
+                "cloud_observation_tooltip": "雲端觀測共 {count} 筆記錄，最近一次 {last}",
+                "cloud_observation_tooltip_last": "最近一次雲端觀測 {last}",
+                "cloud_observation_none": "暫無雲端觀測記錄（未設定/無資料/已隱藏）"
             },
             "groups": {
                 "header": "群組",
@@ -7899,7 +8013,15 @@
         "desktop_widget_off": "桌面疊加介面已關閉",
         "desktop_widget_on": "桌面疊加介面已開啟",
         "desktop_widget_click_through": "桌面疊加介面已開啟（滑鼠穿透）",
-        "desktop_widget_failed": "無法更新桌面疊加介面"
+        "desktop_widget_failed": "無法更新桌面疊加介面",
+        "dlcx": "雲端",
+        "dlcx_invalid": "雲端: 金鑰無效",
+        "dlcx_expired": "雲端: 授權過期",
+        "dlcx_live": "雲端: 即時線上",
+        "dlcx_connecting": "雲端: 連線中",
+        "dlcx_paused": "雲端: 已暫停",
+        "dlcx_error": "雲端: 連線失敗",
+        "dlcx_api": "DLCX API: {apiBase}"
     },
     "component": {
         "favorite_action_menu": {
@@ -8454,7 +8576,10 @@
                 "offline": "離線"
             }
         },
-        "relogin": "重新登入"
+        "relogin": "重新登入",
+        "focused": {
+            "acting_write_locked": "聚焦帳號暫不支援此操作，請切回目前登入帳號"
+        }
     },
     "friend_network": {
         "header": "好友的好友",

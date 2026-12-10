@@ -19,6 +19,7 @@ export function createGalleryAssetActions({
     FILE_TABS,
     UPLOAD_ASPECT_RATIOS,
     activeTab,
+    actingUserId,
     confirm,
     cropRequest,
     currentEndpoint,
@@ -51,7 +52,10 @@ export function createGalleryAssetActions({
     function getAuthTarget() {
         return {
             userId: currentUserId || '',
-            endpoint: currentEndpoint || ''
+            endpoint: currentEndpoint || '',
+            // 聚焦副号时读命令以副号发出：目标必须带上它，
+            // 否则聚焦切换后旧账号的飞行响应会被当成当前视图的数据。
+            actingUserId
         };
     }
     function setTabLoading(tab: GalleryAssetTab, value: boolean) {
@@ -107,7 +111,10 @@ export function createGalleryAssetActions({
         setTabLoading('prints', true);
         try {
             const { json } = await mediaRepository.getPrints({
-                userId: currentUserId || '',
+                // 打印列表的账号在请求路径里（prints/user/{userId}）：
+                // 只切动作身份不够，路径上的 userId 也必须是当前读取账号，
+                // 否则聚焦副号时仍然会拿回会话账号的打印。
+                userId: actingUserId || currentUserId || '',
                 n: 100
             });
             const rows = Array.isArray(json) ? [...json] : [];

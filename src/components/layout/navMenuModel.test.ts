@@ -198,7 +198,8 @@ describe('navMenuModel migrated layout', () => {
 
         // friend-network / friend-groups / charts-friend-activity /
         // charts-hot-worlds / cloud-lookup 已移植：不再算「待支持」，
-        // 迁移过来的布局里直接可用。explore-instances 仍待支持。
+        // 迁移过来的布局里直接可用。explore-instances 仍待支持
+        // （charts-instance / direct-access 的解析见下面各自的用例）。
         expect(model.unsupportedKeys).toEqual(['explore-instances']);
         expect(
             model.menuItems.some(
@@ -271,5 +272,92 @@ describe('navMenuModel migrated layout', () => {
         ]);
 
         expect(model.unsupportedKeys).toEqual([]);
+    });
+
+    it('resolves the legacy charts-instance key to charts-friend-activity', async () => {
+        const model = await loadStoredLayout([
+            { type: 'item', key: 'charts-instance' }
+        ]);
+
+        // 旧版「实例活动」图表页，新版已移植（只是 key 换了）：直接可用。
+        expect(model.unsupportedKeys).toEqual([]);
+        expect(model.layout).toContainEqual({
+            type: 'item',
+            key: 'charts-friend-activity'
+        });
+        expect(
+            model.menuItems.some(
+                (item) => item.index === 'charts-friend-activity'
+            )
+        ).toBe(true);
+    });
+
+    it('keeps a single entry when both the legacy and the new key are present', async () => {
+        const model = await loadStoredLayout([
+            { type: 'item', key: 'charts-instance' },
+            { type: 'item', key: 'charts-friend-activity' }
+        ]);
+
+        const entries = model.layout.filter(
+            (entry) =>
+                entry.type === 'item' && entry.key === 'charts-friend-activity'
+        );
+        expect(entries).toHaveLength(1);
+    });
+
+    it('hides the aliased key when the legacy key is hidden', async () => {
+        mocks.getString.mockResolvedValue(
+            JSON.stringify({
+                layout: [{ type: 'item', key: 'charts-instance' }],
+                hiddenKeys: ['charts-instance']
+            })
+        );
+
+        const model = await loadNavMenuModel({
+            dashboards: [],
+            t: createTranslate()
+        });
+
+        expect(model.hiddenKeys).toEqual(['charts-friend-activity']);
+        expect(
+            model.layout.some(
+                (entry) =>
+                    entry.type === 'item' &&
+                    entry.key === 'charts-friend-activity'
+            )
+        ).toBe(false);
+        expect(model.unsupportedKeys).toEqual([]);
+    });
+
+    it('keeps a legacy direct-access entry as an action entry', async () => {
+        const model = await loadStoredLayout([
+            { type: 'item', key: 'direct-access' }
+        ]);
+
+        expect(model.unsupportedKeys).toEqual([]);
+        const entry = model.menuItems.find(
+            (item) => item.index === 'direct-access'
+        );
+        expect(entry?.action).toEqual({ type: 'direct-access' });
+        expect(entry?.icon).toBe('lucide:Compass');
+        expect(entry?.labelKey).toBe('prompt.direct_access_omni.header');
+    });
+
+    it('does not add direct-access to a layout that never had it', async () => {
+        const model = await loadStoredLayout([{ type: 'item', key: 'feed' }]);
+
+        // 动作型条目不会自动出现在每个人的导航里…
+        expect(
+            model.layout.some(
+                (entry) =>
+                    entry.type === 'item' && entry.key === 'direct-access'
+            )
+        ).toBe(false);
+        // …但它是可解析的定义（自定义导航里可以手动加）。
+        expect(
+            model.definitions.some(
+                (definition) => definition.key === 'direct-access'
+            )
+        ).toBe(true);
     });
 });
