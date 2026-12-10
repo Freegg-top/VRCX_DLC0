@@ -3,6 +3,7 @@ import {
     normalizeFeedId
 } from '@/components/feed/feedRows';
 import type { FeedRow } from '@/components/feed/feedTypes';
+import { resolveAccountScopeMode } from '@/shared/accounts/accountScopePolicy';
 import type { AccountRecord } from '@/shared/accounts/identity';
 
 /**
@@ -44,8 +45,11 @@ export function accountHasFeedData(account: AccountRecord): boolean {
 /**
  * 解析 Feed 的账号范围。
  *
- * 聚焦态只查聚焦账号；合流态在账号列表 ≥2 时走归并，
- * 且只对「有数据」的账号发请求（当前活跃账号始终参与，保证实时行有归属）。
+ * 三态判定（聚焦 / 聚合 / 单账号）走 accountScopePolicy，与 ownerDataScope /
+ * 通知 / 玩家管理同源；这里只保留 Feed 自己的差异化细节：
+ *
+ * - 聚焦态只查聚焦账号（聚焦的就是当前账号时复用现有单账号查询，零改动）；
+ * - 聚合态只对「有数据」的账号发请求（当前活跃账号始终参与，保证实时行有归属）。
  */
 export function resolveFeedAccountScope({
     accounts,
@@ -58,17 +62,22 @@ export function resolveFeedAccountScope({
 }): FeedAccountScope {
     const current = normalizeFeedId(currentUserId);
     const focused = normalizeFeedId(focusedUserId);
+    // 调用方（useFeedRows）在多账号 UI 不可见时传空账号列表并清空聚焦态，
+    // 所以「账号数 ≥ 2」在这里等价于「多账号 UI 可见」。
+    const mode = resolveAccountScopeMode({
+        multiAccountUi: accounts.length >= 2,
+        focusedUserId
+    });
 
-    if (focused) {
-        // 聚焦当前账号等价于现有单账号查询，保持零改动。
-        if (focused === current) {
-            return { kind: 'single' };
-        }
-        return { kind: 'multi', ownerUserIds: [focused] };
+    if (mode === 'single') {
+        return { kind: 'single' };
     }
 
-    if (accounts.length < 2) {
-        return { kind: 'single' };
+    if (mode === 'focused') {
+        // 聚焦当前账号等价于现有单账号查询，保持零改动。
+        return focused === current
+            ? { kind: 'single' }
+            : { kind: 'multi', ownerUserIds: [focused] };
     }
 
     const ownerUserIds: string[] = [];

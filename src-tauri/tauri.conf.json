@@ -1,6 +1,6 @@
 {
     "$schema": "https://schema.tauri.app/config/2",
-    "productName": "VRCX-0",
+    "productName": "VRCX_DLC0",
     "version": "2.36.0",
     "identifier": "com.vrcx-0.app",
     "build": {
@@ -31,7 +31,7 @@
             {
                 "label": "main",
                 "create": false,
-                "title": "VRCX-0",
+                "title": "VRCX_DLC0",
                 "width": 1024,
                 "height": 768,
                 "minWidth": 320,
@@ -44,7 +44,7 @@
         "trayIcon": {
             "id": "main",
             "iconPath": "icons/icon.png",
-            "tooltip": "VRCX-0"
+            "tooltip": "VRCX_DLC0"
         }
     },
     "bundle": {

@@ -443,6 +443,11 @@ pub struct SecondarySelfUpdateProjection {
     /// 架构边界：公开 JSON 载荷在类型上用 RawJson 显式标注）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub badges: Option<Vec<vrcx_0_core::json::RawJson>>,
+    /// 该账号自己的信任等级（`Trusted User` / `Known User` / `User` /
+    /// `New User` / `Visitor`）。只在档案补拉 / 自身 user-update 后带上：
+    /// 自卡的信任档配色与装扮同源，不能等 30 秒轮询。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trust_level: Option<String>,
     /// 产生本投影的时间（RFC3339）。
     pub updated_at: String,
 }
@@ -1336,6 +1341,7 @@ impl SecondaryRealtimeRuntime {
             banner_color: snapshot.banner_color.clone(),
             icon_url: snapshot.icon_url.clone(),
             badges: snapshot.badges.clone(),
+            trust_level: snapshot.trust_level.clone(),
             updated_at: Utc::now().to_rfc3339(),
         });
     }

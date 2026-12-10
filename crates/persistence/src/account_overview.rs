@@ -94,6 +94,10 @@ mod tests;
 /// 档案字段（签名 / 头像框 / 铭牌特效 / 资料特效 / 横幅 / 图标 / 徽章）来自
 /// `profile_json`，由 `AccountFriendEntry::apply_profile_json` 平铺；解析失败
 /// 整组保持 None，不影响在场字段与名册本身。
+///
+/// 信任等级来自 `trust_level` 列（温备同步 / 主通道 upsert 写入，词表与
+/// VRChat 用户档案一致）。列缺失由 `ensure_realtime_tables` 的幂等迁移补上，
+/// NULL / 空串统一归一成 None（前端按「未知」处理）。
 pub fn account_friend_roster_rows(
     db: &DatabaseService,
     owner_user_id: &str,
@@ -114,6 +118,7 @@ pub fn account_friend_roster_rows(
          (SELECT g.location FROM {user_prefix}_feed_gps g WHERE g.user_id = c.user_id ORDER BY COALESCE(julianday(g.created_at), 0) DESC, g.id DESC LIMIT 1), \
          (SELECT g.created_at FROM {user_prefix}_feed_gps g WHERE g.user_id = c.user_id ORDER BY COALESCE(julianday(g.created_at), 0) DESC, g.id DESC LIMIT 1), \
          p.state, p.location, p.updated_at, \
+         COALESCE(c.trust_level, ''), \
          c.profile_json \
          FROM {user_prefix}_friend_log_current c \
          LEFT JOIN {user_prefix}_friend_presence_state p ON p.user_id = c.user_id \
@@ -149,6 +154,7 @@ pub fn account_friend_roster_rows(
             let snapshot_state = text_column(7).map(|value| value.to_ascii_lowercase());
             let snapshot_location = text_column(8);
             let snapshot_updated_at = text_column(9);
+            let trust_level = text_column(10);
             let (state, location, last_seen_at) = prefer_presence_snapshot(
                 feed_state,
                 feed_created_at,
@@ -162,6 +168,7 @@ pub fn account_friend_roster_rows(
                 user_id,
                 display_name,
                 avatar_url,
+                trust_level,
                 state,
                 location,
                 last_seen_at,
@@ -179,7 +186,7 @@ pub fn account_friend_roster_rows(
                 age_verified: None,
                 allow_avatar_copying: None,
             };
-            entry.apply_profile_json(row.get(10).and_then(|value| value.as_str()));
+            entry.apply_profile_json(row.get(11).and_then(|value| value.as_str()));
             Some(entry)
         })
         .collect())

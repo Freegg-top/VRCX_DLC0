@@ -5,6 +5,7 @@ use std::{collections::HashSet, time::Duration};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vrcx_0_application_core::{Error, Result};
+use vrcx_0_core::OwnerId;
 
 const NOTIFICATION_MARK_SEEN_MAX_RETRIES: usize = 3;
 const NOTIFICATION_MARK_SEEN_BASE_DELAY: Duration = Duration::from_millis(1_000);
@@ -22,6 +23,10 @@ pub struct NotificationMarkSeenBatchItem {
 pub struct NotificationMarkSeenBatchInput {
     #[serde(default)]
     pub items: Vec<NotificationMarkSeenBatchItem>,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号标记
+    /// 本地分表与远端已读。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq, specta::Type)]
@@ -281,7 +286,10 @@ mod tests {
     ) -> NotificationMarkSeenBatchResult {
         mark_notifications_seen_batch_with_delay(
             actions,
-            NotificationMarkSeenBatchInput { items },
+            NotificationMarkSeenBatchInput {
+                items,
+                acting_user_id: None,
+            },
             Duration::ZERO,
         )
         .await

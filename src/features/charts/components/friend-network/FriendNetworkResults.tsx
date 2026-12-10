@@ -1,7 +1,7 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import type { FriendNetworkPoolUser } from '@/features/charts/friend-network/friendNetworkPool';
+import type { FriendNetworkResultUser } from '@/features/charts/friend-network/friendNetworkCloud';
 import { Button } from '@/ui/shadcn/button';
 import {
     Select,
@@ -22,16 +22,21 @@ export function FriendNetworkResults({
     rows,
     selectedFriendId,
     selectedFriendName,
-    totalCount
+    totalCount,
+    cloudPredictionCount = 0,
+    cloudLoading = false
 }: {
     metLoaded: boolean;
     onPageChange: (page: number) => void;
     onPageSizeChange: (pageSize: number) => void;
     page: { num: number; size: number; sizes: number[]; total: number };
-    rows: FriendNetworkPoolUser[];
+    rows: FriendNetworkResultUser[];
     selectedFriendId: string;
     selectedFriendName: string;
     totalCount: number;
+    /** 本次查询里云端预测行的总数（0 = 没有云端来源）。 */
+    cloudPredictionCount?: number;
+    cloudLoading?: boolean;
 }) {
     const { t } = useTranslation();
 
@@ -50,22 +55,48 @@ export function FriendNetworkResults({
         );
     }
 
+    const hasCloudRows = cloudPredictionCount > 0;
+    // 分页可能把两类行切到不同页：只在当前页第一次出现云端行时插入分隔标题。
+    const firstCloudIndex = rows.findIndex((row) => row.source === 'cloud');
+
     return (
         <>
             <span className="text-sm">
-                {t('friend_network.metfof_summary_local', {
-                    name: selectedFriendName,
-                    total: totalCount
-                })}
+                {t(
+                    hasCloudRows
+                        ? 'friend_network.metfof_summary'
+                        : 'friend_network.metfof_summary_local',
+                    {
+                        name: selectedFriendName,
+                        total: totalCount
+                    }
+                )}
             </span>
+            {hasCloudRows ? (
+                <p className="text-muted-foreground text-xs">
+                    {t('friend_network.cloud_predict_note')}
+                </p>
+            ) : null}
+            {cloudLoading && !hasCloudRows ? (
+                <p className="text-muted-foreground text-xs">
+                    {t('common.loading')}
+                </p>
+            ) : null}
             {rows.length === 0 ? (
                 <p className="text-muted-foreground py-2 text-center text-sm">
                     {t('friend_network.metfof_empty')}
                 </p>
             ) : (
                 <div role="list" className="flex flex-col gap-2">
-                    {rows.map((user) => (
-                        <FriendNetworkResultRow key={user.userId} user={user} />
+                    {rows.map((user, index) => (
+                        <div key={user.userId} className="flex flex-col gap-2">
+                            {index === firstCloudIndex ? (
+                                <p className="text-muted-foreground pt-1 text-xs font-medium">
+                                    {t('friend_network.cloud_predict_badge')}
+                                </p>
+                            ) : null}
+                            <FriendNetworkResultRow user={user} />
+                        </div>
                     ))}
                 </div>
             )}

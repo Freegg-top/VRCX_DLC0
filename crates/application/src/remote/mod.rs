@@ -14,6 +14,7 @@ pub use vrcx_0_contracts::vrchat_requests::{
     CalendarListParams, EmojiLoopStyle, EmojiUploadParams, GroupCalendarEventAccessType,
     GroupCalendarEventMutation, GroupCalendarRecurrence, GroupCalendarRecurrenceEnd,
     GroupCalendarRecurrenceFrequency, GroupSearchParams, ImageAnimationStyle, ImageMaskTag,
+    InfoPushContentParams, InfoPushListParams, InstanceAnnouncementRequest,
     InstanceCreateGroupAccessType, InstanceCreateMinimumAvatarPerformance, InstanceCreateRegion,
     InstanceCreateRequest, InstanceCreateType, InventoryItemUpdateRequest, InventoryListParams,
     InventoryOrder, InviteMessageType, MediaAssetUploadRequest, MediaFileListParams, MediaFileTag,

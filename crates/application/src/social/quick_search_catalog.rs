@@ -170,6 +170,11 @@ pub enum QuickSearchRemoteSource {
 pub trait QuickSearchDetailStore: Send + Sync {
     fn user_memos(&self) -> Result<Vec<(String, String)>>;
     fn user_notes(&self, owner: OwnerId) -> Result<Vec<(String, String)>>;
+    /// 该账号的本地好友名册（`{prefix}_friend_log_current`）。
+    ///
+    /// 多账号快速搜索按 owner 逐个读取各自分表再合并；未显式指定 owner
+    /// 范围的单账号路径不会调用。
+    fn friend_roster(&self, owner: OwnerId) -> Result<Vec<FriendRecord>>;
 }
 
 pub struct QuickSearchSources {
@@ -225,8 +230,35 @@ impl QuickSearchRuntime {
         input: QuickSearchQueryInput,
         friend_snapshot: Option<RealtimeFriendSnapshot>,
     ) -> Result<QuickSearchQueryOutput> {
+        self.query_for_owners(input, friend_snapshot, None).await
+    }
+
+    /// 快速搜索（按 owner 范围）。
+    ///
+    /// `owner_user_ids` 为 None / 空列表时保持现状（单账号，取当前会话）；
+    /// Some(非空) 时跨账号聚合：好友名册与备忘录按 owner 逐个读取各自分表
+    /// 后合并，结果沿用既有的稳定排序（前缀 → 归一化名称 → id）。
+    ///
+    /// 远端来源（自己的头像 / 世界 / 收藏 / 群组）只能取活跃会话：
+    /// owner 范围包含活跃账号时才加载，否则只返回本地结果并标记 Partial。
+    pub async fn query_for_owners(
+        &self,
+        input: QuickSearchQueryInput,
+        friend_snapshot: Option<RealtimeFriendSnapshot>,
+        owner_user_ids: Option<Vec<OwnerId>>,
+    ) -> Result<QuickSearchQueryOutput> {
         let command = "app__quick_search_query";
-        let scope = GATE.require_active(&self.inner.auth_scope)?;
+        let scope = self.inner.auth_scope.snapshot();
+        let active = scope.active && !scope.current_user_id.trim().is_empty();
+        let explicit_owners = normalize_owner_scope(&owner_user_ids);
+        let multi_owner = !explicit_owners.is_empty();
+        let owners = if multi_owner {
+            explicit_owners
+        } else if active {
+            vec![OwnerId::new(scope.current_user_id.clone())]
+        } else {
+            Vec::new()
+        };
         let query = normalize_search_text(&input.query);
         if query.is_empty() {
             return Ok(QuickSearchQueryOutput::empty());
@@ -251,39 +283,71 @@ impl QuickSearchRuntime {
                     HashMap::new()
                 }
             };
-            let notes = match self
-                .inner
-                .detail_store
-                .user_notes(OwnerId::new(scope.current_user_id.clone()))
-            {
-                Ok(rows) => rows.into_iter().collect::<HashMap<_, _>>(),
-                Err(error) => {
-                    failures += 1;
-                    tracing::debug!(error = %error, "quick search user notes failed");
-                    HashMap::new()
+            let mut notes = HashMap::new();
+            for owner in &owners {
+                match self.inner.detail_store.user_notes(owner.clone()) {
+                    Ok(rows) => {
+                        // 稳定合并：owner 已排序去重，同一好友取第一个非空备注。
+                        for (user_id, note) in rows {
+                            notes.entry(user_id).or_insert(note);
+                        }
+                    }
+                    Err(error) => {
+                        failures += 1;
+                        tracing::debug!(
+                            error = %error,
+                            owner = owner.as_str(),
+                            "quick search user notes failed"
+                        );
+                    }
                 }
-            };
+            }
             (memos, notes)
         } else {
             (HashMap::new(), HashMap::new())
         };
 
-        let friends = friend_snapshot
-            .filter(|snapshot| friend_snapshot_matches_scope(snapshot, &scope))
-            .map(|snapshot| {
-                search_friends(
-                    snapshot.friends_by_id.into_values(),
-                    &memo_by_user_id,
-                    &note_by_user_id,
-                    &query,
-                )
-            })
-            .unwrap_or_default();
+        let friends = if multi_owner {
+            let records = collect_friend_records(
+                self.inner.detail_store.as_ref(),
+                friend_snapshot,
+                &scope,
+                &owners,
+                active,
+                &mut failures,
+            );
+            search_friends(records, &memo_by_user_id, &note_by_user_id, &query)
+        } else {
+            friend_snapshot
+                .filter(|snapshot| friend_snapshot_matches_scope(snapshot, &scope))
+                .map(|snapshot| {
+                    search_friends(
+                        snapshot.friends_by_id.into_values(),
+                        &memo_by_user_id,
+                        &note_by_user_id,
+                        &query,
+                    )
+                })
+                .unwrap_or_default()
+        };
 
         let mut output = QuickSearchQueryOutput {
             friends,
             ..QuickSearchQueryOutput::empty()
         };
+
+        // 远端来源只属于活跃会话：owner 范围必须覆盖活跃账号。
+        let remote_allowed = active
+            && (!multi_owner
+                || owners
+                    .iter()
+                    .any(|owner| owner.as_str() == scope.current_user_id.trim()));
+        if input.include_remote && !remote_allowed {
+            failures += 1;
+            tracing::debug!(
+                "quick search remote sources skipped: the active account is outside the owner scope"
+            );
+        }
 
         if can_search_details {
             let local_worlds = match self.inner.world_cache.search_summaries(&query, 16) {
@@ -299,7 +363,7 @@ impl QuickSearchRuntime {
                 }
             };
 
-            if !input.include_remote {
+            if !input.include_remote || !remote_allowed {
                 output.favorite_worlds = local_worlds;
             } else {
                 let remote = self.remote_catalog(&scope).await?;
@@ -338,7 +402,11 @@ impl QuickSearchRuntime {
             }
         }
 
-        GATE.ensure_matches(&self.inner.auth_scope, &scope)?;
+        // 只有真正读取过活跃会话远端来源时才校验会话代次；纯本地搜索
+        // （例如聚焦非活跃账号）不再被 require_active 硬门拦住。
+        if active {
+            GATE.ensure_matches(&self.inner.auth_scope, &scope)?;
+        }
         let partial = failures > 0;
         output.status = if partial {
             QuickSearchQueryStatus::Partial
@@ -950,6 +1018,70 @@ fn friend_snapshot_matches_scope(
     snapshot.current_user_id == scope.current_user_id && snapshot.endpoint == scope.endpoint
 }
 
+/// 归一化 owner 范围：去空白、去重、按字典序排序（稳定合并的前提）。
+fn normalize_owner_scope(owner_user_ids: &Option<Vec<OwnerId>>) -> Vec<OwnerId> {
+    let Some(owner_user_ids) = owner_user_ids else {
+        return Vec::new();
+    };
+    let mut owners: Vec<OwnerId> = owner_user_ids
+        .iter()
+        .map(|owner| OwnerId::new(owner.as_str().trim().to_string()))
+        .filter(|owner| !owner.is_empty())
+        .collect();
+    owners.sort();
+    owners.dedup();
+    owners
+}
+
+/// 多账号好友来源：活跃账号的实时名册优先，其后按 owner 字典序合并各分表
+/// `{prefix}_friend_log_current`，按好友 id 去重（先到先得，保证稳定）。
+fn collect_friend_records(
+    detail_store: &dyn QuickSearchDetailStore,
+    friend_snapshot: Option<RealtimeFriendSnapshot>,
+    scope: &RuntimeAuthScopeSnapshot,
+    owners: &[OwnerId],
+    active: bool,
+    failures: &mut usize,
+) -> Vec<FriendRecord> {
+    let mut friends = Vec::new();
+    let mut seen = HashSet::new();
+    let active_in_scope = active
+        && owners
+            .iter()
+            .any(|owner| owner.as_str() == scope.current_user_id.trim());
+    if active_in_scope {
+        if let Some(snapshot) =
+            friend_snapshot.filter(|snapshot| friend_snapshot_matches_scope(snapshot, scope))
+        {
+            for friend in snapshot.friends_by_id.into_values() {
+                if seen.insert(friend.id.clone()) {
+                    friends.push(friend);
+                }
+            }
+        }
+    }
+    for owner in owners {
+        match detail_store.friend_roster(owner.clone()) {
+            Ok(rows) => {
+                for row in rows {
+                    if seen.insert(row.id.clone()) {
+                        friends.push(row);
+                    }
+                }
+            }
+            Err(error) => {
+                *failures += 1;
+                tracing::debug!(
+                    error = %error,
+                    owner = owner.as_str(),
+                    "quick search friend roster failed"
+                );
+            }
+        }
+    }
+    friends
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1104,5 +1236,169 @@ mod tests {
 
         assert_eq!(projected.id, "wrld_1");
         assert_eq!(projected.seed_data["id"], json!("wrld_1"));
+    }
+
+    struct FakeDetailStore {
+        rosters: HashMap<String, Vec<FriendRecord>>,
+        roster_failures: Vec<String>,
+    }
+
+    impl QuickSearchDetailStore for FakeDetailStore {
+        fn user_memos(&self) -> Result<Vec<(String, String)>> {
+            Ok(Vec::new())
+        }
+
+        fn user_notes(&self, _owner: OwnerId) -> Result<Vec<(String, String)>> {
+            Ok(Vec::new())
+        }
+
+        fn friend_roster(&self, owner: OwnerId) -> Result<Vec<FriendRecord>> {
+            if self
+                .roster_failures
+                .iter()
+                .any(|failed| failed == owner.as_str())
+            {
+                return Err(Error::Custom(format!(
+                    "roster failed for {}",
+                    owner.as_str()
+                )));
+            }
+            Ok(self
+                .rosters
+                .get(owner.as_str())
+                .cloned()
+                .unwrap_or_default())
+        }
+    }
+
+    fn friend(id: &str, name: &str) -> FriendRecord {
+        FriendRecord {
+            id: id.into(),
+            display_name: name.into(),
+            ..FriendRecord::default()
+        }
+    }
+
+    fn scope_for(user_id: &str) -> RuntimeAuthScopeSnapshot {
+        RuntimeAuthScopeSnapshot {
+            current_user_id: user_id.into(),
+            endpoint: "https://api.vrchat.cloud/api/1".into(),
+            generation: 1,
+            active: true,
+        }
+    }
+
+    #[test]
+    fn owner_scope_is_trimmed_sorted_and_deduplicated() {
+        assert!(normalize_owner_scope(&None).is_empty());
+        assert!(normalize_owner_scope(&Some(Vec::new())).is_empty());
+
+        let owners = normalize_owner_scope(&Some(vec![
+            OwnerId::new(" usr_b "),
+            OwnerId::new("usr_a"),
+            OwnerId::new("usr_b"),
+            OwnerId::new("   "),
+        ]));
+
+        assert_eq!(
+            owners.iter().map(OwnerId::as_str).collect::<Vec<_>>(),
+            ["usr_a", "usr_b"]
+        );
+    }
+
+    #[test]
+    fn friend_records_prefer_the_live_snapshot_then_sorted_owner_rosters() {
+        let store = FakeDetailStore {
+            rosters: HashMap::from([
+                (
+                    "usr_a".into(),
+                    vec![
+                        friend("usr_shared", "Roster A"),
+                        friend("usr_a_only", "A Only"),
+                    ],
+                ),
+                (
+                    "usr_b".into(),
+                    vec![
+                        friend("usr_shared", "Roster B"),
+                        friend("usr_b_only", "B Only"),
+                    ],
+                ),
+            ]),
+            roster_failures: Vec::new(),
+        };
+        let scope = scope_for("usr_a");
+        let snapshot = RealtimeFriendSnapshot {
+            current_user_id: "usr_a".into(),
+            endpoint: scope.endpoint.clone(),
+            friends_by_id: HashMap::from([("usr_shared".into(), friend("usr_shared", "Live"))]),
+            ..RealtimeFriendSnapshot::default()
+        };
+        let owners = vec![OwnerId::new("usr_a"), OwnerId::new("usr_b")];
+        let mut failures = 0;
+
+        let records =
+            collect_friend_records(&store, Some(snapshot), &scope, &owners, true, &mut failures);
+
+        assert_eq!(failures, 0);
+        assert_eq!(
+            records
+                .iter()
+                .map(|record| record.id.as_str())
+                .collect::<Vec<_>>(),
+            ["usr_shared", "usr_a_only", "usr_b_only"]
+        );
+        assert_eq!(records[0].display_name.as_str(), "Live");
+    }
+
+    #[test]
+    fn friend_records_skip_the_live_snapshot_when_the_active_account_is_out_of_scope() {
+        let store = FakeDetailStore {
+            rosters: HashMap::from([("usr_b".into(), vec![friend("usr_b_only", "B Only")])]),
+            roster_failures: Vec::new(),
+        };
+        let scope = scope_for("usr_a");
+        let snapshot = RealtimeFriendSnapshot {
+            current_user_id: "usr_a".into(),
+            endpoint: scope.endpoint.clone(),
+            friends_by_id: HashMap::from([("usr_live".into(), friend("usr_live", "Live"))]),
+            ..RealtimeFriendSnapshot::default()
+        };
+        let owners = vec![OwnerId::new("usr_b")];
+        let mut failures = 0;
+
+        let records =
+            collect_friend_records(&store, Some(snapshot), &scope, &owners, true, &mut failures);
+
+        assert_eq!(failures, 0);
+        assert_eq!(
+            records
+                .iter()
+                .map(|record| record.id.as_str())
+                .collect::<Vec<_>>(),
+            ["usr_b_only"]
+        );
+    }
+
+    #[test]
+    fn friend_roster_failures_are_counted_and_do_not_drop_other_owners() {
+        let store = FakeDetailStore {
+            rosters: HashMap::from([("usr_b".into(), vec![friend("usr_b_only", "B Only")])]),
+            roster_failures: vec!["usr_a".into()],
+        };
+        let scope = scope_for("usr_a");
+        let owners = vec![OwnerId::new("usr_a"), OwnerId::new("usr_b")];
+        let mut failures = 0;
+
+        let records = collect_friend_records(&store, None, &scope, &owners, true, &mut failures);
+
+        assert_eq!(failures, 1);
+        assert_eq!(
+            records
+                .iter()
+                .map(|record| record.id.as_str())
+                .collect::<Vec<_>>(),
+            ["usr_b_only"]
+        );
     }
 }

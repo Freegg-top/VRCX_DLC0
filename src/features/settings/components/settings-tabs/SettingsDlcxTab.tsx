@@ -1,5 +1,5 @@
 // 设置页 DLCX 页 (移植自旧版 views/Settings/components/Tabs/DLCXTab.vue):
-// 授权 / 云端地址 / 数据上报 / 功能开关 / 新手向导重播占位。
+// 授权 / 云端地址 / 数据上报 / 功能开关 / 新手向导重播。
 // 配置全部落在 dlcxSettingsStore (configs 表 VRCX_oversee_* 键, 与旧版共用)。
 
 import { useEffect, useState } from 'react';
@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 
 import { SettingsCard } from '@/components/layout/SettingsCard';
 import { clearIsolatedUserCache } from '@/features/cloud-lookup/dlcxIsolated';
+import { useOnboardingStore } from '@/features/onboarding/onboardingStore';
 import { probeLicense } from '@/services/dlcxApiService';
 import { toast } from '@/services/toastService';
 import {
@@ -24,6 +25,7 @@ import { Switch } from '@/ui/shadcn/switch';
 
 import { Field } from '../SettingsField';
 import { SettingsTabContent } from '../SettingsViewParts';
+import { DlcxIngestStatus } from './dlcx/DlcxIngestStatus';
 
 const LICENSE_KEY_CONTROL_ID = 'settings-dlcx-license-key';
 const API_BASE_CONTROL_ID = 'settings-dlcx-api-base';
@@ -127,6 +129,7 @@ function DlcxLicenseSettingsGroup() {
             }
         >
             <Field
+                settingId="dlcx.license.key"
                 label={t('view.settings.dlcx.license.key_label')}
                 description={t('view.settings.dlcx.license.key_description')}
                 controlId={LICENSE_KEY_CONTROL_ID}
@@ -177,7 +180,10 @@ function DlcxLicenseSettingsGroup() {
                 </div>
             </Field>
 
-            <Field label={t('view.settings.dlcx.license.status_label')}>
+            <Field
+                settingId="dlcx.license.status"
+                label={t('view.settings.dlcx.license.status_label')}
+            >
                 <Badge variant={licenseStatusBadgeVariant(licenseStatus)}>
                     {t(`view.settings.dlcx.license.status_${licenseStatus}`)}
                 </Badge>
@@ -232,6 +238,7 @@ function DlcxEndpointSettingsGroup() {
             title={t('view.settings.dlcx.endpoint.header')}
         >
             <Field
+                settingId="dlcx.endpoint.base"
                 label={t('view.settings.dlcx.endpoint.base_label')}
                 description={t('view.settings.dlcx.endpoint.base_description')}
                 controlId={API_BASE_CONTROL_ID}
@@ -288,6 +295,7 @@ function DlcxDataReportingSettingsGroup() {
             description={t('view.settings.dlcx.data_reporting.description')}
         >
             <Field
+                settingId="dlcx.data-reporting.ingest"
                 label={t('view.settings.dlcx.data_reporting.ingest.enable')}
                 description={t(
                     'view.settings.dlcx.data_reporting.ingest.enable_description'
@@ -305,6 +313,7 @@ function DlcxDataReportingSettingsGroup() {
             </Field>
 
             <Field
+                settingId="dlcx.data-reporting.discovery"
                 label={t('view.settings.dlcx.data_reporting.discovery.enable')}
                 description={t(
                     'view.settings.dlcx.data_reporting.discovery.enable_description'
@@ -320,6 +329,9 @@ function DlcxDataReportingSettingsGroup() {
                     }
                 />
             </Field>
+
+            {/* 实时状态区: 只读 dlcxIngestStore, 不新增 settingId (manifest 未登记)。 */}
+            <DlcxIngestStatus />
         </SettingsCard>
     );
 }
@@ -349,6 +361,7 @@ function DlcxFeatureTogglesSettingsGroup() {
             title={t('view.settings.dlcx.features.header')}
         >
             <Field
+                settingId="dlcx.features.trace"
                 label={t('view.settings.dlcx.features.trace')}
                 description={t('view.settings.dlcx.features.trace_description')}
             >
@@ -362,6 +375,7 @@ function DlcxFeatureTogglesSettingsGroup() {
             </Field>
 
             <Field
+                settingId="dlcx.features.watch-push"
                 label={t('view.settings.dlcx.features.watch_push')}
                 description={t(
                     'view.settings.dlcx.features.watch_push_description'
@@ -377,6 +391,7 @@ function DlcxFeatureTogglesSettingsGroup() {
             </Field>
 
             <Field
+                settingId="dlcx.features.block-alerts"
                 label={t('view.settings.dlcx.features.block_alerts')}
                 description={t(
                     'view.settings.dlcx.features.block_alerts_description'
@@ -396,28 +411,26 @@ function DlcxFeatureTogglesSettingsGroup() {
 
 function DlcxOnboardingSettingsGroup() {
     const { t } = useTranslation();
-    const comingSoon = t('view.settings.dlcx.onboarding.coming_soon');
+    const openGuide = useOnboardingStore((state) => state.openGuide);
 
     return (
         <SettingsCard
             cardId="dlcx.onboarding"
             title={t('view.settings.dlcx.onboarding.header')}
         >
-            <Field label={t('view.settings.dlcx.onboarding.replay_label')}>
+            <Field
+                settingId="dlcx.onboarding.replay"
+                label={t('view.settings.dlcx.onboarding.replay_label')}
+            >
                 <div className="flex flex-wrap items-center justify-end gap-2">
                     <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() =>
-                            toast.add({ type: 'info', title: comingSoon })
-                        }
+                        onClick={openGuide}
                     >
                         {t('view.settings.dlcx.onboarding.replay_button')}
                     </Button>
-                    <span className="text-muted-foreground text-xs">
-                        {comingSoon}
-                    </span>
                 </div>
             </Field>
         </SettingsCard>

@@ -595,6 +595,80 @@ pub fn group_block_input(group_id: String) -> Result<(String, VrchatRequest), Ht
     )
 }
 
+fn transfer_action_input(
+    endpoint: String,
+    group_id: String,
+    transfer_target_id: Option<String>,
+    method: &str,
+    group_message: &str,
+    target_message: &str,
+) -> Result<(String, VrchatRequest), HttpApiError> {
+    let group_id = require_text(group_id, group_message)?;
+    let mut query_params = HashMap::new();
+    if let Some(transfer_target_id) = transfer_target_id {
+        query_params.insert(
+            "transferTargetId".to_string(),
+            Value::String(require_text(transfer_target_id, target_message)?),
+        );
+    }
+    Ok((
+        group_id.clone(),
+        query_input(
+            endpoint,
+            method,
+            group_path(&group_id, "transfer"),
+            query_params,
+        ),
+    ))
+}
+
+/// 群组转让可行性（`GET groups/{groupId}/transfer?transferTargetId=`）。
+pub fn transfer_check_input(
+    endpoint: String,
+    group_id: String,
+    transfer_target_id: String,
+) -> Result<(String, VrchatRequest), HttpApiError> {
+    transfer_action_input(
+        endpoint,
+        group_id,
+        Some(transfer_target_id),
+        "GET",
+        "VrchatGroupTransferCheck requires groupId.",
+        "VrchatGroupTransferCheck requires transferTargetId.",
+    )
+}
+
+/// 发起群组转让（`POST groups/{groupId}/transfer?transferTargetId=`）。
+pub fn transfer_input(
+    endpoint: String,
+    group_id: String,
+    transfer_target_id: String,
+) -> Result<(String, VrchatRequest), HttpApiError> {
+    transfer_action_input(
+        endpoint,
+        group_id,
+        Some(transfer_target_id),
+        "POST",
+        "VrchatGroupTransfer requires groupId.",
+        "VrchatGroupTransfer requires transferTargetId.",
+    )
+}
+
+/// 取消进行中的群组转让（`DELETE groups/{groupId}/transfer`）。
+pub fn transfer_cancel_input(
+    endpoint: String,
+    group_id: String,
+) -> Result<(String, VrchatRequest), HttpApiError> {
+    transfer_action_input(
+        endpoint,
+        group_id,
+        None,
+        "DELETE",
+        "VrchatGroupTransferCancel requires groupId.",
+        "",
+    )
+}
+
 enum UserActionTarget {
     Collection(&'static str),
     Item(&'static str),
@@ -1329,5 +1403,52 @@ mod tests {
             Some("groups/grp%201/members/usr%201/roles/grol%201")
         );
         assert_eq!(request.method.as_deref(), Some("DELETE"));
+    }
+
+    #[test]
+    fn transfer_endpoints_share_the_transfer_path() {
+        let (group_id, checked) =
+            transfer_check_input(endpoint(), " grp_1 ".into(), " usr_1 ".into()).unwrap();
+        assert_eq!(group_id, "grp_1");
+        assert_eq!(checked.method.as_deref(), Some("GET"));
+        assert_eq!(checked.path.as_deref(), Some("groups/grp%5F1/transfer"));
+        assert_eq!(
+            checked
+                .query_params
+                .as_ref()
+                .and_then(|params| params.get("transferTargetId")),
+            Some(&Value::String("usr_1".into()))
+        );
+
+        let (group_id, transferred) =
+            transfer_input(endpoint(), "grp 1".into(), "usr 1".into()).unwrap();
+        assert_eq!(group_id, "grp 1");
+        assert_eq!(transferred.method.as_deref(), Some("POST"));
+        assert_eq!(transferred.path.as_deref(), Some("groups/grp%201/transfer"));
+        assert_eq!(
+            transferred
+                .query_params
+                .as_ref()
+                .and_then(|params| params.get("transferTargetId")),
+            Some(&Value::String("usr 1".into()))
+        );
+
+        let (group_id, cancelled) = transfer_cancel_input(endpoint(), "grp_1".into()).unwrap();
+        assert_eq!(group_id, "grp_1");
+        assert_eq!(cancelled.method.as_deref(), Some("DELETE"));
+        assert_eq!(cancelled.path.as_deref(), Some("groups/grp%5F1/transfer"));
+        assert!(cancelled
+            .query_params
+            .as_ref()
+            .is_none_or(|params| params.is_empty()));
+    }
+
+    #[test]
+    fn transfer_inputs_require_group_and_target() {
+        assert!(transfer_check_input(endpoint(), " ".into(), "usr_1".into()).is_err());
+        assert!(transfer_check_input(endpoint(), "grp_1".into(), " ".into()).is_err());
+        assert!(transfer_input(endpoint(), " ".into(), "usr_1".into()).is_err());
+        assert!(transfer_input(endpoint(), "grp_1".into(), " ".into()).is_err());
+        assert!(transfer_cancel_input(endpoint(), " ".into()).is_err());
     }
 }

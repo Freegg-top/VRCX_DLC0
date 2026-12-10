@@ -117,11 +117,11 @@
             "add": "引用好友",
             "list": "好友"
         },
-        "disclaimer": "回答以 VRCX-0 的本機紀錄為準，可能不完整或有誤。",
+        "disclaimer": "回答以 VRCX_DLC0 的本機紀錄為準，可能不完整或有誤。",
         "send": "傳送",
         "stop": "停止",
         "empty_title": "想了解些什麼？",
-        "empty_description": "助手會查閱 VRCX-0 記錄的遊戲日誌、好友動態和歷史資料，幫你回顧並分析社交狀況。輸入問題即可開始。",
+        "empty_description": "助手會查閱 VRCX_DLC0 記錄的遊戲日誌、好友動態和歷史資料，幫你回顧並分析社交狀況。輸入問題即可開始。",
         "example_1": "這週我跟誰一起玩得最多呢？",
         "example_2": "我正逐漸遠離誰呢？",
         "example_3": "什麼時候是拜訪線上好友的最佳時機？",
@@ -315,7 +315,7 @@
                 "title": "要匯入世界集合嗎？",
                 "description": "“{title}”作者：{author} · {count} 個世界",
                 "worlds_preview": "包含：{names}",
-                "confirm": "匯入至 VRCX-0",
+                "confirm": "匯入至 VRCX_DLC0",
                 "cancel": "取消"
             },
             "toast": {
@@ -332,7 +332,7 @@
         "title": "變更資料存放位置",
         "description": "選擇要在新資料夾中使用的資料。",
         "completed_title": "請重新啟動以完成更換",
-        "completed_description": "重新啟動 VRCX-0 後，就會開始使用新資料夾。",
+        "completed_description": "重新啟動 VRCX_DLC0 後，就會開始使用新資料夾。",
         "error_short": "無法變更資料存放位置",
         "start": "複製並更換",
         "restart_now": "立即重新啟動",
@@ -349,8 +349,8 @@
         },
         "target": {
             "empty": "所選資料夾是空的。",
-            "existingProfile": "這裡現有的 VRCX-0 資料將被取代，取代前會保留一份副本。",
-            "foreignContent": "此資料夾中還有其他檔案，VRCX-0 只會變更自己的檔案。"
+            "existingProfile": "這裡現有的 VRCX_DLC0 資料將被取代，取代前會保留一份副本。",
+            "foreignContent": "此資料夾中還有其他檔案，VRCX_DLC0 只會變更自己的檔案。"
         },
         "phase": {
             "preparing": "正在準備資料",
@@ -362,17 +362,17 @@
         "error": {
             "operationBusy": "另一個備份、還原或資料移轉作業正在執行。",
             "databaseUnavailable": "目前無法複製資料，請稍後再試。",
-            "databaseInUse": "有其他程式正在使用 VRCX-0 的資料，請關閉相關程式後再試一次。",
+            "databaseInUse": "有其他程式正在使用 VRCX_DLC0 的資料，請關閉相關程式後再試一次。",
             "pendingRestore": "請先完成或取消待處理的備份還原。",
-            "pendingLegacyMigration": "有待處理的 VRCX 資料遷移。請先重新啟動 VRCX-0 以完成遷移。",
-            "pendingMigration": "已有待完成的資料夾移轉，請重新啟動 VRCX-0。",
+            "pendingLegacyMigration": "有待處理的 VRCX 資料遷移。請先重新啟動 VRCX_DLC0 以完成遷移。",
+            "pendingMigration": "已有待完成的資料夾移轉，請重新啟動 VRCX_DLC0。",
             "cleanupConflict": "移回前，請先清除該資料夾中的舊資料，或選擇保留。",
             "insufficientSpace": "可用空間不足，無法移轉資料。",
-            "invalidAdoptionTarget": "此資料夾中沒有可用的 VRCX-0 資料，請選擇其他資料夾。",
-            "invalidFreshStartTarget": "此資料夾中已有 VRCX-0 資料。若要重新開始，請選擇其他資料夾。",
-            "copyFailed": "無法複製資料，VRCX-0 仍在使用原資料夾。",
-            "commitFailed": "無法儲存複製的資料，VRCX-0 仍在使用原資料夾。",
-            "pointerCommitFailed": "無法啟用新的資料夾，請重新啟動 VRCX-0 後再試一次。",
+            "invalidAdoptionTarget": "此資料夾中沒有可用的 VRCX_DLC0 資料，請選擇其他資料夾。",
+            "invalidFreshStartTarget": "此資料夾中已有 VRCX_DLC0 資料。若要重新開始，請選擇其他資料夾。",
+            "copyFailed": "無法複製資料，VRCX_DLC0 仍在使用原資料夾。",
+            "commitFailed": "無法儲存複製的資料，VRCX_DLC0 仍在使用原資料夾。",
+            "pointerCommitFailed": "無法啟用新的資料夾，請重新啟動 VRCX_DLC0 後再試一次。",
             "io": "無法讀取或寫入資料夾中的檔案。"
         },
         "warning": {
@@ -383,27 +383,27 @@
         "result": {
             "succeeded": "已變更資料存放位置",
             "failed_title": "無法使用新的資料夾",
-            "database_open_failed": "VRCX-0 仍在使用原資料夾，你的資料未受影響。",
+            "database_open_failed": "VRCX_DLC0 仍在使用原資料夾，你的資料未受影響。",
             "interrupted_title": "更換資料夾的操作已中斷",
-            "interrupted": "VRCX-0 仍在使用原資料夾，你可以稍後重試。"
+            "interrupted": "VRCX_DLC0 仍在使用原資料夾，你可以稍後重試。"
         },
         "cleanup": {
             "ready_title": "已變更資料存放位置",
             "ready_description": "舊資料仍保留在 {path}。",
             "action": "清理舊資料",
             "action_with_size": "清理舊資料（{size}）",
-            "confirm_title": "永久刪除舊的 VRCX-0 資料？",
-            "confirm_description": "將從 {path} 刪除約 {size} 的已知 VRCX-0 檔案，未知檔案不會被變更。此操作無法復原。",
-            "completed": "舊的 VRCX-0 資料已清理",
+            "confirm_title": "永久刪除舊的 VRCX_DLC0 資料？",
+            "confirm_description": "將從 {path} 刪除約 {size} 的已知 VRCX_DLC0 檔案，未知檔案不會被變更。此操作無法復原。",
+            "completed": "舊的 VRCX_DLC0 資料已清理",
             "freed": "已釋放 {size}。",
             "completed_with_skipped": "已釋放 {size}，另有 {count} 個項目未能移除。",
             "settings_title": "舊資料可供清理",
-            "settings_description": "舊的 VRCX-0 資料仍位於 {path}（{size}）。",
+            "settings_description": "舊的 VRCX_DLC0 資料仍位於 {path}（{size}）。",
             "dismiss": "保留舊資料，不再提醒",
             "dismissed": "已停用清理提醒"
         },
         "running_title": "正在變更資料存放位置",
-        "running_description": "請勿關閉 VRCX-0，並等候操作完成。",
+        "running_description": "請勿關閉 VRCX_DLC0，並等候操作完成。",
         "start_existing": "使用現有資料",
         "start_fresh": "重新開始",
         "new_folder": "新資料夾",
@@ -415,7 +415,7 @@
     },
     "profile_backup": {
         "header": "備份與還原",
-        "tools_description": "備份與還原 VRCX-0 資料",
+        "tools_description": "備份與還原 VRCX_DLC0 資料",
         "automatic": "自動備份",
         "automatic_description": "定期將備份儲存至選定的資料夾中。",
         "automatic_on": "開啟",
@@ -438,9 +438,9 @@
         "backup_now": "立即備份",
         "backup_now_confirm": "建立備份",
         "restore": "還原資料",
-        "restore_description": "驗證 VRCX-0 備份，然後重新啟動以還原。",
+        "restore_description": "驗證 VRCX_DLC0 備份，然後重新啟動以還原。",
         "restore_from_backup": "從備份還原",
-        "file_filter": "VRCX-0 備份",
+        "file_filter": "VRCX_DLC0 備份",
         "automatic_running": "正在進行自動備份",
         "manual_running": "正在進行備份",
         "retryable_short": "備份未儲存",
@@ -451,19 +451,19 @@
         "discard_backup": "捨棄這個備份",
         "dismiss_error": "關閉",
         "validating_restore": "正在檢查備份",
-        "restore_validation_description": "VRCX-0 正在複製並檢查備份，之後才能進行還原。",
+        "restore_validation_description": "VRCX_DLC0 正在複製並檢查備份，之後才能進行還原。",
         "restore_progress_copy": "正在複製備份",
         "restore_progress_extract": "正在解壓縮資料庫",
         "restore_progress_database_check": "正在檢查資料庫完整性",
         "restore_progress_verify_staging": "正在驗證準備好的資料",
         "preparing_restore": "正在準備還原",
-        "restore_prepare_description": "VRCX-0 正在檢查已準備好的資料，隨後將重新啟動。",
+        "restore_prepare_description": "VRCX_DLC0 正在檢查已準備好的資料，隨後將重新啟動。",
         "restore_confirm_title": "要從這個備份還原嗎？",
-        "restore_confirm_description": "你的目前資料會被備份取代，且 VRCX-0 會重新啟動。系統會自動保留你目前資料的副本，萬一發生問題時可以還原。",
+        "restore_confirm_description": "你的目前資料會被備份取代，且 VRCX_DLC0 會重新啟動。系統會自動保留你目前資料的副本，萬一發生問題時可以還原。",
         "restore_and_restart": "還原並重新啟動",
-        "restarting_to_restore": "VRCX-0 正在重新啟動以還原備份",
+        "restarting_to_restore": "VRCX_DLC0 正在重新啟動以還原備份",
         "created_at": "建立時間",
-        "app_version": "VRCX-0 版本",
+        "app_version": "VRCX_DLC0 版本",
         "database_version": "資料庫版本",
         "source_file": "備份檔案",
         "backup_verified": "備份已驗證",
@@ -480,22 +480,22 @@
         "rollback_cleanup_succeeded": "復原資料已清除",
         "restore_failed_title": "無法還原備份",
         "restore_failed_unchanged": "你的目前資料沒有變更。",
-        "restore_failed_rolled_back": "VRCX-0 已回到還原前的資料。",
+        "restore_failed_rolled_back": "VRCX_DLC0 已回到還原前的資料。",
         "settings_load_failed": "無法載入備份設定",
         "settings_save_failed": "無法儲存備份設定",
         "folder_selection_failed": "無法選取備份資料夾",
         "file_selection_failed": "無法選取備份檔案",
         "backup_start_failed": "無法啟動備份",
         "restore_validation_failed": "無法檢查備份",
-        "restore_request_failed": "無法重新啟動 VRCX-0 以還原備份",
+        "restore_request_failed": "無法重新啟動 VRCX_DLC0 以還原備份",
         "action_failed": "無法完成備份動作",
         "error": {
             "busy": "目前已有另一項備份或還原作業正在進行中。",
             "delivery_pending": "上一個備份仍在等待儲存至目的地。開始新的備份前，請先重試或捨棄該備份。",
-            "pending_restore": "VRCX-0 重新啟動後即可完成還原。",
+            "pending_restore": "VRCX_DLC0 重新啟動後即可完成還原。",
             "directory_unavailable": "備份位置無法存取。請檢查磁碟機或網路連線。",
-            "permission_denied": "VRCX-0 沒有權限儲存至這個位置。請選擇其他資料夾。",
-            "local_disk_full": "VRCX-0 資料位置中的可用空間不足，無法建立備份。",
+            "permission_denied": "VRCX_DLC0 沒有權限儲存至這個位置。請選擇其他資料夾。",
+            "local_disk_full": "VRCX_DLC0 資料位置中的可用空間不足，無法建立備份。",
             "target_disk_full": "備份位置的可用空間不足。",
             "device_removed": "備份位置已中斷連線。請重新連接磁碟機後再試一次。",
             "already_exists": "已存在同名備份。請稍後再試。",
@@ -504,14 +504,14 @@
             "package_failed": "無法建立備份檔案。",
             "io": "無法讀取或寫入備份檔案。",
             "unknown": "發生未預期的備份錯誤。",
-            "invalid_archive": "這個檔案不是有效的 VRCX-0 備份。",
-            "unsupported_manifest": "這個版本的 VRCX-0 不支援此備份格式。",
+            "invalid_archive": "這個檔案不是有效的 VRCX_DLC0 備份。",
+            "unsupported_manifest": "這個版本的 VRCX_DLC0 不支援此備份格式。",
             "checksum_mismatch": "備份已損毀或遭到變更。",
             "validation_expired": "已檢查的還原資料已無法使用。請重新選擇備份。",
-            "newer_app_version": "這個備份是由較新版本的 VRCX-0 建立。請更新 VRCX-0 後再試一次。",
-            "newer_database_version": "此備份採用較新的資料庫格式。請更新 VRCX-0 後再試一次。",
+            "newer_app_version": "這個備份是由較新版本的 VRCX_DLC0 建立。請更新 VRCX_DLC0 後再試一次。",
+            "newer_database_version": "此備份採用較新的資料庫格式。請更新 VRCX_DLC0 後再試一次。",
             "database_corrupt": "這個備份中的資料庫已損毀。",
-            "not_vrcx0_profile": "這個檔案不包含 VRCX-0 備份資料。"
+            "not_vrcx0_profile": "這個檔案不包含 VRCX_DLC0 備份資料。"
         },
         "rollback_error": {
             "busy": "目前正在進行其他備份或還原作業。請在完成後再試一次。",
@@ -526,8 +526,8 @@
     },
     "offline_record": {
         "header": "自架記錄端（實驗性）",
-        "tools_description": "關閉 VRCX-0 時繼續記錄動態",
-        "dialog_description": "在自己的伺服器上執行記錄端，VRCX-0 關閉期間繼續記錄好友動態，下次開啟時補回。",
+        "tools_description": "關閉 VRCX_DLC0 時繼續記錄動態",
+        "dialog_description": "在自己的伺服器上執行記錄端，VRCX_DLC0 關閉期間繼續記錄好友動態，下次開啟時補回。",
         "guide": "使用說明",
         "scope_note": "補回上線、離線、位置、狀態與角色變更；開啟“自動更新好友自我介紹”後也補回自我介紹。",
         "shutdown_note": "當機、強制結束、睡眠或斷線時，約遺失 30 秒的紀錄。",
@@ -553,7 +553,7 @@
         "back": "上一步",
         "disconnect": "中斷連線",
         "disconnect_confirm_title": "中斷記錄端連線？",
-        "disconnect_confirm_description": "會先補回記錄端已記錄的動態，然後讓記錄端登出 VRChat，並清除 VRCX-0 儲存的記錄端位址與密碼。之後要再使用，需要重新設定。",
+        "disconnect_confirm_description": "會先補回記錄端已記錄的動態，然後讓記錄端登出 VRChat，並清除 VRCX_DLC0 儲存的記錄端位址與密碼。之後要再使用，需要重新設定。",
         "sync_failed_title": "未能從記錄端補回",
         "sync_failed_description": "繼續的話，記錄端上尚未補回的動態將無法再補回。",
         "sign_out_failed_title": "記錄端登出失敗",
@@ -598,7 +598,7 @@
         "webhook_result_failed": "失敗",
         "webhook_events": {
             "title": "記錄端會在這些情況下傳送通知：",
-            "login_stopped": "VRChat 登入已停止，需要在 VRCX-0 中重新登入",
+            "login_stopped": "VRChat 登入已停止，需要在 VRCX_DLC0 中重新登入",
             "two_factor": "重新登入時需要兩步驟驗證碼",
             "storage_failed": "無法儲存紀錄，例如磁碟已滿",
             "recovered": "發生問題後恢復記錄",
@@ -614,16 +614,16 @@
         "action_failed": "記錄端操作失敗。",
         "error": {
             "not_configured": "尚未設定記錄端",
-            "not_signed_in": "請先在 VRCX-0 登入 VRChat",
+            "not_signed_in": "請先在 VRCX_DLC0 登入 VRChat",
             "sync_in_progress": "正在補回，請稍候",
-            "not_present": "VRCX-0 目前未與記錄端保持連線，暫時無法補回。請確認 VRChat 和記錄端都已連上。",
-            "no_saved_credentials": "VRCX-0 沒有儲存目前帳號的 VRChat 密碼",
+            "not_present": "VRCX_DLC0 目前未與記錄端保持連線，暫時無法補回。請確認 VRChat 和記錄端都已連上。",
+            "no_saved_credentials": "VRCX_DLC0 沒有儲存目前帳號的 VRChat 密碼",
             "invalid_address": "記錄端位址格式不正確，範例：http://192.168.1.10:8787",
             "invalid_password": "記錄端密碼無法使用",
             "rejected": "記錄端拒絕了請求：{message}",
-            "storage": "VRCX-0 無法儲存記錄端設定或紀錄",
+            "storage": "VRCX_DLC0 無法儲存記錄端設定或紀錄",
             "backup_required": "請先中斷自架記錄端，再關閉自動備份",
-            "account_mismatch": "記錄端登入的帳號與 VRCX-0 目前帳號不一致，已讓它登出"
+            "account_mismatch": "記錄端登入的帳號與 VRCX_DLC0 目前帳號不一致，已讓它登出"
         },
         "status_unsynced": "記錄中 · 待補回 {count}",
         "two_factor_method": {
@@ -641,7 +641,7 @@
         "health": {
             "unreachable": "無法連線到記錄端",
             "unauthorized": "記錄端密碼錯誤",
-            "client_too_old": "需要更新 VRCX-0 才能使用此記錄端",
+            "client_too_old": "需要更新 VRCX_DLC0 才能使用此記錄端",
             "logger_too_old": "記錄端需要更新",
             "account_mismatch": "記錄端登入的是其他帳號",
             "recording": "記錄中",
@@ -651,7 +651,7 @@
             "no_credentials": "需要登入 VRChat",
             "login_failed": "登入失敗",
             "bad_response": "記錄端回應異常",
-            "beta_recorder": "正式版 VRCX-0 只能連接正式版記錄端，請把記錄端切換到 latest 映像"
+            "beta_recorder": "正式版 VRCX_DLC0 只能連接正式版記錄端，請把記錄端切換到 latest 映像"
         },
         "status_bar": {
             "pulling": "正在從記錄端取得 {count}",
@@ -750,7 +750,7 @@
         },
         "error": {
             "realtime_event_failed": "即時更新處理失敗",
-            "runtime_bootstrap_failed": "VRCX-0 未能完成啟動",
+            "runtime_bootstrap_failed": "VRCX_DLC0 未能完成啟動",
             "language_sync_failed": "介面語言切換失敗",
             "action_failed": "無法完成此操作",
             "failed_to_load_data": "無法載入資料",
@@ -874,7 +874,7 @@
     },
     "nativeShell": {
         "tray": {
-            "open": "開啟 VRCX-0",
+            "open": "開啟 VRCX_DLC0",
             "backgroundMode": "背景模式",
             "lock": "鎖定",
             "doNotDisturb": "勿擾模式",
@@ -892,7 +892,7 @@
         "notification": {
             "backgroundModeStarted": {
                 "title": "已啟動背景模式",
-                "body": "VRCX-0 正在背景模式下運行。"
+                "body": "VRCX_DLC0 正在背景模式下運行。"
             },
             "authFailure": {
                 "title": "VRChat 登入已過期",
@@ -901,13 +901,13 @@
         },
         "menu": {
             "app": {
-                "about": "關於 VRCX-0",
+                "about": "關於 VRCX_DLC0",
                 "settings": "設定",
                 "checkUpdates": "檢查更新",
-                "restart": "重新啟動 VRCX-0",
+                "restart": "重新啟動 VRCX_DLC0",
                 "startBackgroundMode": "切換至背景模式",
                 "logout": "登出",
-                "quit": "結束 VRCX-0"
+                "quit": "結束 VRCX_DLC0"
             },
             "view": {
                 "title": "查看",
@@ -948,7 +948,7 @@
                 "sendFeedback": "傳送意見回饋",
                 "reportIssue": "在 GitHub 回報問題",
                 "openDevtools": "開啟開發者工具",
-                "supportVrcx": "支援 VRCX-0"
+                "supportVrcx": "支援 VRCX_DLC0"
             }
         }
     },
@@ -989,7 +989,8 @@
         "settings": "設定",
         "expand_nav": "展開導覽列",
         "collapse_nav": "收起導覽列",
-        "toggle_theme": "切換主題"
+        "toggle_theme": "切換主題",
+        "explore_instances": "探索實例"
     },
     "nav_menu": {
         "changelog": "更新紀錄",
@@ -1112,10 +1113,10 @@
         "devkit_build_badge": "開發套件",
         "settings": "設定",
         "check_updates": "檢查更新",
-        "restart": "重新啟動 VRCX-0",
+        "restart": "重新啟動 VRCX_DLC0",
         "start_background_mode": "切換至背景模式",
         "logout": "登出",
-        "quit": "結束 VRCX-0",
+        "quit": "結束 VRCX_DLC0",
         "quick_search": "快速搜尋",
         "keyboard_shortcuts": "鍵盤快捷鍵",
         "show_friends_sidebar": "顯示好友側邊欄",
@@ -1130,7 +1131,7 @@
             "open_notification_center": "開啟通知中心",
             "open_notification_history": "查看通知紀錄",
             "open_assistant": "開啟 AI 助手",
-            "always_on_top": "讓 VRCX-0 視窗一直顯示在其他視窗上方。",
+            "always_on_top": "讓 VRCX_DLC0 視窗一直顯示在其他視窗上方。",
             "sidebar_mode": "把視窗縮成只有好友欄的窄條，適合掛機時放在螢幕一側。",
             "sidebar_mode_blocked": "有工作正在進行，完成後才能切換。"
         },
@@ -1143,12 +1144,12 @@
         "report_issue": "在 GitHub 回報問題",
         "community": "社群",
         "open_source_licenses": "第三方聲明",
-        "about": "關於 VRCX-0",
+        "about": "關於 VRCX_DLC0",
         "messages": {
             "zoom_failed": "無法套用縮放",
             "zoom_level": "介面縮放：{value}",
-            "logout_failed": "登出 VRCX-0 失敗",
-            "restart_failed": "重新啟動 VRCX-0 失敗",
+            "logout_failed": "登出 VRCX_DLC0 失敗",
+            "restart_failed": "重新啟動 VRCX_DLC0 失敗",
             "open_devtools_failed": "開啟開發者工具失敗"
         },
         "label": {
@@ -1171,8 +1172,8 @@
             "checking": "正在檢查快捷鍵",
             "background_hint": "隱藏時會套用背景模式與延遲設定。",
             "global": "全域",
-            "title": "顯示 / 隱藏 VRCX-0",
-            "description": "在其他應用程式中也能顯示或隱藏 VRCX-0。隱藏後仍會在背景執行。",
+            "title": "顯示 / 隱藏 VRCX_DLC0",
+            "description": "在其他應用程式中也能顯示或隱藏 VRCX_DLC0。隱藏後仍會在背景執行。",
             "configure": "設定全域快捷鍵",
             "unset": "未設定",
             "inactive": "未生效",
@@ -1233,14 +1234,14 @@
         },
         "setup": {
             "create_title": "設定鎖定密碼",
-            "create_description": "鎖定後會以這組 4 位數密碼遮住 VRCX-0 畫面，並在背景持續執行。這不是加密，只是避免使用你電腦的人隨手翻看。",
+            "create_description": "鎖定後會以這組 4 位數密碼遮住 VRCX_DLC0 畫面，並在背景持續執行。這不是加密，只是避免使用你電腦的人隨手翻看。",
             "change_title": "變更鎖定密碼",
             "change_description": "輸入目前的鎖定密碼，再設定一組新密碼。",
             "clear_title": "移除鎖定密碼",
-            "clear_description": "以 VRChat 帳號密碼或掃碼確認身分後即可移除鎖定密碼。帳號密碼只與 VRCX-0 本機儲存的密碼比對，不會傳送任何資料至 VRChat 伺服器。"
+            "clear_description": "以 VRChat 帳號密碼或掃碼確認身分後即可移除鎖定密碼。帳號密碼只與 VRCX_DLC0 本機儲存的密碼比對，不會傳送任何資料至 VRChat 伺服器。"
         },
         "recover": {
-            "description": "輸入 VRChat 帳號密碼以移除鎖定。只與 VRCX-0 本機儲存的密碼比對，不會傳送任何資料至 VRChat 伺服器。",
+            "description": "輸入 VRChat 帳號密碼以移除鎖定。只與 VRCX_DLC0 本機儲存的密碼比對，不會傳送任何資料至 VRChat 伺服器。",
             "method_password": "VRChat 帳號密碼",
             "method_qr": "掃碼驗證",
             "password_unavailable": "這個帳號沒有儲存密碼，請使用掃碼驗證。",
@@ -1248,7 +1249,7 @@
         },
         "settings": {
             "label": "隱私鎖定",
-            "description": "用鎖定密碼遮住視窗，同時讓 VRCX-0 繼續記錄。可從系統匣選單或側邊欄頂端的鎖定按鈕鎖定。",
+            "description": "用鎖定密碼遮住視窗，同時讓 VRCX_DLC0 繼續記錄。可從系統匣選單或側邊欄頂端的鎖定按鈕鎖定。",
             "status_set": "已設定密碼",
             "status_unset": "未設定密碼"
         },
@@ -1419,8 +1420,8 @@
         }
     },
     "support_vrcx": {
-        "title": "支持 VRCX-0",
-        "description": "透過 GitHub Sponsors 或 Ko-fi 支持 VRCX-0 後續開發。"
+        "title": "支持 VRCX_DLC0",
+        "description": "透過 GitHub Sponsors 或 Ko-fi 支持 VRCX_DLC0 後續開發。"
     },
     "view": {
         "login": {
@@ -1581,9 +1582,9 @@
                 "no_feed_rows_match_the_current_filters": "沒有符合目前篩選的動態"
             },
             "first_run_tip": {
-                "title": "歡迎使用 VRCX-0",
-                "description": "好友動態與遊戲歷史只會在 VRCX-0 執行時記錄。若要補上先前的紀錄，可以匯入 VRCX 的資料或 VRChat 記錄檔。",
-                "description_without_logs": "好友動態只會在 VRCX-0 執行時記錄。若要補上先前的紀錄，可以匯入 VRCX 的資料。",
+                "title": "歡迎使用 VRCX_DLC0",
+                "description": "好友動態與遊戲歷史只會在 VRCX_DLC0 執行時記錄。若要補上先前的紀錄，可以匯入 VRCX 的資料或 VRChat 記錄檔。",
+                "description_without_logs": "好友動態只會在 VRCX_DLC0 執行時記錄。若要補上先前的紀錄，可以匯入 VRCX 的資料。",
                 "dismiss": "知道了"
             },
             "toast": {
@@ -2180,7 +2181,7 @@
                     "listed_description": "讓其他人能在首頁發現這個集合。若關閉此功能，任何擁有分享連結的人仍可查看。",
                     "include_notes": "包含我的備註",
                     "include_notes_description": "將你的本機世界備註複製到共享頁面作為留言。稍後可在網站上編輯。",
-                    "account_connection": "分享會連結到目前登入 VRCX-0 的 VRChat 帳號。不需要另外登入網站；分享功能由 VRCX-0 提供，而不是 VRChat。",
+                    "account_connection": "分享會連結到目前登入 VRCX_DLC0 的 VRChat 帳號。不需要另外登入網站；分享功能由 VRCX_DLC0 提供，而不是 VRChat。",
                     "worlds": "{count}/{total} 個世界已就緒",
                     "truncated": "僅限前 {cap} 個世界。",
                     "share_url": "分享連結",
@@ -2376,7 +2377,7 @@
             },
             "action_scope": {
                 "vrchat": "在 VRChat 中執行",
-                "local": "僅修改 VRCX-0 本機資料"
+                "local": "僅修改 VRCX_DLC0 本機資料"
             },
             "success": {
                 "friend_request_accepted": "好友請求已接受",
@@ -2703,7 +2704,7 @@
             "export": {
                 "header": "匯出",
                 "export_notes": "匯出用戶本機備註",
-                "export_notes_description": "將你的 VRCX-0 備註匯出至 VRChat 備註",
+                "export_notes_description": "將你的 VRCX_DLC0 備註匯出至 VRChat 備註",
                 "discord_names": "Discord 名稱",
                 "export_friend_list": "匯出好友列表",
                 "export_own_avatars": "匯出個人角色"
@@ -2725,8 +2726,8 @@
             },
             "shortcuts": {
                 "header": "捷徑",
-                "vrcx_data": "VRCX-0 資料",
-                "vrcx_data_description": "開啟 VRCX-0 資料夾",
+                "vrcx_data": "VRCX_DLC0 資料",
+                "vrcx_data_description": "開啟 VRCX_DLC0 資料夾",
                 "vrchat_data": "VRChat 資料",
                 "vrchat_data_description": "開啟 VRChat 資料夾",
                 "crash_dumps": "當機傾印",
@@ -3095,7 +3096,7 @@
             "llm_endpoints": {
                 "title": "LLM 端點",
                 "description": "適用於社交 AI 和翻譯的共享 OpenAI 相容連線。",
-                "follow_custom_proxy": "使用 VRCX-0 自訂代理",
+                "follow_custom_proxy": "使用 VRCX_DLC0 自訂代理",
                 "follow_custom_proxy_description": "已設定時，LLM 請求會使用此代理；否則依照系統代理設定。",
                 "add": "新增端點",
                 "empty_description": "新增供社交 AI 與 OpenAI 相容翻譯功能使用的 OpenAI 相容端點。",
@@ -3367,7 +3368,7 @@
                 "interaction": {
                     "header": "互動",
                     "auto_decline_friend_requests": "自動拒絕從未遇過的人的好友請求",
-                    "auto_decline_friend_requests_description": "當 VRCX-0 的遊戲紀錄中沒有你和對方同處一個房間的紀錄時，自動拒絕其好友請求。使用 VRCX-0 之前或關閉遊戲紀錄期間的相遇不會被記錄，因此見過的人也可能被誤拒。"
+                    "auto_decline_friend_requests_description": "當 VRCX_DLC0 的遊戲紀錄中沒有你和對方同處一個房間的紀錄時，自動拒絕其好友請求。使用 VRCX_DLC0 之前或關閉遊戲紀錄期間的相遇不會被記錄，因此見過的人也可能被誤拒。"
                 },
                 "favorites": {
                     "header": "收藏"
@@ -3439,7 +3440,7 @@
                 },
                 "test_mode": {
                     "header": "疊加介面測試",
-                    "description": "強制手腕疊加介面和頭顯通知顯示一張測試卡片，方便戴著頭顯調整位置、大小和不透明度。這個開關不會儲存，重新啟動 VRCX-0 後會自動關閉。",
+                    "description": "強制手腕疊加介面和頭顯通知顯示一張測試卡片，方便戴著頭顯調整位置、大小和不透明度。這個開關不會儲存，重新啟動 VRCX_DLC0 後會自動關閉。",
                     "force_display": "強制顯示疊加介面",
                     "requires_steamvr": "需先執行 SteamVR。"
                 }
@@ -3456,11 +3457,11 @@
             "integrations": {
                 "mcp_server": {
                     "header": "MCP 伺服器",
-                    "description": "向受信任的 MCP 用戶端提供本機 VRCX-0 社交資料。預設僅監聽 localhost。",
+                    "description": "向受信任的 MCP 用戶端提供本機 VRCX_DLC0 社交資料。預設僅監聽 localhost。",
                     "enable": "啟用 MCP 伺服器",
                     "enable_description": "啟動受 Bearer Token 保護的 HTTP MCP 伺服器。預設僅允許 localhost 存取。",
                     "connect_client": "連接 AI 工具",
-                    "connect_client_description": "將 VRCX-0 新增到 Claude、Cherry Studio、Codex 等 AI 工具，讓它們讀取你的社交資料。",
+                    "connect_client_description": "將 VRCX_DLC0 新增到 Claude、Cherry Studio、Codex 等 AI 工具，讓它們讀取你的社交資料。",
                     "connect_client_action": "連接",
                     "connect_dialog_description": "選擇你使用的 AI 工具，依照說明完成新增。",
                     "client_other": "其他用戶端",
@@ -3503,7 +3504,7 @@
                 },
                 "integration_api": {
                     "header": "應用程式整合 API",
-                    "description": "將選定的 VRCX-0 資訊提供給你信任的其他應用程式。僅在 VRChat 執行時監聽連接埠。",
+                    "description": "將選定的 VRCX_DLC0 資訊提供給你信任的其他應用程式。僅在 VRChat 執行時監聽連接埠。",
                     "enable": "啟用應用程式整合 API",
                     "enable_description": "VRChat 執行時啟動受 token 保護的 WebSocket 資料流。",
                     "information_types": "提供的資訊",
@@ -3564,24 +3565,24 @@
                     "network_header": "登入與網路",
                     "startup": "在 Windows 啟動時啟動",
                     "startup_system": "隨系統啟動",
-                    "startup_system_description": "建立桌面環境自動啟動項目，並使用 --autostart 參數啟動 VRCX-0。",
+                    "startup_system_description": "建立桌面環境自動啟動項目，並使用 --autostart 參數啟動 VRCX_DLC0。",
                     "minimized": "以最小化啟動",
                     "tray": "最小化到系統列",
-                    "tray_description": "啟用時，點擊關閉按鈕（X）會將 VRCX-0 最小化至系統匣，而非結束程式。\n停用時，點擊關閉按鈕（X）將直接結束 VRCX-0。",
+                    "tray_description": "啟用時，點擊關閉按鈕（X）會將 VRCX_DLC0 最小化至系統匣，而非結束程式。\n停用時，點擊關閉按鈕（X）將直接結束 VRCX_DLC0。",
                     "system_window_frame": "視窗相容模式",
                     "system_window_frame_description": "切換為系統標準視窗樣式。如果視窗閃爍或透出桌面背景，請開啟此選項。",
-                    "system_window_frame_saved": "已儲存，重新啟動 VRCX-0 後生效。",
+                    "system_window_frame_saved": "已儲存，重新啟動 VRCX_DLC0 後生效。",
                     "system_window_frame_restart_now": "立即重新啟動",
                     "background_mode": "最小化到系統匣時切換到背景模式",
                     "background_mode_description": "最小化至系統匣時自動切換至背景模式。這會像以前一樣將記憶體使用量降到約 10%。還原視窗時，部分頁面狀態可能會重置。",
                     "background_mode_delay": "延遲切換至背景模式",
-                    "background_mode_delay_description": "VRCX-0 縮到系統匣後，只有在視窗保持未開啟達設定的分鐘數後，才會切換至背景模式。開啟視窗會重設計時器。",
+                    "background_mode_delay_description": "VRCX_DLC0 縮到系統匣後，只有在視窗保持未開啟達設定的分鐘數後，才會切換至背景模式。開啟視窗會重設計時器。",
                     "background_mode_delay_button": "設定延遲分鐘數",
                     "auto_install_updates_on_startup": "啟動時自動更新",
-                    "auto_install_updates_on_startup_description": "啟用時，VRCX-0 會在啟動時檢查更新。\n如果有可安裝的更新，將會自動下載、安裝並重新啟動。",
+                    "auto_install_updates_on_startup_description": "啟用時，VRCX_DLC0 會在啟動時檢查更新。\n如果有可安裝的更新，將會自動下載、安裝並重新啟動。",
                     "check_for_updates_and_update": "檢查更新並安裝",
                     "update_check_disabled": "已停用",
-                    "update_check_disabled_build_description": "這是已停用更新檢查的特殊版本。請透過套件管理器或聯絡維護者更新 VRCX-0。",
+                    "update_check_disabled_build_description": "這是已停用更新檢查的特殊版本。請透過套件管理器或聯絡維護者更新 VRCX_DLC0。",
                     "proxy": "代理設定"
                 },
                 "favorites": {
@@ -3620,7 +3621,7 @@
                     "font_family_custom_secondary": "備用字型（選用）",
                     "font_family_custom_secondary_description": "當應用程式字型中不包含某個字元時使用。",
                     "font_family_custom_detection_unavailable_title": "已安裝的字型無法使用",
-                    "font_family_custom_detection_unavailable": "VRCX-0 無法讀取此裝置上安裝的字型。請改為輸入 CSS 字型堆疊。",
+                    "font_family_custom_detection_unavailable": "VRCX_DLC0 無法讀取此裝置上安裝的字型。請改為輸入 CSS 字型堆疊。",
                     "font_family_custom_detection_unavailable_toast": "已安裝的字型無法使用。請改用 CSS 字型堆疊。",
                     "font_family_custom_mode_label": "字型來源",
                     "font_family_custom_mode_installed": "已安裝的字型",
@@ -3659,7 +3660,7 @@
                     "table_page_sizes_error": "每頁筆數必須為 1 到 1000 之間的數字",
                     "show_notification_icon_dot": "顯示系統匣通知紅點",
                     "show_taskbar_icon_dot": "顯示工作列通知紅點",
-                    "show_taskbar_icon_dot_description": "有未讀通知時，在工作列的 VRCX-0 按鈕上顯示紅點。",
+                    "show_taskbar_icon_dot_description": "有未讀通知時，在工作列的 VRCX_DLC0 按鈕上顯示紅點。",
                     "striped_data_table_mode": "表格條紋模式",
                     "reduced_motion_and_blur": "減少視覺效果",
                     "reduced_motion_and_blur_description": "關閉動畫、過場效果和背景模糊，以提升低階裝置的效能。",
@@ -3719,7 +3720,7 @@
                     "vrchat_notes": "VRChat 備註",
                     "vrchat_notes_description": "顯示儲存在 VRChat 中的備註",
                     "vrcx_memos": "本機備註",
-                    "vrcx_memos_description": "顯示儲存在 VRCX-0 的本機備註",
+                    "vrcx_memos_description": "顯示儲存在 VRCX_DLC0 的本機備註",
                     "recent_action_cooldown": "顯示近期操作圖示",
                     "recent_action_cooldown_description": "在近期的邀請與請求操作上顯示時鐘圖示。"
                 },
@@ -3776,7 +3777,7 @@
                     },
                     "do_not_disturb": {
                         "header": "勿擾模式",
-                        "description": "暫時停止桌面通知、TTS、XSOverlay、OVR Toolkit 與 VRCX-0 頭顯彈出通知。手腕動態與通知紀錄仍會繼續。Webhook 預設照常傳送，在「Webhook 通知」中開啟「勿擾模式時暫停」後會一併暫停。",
+                        "description": "暫時停止桌面通知、TTS、XSOverlay、OVR Toolkit 與 VRCX_DLC0 頭顯彈出通知。手腕動態與通知紀錄仍會繼續。Webhook 預設照常傳送，在「Webhook 通知」中開啟「勿擾模式時暫停」後會一併暫停。",
                         "end_on_game_start": "啟動 VRChat 時關閉勿擾模式",
                         "end_on_game_start_description": "僅在 VRChat 從未執行變為執行時觸發。進入遊戲後仍可再次開啟勿擾模式。",
                         "busy_status": "VRChat 狀態為“請勿打擾”時開啟勿擾模式",
@@ -3831,7 +3832,7 @@
                         "pause_with_do_not_disturb": "勿擾模式時暫停",
                         "pause_with_do_not_disturb_description": "開啟勿擾模式時，通知 Webhook 也會暫停傳送。VRChat 的「請勿打擾」狀態與隱私鎖不會暫停 Webhook。自動登入失敗通知仍會傳送。",
                         "auth_events_enabled": "傳送自動登入失敗通知",
-                        "auth_events_description": "當 VRCX-0 無法自動恢復中斷的背景登入時，傳送通知。",
+                        "auth_events_description": "當 VRCX_DLC0 無法自動恢復中斷的背景登入時，傳送通知。",
                         "url": "Webhook 網址",
                         "url_placeholder": "https://example.com/webhook",
                         "format": "Payload 格式",
@@ -3851,10 +3852,10 @@
                         "delivery_contract_title": "傳送規則",
                         "delivery_contract_http": "僅 HTTP 2xx 回應視為成功。每次嘗試會在 10 秒後逾時，回應內容上限為 64 KiB，暫時性失敗最多重試兩次。",
                         "delivery_contract_auth": "欄位選擇與活動篩選器僅套用於活動通知。自動登入失敗警示一律使用固定且精簡的內容，並由獨立開關控制。",
-                        "delivery_contract_queue": "待傳送的項目只保存在記憶體中。若佇列累積過多，部分事件可能被捨棄，且 VRCX-0 重新啟動後不會重試。重新啟動後傳送狀態也會重設。",
-                        "delivery_contract_secret": "Webhook URL 通常包含憑證。請將此 URL 視為機密，並保護本機 VRCX-0 設定目錄及其備份。",
+                        "delivery_contract_queue": "待傳送的項目只保存在記憶體中。若佇列累積過多，部分事件可能被捨棄，且 VRCX_DLC0 重新啟動後不會重試。重新啟動後傳送狀態也會重設。",
+                        "delivery_contract_secret": "Webhook URL 通常包含憑證。請將此 URL 視為機密，並保護本機 VRCX_DLC0 設定目錄及其備份。",
                         "examples_title": "Webhook Payload 欄位與範例",
-                        "examples_description": "選擇 Generic JSON 欄位，查看 VRCX-0 在各種 Webhook Payload 格式下所傳送的內容。",
+                        "examples_description": "選擇 Generic JSON 欄位，查看 VRCX_DLC0 在各種 Webhook Payload 格式下所傳送的內容。",
                         "comments_note": "這些範例僅展示請求主體（Request Body）的結構；此處的欄位說明僅供參考，不會隨請求一併傳送。",
                         "generic_example": "通用 JSON 範例",
                         "discord_example": "Discord 範例",
@@ -3936,13 +3937,13 @@
                         "quit_header": "關閉殘留的 VRChat 處理程序",
                         "quit_description": "VRChat 結束後，關閉所有仍在執行的 VRChat 處理程序。",
                         "focus_on_join_header": "加入房間後切換到 VRChat",
-                        "focus_on_join_description": "從 VRCX-0 加入房間後，將 VRChat 視窗切到最前面。僅桌面模式有效。",
-                        "deep_link_registration": "開啟 VRCX-0 連結",
-                        "deep_link_registered": "這位使用者的 VRCX-0 連結已設定為在 VRCX-0 中開啟。",
-                        "deep_link_not_registered": "此系統尚未設定為開啟 VRCX-0 連結，或設定指向無效的安裝位置。",
+                        "focus_on_join_description": "從 VRCX_DLC0 加入房間後，將 VRChat 視窗切到最前面。僅桌面模式有效。",
+                        "deep_link_registration": "開啟 VRCX_DLC0 連結",
+                        "deep_link_registered": "這位使用者的 VRCX_DLC0 連結已設定為在 VRCX_DLC0 中開啟。",
+                        "deep_link_not_registered": "此系統尚未設定為開啟 VRCX_DLC0 連結，或設定指向無效的安裝位置。",
                         "deep_link_repair": "修正",
-                        "deep_link_repair_success": "現在可以開啟 VRCX-0 連結了",
-                        "deep_link_repair_failed": "無法修正 VRCX-0 連結開啟問題"
+                        "deep_link_repair_success": "現在可以開啟 VRCX_DLC0 連結了",
+                        "deep_link_repair_failed": "無法修正 VRCX_DLC0 連結開啟問題"
                     },
                     "storage": {
                         "header": "儲存空間與清理",
@@ -3953,7 +3954,7 @@
                         "cache_header": "自動清除 VRChat 快取",
                         "cache_description": "在 VRChat 關閉時，清除舊的 VRChat 資源快取資料。",
                         "keep_avatar_data": "保留角色資料",
-                        "avatar_cleanup_description": "每週在 VRCX-0 啟動時進行檢查。"
+                        "avatar_cleanup_description": "每週在 VRCX_DLC0 啟動時進行檢查。"
                     },
                     "troubleshooting": {
                         "header": "疑難排解",
@@ -3974,11 +3975,11 @@
                     "import_recovery": {
                         "header": "匯入與還原",
                         "import_from_vrcx": "從 VRCX 匯入",
-                        "description": "將目前的 VRCX-0 設定與資料庫，替換為來自已修復的 VRCX 資料資料夾中的資料。",
+                        "description": "將目前的 VRCX_DLC0 設定與資料庫，替換為來自已修復的 VRCX 資料資料夾中的資料。",
                         "review": "檢視匯入",
                         "game_log": {
                             "label": "補錄遊戲紀錄",
-                            "description": "用於補錄未執行 VRCX-0 期間的遊戲紀錄。紀錄將從 VRChat 本機記錄檔讀取，已存在的紀錄會自動略過。",
+                            "description": "用於補錄未執行 VRCX_DLC0 期間的遊戲紀錄。紀錄將從 VRChat 本機記錄檔讀取，已存在的紀錄會自動略過。",
                             "select": "選擇記錄檔",
                             "dialog_title": "補錄遊戲紀錄",
                             "integrity_notice": "請選擇本機 VRChat 產生的原始記錄檔。已修改、不完整或在其他時區產生的記錄檔會導致紀錄時間偏移，且無法辨識重複紀錄。",
@@ -4006,7 +4007,7 @@
                     "usage_data": {
                         "header": "使用資料",
                         "share": "分享匿名使用資料",
-                        "description": "僅分享有助於改善 VRCX-0 所需的匿名資訊。"
+                        "description": "僅分享有助於改善 VRCX_DLC0 所需的匿名資訊。"
                     },
                     "danger": {
                         "avatar_history": "角色歷史紀錄",
@@ -4029,11 +4030,11 @@
                         "description": "自動從快取中刪除舊版本"
                     },
                     "improvement": {
-                        "header": "協助改進 VRCX-0"
+                        "header": "協助改進 VRCX_DLC0"
                     },
                     "anonymous_usage_telemetry": {
                         "header": "收集匿名使用資訊",
-                        "description": "僅收集用於改進 VRCX-0 所必需的匿名資訊。"
+                        "description": "僅收集用於改進 VRCX_DLC0 所必需的匿名資訊。"
                     },
                     "save_instance_prints_to_file": {
                         "header": "將房間拍立得儲存至檔案",
@@ -4051,7 +4052,7 @@
                     },
                     "delete_all_screenshot_metadata": {
                         "button": "刪除螢幕截圖附加資料",
-                        "ask": "你確定要刪除 VRChat 圖片資料夾中所有的 VRC & VRCX-0 螢幕截圖附加資料？",
+                        "ask": "你確定要刪除 VRChat 圖片資料夾中所有的 VRC & VRCX_DLC0 螢幕截圖附加資料？",
                         "confirm": "這會永久刪除所有螢幕截圖的後設資料，且無法復原。範圍包含 VRChat Pictures 資料夾中的所有拍立得、子資料夾及其他檔案。繼續前請先備份重要內容。",
                         "confirm_yes": "確定",
                         "confirm_no": "稍等一下"
@@ -4091,13 +4092,13 @@
                         "choose": "選擇目錄",
                         "reset": "重設為預設",
                         "restart": "重新啟動",
-                        "restart_hint": "更改會在重新啟動 VRCX-0 後生效。",
+                        "restart_hint": "更改會在重新啟動 VRCX_DLC0 後生效。",
                         "source_cli": "命令列覆寫",
                         "source_persisted": "自訂資料夾",
                         "source_default": "預設資料夾",
                         "cli_override": "本次啟動正在使用 --data-dir。若要變更已儲存的目錄，請改用不含命令列覆寫的方式啟動。",
-                        "saved_restart_required": "資料目錄已儲存。請重新啟動 VRCX-0 以生效。",
-                        "reset_saved": "資料目錄已重設。請重新啟動 VRCX-0 以生效。",
+                        "saved_restart_required": "資料目錄已儲存。請重新啟動 VRCX_DLC0 以生效。",
+                        "reset_saved": "資料目錄已重設。請重新啟動 VRCX_DLC0 以生效。",
                         "failed_to_load": "讀取資料目錄設定失敗。"
                     },
                     "cache_debug": {
@@ -4143,19 +4144,19 @@
                         "purge_confirm_title": "清除角色動態資料",
                         "purge_confirm_description_1": "這將永久刪除資料庫中的角色變更紀錄，並釋放磁碟空間。",
                         "purge_confirm_description_2": "此操作無法復原！",
-                        "purge_confirm_description_3": "操作完成後，VRCX-0 將會重新啟動。",
+                        "purge_confirm_description_3": "操作完成後，VRCX_DLC0 將會重新啟動。",
                         "purge_confirm_alert": "強烈建議在繼續之前備份你的資料庫檔案！",
                         "purge_confirm_button": "清除並重新啟動",
                         "purge_complete": "角色資料清除成功。重新啟動",
                         "purge_failed": "清除失敗： {error}",
                         "purge_optimization_failed": "角色歷史紀錄已清除，但資料庫最佳化失敗：{error}",
                         "legacy_migration": "遷移 VRCX 資料",
-                        "legacy_migration_description": "用指定 VRCX 資料夾中的資料替換目前 VRCX-0 設定和資料庫。",
-                        "legacy_migration_confirm_title": "用 VRCX 資料替換 VRCX-0 資料？",
-                        "legacy_migration_confirm_description": "將刪除目前 VRCX-0 的設定和本機資料庫，替換為以下位置的資料：\n{path}\n\nVRCX-0 會重新啟動以完成遷移，原版 VRCX 的資料不會被變更。",
+                        "legacy_migration_description": "用指定 VRCX 資料夾中的資料替換目前 VRCX_DLC0 設定和資料庫。",
+                        "legacy_migration_confirm_title": "用 VRCX 資料替換 VRCX_DLC0 資料？",
+                        "legacy_migration_confirm_description": "將刪除目前 VRCX_DLC0 的設定和本機資料庫，替換為以下位置的資料：\n{path}\n\nVRCX_DLC0 會重新啟動以完成遷移，原版 VRCX 的資料不會被變更。",
                         "legacy_migration_confirm": "遷移並重新啟動",
                         "legacy_migration_not_available": "未找到支援的 VRCX 資料庫。",
-                        "legacy_migration_restart_manually": "遷移已準備好。請重新啟動 VRCX-0 以完成遷移。",
+                        "legacy_migration_restart_manually": "遷移已準備好。請重新啟動 VRCX_DLC0 以完成遷移。",
                         "legacy_migration_failed": "啟動 VRCX 遷移失敗：{error}"
                     },
                     "user_content": {
@@ -4208,7 +4209,7 @@
                 "value_value": "{value} {value2}"
             },
             "restart_pending": {
-                "description": "部分設定需要重新啟動 VRCX-0 後才會生效。",
+                "description": "部分設定需要重新啟動 VRCX_DLC0 後才會生效。",
                 "restart_now": "立即重新啟動"
             },
             "field": {
@@ -4264,6 +4265,18 @@
                     "discovery": {
                         "enable": "匿名探索世界",
                         "enable_description": "僅上報目前世界 ID；不上傳使用者 ID、實例 ID、好友、名單或位置歷史"
+                    },
+                    "status": {
+                        "label": "上報狀態",
+                        "off": "已關閉",
+                        "not_configured": "未設定授權金鑰",
+                        "idle": "待機（目前無可上報內容）",
+                        "sending": "上報中…",
+                        "ok": "上報成功",
+                        "retrying": "網路異常，退避重試中",
+                        "deferred": "本週期已略過，稍後重試",
+                        "rejected": "授權被拒絕，已停止上報",
+                        "last_success": "上次成功上報"
                     }
                 },
                 "features": {
@@ -4278,8 +4291,7 @@
                 "onboarding": {
                     "header": "新手導覽",
                     "replay_label": "重播功能導覽：",
-                    "replay_button": "重播導覽",
-                    "coming_soon": "即將支援"
+                    "replay_button": "重播導覽"
                 }
             }
         },
@@ -4390,8 +4402,8 @@
                 "no_players_reconstructed_for_this_instance_yet": "目前尚未找到任何玩家",
                 "enable_game_log_ingestion_in_settings_before_current_players_can_be_reconstructed": "請在“設定”中啟用遊戲日誌，以查看當前玩家。",
                 "start_vrchat_and_let_vrcx_receive_game_log_events_before_this_page_can_rebuild_the_current_instance": "啟動 VRChat 並進入一個房間後，這裡會顯示同一房間的玩家；有人加入或離開時，列表也會自動更新。",
-                "stay_in_the_instance_until_local_join_leave_events_are_recorded": "請留在這個房間，直到 VRCX-0 偵測到玩家活動為止。此清單將自動更新。",
-                "current_players_follow_live_instance_locations": "VRCX-0 偵測到你的下一個位置後，目前房間中的玩家將會顯示。",
+                "stay_in_the_instance_until_local_join_leave_events_are_recorded": "請留在這個房間，直到 VRCX_DLC0 偵測到玩家活動為止。此清單將自動更新。",
+                "current_players_follow_live_instance_locations": "VRCX_DLC0 偵測到你的下一個位置後，目前房間中的玩家將會顯示。",
                 "local_join_leave_history_has_no_current_players": "本機加入/離開歷史中還沒有目前房間的用戶。"
             },
             "label": {
@@ -4699,7 +4711,7 @@
             },
             "source": {
                 "built_in": "預設主題",
-                "built_in_description": "使用 VRCX-0 預設亮色/暗色主題。",
+                "built_in_description": "使用 VRCX_DLC0 預設亮色/暗色主題。",
                 "background": "背景圖片",
                 "community": "社群主題"
             },
@@ -4829,16 +4841,16 @@
             },
             "empty": {
                 "title": "還沒有紀錄",
-                "description": "讓 VRCX-0 保持執行並啟動 VRChat，你的活動就會出現在這裡。",
+                "description": "讓 VRCX_DLC0 保持執行並啟動 VRChat，你的活動就會出現在這裡。",
                 "window_title": "這段時間沒有紀錄",
-                "unsupported": "在此平台上 VRCX-0 無法讀取 VRChat 的遊戲紀錄，因此不會記錄活動。",
-                "unavailable": "VRCX-0 找不到 VRChat 的紀錄資料夾，暫時無法記錄新的活動。你可以手動補錄現有的紀錄檔。"
+                "unsupported": "在此平台上 VRCX_DLC0 無法讀取 VRChat 的遊戲紀錄，因此不會記錄活動。",
+                "unavailable": "VRCX_DLC0 找不到 VRChat 的紀錄資料夾，暫時無法記錄新的活動。你可以手動補錄現有的紀錄檔。"
             },
             "error": {
                 "failed_to_load": "無法載入你的活動資料"
             },
             "caveat": {
-                "recorded_since": "僅在 VRCX-0 執行時記錄（自 {date} 起）。"
+                "recorded_since": "僅在 VRCX_DLC0 執行時記錄（自 {date} 起）。"
             },
             "worlds": {
                 "visit_count": "{count} 次",
@@ -4887,7 +4899,7 @@
                 "photo_count_other": "{count} 張截圖",
                 "empty": {
                     "title": "還沒有造訪紀錄",
-                    "description": "讓 VRCX-0 保持執行並遊玩 VRChat，離開世界後，這次造訪就會出現在這裡。",
+                    "description": "讓 VRCX_DLC0 保持執行並遊玩 VRChat，離開世界後，這次造訪就會出現在這裡。",
                     "filtered_title": "這段時間沒有造訪紀錄"
                 },
                 "all_dates": "全部日期",
@@ -4958,6 +4970,23 @@
                 "license_invalid": "DLCX License 無效（401），即時流已停止",
                 "license_expired": "DLCX License 已過期或被吊銷（403），即時流已停止"
             }
+        },
+        "explore_instances": {
+            "shelf": {
+                "discover": "探索",
+                "discover_subtitle": "VRChat 推薦的公開實例",
+                "active": "活躍實例",
+                "active_subtitle": "目前最熱鬧的公開實例",
+                "live_events": "正在進行的活動",
+                "live_events_subtitle": "正在進行的群組活動",
+                "upcoming_events": "即將開始的活動",
+                "upcoming_events_subtitle": "即將開始的群組活動"
+            },
+            "load_failed": "載入此欄失敗",
+            "no_results": "這裡暫時沒有內容",
+            "scroll_left": "向左捲動頁籤",
+            "scroll_right": "向右捲動頁籤",
+            "friends_in_instance": "在這個實例裡的好友"
         }
     },
     "dialog": {
@@ -5000,8 +5029,8 @@
             "run_error_elevation_required": "需要系統管理員權限（Windows 錯誤 {code}）。請開啟“以系統管理員身分執行”。",
             "run_error_elevation_cancelled": "已取消系統管理員授權（Windows 錯誤 {code}）。",
             "run_error_failed": "無法啟動應用程式。",
-            "stop_locked_steam": "由 Steam 啟動，VRCX-0 無法關閉。",
-            "stop_locked_admin": "以系統管理員身分執行，VRCX-0 無法關閉。",
+            "stop_locked_steam": "由 Steam 啟動，VRCX_DLC0 無法關閉。",
+            "stop_locked_admin": "以系統管理員身分執行，VRCX_DLC0 無法關閉。",
             "remove_app": "移除應用程式",
             "remove_confirm": "從應用程式啟動器中移除 {name}？",
             "name_required": "請輸入名稱",
@@ -5029,7 +5058,7 @@
                 "hidden": "隱藏",
                 "visible": "顯示",
                 "visibility": "顯示狀態",
-                "developer": "VRCX-0 開發者"
+                "developer": "VRCX_DLC0 開發者"
             },
             "actions": {
                 "invite": "邀請",
@@ -5210,7 +5239,15 @@
                 },
                 "view": {
                     "list": "列表"
-                }
+                },
+                "official_unavailable_notice": "官方共同好友介面不可用（對方未公開或介面回傳 403/404）。",
+                "official_source_hint": "官方共同好友",
+                "official_badge": "官方",
+                "cloud_fallback_hint": "雲端推斷的同處關係（非官方好友資料）",
+                "cloud_badge": "雲端",
+                "cloud_connection_stats": "同處 {count} 次 · {lastSeen}",
+                "cloud_last_seen_unknown": "時間未知",
+                "cloud_unavailable_notice": "雲端資料暫不可用（隔離名單或網路不可用），未顯示雲端關係。"
             },
             "activity": {
                 "header": "活動",
@@ -5555,8 +5592,8 @@
                 "copy_url": "複製連結",
                 "url": "VRChat 連結",
                 "vrcx_url": "分享連結",
-                "vrcx_url_description": "開啟此連結即可直接啟動 VRCX-0",
-                "vrcx_share_text": "在 VRCX-0 中開啟世界“{name}”：{url}",
+                "vrcx_url_description": "開啟此連結即可直接啟動 VRCX_DLC0",
+                "vrcx_share_text": "在 VRCX_DLC0 中開啟世界“{name}”：{url}",
                 "copy_vrcx_url": "複製分享連結",
                 "youtube_preview": "YouTube 預覽",
                 "author_tags": "作者標籤",
@@ -5783,8 +5820,8 @@
                 "url": "VRChat 連結",
                 "copy_url": "複製連結",
                 "vrcx_url": "分享連結",
-                "vrcx_url_description": "開啟此連結即可直接啟動 VRCX-0",
-                "vrcx_share_text": "在 VRCX-0 中開啟角色“{name}”：{url}",
+                "vrcx_url_description": "開啟此連結即可直接啟動 VRCX_DLC0",
+                "vrcx_share_text": "在 VRCX_DLC0 中開啟角色“{name}”：{url}",
                 "copy_vrcx_url": "複製分享連結",
                 "created_at": "創建時間",
                 "last_updated": "最後更新",
@@ -6322,7 +6359,7 @@
             "header": "啟動",
             "short_url": "短連結",
             "share": "分享",
-            "share_description": "複製 VRCX-0 分享連結，對方開啟即可預覽並在用戶端中開啟",
+            "share_description": "複製 VRCX_DLC0 分享連結，對方開啟即可預覽並在用戶端中開啟",
             "more_copy_options": "更多複製選項",
             "invite": "邀請",
             "open_ingame": "於遊戲中開啟",
@@ -6346,7 +6383,7 @@
             "profile": {
                 "toggle": "啟動 profile",
                 "input": "Profile 編號",
-                "hint": "用 --profile 再開一個 VRChat 用戶端，每個 profile 各自保存登入帳號。會覆蓋啟動選項裡的 --profile。不要在 Steam 啟動選項裡寫 --profile，VRCX-0 看不到它。",
+                "hint": "用 --profile 再開一個 VRChat 用戶端，每個 profile 各自保存登入帳號。會覆蓋啟動選項裡的 --profile。不要在 Steam 啟動選項裡寫 --profile，VRCX_DLC0 看不到它。",
                 "already_running": "Profile {profile} 已在執行，再啟動會把它擠下線"
             },
             "tile": {
@@ -6468,14 +6505,14 @@
         },
         "note_export": {
             "header": "備註匯出",
-            "description1": "此程序會將你所有的 VRCX-0 本機備註匯出，並匯入至 VRChat 備註中",
+            "description1": "此程序會將你所有的 VRCX_DLC0 本機備註匯出，並匯入至 VRChat 備註中",
             "description2": "請注意以下限制：",
             "description3": "- API 端點有速率限制，請求之間需要長時間延遲",
             "description4": "- 每則備註最多 256 個字元",
             "description5": "- 含有髒話的內容將被過濾（禁止不雅用語）",
             "description6": "- 不支援換行（將以空格取代）",
             "description7": "- 這將覆蓋這些用戶現有的 VRChat 備註",
-            "description8": "- 在這裡進行的任何編輯都不會影響 VRCX-0 本機備註，但匯出後會影響 VRChat 備註。",
+            "description8": "- 在這裡進行的任何編輯都不會影響 VRCX_DLC0 本機備註，但匯出後會影響 VRChat 備註。",
             "refresh": "重新整理",
             "export": "匯出",
             "cancel": "取消",
@@ -6676,7 +6713,7 @@
             "people_match_all": "同時在場",
             "people_match_any": "任一人",
             "without_people": "{count} 張沒有人物紀錄",
-            "without_people_hint": "這些截圖拍攝時 VRCX-0 沒有執行，沒有記錄當時有誰，所以依人物篩選時不會出現。",
+            "without_people_hint": "這些截圖拍攝時 VRCX_DLC0 沒有執行，沒有記錄當時有誰，所以依人物篩選時不會出現。",
             "fullscreen": "全螢幕檢視",
             "filmstrip": "縮圖列",
             "timeline": "時間軸",
@@ -6692,7 +6729,7 @@
             "world_album_count": "{count} 個世界",
             "people_album_count": "{count} 人",
             "empty_albums": "還沒有可分類的截圖",
-            "empty_albums_description": "VRCX-0 執行時拍下的截圖會記錄所在世界和同框的人。"
+            "empty_albums_description": "VRCX_DLC0 執行時拍下的截圖會記錄所在世界和同框的人。"
         },
         "set_avatar_styles": {
             "header": "設定角色風格",
@@ -7182,13 +7219,13 @@
             "failed_to_load_emojis": "載入表情符號失敗"
         },
         "vrcx_updater": {
-            "latest_version": "VRCX-0 已是最新版本",
+            "latest_version": "VRCX_DLC0 已是最新版本",
             "ready_for_update": "版本 {value} 已可供安裝",
             "channel": {
                 "label": "更新通道",
                 "stable": "正式版",
                 "beta": "測試版",
-                "description": "VRCX-0 只會檢查目前安裝通道中的更新。",
+                "description": "VRCX_DLC0 只會檢查目前安裝通道中的更新。",
                 "switch_description": "切換至{channel}需要下載並安裝該通道的最新版本。",
                 "download_stable": "下載最新正式版",
                 "download_beta": "下載最新測試版",
@@ -7199,7 +7236,7 @@
         },
         "change_log": {
             "header": "更新日誌",
-            "support_title": "如果 VRCX-0 對你有幫助",
+            "support_title": "如果 VRCX_DLC0 對你有幫助",
             "support_description": "給專案點個 Star 就是最直接的支持。",
             "star_on_github": "給專案點 Star",
             "support_development": "支持開發",
@@ -7303,7 +7340,7 @@
         },
         "system": {
             "label": {
-                "vrcx_0_update": "VRCX-0 更新",
+                "vrcx_0_update": "VRCX_DLC0 更新",
                 "fps_144": "--fps=144"
             },
             "action": {
@@ -7479,13 +7516,13 @@
             "description": "輸入代理伺服器地址和連接埠",
             "restart": "儲存並重新啟動",
             "enabled": "啟用代理",
-            "enabled_description": "啟用後若未填寫位址，VRCX-0 將直接連線，並保持代理開關啟用。",
+            "enabled_description": "啟用後若未填寫位址，VRCX_DLC0 將直接連線，並保持代理開關啟用。",
             "address": "代理地址",
             "address_description": "留空即可直接連線，並保持代理開關啟用。",
             "test": "測試",
             "configure": "設定",
             "configure_empty": "設定地址",
-            "saved_restart_required": "代理設定已儲存。請重新啟動 VRCX-0 以套用網路代理變更。",
+            "saved_restart_required": "代理設定已儲存。請重新啟動 VRCX_DLC0 以套用網路代理變更。",
             "test_success": "代理測試成功（HTTP {status}）。",
             "test_failed": "代理測試失敗：{message}"
         },
@@ -7498,7 +7535,7 @@
         },
         "table_entries_settings": {
             "header": "最大表格大小",
-            "description": "限制 VRCX-0 從資料庫載入到 UI 的項目數量。數值過大可能會影響 RAM 使用量和效能。",
+            "description": "限制 VRCX_DLC0 從資料庫載入到 UI 的項目數量。數值過大可能會影響 RAM 使用量和效能。",
             "table_max_entries": "表格大小",
             "table_max_entries_error": "請輸入介於 {min} 到 {max} 之間的數字",
             "table_max_entries_hint": "請輸入介於 {min} 到 {max} 之間的數字",
@@ -7518,7 +7555,7 @@
             "auto_login_success": "已自動登入。",
             "auto_login_failed": "自動登入失敗。",
             "session_expired": "VRChat 工作階段已過期，正在返回登入畫面。",
-            "session_restore_available": "如果有已儲存的帳號，VRCX-0 會嘗試自動重新登入。",
+            "session_restore_available": "如果有已儲存的帳號，VRCX_DLC0 會嘗試自動重新登入。",
             "offline": "你目前處於離線狀態。",
             "session_requires_login": "這個帳號沒有儲存密碼，不會自動重新登入。請重新掃碼或輸入密碼。"
         },
@@ -7546,14 +7583,14 @@
         },
         "database": {
             "migration_found_title": "偵測到現有的 VRCX 資料庫",
-            "migration_found_description": "在這台電腦上偵測到現有的 VRCX 資料庫。要將它遷移至 VRCX-0 嗎？原始的 VRCX 資料將不會被修改。遷移前請確認 VRCX 已完全關閉，包含系統匣中的圖示。",
+            "migration_found_description": "在這台電腦上偵測到現有的 VRCX 資料庫。要將它遷移至 VRCX_DLC0 嗎？原始的 VRCX 資料將不會被修改。遷移前請確認 VRCX 已完全關閉，包含系統匣中的圖示。",
             "legacy_vrcx_running_title": "偵測到 VRCX 正在執行",
-            "legacy_vrcx_running_description": "VRCX-0 偵測到 VRCX 仍在執行。請先將其關閉，然後按一下“重試”。強制遷移可能會失敗。",
+            "legacy_vrcx_running_description": "VRCX_DLC0 偵測到 VRCX 仍在執行。請先將其關閉，然後按一下“重試”。強制遷移可能會失敗。",
             "legacy_vrcx_check_again": "重試",
             "legacy_vrcx_force_migration": "強制遷移",
             "migration_skip": "略過",
             "migration_restarting_title": "正在遷移資料",
-            "migration_restarting": "VRCX-0 將重新啟動以完成遷移",
+            "migration_restarting": "VRCX_DLC0 將重新啟動以完成遷移",
             "upgrade_in_progress_title": "資料庫升級中",
             "maintenance_in_progress_title": "資料庫維護中",
             "maintenance_in_progress_description": "正在回收磁碟空間，期間資料庫存取會暫停。",
@@ -7588,12 +7625,12 @@
             "contact_discord": "到 Discord 聯絡我們",
             "update_opened_download_page": "無法在應用程式內更新，已在瀏覽器中開啟下載頁面。",
             "fresh_start_confirm_title": "要改用新的資料庫嗎？",
-            "fresh_start_confirm_description": "VRCX-0 會將目前的資料庫與升級失敗檔案保留在復原資料夾中，然後使用新的空白資料庫重新啟動。新的資料庫不會保留設定、本機歷史紀錄與已儲存的帳號資料。",
-            "fresh_start_restarting": "正在封存目前的資料庫並重新啟動 VRCX-0",
+            "fresh_start_confirm_description": "VRCX_DLC0 會將目前的資料庫與升級失敗檔案保留在復原資料夾中，然後使用新的空白資料庫重新啟動。新的資料庫不會保留設定、本機歷史紀錄與已儲存的帳號資料。",
+            "fresh_start_restarting": "正在封存目前的資料庫並重新啟動 VRCX_DLC0",
             "fresh_start_failed": "無法建立新資料庫。",
-            "upgrade_keep_open": "請保持 VRCX-0 開啟，直到更新完成。",
+            "upgrade_keep_open": "請保持 VRCX_DLC0 開啟，直到更新完成。",
             "failure_reason": "原因",
-            "restart_app": "重新啟動 VRCX-0"
+            "restart_app": "重新啟動 VRCX_DLC0"
         },
         "file": {
             "not_image": "檔案不是圖片",
@@ -8173,7 +8210,7 @@
             "modal": {
                 "launch_vrchat": "啟動 VRChat",
                 "launch": "啟動",
-                "vrchat_is_already_running_continue_launching_this_instance": "VRChat 已在執行。VRCX-0 會向執行中的用戶端再次傳送啟動請求。如果已經開啟多個用戶端，GameLog、目前位置、用戶列表以及部分背景服務可能變得不可靠。確定要繼續嗎？"
+                "vrchat_is_already_running_continue_launching_this_instance": "VRChat 已在執行。VRCX_DLC0 會向執行中的用戶端再次傳送啟動請求。如果已經開啟多個用戶端，GameLog、目前位置、用戶列表以及部分背景服務可能變得不可靠。確定要繼續嗎？"
             },
             "dynamic": {
                 "value_copied": "已複製{value}"
@@ -8259,15 +8296,15 @@
             },
             "error": {
                 "failed_upgrade_description": "上一次資料庫升級失敗。手動修復前，此資料庫無法使用。",
-                "apply_upgrade_failed": "VRCX-0 套用本機資料庫升級失敗",
-                "legacy_migration_restart_failed": "VRCX-0 無法重新啟動以遷移你現有的 VRCX 資料。你可以再試一次，或略過此步驟，繼續使用目前的資料庫。",
-                "newer_schema_requires_newer_app": "這個資料庫已被較新版本的 VRCX-0 開啟過（架構版本 {value}），目前版本最高只支援到 {value2}。請更新到最新版後再開啟；如果更新後仍然無法開啟，請到 Discord 聯絡我們。"
+                "apply_upgrade_failed": "VRCX_DLC0 套用本機資料庫升級失敗",
+                "legacy_migration_restart_failed": "VRCX_DLC0 無法重新啟動以遷移你現有的 VRCX 資料。你可以再試一次，或略過此步驟，繼續使用目前的資料庫。",
+                "newer_schema_requires_newer_app": "這個資料庫已被較新版本的 VRCX_DLC0 開啟過（架構版本 {value}），目前版本最高只支援到 {value2}。請更新到最新版後再開啟；如果更新後仍然無法開啟，請到 Discord 聯絡我們。"
             },
             "success": {
                 "database_update_complete": "資料庫更新完成"
             },
             "action": {
-                "refresh_config_failed_after_upgrade": "VRCX-0 已升級資料庫，但重新整理本機設定失敗。請重新啟動應用程式",
+                "refresh_config_failed_after_upgrade": "VRCX_DLC0 已升級資料庫，但重新整理本機設定失敗。請重新啟動應用程式",
                 "requesting_legacy_migration": "正在準備遷移你現有的 VRCX 資料",
                 "skipping_legacy_migration": "正在略過資料移轉並設定你的資料庫"
             }
@@ -8287,7 +8324,7 @@
         "background_maintenance": {
             "label": {
                 "vrchat_registry_backup": "VRChat 登錄檔備份",
-                "vrcx_update_available": "VRCX-0 有可用更新"
+                "vrcx_update_available": "VRCX_DLC0 有可用更新"
             },
             "description": {
                 "registry_backup_restore_description": "VRChat 登錄檔設定遺失，但有已儲存的備份可用。啟動 VRChat 前請先還原。"
@@ -8298,7 +8335,7 @@
         "sqlite_repository": {
             "modal": {
                 "database_corrupted_title": "資料庫讀取錯誤",
-                "database_corrupted_description": "VRCX-0 有部分資料庫無法讀取。如果一切看起來正常，可以繼續使用，但建議現在先備份資料。如果反覆出現，請將下方的詳細資訊傳給我們。",
+                "database_corrupted_description": "VRCX_DLC0 有部分資料庫無法讀取。如果一切看起來正常，可以繼續使用，但建議現在先備份資料。如果反覆出現，請將下方的詳細資訊傳給我們。",
                 "open_backup_tools": "開啟備份工具",
                 "not_now": "稍後",
                 "disk_full_description": "資料庫所在磁碟已滿",
@@ -8396,16 +8433,18 @@
             "themes": "主題",
             "themes_description": "主題來源和自訂 CSS 管理。",
             "chatbox": "Chatbox",
-            "chatbox_description": "在遊戲內的 Chatbox 顯示狀態、送出訊息。"
+            "chatbox_description": "在遊戲內的 Chatbox 顯示狀態、送出訊息。",
+            "explore_instances": "探索實例",
+            "public_instance_and_group_event_discovery_shelves": "公開實例與群組活動貨架"
         }
     },
     "linux_rendering": {
         "title": "硬體加速（實驗性）",
-        "description": "重新啟動 VRCX-0 後生效。開啟後請在啟動後的 30 秒內確認顯示正常，否則將自動關閉硬體加速並重新啟動。",
-        "saved": "已儲存，重新啟動 VRCX-0 後生效。",
+        "description": "重新啟動 VRCX_DLC0 後生效。開啟後請在啟動後的 30 秒內確認顯示正常，否則將自動關閉硬體加速並重新啟動。",
+        "saved": "已儲存，重新啟動 VRCX_DLC0 後生效。",
         "restart_now": "立即重新啟動",
         "confirm_title": "介面顯示正常嗎？",
-        "confirm_description": "啟動後 30 秒內未確認，VRCX-0 將關閉硬體加速並重新啟動。",
+        "confirm_description": "啟動後 30 秒內未確認，VRCX_DLC0 將關閉硬體加速並重新啟動。",
         "restore": "恢復相容模式並重新啟動",
         "keep": "顯示正常，保留",
         "failed": "無法變更繪製設定，請重試。"
@@ -8430,7 +8469,7 @@
         "denied": "這次登入在另一部裝置上遭到拒絕。",
         "no_auto_relogin": "掃碼登入不會自動重新登入，斷線後需要重新掃碼。若需要自動重新登入，請使用密碼登入。",
         "saved_password": {
-            "title": "此帳號在 VRCX-0 中儲存了密碼",
+            "title": "此帳號在 VRCX_DLC0 中儲存了密碼",
             "description": "要清除嗎？清除後斷線將不再自動重新登入。",
             "clear": "清除",
             "cleared": "已清除儲存的密碼"
@@ -8568,18 +8607,30 @@
         "aggregate": {
             "actions_locked": "聚焦帳號後可用",
             "label": "在線帳號",
-            "focus_account": "聚焦 {name}",
             "all_accounts": "全部帳號",
             "presence": {
                 "online": "在線",
                 "idle": "閒置",
                 "offline": "離線"
+            },
+            "card": {
+                "open": "開啟聚合身分",
+                "online": "{count} 個帳號即時線上"
+            },
+            "panel": {
+                "title": "聚合身分",
+                "subtitle": "{count} 個帳號合流為同一視圖",
+                "members": "合流帳號",
+                "focus": "聚焦",
+                "stat": {
+                    "accounts": "帳號",
+                    "feed": "動態",
+                    "unread": "未讀"
+                },
+                "hidden_hint": "聚合期間不顯示真實 ID"
             }
         },
-        "relogin": "重新登入",
-        "focused": {
-            "acting_write_locked": "聚焦帳號暫不支援此操作，請切回目前登入帳號"
-        }
+        "relogin": "重新登入"
     },
     "friend_network": {
         "header": "好友的好友",

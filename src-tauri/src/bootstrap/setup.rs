@@ -173,7 +173,7 @@ fn initialize_app_state(
                             &format!(
                                 "The local database was corrupted and could not be opened.\n\n\
                                  It was moved to:\n{}\n\n\
-                                 VRCX-0 created a fresh database; please sign in again.",
+                                 VRCX_DLC0 created a fresh database; please sign in again.",
                                 quarantined.display()
                             ),
                         );
@@ -228,7 +228,7 @@ fn exit_with_startup_error(app: &tauri::App, error: &AppError) -> ! {
     show_blocking_dialog(
         app,
         MessageDialogKind::Error,
-        &format!("VRCX-0 failed to start.\n\n{error}"),
+        &format!("VRCX_DLC0 failed to start.\n\n{error}"),
     );
     std::process::exit(1);
 }
@@ -279,23 +279,23 @@ fn exit_with_main_window_error(app: &tauri::App, error: &dyn std::error::Error) 
 #[cfg(target_os = "windows")]
 fn main_window_error_message(error: &dyn std::fmt::Display) -> String {
     format!(
-        "VRCX-0 could not open its window.\n\n{error}\n\n\
-         VRCX-0 needs the Microsoft Edge WebView2 Runtime. Install or repair it from:\n\
+        "VRCX_DLC0 could not open its window.\n\n{error}\n\n\
+         VRCX_DLC0 needs the Microsoft Edge WebView2 Runtime. Install or repair it from:\n\
          https://go.microsoft.com/fwlink/p/?LinkId=2124703\n\n\
-         Then start VRCX-0 again."
+         Then start VRCX_DLC0 again."
     )
 }
 
 #[cfg(not(target_os = "windows"))]
 fn main_window_error_message(error: &dyn std::fmt::Display) -> String {
-    format!("VRCX-0 could not open its window.\n\n{error}")
+    format!("VRCX_DLC0 could not open its window.\n\n{error}")
 }
 
 fn show_blocking_dialog(app: &tauri::App, kind: MessageDialogKind, message: &str) {
     app.dialog()
         .message(message)
         .kind(kind)
-        .title("VRCX-0")
+        .title("VRCX_DLC0")
         .blocking_show();
 }
 

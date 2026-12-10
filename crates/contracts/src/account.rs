@@ -85,6 +85,14 @@ pub struct AccountFriendEntry {
     pub display_name: String,
     /// 名册头像 URL（缩略图尺寸）；空串表示该账号未记录过头像。
     pub avatar_url: String,
+    /// 最后已知信任等级（`Trusted User` / `Known User` / `User` /
+    /// `New User` / `Visitor`，与 VRChat 用户档案的 `trustLevel` 同一词表）。
+    ///
+    /// 来自该账号自己的 `{prefix}_friend_log_current.trust_level`（温备同步 /
+    /// 主通道 upsert 写入）。None 表示该账号没有记录过（旧库 / 老事件），
+    /// 前端按「未知」处理；空串与 NULL 同样归一为 None。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trust_level: Option<String>,
     /// 最后已知在场状态：`online` / `offline`（由该账号自己的
     /// `{prefix}_feed_online_offline` 最近一条记录归一化）；
     /// 没有历史在场记录（离线账号从未同步过动态）时为 None。
@@ -220,6 +228,11 @@ impl AccountPresenceState {
 /// 装扮字段（iconFrame 起）来自账号自己的完整用户档案：副账号由第二通道
 /// 连接后补拉 `GET /users/{self}`，活跃账号从 currentUser 快照提取。拉不到
 /// （无通道 / 通道刚连上档案还没回来）时为 None，前端按缺失处理。
+///
+/// 信任字段（`trustLevel` / `tags`）同样来自这份完整档案：副账号的
+/// `GET /users/{self}` 载荷带 `tags`，按与好友侧一致的规则折算成信任等级；
+/// 活跃账号的 currentUser 快照带 `tags` 时也一并平铺。缺 tags 的裁剪载荷
+/// 保持 None，前端按「未知」处理，不会误降级成 Visitor。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AccountPresence {
@@ -229,6 +242,13 @@ pub struct AccountPresence {
     pub location: String,
     pub world_id: Option<String>,
     pub world_name: Option<String>,
+    /// 该账号自己的信任等级（`Trusted User` / `Known User` / `User` /
+    /// `New User` / `Visitor`）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trust_level: Option<String>,
+    /// 该账号自己的用户标签（`tags`，信任等级 / 官方认证标记的原始依据）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tags: Option<Vec<String>>,
     /// 头像框（inventory template id）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_frame: Option<String>,

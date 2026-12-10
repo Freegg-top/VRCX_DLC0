@@ -1,9 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
     FavoriteImportStartInput,
     FavoriteImportStatus
 } from '@/platform/tauri/bindings';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 const AVATAR_ID = 'avtr_00000000-0000-0000-0000-000000000001';
 
@@ -50,6 +55,7 @@ function completedStatus(
         status: 'completed',
         operation: input.operation,
         kind: input.kind,
+        actingUserId: null,
         authScopeGeneration: 1,
         total: input.ids?.length ?? 0,
         processed: input.ids?.length ?? 0,
@@ -117,6 +123,40 @@ describe('favoriteImportService typed worker adapter', () => {
         );
     });
 
+    afterEach(() => {
+        resetOwnerScopeStores();
+    });
+
+    it('starts the import as the focused account (command-level tail param)', async () => {
+        const { useFavoriteImportStore } =
+            await import('@/state/favoriteImportStore');
+        const { importFavoriteImportRows } =
+            await import('./favoriteImportService');
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+        useFavoriteImportStore.getState().openDialog({ type: 'avatar' });
+        useFavoriteImportStore
+            .getState()
+            .setRows([{ id: AVATAR_ID, name: 'Avatar' }]);
+        useFavoriteImportStore.getState().setLocalGroupId('5');
+
+        await importFavoriteImportRows();
+
+        expect(mocks.favoriteImportStart).toHaveBeenCalledWith(
+            {
+                kind: 'avatar',
+                operation: 'import',
+                ids: [AVATAR_ID],
+                target: {
+                    location: 'local',
+                    group: '5',
+                    favoriteType: null
+                }
+            },
+            'usr_other'
+        );
+    });
+
     it('extracts and deduplicates ids before starting backend hydration', async () => {
         const { useFavoriteImportStore } =
             await import('@/state/favoriteImportStore');
@@ -129,12 +169,15 @@ describe('favoriteImportService typed worker adapter', () => {
 
         await processFavoriteImportList();
 
-        expect(mocks.favoriteImportStart).toHaveBeenCalledWith({
-            kind: 'avatar',
-            operation: 'hydrate',
-            ids: [AVATAR_ID],
-            target: null
-        });
+        expect(mocks.favoriteImportStart).toHaveBeenCalledWith(
+            {
+                kind: 'avatar',
+                operation: 'hydrate',
+                ids: [AVATAR_ID],
+                target: null
+            },
+            null
+        );
         expect(useFavoriteImportStore.getState()).toMatchObject({
             loading: false,
             errors: '',
@@ -207,16 +250,19 @@ describe('favoriteImportService typed worker adapter', () => {
 
         await importFavoriteImportRows();
 
-        expect(mocks.favoriteImportStart).toHaveBeenCalledWith({
-            kind: 'avatar',
-            operation: 'import',
-            ids: [AVATAR_ID],
-            target: {
-                location: 'local',
-                group: '5',
-                favoriteType: null
-            }
-        });
+        expect(mocks.favoriteImportStart).toHaveBeenCalledWith(
+            {
+                kind: 'avatar',
+                operation: 'import',
+                ids: [AVATAR_ID],
+                target: {
+                    location: 'local',
+                    group: '5',
+                    favoriteType: null
+                }
+            },
+            null
+        );
         expect(useFavoriteImportStore.getState().rows).toHaveLength(1);
         expect(useFavoriteImportStore.getState().errors).toContain(
             'Avatar is already in local favorites.'
@@ -246,16 +292,19 @@ describe('favoriteImportService typed worker adapter', () => {
 
         await importFavoriteImportRows();
 
-        expect(mocks.favoriteImportStart).toHaveBeenCalledWith({
-            kind: 'avatar',
-            operation: 'import',
-            ids: [AVATAR_ID],
-            target: {
-                location: 'remote',
-                group: 'avatars1',
-                favoriteType: 'avatar'
-            }
-        });
+        expect(mocks.favoriteImportStart).toHaveBeenCalledWith(
+            {
+                kind: 'avatar',
+                operation: 'import',
+                ids: [AVATAR_ID],
+                target: {
+                    location: 'remote',
+                    group: 'avatars1',
+                    favoriteType: 'avatar'
+                }
+            },
+            null
+        );
         expect(mocks.bootstrapFavorites).toHaveBeenCalledWith({
             userId: 'usr_self',
             endpoint: 'https://api.example.test',

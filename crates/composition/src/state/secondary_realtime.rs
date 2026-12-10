@@ -199,7 +199,7 @@ fn offline_presence(owner_user_id: &str) -> AccountPresence {
     )
 }
 
-/// 组装一条不带装扮的在场快照（装扮字段全部 None = 前端按缺失处理）。
+/// 组装一条不带档案字段的在场快照（装扮 / 信任全部 None = 前端按缺失处理）。
 fn presence_without_decoration(
     owner_user_id: &str,
     state: AccountPresenceState,
@@ -215,6 +215,8 @@ fn presence_without_decoration(
         location,
         world_id,
         world_name,
+        trust_level: None,
+        tags: None,
         icon_frame: None,
         nameplate_effect: None,
         profile_effect: None,
@@ -226,11 +228,13 @@ fn presence_without_decoration(
     }
 }
 
-/// 把一份在场快照里的自卡装扮字段平铺到聚合卡。
+/// 把一份在场快照里的自卡档案字段（装扮 + 信任等级 / 标签）平铺到聚合卡。
 ///
-/// 装扮是账号自己的资料属性，与在线状态无关：即使账号当前是 offline
-/// （刚收到离线位置、通道还没断），已拉到的装扮也应该继续显示。
+/// 这些都是账号自己的资料属性，与在线状态无关：即使账号当前是 offline
+/// （刚收到离线位置、通道还没断），已拉到的装扮与信任等级也应该继续显示。
 fn apply_decoration(presence: &mut AccountPresence, decoration: &SecondaryPresenceSnapshot) {
+    presence.trust_level = decoration.trust_level.clone();
+    presence.tags = decoration.tags.clone();
     presence.icon_frame = decoration.icon_frame.clone();
     presence.nameplate_effect = decoration.nameplate_effect.clone();
     presence.profile_effect = decoration.profile_effect.clone();
@@ -262,8 +266,9 @@ fn presence_from_current_user_snapshot(
             None,
         );
     };
-    // 自卡装扮来自 currentUser 快照（登录 / 刷新时的完整用户对象）。与副账号
-    // 的第二通道补拉共用同一份提取规则，两条通道的自卡表现保持一致。
+    // 自卡档案（装扮 + 信任档）来自 currentUser 快照（登录 / 刷新时的完整用户
+    // 对象）。与副账号的第二通道补拉共用同一份提取规则，两条通道的自卡表现
+    // 保持一致；快照里没有 tags 时信任档保持 None（不误算成 Visitor）。
     let mut decoration = SecondaryPresenceSnapshot::default();
     decoration.apply_self_profile_value(snapshot);
     let text = |key: &str| {
@@ -410,6 +415,9 @@ mod tests {
         assert!(presence.location.is_empty());
         assert_eq!(presence.world_id, None);
         assert_eq!(presence.world_name, None);
+        // 没有通道的账号拿不到档案：信任档保持未知（前端按灰色处理）。
+        assert_eq!(presence.trust_level, None);
+        assert_eq!(presence.tags, None);
     }
 
     #[test]
@@ -489,6 +497,8 @@ mod tests {
             location: "wrld_2:2".into(),
             world_id: "wrld_2".into(),
             world_name: "World Two".into(),
+            trust_level: Some("Trusted User".into()),
+            tags: Some(vec!["system_trust_veteran".into()]),
             icon_frame: Some("frame_1".into()),
             nameplate_effect: Some("nameplate_1".into()),
             profile_effect: Some("effect_1".into()),
@@ -507,6 +517,11 @@ mod tests {
             &secondary_snapshot_with_decoration("online"),
         );
 
+        assert_eq!(presence.trust_level.as_deref(), Some("Trusted User"));
+        assert_eq!(
+            presence.tags,
+            Some(vec!["system_trust_veteran".to_string()])
+        );
         assert_eq!(presence.icon_frame.as_deref(), Some("frame_1"));
         assert_eq!(presence.nameplate_effect.as_deref(), Some("nameplate_1"));
         assert_eq!(presence.profile_effect.as_deref(), Some("effect_1"));
@@ -527,6 +542,8 @@ mod tests {
 
         // 契约序列化：camelCase 平铺（前端自卡直接读 presence.iconFrame）。
         let value = serde_json::to_value(&presence).expect("serialize account presence");
+        assert_eq!(value["trustLevel"], json!("Trusted User"));
+        assert_eq!(value["tags"], json!(["system_trust_veteran"]));
         assert_eq!(value["iconFrame"], json!("frame_1"));
         assert_eq!(value["nameplateEffect"], json!("nameplate_1"));
         assert_eq!(value["bannerColor"], json!("112233"));
@@ -592,10 +609,33 @@ mod tests {
         let presence = presence_from_current_user_snapshot("usr_self", Some(&snapshot));
         assert_eq!(presence.icon_frame, None);
         assert_eq!(presence.badges, None);
+        // 没有 tags 的载荷不得把信任档误算成 Visitor（保持未知）。
+        assert_eq!(presence.trust_level, None);
+        assert_eq!(presence.tags, None);
 
         let value = serde_json::to_value(&presence).expect("serialize account presence");
         assert!(value.get("iconFrame").is_none());
         assert!(value.get("bannerUrl").is_none());
         assert!(value.get("badges").is_none());
+        assert!(value.get("trustLevel").is_none());
+        assert!(value.get("tags").is_none());
+    }
+
+    #[test]
+    fn active_account_presence_extracts_the_trust_level_from_the_current_user_snapshot() {
+        // currentUser 快照（登录 / 刷新的完整用户对象）带 tags 时，自卡信任档同源。
+        let snapshot = json!({
+            "id": "usr_self",
+            "state": "online",
+            "tags": ["system_trust_veteran"],
+            "developerType": "none"
+        });
+
+        let presence = presence_from_current_user_snapshot("usr_self", Some(&snapshot));
+        assert_eq!(presence.trust_level.as_deref(), Some("Trusted User"));
+        assert_eq!(
+            presence.tags,
+            Some(vec!["system_trust_veteran".to_string()])
+        );
     }
 }

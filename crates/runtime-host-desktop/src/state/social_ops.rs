@@ -77,10 +77,11 @@ impl DesktopRuntimeHostState {
     pub async fn quick_search(
         &self,
         input: vrcx_0_application::social::QuickSearchQueryInput,
+        owner_user_ids: Option<Vec<vrcx_0_core::OwnerId>>,
     ) -> Result<vrcx_0_application::social::QuickSearchQueryOutput> {
         Ok(self
             .quick_search
-            .query(input, self.friend_snapshot())
+            .query_for_owners(input, self.friend_snapshot(), owner_user_ids)
             .await?)
     }
 
@@ -244,14 +245,17 @@ impl DesktopRuntimeHostState {
     pub async fn user_dialog_tab_counts(
         &self,
         input: vrcx_0_application::social::UserDialogTabCountsInput,
+        acting_user_id: Option<vrcx_0_core::OwnerId>,
     ) -> Result<vrcx_0_application::social::UserDialogTabCountsOutput> {
         Ok(vrcx_0_application::social::get_user_dialog_tab_counts(
             &self.user_dialog_tab_counts,
             vrcx_0_application::social::UserDialogTabCountsDeps::new(
                 self.user_dialog_tab_counts_source.clone(),
                 self.runtime.desktop_assembly().auth_scope().clone(),
-            ),
+            )
+            .with_acting(self.acting.clone()),
             input,
+            acting_user_id.as_ref(),
         )
         .await?)
     }

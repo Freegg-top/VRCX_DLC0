@@ -6,9 +6,18 @@ import { useMultiAccountUi } from '@/components/accounts/useMultiAccountMode';
 import type { FriendPickerOption } from '@/components/friends/FriendPicker';
 import friendNetworkRepository from '@/repositories/friendNetworkRepository';
 import { openUserDialog } from '@/services/dialogService';
+import {
+    CLOUD_MUTUAL_PREDICTION_LIMIT,
+    clearCloudMutualFallbackCache,
+    loadCloudMutualFallback,
+    selectCloudMutualFallbackEnabled,
+    type CloudMutualFallbackRow
+} from '@/services/dlcxMutualFallback';
+import { getIsolatedUserIds } from '@/services/dlcxUserCardData';
 import { userImage } from '@/services/entityMediaService';
 import { DEFAULT_TABLE_PAGE_SIZES } from '@/shared/constants/settings';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
+import { useDLCXSettingsStore } from '@/state/dlcxSettingsStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useModalStore } from '@/state/modalStore';
 import {
@@ -29,12 +38,31 @@ import {
     useFriendNetworkAnalysisStore
 } from './friendNetworkAnalysisEngine';
 import {
+    buildCloudPredictionRows,
+    markOfficialRows,
+    type FriendNetworkResultUser
+} from './friendNetworkCloud';
+import {
     deriveOwnerCandidates,
     mergeMetPool,
     type FriendNetworkPoolUser
 } from './friendNetworkPool';
 
 const DEFAULT_PAGE_SIZE = 50;
+
+type CloudPredictionState = {
+    friendId: string;
+    status: 'idle' | 'running' | 'ready' | 'unavailable';
+    rows: CloudMutualFallbackRow[];
+    isolatedIds: Set<string> | null;
+};
+
+const emptyCloudPrediction: CloudPredictionState = {
+    friendId: '',
+    status: 'idle',
+    rows: [],
+    isolatedIds: null
+};
 
 function normalizeId(value: unknown): string {
     return typeof value === 'string' ? value.trim() : '';
@@ -119,6 +147,22 @@ export function useFriendNetworkPageState() {
     const [pageSize, setPageSize] = useState(() =>
         resolveInitialPageSize(pageSizes)
     );
+    // 云端预测：选中好友的云端同处关系。未配卡密 / 开关关闭时完全不请求。
+    const [cloudPrediction, setCloudPrediction] =
+        useState<CloudPredictionState>(emptyCloudPrediction);
+    const [cloudRefreshToken, setCloudRefreshToken] = useState(0);
+    const cloudTraceEnabled = useDLCXSettingsStore(
+        (state) => state.enableTrace
+    );
+    const cloudLicenseKey = useDLCXSettingsStore((state) => state.licenseKey);
+    const cloudLicenseStatus = useDLCXSettingsStore(
+        (state) => state.licenseStatus
+    );
+    const cloudPredictionsEnabled = selectCloudMutualFallbackEnabled({
+        enableTrace: cloudTraceEnabled,
+        licenseKey: cloudLicenseKey,
+        licenseStatus: cloudLicenseStatus
+    });
     const rosterOwnerUserIdRef = useRef(rosterOwnerUserId);
     const ownerScopeKeyRef = useRef(ownerScopeKey);
     const metLoadingRef = useRef(false);
@@ -141,6 +185,7 @@ export function useFriendNetworkPageState() {
         setLoadError('');
         setSelectedFriendId('');
         setPageNum(1);
+        setCloudPrediction(emptyCloudPrediction);
     }, [currentUserId, ownerScopeKey]);
 
     const loadMetUsers = useCallback(async () => {
@@ -232,6 +277,9 @@ export function useFriendNetworkPageState() {
         await forceRefreshFriendNetworkAnalysis(
             nextPool.map((user) => user.userId)
         );
+        // 强制刷新同时作废云端预测缓存（旧版 invalidateCloudPredictions）。
+        clearCloudMutualFallbackCache();
+        setCloudRefreshToken((token) => token + 1);
     }, [analysis.running, confirm, loadMetUsers, metLoading, pool, t]);
 
     // 筛选框里的好友必须来自当前视角账号的名册（聚焦副号 = 该副号自己的好友），
@@ -254,6 +302,51 @@ export function useFriendNetworkPageState() {
         [friendOptions, selectedFriendId]
     );
 
+    // 选中好友后拉取 TA 的云端同处关系（预测「谁可能是 TA 的好友」）。
+    // 开关/卡密不可用时一个请求都不发；隔离名单不可知 → fail-closed，不展示云端行。
+    useEffect(() => {
+        const friendId = selectedFriendId;
+        if (!metLoaded || !friendId || !cloudPredictionsEnabled) {
+            setCloudPrediction(emptyCloudPrediction);
+            return;
+        }
+        let cancelled = false;
+        setCloudPrediction({
+            friendId,
+            status: 'running',
+            rows: [],
+            isolatedIds: null
+        });
+        void (async () => {
+            const [result, isolatedIds] = await Promise.all([
+                loadCloudMutualFallback(friendId, {
+                    limit: CLOUD_MUTUAL_PREDICTION_LIMIT
+                }),
+                getIsolatedUserIds()
+            ]);
+            if (cancelled) {
+                return;
+            }
+            setCloudPrediction({
+                friendId,
+                status:
+                    result.state === 'ready' && isolatedIds
+                        ? 'ready'
+                        : 'unavailable',
+                rows: result.state === 'ready' ? result.rows : [],
+                isolatedIds
+            });
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [
+        cloudPredictionsEnabled,
+        cloudRefreshToken,
+        metLoaded,
+        selectedFriendId
+    ]);
+
     // results 是模块级可变 Map：包一层快照，靠 store.version 触发重算。
     const resultsSnapshot = useMemo(
         () => ({
@@ -263,7 +356,9 @@ export function useFriendNetworkPageState() {
         [analysis.version]
     );
 
-    const queryResult = useMemo(() => {
+    // 官方反查结果：官方 403/404 的目标（state === 'unavailable'）没有 friendIds，
+    // 所以它们只会出现在下面的云端预测行里 —— 不再被永久判成「查不出东西」。
+    const officialRows = useMemo(() => {
         if (!metLoaded || !selectedFriendId) {
             return [];
         }
@@ -273,6 +368,33 @@ export function useFriendNetworkPageState() {
                 ?.friendIds.has(selectedFriendId)
         );
     }, [metLoaded, pool, resultsSnapshot, selectedFriendId]);
+
+    const knownFriendIds = useMemo(
+        () => new Set(Object.keys(friendsById)),
+        [friendsById]
+    );
+
+    const cloudRows = useMemo(() => {
+        if (
+            !selectedFriendId ||
+            cloudPrediction.friendId !== selectedFriendId ||
+            cloudPrediction.status !== 'ready'
+        ) {
+            return [];
+        }
+        return buildCloudPredictionRows(cloudPrediction.rows, {
+            isolatedIds: cloudPrediction.isolatedIds,
+            knownFriendIds,
+            officialRows,
+            selectedFriendId
+        });
+    }, [cloudPrediction, knownFriendIds, officialRows, selectedFriendId]);
+
+    // 官方行在前、云端预测行在后：两者来源不同，界面上各自标注，绝不混成一锅。
+    const queryResult = useMemo<FriendNetworkResultUser[]>(
+        () => [...markOfficialRows(officialRows), ...cloudRows],
+        [cloudRows, officialRows]
+    );
 
     const totalPages = Math.max(1, Math.ceil(queryResult.length / pageSize));
     const safePageNum = Math.min(pageNum, totalPages);
@@ -308,6 +430,13 @@ export function useFriendNetworkPageState() {
             done: analysis.done,
             running: analysis.running,
             total: analysis.total
+        },
+        cloud: {
+            enabled: cloudPredictionsEnabled,
+            loading: cloudPrediction.status === 'running',
+            officialCount: officialRows.length,
+            predictionCount: cloudRows.length,
+            unavailable: cloudPrediction.status === 'unavailable'
         },
         currentUserDisplayName,
         currentUserId,

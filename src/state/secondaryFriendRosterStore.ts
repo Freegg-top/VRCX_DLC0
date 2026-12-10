@@ -44,7 +44,10 @@ export type SecondaryFriendRow = {
  * 字段存在才写入，缺失一律留空：
  * - 行内小字读 `statusDescription`（签名）；
  * - 行头像框 / 铭牌与资料卡装扮读 `iconFrame` / `nameplateEffect` / `profileEffect`；
- * - 资料卡横幅 / 徽章读 `bannerUrl` / `bannerType` / `bannerColor` / `badges`。
+ * - 资料卡横幅 / 徽章读 `bannerUrl` / `bannerType` / `bannerColor` / `badges`；
+ * - 信任等级读 `trustLevel`（第二通道 / 落库名册只带等级字符串，没有 `$trustClass`，
+ *   着色按等级名兜底）；载荷里的派生键 `$trustLevel` 同样收成这个字段。补丁带到的
+ *   `tags` 一并保留（合成行据此现算等级）。
  *
  * 只声明本任务需要的子集：多带字段会让水合行凭空长出活跃账号才有的语义。
  */
@@ -58,7 +61,9 @@ export type SecondaryFriendProfile = {
     bannerType?: string;
     bannerColor?: string;
     iconUrl?: string;
+    trustLevel?: string;
     badges?: unknown[];
+    tags?: string[];
     ageVerified?: boolean;
     allowAvatarCopying?: boolean;
 };
@@ -73,7 +78,8 @@ export const SECONDARY_PROFILE_STRING_FIELDS = [
     'bannerUrl',
     'bannerType',
     'bannerColor',
-    'iconUrl'
+    'iconUrl',
+    'trustLevel'
 ] as const;
 
 /** 档案布尔字段：`false` 是有效值，只有「不是布尔」才算缺失。 */
@@ -106,6 +112,9 @@ export type SecondaryFriendPatch = {
  * 档案字段组（签名 / 装扮 / 横幅 / 徽章）同理：后端给 `AccountFriendEntry`
  * 补齐后才会出现在载荷里，这里按「字段存在则用」声明，bindings 重生成后
  * 与 `AccountFriendEntry` 逐字段核对即可（类型层面不会互相冲突：全可选）。
+ *
+ * `trustLevel` 对应后端 `AccountFriendEntry.trustLevel`（等级字符串，如
+ * `Trusted User`）；`tags` 只有补丁 / 载荷真带时才读，没有就是没有。
  */
 export type SecondaryRosterHydrationEntry = {
     userId?: string | null;
@@ -123,7 +132,9 @@ export type SecondaryRosterHydrationEntry = {
     bannerType?: string | null;
     bannerColor?: string | null;
     iconUrl?: string | null;
+    trustLevel?: string | null;
     badges?: readonly unknown[] | null;
+    tags?: readonly unknown[] | null;
     ageVerified?: boolean | null;
     allowAvatarCopying?: boolean | null;
 };
@@ -229,6 +240,21 @@ function isSamePresence(
 }
 
 /**
+ * 读等级字符串。
+ *
+ * 两种写法都要认：水合行（后端 `AccountFriendEntry`）用 `trustLevel`；第二通道的
+ * 基线 / 补丁 record 用派生键 `$trustLevel`（Rust `derived_keys::TRUST_LEVEL`）。
+ * 派生键非空时优先 —— 它是后端按 tags 折算过的权威值。
+ */
+function readTrustLevel(source: Record<string, unknown>): string | null {
+    const derived = source.$trustLevel;
+    if (typeof derived === 'string' && derived.trim()) {
+        return derived;
+    }
+    return typeof source.trustLevel === 'string' ? source.trustLevel : null;
+}
+
+/**
  * 从载荷（水合行 / 实时补丁 record）里读档案字段组。
  *
  * 「字段存在则用」：只有类型对得上的值才写入 —— 字符串原样保留（空串是「好友
@@ -249,6 +275,12 @@ function readProfileFields(
             profile[field] = value;
         }
     }
+    // 等级统一收成 `trustLevel`（派生键 `$trustLevel` 优先），消费方只认这一个名字。
+    const trustLevel = readTrustLevel(source);
+    if (trustLevel !== null) {
+        profile ??= {};
+        profile.trustLevel = trustLevel;
+    }
     for (const field of SECONDARY_PROFILE_BOOLEAN_FIELDS) {
         const value = source[field];
         if (typeof value === 'boolean') {
@@ -260,12 +292,20 @@ function readProfileFields(
         profile ??= {};
         profile.badges = [...source.badges];
     }
+    if (Array.isArray(source.tags)) {
+        // 标签只留字符串项：等级 / 管理员 / 捣乱者判定都按字符串标签查。
+        const tags = source.tags.filter(
+            (entry): entry is string => typeof entry === 'string'
+        );
+        profile ??= {};
+        profile.tags = tags;
+    }
     return profile;
 }
 
-function isSameBadges(
-    left: SecondaryFriendProfile['badges'],
-    right: SecondaryFriendProfile['badges']
+function isSameProfileArray(
+    left: readonly unknown[] | undefined,
+    right: readonly unknown[] | undefined
 ): boolean {
     if (left === right) {
         return true;
@@ -273,8 +313,8 @@ function isSameBadges(
     if (!left || !right || left.length !== right.length) {
         return false;
     }
-    // 徽章是每次载荷都换引用的数组：内容相同就不能算「行变了」，否则每条补丁
-    // 都会让合流名册的 revision +1（整列表重渲染）。
+    // 徽章 / 标签是每次载荷都换引用的数组：内容相同就不能算「行变了」，否则每条
+    // 补丁都会让合流名册的 revision +1（整列表重渲染）。
     return JSON.stringify(left) === JSON.stringify(right);
 }
 
@@ -298,7 +338,10 @@ function isSameProfile(
             return false;
         }
     }
-    return isSameBadges(left.badges, right.badges);
+    return (
+        isSameProfileArray(left.badges, right.badges) &&
+        isSameProfileArray(left.tags, right.tags)
+    );
 }
 
 /**
@@ -341,6 +384,12 @@ function mergeProfile(
         : (existing.badges ?? incoming.badges);
     if (badges) {
         merged.badges = badges;
+    }
+    const tags = incomingWins
+        ? (incoming.tags ?? existing.tags)
+        : (existing.tags ?? incoming.tags);
+    if (tags) {
+        merged.tags = tags;
     }
     return isSameProfile(existing, merged) ? existing : merged;
 }

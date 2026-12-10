@@ -15,13 +15,21 @@ use vrcx_0_application::social::{
 
 use crate::{error::AppError, state::AppState};
 
+/// 启动收藏导入后台状态机。
+///
+/// `actingUserId` 为 Some(其他已保存账号) 时整轮运行锁定该账号身份：
+/// 本地写入落该账号的 owner 分表、远端请求走该账号的隔离客户端；
+/// 缺省 / 空 / 与会话账号相同 = 主会话（零回归）。
 #[tauri::command(async)]
 #[specta::specta]
 pub fn app__favorite_import_start(
     state: State<'_, AppState>,
     input: FavoriteImportStartInput,
+    acting_user_id: Option<vrcx_0_core::OwnerId>,
 ) -> Result<FavoriteImportStatus, AppError> {
-    Ok(state.runtime_host().favorite_import_start(input)?)
+    Ok(state
+        .runtime_host()
+        .favorite_import_start(input, acting_user_id)?)
 }
 
 #[tauri::command(async)]

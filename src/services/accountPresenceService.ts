@@ -53,6 +53,10 @@ export type AccountPresenceProfileFields = {
     bannerColor?: string | null;
     iconUrl?: string | null;
     badges?: unknown[] | null;
+    /** 账号自己的信任等级标签（`Trusted User` / `Known User` / …）；缺键 = 未知。 */
+    trustLevel?: string | null;
+    /** 账号自己的用户标签原样（信任等级依据）。 */
+    tags?: string[] | null;
 };
 
 /** 服务层内部使用的在场记录：契约字段 + 档案装扮字段。 */
@@ -70,13 +74,14 @@ const PROFILE_TEXT_FIELDS = [
     'iconFrame',
     'iconUrl',
     'nameplateEffect',
-    'profileEffect'
+    'profileEffect',
+    'trustLevel'
 ] as const;
 
 type ProfileTextField = (typeof PROFILE_TEXT_FIELDS)[number];
 
 /** 参与快照指纹 / 投影继承的全部档案字段。 */
-const PROFILE_FIELD_KEYS = [...PROFILE_TEXT_FIELDS, 'badges'] as const;
+const PROFILE_FIELD_KEYS = [...PROFILE_TEXT_FIELDS, 'badges', 'tags'] as const;
 
 const EMPTY_SNAPSHOT: AccountPresenceMap = Object.freeze({});
 
@@ -124,6 +129,21 @@ function sanitizeProfileBadges(value: unknown): unknown[] | null | undefined {
     return value === null ? null : value.filter(isRecord);
 }
 
+/** 清洗标签数组：只保留非空字符串（信任等级按它折算，脏条目在这里先滤掉）。 */
+function sanitizeProfileTags(value: unknown): string[] | null | undefined {
+    if (value === undefined || (value !== null && !Array.isArray(value))) {
+        return undefined;
+    }
+    if (value === null) {
+        return null;
+    }
+    const tags = value
+        .filter((entry): entry is string => typeof entry === 'string')
+        .map((entry) => entry.trim())
+        .filter((entry) => entry.length > 0);
+    return tags;
+}
+
 /** 清洗单条在场记录；缺 ownerUserId 的脏数据直接丢弃。 */
 function sanitizePresence(value: unknown): AccountPresenceRecord | null {
     if (!value || typeof value !== 'object') {
@@ -152,6 +172,10 @@ function sanitizePresence(value: unknown): AccountPresenceRecord | null {
     const badges = sanitizeProfileBadges(row.badges);
     if (badges !== undefined) {
         profile.badges = badges;
+    }
+    const tags = sanitizeProfileTags(row.tags);
+    if (tags !== undefined) {
+        profile.tags = tags;
     }
     // 断言而非直接标注：bindings 重生成后契约可能把档案字段声明成必填
     //（Rust `Option<T>` → `T | null`），而这里按「字段存在才写」构造，

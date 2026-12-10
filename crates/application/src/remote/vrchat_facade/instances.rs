@@ -5,11 +5,12 @@ use vrcx_0_core::json::RawJson;
 use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
 use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::instances::{
-    active_instances_get_input, discover_instances_get_input, instance_calendar_link_input,
-    instance_categories_get_input, instance_category_options, instance_close_input,
-    instance_count_get_input, instance_create_input, instance_display_name_input,
-    instance_get_input, instance_self_invite_input, instance_short_name_get_input,
-    instance_vibe_options, instance_vibes_get_input, InstanceCreateOptions, InstanceCreateRequest,
+    active_instances_get_input, discover_instances_get_input, instance_announce_input,
+    instance_calendar_link_input, instance_categories_get_input, instance_category_options,
+    instance_close_input, instance_count_get_input, instance_create_input,
+    instance_display_name_input, instance_get_input, instance_self_invite_input,
+    instance_short_name_get_input, instance_vibe_options, instance_vibes_get_input,
+    InstanceAnnouncementRequest, InstanceCreateOptions, InstanceCreateRequest,
 };
 
 use crate::remote::instance_lists::{
@@ -123,6 +124,28 @@ impl VrchatRemoteFacade {
             format!("Closing instance {location}."),
             request,
             VrchatScope::Vrchat,
+        )
+        .await
+    }
+
+    /// 房间公告（写操作）。
+    ///
+    /// `acting_user_id` 为 Some(其他已保存账号) 时走该账号的隔离客户端；
+    /// 缺省 / 空 / 同会话账号 → 主会话（零回归）。
+    pub async fn instance_announce(
+        &self,
+        location: String,
+        params: InstanceAnnouncementRequest,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        let (location, request) =
+            instance_announce_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), location, params)?;
+        self.execute_as(
+            "app__vrchat_instance_announce",
+            format!("Sending an announcement to instance {location}."),
+            request,
+            VrchatScope::Vrchat,
+            acting_user_id,
         )
         .await
     }

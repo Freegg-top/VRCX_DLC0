@@ -6,6 +6,7 @@ import {
 } from '@/platform/tauri/bindings';
 import { convertFileUrlToImageUrl } from '@/services/entityMediaService';
 import { isRecord } from '@/shared/utils/record';
+import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 export type { QuickSearchEntityType };
 
@@ -76,7 +77,12 @@ export async function loadQuickSearchResults(
     query: string,
     includeRemote: boolean
 ): Promise<QuickSearchState> {
+    // 跟随视角：聚焦 → [focused]；聚合 → 全部账号；单账号 / 总开关关 → null
+    // （Rust None = 当前活跃会话，与今天逐字节等价）。
     return normalizeOutput(
-        await commands.appQuickSearchQuery({ query, includeRemote })
+        await commands.appQuickSearchQuery(
+            { query, includeRemote },
+            getOwnerDataScope()
+        )
     );
 }

@@ -4,10 +4,12 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * 批量写命令的「聚焦账号」安全锁（临时，后端 acting 到位后解除）。
+ * 批量写命令的「聚焦账号」身份（acting）。
  *
- * 后端 `remove_favorites_selection` / transfer 还没接 actingUserId：聚焦非活跃账号时
- * 它们会静默写到会话账号。这里断言服务层在发命令前就拦下（UI 禁用只是可见性）。
+ * 后端 `remove_favorites_selection` / transfer 的动作身份是**命令级尾参**
+ * （第 2 位，`OwnerId | null`）：聚焦非活跃账号时必须带上该账号 id，
+ * `null` = 主会话。这里断言命令确实发出、且结果照常落到 UI（清选中项 / 弹 toast）
+ * —— 聚焦副号时不再提前 return。
  */
 
 const mocks = vi.hoisted(() => ({
@@ -46,7 +48,6 @@ import type { FavoriteGroupView, FavoriteItem } from './favoritesTypes';
 import { useFavoritesBulkActions } from './useFavoritesBulkActions';
 
 const ENDPOINT = 'https://api.vrchat.cloud/api/1';
-const LOCK_HINT = 'accounts.focused.acting_write_locked';
 
 const selectedItem: FavoriteItem = {
     key: 'remote:group:usr_friend',
@@ -65,7 +66,7 @@ const targetGroup: FavoriteGroupView = {
     type: 'friend'
 };
 
-function renderBulkActions() {
+function renderBulkActions(setSelectedKeys = vi.fn()) {
     return renderHook(() =>
         useFavoritesBulkActions({
             currentEndpoint: ENDPOINT,
@@ -76,7 +77,7 @@ function renderBulkActions() {
             selectedContentItems: [selectedItem],
             selectedGroupKey: 'remote:group',
             selectedSource: 'remote',
-            setSelectedKeys: vi.fn()
+            setSelectedKeys
         })
     );
 }
@@ -86,7 +87,7 @@ beforeEach(() => {
     mocks.confirm.mockResolvedValue({ ok: true });
     mocks.appFavoritesRemoveSelection.mockResolvedValue({
         failed: 0,
-        items: [],
+        items: [{ key: selectedItem.key, state: 'removed' }],
         ownerUserId: 'usr_self',
         succeeded: 1
     });
@@ -113,11 +114,19 @@ afterEach(() => {
     useRuntimeStore.getState().resetRuntimeState();
 });
 
-describe('bulk favorites acting lock', () => {
-    it('blocks bulk remove and transfer while focused on another account', async () => {
+describe('bulk favorites acting identity', () => {
+    it('runs bulk remove and transfer as the focused account', async () => {
         seedOwnerScopeAccounts(['usr_self', 'usr_other']);
         focusOwnerScopeAccount('usr_other');
-        const { result } = renderBulkActions();
+        // acting 时后端返回的 owner 是**聚焦账号**，不是会话账号。
+        mocks.appFavoritesRemoveSelection.mockResolvedValue({
+            failed: 0,
+            items: [{ key: selectedItem.key, state: 'removed' }],
+            ownerUserId: 'usr_other',
+            succeeded: 1
+        });
+        const setSelectedKeys = vi.fn();
+        const { result } = renderBulkActions(setSelectedKeys);
 
         await act(async () => {
             await result.current.bulkRemoveSelection();
@@ -129,10 +138,55 @@ describe('bulk favorites acting lock', () => {
             await result.current.bulkCopySelection(targetGroup);
         });
 
-        expect(mocks.appFavoritesRemoveSelection).not.toHaveBeenCalled();
-        expect(mocks.appFavoritesTransferSelection).not.toHaveBeenCalled();
+        expect(mocks.appFavoritesRemoveSelection).toHaveBeenCalledTimes(1);
+        expect(mocks.appFavoritesRemoveSelection).toHaveBeenCalledWith(
+            {
+                kind: 'friend',
+                items: [
+                    {
+                        key: selectedItem.key,
+                        source: 'remote',
+                        entityId: 'usr_friend',
+                        groupId: null
+                    }
+                ]
+            },
+            'usr_other'
+        );
+        expect(mocks.appFavoritesTransferSelection).toHaveBeenCalledTimes(2);
+        expect(mocks.appFavoritesTransferSelection).toHaveBeenLastCalledWith(
+            { batches: expect.any(Array) },
+            'usr_other'
+        );
+        // acting 时不能拿会话账号比对 owner —— 选中项要清、toast 要弹。
+        const deselect = setSelectedKeys.mock.calls[0]?.[0];
+        expect(typeof deselect).toBe('function');
+        expect(deselect([selectedItem.key, 'remote:group:usr_kept'])).toEqual([
+            'remote:group:usr_kept'
+        ]);
         expect(mocks.toastAdd).toHaveBeenCalledWith({
-            title: LOCK_HINT,
+            title: 'view.favorite.success.selected_favorites_removed',
+            type: 'success'
+        });
+        expect(mocks.toastAdd).not.toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'error' })
+        );
+    });
+
+    it('surfaces backend errors while focused on another account', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+        mocks.appFavoritesRemoveSelection.mockRejectedValue(
+            new Error('该账号凭据已过期，请重新登录')
+        );
+        const { result } = renderBulkActions();
+
+        await act(async () => {
+            await result.current.bulkRemoveSelection();
+        });
+
+        expect(mocks.toastAdd).toHaveBeenCalledWith({
+            title: '该账号凭据已过期，请重新登录',
             type: 'error'
         });
     });
@@ -149,7 +203,15 @@ describe('bulk favorites acting lock', () => {
         });
 
         expect(mocks.appFavoritesRemoveSelection).toHaveBeenCalledTimes(1);
+        expect(mocks.appFavoritesRemoveSelection).toHaveBeenLastCalledWith(
+            expect.any(Object),
+            null
+        );
         expect(mocks.appFavoritesTransferSelection).toHaveBeenCalledTimes(1);
+        expect(mocks.appFavoritesTransferSelection).toHaveBeenLastCalledWith(
+            { batches: expect.any(Array) },
+            null
+        );
     });
 
     it('runs the commands while focusing the session account itself', async () => {
@@ -162,5 +224,31 @@ describe('bulk favorites acting lock', () => {
         });
 
         expect(mocks.appFavoritesRemoveSelection).toHaveBeenCalledTimes(1);
+        expect(mocks.appFavoritesRemoveSelection).toHaveBeenLastCalledWith(
+            expect.any(Object),
+            null
+        );
+    });
+
+    it('keeps the session-scope guard when not acting', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        // 聚焦会话账号自己：acting 为 null，走主会话路径。
+        focusOwnerScopeAccount('usr_self');
+        // 后端返回了别的账号的 owner：主会话路径必须继续静默丢弃（零回归）。
+        mocks.appFavoritesRemoveSelection.mockResolvedValue({
+            failed: 0,
+            items: [{ key: selectedItem.key, state: 'removed' }],
+            ownerUserId: 'usr_other',
+            succeeded: 1
+        });
+        const setSelectedKeys = vi.fn();
+        const { result } = renderBulkActions(setSelectedKeys);
+
+        await act(async () => {
+            await result.current.bulkRemoveSelection();
+        });
+
+        expect(setSelectedKeys).not.toHaveBeenCalled();
+        expect(mocks.toastAdd).not.toHaveBeenCalled();
     });
 });

@@ -35,14 +35,15 @@ pub use quick_moderation::{
     GroupQuickModerationGroup, GroupQuickModerationInput, GroupQuickModerationOutput,
 };
 pub use service::{
-    add_gallery_image, add_member_role, ban_member, block_group, cancel_request, create_gallery,
-    create_post, create_role, decline_invite, delete_gallery, delete_gallery_image, delete_group,
-    delete_invite, delete_post, delete_role, edit_gallery, edit_post, get_audit_log_types,
-    get_bans, get_gallery, get_group, get_invites, get_join_requests, get_logs, get_members,
-    get_membership_list, get_permissions, get_posts, get_roles, get_user_groups,
-    get_user_instances, join_group, kick_member, leave_group, remove_member_role,
-    respond_join_request, search_members, send_invite, set_member_props, set_representation,
-    unban_member, unblock_group, update_group, update_role, GroupApiDeps,
+    add_gallery_image, add_member_role, ban_member, block_group, cancel_group_transfer,
+    cancel_request, check_group_transfer, create_gallery, create_post, create_role, decline_invite,
+    delete_gallery, delete_gallery_image, delete_group, delete_invite, delete_post, delete_role,
+    edit_gallery, edit_post, get_audit_log_types, get_bans, get_gallery, get_group, get_invites,
+    get_join_requests, get_logs, get_members, get_membership_list, get_permissions, get_posts,
+    get_roles, get_user_groups, get_user_instances, join_group, kick_member, leave_group,
+    remove_member_role, respond_join_request, search_members, send_invite, set_member_props,
+    set_representation, transfer_group, unban_member, unblock_group, update_group, update_role,
+    GroupApiDeps,
 };
 pub use types::{
     GroupGalleryMutation, GroupMemberPatch, GroupMemberSort, GroupMemberVisibility,
@@ -55,8 +56,9 @@ pub use types::{
     VrchatGroupMembersSearchInput, VrchatGroupMembershipListInput, VrchatGroupPagedInput,
     VrchatGroupPostCreateInput, VrchatGroupPostDeleteInput, VrchatGroupPostEditInput,
     VrchatGroupProfileInput, VrchatGroupRepresentationInput, VrchatGroupRoleCreateInput,
-    VrchatGroupRoleInput, VrchatGroupRoleUpdateInput, VrchatGroupUpdateInput,
-    VrchatGroupUserGroupsInput, VrchatGroupUserInput,
+    VrchatGroupRoleInput, VrchatGroupRoleUpdateInput, VrchatGroupTransferCancelInput,
+    VrchatGroupTransferInput, VrchatGroupUpdateInput, VrchatGroupUserGroupsInput,
+    VrchatGroupUserInput,
 };
 pub use user_groups_overview::{
     get_user_groups_overview, UserGroupsOverviewDeps, UserGroupsOverviewGroup,

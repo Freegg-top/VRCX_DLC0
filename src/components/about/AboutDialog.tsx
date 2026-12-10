@@ -25,7 +25,7 @@ import {
 
 const WORDMARK_FONT_LINK_ID = 'vrcx-0-about-wordmark-font';
 const WORDMARK_FONT_URL =
-    'https://fonts.googleapis.com/css2?family=Jost:wght@500&text=VRCX-0&display=swap';
+    'https://fonts.googleapis.com/css2?family=Jost:wght@500&text=VRCX_DLC0&display=swap';
 
 const PLATFORM_LABELS: Record<string, string> = {
     windows: 'Windows',
@@ -220,7 +220,7 @@ export function AboutVrcxDialog({
                         className="text-4xl leading-none font-medium tracking-normal select-none"
                         style={{ fontFamily: "'Jost', var(--font-sans)" }}
                     >
-                        VRCX-0
+                        VRCX_DLC0
                     </DialogTitle>
                     <DialogDescription className="mt-3 text-[13px]">
                         {t('view.about.tagline')}

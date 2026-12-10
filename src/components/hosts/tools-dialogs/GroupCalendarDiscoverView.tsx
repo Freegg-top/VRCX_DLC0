@@ -19,6 +19,7 @@ import type {
     GroupCalendarEventRecord,
     GroupCalendarGroupRecord
 } from '@/repositories/vrchatToolsRepository';
+import { resolveActingUserId } from '@/services/actingIdentityService';
 import { openGroupDialog } from '@/services/dialogService';
 import { toast } from '@/services/toastService';
 import { isRecord } from '@/shared/utils/record';
@@ -110,7 +111,11 @@ export function GroupCalendarDiscoverView({
         };
         try {
             const page = unwrapVrchatResponse<DiscoverPage>(
-                await commands.appVrchatToolsCalendarDiscoverGet({ params }),
+                await commands.appVrchatToolsCalendarDiscoverGet(
+                    { params },
+                    // 聚焦非活跃账号时以该账号身份取数；null = 主会话。
+                    resolveActingUserId() ?? null
+                ),
                 'calendar/discover',
                 { fallbackMessage: 'VRChat tool request failed' }
             ).json;

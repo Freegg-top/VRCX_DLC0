@@ -83,8 +83,11 @@ type UserDialogTabsSectionProps = {
             Pick<FavoriteWorldsTabProps, 'remoteData'>;
         mutual: Pick<
             MutualTabProps,
+            | 'cloudMutualStatus'
+            | 'filteredCloudMutualFriends'
             | 'filteredMutualFriends'
             | 'mutualFriends'
+            | 'mutualOfficialUnavailable'
             | 'mutualSort'
             | 'visibleMutualFriends'
         >;
@@ -219,8 +222,11 @@ export function UserDialogTabsSection({
         useTabScrollMemory(activeTab, String(profile?.id ?? ''));
     const visitedTabs = useVisitedTabs(activeTab, String(profile?.id ?? ''));
     const {
+        cloudMutualStatus,
+        filteredCloudMutualFriends,
         filteredMutualFriends,
         mutualFriends,
+        mutualOfficialUnavailable,
         mutualSort,
         visibleMutualFriends
     } = mutual;
@@ -396,6 +402,9 @@ export function UserDialogTabsSection({
                         mutualFriends={mutualFriends}
                         filteredMutualFriends={filteredMutualFriends}
                         visibleMutualFriends={visibleMutualFriends}
+                        filteredCloudMutualFriends={filteredCloudMutualFriends}
+                        cloudMutualStatus={cloudMutualStatus}
+                        mutualOfficialUnavailable={mutualOfficialUnavailable}
                         remoteStatus={remoteStatus}
                         remoteErrors={remoteErrors}
                         loadTab={loadTab}

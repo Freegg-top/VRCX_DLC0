@@ -6,10 +6,10 @@ use vrcx_0_contracts::social_aggregates::{FavoriteAction, FavoriteLocalInput};
 use super::*;
 use crate::favorites::test_support::{TestFavoriteRemote, TestFavoriteStore};
 use crate::favorites::{
-    FavoriteBulkRemoveItem, FavoriteBulkRemoveSource, FavoriteRemoteListInput,
-    FavoriteRemoteMoveInput, FavoriteRemoteMoveOutput, FavoriteRemoteMoveStatus, FavoriteStore,
-    FavoriteTransferInput, FavoriteTransferItem, FavoriteTransferLocation, FavoriteTransferMode,
-    FavoriteTransferSource, FavoriteTransferTarget,
+    FavoriteBulkRemoveItem, FavoriteBulkRemoveItemState, FavoriteBulkRemoveSource,
+    FavoriteRemoteListInput, FavoriteRemoteMoveInput, FavoriteRemoteMoveOutput,
+    FavoriteRemoteMoveStatus, FavoriteStore, FavoriteTransferInput, FavoriteTransferItem,
+    FavoriteTransferLocation, FavoriteTransferMode, FavoriteTransferSource, FavoriteTransferTarget,
 };
 use vrcx_0_application_core::MemoryWorldCachePort;
 
@@ -272,15 +272,21 @@ fn import_completion_emits_only_for_successful_import_writes() {
         ..FavoriteImportStatus::default()
     };
 
-    harness
-        .coordinator
-        .complete_import(&scope, &status, Some(FavoriteImportLocation::Local));
+    harness.coordinator.complete_import(
+        &scope.current_user_id,
+        &scope.endpoint,
+        &status,
+        Some(FavoriteImportLocation::Local),
+    );
     assert!(harness.event_bus.take_events_for_test().is_empty());
 
     status.operation = FavoriteImportOperation::Import;
-    harness
-        .coordinator
-        .complete_import(&scope, &status, Some(FavoriteImportLocation::Remote));
+    harness.coordinator.complete_import(
+        &scope.current_user_id,
+        &scope.endpoint,
+        &status,
+        Some(FavoriteImportLocation::Remote),
+    );
     let events = harness.event_bus.take_events_for_test();
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].name, "favoritesChanged");
@@ -652,11 +658,11 @@ async fn remote_listing_counts_every_group_and_names_uncached_worlds() {
 /// 动作身份端口：记录请求并为远程收藏写返回一个成功响应。
 #[derive(Default)]
 struct TestActing {
-    calls: std::sync::Mutex<Vec<(String, String)>>,
+    calls: std::sync::Mutex<Vec<(String, String, String)>>,
 }
 
 impl TestActing {
-    fn calls(&self) -> Vec<(String, String)> {
+    fn calls(&self) -> Vec<(String, String, String)> {
         self.calls
             .lock()
             .unwrap_or_else(|error| error.into_inner())
@@ -671,18 +677,54 @@ impl crate::accounts::ActingAccountClient for TestActing {
         request: vrcx_0_contracts::vrchat_api::VrchatRequest,
         _scope: vrcx_0_contracts::vrchat_api::VrchatScope,
     ) -> crate::accounts::ActingAccountFuture<'a> {
+        let method = request
+            .method
+            .as_deref()
+            .unwrap_or("GET")
+            .trim()
+            .to_uppercase();
+        let path = request.path.clone().unwrap_or_default();
         self.calls
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .push((
                 acting_user_id.as_str().to_string(),
-                request.path.clone().unwrap_or_default(),
+                method.clone(),
+                path.clone(),
             ));
+        let data = if method == "GET" && path == "favorites" {
+            "[]".to_string()
+        } else if method == "GET" && path.contains("favoritelimits") {
+            "{}".to_string()
+        } else if method == "POST" {
+            r#"{"id":"fvrt_test","favoriteId":"wrld_1"}"#.to_string()
+        } else {
+            "{}".to_string()
+        };
+        Box::pin(
+            async move { Ok(vrcx_0_contracts::vrchat_api::VrchatResponse { status: 200, data }) },
+        )
+    }
+
+    fn endpoint(&self, _acting_user_id: &OwnerId) -> vrcx_0_application_core::Result<String> {
+        Ok("https://api.vrchat.cloud/api/1".into())
+    }
+}
+
+/// 动作账号凭据过期：所有请求都返回统一错误。
+struct ExpiredActing;
+
+impl crate::accounts::ActingAccountClient for ExpiredActing {
+    fn send<'a>(
+        &'a self,
+        _acting_user_id: &'a OwnerId,
+        _request: vrcx_0_contracts::vrchat_api::VrchatRequest,
+        _scope: vrcx_0_contracts::vrchat_api::VrchatScope,
+    ) -> crate::accounts::ActingAccountFuture<'a> {
         Box::pin(async {
-            Ok(vrcx_0_contracts::vrchat_api::VrchatResponse {
-                status: 200,
-                data: r#"{"id":"fvrt_test","favoriteId":"wrld_1"}"#.into(),
-            })
+            Err(vrcx_0_application_core::Error::Custom(
+                crate::accounts::ACTING_ACCOUNT_CREDENTIALS_EXPIRED.into(),
+            ))
         })
     }
 
@@ -691,7 +733,10 @@ impl crate::accounts::ActingAccountClient for TestActing {
     }
 }
 
-fn harness_with_acting(acting: Arc<TestActing>, remote: Arc<TestFavoriteRemote>) -> Harness {
+fn harness_with_acting(
+    acting: Arc<dyn crate::accounts::ActingAccountClient>,
+    remote: Arc<TestFavoriteRemote>,
+) -> Harness {
     let store = Arc::new(TestFavoriteStore::default());
     let auth_scope = RuntimeAuthScope::new();
     auth_scope.set("usr_self", "https://api.vrchat.cloud/api/1");
@@ -722,7 +767,10 @@ fn harness_with_acting(acting: Arc<TestActing>, remote: Arc<TestFavoriteRemote>)
 async fn remote_favorite_writes_can_act_as_another_saved_account() {
     let acting = Arc::new(TestActing::default());
     let remote = Arc::new(TestFavoriteRemote::default());
-    let harness = harness_with_acting(Arc::clone(&acting), Arc::clone(&remote));
+    let harness = harness_with_acting(
+        Arc::clone(&acting) as Arc<dyn crate::accounts::ActingAccountClient>,
+        Arc::clone(&remote),
+    );
 
     let response = harness
         .coordinator
@@ -741,7 +789,8 @@ async fn remote_favorite_writes_can_act_as_another_saved_account() {
     let calls = acting.calls();
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].0, "usr_other");
-    assert_eq!(calls[0].1, "favorites");
+    assert_eq!(calls[0].1, "POST");
+    assert_eq!(calls[0].2, "favorites");
     assert!(
         remote.remote_writes().is_empty(),
         "动作身份写不能走共享主会话客户端"
@@ -763,7 +812,10 @@ async fn remote_favorite_writes_can_act_as_another_saved_account() {
 async fn acting_identity_equal_to_the_active_account_keeps_the_main_session_path() {
     let acting = Arc::new(TestActing::default());
     let remote = Arc::new(TestFavoriteRemote::default());
-    let harness = harness_with_acting(Arc::clone(&acting), Arc::clone(&remote));
+    let harness = harness_with_acting(
+        Arc::clone(&acting) as Arc<dyn crate::accounts::ActingAccountClient>,
+        Arc::clone(&remote),
+    );
 
     harness
         .coordinator
@@ -780,6 +832,286 @@ async fn acting_identity_equal_to_the_active_account_keeps_the_main_session_path
         .expect("main session favorite add");
     assert!(acting.calls().is_empty(), "与活跃账号相同必须零回归");
     assert_eq!(remote.remote_writes().len(), 1);
+}
+
+#[tokio::test]
+async fn bulk_remove_can_act_as_another_saved_account() {
+    let acting = Arc::new(TestActing::default());
+    let remote = Arc::new(TestFavoriteRemote::default());
+    let harness = harness_with_acting(
+        Arc::clone(&acting) as Arc<dyn crate::accounts::ActingAccountClient>,
+        Arc::clone(&remote),
+    );
+    let owner = OwnerId::new("usr_other");
+    let group = harness
+        .store
+        .create_group(Some(&owner), FavoriteEntityKind::Friend, "Other")
+        .unwrap();
+    harness
+        .store
+        .add(
+            Some(&owner),
+            FavoriteEntityKind::Friend,
+            "usr_friend".into(),
+            group.id,
+        )
+        .unwrap();
+
+    let output = harness
+        .coordinator
+        .remove_selection_as(
+            FavoriteBulkRemoveInput {
+                kind: FavoriteEntityKind::Friend,
+                items: vec![
+                    FavoriteBulkRemoveItem {
+                        key: "local:Other:usr_friend".into(),
+                        source: FavoriteBulkRemoveSource::Local,
+                        entity_id: "usr_friend".into(),
+                        group_id: Some(group.id),
+                    },
+                    FavoriteBulkRemoveItem {
+                        key: "remote:usr_remote".into(),
+                        source: FavoriteBulkRemoveSource::Remote,
+                        entity_id: "usr_remote".into(),
+                        group_id: None,
+                    },
+                ],
+            },
+            Some(&owner),
+        )
+        .await
+        .expect("acting bulk remove");
+
+    assert_eq!(output.owner_user_id.as_str(), "usr_other");
+    assert_eq!((output.succeeded, output.failed), (2, 0));
+    assert!(output.local_changed);
+    assert!(output.remote_changed);
+    assert!(
+        harness
+            .store
+            .list(Some(&owner), FavoriteEntityKind::Friend)
+            .unwrap()
+            .is_empty(),
+        "本地删除必须落动作账号的 owner 分表"
+    );
+    let calls = acting.calls();
+    assert!(
+        calls.iter().any(|(owner, method, path)| {
+            owner == "usr_other" && method == "DELETE" && path == "favorites/usr%5Fremote"
+        }),
+        "acting calls: {calls:?}"
+    );
+    assert!(
+        remote.remote_writes().is_empty(),
+        "动作身份远端写不能走共享主会话客户端"
+    );
+    let events = harness.event_bus.take_events_for_test();
+    assert!(
+        events.iter().any(|event| {
+            event.name == "favoritesChanged"
+                && event.payload["ownerUserId"] == "usr_other"
+                && event.payload["local"] == json!(true)
+                && event.payload["remote"] == json!(true)
+        }),
+        "变更投影必须归到动作账号名下"
+    );
+}
+
+#[tokio::test]
+async fn bulk_remove_aborts_remaining_items_when_acting_credentials_expire() {
+    let harness = harness_with_acting(
+        Arc::new(ExpiredActing),
+        Arc::new(TestFavoriteRemote::default()),
+    );
+
+    let output = harness
+        .coordinator
+        .remove_selection_as(
+            FavoriteBulkRemoveInput {
+                kind: FavoriteEntityKind::Friend,
+                items: vec![
+                    FavoriteBulkRemoveItem {
+                        key: "remote:usr_a".into(),
+                        source: FavoriteBulkRemoveSource::Remote,
+                        entity_id: "usr_a".into(),
+                        group_id: None,
+                    },
+                    FavoriteBulkRemoveItem {
+                        key: "remote:usr_b".into(),
+                        source: FavoriteBulkRemoveSource::Remote,
+                        entity_id: "usr_b".into(),
+                        group_id: None,
+                    },
+                ],
+            },
+            Some(&OwnerId::new("usr_other")),
+        )
+        .await
+        .expect("acting bulk remove result");
+
+    assert_eq!(output.items[0].state, FavoriteBulkRemoveItemState::Failed);
+    assert_eq!(
+        output.items[1].state,
+        FavoriteBulkRemoveItemState::NotAttempted
+    );
+    assert_eq!(
+        output.items[1].message,
+        crate::accounts::ACTING_ACCOUNT_CREDENTIALS_EXPIRED
+    );
+    assert_eq!(
+        output.last_error.as_deref(),
+        Some(crate::accounts::ACTING_ACCOUNT_CREDENTIALS_EXPIRED)
+    );
+}
+
+#[tokio::test]
+async fn transfer_selection_can_act_as_another_saved_account() {
+    let acting = Arc::new(TestActing::default());
+    let remote = Arc::new(TestFavoriteRemote::default());
+    let harness = harness_with_acting(
+        Arc::clone(&acting) as Arc<dyn crate::accounts::ActingAccountClient>,
+        Arc::clone(&remote),
+    );
+    let owner = OwnerId::new("usr_other");
+    let source = harness
+        .store
+        .create_group(Some(&owner), FavoriteEntityKind::Friend, "Source")
+        .unwrap();
+    harness
+        .store
+        .add(
+            Some(&owner),
+            FavoriteEntityKind::Friend,
+            "usr_friend".into(),
+            source.id,
+        )
+        .unwrap();
+
+    let output = harness
+        .coordinator
+        .transfer_selection_as(
+            FavoriteTransferSelectionInput {
+                batches: vec![FavoriteTransferInput {
+                    kind: FavoriteEntityKind::Friend,
+                    mode: FavoriteTransferMode::Move,
+                    source: FavoriteTransferSource {
+                        location: FavoriteTransferLocation::Local,
+                        group: source.id.to_string(),
+                    },
+                    target: FavoriteTransferTarget {
+                        location: FavoriteTransferLocation::Remote,
+                        group: "friends1".into(),
+                        favorite_type: None,
+                    },
+                    items: vec![FavoriteTransferItem {
+                        key: "local:Source:usr_friend".into(),
+                        entity_id: "usr_friend".into(),
+                        entity: None,
+                    }],
+                }],
+            },
+            Some(&owner),
+        )
+        .await
+        .expect("acting transfer");
+
+    assert_eq!(output.succeeded, 1);
+    assert_eq!(output.failed, 0);
+    assert!(output.local_changed);
+    assert!(output.remote_changed);
+    assert!(
+        harness
+            .store
+            .list(Some(&owner), FavoriteEntityKind::Friend)
+            .unwrap()
+            .is_empty(),
+        "本地源条目必须从动作账号的 owner 分表删除"
+    );
+    let calls = acting.calls();
+    assert!(
+        calls
+            .iter()
+            .any(|(owner, method, path)| owner == "usr_other"
+                && method == "GET"
+                && path == "favorites"),
+        "线上收藏预检必须走动作账号"
+    );
+    assert!(
+        calls
+            .iter()
+            .any(|(owner, method, path)| owner == "usr_other"
+                && method == "POST"
+                && path == "favorites"),
+        "远端添加必须走动作账号的隔离客户端"
+    );
+    assert!(
+        remote.remote_writes().is_empty(),
+        "动作身份远端写不能走共享主会话客户端"
+    );
+    let events = harness.event_bus.take_events_for_test();
+    assert!(
+        events.iter().any(|event| {
+            event.name == "favoritesChanged"
+                && event.payload["ownerUserId"] == "usr_other"
+                && event.payload["local"] == json!(true)
+                && event.payload["remote"] == json!(true)
+        }),
+        "变更投影必须归到动作账号名下"
+    );
+}
+
+#[tokio::test]
+async fn acting_selection_with_the_active_identity_keeps_the_main_session_path() {
+    let acting = Arc::new(TestActing::default());
+    let remote = Arc::new(TestFavoriteRemote::default());
+    let harness = harness_with_acting(
+        Arc::clone(&acting) as Arc<dyn crate::accounts::ActingAccountClient>,
+        Arc::clone(&remote),
+    );
+    let source = local_group(&harness, FavoriteEntityKind::Friend, "Source");
+    let target = local_group(&harness, FavoriteEntityKind::Friend, "Target");
+    harness
+        .store
+        .add(
+            Some(&OwnerId::new("usr_self")),
+            FavoriteEntityKind::Friend,
+            "usr_friend".into(),
+            source,
+        )
+        .unwrap();
+
+    let output = harness
+        .coordinator
+        .transfer_selection_as(
+            FavoriteTransferSelectionInput {
+                batches: vec![FavoriteTransferInput {
+                    kind: FavoriteEntityKind::Friend,
+                    mode: FavoriteTransferMode::Move,
+                    source: FavoriteTransferSource {
+                        location: FavoriteTransferLocation::Local,
+                        group: source.to_string(),
+                    },
+                    target: FavoriteTransferTarget {
+                        location: FavoriteTransferLocation::Local,
+                        group: target.to_string(),
+                        favorite_type: None,
+                    },
+                    items: vec![FavoriteTransferItem {
+                        key: "local:Source:usr_friend".into(),
+                        entity_id: "usr_friend".into(),
+                        entity: None,
+                    }],
+                }],
+            },
+            Some(&OwnerId::new("usr_self")),
+        )
+        .await
+        .expect("main session transfer");
+
+    assert_eq!(output.succeeded, 1);
+    assert!(acting.calls().is_empty(), "与活跃账号相同必须零回归");
+    assert!(remote.remote_writes().is_empty());
+    assert_single_local_invalidation(&harness.event_bus);
 }
 
 #[test]

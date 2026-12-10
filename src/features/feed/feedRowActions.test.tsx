@@ -181,10 +181,11 @@ describe('feed 行动作：严格按该行所属账号执行', () => {
             inventoryItemId: '',
             actingUserId: 'usr_other'
         });
-        // 销的是行 owner 账号自己的 Boop 通知，不是活跃会话的。
+        // 销的是行 owner 账号自己的 Boop 通知，不是活跃会话的（带 acting 身份）。
         expect(mocks.boopDismiss).toHaveBeenCalledWith({
             ownerUserId: 'usr_other',
-            senderUserId: 'usr_friend'
+            senderUserId: 'usr_friend',
+            actingUserId: 'usr_other'
         });
         // 邀请从行 owner 自己的实例发出（不是活跃会话的实例）。
         expect(mocks.instanceInviteSend).toHaveBeenCalledWith(

@@ -19,11 +19,19 @@ import { useRuntimeStore } from '@/state/runtimeStore';
 export const FRIEND_NETWORK_STALE_MS = 14 * 24 * 60 * 60 * 1000;
 const LOOKUP_DELAY_MS = 1000;
 
-export type FriendNetworkAnalysisState = 'some' | 'none';
+/**
+ * 反查结论：
+ * - `some` = 官方有结果（TA 是我某些好友的好友）；
+ * - `none` = 官方明确答复「没有」（终态，落库，14 天保鲜）；
+ * - `unavailable` = 官方接口不可用（403/404：对方未公开 / 接口不存在）。
+ *   这**不是**「确实没有」，所以不再写成 `optedOut` 落库——那会把这些目标
+ *   永久钉死成无结果，云端关系也补不回来。
+ */
+export type FriendNetworkAnalysisState = 'some' | 'none' | 'unavailable';
 
 export type FriendNetworkAnalysisEntry = {
     state: FriendNetworkAnalysisState;
-    /** TA 是我哪些好友的好友（state === 'none' 时为空）。 */
+    /** TA 是我哪些好友的好友（state !== 'some' 时为空）。 */
     friendIds: Set<string>;
 };
 
@@ -76,7 +84,7 @@ function isFresh(row: FriendNetworkAnalysisRow): boolean {
     return age >= 0 && age < FRIEND_NETWORK_STALE_MS;
 }
 
-/** 目标玩家关闭了共同好友显示（403/404）：视为最终答案，不再重试。 */
+/** 目标玩家关闭了共同好友显示（403/404）：官方接口不可用，不是「没有共同好友」。 */
 function isMutualsUnavailable(error: unknown): boolean {
     const message =
         error instanceof Error ? error.message : String(error ?? '');
@@ -212,9 +220,14 @@ async function runLoop() {
                 break;
             }
             if (isMutualsUnavailable(error)) {
-                results.set(userId, { state: 'none', friendIds: new Set() });
+                // 403/404：对方未公开 / 接口不可用 —— 记成 unavailable 而不是 none，
+                // 并且**不落库**（不写 optedOut）：这些目标下次加载仍会重新反查，
+                // 云端同处关系也能把它们补回查询结果。
+                results.set(userId, {
+                    state: 'unavailable',
+                    friendIds: new Set()
+                });
                 bumpResults();
-                void persistAnalysis(userId, [], true, ownerUserId);
             } else {
                 // 瞬态失败：保持未分析状态，后续刷新可重试。
                 console.error(
@@ -268,6 +281,9 @@ export async function ensurePersistedLoaded(): Promise<void> {
 /**
  * 用已持久化且未过期的结果填充内存（避免重复反查）。
  * 过期的条目保持未分析状态，等待本轮重新反查。
+ *
+ * 旧版本把 403/404 的目标写成 `optedOut: true` 落库；这里按 `unavailable`
+ * 读回（不是 `none`），保鲜期内同样不重复反查，但它们不再被当成「确实没有」。
  */
 export function seedPersistedResults(userIds: readonly string[]): void {
     let changed = false;
@@ -281,7 +297,11 @@ export function seedPersistedResults(userIds: readonly string[]): void {
         }
         const friendIds = new Set(row.friendIds);
         results.set(userId, {
-            state: row.optedOut || !friendIds.size ? 'none' : 'some',
+            state: row.optedOut
+                ? 'unavailable'
+                : friendIds.size
+                  ? 'some'
+                  : 'none',
             friendIds: row.optedOut ? new Set() : friendIds
         });
         changed = true;

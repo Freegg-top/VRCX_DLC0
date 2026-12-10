@@ -33,6 +33,9 @@ import {
     userImage
 } from '@/services/entityMediaService';
 import type { UserNameColourStyle } from '@/shared/utils/entityMedia';
+import { getTrustColor, type TrustColorMap } from '@/shared/utils/trustColors';
+import { computeTrustLevel } from '@/shared/utils/userTransforms';
+import { usePreferencesStore } from '@/state/preferencesStore';
 import { HintTooltip } from '@/ui/hint-tooltip';
 import { Button } from '@/ui/shadcn/button';
 import { Checkbox } from '@/ui/shadcn/checkbox';
@@ -72,6 +75,52 @@ function parseListNumber(value: unknown): number {
 
 function textValue(value: unknown): string {
     return typeof value === 'string' ? value : String(value ?? '');
+}
+
+function hasTextValue(value: unknown): boolean {
+    return typeof value === 'string' && value.trim().length > 0;
+}
+
+/**
+ * 名字列的信任等级颜色（用法与侧栏 `friendsSidebarModel.resolveTrustNameColour` 对齐）。
+ *
+ * 顺序：行上自带的 `$userColour` → 等级字段（`$trustClass` 优先，其次
+ * `$trustLevel` / `trustLevel` 等级字符串）→ 两者都没有但带 `tags` 时按 tags 现算
+ * （保留管理员 / 捣乱者标记）→ 兜底 untrusted。
+ *
+ * 合成简行（副账号名册）没有 `$trustClass`，只有等级字符串：必须让它走到等级
+ * 兜底，而不是被空 tags 现算成 Visitor。
+ */
+function resolveFriendNameColour(
+    row: FriendListRow | null | undefined,
+    trustColor: TrustColorMap
+): string {
+    const userColour = row?.$userColour;
+    if (typeof userColour === 'string' && userColour) {
+        return userColour;
+    }
+    const hasTrustClass = Boolean(
+        String(row?.$trustClass || row?.trustClass || '').trim()
+    );
+    const hasTrustLevel =
+        hasTextValue(row?.$trustLevel) || hasTextValue(row?.trustLevel);
+    if (!hasTrustClass && !hasTrustLevel && Array.isArray(row?.tags)) {
+        const trust = computeTrustLevel(
+            row.tags,
+            typeof row.developerType === 'string' ? row.developerType : ''
+        );
+        return getTrustColor(
+            {
+                ...row,
+                $trustClass: trust.trustClass,
+                $isModerator: trust.isModerator,
+                $isTroll: trust.isTroll,
+                $isProbableTroll: trust.isProbableTroll
+            },
+            trustColor
+        );
+    }
+    return getTrustColor(row, trustColor);
 }
 
 function FriendListSelectCell({
@@ -167,6 +216,7 @@ export function useFriendListColumns({
     remappedFriendNumbers
 }: FriendListColumnsOptions) {
     const { t } = useTranslation();
+    const trustColor = usePreferencesStore((state) => state.trustColor);
     const isDarkMode =
         typeof document !== 'undefined' &&
         document.documentElement.classList.contains('dark');
@@ -291,7 +341,9 @@ export function useFriendListColumns({
                     </DataTableHeaderLabel>
                 ),
                 cell: ({ row }) => {
-                    const friendId = normalizeId(row.original?.id);
+                    const friend = row.original;
+                    const friendId = normalizeId(friend?.id);
+                    // 随机配色关闭时按信任等级着色（否则名字一律是默认前景色）。
                     const nameStyle =
                         randomUserColours && friendId
                             ? {
@@ -301,10 +353,15 @@ export function useFriendListColumns({
                                       randomUserColourStyle
                                   )
                               }
-                            : undefined;
+                            : {
+                                  color: resolveFriendNameColour(
+                                      friend,
+                                      trustColor
+                                  )
+                              };
                     return (
                         <span className="name truncate" style={nameStyle}>
-                            {row.original?.displayName || ''}
+                            {friend?.displayName || ''}
                         </span>
                     );
                 }
@@ -681,7 +738,8 @@ export function useFriendListColumns({
             randomUserColours,
             randomUserColourStyle,
             remappedFriendNumbers,
-            t
+            t,
+            trustColor
         ]
     );
 }

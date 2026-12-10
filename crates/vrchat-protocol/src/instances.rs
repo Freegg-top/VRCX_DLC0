@@ -16,7 +16,9 @@ pub use request::{
     InstanceCreateGroupAccessType, InstanceCreateMinimumAvatarPerformance, InstanceCreateRegion,
     InstanceCreateRequest, InstanceCreateType,
 };
-pub use vrcx_0_contracts::vrchat_requests::{InstanceCreateOption, InstanceCreateOptions};
+pub use vrcx_0_contracts::vrchat_requests::{
+    InstanceAnnouncementRequest, InstanceCreateOption, InstanceCreateOptions,
+};
 
 pub fn instance_get_input(
     endpoint: String,
@@ -108,6 +110,49 @@ pub fn instance_close_input(
             "DELETE",
             format!("instances/{location}"),
             json!({ "hardClose": hard_close }),
+        ),
+    ))
+}
+
+/// 房间公告（`POST instances/{location}/announce`）。
+///
+/// 旧版固定标题 `Instance Announcement`；`imageId` / `imageVersion` 缺省时
+/// 不写入请求体，与旧版 `undefined` 口径一致。
+pub fn instance_announce_input(
+    endpoint: String,
+    location: String,
+    params: InstanceAnnouncementRequest,
+) -> Result<(String, VrchatRequest), HttpApiError> {
+    let location = require_text(location, "VrchatInstanceAnnounce requires location.")?;
+    let message = params.message.trim().to_string();
+    if message.is_empty() {
+        return Err(HttpApiError::Custom(
+            "VrchatInstanceAnnounce requires message.".into(),
+        ));
+    }
+    let title = params
+        .title
+        .map(|title| title.trim().to_string())
+        .filter(|title| !title.is_empty())
+        .unwrap_or_else(|| "Instance Announcement".to_string());
+    let mut body = json!({ "title": title, "message": message });
+    if let Some(image_id) = params
+        .image_id
+        .map(|image_id| image_id.trim().to_string())
+        .filter(|image_id| !image_id.is_empty())
+    {
+        body["imageId"] = Value::String(image_id);
+    }
+    if let Some(image_version) = params.image_version {
+        body["imageVersion"] = json!(image_version);
+    }
+    Ok((
+        location.clone(),
+        api_input(
+            endpoint,
+            "POST",
+            format!("instances/{location}/announce"),
+            body,
         ),
     ))
 }
@@ -611,5 +656,78 @@ mod tests {
                 .and_then(|params| params.get("shortName")),
             Some(&Value::String("abc123".into()))
         );
+    }
+
+    #[test]
+    fn announce_posts_the_legacy_title_and_message() {
+        let (location, request) = instance_announce_input(
+            "".into(),
+            " wrld_1:12345~group(grp_1) ".into(),
+            InstanceAnnouncementRequest {
+                title: None,
+                message: "  Party starts at 9pm  ".into(),
+                image_id: Some(" file_1 ".into()),
+                image_version: Some(3),
+            },
+        )
+        .unwrap();
+
+        assert_eq!(location, "wrld_1:12345~group(grp_1)");
+        assert_eq!(
+            request.path.as_deref(),
+            Some("instances/wrld_1:12345~group(grp_1)/announce")
+        );
+        assert_eq!(request.method.as_deref(), Some("POST"));
+        assert_eq!(
+            request.body.as_json(),
+            Some(&json!({
+                "title": "Instance Announcement",
+                "message": "Party starts at 9pm",
+                "imageId": "file_1",
+                "imageVersion": 3,
+            }))
+        );
+    }
+
+    #[test]
+    fn announce_omits_empty_images_and_requires_message() {
+        let (_, request) = instance_announce_input(
+            "".into(),
+            "wrld_1:12345".into(),
+            InstanceAnnouncementRequest {
+                title: Some("  ".into()),
+                message: "hello".into(),
+                image_id: Some(" ".into()),
+                image_version: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            request.body.as_json(),
+            Some(&json!({ "title": "Instance Announcement", "message": "hello" }))
+        );
+
+        assert!(instance_announce_input(
+            "".into(),
+            " ".into(),
+            InstanceAnnouncementRequest {
+                title: None,
+                message: "hello".into(),
+                image_id: None,
+                image_version: None,
+            },
+        )
+        .is_err());
+        assert!(instance_announce_input(
+            "".into(),
+            "wrld_1:12345".into(),
+            InstanceAnnouncementRequest {
+                title: None,
+                message: "   ".into(),
+                image_id: None,
+                image_version: None,
+            },
+        )
+        .is_err());
     }
 }

@@ -129,14 +129,19 @@
      * 多账号身份槽位（6 槽）。账号色由 md5(userId) % 6 派生，
      * 冲突时线性回绕重掷。应用自有 token，不进社区主题覆盖块：
      * 账号色必须跨主题保持可辨识。
+     *
+     * v2 调色：六个槽位改用同一组 OKLCH 参数（亮色 L .55 / C .15，
+     * 暗色 L .80 / C .12），只在色相上等距拉开 —— 亮暗两套因此是同一族
+     * 色相的深浅版本，标识在两种主题下是同一种「墨」，不再是一堆各说各话
+     * 的饱和色块。色相 25 / 72 / 150 / 200 / 255 / 305。
      */
-    --account-slot-1: #963d3a;
-    --account-slot-2: #956300;
-    --account-slot-3: #005211;
-    --account-slot-4: #006569;
-    --account-slot-5: #1467c2;
-    --account-slot-6: #5d2869;
-    /* 纹章实心底上的反色墨字 */
+    --account-slot-1: #b94642;
+    --account-slot-2: #a55e00;
+    --account-slot-3: #05893e;
+    --account-slot-4: #008994;
+    --account-slot-5: #2971c6;
+    --account-slot-6: #8656b7;
+    /* 实心标识（头像角标）上的反色墨字 */
     --account-sigil-ink: #ffffff;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
@@ -366,13 +371,13 @@
     --status-offline-alt: #808080;
     --status-offline-card: #737f8d;
     --status-active: #f4e05e;
-    /* 多账号身份槽位（暗色），与 :root 的亮色槽位一一对应 */
-    --account-slot-1: #fb9890;
-    --account-slot-2: #ffc673;
-    --account-slot-3: #66ac69;
-    --account-slot-4: #24c1c9;
-    --account-slot-5: #639be1;
-    --account-slot-6: #f2b9ff;
+    /* 多账号身份槽位（暗色）：与 :root 的亮色槽位同色相，亮暗两套一一对应 */
+    --account-slot-1: #ff9e96;
+    --account-slot-2: #edb161;
+    --account-slot-3: #83d494;
+    --account-slot-4: #43d5dc;
+    --account-slot-5: #88c1ff;
+    --account-slot-6: #d0aafc;
     --account-sigil-ink: #0e0e0e;
     --chart-1: oklch(0.87 0 0);
     --chart-2: oklch(0.556 0 0);
@@ -1527,6 +1532,57 @@
         --vrcx-theme-primary-dark,
         var(--status-online)
     );
+}
+
+/* —— 聚合身份（合流态自账号卡 / 聚合身份面板）—— */
+
+/* 聚合头像外环：N 个账号色熔成的锥形渐变环。
+   用 mask 挖出 2px 环带（不占布局、不盖住底下的合流花结）。 */
+.aggregate-avatar-ring {
+    -webkit-mask: radial-gradient(
+        closest-side,
+        transparent calc(100% - 2px),
+        #000 calc(100% - 1.5px)
+    );
+    mask: radial-gradient(
+        closest-side,
+        transparent calc(100% - 2px),
+        #000 calc(100% - 1.5px)
+    );
+}
+
+/* 聚合铭牌：与 ProfileNameplate 同款右置渐隐蒙版，底色换成 N 个账号色的
+   横向熔流 —— 聚焦卡铺的是账号自己的铭牌，聚合卡铺的是「合流」本身。 */
+.aggregate-nameplate {
+    -webkit-mask-image: linear-gradient(
+        to left,
+        black,
+        rgb(0 0 0 / 0.7) 25%,
+        rgb(0 0 0 / 0.3) 55%,
+        rgb(0 0 0 / 0.08) 80%,
+        transparent
+    );
+    mask-image: linear-gradient(
+        to left,
+        black,
+        rgb(0 0 0 / 0.7) 25%,
+        rgb(0 0 0 / 0.3) 55%,
+        rgb(0 0 0 / 0.08) 80%,
+        transparent
+    );
+}
+
+/* 变动字符流：每 tick 刷新的字符短暂提亮，扫过整串后回落 ——
+   读起来是「身份被遮蔽」的扫描波，而不是一团乱码。
+   prefers-reduced-motion 时不换字（组件层停表），这里也关掉过渡。 */
+.aggregate-stream-char {
+    transition: opacity 220ms var(--ease-out-ui);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .aggregate-stream-char {
+        transition: none;
+    }
 }
 
 @keyframes indeterminate-progress {

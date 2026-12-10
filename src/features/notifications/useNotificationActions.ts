@@ -6,6 +6,7 @@ import type { InviteMessageType } from '@/platform/tauri/bindings';
 import notificationPersistenceRepository, {
     type NotificationResponse
 } from '@/repositories/notificationPersistenceRepository';
+import { actionErrorTitle } from '@/services/actingIdentityService';
 import {
     openAvatarDialog,
     openGroupDialog,
@@ -21,6 +22,7 @@ import {
     acceptFriendRequestNotification,
     acceptRequestInviteNotification,
     hideRemoteAndExpireNotification,
+    resolveNotificationActingUserId,
     sendBoopReplyNotification,
     sendInviteResponseNotification,
     sendNotificationButtonResponse
@@ -135,6 +137,61 @@ export function useNotificationActions({
         []
     );
 
+    /**
+     * 该行动作是否切了身份（行 owner ≠ 当前会话账号）。
+     *
+     * 只用于错误文案：切身份时必须原样透出后端文案（凭据过期 / stale），
+     * 主会话路径保持今天的解析逻辑。解析不出 owner 时按「没切身份」处理 ——
+     * 那种情况动作根本不会发出去（`requireOwnerUserIdOf` 已经拒绝）。
+     */
+    const actingUserIdOf = useCallback((notification: NotificationRow) => {
+        const ownerUserId = resolveNotificationOwnerUserId(
+            useVrcNotificationStore.getState(),
+            notification?.id
+        );
+        return resolveNotificationActingUserId(ownerUserId);
+    }, []);
+
+    /** 失败文案：切身份时取后端原文，否则沿用今天的 `error.message`。 */
+    const actionErrorText = useCallback(
+        (
+            error: unknown,
+            fallback: string,
+            notification?: NotificationRow | null
+        ) =>
+            actionErrorTitle(
+                error,
+                fallback,
+                notification ? actingUserIdOf(notification) : undefined
+            ),
+        [actingUserIdOf]
+    );
+
+    /**
+     * 对话框只读 `error.message`：切身份失败时把后端文案原样抛出去，
+     * 未切身份时原样抛出今天的错误对象（零回归）。
+     */
+    const rethrowActionError = useCallback(
+        (error: unknown, notification: NotificationRow): never => {
+            const actingUserId = actingUserIdOf(notification);
+            if (!actingUserId) {
+                throw error;
+            }
+            const backendError = new Error(
+                actionErrorTitle(
+                    error,
+                    error instanceof Error
+                        ? error.message
+                        : String(error ?? ''),
+                    actingUserId
+                )
+            );
+            backendError.cause = error;
+            throw backendError;
+        },
+        [actingUserIdOf]
+    );
+
     const openNotificationLink = useCallback((link: unknown) => {
         const value = String(link || '').trim();
         if (!value) return;
@@ -239,16 +296,17 @@ export function useNotificationActions({
             } catch (error) {
                 toast.add({
                     type: 'error',
-                    title:
-                        error instanceof Error
-                            ? error.message
-                            : t(
-                                  'view.notifications.toast.failed_to_mark_notification_as_seen'
-                              )
+                    title: actionErrorText(
+                        error,
+                        t(
+                            'view.notifications.toast.failed_to_mark_notification_as_seen'
+                        ),
+                        notification
+                    )
                 });
             }
         },
-        [requireOwnerUserIdOf, t]
+        [actionErrorText, requireOwnerUserIdOf, t]
     );
 
     const markAllSeen = useCallback(() => {
@@ -380,16 +438,24 @@ export function useNotificationActions({
             } catch (error) {
                 toast.add({
                     type: 'error',
-                    title:
-                        error instanceof Error
-                            ? error.message
-                            : t(
-                                  'view.notifications.toast.failed_to_accept_friend_request'
-                              )
+                    title: actionErrorText(
+                        error,
+                        t(
+                            'view.notifications.toast.failed_to_accept_friend_request'
+                        ),
+                        notification
+                    )
                 });
             }
         },
-        [confirm, reload, requireOwnerUserIdOf, runExclusive, t]
+        [
+            actionErrorText,
+            confirm,
+            reload,
+            requireOwnerUserIdOf,
+            runExclusive,
+            t
+        ]
     );
 
     const hideNotification = useCallback(
@@ -455,16 +521,18 @@ export function useNotificationActions({
             } catch (error) {
                 toast.add({
                     type: 'error',
-                    title:
-                        error instanceof Error
-                            ? error.message
-                            : t(
-                                  'view.notifications.toast.failed_to_decline_notification'
-                              )
+                    title: actionErrorText(
+                        error,
+                        t(
+                            'view.notifications.toast.failed_to_decline_notification'
+                        ),
+                        notification
+                    )
                 });
             }
         },
         [
+            actionErrorText,
             confirm,
             notificationTypeLabel,
             requireOwnerUserIdOf,
@@ -533,16 +601,16 @@ export function useNotificationActions({
             } catch (error) {
                 toast.add({
                     type: 'error',
-                    title:
-                        error instanceof Error
-                            ? error.message
-                            : t(
-                                  'view.notifications.toast.failed_to_send_invite'
-                              )
+                    title: actionErrorText(
+                        error,
+                        t('view.notifications.toast.failed_to_send_invite'),
+                        notification
+                    )
                 });
             }
         },
         [
+            actionErrorText,
             canInviteFromCurrentLocation,
             confirm,
             currentInviteLocation,
@@ -579,22 +647,29 @@ export function useNotificationActions({
                     'Cannot send invite response: no current user session is available.'
                 );
             }
-            const result = await sendInviteResponseNotification({
-                currentUserId: requireOwnerUserIdOf(notification),
-                imageData,
-                notification,
-                responseSlot: row.slot,
-                withUploadTimeout
-            });
-            await Promise.resolve(reload()).catch(() => undefined);
-            toast.add({
-                type: 'success',
-                title: result.sentPhoto
-                    ? t('view.notifications.toast.invite_response_photo_sent')
-                    : t('view.notifications.toast.invite_response_sent')
-            });
+            try {
+                const result = await sendInviteResponseNotification({
+                    currentUserId: requireOwnerUserIdOf(notification),
+                    imageData,
+                    notification,
+                    responseSlot: row.slot,
+                    withUploadTimeout
+                });
+                await Promise.resolve(reload()).catch(() => undefined);
+                toast.add({
+                    type: 'success',
+                    title: result.sentPhoto
+                        ? t(
+                              'view.notifications.toast.invite_response_photo_sent'
+                          )
+                        : t('view.notifications.toast.invite_response_sent')
+                });
+            } catch (error) {
+                // 对话框只读 error.message：切身份时换成后端原文。
+                rethrowActionError(error, notification);
+            }
         },
-        [currentUserId, requireOwnerUserIdOf, reload, t]
+        [currentUserId, rethrowActionError, requireOwnerUserIdOf, reload, t]
     );
 
     const sendBoopReply = useCallback(
@@ -605,18 +680,23 @@ export function useNotificationActions({
             if (!notification) {
                 return;
             }
-            await sendBoopReplyNotification({
-                currentUserId: requireOwnerUserIdOf(notification),
-                emoji,
-                notification
-            });
+            try {
+                await sendBoopReplyNotification({
+                    currentUserId: requireOwnerUserIdOf(notification),
+                    emoji,
+                    notification
+                });
+            } catch (error) {
+                // 对话框只读 error.message：切身份时换成后端原文。
+                rethrowActionError(error, notification);
+            }
             await reload();
             toast.add({
                 type: 'success',
                 title: t('view.notification.success.boop_sent')
             });
         },
-        [requireOwnerUserIdOf, reload, t]
+        [rethrowActionError, requireOwnerUserIdOf, reload, t]
     );
 
     const sendNotificationResponse = useCallback(
@@ -651,16 +731,18 @@ export function useNotificationActions({
                 await reload();
                 toast.add({
                     type: 'error',
-                    title:
-                        error instanceof Error
-                            ? error.message
-                            : t(
-                                  'view.notifications.toast.failed_to_send_notification_response'
-                              )
+                    title: actionErrorText(
+                        error,
+                        t(
+                            'view.notifications.toast.failed_to_send_notification_response'
+                        ),
+                        notification
+                    )
                 });
             }
         },
         [
+            actionErrorText,
             openNotificationLink,
             requireOwnerUserIdOf,
             reload,

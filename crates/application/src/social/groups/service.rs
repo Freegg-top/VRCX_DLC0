@@ -7,7 +7,8 @@ use super::types::{
     VrchatGroupPagedInput, VrchatGroupPostCreateInput, VrchatGroupPostDeleteInput,
     VrchatGroupPostEditInput, VrchatGroupProfileInput, VrchatGroupRepresentationInput,
     VrchatGroupRoleCreateInput, VrchatGroupRoleInput, VrchatGroupRoleUpdateInput,
-    VrchatGroupUpdateInput, VrchatGroupUserGroupsInput, VrchatGroupUserInput,
+    VrchatGroupTransferCancelInput, VrchatGroupTransferInput, VrchatGroupUpdateInput,
+    VrchatGroupUserGroupsInput, VrchatGroupUserInput,
 };
 use crate::remote::VrchatRequestPort;
 use std::{sync::Arc, time::Duration};
@@ -68,6 +69,12 @@ pub enum GroupRemoteRequest {
     CreateRole(VrchatGroupRoleCreateInput),
     UpdateRole(VrchatGroupRoleUpdateInput),
     DeleteRole(VrchatGroupRoleInput),
+    /// 群组转让可行性（动作身份来自命令尾参，构建后再写入 `GroupBuiltRequest`）。
+    CheckTransfer(VrchatGroupTransferInput),
+    /// 发起群组转让。
+    Transfer(VrchatGroupTransferInput),
+    /// 取消进行中的群组转让。
+    CancelTransfer(VrchatGroupTransferCancelInput),
 }
 
 #[derive(Clone)]
@@ -883,6 +890,69 @@ pub async fn delete_role(
     .await
 }
 
+/// 群组转让可行性检查。
+///
+/// `acting_user_id` 来自命令尾参：`None` / 空 / 与活跃账号相同 → 主会话；
+/// 其他已保存账号 → 该账号的隔离客户端（401/403 由适配器统一转成
+/// 「该账号凭据已过期，请重新登录」）。
+pub async fn check_group_transfer(
+    deps: GroupApiDeps,
+    input: VrchatGroupTransferInput,
+    acting_user_id: Option<&OwnerId>,
+) -> Result<VrchatResponse> {
+    let mut built = GroupRemoteRequest::CheckTransfer(input).build()?;
+    built.acting_user_id = acting_user_id.cloned();
+    execute_group_api(
+        &deps,
+        "app__vrchat_group_transfer_check",
+        format!(
+            "Checking transfer of group {} to {}.",
+            built.primary_id,
+            built.secondary_id.as_deref().unwrap_or_default()
+        ),
+        built,
+    )
+    .await
+}
+
+/// 发起群组转让（写操作，动作身份语义同 [`check_group_transfer`]）。
+pub async fn transfer_group(
+    deps: GroupApiDeps,
+    input: VrchatGroupTransferInput,
+    acting_user_id: Option<&OwnerId>,
+) -> Result<VrchatResponse> {
+    let mut built = GroupRemoteRequest::Transfer(input).build()?;
+    built.acting_user_id = acting_user_id.cloned();
+    execute_group_api(
+        &deps,
+        "app__vrchat_group_transfer",
+        format!(
+            "Transferring group {} to {}.",
+            built.primary_id,
+            built.secondary_id.as_deref().unwrap_or_default()
+        ),
+        built,
+    )
+    .await
+}
+
+/// 取消进行中的群组转让（写操作，动作身份语义同 [`check_group_transfer`]）。
+pub async fn cancel_group_transfer(
+    deps: GroupApiDeps,
+    input: VrchatGroupTransferCancelInput,
+    acting_user_id: Option<&OwnerId>,
+) -> Result<VrchatResponse> {
+    let mut built = GroupRemoteRequest::CancelTransfer(input).build()?;
+    built.acting_user_id = acting_user_id.cloned();
+    execute_group_api(
+        &deps,
+        "app__vrchat_group_transfer_cancel",
+        format!("Cancelling the transfer of group {}.", built.primary_id),
+        built,
+    )
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
@@ -1011,5 +1081,103 @@ mod tests {
 
         assert_eq!(port.requests.lock().unwrap().len(), 1);
         assert!(acting.owner_calls.lock().unwrap().is_empty());
+    }
+
+    fn transfer_input() -> VrchatGroupTransferInput {
+        VrchatGroupTransferInput {
+            group_id: "grp_1".into(),
+            transfer_target_id: "usr_1".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn transfer_check_without_acting_identity_stays_on_the_main_session() {
+        let port = Arc::new(RecordingPort::default());
+        let acting = Arc::new(FakeActing {
+            owner_calls: Mutex::new(Vec::new()),
+        });
+        check_group_transfer(
+            deps(Arc::clone(&port), Arc::clone(&acting), "usr_main"),
+            transfer_input(),
+            None,
+        )
+        .await
+        .unwrap();
+
+        let requests = port.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].method.as_deref(), Some("GET"));
+        assert_eq!(requests[0].path.as_deref(), Some("groups/grp%5F1/transfer"));
+        assert!(acting.owner_calls.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn transfer_check_with_another_account_uses_the_isolated_client() {
+        let port = Arc::new(RecordingPort::default());
+        let acting = Arc::new(FakeActing {
+            owner_calls: Mutex::new(Vec::new()),
+        });
+        let owner = OwnerId::new("usr_other");
+        check_group_transfer(
+            deps(Arc::clone(&port), Arc::clone(&acting), "usr_main"),
+            transfer_input(),
+            Some(&owner),
+        )
+        .await
+        .unwrap();
+
+        assert!(port.requests.lock().unwrap().is_empty());
+        let calls = acting.owner_calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0, "usr_other");
+        assert_eq!(calls[0].1.method.as_deref(), Some("GET"));
+    }
+
+    #[tokio::test]
+    async fn transfer_write_with_another_account_uses_the_isolated_client() {
+        let port = Arc::new(RecordingPort::default());
+        let acting = Arc::new(FakeActing {
+            owner_calls: Mutex::new(Vec::new()),
+        });
+        let owner = OwnerId::new("usr_other");
+        transfer_group(
+            deps(Arc::clone(&port), Arc::clone(&acting), "usr_main"),
+            transfer_input(),
+            Some(&owner),
+        )
+        .await
+        .unwrap();
+
+        // 副号写操作不进主会话的 mutation gate，也不碰主会话 cookie。
+        assert!(port.requests.lock().unwrap().is_empty());
+        let calls = acting.owner_calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0, "usr_other");
+        assert_eq!(calls[0].1.method.as_deref(), Some("POST"));
+        assert_eq!(calls[0].1.path.as_deref(), Some("groups/grp%5F1/transfer"));
+    }
+
+    #[tokio::test]
+    async fn cancel_transfer_with_another_account_uses_the_isolated_client() {
+        let port = Arc::new(RecordingPort::default());
+        let acting = Arc::new(FakeActing {
+            owner_calls: Mutex::new(Vec::new()),
+        });
+        let owner = OwnerId::new("usr_other");
+        cancel_group_transfer(
+            deps(Arc::clone(&port), Arc::clone(&acting), "usr_main"),
+            VrchatGroupTransferCancelInput {
+                group_id: "grp_1".into(),
+            },
+            Some(&owner),
+        )
+        .await
+        .unwrap();
+
+        assert!(port.requests.lock().unwrap().is_empty());
+        let calls = acting.owner_calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].0, "usr_other");
+        assert_eq!(calls[0].1.method.as_deref(), Some("DELETE"));
     }
 }

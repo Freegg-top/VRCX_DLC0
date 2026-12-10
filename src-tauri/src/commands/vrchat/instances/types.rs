@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use vrcx_0_application::remote::InstanceCreateRequest;
+use vrcx_0_application::remote::{InstanceAnnouncementRequest, InstanceCreateRequest};
 use vrcx_0_core::OwnerId;
 
 #[derive(Debug, Deserialize, specta::Type)]
@@ -63,4 +63,14 @@ pub struct VrchatInstanceCloseInput {
     pub(crate) location: String,
     #[serde(default)]
     pub(crate) hard_close: bool,
+}
+
+/// 房间公告：`params.title` 缺省 → `Instance Announcement`（与旧版一致）。
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VrchatInstanceAnnounceInput {
+    #[serde(default)]
+    pub(crate) location: String,
+    #[serde(default)]
+    pub(crate) params: InstanceAnnouncementRequest,
 }

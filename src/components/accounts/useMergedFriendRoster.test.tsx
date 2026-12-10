@@ -603,6 +603,101 @@ describe('buildMergedFriendRoster', () => {
 
         expect(merged.orderedFriendIds).toEqual(['usr_a']);
     });
+
+    // —— 合成简行的信任字段（副账号好友行过去一律灰色）——
+    function mergedSecondaryRow(row: SecondaryFriendRow) {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: { usr_other: sliceOf([row]) },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+        return merged.friendsById[row.userId];
+    }
+
+    it('derives the trust level from tags when the row carries them', () => {
+        const row = mergedSecondaryRow({
+            ...secondaryRow('usr_friend', 'Friend'),
+            profile: {
+                tags: ['system_trust_veteran']
+            } as unknown as NonNullable<SecondaryFriendRow['profile']>
+        });
+
+        expect(row.tags).toEqual(['system_trust_veteran']);
+        expect(row.$trustLevel).toBe('Trusted User');
+        expect(row.trustLevel).toBe('Trusted User');
+        // 与活跃名册同一条 computeTrustLevel 推导。
+        expect(row.$trustClass).toBe('x-tag-veteran');
+        expect(row.$trustSortNum).toBeGreaterThan(0);
+    });
+
+    it('carries the backend trustLevel through and leaves the class empty', () => {
+        const row = mergedSecondaryRow({
+            ...secondaryRow('usr_friend', 'Friend'),
+            profile: {
+                trustLevel: 'Known User'
+            } as unknown as NonNullable<SecondaryFriendRow['profile']>
+        });
+
+        expect(row.$trustLevel).toBe('Known User');
+        expect(row.trustLevel).toBe('Known User');
+        // 没有 tags 时不推导信任档：$trustClass 留空，交给 trustColors 的兜底。
+        expect(row.$trustClass).toBe('');
+        // tags 必须是 undefined（不是 []），否则 resolveTrustNameColour 会按
+        // 空数组推导成灰色，把 trustLevel 兜底挡掉。
+        expect(row.tags).toBeUndefined();
+    });
+
+    it('treats an explicit empty tags array as missing so the level fallback wins', () => {
+        const row = mergedSecondaryRow({
+            ...secondaryRow('usr_friend', 'Friend'),
+            profile: {
+                trustLevel: 'Trusted User',
+                tags: []
+            } as unknown as NonNullable<SecondaryFriendRow['profile']>
+        });
+
+        // 空数组推不出信任档：类名必须留空，否则会压过等级兜底（该行一直是灰的）。
+        expect(row.$trustClass).toBe('');
+        expect(row.tags).toBeUndefined();
+        expect(row.$trustLevel).toBe('Trusted User');
+    });
+
+    it('keeps the friend number from the payload when it carries one', () => {
+        const withNumber = mergedSecondaryRow({
+            ...secondaryRow('usr_friend', 'Friend'),
+            profile: {
+                friendNumber: 42
+            } as unknown as NonNullable<SecondaryFriendRow['profile']>
+        });
+        const withoutNumber = mergedSecondaryRow(
+            secondaryRow('usr_friend', 'Friend')
+        );
+
+        expect(withNumber.$friendNumber).toBe(42);
+        expect(withoutNumber.$friendNumber).toBe(0);
+    });
+
+    it('reads the trust fields from the row itself as well', () => {
+        const row = mergedSecondaryRow({
+            ...secondaryRow('usr_friend', 'Friend'),
+            trustLevel: 'User',
+            tags: ['system_trust_known']
+        } as unknown as SecondaryFriendRow);
+
+        expect(row.$trustLevel).toBe('User');
+        expect(row.tags).toEqual(['system_trust_known']);
+        expect(row.$trustClass).toBe('x-tag-known');
+    });
+
+    it('keeps the row neutral when it carries no trust data at all', () => {
+        const row = mergedSecondaryRow(secondaryRow('usr_friend', 'Friend'));
+
+        expect(row.$trustLevel).toBe('');
+        expect(row.$trustClass).toBe('');
+        expect(row.tags).toBeUndefined();
+    });
 });
 
 describe('useMergedFriendRoster', () => {

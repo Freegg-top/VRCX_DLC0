@@ -172,33 +172,34 @@ describe('FavoritesSelectionBar', () => {
         expect(props.onMoveSelection).toHaveBeenCalledWith(localAvailable);
     });
 
-    it('locks transfer and bulk remove while focused on another account', () => {
+    it('keeps transfer and bulk remove enabled while focused on another account', () => {
         seedOwnerScopeAccounts(['usr_self', 'usr_other']);
         useRuntimeStore.getState().setAuthBootstrap({
             currentUserId: 'usr_self',
             currentUserEndpoint: 'https://api.vrchat.cloud/api/1'
         });
         focusOwnerScopeAccount('usr_other');
+        const target: FavoriteGroupView = {
+            key: 'remote-target',
+            source: 'remote',
+            label: 'Remote target',
+            count: 1,
+            capacity: 10
+        };
         const props = createProps({
+            moveTargets: [target],
+            copyTargets: [target],
             onMoveToTop: vi.fn(),
             onMoveToBottom: vi.fn()
         });
 
         render(<FavoritesSelectionBar {...props} />);
 
-        // 后端批量写命令还没接 acting：聚焦副号时必须禁用，绝不能静默写到会话账号。
+        // 后端批量写命令已接 acting：聚焦副号时照常可用（以聚焦账号身份执行）。
         for (const name of [
             'view.favorite.action.copy_to',
             'view.favorite.action.move',
-            'view.favorite.bulk_unfavorite'
-        ]) {
-            expect(
-                (screen.getByRole('button', { name }) as HTMLButtonElement)
-                    .disabled
-            ).toBe(true);
-        }
-        // 本地排序（已接 acting）与复制 ID 不在锁内。
-        for (const name of [
+            'view.favorite.bulk_unfavorite',
             'view.favorite.order.move_to_top',
             'view.favorite.order.move_to_bottom',
             'view.favorite.action.copy_ids'
@@ -210,6 +211,9 @@ describe('FavoritesSelectionBar', () => {
         }
         expect(
             document.querySelector('[data-acting-unsupported-write-hint]')
-        ).not.toBeNull();
+        ).toBeNull();
+        expect(
+            document.querySelector('[data-account-bound-actions-hint]')
+        ).toBeNull();
     });
 });

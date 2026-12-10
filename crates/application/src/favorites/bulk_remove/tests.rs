@@ -156,16 +156,16 @@ async fn local_items_are_removed_from_account_scoped_persistence() {
         .unwrap();
 
     let result = remove_favorites_bulk(
-        &FavoriteBulkRemoveDeps {
-            store: &store,
-            remote: &remote,
-            mutation: AuthenticatedMutationContext::capture(
+        &FavoriteBulkRemoveDeps::session(
+            &store,
+            &remote,
+            AuthenticatedMutationContext::capture(
                 &auth_scope,
                 &remote_mutation_gate,
                 "Favorite bulk remove",
             )
             .unwrap(),
-        },
+        ),
         FavoriteBulkRemoveInput {
             kind: FavoriteEntityKind::Friend,
             items: vec![FavoriteBulkRemoveItem {
@@ -221,16 +221,16 @@ async fn selection_chunks_more_than_one_protected_batch() {
         .collect();
 
     let result = remove_favorites_selection(
-        &FavoriteBulkRemoveDeps {
-            store: &store,
-            remote: &remote,
-            mutation: AuthenticatedMutationContext::capture(
+        &FavoriteBulkRemoveDeps::session(
+            &store,
+            &remote,
+            AuthenticatedMutationContext::capture(
                 &auth_scope,
                 &remote_mutation_gate,
                 "Favorite bulk remove",
             )
             .unwrap(),
-        },
+        ),
         FavoriteBulkRemoveInput {
             kind: FavoriteEntityKind::Friend,
             items,

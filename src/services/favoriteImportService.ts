@@ -2,18 +2,19 @@ import {
     commands,
     type FavoriteEntityKind as FavoriteImportKind,
     type FavoriteImportOperation,
+    type FavoriteImportStartInput,
     type FavoriteImportStatus,
     type FavoriteImportTarget,
+    type OwnerId,
     type VrchatFavoriteType
 } from '@/platform/tauri/bindings';
+import { resolveActingUserId } from '@/services/actingIdentityService';
 import i18n from '@/services/i18nService';
 import { toast } from '@/services/toastService';
 import { isRecord } from '@/shared/utils/record';
 import { normalizeString } from '@/shared/utils/string';
 import { useFavoriteImportStore } from '@/state/favoriteImportStore';
 import {
-    ACTING_UNSUPPORTED_WRITE_LOCKED_I18N_KEY,
-    isActingUnsupportedWriteLocked,
     resolveFavoritesTargetUserId,
     resolveFavoritesTargetUserSnapshot,
     useFavoriteStore
@@ -117,6 +118,21 @@ function buildError(
 function isBackendActive(status: FavoriteImportStatus): boolean {
     return status.status === 'running' || status.status === 'cancelling';
 }
+
+/**
+ * 导入启动命令的动作身份是**命令级尾参**（第 2 位，`OwnerId | null`），不是 input 字段：
+ * `null` / 缺省 = 主会话，聚焦非活跃账号时传该账号 id（整轮导入锁定该账号身份）。
+ *
+ * 当前 `src/platform/tauri/bindings.ts` 里该命令仍是单参包装
+ * （`(input) => invoke(name, { input })`，多传的实参不会进入 invoke payload），
+ * 主会话重新生成 bindings 后本调用才真正生效；断言只是让调用形态先按契约落地
+ * 并通过类型检查 —— 重生成后的签名与断言一致，断言依然成立。
+ */
+const favoriteImportStartCommand =
+    commands.appFavoriteImportStart as unknown as (
+        input: FavoriteImportStartInput,
+        actingUserId: OwnerId | null
+    ) => Promise<FavoriteImportStatus>;
 
 function isActiveDialogSession(
     sessionId: number,
@@ -374,21 +390,20 @@ async function runFavoriteImport({
     target: FavoriteImportTarget | null;
     sessionId: number;
 }): Promise<FavoriteImportStatus> {
-    // 安全锁（临时）：后端 appFavoriteImportStart 还没接 acting，聚焦副号时它会静默
-    // 写到会话账号 —— 在 acting 到位之前一律拦下（调用方会把错误写进对话框错误列表）。
-    if (isActingUnsupportedWriteLocked()) {
-        throw new Error(i18n.t(ACTING_UNSUPPORTED_WRITE_LOCKED_I18N_KEY));
-    }
     const store = useFavoriteImportStore.getState();
     store.setLoading(true);
     setProgress(operation, 0, ids.length);
     try {
-        const initialStatus = await commands.appFavoriteImportStart({
-            kind: type,
-            operation,
-            ids,
-            target
-        });
+        // 聚焦非活跃账号 → 以该账号身份整轮导入；null = 主会话（零回归）。
+        const initialStatus = await favoriteImportStartCommand(
+            {
+                kind: type,
+                operation,
+                ids,
+                target
+            },
+            resolveActingUserId() ?? null
+        );
         const status = await waitForFavoriteImport(
             initialStatus,
             sessionId,

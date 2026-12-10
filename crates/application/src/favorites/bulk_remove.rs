@@ -1,12 +1,21 @@
 use futures_util::future::BoxFuture;
 
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::HashSet,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use vrcx_0_application_core::{AuthenticatedMutationContext, Error, FavoriteEntityKind, Result};
 use vrcx_0_core::OwnerId;
 
+use super::acting::{is_credentials_expired, FavoriteActing};
+use crate::accounts::ACTING_ACCOUNT_CREDENTIALS_EXPIRED;
 use crate::scope_gate::{RemoteMutationOutcome, ScopeGate};
 
 const GATE: ScopeGate = ScopeGate::new("Favorite bulk remove");
@@ -76,6 +85,47 @@ pub(super) struct FavoriteBulkRemoveDeps<'a> {
     pub store: &'a dyn super::FavoriteStore,
     pub remote: &'a dyn super::FavoriteRemote,
     pub mutation: AuthenticatedMutationContext<'a>,
+    /// 动作身份（Some = 以该账号执行；None = 主会话）。
+    pub acting: Option<FavoriteActing<'a>>,
+    /// 动作账号凭据失效后置位：剩余条目不再尝试（与会话 scope 变化同语义）。
+    pub acting_aborted: Arc<AtomicBool>,
+}
+
+impl<'a> FavoriteBulkRemoveDeps<'a> {
+    /// 主会话依赖（不涉动作身份）。
+    #[cfg(test)]
+    pub(super) fn session(
+        store: &'a dyn super::FavoriteStore,
+        remote: &'a dyn super::FavoriteRemote,
+        mutation: AuthenticatedMutationContext<'a>,
+    ) -> Self {
+        Self {
+            store,
+            remote,
+            mutation,
+            acting: None,
+            acting_aborted: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    fn acting(&self) -> Option<&FavoriteActing<'a>> {
+        self.acting.as_ref()
+    }
+
+    fn write_owner(&self) -> OwnerId {
+        match self.acting() {
+            Some(acting) => acting.owner().clone(),
+            None => OwnerId::new(self.mutation.scope().current_user_id.clone()),
+        }
+    }
+
+    /// 会话 scope 是否仍可用于继续执行；动作账号与会话轮换无关。
+    fn scope_current(&self) -> bool {
+        match self.acting() {
+            Some(_) => !self.acting_aborted.load(Ordering::Acquire),
+            None => self.mutation.is_current(),
+        }
+    }
 }
 
 struct FavoriteBulkRemoveWorkItem {
@@ -90,6 +140,10 @@ trait FavoriteBulkRemoveActions: Send + Sync {
         item: &'a FavoriteBulkRemoveItem,
     ) -> BoxFuture<'a, Result<RemoteMutationOutcome>>;
     fn scope_matches(&self) -> bool;
+    /// 中途终止剩余条目时写进结果的统一原因。
+    fn abort_message(&self) -> String {
+        GATE.scope_changed_message()
+    }
     fn wait_for_remote_slot<'a>(&'a self) -> BoxFuture<'a, ()> {
         Box::pin(async {})
     }
@@ -174,20 +228,126 @@ impl FavoriteBulkRemoveActions for VrchatFavoriteBulkRemoveActions<'_> {
     }
 }
 
+/// 以动作账号身份执行批量删除：本地落该账号 owner 分表，远端走隔离客户端。
+struct ActingFavoriteBulkRemoveActions<'a> {
+    deps: &'a FavoriteBulkRemoveDeps<'a>,
+}
+
+impl ActingFavoriteBulkRemoveActions<'_> {
+    fn acting(&self) -> &FavoriteActing<'_> {
+        self.deps
+            .acting()
+            .expect("acting bulk remove requires an acting identity")
+    }
+
+    async fn execute_remote(&self, object_id: String) -> Result<RemoteMutationOutcome> {
+        let acting = self.acting();
+        let (_, request) = vrcx_0_vrchat_protocol::favorites::favorite_delete_input(
+            acting.endpoint().to_string(),
+            object_id,
+        )?;
+        let response = acting.send(request).await?;
+        let fallback_payload = Value::String(response.data.clone());
+        if !(200..300).contains(&response.status) {
+            return Err(Error::Custom(response_error_message(
+                &serde_json::from_str::<Value>(&response.data).unwrap_or(fallback_payload),
+                response.status,
+            )));
+        }
+        let payload = if response.data.trim().is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str::<Value>(&response.data).map_err(|error| {
+                Error::Custom(format!(
+                    "VRChat favorite removal returned invalid JSON: {error}"
+                ))
+            })?
+        };
+        if payload.get("error").is_some() {
+            return Err(Error::Custom(response_error_message(
+                &payload,
+                response.status,
+            )));
+        }
+        Ok(RemoteMutationOutcome::Applied)
+    }
+}
+
+impl FavoriteBulkRemoveActions for ActingFavoriteBulkRemoveActions<'_> {
+    fn remove_local(&self, kind: FavoriteEntityKind, item: &FavoriteBulkRemoveItem) -> Result<i64> {
+        let group_id = item.group_id.ok_or_else(|| {
+            Error::Custom("Local favorite bulk remove requires a group id.".into())
+        })?;
+        self.deps.store.remove(
+            Some(self.acting().owner()),
+            kind,
+            item.entity_id.clone(),
+            group_id,
+        )
+    }
+
+    fn remove_remote<'a>(
+        &'a self,
+        item: &'a FavoriteBulkRemoveItem,
+    ) -> BoxFuture<'a, Result<RemoteMutationOutcome>> {
+        Box::pin(async move {
+            let outcome = self.execute_remote(item.entity_id.clone()).await;
+            if let Err(error) = &outcome {
+                if is_credentials_expired(error) {
+                    self.deps.acting_aborted.store(true, Ordering::Release);
+                }
+            }
+            outcome
+        })
+    }
+
+    fn scope_matches(&self) -> bool {
+        !self.deps.acting_aborted.load(Ordering::Acquire)
+    }
+
+    fn abort_message(&self) -> String {
+        ACTING_ACCOUNT_CREDENTIALS_EXPIRED.to_string()
+    }
+
+    fn wait_for_remote_slot<'a>(&'a self) -> BoxFuture<'a, ()> {
+        // 隔离客户端在每次 send 内部按 250ms 限速。
+        Box::pin(async {})
+    }
+}
+
 pub(super) async fn remove_favorites_bulk(
     deps: &FavoriteBulkRemoveDeps<'_>,
     input: FavoriteBulkRemoveInput,
 ) -> Result<FavoriteBulkRemoveResult> {
-    if !deps.mutation.is_current() {
+    if deps.acting().is_none() && !deps.mutation.is_current() {
         return Err(Error::Custom(
             "Favorite bulk remove is stale for the current auth scope.".into(),
         ));
     }
-    let owner_user_id = deps.mutation.scope().current_user_id.clone();
+    let owner_user_id = deps.write_owner();
     let kind = input.kind;
     let items = normalize_items(kind, input.items)?;
-    let actions = VrchatFavoriteBulkRemoveActions { deps };
-    Ok(run_favorite_bulk_remove(&actions, OwnerId::new(owner_user_id), kind, items).await)
+    let result = match deps.acting() {
+        Some(_) => {
+            run_favorite_bulk_remove(
+                &ActingFavoriteBulkRemoveActions { deps },
+                owner_user_id,
+                kind,
+                items,
+            )
+            .await
+        }
+        None => {
+            run_favorite_bulk_remove(
+                &VrchatFavoriteBulkRemoveActions { deps },
+                owner_user_id,
+                kind,
+                items,
+            )
+            .await
+        }
+    };
+    Ok(result)
 }
 
 pub(super) async fn remove_favorites_selection(
@@ -198,7 +358,7 @@ pub(super) async fn remove_favorites_selection(
         return remove_favorites_bulk(deps, input).await;
     }
     let mut result = FavoriteBulkRemoveResult {
-        owner_user_id: OwnerId::new(deps.mutation.scope().current_user_id.clone()),
+        owner_user_id: deps.write_owner(),
         kind: input.kind,
         total: 0,
         succeeded: 0,
@@ -226,7 +386,7 @@ pub(super) async fn remove_favorites_selection(
         result.remote_changed |= chunk.remote_changed;
         result.items.extend(chunk.items);
         result.last_error = chunk.last_error.or(result.last_error);
-        if !deps.mutation.is_current() {
+        if !deps.scope_current() {
             break;
         }
     }
@@ -247,7 +407,7 @@ async fn run_favorite_bulk_remove(
 
     for (index, work) in input_items.iter().enumerate() {
         if !actions.scope_matches() {
-            let message = GATE.scope_changed_message();
+            let message = actions.abort_message();
             mark_not_attempted(&mut items[index..], &message);
             last_error = Some(message);
             break;
@@ -288,7 +448,7 @@ async fn run_favorite_bulk_remove(
                     message: String::new(),
                 };
                 if scope_changed {
-                    let message = GATE.scope_changed_message();
+                    let message = actions.abort_message();
                     mark_not_attempted(&mut items[index + 1..], &message);
                     last_error = Some(message);
                     break;
@@ -306,7 +466,7 @@ async fn run_favorite_bulk_remove(
                 };
                 last_error = Some(message);
                 if !actions.scope_matches() {
-                    let message = GATE.scope_changed_message();
+                    let message = actions.abort_message();
                     mark_not_attempted(&mut items[index + 1..], &message);
                     last_error = Some(message);
                     break;

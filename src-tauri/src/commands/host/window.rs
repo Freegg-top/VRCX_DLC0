@@ -270,9 +270,9 @@ fn apply_tray_tooltip(app_handle: &AppHandle, state: TrayTooltipState) {
         return;
     };
     let base = if state.notify {
-        "VRCX-0 (new notification)"
+        "VRCX_DLC0 (new notification)"
     } else {
-        "VRCX-0"
+        "VRCX_DLC0"
     };
     let realtime_label = state
         .realtime_interrupted

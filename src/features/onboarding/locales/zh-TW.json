@@ -1,0 +1,129 @@
+{
+    "progress": "第 {current} 步，共 {total} 步",
+    "actions": {
+        "skip": "略過",
+        "back": "上一步",
+        "next": "下一步",
+        "finish": "開始使用"
+    },
+    "welcome": {
+        "title": "歡迎使用 VRCX DLCX",
+        "description": "在熟悉的 VRCX 上，多了多帳號、雲端觀測和一批常用頁面。",
+        "badge": "DLCX",
+        "detail": "這個嚮導花兩分鐘帶你過一遍：先認識 VRCX 本身，再看 DLCX 新加的功能。隨時可以略過，之後在「設定 → DLCX 監察 → 新手嚮導」裡還能重看。"
+    },
+    "basics": {
+        "title": "先認識 VRCX 本身",
+        "description": "這幾條是 VRCX 最容易被忽略、但最常用的功能。",
+        "profile_title": "玩家資料",
+        "profile_description": "點開任意玩家，就能看到共同好友、活動熱力圖和進出房間的記錄。",
+        "context_menu_title": "右鍵選單",
+        "context_menu_description": "在好友、表格和表頭上點右鍵，常用操作都在裡面。",
+        "dashboard_title": "自訂儀表板",
+        "dashboard_description": "把常用的面板拼在一起，做成自己的工作區。",
+        "quick_search_title": "快速搜尋",
+        "quick_search_description": "按 Ctrl+K（Mac 上是 ⌘+K）隨時搜玩家、世界和模型。"
+    },
+    "accounts": {
+        "title": "多個帳號放在一起",
+        "description": "不用來回登入，帳號都排在右側欄最右邊的頭像區裡。",
+        "add_title": "新增帳號",
+        "add_description": "點頭像區下面的「+」，用帳號密碼或掃碼登入另一個帳號；目前帳號不會被登出。",
+        "realtime_title": "線上 / 離線",
+        "realtime_description": "右鍵頭像可以切換：線上會即時收好友和通知，離線只看歷史資料。",
+        "cluster_title": "頭像區",
+        "cluster_description": "最多直接顯示 4 個頭像，更多的摺疊成「+N」，點開就能看到全部。",
+        "mode_title": "多帳號模式",
+        "mode_description": "總開關在「設定 → 社交 → 帳號」裡，關掉後整個介面回到單帳號的樣子。"
+    },
+    "focus": {
+        "title": "聚焦看一個，聚合看全部",
+        "description": "帳號多了以後，可以隨時切換「只看某一個帳號」還是「全部合在一起看」。",
+        "step_focus_title": "點一下頭像 = 聚焦",
+        "step_focus_description": "之後好友、動態這些頁面只顯示這個帳號的資料。",
+        "step_merged_title": "再點一下 = 回到聚合",
+        "step_merged_description": "所有帳號的資料重新合在一起看。",
+        "step_card_title": "聚合卡",
+        "step_card_description": "聚合狀態下右側欄有一張聚合卡，點開能看到現在合流了哪些帳號、各自在不線上。",
+        "note": "聚焦只是換個角度看，不會登出其他帳號；重啟後自動回到聚合。"
+    },
+    "cloud": {
+        "title": "接上雲端",
+        "description": "雲端功能都要先填卡密；不填也不影響本機功能。",
+        "step_settings_title": "在設定裡填卡密",
+        "step_settings_description": "打開「設定 → DLCX 監察」，在「DLCX 授權」裡貼上卡密並儲存，會自動檢測一次。",
+        "step_key_title": "卡密從哪來",
+        "step_key_description": "登入 freegg.top，打開 DLCX 控制台，在「我的接入」裡建立一個 API Token。",
+        "step_status_title": "看底欄的「雲端」狀態",
+        "step_status_description": "配好後視窗底欄會出現雲端狀態：即時線上、連線中、已暫停、連線失敗、密鑰無效或授權過期；點一下直接跳回設定。",
+        "note": "「雲端位址」一般不用改，留空就是預設位址。"
+    },
+    "push": {
+        "title": "雲端提醒",
+        "description": "雲端全天都在觀測，開關在「設定 → DLCX 監察 → 功能開關」裡。",
+        "watch_title": "關注提醒",
+        "watch_description": "關注名單裡的玩家被雲端看到時，會彈窗告訴你 TA 出現在哪個世界。",
+        "block_title": "黑名單提醒",
+        "block_description": "你封鎖的人出現在附近時，會彈窗提醒。",
+        "trace_title": "觀測歷史",
+        "trace_description": "打開後，玩家資料卡裡會顯示雲端觀測到的資訊。",
+        "note": "兩個提醒都要先配好卡密才會生效。"
+    },
+    "watch": {
+        "title": "關注名單",
+        "description": "不用加好友，也能盯著某個玩家的變化。",
+        "step_profile_title": "在資料頁點「關注」",
+        "step_profile_description": "打開任意玩家的資料頁，點上方的「關注」按鈕即可。",
+        "step_form_title": "也可以在名單頁直接新增",
+        "step_form_description": "貼上使用者 ID、資料連結，或者輸入玩家名字。",
+        "step_source_title": "每一行都標著來源",
+        "step_source_description": "「雲端」是配了卡密後雲端幫你盯著，「本機」是 VRCX 自己記錄。",
+        "note": "受 VRChat 限制，關注不到對方的上線狀態；對方的模型、狀態簽名和簡介變化會進動態流。"
+    },
+    "lookup": {
+        "title": "雲端查詢",
+        "description": "想查某個玩家過去在雲端被看到的記錄，用這個頁面。",
+        "targets_title": "查詢目標",
+        "targets_description": "新增後單獨儲存，不會加進關注名單。",
+        "history_title": "唯讀檢視",
+        "history_description": "直接看這個玩家最近的雲端活動記錄。",
+        "backfill_title": "歷史回溯",
+        "backfill_description": "要你明確確認後才會開始，並且會消耗一次搜尋額度。",
+        "note": "沒有有效卡密時，這個頁面用不了。"
+    },
+    "sharing": {
+        "title": "資料上報由你說了算",
+        "description": "這兩個上報開關預設都是關的，嚮導也不會替你打開。",
+        "off_title": "預設關閉",
+        "off_description": "只有你自己打開，才會開始上報。",
+        "point_default": "嚮導只做說明，不會改你的設定。",
+        "point_public": "「上報公開房間名單」只統計公開房間的人數。",
+        "point_discovery": "「匿名發現世界」只上報目前世界 ID，不上傳使用者 ID、房間 ID、好友、名單或位置歷史。",
+        "point_hidden": "開啟後，你自己的資料會被隱藏，不會出現在 DLCX 觀測裡。",
+        "point_settings": "隨時可以在「設定 → DLCX 監察 → 資料上報」裡關掉。"
+    },
+    "pages": {
+        "title": "常用頁面",
+        "description": "側欄裡這幾個頁面最常用，值得先逛逛。",
+        "explore_title": "探索實例",
+        "explore_description": "公開房間和群組活動都在這裡；需要先聚焦到某個帳號才能看。",
+        "hot_worlds_title": "熱門世界",
+        "hot_worlds_description": "按去過的不同好友人數排序，看看好友最近都在玩什麼。",
+        "friend_network_title": "好友的好友",
+        "friend_network_description": "選一位好友，看 TA 的好友裡有哪些你在房間裡見過。",
+        "mutual_title": "共同好友",
+        "mutual_description": "用圖譜看誰和誰有共同好友。",
+        "friend_worlds_title": "好友的世界",
+        "friend_worlds_description": "每個好友玩過哪些世界、玩了多久、玩了幾次。"
+    },
+    "background": {
+        "title": "保持 VRCX 在背景執行",
+        "description": "弄明白「本機記錄」和「雲端觀測」的區別。",
+        "warning_title": "玩 VRChat 的時候讓 VRCX 在背景開著",
+        "warning_description": "這樣好友的世界、模型、活動記錄和共同好友變化才會一直記下來。",
+        "point_local": "本機記錄靠 VRCX 自己觀察：VRCX 沒開的那段時間，位置、模型更換和共同好友變化不會被記錄，也補不回來；已經記下的不受影響。",
+        "point_cloud": "雲端觀測（比如關注提醒）不看你本機有沒有開 VRCX，雲端全天都在觀測。",
+        "done_title": "一切就緒",
+        "done_detail": "可以直接去側欄逛逛；卡密、資料上報和提醒開關都在「設定 → DLCX 監察」裡，隨時能改。這個嚮導也能在那裡重播。"
+    }
+}

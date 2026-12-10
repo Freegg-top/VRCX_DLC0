@@ -48,13 +48,14 @@ pub use group_calendar::{
     GroupCalendarRemoteFuture, GroupCalendarSnapshot,
 };
 pub use groups::{
-    add_gallery_image, add_member_role, ban_member, block_group, cancel_request, create_gallery,
-    create_post, delete_gallery, delete_gallery_image, delete_group, delete_invite, delete_post,
-    edit_gallery, edit_post, get_audit_log_types, get_bans, get_gallery, get_group,
-    get_group_quick_moderation, get_invites, get_join_requests, get_logs, get_member_role_ids,
-    get_members, get_posts, get_user_groups, get_user_instances, join_group, kick_member,
-    leave_group, remove_member_role, respond_join_request, run_group_quick_moderation_action,
-    search_members, send_invite, set_member_props, set_representation, unban_member, unblock_group,
+    add_gallery_image, add_member_role, ban_member, block_group, cancel_group_transfer,
+    cancel_request, check_group_transfer, create_gallery, create_post, delete_gallery,
+    delete_gallery_image, delete_group, delete_invite, delete_post, edit_gallery, edit_post,
+    get_audit_log_types, get_bans, get_gallery, get_group, get_group_quick_moderation, get_invites,
+    get_join_requests, get_logs, get_member_role_ids, get_members, get_posts, get_user_groups,
+    get_user_instances, join_group, kick_member, leave_group, remove_member_role,
+    respond_join_request, run_group_quick_moderation_action, search_members, send_invite,
+    set_member_props, set_representation, transfer_group, unban_member, unblock_group,
     update_group, GroupApiDeps, GroupGalleryMutation, GroupMemberPatch, GroupMemberSort,
     GroupMemberVisibility, GroupPostMutation, GroupPostVisibility, GroupProfileJoinState,
     GroupProfileUpdate, GroupQuickModerationAction, GroupQuickModerationActionInput,
@@ -66,8 +67,8 @@ pub use groups::{
     VrchatGroupMemberPropsInput, VrchatGroupMemberRoleInput, VrchatGroupMembersInput,
     VrchatGroupMembersSearchInput, VrchatGroupPagedInput, VrchatGroupPostCreateInput,
     VrchatGroupPostDeleteInput, VrchatGroupPostEditInput, VrchatGroupProfileInput,
-    VrchatGroupRepresentationInput, VrchatGroupUpdateInput, VrchatGroupUserGroupsInput,
-    VrchatGroupUserInput,
+    VrchatGroupRepresentationInput, VrchatGroupTransferCancelInput, VrchatGroupTransferInput,
+    VrchatGroupUpdateInput, VrchatGroupUserGroupsInput, VrchatGroupUserInput,
 };
 pub use groups::{
     create_role, decline_invite, delete_role, get_membership_list, get_permissions, get_roles,

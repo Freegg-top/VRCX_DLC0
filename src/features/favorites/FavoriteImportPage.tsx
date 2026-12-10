@@ -63,8 +63,6 @@ import {
     ToggleGroupSeparator
 } from '@/ui/shadcn/toggle-group';
 
-import { useActingUnsupportedWriteLock } from './useActingUnsupportedWriteLock';
-
 type ImportKind = FavoriteEntityKind;
 type ImportLocation = FavoriteImportLocation;
 
@@ -156,11 +154,6 @@ function FavoriteImportPageContent() {
     const navigate = useNavigate();
     const params = useParams();
     const kind = normalizeKind(params.kind);
-    // 安全锁（临时）：聚焦到别的账号时 appFavoriteImportStart 还没接 acting，
-    // 处理列表 / 导入一律禁用 —— 否则会静默写到会话账号。
-    const { locked: actingWriteLocked, lockHint: actingWriteLockHint } =
-        useActingUnsupportedWriteLock();
-    const actingWriteTitle = actingWriteLockHint || undefined;
 
     useEffect(() => {
         if (!kind) {
@@ -374,10 +367,7 @@ function FavoriteImportPageContent() {
                         ) : (
                             <Button
                                 size="sm"
-                                disabled={
-                                    detectedCount === 0 || actingWriteLocked
-                                }
-                                title={actingWriteTitle}
+                                disabled={detectedCount === 0}
                                 onClick={() => {
                                     processFavoriteImportList();
                                 }}
@@ -386,14 +376,6 @@ function FavoriteImportPageContent() {
                             </Button>
                         )}
                     </div>
-                    {actingWriteLocked ? (
-                        <p
-                            data-acting-unsupported-write-hint=""
-                            className="text-muted-foreground text-xs"
-                        >
-                            {actingWriteLockHint}
-                        </p>
-                    ) : null}
                     {loading ? (
                         <Progress value={progressValue}>
                             <ProgressLabel className="text-muted-foreground text-sm font-normal">
@@ -587,12 +569,8 @@ function FavoriteImportPageContent() {
                     <Button
                         size="sm"
                         disabled={
-                            rows.length === 0 ||
-                            loading ||
-                            !selectedGroup ||
-                            actingWriteLocked
+                            rows.length === 0 || loading || !selectedGroup
                         }
-                        title={actingWriteTitle}
                         onClick={() => {
                             importFavoriteImportRows();
                         }}

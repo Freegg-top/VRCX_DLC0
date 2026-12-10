@@ -13,8 +13,8 @@ use vrcx_0_vrchat_protocol::groups::{
     member_role_remove_input, member_unban_input, members_get_input, members_search_input,
     post_create_input, post_delete_input, post_edit_input, profile_get_input, profile_update_input,
     representation_set_input, request_cancel_input, role_create_input, role_delete_input,
-    role_update_input, unblock_input, user_groups_by_membership_get_input, user_groups_get_input,
-    GroupLogsFilter,
+    role_update_input, transfer_cancel_input, transfer_check_input, transfer_input, unblock_input,
+    user_groups_by_membership_get_input, user_groups_get_input, GroupLogsFilter,
 };
 
 impl GroupRemoteRequest {
@@ -74,6 +74,10 @@ impl GroupRemoteRequest {
             GroupRemoteRequest::CreateRole(input) => input.acting_user_id.as_ref(),
             GroupRemoteRequest::UpdateRole(input) => input.acting_user_id.as_ref(),
             GroupRemoteRequest::DeleteRole(input) => input.acting_user_id.as_ref(),
+            // 转让三件套的动作身份来自命令尾参，由 service 在 build 之后写入。
+            GroupRemoteRequest::CheckTransfer(_)
+            | GroupRemoteRequest::Transfer(_)
+            | GroupRemoteRequest::CancelTransfer(_) => None,
         }
     }
 
@@ -359,6 +363,29 @@ impl GroupRemoteRequest {
                     invite_decline_input(input.group_id, input.user_id)?;
                 Ok(built2(group_id, user_id, request))
             }
+            GroupRemoteRequest::CheckTransfer(input) => {
+                let transfer_target_id = input.transfer_target_id.trim().to_string();
+                let (group_id, request) = transfer_check_input(
+                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                    input.group_id,
+                    input.transfer_target_id,
+                )?;
+                Ok(built2(group_id, transfer_target_id, request))
+            }
+            GroupRemoteRequest::Transfer(input) => {
+                let transfer_target_id = input.transfer_target_id.trim().to_string();
+                let (group_id, request) = transfer_input(
+                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                    input.group_id,
+                    input.transfer_target_id,
+                )?;
+                Ok(built2(group_id, transfer_target_id, request))
+            }
+            GroupRemoteRequest::CancelTransfer(input) => {
+                let (group_id, request) =
+                    transfer_cancel_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), input.group_id)?;
+                Ok(built1(group_id, request))
+            }
         }
     }
 }
@@ -582,5 +609,57 @@ mod tests {
         for key in post.as_object().unwrap().keys() {
             assert!(body.get(key).is_some(), "post dropped {key}");
         }
+    }
+
+    #[test]
+    fn transfer_requests_target_the_transfer_endpoint_without_an_acting_identity() {
+        let check = GroupRemoteRequest::CheckTransfer(input(
+            json!({ "groupId": "grp_1", "transferTargetId": " usr_1 " }),
+        ))
+        .build()
+        .unwrap();
+        assert_eq!(check.primary_id, "grp_1");
+        assert_eq!(check.secondary_id.as_deref(), Some("usr_1"));
+        assert!(check.acting_user_id.is_none());
+        assert_eq!(check.request.method.as_deref(), Some("GET"));
+        assert_eq!(
+            check.request.path.as_deref(),
+            Some("groups/grp%5F1/transfer")
+        );
+
+        let transfer = GroupRemoteRequest::Transfer(input(
+            json!({ "groupId": "grp_1", "transferTargetId": "usr_1" }),
+        ))
+        .build()
+        .unwrap();
+        assert_eq!(transfer.request.method.as_deref(), Some("POST"));
+        assert_eq!(
+            transfer.request.path.as_deref(),
+            Some("groups/grp%5F1/transfer")
+        );
+
+        let cancel = GroupRemoteRequest::CancelTransfer(input(json!({ "groupId": "grp_1" })))
+            .build()
+            .unwrap();
+        assert_eq!(cancel.secondary_id, None);
+        assert_eq!(cancel.request.method.as_deref(), Some("DELETE"));
+        assert_eq!(
+            cancel.request.path.as_deref(),
+            Some("groups/grp%5F1/transfer")
+        );
+    }
+
+    #[test]
+    fn transfer_requests_require_a_target_account() {
+        assert!(
+            GroupRemoteRequest::Transfer(input(json!({ "groupId": "grp_1" })))
+                .build()
+                .is_err()
+        );
+        assert!(
+            GroupRemoteRequest::CancelTransfer(input(json!({ "groupId": " " })))
+                .build()
+                .is_err()
+        );
     }
 }

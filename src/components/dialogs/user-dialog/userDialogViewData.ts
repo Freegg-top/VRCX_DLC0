@@ -209,6 +209,7 @@ export function buildUserDialogListViewData({
     effectiveAvatarReleaseStatus,
     avatarSort,
     currentUserHasSharedConnectionsOptOut,
+    allowProfileMutualFallback = true,
     t
 }: {
     profile: DialogRecord;
@@ -224,6 +225,13 @@ export function buildUserDialogListViewData({
     effectiveAvatarReleaseStatus: UserDialogAvatarReleaseStatus;
     avatarSort: UserDialogAvatarSort;
     currentUserHasSharedConnectionsOptOut: boolean;
+    /**
+     * 详情未加载时是否回落档案里内嵌的共同好友。
+     *
+     * 那些行是「会话账号视角」的读数：聚焦非活跃账号时详情走的是另一个身份，
+     * 回落会把两个账号的数据混进同一个页签，所以 acting 路径必须关掉。
+     */
+    allowProfileMutualFallback?: boolean;
     t?: Translate;
 }) {
     const normalizedGroupOrder = inGameGroupOrder
@@ -242,7 +250,9 @@ export function buildUserDialogListViewData({
         rows(
             remoteStatus.mutual === 'ready' || loadedTabs.mutual
                 ? remoteData.mutual
-                : firstArray(profile.mutualFriends, profile.$mutualFriends)
+                : allowProfileMutualFallback
+                  ? firstArray(profile.mutualFriends, profile.$mutualFriends)
+                  : []
         ),
         friendsById
     );

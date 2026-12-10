@@ -1,3 +1,9 @@
+import {
+    normalizeAccountScopeUserId,
+    resolveAccountScopeMode,
+    resolveAccountScopeModeFromOwnerIds,
+    type AccountScopeMode
+} from '@/shared/accounts/accountScopePolicy';
 import type { AccountRecord } from '@/shared/accounts/identity';
 
 /**
@@ -11,6 +17,9 @@ import type { AccountRecord } from '@/shared/accounts/identity';
  * 这里只放纯函数（无 store、无 IO），便于单测；
  * 读 store 的命令式与 hook 形态放在 state/ownerDataScope.ts ——
  * shared 不得依赖上层模块（.oxlintrc.json 的 no-restricted-imports 边界）。
+ *
+ * **三态（聚焦 / 聚合 / 单账号）的判定同源于 accountScopePolicy.ts**，
+ * 这里只负责把三态物化成后端要的 `ownerUserIds` 形态。
  */
 
 /**
@@ -20,17 +29,15 @@ import type { AccountRecord } from '@/shared/accounts/identity';
  */
 export type OwnerDataScope = string[] | null;
 
-function normalizeUserId(value: unknown): string {
-    return typeof value === 'string' ? value.trim() : '';
-}
-
 /**
  * 解析数据范围。
  *
- * - 多账号 UI 不可见（总开关关 / 账号数 < 2）：`null`，单账号用户零改动；
- * - 聚焦：`[focusedUserId]`（聚焦的就是活跃账号时也照传，
+ * 三态判定走 accountScopePolicy（与 feed / 通知 / 玩家管理同源），这里只做物化：
+ *
+ * - `single`（多账号 UI 不可见：总开关关 / 账号数 < 2）：`null`，单账号用户零改动；
+ * - `focused`：`[focusedUserId]`（聚焦的就是活跃账号时也照传，
  *   否则「聚焦」会退回合流、把其它账号的数据混进来）；
- * - 聚合：注册表顺序的全部账号 userId（去重、去空白）。
+ * - `aggregate`：注册表顺序的全部账号 userId（去重、去空白）。
  *
  * 聚合态列表为空时（注册表尚未水合，理论上不会发生——多账号 UI 要求账号数 ≥ 2）
  * 退回 `null`：后端把空列表与 None 同样处理，但前端不传参数更接近旧路径。
@@ -44,18 +51,17 @@ export function resolveOwnerDataScope({
     focusedUserId: string | null;
     accounts: readonly Pick<AccountRecord, 'userId'>[];
 }): OwnerDataScope {
-    if (!multiAccountUi) {
+    const mode = resolveAccountScopeMode({ multiAccountUi, focusedUserId });
+    if (mode === 'single') {
         return null;
     }
-
-    const focused = normalizeUserId(focusedUserId);
-    if (focused) {
-        return [focused];
+    if (mode === 'focused') {
+        return [normalizeAccountScopeUserId(focusedUserId)];
     }
 
     const ownerUserIds: string[] = [];
     for (const account of accounts) {
-        const userId = normalizeUserId(account?.userId);
+        const userId = normalizeAccountScopeUserId(account?.userId);
         if (userId && !ownerUserIds.includes(userId)) {
             ownerUserIds.push(userId);
         }
@@ -69,19 +75,16 @@ export function ownerDataScopeKey(scope: OwnerDataScope): string {
 }
 
 /**
- * 范围三态，供页面文案区分。
+ * 范围三态，供页面文案区分（与 accountScopePolicy 的三态同一类型）。
  *
- * - `single`：多账号 UI 不可见（不传参数）；
+ * - `single`：多账号 UI 不可见（不传参数）;
  * - `focused`：只查一个账号;
  * - `aggregate`：合并多个账号（多账号 UI 要求账号数 ≥ 2，聚合列表必然 ≥ 2）。
  */
-export type OwnerScopeKind = 'single' | 'focused' | 'aggregate';
+export type OwnerScopeKind = AccountScopeMode;
 
 export function resolveOwnerScopeKind(scope: OwnerDataScope): OwnerScopeKind {
-    if (!scope) {
-        return 'single';
-    }
-    return scope.length > 1 ? 'aggregate' : 'focused';
+    return resolveAccountScopeModeFromOwnerIds(scope);
 }
 
 /**

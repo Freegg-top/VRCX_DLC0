@@ -3,6 +3,7 @@ import {
     type NotificationMarkSeenBatchItem,
     type NotificationMarkSeenItemResult
 } from '@/platform/tauri/bindings';
+import { PlatformCommandError } from '@/platform/tauri/errors';
 import notificationPersistenceRepository, {
     NOTIFICATION_LIST_LOAD_LIMIT,
     NOTIFICATION_OLDER_PAGE_SIZE,
@@ -13,12 +14,20 @@ import type {
     NotificationResponse,
     NotificationRow
 } from '@/repositories/notificationPersistenceRepository';
+import { actingUserIdFields } from '@/services/actingIdentityService';
 import i18n from '@/services/i18nService';
-import { sendNotificationButtonResponse } from '@/services/notificationActionService';
+import {
+    resolveNotificationActingUserId,
+    sendNotificationButtonResponse
+} from '@/services/notificationActionService';
 import {
     setShellVrcUnseenNotificationCount,
     syncShellNotificationDot
 } from '@/services/shellNotificationDotService';
+import {
+    resolveAccountScopeMode,
+    type AccountScopeMode
+} from '@/shared/accounts/accountScopePolicy';
 import { isMultiAccountUiVisible } from '@/shared/accounts/multiAccountMode';
 import { getDismissResponse } from '@/shared/utils/notificationResponse';
 import {
@@ -26,6 +35,7 @@ import {
     isUnseenNotification,
     RECENT_WINDOW_MS
 } from '@/shared/utils/notificationSeen';
+import { isRecord } from '@/shared/utils/record';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useMultiAccountStore } from '@/state/multiAccountStore';
@@ -58,14 +68,20 @@ type NotificationOperationScope = {
 };
 
 /**
- * 通知查询的账号范围（对齐 feed 的 resolveFeedAccountScope）。
+ * 通知查询的账号范围。
  *
- * - `single`：只看活跃账号（单账号 / 多账号 UI 关 / 聚焦的就是活跃账号）；
- * - `multi`：聚焦其它账号（只查它），或合流（每个账号各查一次再客户端归并）。
+ * 三态（聚焦 / 聚合 / 单账号）与 feed / ownerDataScope / 玩家管理**同源**
+ * （accountScopePolicy），这里只负责物化成「每个账号各查一次」的 owner 列表：
+ *
+ * - `single`：只看活跃账号（多账号 UI 不可见）；
+ * - `focused`：只看聚焦账号 —— 聚焦的就是活跃账号时也只看它；
+ * - `aggregate`：每个账号各查一次再客户端归并。
  */
-export type NotificationAccountScope =
-    | { kind: 'single'; ownerUserId: string }
-    | { kind: 'multi'; ownerUserIds: string[] };
+export type NotificationAccountScope = {
+    mode: AccountScopeMode;
+    /** 要查询的账号（每个账号各发一次 `queryNotifications`）。 */
+    ownerUserIds: string[];
+};
 
 function normalizeNotificationId(value: string | null | undefined): string {
     return value?.trim() ?? '';
@@ -112,8 +128,11 @@ function isCurrentNotificationScope(
 /**
  * 解析通知的账号范围。
  *
- * 聚焦 → 只查该账号；合流 → 每个账号各发一次查询（`queryNotifications` 支持显式
- * userId），再在客户端按时间归并（跨账号没有统一游标）。
+ * 三态判定走 accountScopePolicy（与 feed / ownerDataScope / 玩家管理同源）；
+ * 通知自己的细节只有一条：聚合态里当前活跃账号始终参与（它的实时推送要有归属）。
+ *
+ * 每个账号各发一次查询（`queryNotifications` 支持显式 userId），
+ * 再在客户端按时间归并（跨账号没有统一游标）。
  * 多账号 UI 不可见（总开关关 / 单账号）时一律按单账号处理，行为与今天一致。
  */
 export function resolveNotificationAccountScope(
@@ -125,15 +144,15 @@ export function resolveNotificationAccountScope(
         useMultiAccountStore.getState().enabled,
         registry.accounts.length
     );
-    const focused = multiAccountUi
-        ? normalizeUserId(useAccountScopeStore.getState().focusedUserId)
-        : '';
+    const focusedUserId = useAccountScopeStore.getState().focusedUserId;
+    const mode = resolveAccountScopeMode({ multiAccountUi, focusedUserId });
 
-    if (focused && focused !== current) {
-        return { kind: 'multi', ownerUserIds: [focused] };
+    if (mode === 'single') {
+        return { mode, ownerUserIds: [current] };
     }
-    if (!multiAccountUi || registry.accounts.length < 2) {
-        return { kind: 'single', ownerUserId: current };
+    if (mode === 'focused') {
+        // 聚焦任意账号（含活跃账号自己）都只查它 —— 绝不能落进聚合分支。
+        return { mode, ownerUserIds: [normalizeUserId(focusedUserId)] };
     }
 
     const ownerUserIds: string[] = [];
@@ -148,21 +167,16 @@ export function resolveNotificationAccountScope(
     }
     // 当前活跃账号始终参与：它的实时推送要有归属。
     pushOwner(current);
-    return { kind: 'multi', ownerUserIds };
+    return { mode, ownerUserIds };
 }
 
 function viewScopeOf(scope: NotificationAccountScope): NotificationViewScope {
-    if (scope.kind === 'single') {
-        return { kind: 'owner', ownerUserId: scope.ownerUserId };
+    // 视图范围由三态决定（不再靠 owner 列表长度猜）：
+    // 聚合 → 全部账号归并；聚焦 / 单账号 → 只看那一个账号。
+    if (scope.mode === 'aggregate') {
+        return { kind: 'all' };
     }
-    // 聚焦某个账号 → 视图只看它；合流（多账号）→ 全部账号归并。
-    return scope.ownerUserIds.length === 1
-        ? { kind: 'owner', ownerUserId: scope.ownerUserIds[0] }
-        : { kind: 'all' };
-}
-
-function ownerUserIdsOf(scope: NotificationAccountScope): string[] {
-    return scope.kind === 'single' ? [scope.ownerUserId] : scope.ownerUserIds;
+    return { kind: 'owner', ownerUserId: scope.ownerUserIds[0] ?? '' };
 }
 
 function canMarkNotificationRead(notification: NotificationRow): boolean {
@@ -195,11 +209,40 @@ function syncRowsChanged() {
 }
 
 /**
- * 已读批量：活跃账号走主会话命令（远端 + 本地），其它账号走按 userId 的本地写。
+ * 切身份批次失败时原样透出后端文案。
  *
- * `app__notification_mark_seen_batch` 没有账号参数 —— 它只作用于当前会话，
- * 把副账号的通知塞进去会写到错误的账号表里。副账号因此只落本地
- * （`app__notification_v2_mark_seen`，v1 行没有等价的按账号命令，跳过）。
+ * 平台层会把命令名拼进 `message`（`Tauri command failed: <命令>: <后端文案>`），
+ * 而「该账号凭据已过期，请重新登录」/ stale 这类原因只有后端知道 —— 这里取
+ * 结构化 payload（`PlatformCommandError.cause`）里的原始 message。
+ * 主会话批次（未切身份）保持今天的错误对象不变，零回归。
+ */
+function actingBatchError(error: unknown): unknown {
+    if (!(error instanceof PlatformCommandError)) {
+        return error;
+    }
+    const cause = error.cause;
+    if (!isRecord(cause) || typeof cause.message !== 'string') {
+        return error;
+    }
+    const backendText = cause.message.trim();
+    if (!backendText) {
+        return error;
+    }
+    const backendError = new Error(backendText);
+    backendError.name = error.name;
+    backendError.cause = error;
+    return backendError;
+}
+
+/**
+ * 已读批量：**每批只含同一个账号的行**，按行所属账号切身份。
+ *
+ * `app__notification_mark_seen_batch` 的 input 带可选 `actingUserId`：
+ * - 缺省 = 主会话（活跃账号的行，payload 与今天逐字节一致）；
+ * - 带 owner = 后端用该账号的隔离客户端执行，**v1 / v2 行都写该账号分表并真正发远端**
+ *   （前端不再自己跳过 v1）。
+ *
+ * 不同账号绝不混进同一个 batch —— 混批会写到错误的账号表里。
  */
 async function runMarkReadBatch(
     scope: NotificationOperationScope,
@@ -216,62 +259,20 @@ async function runMarkReadBatch(
             pendingReadIds.delete(id);
         }
     };
+    const actingUserId = resolveNotificationActingUserId(ownerUserId);
     try {
-        if (ownerUserId === scope.currentUserId) {
-            const result = await commands.appNotificationMarkSeenBatch({
-                items
-            });
-            clearPending();
-            return result;
-        }
-        const failures: NotificationMarkSeenItemResult[] = [];
-        for (const item of items) {
-            if (item.version !== 2) {
-                continue;
-            }
-            try {
-                await notificationPersistenceRepository.seenNotificationV2({
-                    userId: ownerUserId,
-                    id: item.id
-                });
-            } catch (error) {
-                // 副账号只有本地写：失败即「没标成」，按 remoteFailed 上报，
-                // 让 UI 弹提示而不是静默吞掉。
-                failures.push({
-                    id: item.id,
-                    state: 'remoteFailed',
-                    attempts: 1,
-                    message:
-                        error instanceof Error
-                            ? error.message
-                            : String(error ?? '')
-                });
-            }
-        }
+        const result = await commands.appNotificationMarkSeenBatch({
+            items,
+            ...actingUserIdFields(actingUserId)
+        });
         clearPending();
-        return {
-            total: items.length,
-            succeeded: items.length - failures.length,
-            failed: failures.length,
-            items: items.map((item) => {
-                const failure = failures.find((entry) => entry.id === item.id);
-                return (
-                    failure ?? {
-                        id: item.id,
-                        state: 'succeeded' as const,
-                        attempts: 1,
-                        message: ''
-                    }
-                );
-            }),
-            lastError: failures.length ? (failures[0]?.message ?? null) : null
-        };
+        return result;
     } catch (error) {
         clearPending();
         if (isCurrentNotificationScope(scope)) {
             await loadVrcNotificationsForCurrentUser().catch(() => {});
         }
-        throw error;
+        throw actingUserId ? actingBatchError(error) : error;
     }
 }
 
@@ -329,7 +330,7 @@ export async function loadVrcNotificationsForCurrentUser({
     const limit = fromTop
         ? NOTIFICATION_LIST_LOAD_LIMIT
         : Math.max(NOTIFICATION_LIST_LOAD_LIMIT, store.loadedLimit);
-    const ownerUserIds = ownerUserIdsOf(accountScope);
+    const ownerUserIds = accountScope.ownerUserIds;
     try {
         const pages = await Promise.all(
             ownerUserIds.map((ownerUserId) =>
@@ -415,7 +416,7 @@ export function loadOlderVrcNotificationsForCurrentUser(): Promise<void> {
     }
     const state = useVrcNotificationStore.getState();
     const accountScope = resolveNotificationAccountScope(scope.currentUserId);
-    const ownerUserIds = ownerUserIdsOf(accountScope).filter(
+    const ownerUserIds = accountScope.ownerUserIds.filter(
         (ownerUserId) => state.olderCursorByOwner[ownerUserId] != null
     );
     if (!ownerUserIds.length) {
@@ -719,14 +720,42 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
             }
         }
     };
+    /** 副账号批次（切身份）失败时保留的第一条后端错误，收尾原样抛出。 */
+    let actingBatchFailure: unknown = null;
+    /**
+     * 按账号跑一批已读。
+     *
+     * 主会话批次失败维持既有中断语义；副账号批次失败（凭据过期 / stale）
+     * 只把该账号的行记为失败，**不牵连其它账号**，收尾时再原样抛出后端文案。
+     */
+    const runOwnerReadBatch = async (
+        ownerUserId: string,
+        items: NotificationMarkSeenBatchItem[]
+    ) => {
+        try {
+            const result = await runMarkReadBatch(scope, items, ownerUserId);
+            collectRemoteFailures(result.items);
+        } catch (error) {
+            if (!resolveNotificationActingUserId(ownerUserId)) {
+                throw error;
+            }
+            for (const item of items) {
+                failedIds.push(item.id);
+            }
+            actingBatchFailure ??= error;
+            console.warn(
+                `Failed to mark notifications seen for ${ownerUserId}:`,
+                error
+            );
+        }
+    };
 
     try {
         for (const [ownerUserId, items] of readItemsByOwner) {
             if (!items.length) {
                 continue;
             }
-            const result = await runMarkReadBatch(scope, items, ownerUserId);
-            collectRemoteFailures(result.items);
+            await runOwnerReadBatch(ownerUserId, items);
             updateProgress((progress) => ({
                 ...progress,
                 done: progress.done + items.length
@@ -791,12 +820,7 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
         }
         if (fallbackItemsByOwner.size && isCurrentNotificationScope(scope)) {
             for (const [ownerUserId, items] of fallbackItemsByOwner) {
-                const result = await runMarkReadBatch(
-                    scope,
-                    items,
-                    ownerUserId
-                );
-                collectRemoteFailures(result.items);
+                await runOwnerReadBatch(ownerUserId, items);
             }
         }
 
@@ -807,6 +831,10 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
         if (isCurrentNotificationScope(scope)) {
             store.finishMarkAllSeen([...failedIds, ...unresolvedOwnerIds]);
         }
+    }
+    if (actingBatchFailure) {
+        // 副账号批次失败：其它账号已经标完，这里原样抛出后端文案（凭据过期 / stale）。
+        throw actingBatchFailure;
     }
     return { failedCount: failedIds.length + unresolvedOwnerIds.length };
 }

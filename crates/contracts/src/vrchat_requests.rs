@@ -271,6 +271,63 @@ pub struct RequestInviteRequest {
     pub request_slot: Option<i32>,
 }
 
+/// 房间公告（`POST instances/{location}/announce`）。
+///
+/// 旧版固定标题 `Instance Announcement`，这里保持同一缺省值；`imageId` /
+/// `imageVersion` 缺省时不进请求体（与旧版 `undefined` 语义一致）。
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstanceAnnouncementRequest {
+    /// 缺省 → `Instance Announcement`（旧版硬编码值）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_id: Option<String>,
+    #[specta(type = Option<i32>)]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_optional_nonnegative_i32"
+    )]
+    pub image_version: Option<i32>,
+}
+
+/// 官方信息推送列表查询（`GET infoPush`）。
+///
+/// `require` / `include` 对应旧版同名 query 参数（数组按重复 query key 序列化），
+/// `discover` 仅在 `true` 时才进 query（旧版同样只在 truthy 时发送）。
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InfoPushListParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub require: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discover: Option<bool>,
+}
+
+/// 官方信息推送正文查询（`GET infoPush/{entryId}/content`）。
+///
+/// 缺省口径与旧版一致：`n = 5`、`languageCode = "en"`；`nextCursor` 仅在非空时发送。
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InfoPushContentParams {
+    #[specta(type = Option<i32>)]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "deserialize_optional_nonnegative_i32"
+    )]
+    pub n: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum MediaFileTag {

@@ -490,7 +490,7 @@ pub(super) fn configure_windows_webview_settings(app: &tauri::AppHandle) {
 pub(super) fn configure_tray(app: &tauri::App, state: &AppState) -> Result<(), tauri::Error> {
     #[cfg(target_os = "linux")]
     {
-        let mut tray = tauri::tray::TrayIconBuilder::with_id("main").tooltip("VRCX-0");
+        let mut tray = tauri::tray::TrayIconBuilder::with_id("main").tooltip("VRCX_DLC0");
         if let Some(icon) = crate::commands::host::window::tray_icon_image(false) {
             tray = tray.icon(icon.clone());
         }

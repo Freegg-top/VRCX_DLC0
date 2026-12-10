@@ -8,6 +8,7 @@ import {
 } from '@/domain/friends/types';
 import type { AccountRecord } from '@/shared/accounts/identity';
 import { parseLocation } from '@/shared/utils/location';
+import { computeTrustLevel } from '@/shared/utils/userTransforms';
 import { useAccountRealtimeStore } from '@/state/accountRealtimeStore';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
@@ -132,36 +133,128 @@ function presenceViewOf(
 }
 
 /**
+ * 行上可能带的信任字段。
+ *
+ * 后端本轮给副账号名册契约 `AccountFriendEntry` 补 `trustLevel`（如
+ * `Trusted User`）；state 层把它铺进 `row.profile` 或行本身。这里两种位置都读，
+ * 这样 state 层选哪种铺法都不用再改合成行。
+ */
+type SecondaryRowTrustSource = {
+    trustLevel?: unknown;
+    tags?: unknown;
+    developerType?: unknown;
+    friendNumber?: unknown;
+    $friendNumber?: unknown;
+};
+
+function trustSourceOf(row: SecondaryFriendRow): SecondaryRowTrustSource[] {
+    const sources: SecondaryRowTrustSource[] = [];
+    if (row.profile) {
+        sources.push(row.profile);
+    }
+    // 弱类型（全是可选字段）需要显式过 unknown 才能装下名册行本身。
+    sources.push(row as unknown as SecondaryRowTrustSource);
+    return sources;
+}
+
+/**
+ * 行上的 tags（字符串数组）；没带或**空数组**都返回 undefined。
+ *
+ * 空数组按「缺失」处理：store 层会原样保留显式空数组，但空 tags 推不出任何信任
+ * 档（`computeTrustLevel([])` 只会得到 `x-tag-untrusted`），而类名一旦非空就会
+ * 压过 `trustLevel` 兜底 —— 那一行会一直是灰的。
+ */
+function readSecondaryTags(row: SecondaryFriendRow): string[] | undefined {
+    for (const source of trustSourceOf(row)) {
+        if (Array.isArray(source.tags)) {
+            const tags = source.tags.filter(
+                (tag): tag is string => typeof tag === 'string'
+            );
+            if (tags.length > 0) {
+                return tags;
+            }
+        }
+    }
+    return undefined;
+}
+
+function readSecondaryTrustString(
+    row: SecondaryFriendRow,
+    field: 'trustLevel' | 'developerType'
+): string {
+    for (const source of trustSourceOf(row)) {
+        const value = source[field];
+        if (typeof value === 'string' && value.trim()) {
+            return value.trim();
+        }
+    }
+    return '';
+}
+
+/** 好友编号（排序用）：补丁 / 水合带了就用，没有再退回 0。 */
+function readSecondaryFriendNumber(row: SecondaryFriendRow): number {
+    for (const source of trustSourceOf(row)) {
+        const value = source.$friendNumber ?? source.friendNumber;
+        const parsed =
+            typeof value === 'number'
+                ? value
+                : Number.parseInt(String(value ?? ''), 10);
+        if (Number.isFinite(parsed) && parsed > 0) {
+            return Math.trunc(parsed);
+        }
+    }
+    return 0;
+}
+
+/**
  * 副账号行 → 合流列表可渲染的 FriendRecord。
  *
  * 档案字段组（签名 / 装扮 / 横幅 / 徽章）原样铺到合成行上：行内小字、头像框 /
  * 铭牌直接读它，资料卡也拿它当初始值（按需拉取仍会覆盖）。字段缺失就不铺，
  * 消费方按缺省展示 —— 不合成「空签名」「无装扮」这类假值。
+ *
+ * 信任字段（信任色）过去写死成空串，副账号好友行一律回落灰色。现在：
+ * - 行带**非空** `tags` → 按 tags 推导信任档（与活跃账号名册同一条
+ *   `computeTrustLevel`），`$trustClass` 有值、优先于等级；
+ * - 行只带 `trustLevel`（后端新契约）→ 原样带出 `$trustLevel`，`$trustClass`
+ *   留空串，交给 trustColors 的等级兜底；**此时 tags 必须是 undefined 而不是 []**
+ *   —— `resolveTrustNameColour` 见到数组就按 tags 现算（空数组 → untrusted），
+ *   会把等级兜底挡掉。
  */
 function createSecondaryFriendRow(
     row: SecondaryFriendRow,
     ownerOnline: boolean
 ): FriendRecord {
+    const tags = readSecondaryTags(row);
+    const developerType = readSecondaryTrustString(row, 'developerType');
+    const explicitTrustLevel = readSecondaryTrustString(row, 'trustLevel');
+    const trust = tags ? computeTrustLevel(tags, developerType) : null;
+    const trustLevel = explicitTrustLevel || trust?.trustLevel || '';
+
     return {
         id: row.userId,
         displayName: row.displayName || row.userId,
         username: '',
-        tags: [],
-        developerType: '',
         last_platform: '',
         ...row.profile,
+        // 档案里若带 tags / developerType，会被下面两条覆盖成「按缺失处理」的版本。
+        // 没带 tags / 空 tags 时给 undefined（不是 []）：见上方说明。
+        tags: tags as string[],
+        developerType,
         // 名册头像（Rust 契约带出；头像渲染走 userImage(iconUrl) 同款链路）。
         // 头像优先用名册缩略图，档案里的 iconUrl 只做兜底，避免行头像换成全尺寸图。
         iconUrl: row.avatarUrl || row.profile?.iconUrl || undefined,
         [SECONDARY_ROSTER_ROW_FLAG]: true,
         $presence: presenceViewOf(row.presence, ownerOnline),
-        $trustLevel: '',
-        $friendNumber: 0,
-        $trustClass: '',
-        $trustSortNum: 0,
-        $isModerator: false,
-        $isTroll: false,
-        $isProbableTroll: false,
+        $trustLevel: trustLevel,
+        // 与活跃名册同款：两种写法都带，trustColors 的兜底认哪个都能命中。
+        trustLevel,
+        $trustClass: trust?.trustClass ?? '',
+        $friendNumber: readSecondaryFriendNumber(row),
+        $trustSortNum: trust?.trustSortNum ?? 0,
+        $isModerator: trust?.isModerator ?? false,
+        $isTroll: trust?.isTroll ?? false,
+        $isProbableTroll: trust?.isProbableTroll ?? false,
         $platform: ''
     };
 }

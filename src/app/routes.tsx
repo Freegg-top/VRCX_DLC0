@@ -108,6 +108,16 @@ export const protectedRoutes: AppRouteDefinition[] = [
         )
     },
     {
+        path: '/explore-instances',
+        titleKey: 'app.routes.explore_instances',
+        descriptionKey:
+            'app.routes.public_instance_and_group_event_discovery_shelves',
+        element: lazyRouteElement(
+            () => import('@/features/explore-instances/ExploreInstancesPage'),
+            'ExploreInstancesPage'
+        )
+    },
+    {
         path: '/search',
         titleKey: 'app.routes.search',
         descriptionKey: 'app.routes.world_and_group_search_route',

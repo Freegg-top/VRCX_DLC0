@@ -206,6 +206,92 @@ fn roster_rows_carry_the_stored_avatar_urls() -> Result<(), Error> {
 }
 
 #[test]
+fn roster_rows_carry_the_stored_trust_level() -> Result<(), Error> {
+    let dir = TestDir::new("account-roster-trust");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+    let prefix = normalize_user_table_prefix("usr_account_one")?;
+    // 温备 / 主通道 upsert 写入的信任等级（词表与 VRChat 档案一致）。
+    db.execute_non_query(
+        &format!(
+            "UPDATE {prefix}_friend_log_current SET trust_level = 'Trusted User' WHERE user_id = 'usr_friend_a'"
+        ),
+        &Default::default(),
+    )?;
+
+    let rows = account_friend_roster_rows(&db, "usr_account_one")?;
+    let friend_a = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_a")
+        .expect("friend a row");
+    assert_eq!(friend_a.trust_level.as_deref(), Some("Trusted User"));
+    // 种子行 trust_level 是空串：归一成 None（前端按「未知」处理）。
+    let friend_b = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_b")
+        .expect("friend b row");
+    assert_eq!(friend_b.trust_level, None);
+
+    // 契约序列化：camelCase + 空值不进 JSON。
+    let value = serde_json::to_value(friend_a).expect("serialize roster row");
+    assert_eq!(value["trustLevel"], serde_json::json!("Trusted User"));
+    let value = serde_json::to_value(friend_b).expect("serialize roster row");
+    assert!(
+        value.get("trustLevel").is_none(),
+        "未知信任等级不序列化空值"
+    );
+    Ok(())
+}
+
+#[test]
+fn legacy_roster_tables_without_trust_level_get_the_column_and_read_empty() -> Result<(), Error> {
+    let dir = TestDir::new("account-roster-legacy-trust");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    // 更早的库 / 外部工具建的同伴表：friend_log_current 只有最少的几列，
+    // 连 trust_level 都没有。读路径必须先幂等补列，不能整条名册报错。
+    let prefix = normalize_user_table_prefix("usr_legacy_trust")?;
+    db.execute_non_query(
+        &format!(
+            "CREATE TABLE {prefix}_friend_log_current (user_id TEXT PRIMARY KEY, display_name TEXT, friend_number INTEGER)"
+        ),
+        &Default::default(),
+    )?;
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_friend_log_current (user_id, display_name, friend_number) VALUES ('usr_friend', 'Legacy Friend', 1)"
+        ),
+        &Default::default(),
+    )?;
+
+    let rows = account_friend_roster_rows(&db, "usr_legacy_trust")?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].display_name, "Legacy Friend");
+    assert_eq!(rows[0].trust_level, None, "补列后旧行按未知处理");
+    assert_eq!(rows[0].avatar_url, "");
+
+    // 迁移后新写入的等级可正常带出；再跑一次迁移也必须幂等。
+    db.execute_non_query(
+        &format!(
+            "UPDATE {prefix}_friend_log_current SET trust_level = 'Known User' WHERE user_id = 'usr_friend'"
+        ),
+        &Default::default(),
+    )?;
+    ensure_realtime_tables(&db, &prefix)?;
+    let rows = account_friend_roster_rows(&db, "usr_legacy_trust")?;
+    assert_eq!(rows[0].trust_level.as_deref(), Some("Known User"));
+    let columns = db.execute(
+        &format!("PRAGMA table_info({prefix}_friend_log_current)"),
+        &Default::default(),
+    )?;
+    let trust_columns = columns
+        .iter()
+        .filter(|row| row.get(1).and_then(|value| value.as_str()) == Some("trust_level"))
+        .count();
+    assert_eq!(trust_columns, 1, "trust_level 只应有一列");
+    Ok(())
+}
+
+#[test]
 fn roster_rows_carry_the_last_known_presence_from_feed_tables() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-presence");
     let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;

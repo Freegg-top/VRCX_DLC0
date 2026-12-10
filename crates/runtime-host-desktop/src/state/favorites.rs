@@ -126,11 +126,17 @@ impl DesktopRuntimeHostState {
             .reorder_local(kind, group_id, entity_ids)?)
     }
 
+    /// 启动收藏导入后台状态机；`acting_user_id` 为 Some(其他已保存账号) 时
+    /// 整轮运行锁定该账号身份（开始前解析一次，途中会话轮换不影响）。
     pub fn favorite_import_start(
         &self,
         input: FavoriteImportStartInput,
+        acting_user_id: Option<vrcx_0_core::OwnerId>,
     ) -> Result<FavoriteImportStatus> {
-        Ok(self.runtime.favorite_import().start(input)?)
+        Ok(self
+            .runtime
+            .favorite_import()
+            .start(input, acting_user_id.as_ref())?)
     }
 
     pub fn favorite_import_status(&self) -> FavoriteImportStatus {
@@ -190,27 +196,31 @@ impl DesktopRuntimeHostState {
         Ok(self.favorite_details.hydrate(input, expected_scope).await?)
     }
 
+    /// 批量移动 / 复制；`acting_user_id` 为 Some(其他已保存账号) 时以该账号执行。
     pub async fn transfer_favorite_selection(
         &self,
         input: FavoriteTransferSelectionInput,
+        acting_user_id: Option<vrcx_0_core::OwnerId>,
     ) -> Result<FavoriteTransferSelectionResult> {
         Ok(self
             .runtime
             .desktop_assembly()
             .favorite_mutations()
-            .transfer_selection(input)
+            .transfer_selection_as(input, acting_user_id.as_ref())
             .await?)
     }
 
+    /// 批量取消收藏；`acting_user_id` 语义同 [`Self::transfer_favorite_selection`]。
     pub async fn remove_favorite_selection(
         &self,
         input: FavoriteBulkRemoveInput,
+        acting_user_id: Option<vrcx_0_core::OwnerId>,
     ) -> Result<FavoriteBulkRemoveResult> {
         Ok(self
             .runtime
             .desktop_assembly()
             .favorite_mutations()
-            .remove_selection(input)
+            .remove_selection_as(input, acting_user_id.as_ref())
             .await?)
     }
 }

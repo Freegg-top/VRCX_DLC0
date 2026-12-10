@@ -13,9 +13,24 @@ export const SETTINGS_TABS = [
 
 export type SettingsTabId = (typeof SETTINGS_TABS)[number][0];
 
+/**
+ * 设置清单可归属的页签 id。
+ *
+ * `dlcx` 刻意**不在** `SETTINGS_TABS` 里：设置页的页签列表由
+ * `features/settings/settingsOptions.ts` 的 `settingsTabs` 在 social 之后单独插入
+ * DLCX 页，这里再登记一遍会出现两个 DLCX 页签。所以清单层单独放行这个 id，
+ * 页签文案走 `EXTRA_SETTINGS_TAB_LABEL_KEYS`（搜索结果 / 快速搜索据此显示页签名）。
+ */
+export type SettingsManifestTabId = SettingsTabId | 'dlcx';
+
+const EXTRA_SETTINGS_TAB_LABEL_KEYS: Readonly<Record<string, string>> =
+    Object.freeze({
+        dlcx: 'view.settings.category.dlcx'
+    });
+
 export type SettingsCardDefinition = {
     id: string;
-    tab: SettingsTabId;
+    tab: SettingsManifestTabId;
     titleKey: string;
 };
 
@@ -34,7 +49,7 @@ export type SettingsAvailabilityContext = {
 
 export type SettingsManifestEntry = {
     id: string;
-    tab: SettingsTabId;
+    tab: SettingsManifestTabId;
     cardId: string;
     labelKey: string;
     descriptionKey?: string;
@@ -54,7 +69,7 @@ const cards: SettingsCardDefinition[] = [];
 const entries: SettingsManifestEntry[] = [];
 
 function defineCard(
-    tab: SettingsTabId,
+    tab: SettingsManifestTabId,
     cardKey: string,
     titleKey: string,
     settings: SettingDraft[]
@@ -1486,6 +1501,77 @@ defineCard(
     ]
 );
 
+// DLCX 页（SettingsDlcxTab）：授权 / 云端地址 / 数据上报 / 功能开关 / 新手向导。
+// 卡片 id 与组件里的 `cardId` 一一对应（dlcx.license / dlcx.endpoint /
+// dlcx.data-reporting / dlcx.features / dlcx.onboarding），条目 id 即组件里的
+// `settingId`，用于设置页搜索与 `/settings?tab=dlcx&setting=...` 深链。
+// 这些字段存在 dlcxSettingsStore（configs 表 VRCX_oversee_* 键），不在偏好存储里，
+// 所以不登记 prefKey（登记了也拿不到「已修改」态）。
+defineCard('dlcx', 'license', 'view.settings.dlcx.license.header', [
+    {
+        key: 'key',
+        labelKey: 'view.settings.dlcx.license.key_label',
+        descriptionKey: 'view.settings.dlcx.license.key_description'
+    },
+    {
+        key: 'status',
+        labelKey: 'view.settings.dlcx.license.status_label'
+    }
+]);
+
+defineCard('dlcx', 'endpoint', 'view.settings.dlcx.endpoint.header', [
+    {
+        key: 'base',
+        labelKey: 'view.settings.dlcx.endpoint.base_label',
+        descriptionKey: 'view.settings.dlcx.endpoint.base_description'
+    }
+]);
+
+defineCard(
+    'dlcx',
+    'data-reporting',
+    'view.settings.dlcx.data_reporting.header',
+    [
+        {
+            key: 'ingest',
+            labelKey: 'view.settings.dlcx.data_reporting.ingest.enable',
+            descriptionKey:
+                'view.settings.dlcx.data_reporting.ingest.enable_description'
+        },
+        {
+            key: 'discovery',
+            labelKey: 'view.settings.dlcx.data_reporting.discovery.enable',
+            descriptionKey:
+                'view.settings.dlcx.data_reporting.discovery.enable_description'
+        }
+    ]
+);
+
+defineCard('dlcx', 'features', 'view.settings.dlcx.features.header', [
+    {
+        key: 'trace',
+        labelKey: 'view.settings.dlcx.features.trace',
+        descriptionKey: 'view.settings.dlcx.features.trace_description'
+    },
+    {
+        key: 'watch-push',
+        labelKey: 'view.settings.dlcx.features.watch_push',
+        descriptionKey: 'view.settings.dlcx.features.watch_push_description'
+    },
+    {
+        key: 'block-alerts',
+        labelKey: 'view.settings.dlcx.features.block_alerts',
+        descriptionKey: 'view.settings.dlcx.features.block_alerts_description'
+    }
+]);
+
+defineCard('dlcx', 'onboarding', 'view.settings.dlcx.onboarding.header', [
+    {
+        key: 'replay',
+        labelKey: 'view.settings.dlcx.onboarding.replay_label'
+    }
+]);
+
 export const SETTINGS_CARDS: readonly SettingsCardDefinition[] = cards;
 export const SETTINGS_MANIFEST: readonly SettingsManifestEntry[] = entries;
 
@@ -1553,7 +1639,10 @@ export function resolveSettingForContext(
 }
 
 export function getSettingsTabLabelKey(tab: string): string | undefined {
-    return SETTINGS_TABS.find(([value]) => value === tab)?.[1];
+    return (
+        SETTINGS_TABS.find(([value]) => value === tab)?.[1] ??
+        EXTRA_SETTINGS_TAB_LABEL_KEYS[tab]
+    );
 }
 
 export function getSettingAncestors(

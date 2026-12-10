@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use vrcx_0_application::remote::{
-    CalendarDiscoverParams, CalendarListParams, GroupCalendarEventMutation, InviteMessageType,
-    ModerationReportType,
+    CalendarDiscoverParams, CalendarListParams, GroupCalendarEventMutation, InfoPushContentParams,
+    InfoPushListParams, InviteMessageType, ModerationReportType,
 };
 use vrcx_0_core::OwnerId;
 
@@ -122,4 +122,22 @@ pub struct VrchatToolsInviteMessageEditInput {
     pub(crate) slot: i32,
     #[serde(default)]
     pub(crate) message: String,
+}
+
+/// 官方信息推送列表：`require` / `include` / `discover` 语义与旧版一致。
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VrchatToolsInfoPushListInput {
+    #[serde(default)]
+    pub(crate) params: InfoPushListParams,
+}
+
+/// 官方信息推送正文：`n` 缺省 5、`languageCode` 缺省 `en`（旧版口径）。
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VrchatToolsInfoPushContentInput {
+    #[serde(default)]
+    pub(crate) entry_id: String,
+    #[serde(default)]
+    pub(crate) params: InfoPushContentParams,
 }

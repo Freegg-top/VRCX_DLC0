@@ -398,6 +398,7 @@ export function UserDialogTabbedView({
 
     const {
         activeTab,
+        actingUserId,
         avatarReleaseStatus,
         avatarSort,
         bioLinks,
@@ -406,8 +407,10 @@ export function UserDialogTabbedView({
         changeTab,
         changeWorldOrder,
         changeWorldSort,
+        cloudMutualStatus,
         effectiveGroupSort,
         favoriteWorlds,
+        filteredCloudMutualFriends,
         filteredFavoriteWorlds,
         filteredMutualFriends,
         filteredProfileGroups,
@@ -415,6 +418,7 @@ export function UserDialogTabbedView({
         groupSearchActive,
         loadTab,
         mutualFriends,
+        mutualOfficialUnavailable,
         mutualSort,
         profileAvatars,
         profileGroups,
@@ -588,7 +592,11 @@ export function UserDialogTabbedView({
                 : previousInstances.length,
             mutual: resolveTabCount(
                 loadedTabCount(remoteStatus.mutual, mutualFriends),
-                remoteTabCounts.mutual ?? mutualFriendCount
+                // 聚焦非活跃账号时：counts 请求已带动作身份，remoteTabCounts.mutual
+                // 是该账号自己的读数，可以放行；只有档案内嵌的 mutualFriendCount
+                // 是会话账号视角，继续对 acting 关闭。
+                remoteTabCounts.mutual ??
+                    (actingUserId ? undefined : mutualFriendCount)
             ),
             groups: resolveTabCount(
                 loadedTabCount(remoteStatus.groups, profileGroups),
@@ -608,6 +616,7 @@ export function UserDialogTabbedView({
             )
         }),
         [
+            actingUserId,
             favoriteWorlds,
             isCurrentUser,
             mutualFriendCount,
@@ -823,8 +832,11 @@ export function UserDialogTabbedView({
             search
         },
         mutual: {
+            cloudMutualStatus,
+            filteredCloudMutualFriends,
             filteredMutualFriends,
             mutualFriends,
+            mutualOfficialUnavailable,
             mutualSort,
             visibleMutualFriends
         },

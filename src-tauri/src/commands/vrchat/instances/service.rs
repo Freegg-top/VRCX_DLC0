@@ -11,9 +11,9 @@ use vrcx_0_core::json::RawJson;
 use vrcx_0_core::OwnerId;
 
 use super::types::{
-    VrchatInstanceCalendarLinkInput, VrchatInstanceCloseInput, VrchatInstanceCreateInput,
-    VrchatInstanceDisplayNameInput, VrchatInstanceIdentityInput, VrchatInstanceSelfInviteInput,
-    VrchatInstanceShortNameInput,
+    VrchatInstanceAnnounceInput, VrchatInstanceCalendarLinkInput, VrchatInstanceCloseInput,
+    VrchatInstanceCreateInput, VrchatInstanceDisplayNameInput, VrchatInstanceIdentityInput,
+    VrchatInstanceSelfInviteInput, VrchatInstanceShortNameInput,
 };
 
 #[tauri::command]
@@ -183,6 +183,25 @@ pub async fn app__vrchat_instance_close(
         .runtime_host()
         .vrchat_remote()
         .instance_close(input.location, input.hard_close)
+        .await
+        .map_err(AppError::from)
+}
+
+/// 房间公告（写操作）。
+///
+/// `actingUserId` 为 Some(其他已保存账号) 时以该账号身份执行（隔离客户端，
+/// 401/403 → 「该账号凭据已过期，请重新登录」）；缺省 / 空 / 同会话账号 = 主会话。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__vrchat_instance_announce(
+    state: State<'_, AppState>,
+    input: VrchatInstanceAnnounceInput,
+    acting_user_id: Option<OwnerId>,
+) -> Result<VrchatResponse, AppError> {
+    state
+        .runtime_host()
+        .vrchat_remote()
+        .instance_announce(input.location, input.params, acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }

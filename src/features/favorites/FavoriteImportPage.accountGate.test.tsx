@@ -258,16 +258,19 @@ describe.each(KINDS)('收藏导入页门控 · %s', (kind) => {
 
         await clickImport(kind);
 
-        expect(commandMock('appFavoriteImportStart')).toHaveBeenCalledWith({
-            ids: [`${kind}_1`],
-            kind,
-            operation: 'import',
-            target: {
-                favoriteType: kind,
-                group: 'group',
-                location: 'remote'
-            }
-        });
+        expect(commandMock('appFavoriteImportStart')).toHaveBeenCalledWith(
+            {
+                ids: [`${kind}_1`],
+                kind,
+                operation: 'import',
+                target: {
+                    favoriteType: kind,
+                    group: 'group',
+                    location: 'remote'
+                }
+            },
+            null
+        );
     });
 
     it('单账号：主体渲染、导入会话打开、不追加范围（零回归）', async () => {
@@ -290,7 +293,7 @@ describe.each(KINDS)('收藏导入页门控 · %s', (kind) => {
         expect(commandMock('appFavoriteImportStart')).toHaveBeenCalled();
     });
 
-    it('聚焦非活跃账号：导入写命令被安全锁拦下（UI 禁用 + 服务层零调用）', async () => {
+    it('聚焦非活跃账号：写流程可达且带 acting 尾参', async () => {
         seedOwnerScopeAccounts(['usr_self', 'usr_other']);
         focusOwnerScopeAccount('usr_other');
         useRuntimeStore.getState().setAuthBootstrap({
@@ -324,7 +327,7 @@ describe.each(KINDS)('收藏导入页门控 · %s', (kind) => {
             });
         });
 
-        // 后端 appFavoriteImportStart 还没接 acting：聚焦副号时绝不能静默写到会话账号。
+        // 后端 appFavoriteImportStart 已接 acting：聚焦副号时照常可用，绝不再静默写到会话账号。
         for (const name of [
             'dialog.favorite_import.label.process_list',
             'view.favorite.import'
@@ -332,19 +335,38 @@ describe.each(KINDS)('收藏导入页门控 · %s', (kind) => {
             expect(
                 (screen.getByRole('button', { name }) as HTMLButtonElement)
                     .disabled
-            ).toBe(true);
+            ).toBe(false);
         }
         expect(
             document.querySelector('[data-acting-unsupported-write-hint]')
-        ).not.toBeNull();
+        ).toBeNull();
 
-        // 绕过 UI 直接调服务层也必须拦下。
+        await clickImport(kind);
+
+        expect(commandMock('appFavoriteImportStart')).toHaveBeenCalledWith(
+            {
+                ids: [`${kind}_1`],
+                kind,
+                operation: 'import',
+                target: {
+                    favoriteType: kind,
+                    group: 'group',
+                    location: 'remote'
+                }
+            },
+            'usr_other'
+        );
+
+        // 绕过 UI 直接调服务层也必须以聚焦账号身份执行（不再被拦下）。
         await act(async () => {
             await importFavoriteImportRows();
         });
 
-        expect(commandMock('appFavoriteImportStart')).not.toHaveBeenCalled();
-        expect(useFavoriteImportStore.getState().errors).toContain(
+        expect(commandMock('appFavoriteImportStart')).toHaveBeenLastCalledWith(
+            expect.objectContaining({ kind, operation: 'import' }),
+            'usr_other'
+        );
+        expect(useFavoriteImportStore.getState().errors).not.toContain(
             'accounts.focused.acting_write_locked'
         );
     });

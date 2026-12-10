@@ -7,8 +7,11 @@ import {
 } from '@/lib/entityQueryCache';
 import {
     commands,
+    type OwnerId,
     type QueryOrder,
     type ReleaseStatusFilter,
+    type UserDialogTabCountsInput,
+    type UserDialogTabCountsOutput,
     type WorldSearchSort
 } from '@/platform/tauri/bindings';
 import type { AvatarProfileRecord } from '@/repositories/avatarProfileRepository';
@@ -66,6 +69,7 @@ export type UserDialogRepositories = {
         getAllMutualFriends(input: {
             userId?: string;
             endpoint?: string;
+            actingUserId?: string;
         }): Promise<{
             rows: unknown[];
             persisted: boolean;
@@ -102,6 +106,27 @@ export type UserDialogTabCounts = {
     avatars?: number;
 };
 
+/**
+ * `app__user_dialog_tab_counts_get` 的最终签名：命令级尾参 `actingUserId`
+ * （`OwnerId | null`；`null` = 主会话，后端按活跃会话处理，逐字节零回归）。
+ *
+ * `bindings.ts` 将在整合时由主会话重生成；在那之前这里做一次受控断言，
+ * 重生成后实际签名与该类型一致，断言退化为恒等、依然成立。
+ */
+type AppUserDialogTabCountsGet = (
+    input: UserDialogTabCountsInput,
+    actingUserId: OwnerId | null
+) => Promise<UserDialogTabCountsOutput>;
+
+function appUserDialogTabCountsGet(
+    input: UserDialogTabCountsInput,
+    actingUserId: OwnerId | null
+) {
+    const command =
+        commands.appUserDialogTabCountsGet as AppUserDialogTabCountsGet;
+    return command(input, actingUserId);
+}
+
 function recordRows(value: unknown): EntityRecord[] {
     return Array.isArray(value) ? value.filter(isRecord) : [];
 }
@@ -128,6 +153,7 @@ export async function loadUserDialogTabCounts({
     currentUserId,
     effectiveAvatarReleaseStatus,
     includeMutualFriends,
+    actingUserId = null,
     force = false
 }: {
     userId: string;
@@ -135,30 +161,41 @@ export async function loadUserDialogTabCounts({
     currentUserId: string;
     effectiveAvatarReleaseStatus: ReleaseStatusFilter;
     includeMutualFriends: boolean;
+    /**
+     * 动作身份：聚焦非活跃账号时给出，必须与详情请求同一身份；
+     * `null` / `''` / 缺省 = 主会话（后端按活跃会话处理）。
+     */
+    actingUserId?: string | null;
     force?: boolean;
 }): Promise<UserDialogTabCounts> {
     if (!userId) {
         return {};
     }
+    const resolvedActingUserId = actingUserId || null;
     return fetchCachedData({
         queryKey: queryKeys.userDialogTabCounts(
             {
                 userId,
                 currentUserId,
                 avatarReleaseStatus: effectiveAvatarReleaseStatus,
-                includeMutualFriends
+                includeMutualFriends,
+                // 身份必须并入缓存键：否则切聚焦会读到上一个账号的计数。
+                actingUserId: resolvedActingUserId
             },
             endpoint
         ),
         policy: entityQueryPolicies.userDialogTabCounts,
         force,
         queryFn: async () => {
-            const counts = await commands.appUserDialogTabCountsGet({
-                userId,
-                avatarReleaseStatus: effectiveAvatarReleaseStatus,
-                includeMutualFriends,
-                force
-            });
+            const counts = await appUserDialogTabCountsGet(
+                {
+                    userId,
+                    avatarReleaseStatus: effectiveAvatarReleaseStatus,
+                    includeMutualFriends,
+                    force
+                },
+                resolvedActingUserId
+            );
 
             return {
                 mutual: counts.mutualFriends ?? undefined,
@@ -176,6 +213,7 @@ export async function loadUserDialogTabData({
     userId,
     endpoint,
     currentUserId,
+    actingUserId,
     currentAvatarId = '',
     previousAvatarSwapTime = 0,
     worldSort,
@@ -188,6 +226,11 @@ export async function loadUserDialogTabData({
     userId: string;
     endpoint?: string;
     currentUserId?: string;
+    /**
+     * 动作身份：仅聚焦非活跃账号时给出（`resolveActingUserId()` 的结果）。
+     * 缺省 = 主会话路径，必须让 `actingUserId` 字段整个缺席（后端按活跃会话处理）。
+     */
+    actingUserId?: string;
     currentAvatarId?: string;
     previousAvatarSwapTime?: number;
     worldSort?: UserDialogWorldSort;
@@ -208,7 +251,10 @@ export async function loadUserDialogTabData({
         const { rows, persisted } =
             await repositories.userProfileRepository.getAllMutualFriends({
                 userId,
-                endpoint
+                endpoint,
+                // 共同好友是「以某个账号身份」的结果：聚焦非活跃账号时必须带身份，
+                // 否则拿到的是会话账号的共同好友；主会话路径不带字段。
+                ...(actingUserId ? { actingUserId } : {})
             });
         return {
             rows: recordRows(rows),

@@ -1,11 +1,20 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+    cleanup,
+    configure,
+    render,
+    screen,
+    waitFor
+} from '@testing-library/react';
 import type { PropsWithChildren } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AccountRecord } from '@/shared/accounts/identity';
+
+// shell 布局是懒加载的：全量并行跑时首帧 import 可能超过默认 1s，放宽等待避免假失败。
+configure({ asyncUtilTimeout: 5000 });
 
 vi.mock('@/app/GlobalHosts', () => ({ GlobalHosts: () => null }));
 vi.mock('@/components/layout/AppTitleBar', () => ({

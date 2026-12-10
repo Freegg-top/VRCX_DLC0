@@ -14,6 +14,7 @@ import notificationPersistenceRepository, {
 } from '@/repositories/notificationPersistenceRepository';
 import { actingUserIdFields } from '@/services/actingIdentityService';
 import { recordRecentBoopEmoji } from '@/services/boopRecentService';
+import { resolveActiveAccountUserId } from '@/state/runtimeSessionStateStore';
 
 type NotificationRecord = Partial<
     Pick<
@@ -70,6 +71,42 @@ function normalizeText(value: unknown): string {
     return typeof value === 'string'
         ? value.trim()
         : String(value ?? '').trim();
+}
+
+/**
+ * 通知动作链的动作身份（`actingUserId`）。
+ *
+ * 后端判据：**有 acting 时 owner 必须等于 acting**（不匹配明确报 stale），
+ * 缺省 = 主会话。所以 acting 只能取**本次动作的 owner**（行所属账号）：
+ *
+ * - owner 就是当前会话账号 → 字段整体缺省（单账号 / 聚焦会话账号 / 聚合态里
+ *   属于活跃账号的行，payload 与今天逐字节一致，零回归）；
+ * - owner 是另一个账号（聚合态的副账号行、聚焦非活跃账号）→ 带 `actingUserId`，
+ *   后端用该账号的隔离客户端执行；
+ * - owner 解析不出来 → 不带字段：绝不凭空造一个身份去切账号（调用方
+ *   `requireOwnerUserIdOf` 已经在更外层拒绝，这里只做兜底）。
+ *
+ * 判定「当前会话账号」与 `resolveActingUserId()` 同源（运行时会话态镜像优先，
+ * 回落 `runtimeStore.auth.currentUserId`），会话轮换后自动跟着走。
+ */
+export function resolveNotificationActingUserId(
+    ownerUserId: string | null | undefined
+): string | undefined {
+    const owner = normalizeText(ownerUserId);
+    if (!owner) {
+        return undefined;
+    }
+    if (owner === normalizeText(resolveActiveAccountUserId())) {
+        return undefined;
+    }
+    return owner;
+}
+
+/** 只有确实要切身份时才带 `actingUserId`（缺省必须整个字段不存在）。 */
+function actingFieldsOf(ownerUserId: string | null | undefined): {
+    actingUserId?: string;
+} {
+    return actingUserIdFields(resolveNotificationActingUserId(ownerUserId));
 }
 
 function requireNotification(
@@ -153,7 +190,9 @@ export async function hideRemoteAndExpireNotification({
     const target = requireNotification(notification);
     const outcome = await commands.appNotificationHideAndExpire({
         ownerUserId: normalizeText(currentUserId),
-        target: toNotificationTarget(target)
+        target: toNotificationTarget(target),
+        // 行 owner 即动作身份；主会话账号不带字段（零回归）。
+        ...actingFieldsOf(currentUserId)
     });
     unwrapNotificationActionOutcome(outcome);
 }
@@ -176,8 +215,8 @@ export async function acceptFriendRequestNotification({
         notificationId: normalizeText(target.id),
         targetUserId,
         targetDisplayName,
-        // 后端正在给这条命令加可选 actingUserId（bindings 未重生成）：
-        // 传行 owner，重生成后自动以该账号身份接受好友请求。
+        // 行 owner 即动作身份：bindings 已有可选 `actingUserId`，
+        // 传了就以该账号身份接受好友请求（缺省 = 活跃会话，零回归）。
         ...actingUserIdFields(normalizeText(ownerUserId) || undefined)
     });
     if (result.status === 'notFound') {
@@ -202,7 +241,9 @@ export async function acceptRequestInviteNotification({
         ownerUserId: normalizeText(currentUserId),
         target: notificationTarget,
         instanceId: normalizedInstanceId,
-        worldId: normalizeText(worldId)
+        worldId: normalizeText(worldId),
+        // 行 owner 即动作身份；主会话账号不带字段（零回归）。
+        ...actingFieldsOf(currentUserId)
     });
     unwrapNotificationActionOutcome(outcome);
 }
@@ -220,7 +261,9 @@ export async function sendInviteResponseNotification({
             ownerUserId: normalizeText(currentUserId),
             target: toNotificationTarget(target),
             responseSlot,
-            imageData: imageData?.trim() ?? ''
+            imageData: imageData?.trim() ?? '',
+            // 行 owner 即动作身份；主会话账号不带字段（零回归）。
+            ...actingFieldsOf(currentUserId)
         });
     const outcome =
         imageData && withUploadTimeout
@@ -243,7 +286,9 @@ export async function dismissBoopNotifications({
     }
     await commands.appNotificationBoopDismiss({
         ownerUserId: normalizeText(currentUserId),
-        senderUserId: normalizedSenderUserId
+        senderUserId: normalizedSenderUserId,
+        // 行 owner 即动作身份；主会话账号不带字段（零回归）。
+        ...actingFieldsOf(currentUserId)
     });
 }
 
@@ -260,7 +305,9 @@ export async function sendBoopReplyNotification({
     const outcome = await commands.appNotificationBoopReply({
         ownerUserId: normalizeText(currentUserId),
         target: toNotificationTarget(target),
-        ...toBoopEmojiSendParams(emoji)
+        ...toBoopEmojiSendParams(emoji),
+        // 行 owner 即动作身份；主会话账号不带字段（零回归）。
+        ...actingFieldsOf(currentUserId)
     });
     unwrapNotificationActionOutcome(outcome);
     if (emoji) {
@@ -278,7 +325,9 @@ export async function sendNotificationButtonResponse({
         ownerUserId: normalizeText(currentUserId),
         target: toNotificationTarget(target),
         responseType: normalizeText(response?.type),
-        responseData: response?.data || ''
+        responseData: response?.data || '',
+        // 行 owner 即动作身份；主会话账号不带字段（零回归）。
+        ...actingFieldsOf(currentUserId)
     });
     unwrapNotificationActionOutcome(outcome);
 }

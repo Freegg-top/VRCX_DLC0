@@ -6,6 +6,9 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAppTable } from '@/components/data-table/appTable';
+import { getNameColour } from '@/services/entityMediaService';
+import { TRUST_COLOR_DEFAULTS } from '@/shared/constants/trustColors';
+import { usePreferencesStore } from '@/state/preferencesStore';
 import {
     focusOwnerScopeAccount,
     resetOwnerScopeStores,
@@ -196,5 +199,248 @@ describe('FriendListColumns 删好友入口', () => {
         expect(buttons[0].hasAttribute('disabled')).toBe(false);
         fireEvent.click(buttons[0]);
         expect(onConfirmDeleteFriend).toHaveBeenCalledWith(rosterRows[0]);
+    });
+});
+
+/** jsdom 会把行内 hex 颜色规范化成 rgb()：统一换算成 hex 再断言。 */
+function toHexColor(value: string): string {
+    const normalized = value.trim().toLowerCase();
+    if (normalized.startsWith('#')) {
+        return normalized.toUpperCase();
+    }
+    const match = normalized.match(/^rgba?\(([^)]+)\)$/);
+    if (!match) {
+        return normalized.toUpperCase();
+    }
+    return `#${match[1]
+        .split(',')
+        .slice(0, 3)
+        .map((part) =>
+            Math.round(Number.parseFloat(part.trim()))
+                .toString(16)
+                .padStart(2, '0')
+        )
+        .join('')}`.toUpperCase();
+}
+
+function NameHarness({
+    rows,
+    randomUserColours = false
+}: {
+    rows: FriendListRow[];
+    randomUserColours?: boolean;
+}) {
+    const columns = useFriendListColumns({
+        bulkUnfriendMode: false,
+        currentUserId: 'usr_owner',
+        deletingFriendIds: new Set<string>(),
+        onConfirmDeleteFriend,
+        onToggleSelectedFriend,
+        randomUserColours,
+        randomUserColourStyle: 'classic',
+        remappedFriendNumbers: null
+    });
+    const table = useAppTable({
+        data: rows,
+        columns,
+        getRowId: (row) => String(row.id)
+    });
+
+    return (
+        <FriendListSelectedIdsContext value={new Set<string>()}>
+            <table>
+                <tbody>
+                    {table.getRowModel().rows.map((row) =>
+                        row
+                            .getVisibleCells()
+                            .filter((cell) => cell.column.id === 'displayName')
+                            .map((cell) => (
+                                <tr key={row.id}>
+                                    <td>
+                                        {flexRender(
+                                            cell.column.columnDef.cell,
+                                            cell.getContext()
+                                        )}
+                                    </td>
+                                </tr>
+                            ))
+                    )}
+                </tbody>
+            </table>
+        </FriendListSelectedIdsContext>
+    );
+}
+
+function nameColourOf(displayName: string): string {
+    return toHexColor(screen.getByText(displayName).style.color);
+}
+
+describe('FriendListColumns 名字列信任等级着色', () => {
+    afterEach(cleanup);
+
+    it('colors the name by the trust class when random colours are off', () => {
+        render(
+            <NameHarness
+                rows={[
+                    {
+                        id: 'usr_class',
+                        displayName: 'Class',
+                        $trustClass: 'x-tag-veteran',
+                        $trustLevel: 'Trusted User'
+                    },
+                    { id: 'usr_unknown', displayName: 'Unknown' }
+                ]}
+            />
+        );
+
+        expect(nameColourOf('Class')).toBe(TRUST_COLOR_DEFAULTS.veteran);
+        // 没有等级信息：回落 untrusted 灰。
+        expect(nameColourOf('Unknown')).toBe(TRUST_COLOR_DEFAULTS.untrusted);
+    });
+
+    it('colors a synthesized secondary row by its trust level string', () => {
+        render(
+            <NameHarness
+                rows={[
+                    {
+                        id: 'usr_secondary',
+                        displayName: 'Secondary',
+                        // 合成简行：$trustClass / $trustLevel 被写死为空，只有名册带来的等级字符串。
+                        $trustClass: '',
+                        $trustLevel: '',
+                        trustLevel: 'Known User',
+                        tags: []
+                    },
+                    {
+                        id: 'usr_secondary_unknown',
+                        displayName: 'SecondaryUnknown',
+                        $trustClass: '',
+                        $trustLevel: '',
+                        tags: []
+                    },
+                    {
+                        id: 'usr_secondary_derived',
+                        displayName: 'SecondaryDerived',
+                        // 第二通道基线把等级放在派生键 `$trustLevel`。
+                        $trustClass: '',
+                        $trustLevel: 'New User'
+                    }
+                ]}
+            />
+        );
+
+        // 空 tags 不能把等级压回 Visitor。
+        expect(nameColourOf('Secondary')).toBe(TRUST_COLOR_DEFAULTS.trusted);
+        expect(nameColourOf('SecondaryUnknown')).toBe(
+            TRUST_COLOR_DEFAULTS.untrusted
+        );
+        expect(nameColourOf('SecondaryDerived')).toBe(
+            TRUST_COLOR_DEFAULTS.basic
+        );
+    });
+
+    it('keeps the trust class ahead of the level string', () => {
+        render(
+            <NameHarness
+                rows={[
+                    {
+                        id: 'usr_both',
+                        displayName: 'Both',
+                        $trustClass: 'x-tag-basic',
+                        $trustLevel: 'Trusted User'
+                    }
+                ]}
+            />
+        );
+
+        expect(nameColourOf('Both')).toBe(TRUST_COLOR_DEFAULTS.basic);
+    });
+
+    it('computes the level from tags when the row carries neither class nor level', () => {
+        render(
+            <NameHarness
+                rows={[
+                    {
+                        id: 'usr_tags',
+                        displayName: 'Tags',
+                        tags: ['system_trust_basic']
+                    },
+                    {
+                        id: 'usr_mod',
+                        displayName: 'Moderator',
+                        tags: ['system_trust_basic'],
+                        developerType: 'moderator'
+                    },
+                    {
+                        id: 'usr_troll',
+                        displayName: 'Troll',
+                        tags: ['system_troll']
+                    }
+                ]}
+            />
+        );
+
+        expect(nameColourOf('Tags')).toBe(TRUST_COLOR_DEFAULTS.basic);
+        expect(nameColourOf('Moderator')).toBe(TRUST_COLOR_DEFAULTS.vip);
+        expect(nameColourOf('Troll')).toBe(TRUST_COLOR_DEFAULTS.troll);
+    });
+
+    it('prefers an explicit user colour and honours random colours', () => {
+        render(
+            <NameHarness
+                rows={[
+                    {
+                        id: 'usr_colour',
+                        displayName: 'Custom',
+                        $userColour: '#123456',
+                        $trustClass: 'x-tag-veteran'
+                    }
+                ]}
+            />
+        );
+        expect(nameColourOf('Custom')).toBe('#123456');
+
+        cleanup();
+
+        render(
+            <NameHarness
+                randomUserColours
+                rows={[
+                    {
+                        id: 'usr_random',
+                        displayName: 'Random',
+                        $trustClass: 'x-tag-veteran'
+                    }
+                ]}
+            />
+        );
+        expect(nameColourOf('Random')).toBe(
+            toHexColor(getNameColour('usr_random', false, 'classic'))
+        );
+    });
+
+    it('uses the trust colours configured in the preferences', () => {
+        const previous = usePreferencesStore.getState().trustColor;
+        usePreferencesStore.setState({
+            trustColor: { ...TRUST_COLOR_DEFAULTS, veteran: '#abcdef' }
+        });
+
+        try {
+            render(
+                <NameHarness
+                    rows={[
+                        {
+                            id: 'usr_cfg',
+                            displayName: 'Configured',
+                            trustLevel: 'Trusted User'
+                        }
+                    ]}
+                />
+            );
+
+            expect(nameColourOf('Configured')).toBe('#ABCDEF');
+        } finally {
+            usePreferencesStore.setState({ trustColor: previous });
+        }
     });
 });

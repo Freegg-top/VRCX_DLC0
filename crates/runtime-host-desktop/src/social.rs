@@ -114,6 +114,23 @@ impl DesktopSocialRuntime {
         )
     }
 
+    /// 以另一个已保存账号执行通知动作（不校验、也不改动主会话 scope）。
+    fn notification_actions_as(
+        &self,
+        owner: &vrcx_0_core::OwnerId,
+    ) -> Result<vrcx_0_outbound_adapters::LocalNotificationChainActions<'_>> {
+        Ok(
+            vrcx_0_outbound_adapters::LocalNotificationChainActions::new_as(
+                self.db.as_ref(),
+                self.acting.as_ref(),
+                owner,
+                &self.event_bus,
+                self.world_cache.as_ref(),
+                &self.media_upload_adapter,
+            )?,
+        )
+    }
+
     pub fn record_baseline_refresh(
         &self,
         result: &vrcx_0_application_core::Result<SocialBaselineRefreshOutput>,
@@ -570,6 +587,11 @@ impl DesktopSocialRuntime {
         &self,
         input: NotificationHideExpireInput,
     ) -> Result<NotificationActionOutcome> {
+        // 动作身份：缺省 / 与活跃账号相同 → 主会话（零回归）。
+        if let Some(owner) = self.acting_identity(input.acting_user_id.as_ref()).cloned() {
+            let actions = self.notification_actions_as(&owner)?;
+            return Ok(application::hide_and_expire_notification(&actions, input).await?);
+        }
         Ok(application::hide_and_expire_notification(&self.notification_actions()?, input).await?)
     }
 
@@ -577,6 +599,10 @@ impl DesktopSocialRuntime {
         &self,
         input: NotificationRequestInviteAcceptInput,
     ) -> Result<NotificationActionOutcome> {
+        if let Some(owner) = self.acting_identity(input.acting_user_id.as_ref()).cloned() {
+            let actions = self.notification_actions_as(&owner)?;
+            return Ok(application::accept_request_invite_notification(&actions, input).await?);
+        }
         Ok(
             application::accept_request_invite_notification(&self.notification_actions()?, input)
                 .await?,
@@ -607,6 +633,10 @@ impl DesktopSocialRuntime {
         &self,
         input: NotificationInviteResponseInput,
     ) -> Result<NotificationActionOutcome> {
+        if let Some(owner) = self.acting_identity(input.acting_user_id.as_ref()).cloned() {
+            let actions = self.notification_actions_as(&owner)?;
+            return Ok(application::send_invite_response_notification(&actions, input).await?);
+        }
         Ok(
             application::send_invite_response_notification(&self.notification_actions()?, input)
                 .await?,
@@ -617,6 +647,10 @@ impl DesktopSocialRuntime {
         &self,
         input: NotificationBoopDismissInput,
     ) -> Result<NotificationActionOutcome> {
+        if let Some(owner) = self.acting_identity(input.acting_user_id.as_ref()).cloned() {
+            let actions = self.notification_actions_as(&owner)?;
+            return Ok(application::dismiss_boop_notifications(&actions, input).await?);
+        }
         Ok(application::dismiss_boop_notifications(&self.notification_actions()?, input).await?)
     }
 
@@ -624,6 +658,10 @@ impl DesktopSocialRuntime {
         &self,
         input: NotificationBoopReplyInput,
     ) -> Result<NotificationActionOutcome> {
+        if let Some(owner) = self.acting_identity(input.acting_user_id.as_ref()).cloned() {
+            let actions = self.notification_actions_as(&owner)?;
+            return Ok(application::send_boop_reply_notification(&actions, input).await?);
+        }
         Ok(application::send_boop_reply_notification(&self.notification_actions()?, input).await?)
     }
 
@@ -631,6 +669,10 @@ impl DesktopSocialRuntime {
         &self,
         input: NotificationRespondInput,
     ) -> Result<NotificationActionOutcome> {
+        if let Some(owner) = self.acting_identity(input.acting_user_id.as_ref()).cloned() {
+            let actions = self.notification_actions_as(&owner)?;
+            return Ok(application::respond_and_expire_notification(&actions, input).await?);
+        }
         Ok(
             application::respond_and_expire_notification(&self.notification_actions()?, input)
                 .await?,

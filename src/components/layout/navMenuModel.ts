@@ -136,6 +136,7 @@ export const routePathByName = Object.freeze({
     'watched-users': '/watched-users',
     'cloud-lookup': '/cloud-lookup',
     'game-log': '/game-log',
+    'explore-instances': '/explore-instances',
     'instance-history': '/instance-history',
     'player-list': '/player-list',
     search: '/search',
@@ -196,6 +197,7 @@ export function createBaseDefaultNavLayout(t: TranslateKey): NavLayoutEntry[] {
         { type: 'item', key: 'game-log' },
         { type: 'item', key: 'instance-history' },
         { type: 'item', key: 'player-list' },
+        { type: 'item', key: 'explore-instances' },
         { type: 'item', key: 'search' },
         { type: 'item', key: 'browse-history' },
         {

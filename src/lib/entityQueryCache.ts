@@ -165,6 +165,11 @@ type UserDialogTabCountQueryParams = {
     currentUserId: string;
     avatarReleaseStatus: ReleaseStatusFilter;
     includeMutualFriends: boolean;
+    /**
+     * 动作身份：`null` = 主会话。必须并入 key —— 聚焦切换后同一目标用户的计数
+     * 是「另一个账号视角」的读数，共用 key 会直接命中上一个账号的缓存。
+     */
+    actingUserId: string | null;
 };
 
 type AggregateCalendarQueryParams = {
@@ -292,6 +297,8 @@ export const queryKeys = Object.freeze({
         params: UserDialogTabCountQueryParams,
         endpoint: string = ''
     ) =>
+        // `stableParams` 会把 `actingUserId`（含 `null`）一并写进 key：
+        // 主会话与聚焦账号各占一份缓存，切换聚焦不会读到上一个账号的计数。
         withEndpoint(
             ['user', params.userId, 'dialogTabCounts', stableParams(params)],
             endpoint

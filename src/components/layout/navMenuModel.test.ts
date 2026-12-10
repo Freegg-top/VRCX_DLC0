@@ -188,6 +188,7 @@ describe('navMenuModel migrated layout', () => {
             { type: 'item', key: 'charts-hot-worlds' },
             { type: 'item', key: 'cloud-lookup' },
             { type: 'item', key: 'explore-instances' },
+            { type: 'item', key: 'legacy-unknown-key' },
             {
                 type: 'folder',
                 id: 'folder-old',
@@ -197,10 +198,20 @@ describe('navMenuModel migrated layout', () => {
         ]);
 
         // friend-network / friend-groups / charts-friend-activity /
-        // charts-hot-worlds / cloud-lookup 已移植：不再算「待支持」，
-        // 迁移过来的布局里直接可用。explore-instances 仍待支持
-        // （charts-instance / direct-access 的解析见下面各自的用例）。
-        expect(model.unsupportedKeys).toEqual(['explore-instances']);
+        // charts-hot-worlds / cloud-lookup / explore-instances 已移植：不再算
+        // 「待支持」，迁移过来的布局里直接可用（charts-instance / direct-access
+        // 的解析见下面各自的用例）。真正没定义的 key 仍然进「待支持」。
+        expect(model.unsupportedKeys).toEqual(['legacy-unknown-key']);
+        // explore-instances 已移植：迁移过来的布局条目直接可用。
+        expect(
+            model.menuItems.some(
+                (item) =>
+                    item.index === 'explore-instances' ||
+                    item.children?.some(
+                        (child) => child.index === 'explore-instances'
+                    )
+            )
+        ).toBe(true);
         expect(
             model.menuItems.some(
                 (item) =>

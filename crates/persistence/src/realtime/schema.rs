@@ -23,6 +23,10 @@ pub fn ensure_realtime_tables(db: &DatabaseService, user_prefix: &str) -> Result
         // 名册头像（多账号合流简行渲染好友头像；温备/实时通道写入，2026-12-09）
         let roster_table = format!("{user_prefix}_friend_log_current");
         add_column_if_missing(db, &roster_table, "avatar_url", "TEXT")?;
+        // 信任等级（名册读侧 `account_friend_roster_rows` / 第二通道基线都会读）：
+        // 建表语句早已包含该列，这里再按幂等迁移兜底外部工具 / 更早版本建的
+        // 同名表，避免读侧 SELECT 一个不存在的列直接报错。
+        add_column_if_missing(db, &roster_table, "trust_level", "TEXT")?;
         // 好友档案子集（签名 / 头像框 / 铭牌特效 / 资料特效 / 横幅 / 图标 / 徽章，
         // JSON 一列存整组，避免为了几个展示字段把名册表加宽十列；2026-12-10）
         add_column_if_missing(db, &roster_table, "profile_json", "TEXT")?;

@@ -62,6 +62,9 @@ pub struct NotificationHideExpireInput {
     #[serde(default)]
     pub endpoint: String,
     pub target: NotificationTarget,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
@@ -75,6 +78,9 @@ pub struct NotificationRequestInviteAcceptInput {
     pub instance_id: String,
     #[serde(default)]
     pub world_id: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
@@ -108,6 +114,9 @@ pub struct NotificationInviteResponseInput {
     pub response_slot: i32,
     #[serde(default)]
     pub image_data: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
@@ -117,6 +126,9 @@ pub struct NotificationBoopDismissInput {
     #[serde(default)]
     pub endpoint: String,
     pub sender_user_id: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
@@ -130,6 +142,9 @@ pub struct NotificationBoopReplyInput {
     pub emoji_id: String,
     #[serde(default)]
     pub inventory_item_id: String,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
@@ -143,6 +158,9 @@ pub struct NotificationRespondInput {
     pub response_type: String,
     #[serde(default)]
     pub response_data: RawJson,
+    /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acting_user_id: Option<OwnerId>,
 }
 
 #[derive(Clone, Debug)]
@@ -220,6 +238,26 @@ fn normalize_target(mut target: NotificationTarget) -> NotificationTarget {
     target
 }
 
+/// 动作身份与通知归属必须指向同一个账号。
+///
+/// 缺省 / 空 / 与 `owner_user_id` 相同（含活跃会话）都按主会话处理；
+/// 两者不一致时明确报错，绝不把副账号的请求静默写到主会话账号表里。
+fn ensure_acting_owner_matches(
+    owner_user_id: &OwnerId,
+    acting_user_id: Option<&OwnerId>,
+) -> Result<()> {
+    let Some(acting_user_id) = acting_user_id else {
+        return Ok(());
+    };
+    let acting_user_id = normalize_text(acting_user_id.as_str());
+    if acting_user_id.is_empty() || acting_user_id == normalize_text(owner_user_id.as_str()) {
+        return Ok(());
+    }
+    Err(Error::Custom(
+        "Notification action acting account does not match the notification owner.".into(),
+    ))
+}
+
 pub fn boop_rows_matching(
     rows: Vec<BoopNotificationRow>,
     sender_user_id: &str,
@@ -293,11 +331,10 @@ pub async fn hide_and_expire_notification(
     actions: &dyn NotificationChainActions,
     input: NotificationHideExpireInput,
 ) -> Result<NotificationActionOutcome> {
+    let owner_user_id = OwnerId::new(normalize_text(input.owner_user_id.as_str()));
+    ensure_acting_owner_matches(&owner_user_id, input.acting_user_id.as_ref())?;
     let target = normalize_target(input.target);
-    actions.ensure_scope(
-        &OwnerId::new(normalize_text(input.owner_user_id.as_str())),
-        &input.endpoint,
-    )?;
+    actions.ensure_scope(&owner_user_id, &input.endpoint)?;
     let outcome = hide_then_expire(actions, &target).await;
     finish(actions, outcome)
 }
@@ -306,11 +343,10 @@ pub async fn accept_request_invite_notification(
     actions: &dyn NotificationChainActions,
     input: NotificationRequestInviteAcceptInput,
 ) -> Result<NotificationActionOutcome> {
+    let owner_user_id = OwnerId::new(normalize_text(input.owner_user_id.as_str()));
+    ensure_acting_owner_matches(&owner_user_id, input.acting_user_id.as_ref())?;
     let target = normalize_target(input.target);
-    actions.ensure_scope(
-        &OwnerId::new(normalize_text(input.owner_user_id.as_str())),
-        &input.endpoint,
-    )?;
+    actions.ensure_scope(&owner_user_id, &input.endpoint)?;
     let receiver_user_id = target.sender_user_id.clone();
     let instance_id = normalize_text(&input.instance_id);
     let world_id = normalize_text(&input.world_id);
@@ -490,11 +526,10 @@ pub async fn send_invite_response_notification(
     actions: &dyn NotificationChainActions,
     input: NotificationInviteResponseInput,
 ) -> Result<NotificationActionOutcome> {
+    let owner_user_id = OwnerId::new(normalize_text(input.owner_user_id.as_str()));
+    ensure_acting_owner_matches(&owner_user_id, input.acting_user_id.as_ref())?;
     let target = normalize_target(input.target);
-    actions.ensure_scope(
-        &OwnerId::new(normalize_text(input.owner_user_id.as_str())),
-        &input.endpoint,
-    )?;
+    actions.ensure_scope(&owner_user_id, &input.endpoint)?;
     let image_data = normalize_text(&input.image_data);
     let sent_photo = !image_data.is_empty();
     if !target.id.is_empty() {
@@ -565,11 +600,10 @@ pub async fn dismiss_boop_notifications(
     actions: &dyn NotificationChainActions,
     input: NotificationBoopDismissInput,
 ) -> Result<NotificationActionOutcome> {
+    let owner_user_id = OwnerId::new(normalize_text(input.owner_user_id.as_str()));
+    ensure_acting_owner_matches(&owner_user_id, input.acting_user_id.as_ref())?;
     let sender_user_id = normalize_text(&input.sender_user_id);
-    actions.ensure_scope(
-        &OwnerId::new(normalize_text(input.owner_user_id.as_str())),
-        &input.endpoint,
-    )?;
+    actions.ensure_scope(&owner_user_id, &input.endpoint)?;
     let mut outcome = NotificationActionOutcome::new(NotificationActionStatus::Applied);
     if sender_user_id.is_empty() {
         return finish(actions, outcome);
@@ -582,11 +616,10 @@ pub async fn send_boop_reply_notification(
     actions: &dyn NotificationChainActions,
     input: NotificationBoopReplyInput,
 ) -> Result<NotificationActionOutcome> {
+    let owner_user_id = OwnerId::new(normalize_text(input.owner_user_id.as_str()));
+    ensure_acting_owner_matches(&owner_user_id, input.acting_user_id.as_ref())?;
     let target = normalize_target(input.target);
-    actions.ensure_scope(
-        &OwnerId::new(normalize_text(input.owner_user_id.as_str())),
-        &input.endpoint,
-    )?;
+    actions.ensure_scope(&owner_user_id, &input.endpoint)?;
     let sender_user_id = target.sender_user_id.clone();
     if sender_user_id.is_empty() {
         return Err(Error::Custom(
@@ -625,11 +658,10 @@ pub async fn respond_and_expire_notification(
     actions: &dyn NotificationChainActions,
     input: NotificationRespondInput,
 ) -> Result<NotificationActionOutcome> {
+    let owner_user_id = OwnerId::new(normalize_text(input.owner_user_id.as_str()));
+    ensure_acting_owner_matches(&owner_user_id, input.acting_user_id.as_ref())?;
     let target = normalize_target(input.target);
-    actions.ensure_scope(
-        &OwnerId::new(normalize_text(input.owner_user_id.as_str())),
-        &input.endpoint,
-    )?;
+    actions.ensure_scope(&owner_user_id, &input.endpoint)?;
     let response_type = normalize_text(&input.response_type);
     let mut outcome = NotificationActionOutcome::new(NotificationActionStatus::Applied);
     if !target.id.is_empty() && !response_type.is_empty() {

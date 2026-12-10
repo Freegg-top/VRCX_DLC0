@@ -1,5 +1,6 @@
 import { useShallow } from 'zustand/react/shallow';
 
+import { resolveAccountScopeModeFromOwnerIds } from '@/shared/accounts/accountScopePolicy';
 import { getOwnerDataScope, useOwnerDataScope } from '@/state/ownerDataScope';
 import {
     resolveActiveAccountUserId,
@@ -20,13 +21,20 @@ export type ModerationAccountScope = {
     viewUserId: string;
 };
 
-/** 纯函数：范围 + 会话账号 → 视角账号（hook 与命令式守卫共用同一口径）。 */
+/**
+ * 纯函数：范围 + 会话账号 → 视角账号（hook 与命令式守卫共用同一口径）。
+ *
+ * 三态判定走 accountScopePolicy（与 feed / 通知 / ownerDataScope 同源）：
+ * 只有 `focused`（范围恰好一个 owner id）才跟随聚焦账号，其余一律用会话账号。
+ */
 export function resolveModerationViewUserId(
     ownerScope: readonly string[] | null,
     sessionUserId: string
 ): string {
-    const focusedUserId = ownerScope?.length === 1 ? ownerScope[0] : '';
-    return focusedUserId || sessionUserId;
+    if (resolveAccountScopeModeFromOwnerIds(ownerScope) !== 'focused') {
+        return sessionUserId;
+    }
+    return normalizeUserId(ownerScope?.[0]) || sessionUserId;
 }
 
 function normalizeUserId(value: string | null | undefined): string {

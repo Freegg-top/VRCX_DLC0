@@ -8,7 +8,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * - 切换聚焦时同步清空上一个账号的收藏，并**全局**按新账号重拉（收藏页没打开时
  *   右栏收藏 tab 也要拿到数据）；
  * - 聚焦期间，别人的账号快照 / 加载态（启动 baseline、后台刷新）一律丢弃；
- * - 批量 / 导入写命令的「聚焦账号 ≠ 会话账号」安全锁。
  */
 
 const mocks = vi.hoisted(() => ({
@@ -20,7 +19,6 @@ vi.mock('@/services/favoriteBootstrapService', () => ({
 }));
 
 import {
-    isActingUnsupportedWriteLocked,
     resolveFavoritesTargetUserId,
     resolveFavoritesTargetUserSnapshot,
     useFavoriteStore
@@ -210,47 +208,5 @@ describe('favorites account scope', () => {
         expect(useFavoriteStore.getState().favoriteFriendIds).toEqual([
             'usr_friend'
         ]);
-    });
-});
-
-describe('acting unsupported write lock', () => {
-    it('locks only while the focused account differs from the session account', () => {
-        signIn('usr_self');
-        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
-
-        expect(isActingUnsupportedWriteLocked()).toBe(false);
-
-        focusOwnerScopeAccount('usr_self');
-        expect(isActingUnsupportedWriteLocked()).toBe(false);
-
-        focusOwnerScopeAccount('usr_other');
-        expect(isActingUnsupportedWriteLocked()).toBe(true);
-
-        focusOwnerScopeAccount(null);
-        expect(isActingUnsupportedWriteLocked()).toBe(false);
-    });
-
-    it('stays unlocked for single-account users even with a stale focus', () => {
-        signIn('usr_self');
-        seedOwnerScopeAccounts(['usr_self']);
-        focusOwnerScopeAccount('usr_other');
-
-        expect(isActingUnsupportedWriteLocked()).toBe(false);
-    });
-
-    it('follows the backend session mirror', () => {
-        signIn('usr_self');
-        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
-        focusOwnerScopeAccount('usr_other');
-        expect(isActingUnsupportedWriteLocked()).toBe(true);
-
-        // 会话轮换到聚焦账号：不再需要切身份，锁解除。
-        useRuntimeSessionStateStore.getState().setRuntimeSessionState({
-            activeAccountUserId: 'usr_other',
-            onlineAccountIds: ['usr_self', 'usr_other'],
-            source: 'command'
-        });
-
-        expect(isActingUnsupportedWriteLocked()).toBe(false);
     });
 });

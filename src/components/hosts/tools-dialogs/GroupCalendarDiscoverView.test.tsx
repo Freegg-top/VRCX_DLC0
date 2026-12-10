@@ -101,15 +101,19 @@ describe('GroupCalendarDiscoverView', () => {
         const onFollowedEvents = renderView();
 
         expect(await screen.findByText('Movie night / Group One')).toBeTruthy();
-        expect(mocks.discover).toHaveBeenCalledWith({
-            params: {
-                scope: 'upcoming',
-                n: 30,
-                upcomingSort: 'startTime_ascending',
-                requireLinkedInstance: null,
-                nextCursor: null
-            }
-        });
+        expect(mocks.discover).toHaveBeenCalledWith(
+            {
+                params: {
+                    scope: 'upcoming',
+                    n: 30,
+                    upcomingSort: 'startTime_ascending',
+                    requireLinkedInstance: null,
+                    nextCursor: null
+                }
+            },
+            // 单账号 / 未切身份：acting 尾参传 null（主会话）。
+            null
+        );
         expect(onFollowedEvents).toHaveBeenCalledWith(['evt_1']);
     });
 
@@ -131,9 +135,10 @@ describe('GroupCalendarDiscoverView', () => {
         await waitFor(() => {
             expect(screen.getAllByTestId('event-row')).toHaveLength(2);
         });
-        expect(mocks.discover).toHaveBeenLastCalledWith({
-            params: expect.objectContaining({ nextCursor: 'c1' })
-        });
+        expect(mocks.discover).toHaveBeenLastCalledWith(
+            { params: expect.objectContaining({ nextCursor: 'c1' }) },
+            null
+        );
         expect(screen.queryByText('common.load_more')).toBeNull();
 
         fireEvent.click(
@@ -144,14 +149,17 @@ describe('GroupCalendarDiscoverView', () => {
             expect(screen.getAllByTestId('event-row')).toHaveLength(1);
         });
         expect(screen.getByText('Live / grp_1')).toBeTruthy();
-        expect(mocks.discover).toHaveBeenLastCalledWith({
-            params: {
-                scope: 'live',
-                n: 30,
-                upcomingSort: null,
-                requireLinkedInstance: null,
-                nextCursor: null
-            }
-        });
+        expect(mocks.discover).toHaveBeenLastCalledWith(
+            {
+                params: {
+                    scope: 'live',
+                    n: 30,
+                    upcomingSort: null,
+                    requireLinkedInstance: null,
+                    nextCursor: null
+                }
+            },
+            null
+        );
     });
 });

@@ -109,7 +109,7 @@ describe('friend network analysis engine', () => {
         });
     });
 
-    it('treats hidden mutual lists as a final answer', async () => {
+    it('records hidden mutual lists as unavailable without persisting an opt-out', async () => {
         mocks.getAllMutualFriends.mockRejectedValue(
             new Error(
                 'VRChat mutual friends request is unavailable (403 or 404).'
@@ -119,14 +119,33 @@ describe('friend network analysis engine', () => {
         await startFriendNetworkAnalysis(['usr_private']);
         await flushLoop();
 
+        // 403/404 = 对方未公开 / 接口不可用：不是「确实没有」，更不能永久落库，
+        // 否则这些目标永远查不出东西（云端关系也补不回来）。
         expect(getFriendNetworkAnalysisResults().get('usr_private')).toEqual({
-            state: 'none',
+            state: 'unavailable',
             friendIds: new Set()
         });
-        expect(mocks.saveAnalysis).toHaveBeenCalledWith({
-            userId: 'usr_private',
-            friendIds: [],
-            optedOut: true
+        expect(mocks.saveAnalysis).not.toHaveBeenCalled();
+    });
+
+    it('reads legacy opted-out rows back as unavailable, not as a final answer', async () => {
+        mocks.getAnalysis.mockResolvedValue([
+            {
+                userId: 'usr_legacy_private',
+                friendIds: [],
+                lastFetchedAt: new Date().toISOString(),
+                optedOut: true
+            }
+        ]);
+
+        await ensurePersistedLoaded();
+        seedPersistedResults(['usr_legacy_private']);
+
+        expect(
+            getFriendNetworkAnalysisResults().get('usr_legacy_private')
+        ).toEqual({
+            state: 'unavailable',
+            friendIds: new Set()
         });
     });
 

@@ -8,6 +8,7 @@ use vrcx_0_application_core::{
 use vrcx_0_contracts::social_aggregates::{FavoriteLocalInput, FavoriteOutput};
 use vrcx_0_core::FavoriteEntityKind;
 
+use super::acting::{resolve_favorite_acting, FavoriteActing};
 use super::bulk_remove::{remove_favorites_selection, FavoriteBulkRemoveDeps};
 use super::favorite_transfer::{transfer_favorite_selection, FavoriteTransferDeps};
 use super::local_favorites::{
@@ -143,15 +144,49 @@ impl FavoriteMutationCoordinator {
         local_changed: bool,
         remote_changed: bool,
     ) {
+        self.notify_invalidated_as(scope, None, kind, local_changed, remote_changed);
+    }
+
+    /// 变更投影：动作账号归到该账号名下，主会话保持原 payload。
+    fn notify_invalidated_as(
+        &self,
+        scope: &RuntimeAuthScopeSnapshot,
+        acting: Option<&FavoriteActing<'_>>,
+        kind: FavoriteChangeScope,
+        local_changed: bool,
+        remote_changed: bool,
+    ) {
         if !local_changed && !remote_changed {
             return;
         }
-        self.event_bus.emit(FavoritesChangedPayload::invalidated(
-            scope,
-            kind,
-            local_changed,
-            remote_changed,
-        ));
+        let payload = match acting {
+            Some(acting) => FavoritesChangedPayload::from_changes_for_owner(
+                acting.owner().as_str(),
+                acting.endpoint(),
+                kind,
+                local_changed,
+                remote_changed,
+                Vec::new(),
+            ),
+            None => {
+                FavoritesChangedPayload::invalidated(scope, kind, local_changed, remote_changed)
+            }
+        };
+        self.event_bus.emit(payload);
+    }
+
+    /// 解析动作身份：None / 空 / 与会话账号相同 → 主会话（零回归）。
+    fn resolve_acting(
+        &self,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<Option<FavoriteActing<'_>>> {
+        let active_user_id = self.auth_scope.snapshot().current_user_id;
+        resolve_favorite_acting(self.acting.as_deref(), acting_user_id, &active_user_id)
+    }
+
+    /// 后台状态机（收藏导入）用的动作身份端口。
+    pub(crate) fn acting_port(&self) -> Option<Arc<dyn ActingAccountClient>> {
+        self.acting.clone()
     }
 
     pub fn add_local(
@@ -404,12 +439,32 @@ impl FavoriteMutationCoordinator {
             remote: self.remote.as_ref(),
             world_cache: self.world_cache.as_ref(),
             mutation,
+            acting: None,
         }
     }
 
     pub async fn transfer_selection(
         &self,
         input: FavoriteTransferSelectionInput,
+    ) -> Result<FavoriteTransferSelectionResult> {
+        self.transfer_selection_with(input, None).await
+    }
+
+    /// 批量移动/复制：`acting_user_id` 为 Some(其他已保存账号) 时，
+    /// 本地写入落该账号的 owner 分表、远端请求走该账号的隔离客户端。
+    pub async fn transfer_selection_as(
+        &self,
+        input: FavoriteTransferSelectionInput,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<FavoriteTransferSelectionResult> {
+        let acting = self.resolve_acting(acting_user_id)?;
+        self.transfer_selection_with(input, acting).await
+    }
+
+    async fn transfer_selection_with(
+        &self,
+        input: FavoriteTransferSelectionInput,
+        acting: Option<FavoriteActing<'_>>,
     ) -> Result<FavoriteTransferSelectionResult> {
         let command = "app__favorites_transfer_selection";
         let item_count = input
@@ -435,16 +490,14 @@ impl FavoriteMutationCoordinator {
         );
         let mutation = self.capture("Favorite transfer")?;
         let event_scope = mutation.scope().clone();
-        let result = transfer_favorite_selection(
-            &FavoriteTransferDeps {
-                store: self.store.as_ref(),
-                remote: self.remote.as_ref(),
-                world_cache: self.world_cache.as_ref(),
-                mutation,
-            },
-            input,
-        )
-        .await;
+        let deps = FavoriteTransferDeps {
+            store: self.store.as_ref(),
+            remote: self.remote.as_ref(),
+            world_cache: self.world_cache.as_ref(),
+            mutation,
+            acting,
+        };
+        let result = transfer_favorite_selection(&deps, input).await;
         match &result {
             Ok(output) => {
                 self.diagnostics.record_command(
@@ -461,8 +514,9 @@ impl FavoriteMutationCoordinator {
                     ),
                     0,
                 );
-                self.notify_invalidated(
+                self.notify_invalidated_as(
                     &event_scope,
+                    deps.acting.as_ref(),
                     kind,
                     output.local_changed,
                     output.remote_changed,
@@ -484,6 +538,24 @@ impl FavoriteMutationCoordinator {
         &self,
         input: FavoriteBulkRemoveInput,
     ) -> Result<FavoriteBulkRemoveResult> {
+        self.remove_selection_with(input, None).await
+    }
+
+    /// 批量删除：`acting_user_id` 语义同 [`Self::transfer_selection_as`]。
+    pub async fn remove_selection_as(
+        &self,
+        input: FavoriteBulkRemoveInput,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<FavoriteBulkRemoveResult> {
+        let acting = self.resolve_acting(acting_user_id)?;
+        self.remove_selection_with(input, acting).await
+    }
+
+    async fn remove_selection_with(
+        &self,
+        input: FavoriteBulkRemoveInput,
+        acting: Option<FavoriteActing<'_>>,
+    ) -> Result<FavoriteBulkRemoveResult> {
         let command = "app__favorites_remove_selection";
         let target_count = input.items.len();
         self.diagnostics.record_command(
@@ -493,15 +565,14 @@ impl FavoriteMutationCoordinator {
         );
         let mutation = self.capture("Favorite bulk remove")?;
         let expected_scope = mutation.scope().clone();
-        let result = remove_favorites_selection(
-            &FavoriteBulkRemoveDeps {
-                store: self.store.as_ref(),
-                remote: self.remote.as_ref(),
-                mutation,
-            },
-            input,
-        )
-        .await;
+        let deps = FavoriteBulkRemoveDeps {
+            store: self.store.as_ref(),
+            remote: self.remote.as_ref(),
+            mutation,
+            acting,
+            acting_aborted: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        };
+        let result = remove_favorites_selection(&deps, input).await;
         match &result {
             Ok(output) => {
                 self.diagnostics.record_command(
@@ -518,8 +589,9 @@ impl FavoriteMutationCoordinator {
                     ),
                     0,
                 );
-                self.notify_invalidated(
+                self.notify_invalidated_as(
                     &expected_scope,
+                    deps.acting.as_ref(),
                     output.kind.into(),
                     output.local_changed,
                     output.remote_changed,
@@ -537,21 +609,34 @@ impl FavoriteMutationCoordinator {
         result
     }
 
+    /// 后台导入完成后的变更投影。
+    ///
+    /// `owner_user_id` / `endpoint` 是整轮导入锁定的身份（动作账号或会话账号），
+    /// 前端据此刷新对应账号的收藏视图。
     pub(crate) fn complete_import(
         &self,
-        scope: &RuntimeAuthScopeSnapshot,
+        owner_user_id: &str,
+        endpoint: &str,
         status: &FavoriteImportStatus,
         location: Option<FavoriteImportLocation>,
     ) {
         if status.operation != FavoriteImportOperation::Import || status.succeeded == 0 {
             return;
         }
-        self.notify_invalidated(
-            scope,
-            status.kind.into(),
-            location == Some(FavoriteImportLocation::Local),
-            location == Some(FavoriteImportLocation::Remote),
-        );
+        let local_changed = location == Some(FavoriteImportLocation::Local);
+        let remote_changed = location == Some(FavoriteImportLocation::Remote);
+        if !local_changed && !remote_changed {
+            return;
+        }
+        self.event_bus
+            .emit(FavoritesChangedPayload::from_changes_for_owner(
+                owner_user_id,
+                endpoint,
+                status.kind.into(),
+                local_changed,
+                remote_changed,
+                Vec::new(),
+            ));
     }
 
     pub fn complete_shared_collection_import(

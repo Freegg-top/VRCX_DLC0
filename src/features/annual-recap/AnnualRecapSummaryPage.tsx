@@ -386,7 +386,7 @@ export function RecapSummaryPage({
     const save = () =>
         run(async (canvas) => {
             const savedPath = await commands.appSaveImageFile(
-                `VRCX-0-${data.year}.png`,
+                `VRCX_DLC0-${data.year}.png`,
                 await readFileAsBase64(await shareCardBlob(canvas))
             );
             return savedPath ? 'saved' : null;

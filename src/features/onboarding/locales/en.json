@@ -1,0 +1,129 @@
+{
+    "progress": "Step {current} of {total}",
+    "actions": {
+        "skip": "Skip",
+        "back": "Back",
+        "next": "Next",
+        "finish": "Get Started"
+    },
+    "welcome": {
+        "title": "Welcome to VRCX DLCX",
+        "description": "The VRCX you know, plus multiple accounts, cloud observation and a set of handy pages.",
+        "badge": "DLCX",
+        "detail": "This guide takes about two minutes: first the VRCX basics, then everything DLCX adds. Skip it any time — you can replay it later under Settings → DLCX → Onboarding Guide."
+    },
+    "basics": {
+        "title": "Start with VRCX itself",
+        "description": "These are the VRCX features people miss most, even though they use them every day.",
+        "profile_title": "User Profiles",
+        "profile_description": "Open any player to see mutual friends, an activity heatmap and a log of the rooms they joined and left.",
+        "context_menu_title": "Context Menus",
+        "context_menu_description": "Right-click a friend, a table or a table header to reach the common actions.",
+        "dashboard_title": "Custom Dashboards",
+        "dashboard_description": "Combine the panels you use most into your own workspace.",
+        "quick_search_title": "Quick Search",
+        "quick_search_description": "Press Ctrl+K (⌘+K on Mac) to search players, worlds and avatars from anywhere."
+    },
+    "accounts": {
+        "title": "Keep several accounts side by side",
+        "description": "No more logging in and out — every account sits in the avatar column on the far right of the sidebar.",
+        "add_title": "Add an account",
+        "add_description": "Use the + button under the avatars to sign in another account with a password or a QR code; the current account stays logged in.",
+        "realtime_title": "Online / offline",
+        "realtime_description": "Right-click an avatar to switch: online receives friends and notifications live, offline only shows recorded history.",
+        "cluster_title": "The avatar column",
+        "cluster_description": "Up to 4 avatars are shown, the rest collapse into +N — click it to see them all.",
+        "mode_title": "Multi-account mode",
+        "mode_description": "The master switch lives under Settings → Social → Accounts. Turn it off and the whole app goes back to a single account."
+    },
+    "focus": {
+        "title": "Focus on one, or merge them all",
+        "description": "With several accounts you can switch between looking at a single account and looking at all of them together.",
+        "step_focus_title": "Click an avatar to focus",
+        "step_focus_description": "Friends, feed and the other pages then show only that account's data.",
+        "step_merged_title": "Click it again to merge",
+        "step_merged_description": "Every account's data is combined again.",
+        "step_card_title": "The aggregate card",
+        "step_card_description": "While merged, the sidebar shows an aggregate card. Open it to see which accounts are merged and which of them are online.",
+        "note": "Focusing only changes the view — no other account is logged out, and a restart returns to the merged view."
+    },
+    "cloud": {
+        "title": "Connect the cloud",
+        "description": "Cloud features need a license key first; without one, everything local keeps working.",
+        "step_settings_title": "Paste the key in Settings",
+        "step_settings_description": "Open Settings → DLCX, paste the key under DLCX License and save — it is checked right away.",
+        "step_key_title": "Where the key comes from",
+        "step_key_description": "Sign in at freegg.top, open the DLCX console and create an API Token under My Access.",
+        "step_status_title": "Watch the cloud indicator",
+        "step_status_description": "Once configured, the status bar shows the cloud state: live, connecting, paused, failed, invalid key or expired — click it to jump back to Settings.",
+        "note": "You normally don't need to touch Cloud Endpoint; leaving it empty uses the default address."
+    },
+    "push": {
+        "title": "Cloud alerts",
+        "description": "The cloud observes around the clock. The switches live under Settings → DLCX → Feature Toggles.",
+        "watch_title": "Watch Alerts",
+        "watch_description": "When the cloud spots a player on your watchlist, a popup tells you which world they are in.",
+        "block_title": "Block Alerts",
+        "block_description": "You get a popup when someone you blocked shows up nearby.",
+        "trace_title": "Observation History",
+        "trace_description": "When on, a player's profile card shows what the cloud observed about them.",
+        "note": "Both alerts only work once a license key is configured."
+    },
+    "watch": {
+        "title": "Watchlist",
+        "description": "Keep an eye on a player without sending a friend request.",
+        "step_profile_title": "Press Watch on a profile",
+        "step_profile_description": "Open any player's profile and use the Watch button at the top.",
+        "step_form_title": "Or add them on the watchlist page",
+        "step_form_description": "Paste a user ID or a profile link, or simply type the player's name.",
+        "step_source_title": "Every row shows its source",
+        "step_source_description": "Cloud means the cloud watches them once a key is configured; Local means VRCX records them itself.",
+        "note": "VRChat does not expose their online status, but avatar, status text and bio changes show up in your feed."
+    },
+    "lookup": {
+        "title": "Cloud Lookup",
+        "description": "Use this page to check what the cloud has seen about a player.",
+        "targets_title": "Lookup targets",
+        "targets_description": "Targets are saved separately and never join your watchlist.",
+        "history_title": "Read-only history",
+        "history_description": "Browse that player's recent cloud activity.",
+        "backfill_title": "History backfill",
+        "backfill_description": "It only starts after you confirm, and it spends one search quota.",
+        "note": "The page is unavailable without a valid license key."
+    },
+    "sharing": {
+        "title": "You decide what gets reported",
+        "description": "Both reporting switches are off by default, and this guide never turns them on for you.",
+        "off_title": "Off by default",
+        "off_description": "Nothing is reported until you switch it on yourself.",
+        "point_default": "This guide only explains the feature; it does not change your settings.",
+        "point_public": "Report public instance rosters only counts players in public instances.",
+        "point_discovery": "Anonymous world discovery reports only the current world ID — no user IDs, instance IDs, friends, lists or location history.",
+        "point_hidden": "While enabled, your own data stays hidden from DLCX observations.",
+        "point_settings": "You can turn it off any time under Settings → DLCX → Data Reporting."
+    },
+    "pages": {
+        "title": "Pages worth knowing",
+        "description": "These sidebar pages come up most often — have a look around.",
+        "explore_title": "Explore Instances",
+        "explore_description": "Public instances and group events live here; focus an account first to see them.",
+        "hot_worlds_title": "Hot Worlds",
+        "hot_worlds_description": "Worlds ranked by how many different friends visited them — see what your friends play.",
+        "friend_network_title": "Friends' Friends",
+        "friend_network_description": "Pick a friend to see which of their friends you have met in a room.",
+        "mutual_title": "Mutual Friends",
+        "mutual_description": "A graph of who shares mutual friends with whom.",
+        "friend_worlds_title": "Friends' Worlds",
+        "friend_worlds_description": "Which worlds each friend played, for how long and how often."
+    },
+    "background": {
+        "title": "Keep VRCX running",
+        "description": "The difference between local records and cloud observation.",
+        "warning_title": "Leave VRCX running in the background while you play VRChat",
+        "warning_description": "That is what keeps friends' worlds, avatars, activity records and mutual friend changes coming in.",
+        "point_local": "Local records come from VRCX itself: while it is closed, locations, avatar changes and mutual friend changes are not recorded and cannot be recovered. What was already recorded is unaffected.",
+        "point_cloud": "Cloud observation (watch alerts, for example) does not care whether VRCX is running locally — the cloud observes around the clock.",
+        "done_title": "You're all set",
+        "done_detail": "Go explore the sidebar. The license key, data reporting and alert switches are all under Settings → DLCX, and this guide can be replayed there."
+    }
+}

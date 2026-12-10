@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
 import {
+    act,
     cleanup,
     fireEvent,
     render,
-    screen,
     waitFor
 } from '@testing-library/react';
 import type { PropsWithChildren, ReactNode } from 'react';
@@ -31,6 +31,11 @@ vi.mock('@/features/cloud-lookup/dlcxIsolated', () => ({
 
 vi.mock('@/services/toastService', () => ({
     toast: { add: vi.fn(), close: vi.fn() }
+}));
+
+vi.mock('@/lib/dateTime', () => ({
+    formatDateFilter: (value: unknown) => (value ? 'absolute date' : '-'),
+    formatRelativeTime: (value: unknown) => (value ? 'relative date' : '')
 }));
 
 vi.mock('@/components/layout/SettingsCard', () => ({
@@ -102,9 +107,20 @@ vi.mock('@/ui/secret-input', () => ({
     )
 }));
 
+import {
+    resetOnboardingStoreForTests,
+    useOnboardingStore
+} from '@/features/onboarding/onboardingStore';
 import { commands } from '@/platform/tauri/bindings';
 import configRepository from '@/repositories/configRepository';
 import { toast } from '@/services/toastService';
+import {
+    resetDLCXIngestStoreForTests,
+    useDLCXIngestStore,
+    type DLCXIngestChannel,
+    type DLCXIngestChannelState,
+    type DLCXIngestStatus
+} from '@/state/dlcxIngestStore';
 import {
     DLCX_API_BASE,
     DLCX_CONFIG_KEYS,
@@ -155,6 +171,29 @@ function toastTitles() {
     return mocks.toast.mock.calls.map(([options]) => options.title);
 }
 
+const STATUS_KEY = 'view.settings.dlcx.data_reporting.status';
+
+function setChannel(
+    channel: DLCXIngestChannel,
+    patch: Partial<DLCXIngestChannelState>
+) {
+    useDLCXIngestStore.getState().setChannel(channel, patch);
+}
+
+function channelRow(channel: DLCXIngestChannel) {
+    const element = document.querySelector(`[data-channel="${channel}"]`);
+    expect(element).not.toBeNull();
+    return element as HTMLElement;
+}
+
+function channelDot(channel: DLCXIngestChannel) {
+    return (
+        channelRow(channel)
+            .querySelector('[aria-hidden="true"]')
+            ?.className?.toString() ?? ''
+    );
+}
+
 beforeEach(() => {
     mocks.execute.mockReset().mockResolvedValue({
         status: 200,
@@ -164,10 +203,15 @@ beforeEach(() => {
     mocks.setString.mockReset().mockResolvedValue(null);
     mocks.setBool.mockReset().mockResolvedValue(null);
     mocks.toast.mockReset();
+    resetDLCXIngestStoreForTests();
+    resetOnboardingStoreForTests();
     preset();
 });
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    resetOnboardingStoreForTests();
+});
 
 describe('SettingsDlcxTab', () => {
     it('shows the stored license key and license status', () => {
@@ -359,24 +403,139 @@ describe('SettingsDlcxTab', () => {
         });
     });
 
-    it('keeps the onboarding replay as a coming-soon placeholder', async () => {
+    it('shows the off status for both channels while the switches are off', () => {
+        render(<SettingsDlcxTab />);
+
+        const status = document.querySelector(
+            '[data-testid="dlcx-ingest-status"]'
+        );
+        expect(status?.textContent).toContain(`${STATUS_KEY}.label`);
+        expect(channelRow('ingest').textContent).toContain(`${STATUS_KEY}.off`);
+        expect(channelRow('discovery').textContent).toContain(
+            `${STATUS_KEY}.off`
+        );
+        expect(channelDot('ingest')).toContain('bg-muted-foreground/40');
+        // 状态区只有展示: 没有「立即上报」按钮, 也不新增开关。
+        expect(status?.querySelector('button')).toBeNull();
+        expect(status?.querySelector('input')).toBeNull();
+    });
+
+    it('renders each channel with its own status, dot and last success', () => {
+        const now = Date.now();
+        setChannel('ingest', {
+            status: 'ok',
+            lastAttemptAt: now,
+            lastSuccessAt: now - 3 * 60_000,
+            lastStatus: 202
+        });
+        setChannel('discovery', {
+            status: 'retrying',
+            lastAttemptAt: now,
+            lastStatus: 0,
+            retryAttempt: 2,
+            nextRetryAt: now + 60_000
+        });
+        render(<SettingsDlcxTab />);
+
+        const ingest = channelRow('ingest');
+        expect(ingest.textContent).toContain(
+            'view.settings.dlcx.data_reporting.ingest.enable'
+        );
+        expect(ingest.textContent).toContain(`${STATUS_KEY}.ok`);
+        expect(ingest.textContent).toContain(`${STATUS_KEY}.last_success`);
+        expect(ingest.textContent).toContain('relative date');
+        expect(channelDot('ingest')).toContain('bg-[var(--status-online)]');
+
+        const discovery = channelRow('discovery');
+        expect(discovery.textContent).toContain(
+            'view.settings.dlcx.data_reporting.discovery.enable'
+        );
+        expect(discovery.textContent).toContain(`${STATUS_KEY}.retrying`);
+        expect(discovery.textContent).not.toContain(
+            `${STATUS_KEY}.last_success`
+        );
+        expect(channelDot('discovery')).toContain('bg-[var(--status-askme)]');
+    });
+
+    it('maps every ingest status to its i18n key', () => {
+        render(<SettingsDlcxTab />);
+
+        const cases: Array<[DLCXIngestStatus, string]> = [
+            ['off', 'off'],
+            ['notConfigured', 'not_configured'],
+            ['idle', 'idle'],
+            ['sending', 'sending'],
+            ['ok', 'ok'],
+            ['retrying', 'retrying'],
+            ['deferred', 'deferred'],
+            ['rejected', 'rejected']
+        ];
+
+        for (const [status, suffix] of cases) {
+            act(() => {
+                setChannel('discovery', { status });
+            });
+            expect(channelRow('discovery').textContent).toContain(
+                `${STATUS_KEY}.${suffix}`
+            );
+        }
+    });
+
+    it('refreshes the status as soon as the ingest store changes', () => {
+        render(<SettingsDlcxTab />);
+        expect(channelRow('ingest').textContent).toContain(`${STATUS_KEY}.off`);
+
+        act(() => {
+            setChannel('ingest', {
+                status: 'sending',
+                lastAttemptAt: Date.now()
+            });
+        });
+        expect(channelRow('ingest').textContent).toContain(
+            `${STATUS_KEY}.sending`
+        );
+
+        act(() => {
+            setChannel('ingest', {
+                status: 'ok',
+                lastStatus: 202,
+                lastSuccessAt: Date.now()
+            });
+        });
+        expect(channelRow('ingest').textContent).toContain(`${STATUS_KEY}.ok`);
+        expect(channelRow('ingest').textContent).toContain('relative date');
+    });
+
+    it('shows the rejected hint inline without toasting', () => {
+        setChannel('ingest', {
+            status: 'rejected',
+            lastAttemptAt: Date.now(),
+            lastStatus: 401
+        });
+        render(<SettingsDlcxTab />);
+
+        const ingest = channelRow('ingest');
+        expect(ingest.textContent).toContain(`${STATUS_KEY}.rejected`);
+        expect(ingest.querySelector('.text-destructive')).not.toBeNull();
+        expect(channelDot('ingest')).toContain('bg-destructive');
+        expect(mocks.toast).not.toHaveBeenCalled();
+    });
+
+    it('opens the onboarding guide from the replay button', () => {
         render(<SettingsDlcxTab />);
 
         const onboarding = field('view.settings.dlcx.onboarding.replay_label');
-        expect(onboarding.textContent).toContain(
+        // 占位文案已移除: 只剩按钮。
+        expect(onboarding.textContent).not.toContain(
             'view.settings.dlcx.onboarding.coming_soon'
         );
+        expect(useOnboardingStore.getState().open).toBe(false);
 
         fireEvent.click(
             onboarding.querySelector('button') as HTMLButtonElement
         );
-        await waitFor(() => {
-            expect(toastTitles()).toContain(
-                'view.settings.dlcx.onboarding.coming_soon'
-            );
-        });
-        expect(screen.queryByText('view.settings.dlcx.license.save')).not.toBe(
-            null
-        );
+
+        expect(useOnboardingStore.getState().open).toBe(true);
+        expect(mocks.toast).not.toHaveBeenCalled();
     });
 });

@@ -9,12 +9,12 @@
         "app_launcher_selection_title": "Choose an app or shortcut",
         "app_launcher_selection_description": "Select an app to edit when it starts.",
         "feed_title": "No friend activity yet",
-        "feed_description": "While VRCX-0 is running, friends coming online, changing worlds, or updating their profiles will appear here.",
+        "feed_description": "While VRCX_DLC0 is running, friends coming online, changing worlds, or updating their profiles will appear here.",
         "game_log_title": "No VRChat activity yet",
-        "game_log_description": "Keep VRCX-0 running and start VRChat. World visits, players, and other activity will appear here as you play.",
+        "game_log_description": "Keep VRCX_DLC0 running and start VRChat. World visits, players, and other activity will appear here as you play.",
         "game_log_disabled_description": "Game Log recording is turned off, so new activity isn't being saved.",
         "game_log_enable_action": "Turn on in Settings",
-        "game_log_unavailable_description": "VRCX-0 couldn't find VRChat's log folder on this computer, so new activity isn't being recorded. You can still import log files manually.",
+        "game_log_unavailable_description": "VRCX_DLC0 couldn't find VRChat's log folder on this computer, so new activity isn't being recorded. You can still import log files manually.",
         "game_log_unsupported_description": "Reading VRChat logs isn't supported on this system, so game activity can't be recorded here.",
         "my_avatars_title": "No uploaded avatars yet",
         "my_avatars_description": "Avatars you upload to VRChat will appear here.",
@@ -186,11 +186,11 @@
             "add": "Mention a friend",
             "list": "Friends"
         },
-        "disclaimer": "Answers are based on what VRCX-0 has recorded locally and may be incomplete or wrong.",
+        "disclaimer": "Answers are based on what VRCX_DLC0 has recorded locally and may be incomplete or wrong.",
         "send": "Send",
         "stop": "Stop",
         "empty_title": "What would you like to know?",
-        "empty_description": "The assistant looks through the game logs, friend activity and history VRCX-0 has recorded to help you review and make sense of your social life. Type a question to start.",
+        "empty_description": "The assistant looks through the game logs, friend activity and history VRCX_DLC0 has recorded to help you review and make sense of your social life. Type a question to start.",
         "example_1": "Who have I played with most this week?",
         "example_2": "Who am I drifting away from?",
         "example_3": "When is the best time to catch my friends online?",
@@ -385,7 +385,7 @@
                 "title": "Import world collection?",
                 "description": "\"{title}\" by {author} · {count} worlds",
                 "worlds_preview": "Includes: {names}",
-                "confirm": "Import to VRCX-0",
+                "confirm": "Import to VRCX_DLC0",
                 "cancel": "Cancel"
             },
             "toast": {
@@ -403,7 +403,7 @@
         "title": "Change data folder",
         "description": "Choose which data to use in the new folder.",
         "completed_title": "Restart to finish changing folders",
-        "completed_description": "Restart VRCX-0 to start using the new folder.",
+        "completed_description": "Restart VRCX_DLC0 to start using the new folder.",
         "error_short": "Couldn't change the data folder",
         "start": "Copy and switch",
         "restart_now": "Restart now",
@@ -420,8 +420,8 @@
         },
         "target": {
             "empty": "The selected folder is empty.",
-            "existingProfile": "The VRCX-0 data already in this folder will be replaced. A copy will be kept before it's replaced.",
-            "foreignContent": "This folder contains other files. VRCX-0 will only change its own files."
+            "existingProfile": "The VRCX_DLC0 data already in this folder will be replaced. A copy will be kept before it's replaced.",
+            "foreignContent": "This folder contains other files. VRCX_DLC0 will only change its own files."
         },
         "phase": {
             "preparing": "Preparing data",
@@ -433,17 +433,17 @@
         "error": {
             "operationBusy": "Another backup, restore, or data move is already running.",
             "databaseUnavailable": "Your data can't be copied right now. Try again later.",
-            "databaseInUse": "Another program is using VRCX-0's data. Close it and try again.",
+            "databaseInUse": "Another program is using VRCX_DLC0's data. Close it and try again.",
             "pendingRestore": "Finish or cancel the pending profile restore first.",
-            "pendingLegacyMigration": "A VRCX data migration is pending. Restart VRCX-0 to finish it first.",
-            "pendingMigration": "A data folder move is already pending. Restart VRCX-0 to finish it.",
+            "pendingLegacyMigration": "A VRCX data migration is pending. Restart VRCX_DLC0 to finish it first.",
+            "pendingMigration": "A data folder move is already pending. Restart VRCX_DLC0 to finish it.",
             "cleanupConflict": "Clean up or retain the old data before moving back to that folder.",
             "insufficientSpace": "There is not enough free space to move the data.",
-            "invalidAdoptionTarget": "This folder has no VRCX-0 data to use. Choose a different folder.",
-            "invalidFreshStartTarget": "This folder already has VRCX-0 data. Choose a different folder to start fresh.",
-            "copyFailed": "Couldn't copy your data. VRCX-0 is still using the original folder.",
-            "commitFailed": "Couldn't save the copied data. VRCX-0 is still using the original folder.",
-            "pointerCommitFailed": "The new data folder could not be activated. Restart VRCX-0 to retry safely.",
+            "invalidAdoptionTarget": "This folder has no VRCX_DLC0 data to use. Choose a different folder.",
+            "invalidFreshStartTarget": "This folder already has VRCX_DLC0 data. Choose a different folder to start fresh.",
+            "copyFailed": "Couldn't copy your data. VRCX_DLC0 is still using the original folder.",
+            "commitFailed": "Couldn't save the copied data. VRCX_DLC0 is still using the original folder.",
+            "pointerCommitFailed": "The new data folder could not be activated. Restart VRCX_DLC0 to retry safely.",
             "io": "A data folder file could not be read or written."
         },
         "warning": {
@@ -454,27 +454,27 @@
         "result": {
             "succeeded": "Data folder changed",
             "failed_title": "The new data folder could not be used",
-            "database_open_failed": "VRCX-0 continued using the original folder. Your data was not affected.",
+            "database_open_failed": "VRCX_DLC0 continued using the original folder. Your data was not affected.",
             "interrupted_title": "Folder change interrupted",
-            "interrupted": "VRCX-0 continued using the original folder. You can try again."
+            "interrupted": "VRCX_DLC0 continued using the original folder. You can try again."
         },
         "cleanup": {
             "ready_title": "Data folder changed",
             "ready_description": "The old data is still stored at {path}.",
             "action": "Clean up old data",
             "action_with_size": "Clean up old data ({size})",
-            "confirm_title": "Permanently delete old VRCX-0 data?",
-            "confirm_description": "This deletes about {size} of known VRCX-0 files from {path}. Unknown files are left untouched. This cannot be undone.",
-            "completed": "Old VRCX-0 data cleaned up",
+            "confirm_title": "Permanently delete old VRCX_DLC0 data?",
+            "confirm_description": "This deletes about {size} of known VRCX_DLC0 files from {path}. Unknown files are left untouched. This cannot be undone.",
+            "completed": "Old VRCX_DLC0 data cleaned up",
             "freed": "Freed {size}.",
             "completed_with_skipped": "Freed {size}; {count} items could not be removed.",
             "settings_title": "Old data is ready to clean up",
-            "settings_description": "Old VRCX-0 data remains at {path} ({size}).",
+            "settings_description": "Old VRCX_DLC0 data remains at {path} ({size}).",
             "dismiss": "Keep it and stop reminding me",
             "dismissed": "Cleanup reminders disabled"
         },
         "running_title": "Changing data folder",
-        "running_description": "Keep VRCX-0 open until this finishes.",
+        "running_description": "Keep VRCX_DLC0 open until this finishes.",
         "start_existing": "Use existing data",
         "start_fresh": "Start fresh",
         "new_folder": "New folder",
@@ -486,7 +486,7 @@
     },
     "profile_backup": {
         "header": "Backup & restore",
-        "tools_description": "Back up and restore your VRCX-0 data",
+        "tools_description": "Back up and restore your VRCX_DLC0 data",
         "automatic": "Automatic backups",
         "automatic_description": "Save backups to the selected folder on a regular schedule.",
         "automatic_on": "On",
@@ -509,9 +509,9 @@
         "backup_now": "Back up now",
         "backup_now_confirm": "Create backup",
         "restore": "Restore data",
-        "restore_description": "Select a VRCX-0 backup file to restore. VRCX-0 will check it and restart.",
+        "restore_description": "Select a VRCX_DLC0 backup file to restore. VRCX_DLC0 will check it and restart.",
         "restore_from_backup": "Restore from backup",
-        "file_filter": "VRCX-0 backups",
+        "file_filter": "VRCX_DLC0 backups",
         "automatic_running": "Automatic backup in progress",
         "manual_running": "Backup in progress",
         "retryable_short": "Backup not saved",
@@ -522,19 +522,19 @@
         "discard_backup": "Discard this backup",
         "dismiss_error": "Dismiss",
         "validating_restore": "Checking the backup",
-        "restore_validation_description": "VRCX-0 is copying and checking the backup before it can be restored.",
+        "restore_validation_description": "VRCX_DLC0 is copying and checking the backup before it can be restored.",
         "restore_progress_copy": "Copying the backup",
         "restore_progress_extract": "Extracting the database",
         "restore_progress_database_check": "Checking database integrity",
         "restore_progress_verify_staging": "Verifying the prepared data",
         "preparing_restore": "Preparing to restore",
-        "restore_prepare_description": "VRCX-0 is checking the prepared data before restarting.",
+        "restore_prepare_description": "VRCX_DLC0 is checking the prepared data before restarting.",
         "restore_confirm_title": "Restore from this backup?",
-        "restore_confirm_description": "Your current data will be replaced and VRCX-0 will restart. A copy is kept in case something goes wrong.",
+        "restore_confirm_description": "Your current data will be replaced and VRCX_DLC0 will restart. A copy is kept in case something goes wrong.",
         "restore_and_restart": "Restore and restart",
-        "restarting_to_restore": "VRCX-0 is restarting to restore the backup",
+        "restarting_to_restore": "VRCX_DLC0 is restarting to restore the backup",
         "created_at": "Created",
-        "app_version": "VRCX-0 version",
+        "app_version": "VRCX_DLC0 version",
         "database_version": "Database version",
         "source_file": "Backup file",
         "backup_verified": "Backup verified",
@@ -551,22 +551,22 @@
         "rollback_cleanup_succeeded": "Rollback data cleared",
         "restore_failed_title": "The backup could not be restored",
         "restore_failed_unchanged": "Your current data was not changed.",
-        "restore_failed_rolled_back": "VRCX-0 returned to the data from before the restore.",
+        "restore_failed_rolled_back": "VRCX_DLC0 returned to the data from before the restore.",
         "settings_load_failed": "Could not load backup settings",
         "settings_save_failed": "Could not save backup settings",
         "folder_selection_failed": "Could not select the backup folder",
         "file_selection_failed": "Could not select a backup file",
         "backup_start_failed": "Could not start the backup",
         "restore_validation_failed": "Could not check the backup",
-        "restore_request_failed": "Could not restart VRCX-0 to restore the backup",
+        "restore_request_failed": "Could not restart VRCX_DLC0 to restore the backup",
         "action_failed": "The backup action could not be completed",
         "error": {
             "busy": "Another backup or restore is already in progress.",
             "delivery_pending": "The previous backup is still waiting to be saved to its destination. Retry or discard it before starting a new backup.",
-            "pending_restore": "A restore is ready to finish after VRCX-0 restarts.",
+            "pending_restore": "A restore is ready to finish after VRCX_DLC0 restarts.",
             "directory_unavailable": "The backup location is unavailable. Check the drive or network connection.",
-            "permission_denied": "VRCX-0 does not have permission to save to this location. Choose another folder.",
-            "local_disk_full": "There is not enough free space in the VRCX-0 data location to create the backup.",
+            "permission_denied": "VRCX_DLC0 does not have permission to save to this location. Choose another folder.",
+            "local_disk_full": "There is not enough free space in the VRCX_DLC0 data location to create the backup.",
             "target_disk_full": "There is not enough free space in the backup location.",
             "device_removed": "The backup location was disconnected. Reconnect the drive and try again.",
             "already_exists": "A backup with the same name already exists. Try again in a moment.",
@@ -575,14 +575,14 @@
             "package_failed": "The backup file could not be created.",
             "io": "The backup file could not be read or written.",
             "unknown": "An unexpected backup error occurred.",
-            "invalid_archive": "This file is not a valid VRCX-0 backup.",
-            "unsupported_manifest": "This backup format is not supported by this version of VRCX-0.",
+            "invalid_archive": "This file is not a valid VRCX_DLC0 backup.",
+            "unsupported_manifest": "This backup format is not supported by this version of VRCX_DLC0.",
             "checksum_mismatch": "The backup is damaged or has been changed.",
             "validation_expired": "This backup check has expired. Select the backup again.",
-            "newer_app_version": "This backup was created by a newer version of VRCX-0. Update VRCX-0 and try again.",
-            "newer_database_version": "This backup uses a newer database format. Update VRCX-0 and try again.",
+            "newer_app_version": "This backup was created by a newer version of VRCX_DLC0. Update VRCX_DLC0 and try again.",
+            "newer_database_version": "This backup uses a newer database format. Update VRCX_DLC0 and try again.",
             "database_corrupt": "The database in this backup is damaged.",
-            "not_vrcx0_profile": "This file does not contain VRCX-0 backup data."
+            "not_vrcx0_profile": "This file does not contain VRCX_DLC0 backup data."
         },
         "rollback_error": {
             "busy": "Another backup or restore operation is in progress. Try again when it finishes.",
@@ -597,8 +597,8 @@
     },
     "offline_record": {
         "header": "Self-hosted Recorder (experimental)",
-        "tools_description": "Keep recording your Feed while VRCX-0 is closed",
-        "dialog_description": "Records your Feed on your own server while VRCX-0 is closed and fills it in when you return.",
+        "tools_description": "Keep recording your Feed while VRCX_DLC0 is closed",
+        "dialog_description": "Records your Feed on your own server while VRCX_DLC0 is closed and fills it in when you return.",
         "guide": "Guide",
         "scope_note": "Fills in online, offline, location, status and avatar changes, plus bios when “Keep friend bios up to date” is on.",
         "shutdown_note": "A crash, force quit, sleep or lost connection loses about 30 seconds.",
@@ -624,7 +624,7 @@
         "back": "Back",
         "disconnect": "Disconnect",
         "disconnect_confirm_title": "Disconnect the recorder?",
-        "disconnect_confirm_description": "Activity the recorder already recorded is filled in first. Then the recorder logs out of VRChat, and VRCX-0 forgets its address and password. To use it again, you will need to set it up again.",
+        "disconnect_confirm_description": "Activity the recorder already recorded is filled in first. Then the recorder logs out of VRChat, and VRCX_DLC0 forgets its address and password. To use it again, you will need to set it up again.",
         "sync_failed_title": "Couldn't fill in from the recorder",
         "sync_failed_description": "If you continue, activity on the recorder that hasn't been filled in yet can no longer be filled in.",
         "sign_out_failed_title": "Couldn't log the recorder out",
@@ -669,7 +669,7 @@
         "webhook_result_failed": "failed",
         "webhook_events": {
             "title": "The recorder sends a message when:",
-            "login_stopped": "Its VRChat login stopped and you need to log it in again in VRCX-0",
+            "login_stopped": "Its VRChat login stopped and you need to log it in again in VRCX_DLC0",
             "two_factor": "Logging in again needs a two-factor code",
             "storage_failed": "It can't save records, for example because the disk is full",
             "recovered": "It is recording again after a problem",
@@ -685,16 +685,16 @@
         "action_failed": "Recorder action failed.",
         "error": {
             "not_configured": "The recorder isn't set up",
-            "not_signed_in": "Log in to VRChat in VRCX-0 first",
+            "not_signed_in": "Log in to VRChat in VRCX_DLC0 first",
             "sync_in_progress": "Already filling in, please wait",
-            "not_present": "VRCX-0 isn't linked with the recorder right now, so it can't fill in yet. Check that VRChat and the recorder are both connected.",
-            "no_saved_credentials": "VRCX-0 has no saved VRChat password for this account",
+            "not_present": "VRCX_DLC0 isn't linked with the recorder right now, so it can't fill in yet. Check that VRChat and the recorder are both connected.",
+            "no_saved_credentials": "VRCX_DLC0 has no saved VRChat password for this account",
             "invalid_address": "The recorder address isn't valid, for example http://192.168.1.10:8787",
             "invalid_password": "This recorder password can't be used",
             "rejected": "The recorder refused: {message}",
-            "storage": "VRCX-0 couldn't save the recorder settings or records",
+            "storage": "VRCX_DLC0 couldn't save the recorder settings or records",
             "backup_required": "Disconnect the Self-hosted Recorder before turning off automatic backups",
-            "account_mismatch": "The recorder logged in to a different VRChat account than VRCX-0, so it was logged out again"
+            "account_mismatch": "The recorder logged in to a different VRChat account than VRCX_DLC0, so it was logged out again"
         },
         "status_unsynced": "Recording · {count} to fill in",
         "two_factor_method": {
@@ -712,7 +712,7 @@
         "health": {
             "unreachable": "Can't reach the recorder",
             "unauthorized": "Recorder password is incorrect",
-            "client_too_old": "Update VRCX-0 to use this recorder",
+            "client_too_old": "Update VRCX_DLC0 to use this recorder",
             "logger_too_old": "The recorder needs an update",
             "account_mismatch": "The recorder is logged into a different account",
             "recording": "Recording",
@@ -722,7 +722,7 @@
             "no_credentials": "VRChat login needed",
             "login_failed": "Login failed",
             "bad_response": "Unexpected response from the recorder",
-            "beta_recorder": "A stable VRCX-0 only works with a stable recorder. Switch the recorder to the latest image"
+            "beta_recorder": "A stable VRCX_DLC0 only works with a stable recorder. Switch the recorder to the latest image"
         },
         "status_bar": {
             "pulling": "Fetching from recorder {count}",
@@ -821,7 +821,7 @@
         },
         "error": {
             "realtime_event_failed": "Couldn't apply a live update",
-            "runtime_bootstrap_failed": "VRCX-0 couldn't finish starting up",
+            "runtime_bootstrap_failed": "VRCX_DLC0 couldn't finish starting up",
             "language_sync_failed": "Couldn't switch the display language",
             "action_failed": "Couldn't complete that action",
             "failed_to_load_data": "Couldn't load the data",
@@ -945,7 +945,7 @@
     },
     "nativeShell": {
         "tray": {
-            "open": "Open VRCX-0",
+            "open": "Open VRCX_DLC0",
             "backgroundMode": "Background Mode",
             "lock": "Lock",
             "doNotDisturb": "Do Not Disturb",
@@ -963,7 +963,7 @@
         "notification": {
             "backgroundModeStarted": {
                 "title": "Background Mode started",
-                "body": "VRCX-0 is running in Background Mode."
+                "body": "VRCX_DLC0 is running in Background Mode."
             },
             "authFailure": {
                 "title": "VRChat sign-in expired",
@@ -972,13 +972,13 @@
         },
         "menu": {
             "app": {
-                "about": "About VRCX-0",
+                "about": "About VRCX_DLC0",
                 "settings": "Settings",
                 "checkUpdates": "Check for Updates",
-                "restart": "Restart VRCX-0",
+                "restart": "Restart VRCX_DLC0",
                 "startBackgroundMode": "Switch to Background Mode",
                 "logout": "Sign Out",
-                "quit": "Quit VRCX-0"
+                "quit": "Quit VRCX_DLC0"
             },
             "view": {
                 "title": "View",
@@ -1019,7 +1019,7 @@
                 "sendFeedback": "Send Feedback",
                 "reportIssue": "Report Issue on GitHub",
                 "openDevtools": "Open DevTools",
-                "supportVrcx": "Support VRCX-0"
+                "supportVrcx": "Support VRCX_DLC0"
             }
         }
     },
@@ -1060,7 +1060,8 @@
         "settings": "Settings",
         "expand_nav": "Expand Navigation",
         "collapse_nav": "Collapse Navigation",
-        "toggle_theme": "Toggle Theme"
+        "toggle_theme": "Toggle Theme",
+        "explore_instances": "Explore Instances"
     },
     "nav_menu": {
         "changelog": "Changelog",
@@ -1183,10 +1184,10 @@
         "devkit_build_badge": "Dev Kit",
         "settings": "Settings",
         "check_updates": "Check for Updates",
-        "restart": "Restart VRCX-0",
+        "restart": "Restart VRCX_DLC0",
         "start_background_mode": "Switch to Background Mode",
         "logout": "Sign Out",
-        "quit": "Quit VRCX-0",
+        "quit": "Quit VRCX_DLC0",
         "quick_search": "Quick Search",
         "keyboard_shortcuts": "Keyboard Shortcuts",
         "show_friends_sidebar": "Show Friends Sidebar",
@@ -1201,7 +1202,7 @@
             "open_notification_center": "Open notification center",
             "open_notification_history": "View notification history",
             "open_assistant": "Open AI Assistant",
-            "always_on_top": "Keeps the VRCX-0 window above other windows.",
+            "always_on_top": "Keeps the VRCX_DLC0 window above other windows.",
             "sidebar_mode": "Shrinks the window to a narrow strip with just the friends list, handy to keep at the edge of the screen while idling.",
             "sidebar_mode_blocked": "A task is still running. You can switch once it finishes."
         },
@@ -1214,12 +1215,12 @@
         "report_issue": "Report Issue on GitHub",
         "community": "Community",
         "open_source_licenses": "Third-Party Notices",
-        "about": "About VRCX-0",
+        "about": "About VRCX_DLC0",
         "messages": {
             "zoom_failed": "Failed to apply zoom",
             "zoom_level": "Zoom: {value}",
-            "logout_failed": "Failed to sign out of VRCX-0",
-            "restart_failed": "Failed to restart VRCX-0",
+            "logout_failed": "Failed to sign out of VRCX_DLC0",
+            "restart_failed": "Failed to restart VRCX_DLC0",
             "open_devtools_failed": "Failed to open DevTools"
         },
         "label": {
@@ -1242,8 +1243,8 @@
             "checking": "Checking shortcut",
             "background_hint": "Hiding uses the Background Mode and delay settings.",
             "global": "Global",
-            "title": "Show / Hide VRCX-0",
-            "description": "Show or hide VRCX-0 from any app. VRCX-0 keeps running when hidden.",
+            "title": "Show / Hide VRCX_DLC0",
+            "description": "Show or hide VRCX_DLC0 from any app. VRCX_DLC0 keeps running when hidden.",
             "configure": "Set Global Shortcut",
             "unset": "Not set",
             "inactive": "Not active",
@@ -1304,14 +1305,14 @@
         },
         "setup": {
             "create_title": "Set a lock password",
-            "create_description": "The lock hides VRCX-0 behind this 4-digit password while it keeps running. It is not encryption — it only keeps someone at your PC from browsing around.",
+            "create_description": "The lock hides VRCX_DLC0 behind this 4-digit password while it keeps running. It is not encryption — it only keeps someone at your PC from browsing around.",
             "change_title": "Change lock password",
             "change_description": "Enter your current lock password, then choose a new one.",
             "clear_title": "Remove lock password",
-            "clear_description": "Confirm it is you with your VRChat account password or a QR code to remove the lock password. The account password is only checked against the copy saved locally in VRCX-0; nothing is sent to the VRChat servers."
+            "clear_description": "Confirm it is you with your VRChat account password or a QR code to remove the lock password. The account password is only checked against the copy saved locally in VRCX_DLC0; nothing is sent to the VRChat servers."
         },
         "recover": {
-            "description": "Enter your VRChat account password to remove the lock. It is only checked against the password saved locally in VRCX-0; nothing is sent to the VRChat servers.",
+            "description": "Enter your VRChat account password to remove the lock. It is only checked against the password saved locally in VRCX_DLC0; nothing is sent to the VRChat servers.",
             "method_password": "Account password",
             "method_qr": "QR verification",
             "password_unavailable": "This account has no saved password. Use QR verification instead.",
@@ -1319,7 +1320,7 @@
         },
         "settings": {
             "label": "Privacy Lock",
-            "description": "Hide the window behind a lock password while VRCX-0 keeps recording. Lock from the tray menu or the lock button at the top of the sidebar.",
+            "description": "Hide the window behind a lock password while VRCX_DLC0 keeps recording. Lock from the tray menu or the lock button at the top of the sidebar.",
             "status_set": "Password set",
             "status_unset": "No password"
         },
@@ -1492,8 +1493,8 @@
         }
     },
     "support_vrcx": {
-        "title": "Support VRCX-0",
-        "description": "Support future VRCX-0 development through GitHub Sponsors or Ko-fi."
+        "title": "Support VRCX_DLC0",
+        "description": "Support future VRCX_DLC0 development through GitHub Sponsors or Ko-fi."
     },
     "view": {
         "login": {
@@ -1539,7 +1540,7 @@
             },
             "expired_account": {
                 "title": "{name}'s session has expired",
-                "description": "No password is saved for this account, so VRCX-0 will not sign in again automatically. Enter your password or scan a new QR code."
+                "description": "No password is saved for this account, so VRCX_DLC0 will not sign in again automatically. Enter your password or scan a new QR code."
             },
             "tagline": "A desktop companion for VRChat: friend feed, game log, favorites",
             "unofficial": "Not an official VRChat product",
@@ -1654,9 +1655,9 @@
                 "no_feed_rows_match_the_current_filters": "No feed entries match the current filters"
             },
             "first_run_tip": {
-                "title": "Welcome to VRCX-0",
-                "description": "Friend activity and game history are saved only while VRCX-0 is running. To bring over earlier history, import your VRCX data or VRChat log files.",
-                "description_without_logs": "Friend activity is saved only while VRCX-0 is running. To bring over earlier history, import your VRCX data.",
+                "title": "Welcome to VRCX_DLC0",
+                "description": "Friend activity and game history are saved only while VRCX_DLC0 is running. To bring over earlier history, import your VRCX data or VRChat log files.",
+                "description_without_logs": "Friend activity is saved only while VRCX_DLC0 is running. To bring over earlier history, import your VRCX data.",
                 "dismiss": "Got it"
             },
             "toast": {
@@ -2019,7 +2020,7 @@
         },
         "friend_avatars": {
             "header": "Friends' Avatars",
-            "description": "Browse avatars each friend has been seen wearing, classified into public and private. Data only covers avatar changes observed while VRCX-0 was running.",
+            "description": "Browse avatars each friend has been seen wearing, classified into public and private. Data only covers avatar changes observed while VRCX_DLC0 was running.",
             "select_hint_title": "Pick a friend",
             "select_hint": "Select a friend to view the avatars they have worn.",
             "select_friend": "Select a friend…",
@@ -2029,7 +2030,7 @@
             "no_results": "No avatars match the current search or filter.",
             "summary": "{name} has worn {total} avatars",
             "empty_title": "No avatar records",
-            "empty": "No avatar records for this friend yet. Avatar changes observed while VRCX-0 runs will appear here.",
+            "empty": "No avatar records for this friend yet. Avatar changes observed while VRCX_DLC0 runs will appear here.",
             "loading": "Loading avatars…",
             "current_badge": "Current",
             "public_badge": "Public",
@@ -2045,7 +2046,7 @@
         },
         "friend_worlds": {
             "header": "Friends' Worlds",
-            "description": "Browse the worlds each friend has been seen playing, with time spent and visit counts. Data only covers observations made while VRCX-0 was running.",
+            "description": "Browse the worlds each friend has been seen playing, with time spent and visit counts. Data only covers observations made while VRCX_DLC0 was running.",
             "select_friend": "Select a friend…",
             "no_matches": "No matching friends",
             "sort_time": "By time",
@@ -2258,7 +2259,7 @@
                     "listed_description": "Let other people discover this collection on the homepage. If turned off, anyone with the share link can still view it.",
                     "include_notes": "Include my notes",
                     "include_notes_description": "Copy your local world notes to the shared page as comments. You can edit them later on the website.",
-                    "account_connection": "Shares are connected to the VRChat account currently signed in to VRCX-0. No separate website sign-in is required; sharing is provided by VRCX-0, not VRChat.",
+                    "account_connection": "Shares are connected to the VRChat account currently signed in to VRCX_DLC0. No separate website sign-in is required; sharing is provided by VRCX_DLC0, not VRChat.",
                     "worlds": "{count}/{total} worlds ready",
                     "truncated": "First {cap} worlds only.",
                     "share_url": "Share link",
@@ -2455,7 +2456,7 @@
             },
             "action_scope": {
                 "vrchat": "Runs on VRChat",
-                "local": "Only changes VRCX-0's local data"
+                "local": "Only changes VRCX_DLC0's local data"
             },
             "success": {
                 "friend_request_accepted": "Friend request accepted",
@@ -2780,7 +2781,7 @@
             "export": {
                 "header": "Export",
                 "export_notes": "Export Local Notes to VRChat",
-                "export_notes_description": "Export your VRCX-0 notes to VRChat notes",
+                "export_notes_description": "Export your VRCX_DLC0 notes to VRChat notes",
                 "discord_names": "Discord Names",
                 "export_friend_list": "Export Friends List",
                 "export_own_avatars": "Export My Avatars"
@@ -2802,8 +2803,8 @@
             },
             "shortcuts": {
                 "header": "Folders",
-                "vrcx_data": "VRCX-0 Data",
-                "vrcx_data_description": "Open the VRCX-0 data folder",
+                "vrcx_data": "VRCX_DLC0 Data",
+                "vrcx_data_description": "Open the VRCX_DLC0 data folder",
                 "vrchat_data": "VRChat Data",
                 "vrchat_data_description": "Open the VRChat data folder",
                 "crash_dumps": "Crash Dumps",
@@ -3173,7 +3174,7 @@
             "llm_endpoints": {
                 "title": "LLM Endpoints",
                 "description": "Shared OpenAI-compatible connections for Social AI and translation.",
-                "follow_custom_proxy": "Use VRCX-0 Custom Proxy",
+                "follow_custom_proxy": "Use VRCX_DLC0 Custom Proxy",
                 "follow_custom_proxy_description": "LLM requests use it when configured; otherwise, the system proxy applies.",
                 "add": "Add endpoint",
                 "empty_description": "Add an OpenAI-compatible endpoint for Social AI and OpenAI-compatible translation.",
@@ -3445,7 +3446,7 @@
                 "interaction": {
                     "header": "Interaction",
                     "auto_decline_friend_requests": "Auto-decline friend requests from people you've never met",
-                    "auto_decline_friend_requests_description": "Declines a friend request when VRCX-0's game log has no record of you ever being in the same instance as the sender. Encounters from before you used VRCX-0, or while the game log was off, aren't recorded, so someone you have met may still be declined."
+                    "auto_decline_friend_requests_description": "Declines a friend request when VRCX_DLC0's game log has no record of you ever being in the same instance as the sender. Encounters from before you used VRCX_DLC0, or while the game log was off, aren't recorded, so someone you have met may still be declined."
                 },
                 "favorites": {
                     "header": "Favorites"
@@ -3517,7 +3518,7 @@
                 },
                 "test_mode": {
                     "header": "Overlay Test",
-                    "description": "Forces the wrist overlay and HMD notification to show a test card so you can check placement, size and opacity while wearing the headset. It is never saved and turns off when VRCX-0 restarts.",
+                    "description": "Forces the wrist overlay and HMD notification to show a test card so you can check placement, size and opacity while wearing the headset. It is never saved and turns off when VRCX_DLC0 restarts.",
                     "force_display": "Force Overlay Display",
                     "requires_steamvr": "Requires SteamVR to be running."
                 }
@@ -3534,11 +3535,11 @@
             "integrations": {
                 "mcp_server": {
                     "header": "MCP Server",
-                    "description": "Let trusted MCP clients access your VRCX-0 data. Localhost only by default.",
+                    "description": "Let trusted MCP clients access your VRCX_DLC0 data. Localhost only by default.",
                     "enable": "Enable MCP server",
                     "enable_description": "Start a token-protected MCP server on localhost.",
                     "connect_client": "Connect AI tools",
-                    "connect_client_description": "Add VRCX-0 to Claude, Cherry Studio, Codex, and other AI tools so they can read your social data.",
+                    "connect_client_description": "Add VRCX_DLC0 to Claude, Cherry Studio, Codex, and other AI tools so they can read your social data.",
                     "connect_client_action": "Connect",
                     "connect_dialog_description": "Pick the AI tool you use and follow its steps.",
                     "client_other": "Other clients",
@@ -3581,7 +3582,7 @@
                 },
                 "integration_api": {
                     "header": "Integration API",
-                    "description": "Share selected VRCX-0 information with trusted apps. The server only listens while VRChat is running.",
+                    "description": "Share selected VRCX_DLC0 information with trusted apps. The server only listens while VRChat is running.",
                     "enable": "Enable Integration API",
                     "enable_description": "Start a token-protected WebSocket stream when VRChat is running.",
                     "information_types": "Shared information",
@@ -3642,13 +3643,13 @@
                     "network_header": "Login & Network",
                     "startup": "Start at Windows Startup",
                     "startup_system": "Start at System Startup",
-                    "startup_system_description": "Creates a desktop autostart entry that launches VRCX-0 with --autostart.",
+                    "startup_system_description": "Creates a desktop autostart entry that launches VRCX_DLC0 with --autostart.",
                     "minimized": "Start Minimized at System Startup",
                     "tray": "Minimize to Tray When Closing",
                     "tray_description": "Close to the system tray instead of quitting.",
                     "system_window_frame": "Window Compatibility Mode",
                     "system_window_frame_description": "Use the standard system window style. Turn this on if you see flickering or the desktop showing through.",
-                    "system_window_frame_saved": "Saved. Restart VRCX-0 to apply.",
+                    "system_window_frame_saved": "Saved. Restart VRCX_DLC0 to apply.",
                     "system_window_frame_restart_now": "Restart now",
                     "background_mode": "Background Mode in Tray",
                     "background_mode_description": "Saves ~90% memory while in the tray. Some page states may reset when restored.",
@@ -3659,7 +3660,7 @@
                     "auto_install_updates_on_startup_description": "Automatically download and install updates when the app starts.",
                     "check_for_updates_and_update": "Check for Updates and Update",
                     "update_check_disabled": "Disabled",
-                    "update_check_disabled_build_description": "This special build has update checks disabled. Use your package manager or contact the maintainer to update VRCX-0.",
+                    "update_check_disabled_build_description": "This special build has update checks disabled. Use your package manager or contact the maintainer to update VRCX_DLC0.",
                     "proxy": "Proxy Settings"
                 },
                 "favorites": {
@@ -3698,7 +3699,7 @@
                     "font_family_custom_secondary": "Fallback font (optional)",
                     "font_family_custom_secondary_description": "Used when the app font does not contain a character.",
                     "font_family_custom_detection_unavailable_title": "Installed fonts unavailable",
-                    "font_family_custom_detection_unavailable": "VRCX-0 could not read the fonts installed on this device. Enter a CSS font stack instead.",
+                    "font_family_custom_detection_unavailable": "VRCX_DLC0 could not read the fonts installed on this device. Enter a CSS font stack instead.",
                     "font_family_custom_detection_unavailable_toast": "Installed fonts are unavailable. Use a CSS font stack instead.",
                     "font_family_custom_mode_label": "Font source",
                     "font_family_custom_mode_installed": "Installed fonts",
@@ -3737,7 +3738,7 @@
                     "table_page_sizes_error": "Page size must be a number between 1 and 1000",
                     "show_notification_icon_dot": "Tray Notification Dot",
                     "show_taskbar_icon_dot": "Taskbar Notification Dot",
-                    "show_taskbar_icon_dot_description": "Show a red dot on the VRCX-0 taskbar button while notifications are unread.",
+                    "show_taskbar_icon_dot_description": "Show a red dot on the VRCX_DLC0 taskbar button while notifications are unread.",
                     "striped_data_table_mode": "Striped Tables",
                     "reduced_motion_and_blur": "Reduce Effects",
                     "reduced_motion_and_blur_description": "Turn off animations, transitions, and background blur for better performance on lower-end devices.",
@@ -3797,7 +3798,7 @@
                     "vrchat_notes": "VRChat Notes",
                     "vrchat_notes_description": "Shows notes stored in VRChat",
                     "vrcx_memos": "Local Notes",
-                    "vrcx_memos_description": "Shows local notes saved in VRCX-0",
+                    "vrcx_memos_description": "Shows local notes saved in VRCX_DLC0",
                     "recent_action_cooldown": "Recent Action Icon",
                     "recent_action_cooldown_description": "Show a clock icon on recent invite and request actions."
                 },
@@ -3854,7 +3855,7 @@
                     },
                     "do_not_disturb": {
                         "header": "Do Not Disturb",
-                        "description": "Temporarily pauses desktop notifications, TTS, XSOverlay, OVR Toolkit, and VRCX-0 HMD popups. The wrist overlay feed and notification history keep working. Webhooks keep sending unless Pause During Do Not Disturb is on in Webhook Notifications.",
+                        "description": "Temporarily pauses desktop notifications, TTS, XSOverlay, OVR Toolkit, and VRCX_DLC0 HMD popups. The wrist overlay feed and notification history keep working. Webhooks keep sending unless Pause During Do Not Disturb is on in Webhook Notifications.",
                         "end_on_game_start": "Turn off when VRChat starts",
                         "end_on_game_start_description": "Only applies when VRChat changes from stopped to running. You can turn Do Not Disturb on again while playing.",
                         "busy_status": "Turn on while your status is Do Not Disturb",
@@ -3909,7 +3910,7 @@
                         "pause_with_do_not_disturb": "Pause During Do Not Disturb",
                         "pause_with_do_not_disturb_description": "While Do Not Disturb is on, notification webhooks stop too. Your VRChat Do Not Disturb status and the privacy lock don’t stop webhooks. Sign-in failure notifications are still sent.",
                         "auth_events_enabled": "Send Automatic Sign-In Failure Notifications",
-                        "auth_events_description": "Send a notification when VRCX-0 cannot automatically restore a dropped background sign-in.",
+                        "auth_events_description": "Send a notification when VRCX_DLC0 cannot automatically restore a dropped background sign-in.",
                         "url": "Webhook URL",
                         "url_placeholder": "https://example.com/webhook",
                         "format": "Payload Format",
@@ -3929,10 +3930,10 @@
                         "delivery_contract_title": "How delivery works",
                         "delivery_contract_http": "Only HTTP 2xx counts as success. Each attempt times out after 10 seconds, response bodies are limited to 64 KiB, and transient failures are retried up to twice.",
                         "delivery_contract_auth": "Field selection and activity filters apply only to activity notifications. Automatic sign-in failure alerts always use a fixed, minimal payload and have their own switch.",
-                        "delivery_contract_queue": "Pending deliveries are kept in memory only. If too many queue up, some events may be dropped, and nothing is retried after VRCX-0 restarts. Delivery status also resets on restart.",
-                        "delivery_contract_secret": "Webhook URLs often contain credentials. Treat this URL as a secret and protect the local VRCX-0 profile and its backups.",
+                        "delivery_contract_queue": "Pending deliveries are kept in memory only. If too many queue up, some events may be dropped, and nothing is retried after VRCX_DLC0 restarts. Delivery status also resets on restart.",
+                        "delivery_contract_secret": "Webhook URLs often contain credentials. Treat this URL as a secret and protect the local VRCX_DLC0 profile and its backups.",
                         "examples_title": "Webhook Payload Fields and Examples",
-                        "examples_description": "Choose Generic JSON fields and inspect what VRCX-0 sends for each webhook payload format.",
+                        "examples_description": "Choose Generic JSON fields and inspect what VRCX_DLC0 sends for each webhook payload format.",
                         "comments_note": "The examples show the request body shape; the field notes here explain usage and are not sent.",
                         "generic_example": "Generic JSON example",
                         "discord_example": "Discord example",
@@ -4015,12 +4016,12 @@
                         "quit_description": "After VRChat exits, close any VRChat processes that are still running.",
                         "focus_on_join_header": "Bring VRChat to the front",
                         "focus_on_join_description": "Switch to VRChat when you join an instance. Desktop mode only.",
-                        "deep_link_registration": "Open VRCX-0 links",
-                        "deep_link_registered": "VRCX-0 links are set to open in VRCX-0 for this user.",
-                        "deep_link_not_registered": "This system is not set up to open VRCX-0 links, or the setup points to an invalid installation.",
+                        "deep_link_registration": "Open VRCX_DLC0 links",
+                        "deep_link_registered": "VRCX_DLC0 links are set to open in VRCX_DLC0 for this user.",
+                        "deep_link_not_registered": "This system is not set up to open VRCX_DLC0 links, or the setup points to an invalid installation.",
                         "deep_link_repair": "Fix",
-                        "deep_link_repair_success": "VRCX-0 links can now be opened",
-                        "deep_link_repair_failed": "Could not fix VRCX-0 link opening"
+                        "deep_link_repair_success": "VRCX_DLC0 links can now be opened",
+                        "deep_link_repair_failed": "Could not fix VRCX_DLC0 link opening"
                     },
                     "storage": {
                         "header": "Storage & cleanup",
@@ -4031,7 +4032,7 @@
                         "cache_header": "Clean VRChat cache automatically",
                         "cache_description": "Remove old VRChat asset cache data when VRChat closes.",
                         "keep_avatar_data": "Keep avatar history for",
-                        "avatar_cleanup_description": "Checked weekly when VRCX-0 starts."
+                        "avatar_cleanup_description": "Checked weekly when VRCX_DLC0 starts."
                     },
                     "troubleshooting": {
                         "header": "Troubleshooting",
@@ -4052,11 +4053,11 @@
                     "import_recovery": {
                         "header": "Import & recovery",
                         "import_from_vrcx": "Import from VRCX",
-                        "description": "Replace the current VRCX-0 configuration and database with data from the default VRCX data folder.",
+                        "description": "Replace the current VRCX_DLC0 configuration and database with data from the default VRCX data folder.",
                         "review": "Review import",
                         "game_log": {
                             "label": "Import Game Log from VRChat logs",
-                            "description": "Restores Game Log history from periods when VRCX-0 was not running, using VRChat's local log files. Existing records are skipped.",
+                            "description": "Restores Game Log history from periods when VRCX_DLC0 was not running, using VRChat's local log files. Existing records are skipped.",
                             "select": "Choose log files",
                             "dialog_title": "Import Game Log",
                             "integrity_notice": "Select original log files generated by VRChat on this computer. Modified or incomplete logs, or logs created in a different time zone, will have shifted timestamps, and duplicate records cannot be detected.",
@@ -4084,7 +4085,7 @@
                     "usage_data": {
                         "header": "Usage data",
                         "share": "Share anonymous usage data",
-                        "description": "Share only the anonymous information needed to help improve VRCX-0."
+                        "description": "Share only the anonymous information needed to help improve VRCX_DLC0."
                     },
                     "danger": {
                         "avatar_history": "Avatar history",
@@ -4107,11 +4108,11 @@
                         "description": "Automatically clean up old cache data when closing VRChat."
                     },
                     "improvement": {
-                        "header": "Help Improve VRCX-0"
+                        "header": "Help Improve VRCX_DLC0"
                     },
                     "anonymous_usage_telemetry": {
                         "header": "Collect Anonymous Usage Information",
-                        "description": "Collect only necessary anonymous information to help improve VRCX-0."
+                        "description": "Collect only necessary anonymous information to help improve VRCX_DLC0."
                     },
                     "save_instance_prints_to_file": {
                         "header": "Save Instance Prints to File",
@@ -4129,7 +4130,7 @@
                     },
                     "delete_all_screenshot_metadata": {
                         "button": "Remove Screenshot Metadata",
-                        "ask": "Are you sure you want to delete all VRChat & VRCX-0 screenshot metadata from your VRChat Pictures folder?",
+                        "ask": "Are you sure you want to delete all VRChat & VRCX_DLC0 screenshot metadata from your VRChat Pictures folder?",
                         "confirm": "This permanently deletes all screenshot metadata and cannot be undone. This includes all prints, subfolders, and other files in your VRChat Pictures folder. Back up anything important before proceeding.",
                         "confirm_yes": "Yes",
                         "confirm_no": "No"
@@ -4169,13 +4170,13 @@
                         "choose": "Choose Folder",
                         "reset": "Reset to Default",
                         "restart": "Restart",
-                        "restart_hint": "Changes apply after restarting VRCX-0.",
+                        "restart_hint": "Changes apply after restarting VRCX_DLC0.",
                         "source_cli": "Command line override",
                         "source_persisted": "custom folder",
                         "source_default": "default folder",
                         "cli_override": "This launch is using --data-dir. Start without the command-line override to change the saved directory.",
-                        "saved_restart_required": "Data directory saved. Restart VRCX-0 to apply it.",
-                        "reset_saved": "Data directory reset. Restart VRCX-0 to apply it.",
+                        "saved_restart_required": "Data directory saved. Restart VRCX_DLC0 to apply it.",
+                        "reset_saved": "Data directory reset. Restart VRCX_DLC0 to apply it.",
                         "failed_to_load": "Failed to load data directory settings."
                     },
                     "cache_debug": {
@@ -4221,19 +4222,19 @@
                         "purge_confirm_title": "Purge Avatar History",
                         "purge_confirm_description_1": "This will permanently delete avatar history from the database and reclaim disk space.",
                         "purge_confirm_description_2": "This action cannot be undone!",
-                        "purge_confirm_description_3": "VRCX-0 will restart after the operation completes.",
+                        "purge_confirm_description_3": "VRCX_DLC0 will restart after the operation completes.",
                         "purge_confirm_alert": "It is strongly recommended to back up your database file before proceeding!",
                         "purge_confirm_button": "Purge & Restart",
                         "purge_complete": "Avatar history purged. Restarting",
                         "purge_failed": "Purge failed: {error}",
                         "purge_optimization_failed": "Avatar history was purged, but the database could not be optimized: {error}",
                         "legacy_migration": "Migrate VRCX Data",
-                        "legacy_migration_description": "Replace the current VRCX-0 configuration and database with data from the fixed VRCX data folder.",
-                        "legacy_migration_confirm_title": "Replace VRCX-0 data with VRCX data?",
-                        "legacy_migration_confirm_description": "This deletes the current VRCX-0 settings and local database and replaces them with the data from:\n{path}\n\nVRCX-0 will restart to finish the migration. The original VRCX data will not be modified.",
+                        "legacy_migration_description": "Replace the current VRCX_DLC0 configuration and database with data from the fixed VRCX data folder.",
+                        "legacy_migration_confirm_title": "Replace VRCX_DLC0 data with VRCX data?",
+                        "legacy_migration_confirm_description": "This deletes the current VRCX_DLC0 settings and local database and replaces them with the data from:\n{path}\n\nVRCX_DLC0 will restart to finish the migration. The original VRCX data will not be modified.",
                         "legacy_migration_confirm": "Migrate and Restart",
                         "legacy_migration_not_available": "No supported VRCX database was found.",
-                        "legacy_migration_restart_manually": "Migration is ready. Restart VRCX-0 to complete it.",
+                        "legacy_migration_restart_manually": "Migration is ready. Restart VRCX_DLC0 to complete it.",
                         "legacy_migration_failed": "Failed to start VRCX migration: {error}"
                     },
                     "user_content": {
@@ -4286,7 +4287,7 @@
                 "value_value": "{value} {value2}"
             },
             "restart_pending": {
-                "description": "Some changes take effect after VRCX-0 restarts.",
+                "description": "Some changes take effect after VRCX_DLC0 restarts.",
                 "restart_now": "Restart now"
             },
             "field": {
@@ -4342,6 +4343,18 @@
                     "discovery": {
                         "enable": "Discover Worlds Anonymously",
                         "enable_description": "Only your current world ID is reported; your user ID, instance ID, friends, rosters, and location history are never uploaded."
+                    },
+                    "status": {
+                        "label": "Reporting Status",
+                        "off": "Off",
+                        "not_configured": "License key not configured",
+                        "idle": "Idle (nothing to report)",
+                        "sending": "Reporting…",
+                        "ok": "Reported",
+                        "retrying": "Network error, retrying with backoff",
+                        "deferred": "Skipped this cycle, will retry later",
+                        "rejected": "License rejected, reporting stopped",
+                        "last_success": "Last successful report"
                     }
                 },
                 "features": {
@@ -4356,8 +4369,7 @@
                 "onboarding": {
                     "header": "Onboarding Guide",
                     "replay_label": "Replay the feature guide:",
-                    "replay_button": "Replay Guide",
-                    "coming_soon": "Coming soon"
+                    "replay_button": "Replay Guide"
                 }
             }
         },
@@ -4468,8 +4480,8 @@
                 "no_players_reconstructed_for_this_instance_yet": "No current players found yet",
                 "enable_game_log_ingestion_in_settings_before_current_players_can_be_reconstructed": "Enable game log in Settings to see current players.",
                 "start_vrchat_and_let_vrcx_receive_game_log_events_before_this_page_can_rebuild_the_current_instance": "Start VRChat and join an instance. Players in the same instance will appear here, and the list will update as people join or leave.",
-                "stay_in_the_instance_until_local_join_leave_events_are_recorded": "Stay in the instance until VRCX-0 detects player activity. This list will update automatically.",
-                "current_players_follow_live_instance_locations": "Current players will appear after VRCX-0 detects your next location.",
+                "stay_in_the_instance_until_local_join_leave_events_are_recorded": "Stay in the instance until VRCX_DLC0 detects player activity. This list will update automatically.",
+                "current_players_follow_live_instance_locations": "Current players will appear after VRCX_DLC0 detects your next location.",
                 "local_join_leave_history_has_no_current_players": "The local join/leave history does not have any current players for the active location yet."
             },
             "label": {
@@ -4777,7 +4789,7 @@
             },
             "source": {
                 "built_in": "Default",
-                "built_in_description": "Use VRCX-0's default light and dark themes.",
+                "built_in_description": "Use VRCX_DLC0's default light and dark themes.",
                 "background": "Background image",
                 "community": "Community theme"
             },
@@ -4907,16 +4919,16 @@
             },
             "empty": {
                 "title": "Nothing recorded yet",
-                "description": "Keep VRCX-0 running while you play VRChat, and your activity will show up here.",
+                "description": "Keep VRCX_DLC0 running while you play VRChat, and your activity will show up here.",
                 "window_title": "Nothing recorded in this period",
-                "unsupported": "VRCX-0 can't read VRChat's game logs on this platform, so activity isn't recorded here.",
-                "unavailable": "VRCX-0 couldn't find VRChat's log folder, so new activity isn't being recorded. You can import existing log files instead."
+                "unsupported": "VRCX_DLC0 can't read VRChat's game logs on this platform, so activity isn't recorded here.",
+                "unavailable": "VRCX_DLC0 couldn't find VRChat's log folder, so new activity isn't being recorded. You can import existing log files instead."
             },
             "error": {
                 "failed_to_load": "Could not load your activity"
             },
             "caveat": {
-                "recorded_since": "Activity is only recorded while VRCX-0 is running (since {date})."
+                "recorded_since": "Activity is only recorded while VRCX_DLC0 is running (since {date})."
             },
             "worlds": {
                 "visit_count": "{count} visits",
@@ -4969,7 +4981,7 @@
                 "photo_count_other": "{count} screenshots",
                 "empty": {
                     "title": "No visits recorded yet",
-                    "description": "Keep VRCX-0 running while you play VRChat. Each visit shows up here once you leave the world.",
+                    "description": "Keep VRCX_DLC0 running while you play VRChat. Each visit shows up here once you leave the world.",
                     "filtered_title": "No visits in this date range"
                 },
                 "all_dates": "All dates",
@@ -5040,6 +5052,23 @@
                 "license_invalid": "DLCX license rejected (401); realtime stream stopped",
                 "license_expired": "DLCX license expired or revoked (403); realtime stream stopped"
             }
+        },
+        "explore_instances": {
+            "shelf": {
+                "discover": "Discover",
+                "discover_subtitle": "Public instances recommended by VRChat",
+                "active": "Active instances",
+                "active_subtitle": "The busiest public instances right now",
+                "live_events": "Happening now",
+                "live_events_subtitle": "Group events happening now",
+                "upcoming_events": "Upcoming events",
+                "upcoming_events_subtitle": "Group events starting soon"
+            },
+            "load_failed": "Failed to load this shelf",
+            "no_results": "Nothing here right now",
+            "scroll_left": "Scroll tabs left",
+            "scroll_right": "Scroll tabs right",
+            "friends_in_instance": "Friends in this instance"
         }
     },
     "dialog": {
@@ -5082,8 +5111,8 @@
             "run_error_elevation_required": "Administrator permission is required (Windows error {code}). Turn on “Run as administrator”.",
             "run_error_elevation_cancelled": "Administrator permission was cancelled (Windows error {code}).",
             "run_error_failed": "The app could not be started.",
-            "stop_locked_steam": "Launched by Steam; VRCX-0 can’t close it.",
-            "stop_locked_admin": "Runs as administrator; VRCX-0 can’t close it.",
+            "stop_locked_steam": "Launched by Steam; VRCX_DLC0 can’t close it.",
+            "stop_locked_admin": "Runs as administrator; VRCX_DLC0 can’t close it.",
             "remove_app": "Remove app",
             "remove_confirm": "Remove {name} from App Launcher?",
             "name_required": "Name is required",
@@ -5111,7 +5140,7 @@
                 "hidden": "Hidden",
                 "visible": "Visible",
                 "visibility": "Visibility",
-                "developer": "VRCX-0 Developer"
+                "developer": "VRCX_DLC0 Developer"
             },
             "actions": {
                 "invite": "Invite",
@@ -5292,7 +5321,15 @@
                 },
                 "view": {
                     "list": "List"
-                }
+                },
+                "official_unavailable_notice": "The official mutual friends API is unavailable (the user hides shared connections, or it returned 403/404).",
+                "official_source_hint": "Official mutual friends",
+                "official_badge": "Official",
+                "cloud_fallback_hint": "Co-seen relationships inferred from cloud observations (not official friend data)",
+                "cloud_badge": "Cloud",
+                "cloud_connection_stats": "{count} times together · {lastSeen}",
+                "cloud_last_seen_unknown": "unknown time",
+                "cloud_unavailable_notice": "Cloud data is unavailable (isolation list or network), so no cloud relationships are shown."
             },
             "activity": {
                 "header": "Activity",
@@ -5637,8 +5674,8 @@
                 "copy_url": "Copy URL",
                 "url": "VRChat URL",
                 "vrcx_url": "Share Link",
-                "vrcx_url_description": "This link opens directly in the VRCX-0 app",
-                "vrcx_share_text": "Open world “{name}” in VRCX-0: {url}",
+                "vrcx_url_description": "This link opens directly in the VRCX_DLC0 app",
+                "vrcx_share_text": "Open world “{name}” in VRCX_DLC0: {url}",
                 "copy_vrcx_url": "Copy Share Link",
                 "youtube_preview": "YouTube Preview",
                 "author_tags": "Author Tags",
@@ -5865,8 +5902,8 @@
                 "url": "VRChat Link",
                 "copy_url": "Copy URL",
                 "vrcx_url": "Share Link",
-                "vrcx_url_description": "This link opens directly in the VRCX-0 app",
-                "vrcx_share_text": "Open avatar “{name}” in VRCX-0: {url}",
+                "vrcx_url_description": "This link opens directly in the VRCX_DLC0 app",
+                "vrcx_share_text": "Open avatar “{name}” in VRCX_DLC0: {url}",
                 "copy_vrcx_url": "Copy Share Link",
                 "created_at": "Created At",
                 "last_updated": "Last Updated",
@@ -6414,7 +6451,7 @@
             "header": "Launch",
             "short_url": "Short URL",
             "share": "Share",
-            "share_description": "Copy the VRCX-0 share link. Anyone who opens it gets a preview and can open the instance in the client.",
+            "share_description": "Copy the VRCX_DLC0 share link. Anyone who opens it gets a preview and can open the instance in the client.",
             "more_copy_options": "More copy options",
             "invite": "Invite",
             "open_ingame": "Open in-game",
@@ -6438,7 +6475,7 @@
             "profile": {
                 "toggle": "Launch profile",
                 "input": "Profile number",
-                "hint": "Starts another VRChat client with --profile. Each profile keeps its own login. Replaces any --profile in Launch Options. Do not put --profile in Steam launch options; VRCX-0 cannot see it.",
+                "hint": "Starts another VRChat client with --profile. Each profile keeps its own login. Replaces any --profile in Launch Options. Do not put --profile in Steam launch options; VRCX_DLC0 cannot see it.",
                 "already_running": "Profile {profile} is already running. Launching it again would sign that client out."
             },
             "tile": {
@@ -6560,14 +6597,14 @@
         },
         "note_export": {
             "header": "Note Export",
-            "description1": "This process will export all of your VRCX-0 local notes and import them into VRChat notes.",
+            "description1": "This process will export all of your VRCX_DLC0 local notes and import them into VRChat notes.",
             "description2": "Be warned of the following limitations:",
             "description3": "- VRChat limits how quickly notes can be updated, so exporting may take a while.",
             "description4": "- Character limit of 256 per note.",
             "description5": "- Profanity filter applies.",
             "description6": "- Line breaks aren't supported and will be replaced with spaces.",
             "description7": "- This will overwrite any existing VRChat notes for these users.",
-            "description8": "- Any edits made here won't affect VRCX-0 local notes, but will affect VRChat notes once exported.",
+            "description8": "- Any edits made here won't affect VRCX_DLC0 local notes, but will affect VRChat notes once exported.",
             "refresh": "Refresh",
             "export": "Export",
             "cancel": "Cancel",
@@ -6768,7 +6805,7 @@
             "people_match_all": "Together",
             "people_match_any": "Any of them",
             "without_people": "{count} without a player list",
-            "without_people_hint": "These screenshots were taken while VRCX-0 wasn’t running, so they don’t record who was there and never match a people filter.",
+            "without_people_hint": "These screenshots were taken while VRCX_DLC0 wasn’t running, so they don’t record who was there and never match a people filter.",
             "fullscreen": "View fullscreen",
             "filmstrip": "Filmstrip",
             "timeline": "Timeline",
@@ -6784,7 +6821,7 @@
             "world_album_count": "{count} worlds",
             "people_album_count": "{count} people",
             "empty_albums": "Nothing to group yet",
-            "empty_albums_description": "Screenshots taken while VRCX-0 is running record the world and who was there."
+            "empty_albums_description": "Screenshots taken while VRCX_DLC0 is running record the world and who was there."
         },
         "set_avatar_styles": {
             "header": "Set Avatar Styles",
@@ -7274,13 +7311,13 @@
             "failed_to_load_emojis": "Failed to load emojis"
         },
         "vrcx_updater": {
-            "latest_version": "VRCX-0 is up to date",
+            "latest_version": "VRCX_DLC0 is up to date",
             "ready_for_update": "Update {value} is ready",
             "channel": {
                 "label": "Update channel",
                 "stable": "Stable",
                 "beta": "Beta",
-                "description": "VRCX-0 only checks for updates in the installed channel.",
+                "description": "VRCX_DLC0 only checks for updates in the installed channel.",
                 "switch_description": "To switch to {channel}, download and install its latest release.",
                 "download_stable": "Download latest Stable",
                 "download_beta": "Download latest Beta",
@@ -7291,7 +7328,7 @@
         },
         "change_log": {
             "header": "Change Log",
-            "support_title": "If VRCX-0 helps you",
+            "support_title": "If VRCX_DLC0 helps you",
             "support_description": "A GitHub Star is the easiest way to support the project.",
             "star_on_github": "Star on GitHub",
             "support_development": "Support development",
@@ -7395,7 +7432,7 @@
         },
         "system": {
             "label": {
-                "vrcx_0_update": "VRCX-0 Update",
+                "vrcx_0_update": "VRCX_DLC0 Update",
                 "fps_144": "--fps=144"
             },
             "action": {
@@ -7571,13 +7608,13 @@
             "description": "Enter the proxy server address and port. Supports 127.0.0.1:7890, http://127.0.0.1:7890, and socks5://127.0.0.1:7890.",
             "restart": "Save & Restart",
             "enabled": "Enable proxy",
-            "enabled_description": "When enabled with no address, VRCX-0 connects directly and keeps the proxy switch on.",
+            "enabled_description": "When enabled with no address, VRCX_DLC0 connects directly and keeps the proxy switch on.",
             "address": "Proxy address",
             "address_description": "Leave blank to connect directly while keeping the proxy switch enabled.",
             "test": "Test",
             "configure": "Configure",
             "configure_empty": "Configure address",
-            "saved_restart_required": "Proxy settings saved. Restart VRCX-0 to apply network proxy changes.",
+            "saved_restart_required": "Proxy settings saved. Restart VRCX_DLC0 to apply network proxy changes.",
             "test_success": "Proxy test succeeded (HTTP {status}).",
             "test_failed": "Proxy test failed: {message}"
         },
@@ -7590,7 +7627,7 @@
         },
         "table_entries_settings": {
             "header": "Table Size Limits",
-            "description": "Limit how many entries VRCX-0 loads from the database into the UI. Large values may impact RAM usage and performance.",
+            "description": "Limit how many entries VRCX_DLC0 loads from the database into the UI. Large values may impact RAM usage and performance.",
             "table_max_entries": "Max Table Entries",
             "table_max_entries_error": "Enter a number between {min} and {max}",
             "table_max_entries_hint": "Valid range: {min} – {max}",
@@ -7610,9 +7647,9 @@
             "auto_login_success": "Signed in automatically",
             "auto_login_failed": "Failed to sign in automatically",
             "session_expired": "VRChat session expired. Returning to sign-in.",
-            "session_restore_available": "If a saved account is available, VRCX-0 will try to sign in again automatically.",
+            "session_restore_available": "If a saved account is available, VRCX_DLC0 will try to sign in again automatically.",
             "offline": "You're offline",
-            "session_requires_login": "This account has no saved password, so VRCX-0 will not sign in again automatically. Scan a new QR code or enter your password."
+            "session_requires_login": "This account has no saved password, so VRCX_DLC0 will not sign in again automatically. Scan a new QR code or enter your password."
         },
         "vrcx_updater": {
             "failed": "Failed to check for updates: {message}",
@@ -7638,14 +7675,14 @@
         },
         "database": {
             "migration_found_title": "Existing VRCX database detected",
-            "migration_found_description": "An existing VRCX database was found on this computer. Would you like to migrate it to VRCX-0? The original VRCX data will not be modified. Before migrating, make sure VRCX is fully closed, including its tray icon.",
+            "migration_found_description": "An existing VRCX database was found on this computer. Would you like to migrate it to VRCX_DLC0? The original VRCX data will not be modified. Before migrating, make sure VRCX is fully closed, including its tray icon.",
             "legacy_vrcx_running_title": "VRCX is running",
-            "legacy_vrcx_running_description": "VRCX-0 detected that VRCX is still running. Close it, then select Retry. Forcing the migration may fail.",
+            "legacy_vrcx_running_description": "VRCX_DLC0 detected that VRCX is still running. Close it, then select Retry. Forcing the migration may fail.",
             "legacy_vrcx_check_again": "Retry",
             "legacy_vrcx_force_migration": "Force Migration",
             "migration_skip": "Skip",
             "migration_restarting_title": "Migrating data",
-            "migration_restarting": "VRCX-0 will restart to complete the migration",
+            "migration_restarting": "VRCX_DLC0 will restart to complete the migration",
             "upgrade_in_progress_title": "Database upgrade in progress",
             "maintenance_in_progress_title": "Database maintenance in progress",
             "maintenance_in_progress_description": "Reclaiming disk space. Database access is paused until this finishes.",
@@ -7674,18 +7711,18 @@
             "preserved_work_database": "Database copy from the failed upgrade",
             "database_upload_warning": "This database may contain private account and activity data. Do not upload it to GitHub.",
             "use_new_database": "Start with new database",
-            "newer_schema_title": "This database is from a newer VRCX-0",
+            "newer_schema_title": "This database is from a newer VRCX_DLC0",
             "update_to_latest": "Update to latest version",
             "updating_to_latest": "Updating…",
             "contact_discord": "Contact us on Discord",
             "update_opened_download_page": "Couldn't update in the app. The download page has been opened in your browser.",
             "fresh_start_confirm_title": "Start with a new database?",
-            "fresh_start_confirm_description": "VRCX-0 will keep the current database and failed upgrade files in a recovery folder, then restart with a new empty database. Settings, local history, and saved account data will not appear in the new database.",
-            "fresh_start_restarting": "Archiving the current database and restarting VRCX-0",
+            "fresh_start_confirm_description": "VRCX_DLC0 will keep the current database and failed upgrade files in a recovery folder, then restart with a new empty database. Settings, local history, and saved account data will not appear in the new database.",
+            "fresh_start_restarting": "Archiving the current database and restarting VRCX_DLC0",
             "fresh_start_failed": "Could not create a new database.",
-            "upgrade_keep_open": "Please keep VRCX-0 open until this finishes.",
+            "upgrade_keep_open": "Please keep VRCX_DLC0 open until this finishes.",
             "failure_reason": "Reason",
-            "restart_app": "Restart VRCX-0"
+            "restart_app": "Restart VRCX_DLC0"
         },
         "file": {
             "not_image": "File isn't an image",
@@ -8265,7 +8302,7 @@
             "modal": {
                 "launch_vrchat": "Launch VRChat",
                 "launch": "Launch",
-                "vrchat_is_already_running_continue_launching_this_instance": "VRChat is already running. VRCX-0 will send another launch request to the running client. If multiple clients are open, the game log, current location, player list, and some background services may be unreliable. Continue?"
+                "vrchat_is_already_running_continue_launching_this_instance": "VRChat is already running. VRCX_DLC0 will send another launch request to the running client. If multiple clients are open, the game log, current location, player list, and some background services may be unreliable. Continue?"
             },
             "dynamic": {
                 "value_copied": "{value} copied"
@@ -8351,15 +8388,15 @@
             },
             "error": {
                 "failed_upgrade_description": "The previous database upgrade failed. This database cannot be used until it is repaired manually.",
-                "apply_upgrade_failed": "VRCX-0 failed to apply a local database upgrade",
-                "legacy_migration_restart_failed": "VRCX-0 couldn't restart to migrate your existing VRCX data. You can try again, or skip to continue with the current database.",
-                "newer_schema_requires_newer_app": "This database has already been opened by a newer version of VRCX-0 (schema version {value}), and this version only supports up to {value2}. Update to the latest version to open it. If it still won't open after updating, contact us on Discord."
+                "apply_upgrade_failed": "VRCX_DLC0 failed to apply a local database upgrade",
+                "legacy_migration_restart_failed": "VRCX_DLC0 couldn't restart to migrate your existing VRCX data. You can try again, or skip to continue with the current database.",
+                "newer_schema_requires_newer_app": "This database has already been opened by a newer version of VRCX_DLC0 (schema version {value}), and this version only supports up to {value2}. Update to the latest version to open it. If it still won't open after updating, contact us on Discord."
             },
             "success": {
                 "database_update_complete": "Database update complete"
             },
             "action": {
-                "refresh_config_failed_after_upgrade": "VRCX-0 upgraded the database, but failed to refresh local configuration. Please restart the application",
+                "refresh_config_failed_after_upgrade": "VRCX_DLC0 upgraded the database, but failed to refresh local configuration. Please restart the application",
                 "requesting_legacy_migration": "Preparing to migrate your existing VRCX data",
                 "skipping_legacy_migration": "Skipping migration and setting up your database"
             }
@@ -8379,7 +8416,7 @@
         "background_maintenance": {
             "label": {
                 "vrchat_registry_backup": "VRChat Registry Backup",
-                "vrcx_update_available": "VRCX-0 update available"
+                "vrcx_update_available": "VRCX_DLC0 update available"
             },
             "description": {
                 "registry_backup_restore_description": "VRChat registry settings are missing, and a saved backup is available. Restore it before starting VRChat."
@@ -8390,7 +8427,7 @@
         "sqlite_repository": {
             "modal": {
                 "database_corrupted_title": "Database read error",
-                "database_corrupted_description": "VRCX-0 couldn't read part of its database. If everything looks normal, you can keep using it, but back up your data now. If this keeps happening, send us the details below.",
+                "database_corrupted_description": "VRCX_DLC0 couldn't read part of its database. If everything looks normal, you can keep using it, but back up your data now. If this keeps happening, send us the details below.",
                 "open_backup_tools": "Open backup tools",
                 "not_now": "Not now",
                 "disk_full_description": "The disk containing the database is full",
@@ -8488,16 +8525,18 @@
             "themes": "Themes",
             "themes_description": "Theme source and custom CSS management.",
             "chatbox": "Chatbox",
-            "chatbox_description": "Show your status and send messages in the in-game chatbox."
+            "chatbox_description": "Show your status and send messages in the in-game chatbox.",
+            "explore_instances": "Explore Instances",
+            "public_instance_and_group_event_discovery_shelves": "Public instance and group event discovery shelves."
         }
     },
     "linux_rendering": {
         "title": "Hardware acceleration (experimental)",
-        "description": "Applies after restarting VRCX-0. After enabling, confirm within 30 seconds of startup; otherwise acceleration is turned off and VRCX-0 restarts.",
-        "saved": "Saved. Restart VRCX-0 to apply.",
+        "description": "Applies after restarting VRCX_DLC0. After enabling, confirm within 30 seconds of startup; otherwise acceleration is turned off and VRCX_DLC0 restarts.",
+        "saved": "Saved. Restart VRCX_DLC0 to apply.",
         "restart_now": "Restart now",
         "confirm_title": "Is the interface displaying correctly?",
-        "confirm_description": "Without confirmation within 30 seconds of startup, VRCX-0 turns off hardware acceleration and restarts.",
+        "confirm_description": "Without confirmation within 30 seconds of startup, VRCX_DLC0 turns off hardware acceleration and restarts.",
         "restore": "Restore and restart",
         "keep": "Looks good, keep it",
         "failed": "Could not change the rendering setting. Please try again."
@@ -8660,18 +8699,30 @@
         "aggregate": {
             "actions_locked": "Focus an account to use this action",
             "label": "Online accounts",
-            "focus_account": "Focus on {name}",
             "all_accounts": "All accounts",
             "presence": {
                 "online": "Online",
                 "idle": "Idle",
                 "offline": "Offline"
+            },
+            "card": {
+                "open": "Open merged identity",
+                "online": "{count} accounts live"
+            },
+            "panel": {
+                "title": "Merged identity",
+                "subtitle": "{count} accounts merged into one view",
+                "members": "Merged accounts",
+                "focus": "Focus",
+                "stat": {
+                    "accounts": "Accounts",
+                    "feed": "Feed",
+                    "unread": "Unread"
+                },
+                "hidden_hint": "Real IDs stay hidden while accounts are merged."
             }
         },
-        "relogin": "Log in again",
-        "focused": {
-            "acting_write_locked": "This action isn't available for the focused account yet — switch back to the active account"
-        }
+        "relogin": "Log in again"
     },
     "friend_network": {
         "header": "Friends' Friends",

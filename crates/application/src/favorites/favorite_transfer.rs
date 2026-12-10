@@ -9,6 +9,7 @@ use vrcx_0_core::json::RawJson;
 
 use vrcx_0_application_core::{AuthenticatedMutationContext, Error, Result, WorldCache};
 
+use super::acting::FavoriteActing;
 use super::cache_policy::cache_world_snapshot;
 use vrcx_0_application_core::vrchat_api::normalize_text;
 use vrcx_0_core::OwnerId;
@@ -143,6 +144,45 @@ pub(super) struct FavoriteTransferDeps<'a> {
     pub remote: &'a dyn super::FavoriteRemote,
     pub world_cache: &'a WorldCache,
     pub mutation: AuthenticatedMutationContext<'a>,
+    /// 动作身份（Some = 以该账号执行；None = 主会话，零回归）。
+    pub acting: Option<FavoriteActing<'a>>,
+}
+
+impl FavoriteTransferDeps<'_> {
+    fn acting(&self) -> Option<&FavoriteActing<'_>> {
+        self.acting.as_ref()
+    }
+
+    /// 真正被写的账号（本地 owner 分表 + 变更投影的 owner）。
+    fn write_owner(&self) -> OwnerId {
+        match self.acting() {
+            Some(acting) => acting.owner().clone(),
+            None => OwnerId::new(self.mutation.scope().current_user_id.clone()),
+        }
+    }
+
+    /// 远端请求端点（主会话 = 会话端点；动作账号 = 该账号 saved endpoint）。
+    fn endpoint(&self) -> String {
+        match self.acting() {
+            Some(acting) => acting.endpoint().to_string(),
+            None => self.mutation.scope().endpoint.clone(),
+        }
+    }
+
+    /// 动作账号与会话代际无关，不需要 mutation 门限；隔离客户端内部自行限速。
+    async fn wait_for_remote(&self, interval: Duration) -> Result<()> {
+        match self.acting() {
+            Some(_) => Ok(()),
+            None => self.mutation.wait_for_remote(interval).await,
+        }
+    }
+
+    fn ensure_current(&self) -> Result<()> {
+        match self.acting() {
+            Some(_) => Ok(()),
+            None => self.mutation.ensure_current(),
+        }
+    }
 }
 
 pub(super) struct FavoriteTransferItemOutcome {
@@ -206,7 +246,7 @@ pub(super) async fn transfer_favorites(
     deps: &FavoriteTransferDeps<'_>,
     input: FavoriteTransferInput,
 ) -> Result<FavoriteTransferResult> {
-    deps.mutation.ensure_current()?;
+    deps.ensure_current()?;
     let remote_index = precheck_remote_target(deps, &input).await?;
 
     let mut item_results = Vec::with_capacity(input.items.len());
@@ -287,7 +327,7 @@ async fn transfer_item(
     let key = item.key.clone();
     let entity_id = normalize_text(&item.entity_id);
 
-    if let Err(error) = deps.mutation.ensure_current() {
+    if let Err(error) = deps.ensure_current() {
         return failed_outcome(
             key,
             entity_id,
@@ -643,13 +683,21 @@ async fn delete_remote_favorite(
     item: &FavoriteTransferItem,
 ) -> Result<i64> {
     let object_id = normalize_text(&item.entity_id);
-    deps.mutation
-        .wait_for_remote(FAVORITE_TRANSFER_REMOTE_INTERVAL)
+    deps.wait_for_remote(FAVORITE_TRANSFER_REMOTE_INTERVAL)
         .await?;
+    if let Some(acting) = deps.acting() {
+        let (_, request) = vrcx_0_vrchat_protocol::favorites::favorite_delete_input(
+            acting.endpoint().to_string(),
+            object_id,
+        )?;
+        let response = acting.send(request).await?;
+        ensure_vrchat_response_ok(response.status, &response.data, "delete remote favorite")?;
+        return Ok(0);
+    }
     let (_, response) = deps
         .remote
         .delete(
-            deps.mutation.scope().endpoint.clone(),
+            deps.endpoint(),
             object_id,
             Some(super::FavoriteRemoteCommand {
                 name: "app__favorites_transfer.delete_remote",
@@ -657,7 +705,7 @@ async fn delete_remote_favorite(
             }),
         )
         .await?;
-    deps.mutation.ensure_current()?;
+    deps.ensure_current()?;
     ensure_vrchat_response_ok(response.status, &response.data, "delete remote favorite")?;
     Ok(0)
 }
@@ -677,13 +725,23 @@ async fn add_remote_favorite_with_group(
     group: &str,
 ) -> Result<RawJson> {
     let favorite_type = remote_favorite_type(input);
-    deps.mutation
-        .wait_for_remote(FAVORITE_TRANSFER_REMOTE_INTERVAL)
+    deps.wait_for_remote(FAVORITE_TRANSFER_REMOTE_INTERVAL)
         .await?;
+    if let Some(acting) = deps.acting() {
+        let (_, _, request) = vrcx_0_vrchat_protocol::favorites::favorite_add_input(
+            acting.endpoint().to_string(),
+            favorite_type,
+            normalize_text(&item.entity_id),
+            normalize_text(group),
+        )?;
+        let response = acting.send(request).await?;
+        ensure_vrchat_response_ok(response.status, &response.data, "add remote favorite")?;
+        return Ok(RawJson::from(parse_vrchat_json(&response.data)));
+    }
     let (_, _, response) = deps
         .remote
         .add(
-            deps.mutation.scope().endpoint.clone(),
+            deps.endpoint(),
             super::FavoriteRemoteAddInput {
                 kind: favorite_type,
                 entity_id: normalize_text(&item.entity_id),
@@ -695,7 +753,7 @@ async fn add_remote_favorite_with_group(
             }),
         )
         .await?;
-    deps.mutation.ensure_current()?;
+    deps.ensure_current()?;
     ensure_vrchat_response_ok(response.status, &response.data, "add remote favorite")?;
     Ok(RawJson::from(parse_vrchat_json(&response.data)))
 }
@@ -705,9 +763,9 @@ fn add_local_favorite(
     input: &FavoriteTransferInput,
     item: &FavoriteTransferItem,
 ) -> Result<i64> {
-    deps.mutation.ensure_current()?;
+    deps.ensure_current()?;
     let affected = deps.store.add(
-        Some(&current_owner(deps)),
+        Some(&deps.write_owner()),
         input.kind,
         normalize_text(&item.entity_id),
         local_group_id(&input.target.group)?,
@@ -721,8 +779,8 @@ fn add_local_fallback_favorite(
     input: &FavoriteTransferInput,
     item: &FavoriteTransferItem,
 ) -> Result<i64> {
-    deps.mutation.ensure_current()?;
-    let owner = current_owner(deps);
+    deps.ensure_current()?;
+    let owner = deps.write_owner();
     let group = deps
         .store
         .create_group(Some(&owner), input.kind, FAVORITE_RECOVERED_GROUP)?;
@@ -741,9 +799,9 @@ fn delete_local_favorite(
     input: &FavoriteTransferInput,
     item: &FavoriteTransferItem,
 ) -> Result<i64> {
-    deps.mutation.ensure_current()?;
+    deps.ensure_current()?;
     deps.store.remove(
-        Some(&current_owner(deps)),
+        Some(&deps.write_owner()),
         input.kind,
         normalize_text(&item.entity_id),
         local_group_id(&input.source.group)?,
@@ -755,19 +813,15 @@ fn move_local_favorite(
     input: &FavoriteTransferInput,
     item: &FavoriteTransferItem,
 ) -> Result<i64> {
-    deps.mutation.ensure_current()?;
+    deps.ensure_current()?;
     let result = deps.store.move_between_groups(
-        Some(&current_owner(deps)),
+        Some(&deps.write_owner()),
         input.kind,
         normalize_text(&item.entity_id),
         local_group_id(&input.source.group)?,
         local_group_id(&input.target.group)?,
     )?;
     Ok(result.removed + result.added)
-}
-
-fn current_owner(deps: &FavoriteTransferDeps<'_>) -> OwnerId {
-    OwnerId::new(deps.mutation.scope().current_user_id.clone())
 }
 
 pub(super) fn local_group_id(group: &str) -> Result<i64> {
@@ -799,22 +853,32 @@ pub(super) async fn fetch_online_favorite_index(
     let mut offset = 0_i32;
 
     for _ in 0..FAVORITE_TRANSFER_MAX_PAGES {
-        deps.mutation
-            .wait_for_remote(FAVORITE_TRANSFER_REMOTE_INTERVAL)
+        deps.wait_for_remote(FAVORITE_TRANSFER_REMOTE_INTERVAL)
             .await?;
-        let response = deps
-            .remote
-            .list(
-                deps.mutation.scope().endpoint.clone(),
-                FAVORITE_TRANSFER_PAGE_SIZE,
-                offset,
-                Some(super::FavoriteRemoteCommand {
-                    name: "app__favorites_transfer.precheck_list",
-                    detail: "Loading remote favorites for transfer validation.".into(),
-                }),
-            )
-            .await?;
-        deps.mutation.ensure_current()?;
+        let response = match deps.acting() {
+            Some(acting) => {
+                let request = vrcx_0_vrchat_protocol::favorites::favorites_get_input(
+                    acting.endpoint().to_string(),
+                    FAVORITE_TRANSFER_PAGE_SIZE,
+                    offset,
+                );
+                acting.send(request).await?
+            }
+            None => {
+                deps.remote
+                    .list(
+                        deps.endpoint(),
+                        FAVORITE_TRANSFER_PAGE_SIZE,
+                        offset,
+                        Some(super::FavoriteRemoteCommand {
+                            name: "app__favorites_transfer.precheck_list",
+                            detail: "Loading remote favorites for transfer validation.".into(),
+                        }),
+                    )
+                    .await?
+            }
+        };
+        deps.ensure_current()?;
         ensure_vrchat_response_ok(response.status, &response.data, "list online favorites")?;
         let page = parse_vrchat_json(&response.data);
         let rows = page.as_array().cloned().unwrap_or_default();
@@ -856,20 +920,28 @@ pub(super) async fn fetch_favorite_group_capacity(
     deps: &FavoriteTransferDeps<'_>,
     favorite_type: &str,
 ) -> Result<i64> {
-    deps.mutation
-        .wait_for_remote(FAVORITE_TRANSFER_REMOTE_INTERVAL)
+    deps.wait_for_remote(FAVORITE_TRANSFER_REMOTE_INTERVAL)
         .await?;
-    let response = deps
-        .remote
-        .limits(
-            deps.mutation.scope().endpoint.clone(),
-            Some(super::FavoriteRemoteCommand {
-                name: "app__favorites_transfer.precheck_limits",
-                detail: "Loading remote favorite limits for transfer validation.".into(),
-            }),
-        )
-        .await?;
-    deps.mutation.ensure_current()?;
+    let response = match deps.acting() {
+        Some(acting) => {
+            let request = vrcx_0_vrchat_protocol::favorites::favorite_limits_get_input(
+                acting.endpoint().to_string(),
+            );
+            acting.send(request).await?
+        }
+        None => {
+            deps.remote
+                .limits(
+                    deps.endpoint(),
+                    Some(super::FavoriteRemoteCommand {
+                        name: "app__favorites_transfer.precheck_limits",
+                        detail: "Loading remote favorite limits for transfer validation.".into(),
+                    }),
+                )
+                .await?
+        }
+    };
+    deps.ensure_current()?;
     ensure_vrchat_response_ok(response.status, &response.data, "get favorite limits")?;
     let limits = parse_vrchat_json(&response.data);
     Ok(limits

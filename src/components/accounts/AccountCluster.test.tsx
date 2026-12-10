@@ -221,6 +221,37 @@ describe('AccountCluster', () => {
         );
     });
 
+    // —— 标识角标（v2）：色环只有色相，角标补上形状 + 缩写两条通道 ——
+    it('hangs the account mark on every avatar in multi-account style', () => {
+        seedRegistry([record('usr_a', { session: 'active' }), record('usr_b')]);
+        const { container } = render(<AccountCluster />);
+
+        const marks = container.querySelectorAll(
+            '[data-account-mark-variant="solid"]'
+        );
+        expect(marks).toHaveLength(2);
+        // 12px 实底角标：槽位色 + 反色墨字。
+        expect(marks[0].getAttribute('data-account-sigil-size')).toBe('12');
+        expect(marks[0].getAttribute('style')).toContain(
+            'background-color: var(--account-slot-1)'
+        );
+        // 轮廓随槽位变化（色觉障碍用户的第二通道）。
+        expect(marks[0].className).toContain('rounded-full');
+        expect(marks[1].className).toContain('rounded-[4px]');
+        // 几何不变：头像盒仍是 28px，环仍是 1px 间隙 + 3px。
+        const avatar = container.querySelector('[data-account-avatar]');
+        expect(avatar?.getAttribute('style')).toContain('width: 28px');
+    });
+
+    it('drops the mark pip in single-account style', () => {
+        seedRegistry([record('usr_a', { session: 'active' })]);
+        const { container } = render(<AccountCluster />);
+
+        expect(
+            container.querySelectorAll('[data-account-mark-variant]')
+        ).toHaveLength(0);
+    });
+
     it('folds accounts beyond four into an overflow chip', () => {
         seedRegistry(
             ['usr_a', 'usr_b', 'usr_c', 'usr_d', 'usr_e', 'usr_f'].map(

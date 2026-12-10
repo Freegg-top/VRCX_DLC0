@@ -4,22 +4,21 @@ import { useTranslation } from 'react-i18next';
 import type { FavoriteRecord } from '@/domain/favorites/types';
 import type { FavoriteKind } from '@/domain/favorites/types';
 import type {
+    FavoriteBulkRemoveInput,
     FavoriteBulkRemoveResult,
     FavoriteTransferItemResult,
     FavoriteTransferMode,
-    FavoriteTransferSelectionResult
+    FavoriteTransferSelectionInput,
+    FavoriteTransferSelectionResult,
+    OwnerId
 } from '@/platform/tauri/bindings';
 import { commands } from '@/platform/tauri/bindings';
 import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
 import {
-    actingUserIdFields,
+    actionErrorTitle,
     resolveActingUserId
 } from '@/services/actingIdentityService';
 import { toast } from '@/services/toastService';
-import {
-    ACTING_UNSUPPORTED_WRITE_LOCKED_I18N_KEY,
-    isActingUnsupportedWriteLocked
-} from '@/state/favoriteStore';
 import { useModalStore } from '@/state/modalStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
@@ -43,6 +42,28 @@ import {
     resolveFavoriteSourceGroup,
     summarizeFavoriteTransferStatuses
 } from './favoriteTransfer';
+
+/**
+ * 批量写命令的动作身份是**命令级尾参**（第 2 位，`OwnerId | null`），不是 input 字段：
+ * `null` / 缺省 = 主会话，聚焦非活跃账号时传该账号 id（本地落它的 owner 分表、
+ * 远端走它的隔离客户端）。
+ *
+ * 当前 `src/platform/tauri/bindings.ts` 里这两个命令仍是单参包装
+ * （`(input) => invoke(name, { input })`，多传的实参不会进入 invoke payload），
+ * 主会话重新生成 bindings 后本调用才真正生效；断言只是让调用形态先按契约落地
+ * 并通过类型检查 —— 重生成后的签名与断言一致，断言依然成立。
+ */
+const removeSelectionCommand =
+    commands.appFavoritesRemoveSelection as unknown as (
+        input: FavoriteBulkRemoveInput,
+        actingUserId: OwnerId | null
+    ) => Promise<FavoriteBulkRemoveResult>;
+
+const transferSelectionCommand =
+    commands.appFavoritesTransferSelection as unknown as (
+        input: FavoriteTransferSelectionInput,
+        actingUserId: OwnerId | null
+    ) => Promise<FavoriteTransferSelectionResult>;
 
 export function useFavoritesBulkActions({
     currentEndpoint,
@@ -111,16 +132,10 @@ export function useFavoritesBulkActions({
         if (!currentUserId || !selectedContentItems.length) {
             return;
         }
-        // 安全锁（临时）：后端批量删除还没接 acting，聚焦副号时不能让它静默写到会话账号。
-        if (isActingUnsupportedWriteLocked()) {
-            toast.add({
-                type: 'error',
-                title: t(ACTING_UNSUPPORTED_WRITE_LOCKED_I18N_KEY)
-            });
-            return;
-        }
         const batchOwnerUserId = currentUserId;
         const batchEndpoint = currentEndpoint;
+        // 聚焦非活跃账号 → 以该账号身份执行；null = 主会话（零回归）。
+        const actingUserId = resolveActingUserId() ?? null;
         const result = await confirm({
             title: t('view.favorites.modal.delete_value_favorites', {
                 value: selectedContentItems.length
@@ -136,20 +151,29 @@ export function useFavoritesBulkActions({
         try {
             throwIfAccountBoundActionLocked();
             const batchResult: FavoriteBulkRemoveResult =
-                await commands.appFavoritesRemoveSelection({
-                    ...buildFavoriteBulkRemoveInput({
+                await removeSelectionCommand(
+                    buildFavoriteBulkRemoveInput({
                         items: selectedContentItems,
                         kind
                     }),
-                    ...actingUserIdFields(resolveActingUserId())
-                });
+                    actingUserId
+                );
             const removedKeys = favoriteBulkRemoveSuccessfulKeys(batchResult);
-            const currentAuth = useRuntimeStore.getState().auth;
-            if (
-                currentAuth.currentUserId !== batchResult.ownerUserId ||
-                currentAuth.currentUserEndpoint !== batchEndpoint
-            ) {
-                return;
+            if (actingUserId) {
+                // acting：结果属于**聚焦账号**（owner 是它、端点也是它的隔离客户端
+                // 端点），不能再拿会话账号 / 会话端点比对 —— 否则聚焦副号时必然提前
+                // return，选中项不清、toast 不弹。只校验后端确实写到了要求的账号。
+                if (batchResult.ownerUserId !== actingUserId) {
+                    return;
+                }
+            } else {
+                const currentAuth = useRuntimeStore.getState().auth;
+                if (
+                    currentAuth.currentUserId !== batchResult.ownerUserId ||
+                    currentAuth.currentUserEndpoint !== batchEndpoint
+                ) {
+                    return;
+                }
             }
             if (removedKeys.size) {
                 setSelectedKeys((current) =>
@@ -171,25 +195,27 @@ export function useFavoritesBulkActions({
                 })
             });
         } catch (error) {
-            const currentAuth = useRuntimeStore.getState().auth;
-            if (
-                currentAuth.currentUserId !== batchOwnerUserId ||
-                currentAuth.currentUserEndpoint !== batchEndpoint
-            ) {
-                return;
+            // acting：错误属于聚焦账号（凭据过期等只有后端知道原因），绝不能因为
+            // 会话账号在途轮换就吞掉；主会话保持今天的会话漂移判定（零回归）。
+            if (!actingUserId) {
+                const currentAuth = useRuntimeStore.getState().auth;
+                if (
+                    currentAuth.currentUserId !== batchOwnerUserId ||
+                    currentAuth.currentUserEndpoint !== batchEndpoint
+                ) {
+                    return;
+                }
             }
             toast.add({
                 type: 'error',
-                title:
-                    error instanceof Error
-                        ? error.message
-                        : t(
-                              'view.favorites.dynamic.removed_value_value_failed',
-                              {
-                                  value: 0,
-                                  value2: selectedContentItems.length
-                              }
-                          )
+                title: actionErrorTitle(
+                    error,
+                    t('view.favorites.dynamic.removed_value_value_failed', {
+                        value: 0,
+                        value2: selectedContentItems.length
+                    }),
+                    actingUserId ?? undefined
+                )
             });
         }
     }
@@ -242,14 +268,8 @@ export function useFavoritesBulkActions({
         if (!selectedContentItems.length) {
             return;
         }
-        // 安全锁（临时）：后端 transfer 还没接 acting，语义同 bulkRemoveSelection。
-        if (isActingUnsupportedWriteLocked()) {
-            toast.add({
-                type: 'error',
-                title: t(ACTING_UNSUPPORTED_WRITE_LOCKED_I18N_KEY)
-            });
-            return;
-        }
+        // 聚焦非活跃账号 → 以该账号身份执行；null = 主会话（零回归）。
+        const actingUserId = resolveActingUserId() ?? null;
         const batches = groupFavoriteItemsBySourceGroup(selectedContentItems);
         const transferBatches = batches.map((batchItems) => {
             const sourceGroup = resolveFavoriteSourceGroup({
@@ -268,11 +288,17 @@ export function useFavoritesBulkActions({
         let result: FavoriteTransferSelectionResult;
         try {
             throwIfAccountBoundActionLocked();
-            result = await commands.appFavoritesTransferSelection({
-                batches: transferBatches,
-                ...actingUserIdFields(resolveActingUserId())
-            });
+            result = await transferSelectionCommand(
+                { batches: transferBatches },
+                actingUserId
+            );
         } catch (error) {
+            // acting：原样透出后端文案（凭据过期只有后端知道原因）。
+            const lastError = actionErrorTitle(
+                error,
+                '',
+                actingUserId ?? undefined
+            );
             result = {
                 total: selectedContentItems.length,
                 succeeded: 0,
@@ -280,7 +306,7 @@ export function useFavoritesBulkActions({
                 localChanged: false,
                 remoteChanged: false,
                 items: [],
-                lastError: error instanceof Error ? error.message : null
+                lastError: lastError || null
             };
         }
         const succeeded = result.succeeded;

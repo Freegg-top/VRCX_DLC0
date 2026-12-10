@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 
 import { UserStatusAvatar } from '@/components/UserStatusAvatar';
-import type { FriendNetworkPoolUser } from '@/features/charts/friend-network/friendNetworkPool';
+import type { FriendNetworkResultUser } from '@/features/charts/friend-network/friendNetworkCloud';
 import { formatDateTime } from '@/lib/dateTime';
 import { entityQueryPolicies, queryKeys } from '@/lib/entityQueryCache';
 import { useKnownUserFact } from '@/lib/useKnownUser';
@@ -16,7 +16,7 @@ import { Badge } from '@/ui/shadcn/badge';
 export function FriendNetworkResultRow({
     user
 }: {
-    user: FriendNetworkPoolUser;
+    user: FriendNetworkResultUser;
 }) {
     const { t } = useTranslation();
     const currentUserEndpoint = useRuntimeStore(
@@ -40,6 +40,9 @@ export function FriendNetworkResultRow({
     const displayName =
         profile?.displayName?.trim() || user.displayName || user.userId;
     const imageUrl = knownImageUrl || userImage(profileQuery.data, 96);
+    // 来源必须显式标注：云端预测行没有官方反查结论，不能混进官方行里不说明。
+    const isCloudPrediction = user.source === 'cloud';
+    const cloudPrediction = user.cloudPrediction;
     const lastMet = user.lastSeen
         ? t('friend_network.last_met', {
               time: formatDateTime(user.lastSeen, {
@@ -51,12 +54,33 @@ export function FriendNetworkResultRow({
               })
           })
         : '';
-    const subline = [
-        lastMet,
-        t('friend_network.met_instances', { count: user.joinCount })
-    ]
-        .filter(Boolean)
-        .join(' · ');
+    const cloudLastSeen = cloudPrediction?.lastSeen
+        ? t('friend_network.cloud_predict_last', {
+              time: formatDateTime(cloudPrediction.lastSeen, {
+                  year: 'numeric',
+                  month: '2-digit',
+                  day: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit'
+              })
+          })
+        : '';
+    // 云端行只说云端依据（同处次数 / 上次同处），官方行保持同房日志的原有口径。
+    const subline = isCloudPrediction
+        ? [
+              t('friend_network.cloud_seen', {
+                  count: cloudPrediction?.count ?? 0
+              }),
+              cloudLastSeen
+          ]
+              .filter(Boolean)
+              .join(' · ')
+        : [
+              lastMet,
+              t('friend_network.met_instances', { count: user.joinCount })
+          ]
+              .filter(Boolean)
+              .join(' · ');
 
     return (
         <div role="listitem" className="object-row min-h-20">
@@ -81,7 +105,15 @@ export function FriendNetworkResultRow({
                 <span className="min-w-0 flex-1">
                     <span className="object-row__title flex min-w-0 items-center gap-1.5 text-sm leading-5">
                         <span className="truncate">{displayName}</span>
-                        {user.isOwner ? (
+                        {isCloudPrediction ? (
+                            <Badge
+                                variant="secondary"
+                                className="shrink-0 text-[10px]"
+                            >
+                                {t('friend_network.cloud_predict_badge')}
+                            </Badge>
+                        ) : null}
+                        {!isCloudPrediction && user.isOwner ? (
                             <Badge
                                 variant="outline"
                                 className="shrink-0 border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400"

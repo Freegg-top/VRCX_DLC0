@@ -50,7 +50,10 @@ vi.mock(
     })
 );
 
-vi.mock('@/services/notificationActionService', () => ({
+vi.mock('@/services/notificationActionService', async (importOriginal) => ({
+    ...(await importOriginal<
+        typeof import('@/services/notificationActionService')
+    >()),
     sendNotificationButtonResponse:
         notificationActionMocks.sendNotificationButtonResponse
 }));
@@ -82,6 +85,7 @@ import {
     patchVrcNotification,
     refreshVrcNotificationsForCurrentUser,
     resetVrcNotificationState,
+    resolveNotificationAccountScope,
     setVrcNotificationCenterOpen,
     upsertVrcNotification
 } from './vrcNotificationService';
@@ -1738,6 +1742,51 @@ describe('多账号通知范围（per-owner）', () => {
         expect(state.totalUnseen).toBe(2);
     });
 
+    it('resolves the focused scope even when the focused account is the active one', () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        useAccountScopeStore.getState().setFocusedUserId('usr_me');
+
+        // 聚焦的就是活跃账号：仍然是聚焦态，绝不能落进聚合分支。
+        expect(resolveNotificationAccountScope('usr_me')).toEqual({
+            mode: 'focused',
+            ownerUserIds: ['usr_me']
+        });
+
+        useAccountScopeStore.getState().restoreMergedView();
+        expect(resolveNotificationAccountScope('usr_me')).toEqual({
+            mode: 'aggregate',
+            ownerUserIds: ['usr_me', 'usr_other']
+        });
+    });
+
+    it('keeps a single-account view when the focused account is the active one', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        notificationRepositoryMock.queryNotifications.mockImplementation(
+            async ({ userId }: { userId: string }) =>
+                userId === 'usr_me'
+                    ? [row('notif_me', '2026-08-16T01:00:00.000Z')]
+                    : [row('notif_other', '2026-08-16T03:00:00.000Z')]
+        );
+
+        useAccountScopeStore.getState().setFocusedUserId('usr_me');
+        await loadVrcNotificationsForCurrentUser();
+
+        // 只查聚焦账号；另一账号的通知不得混进视图（否则按副账号行执行的动作必然 stale）。
+        expect(
+            notificationRepositoryMock.queryNotifications
+        ).toHaveBeenCalledTimes(1);
+        expect(
+            notificationRepositoryMock.queryNotifications
+        ).toHaveBeenCalledWith({ userId: 'usr_me', limit: 500 });
+        const state = useVrcNotificationStore.getState();
+        expect(state.viewScope).toEqual({
+            kind: 'owner',
+            ownerUserId: 'usr_me'
+        });
+        expect(state.rows.map((entry) => entry.id)).toEqual(['notif_me']);
+        expect(state.unseenCount).toBe(1);
+    });
+
     it('routes a realtime upsert to the account that owns the projection', () => {
         seedAccounts(['usr_me', 'usr_other']);
         upsertVrcNotification(
@@ -1772,23 +1821,172 @@ describe('多账号通知范围（per-owner）', () => {
         });
     });
 
-    it('marks a secondary account row read locally instead of through the main session', async () => {
+    it('marks a secondary account row read as that account (v1 and v2)', async () => {
         seedAccounts(['usr_me', 'usr_other']);
+        const otherV2Row = row('notif_other', '2026-08-16T03:00:00.000Z');
+        const otherV1Row = {
+            id: 'notif_other_v1',
+            type: 'friendRequest',
+            version: 1,
+            seen: false,
+            created_at: '2026-08-16T02:00:00.000Z'
+        };
+        upsertVrcNotification(otherV2Row, 'usr_other');
+        upsertVrcNotification(otherV1Row, 'usr_other');
+
+        await markVrcNotificationRead(otherV2Row);
+        await markVrcNotificationRead(otherV1Row);
+
+        // 副账号的行必须以该账号身份走命令（远端 + 本地），v1 行不再被前端跳过。
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledTimes(2);
+        expect(commandMocks.markSeenBatch).toHaveBeenNthCalledWith(1, {
+            items: [{ id: 'notif_other', version: 2 }],
+            actingUserId: 'usr_other'
+        });
+        expect(commandMocks.markSeenBatch).toHaveBeenNthCalledWith(2, {
+            items: [{ id: 'notif_other_v1', version: 1 }],
+            actingUserId: 'usr_other'
+        });
+        expect(
+            notificationRepositoryMock.seenNotificationV2
+        ).not.toHaveBeenCalled();
+        expect(
+            useVrcNotificationStore
+                .getState()
+                .rowsByOwner.usr_other?.map((entry) => entry.seen)
+        ).toEqual([true, true]);
+    });
+
+    it('keeps the field out of the batch for the session account rows', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        const myRow = row('notif_me', '2026-08-16T01:00:00.000Z');
+        upsertVrcNotification(myRow, 'usr_me');
+
+        await markVrcNotificationRead(myRow);
+
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [{ id: 'notif_me', version: 2 }]
+        });
+        expect(commandMocks.markSeenBatch.mock.calls[0][0]).not.toHaveProperty(
+            'actingUserId'
+        );
+    });
+
+    it('keeps the field out of the batch when the focused account is the session one', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        useAccountScopeStore.getState().setFocusedUserId('usr_me');
+        const myRow = row('notif_me', '2026-08-16T01:00:00.000Z');
+        upsertVrcNotification(myRow, 'usr_me');
+
+        await markVrcNotificationRead(myRow);
+
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [{ id: 'notif_me', version: 2 }]
+        });
+    });
+
+    it('marks the focused secondary account rows as that account', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        useAccountScopeStore.getState().setFocusedUserId('usr_other');
         const otherRow = row('notif_other', '2026-08-16T03:00:00.000Z');
         upsertVrcNotification(otherRow, 'usr_other');
 
         await markVrcNotificationRead(otherRow);
 
-        // 主会话命令只作用于当前账号：副账号的行必须走按 userId 的本地写。
-        expect(commandMocks.markSeenBatch).not.toHaveBeenCalled();
-        expect(
-            notificationRepositoryMock.seenNotificationV2
-        ).toHaveBeenCalledWith({
-            userId: 'usr_other',
-            id: 'notif_other'
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [{ id: 'notif_other', version: 2 }],
+            actingUserId: 'usr_other'
         });
+    });
+
+    it('never mixes accounts in one mark-all-seen batch', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        upsertVrcNotification(
+            row('notif_me', '2026-08-16T01:00:00.000Z'),
+            'usr_me'
+        );
+        upsertVrcNotification(
+            row('notif_other', '2026-08-16T03:00:00.000Z'),
+            'usr_other'
+        );
+        upsertVrcNotification(
+            row('notif_other_2', '2026-08-16T02:00:00.000Z'),
+            'usr_other'
+        );
+        notificationRepositoryMock.queryNotifications.mockResolvedValue([]);
+
+        await markAllVrcNotificationsSeen();
+
+        // 每个账号各发一批：不同账号绝不混进同一个 batch。
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledTimes(2);
+        const batches = commandMocks.markSeenBatch.mock.calls.map(
+            (call) =>
+                call[0] as {
+                    items: Array<{ id: string }>;
+                    actingUserId?: string;
+                }
+        );
+        const meBatch = batches.find((batch) =>
+            batch.items.some((item) => item.id === 'notif_me')
+        );
+        const otherBatch = batches.find((batch) =>
+            batch.items.some((item) => item.id === 'notif_other')
+        );
+        expect(meBatch?.items.map((item) => item.id)).toEqual(['notif_me']);
+        expect(otherBatch?.items.map((item) => item.id).sort()).toEqual([
+            'notif_other',
+            'notif_other_2'
+        ]);
+        // 主会话账号不带字段；副账号带自己的身份。
+        expect(meBatch).not.toHaveProperty('actingUserId');
+        expect(otherBatch).toMatchObject({ actingUserId: 'usr_other' });
+    });
+
+    it('keeps marking the other accounts when a secondary account batch fails', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        upsertVrcNotification(
+            row('notif_me', '2026-08-16T01:00:00.000Z'),
+            'usr_me'
+        );
+        upsertVrcNotification(
+            row('notif_other', '2026-08-16T03:00:00.000Z'),
+            'usr_other'
+        );
+        notificationRepositoryMock.queryNotifications.mockResolvedValue([]);
+        commandMocks.markSeenBatch.mockImplementation(
+            async ({
+                items,
+                actingUserId
+            }: {
+                items: Array<{ id: string; version: number }>;
+                actingUserId?: string;
+            }) => {
+                if (actingUserId) {
+                    throw new Error('该账号凭据已过期，请重新登录');
+                }
+                return {
+                    total: items.length,
+                    succeeded: items.length,
+                    failed: 0,
+                    items: items.map((item) => ({
+                        id: item.id,
+                        state: 'succeeded',
+                        attempts: 1,
+                        message: ''
+                    })),
+                    lastError: null
+                };
+            }
+        );
+
+        // 副账号批次失败不牵连主会话账号；收尾原样抛出后端文案。
+        await expect(markAllVrcNotificationsSeen()).rejects.toThrow(
+            '该账号凭据已过期，请重新登录'
+        );
+
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledTimes(2);
         expect(
-            useVrcNotificationStore.getState().rowsByOwner.usr_other?.[0].seen
-        ).toBe(true);
+            useVrcNotificationStore.getState().markAllSeenFailedIds
+        ).toContain('notif_other');
     });
 });

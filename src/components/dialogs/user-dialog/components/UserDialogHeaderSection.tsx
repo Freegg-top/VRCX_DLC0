@@ -861,7 +861,7 @@ export function UserDialogHeaderSection({
                                                     'dialog.user.badges.developer',
                                                     {
                                                         defaultValue:
-                                                            'VRCX-0 Developer'
+                                                            'VRCX_DLC0 Developer'
                                                     }
                                                 )}
                                             >
@@ -871,7 +871,7 @@ export function UserDialogHeaderSection({
                                     />
                                     <TooltipContent>
                                         {t('dialog.user.badges.developer', {
-                                            defaultValue: 'VRCX-0 Developer'
+                                            defaultValue: 'VRCX_DLC0 Developer'
                                         })}
                                     </TooltipContent>
                                 </Tooltip>

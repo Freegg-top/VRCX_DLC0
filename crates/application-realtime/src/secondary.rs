@@ -31,6 +31,7 @@ use vrcx_0_core::location::{is_real_instance, parse_location};
 use vrcx_0_core::presence::is_offline_location_proof;
 use vrcx_0_core::realtime::RealtimeWsMessagePayload;
 use vrcx_0_core::text::first_owned;
+use vrcx_0_core::trust::compute_trust_level;
 use vrcx_0_core::OwnerId;
 
 use crate::realtime::event_kind::RealtimeWsEventKind;
@@ -94,6 +95,13 @@ pub struct SecondaryPresenceSnapshot {
     /// 勋章数组（原样保存载荷里的徽章对象，结构未知；
     /// 架构边界：公开 JSON 载荷在类型上用 RawJson 显式标注）。
     pub badges: Option<Vec<RawJson>>,
+    // ---- 自卡信任档 --------------------------------------------------------
+    // 与装扮同源（该账号自己的完整用户档案）。None = 还没拉到 / 载荷没带。
+    /// 该账号自己的信任等级（`Trusted User` / `Known User` / `User` /
+    /// `New User` / `Visitor`）。
+    pub trust_level: Option<String>,
+    /// 该账号自己的用户标签（`tags`，信任等级的原始依据）。
+    pub tags: Option<Vec<String>>,
 }
 
 impl SecondaryPresenceSnapshot {
@@ -104,7 +112,12 @@ impl SecondaryPresenceSnapshot {
             && self.location.trim().is_empty()
             && self.world_id.trim().is_empty()
             && self.world_name.trim().is_empty()
-            && !self.has_decoration()
+            && !self.has_self_profile()
+    }
+
+    /// 是否持有任何自卡档案字段（装扮 + 信任等级 / 标签，都来自档案补拉）。
+    fn has_self_profile(&self) -> bool {
+        self.has_decoration() || self.trust_level.is_some() || self.tags.is_some()
     }
 
     /// 是否持有任何装扮字段（自卡装扮来自档案补拉，与在场字段互不覆盖）。
@@ -119,16 +132,19 @@ impl SecondaryPresenceSnapshot {
             || self.badges.is_some()
     }
 
-    /// 用一份完整用户对象刷新自卡装扮子集，返回快照是否因此变化。
+    /// 用一份完整用户对象刷新自卡档案子集，返回快照是否因此变化。
     ///
     /// 数据来源有两条，共用这一份提取规则，保证活跃账号与副账号的自卡表现
     /// 一致：副账号是第二通道的 `GET /users/{self}`，活跃账号是主通道
     /// currentUser 快照（登录 / 定时刷新时的完整用户对象）。
     ///
-    /// 键集与好友侧 [`vrcx_0_core::friends::friend_profile_json`] 的装扮子集
-    /// 一致（iconFrame / nameplateEffect / profileEffect / bannerUrl /
+    /// 装扮键集与好友侧 [`vrcx_0_core::friends::friend_profile_json`] 的装扮
+    /// 子集一致（iconFrame / nameplateEffect / profileEffect / bannerUrl /
     /// bannerType / bannerColor / iconUrl / badges）。整组替换而不是合并：
     /// 完整档案里没有的键说明该装扮已被卸下，旧值必须清掉。
+    /// 信任档（trustLevel / tags）来自同一份档案，按
+    /// [`replace_profile_trust`] 的规则提取：`tags` 优先重算等级，缺失时
+    /// 保留现值（信任等级不是可卸下的装扮，裁剪载荷不得把它清空）。
     /// 不碰 state / status / location 等在场字段——REST 往返可能比 WS 正在
     /// 维护的实时在场更旧，回填会把自卡冲回过去。
     pub fn apply_self_profile_value(&mut self, value: &Value) -> bool {
@@ -157,6 +173,7 @@ impl SecondaryPresenceSnapshot {
             self.badges = badges;
             changed = true;
         }
+        changed |= replace_profile_trust(&mut self.trust_level, &mut self.tags, object);
         changed
     }
 
@@ -255,6 +272,65 @@ fn replace_profile_string(
     }
     *target = next;
     true
+}
+
+/// 从完整用户档案提取信任等级 / 标签（与好友侧 `normalize_patch_trust`
+/// 同一套规则，保证自卡与好友行的信任档词表一致）。
+///
+/// - 档案带 `tags` 时按标签重算等级：`tags` 是权威来源，`trustLevel` 只是
+///   同一份信息的冗余字段（标签升级后它可能滞后）；空数组 = 没有信任标签，
+///   折算成 `Visitor`；`developerType` 只参与 moderator 标记，不单独决定等级
+///   （避免只有 `developerType` 的裁剪载荷把等级误算成 Visitor）。
+/// - 档案没带 `tags` 时退回显式 `trustLevel`（大写的规范化标签词表）。
+/// - 两者都没有时保留现值：信任等级不是用户可以卸下的装扮，缺失更可能是
+///   补拉载荷不全，不能把已有的 `Trusted User` 清成「未知」。
+fn replace_profile_trust(
+    trust_level: &mut Option<String>,
+    tags: &mut Option<Vec<String>>,
+    object: &Map<String, Value>,
+) -> bool {
+    let next_tags = object.get("tags").and_then(Value::as_array).map(|values| {
+        values
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string)
+            .collect::<Vec<String>>()
+    });
+    let next_trust_level = match next_tags.as_deref() {
+        Some(tags) => {
+            let developer_type = object
+                .get("developerType")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            Some(
+                compute_trust_level(tags, developer_type)
+                    .trust_level()
+                    .to_string(),
+            )
+        }
+        None => object
+            .get("trustLevel")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string),
+    };
+    let mut changed = false;
+    if let Some(next_tags) = next_tags {
+        if tags.as_deref() != Some(next_tags.as_slice()) {
+            *tags = Some(next_tags);
+            changed = true;
+        }
+    }
+    if let Some(next_trust_level) = next_trust_level {
+        if trust_level.as_deref() != Some(next_trust_level.as_str()) {
+            *trust_level = Some(next_trust_level);
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// 单个非活跃账号的实时事件处理器（好友事件 + 自身在场事件）。
@@ -1062,12 +1138,14 @@ mod tests {
             "bannerType": "userBanner",
             "bannerColor": "112233",
             "iconUrl": "",
-            "badges": [{ "badgeId": "bdg_1" }]
+            "badges": [{ "badgeId": "bdg_1" }],
+            "tags": ["system_trust_basic", "system_trust_trusted"],
+            "developerType": "none"
         })
     }
 
     #[test]
-    fn self_profile_fills_only_the_decoration_fields() {
+    fn self_profile_fills_the_profile_subset_only() {
         let channel = presence_channel();
 
         let snapshot = channel
@@ -1093,6 +1171,15 @@ mod tests {
                 .map(|badge| badge.0.clone()),
             Some(json!({ "badgeId": "bdg_1" }))
         );
+        // 信任档与装扮同源：tags 折算出最高等级，原样保留 tags。
+        assert_eq!(snapshot.trust_level.as_deref(), Some("Known User"));
+        assert_eq!(
+            snapshot.tags,
+            Some(vec![
+                "system_trust_basic".to_string(),
+                "system_trust_trusted".to_string()
+            ])
+        );
         // 档案里的旧在在场字段不能覆盖 WS 正在维护的实时状态。
         assert!(snapshot.state.is_empty());
         assert!(snapshot.location.is_empty());
@@ -1100,6 +1187,61 @@ mod tests {
 
         // 同一份档案再应用一次：快照没变 → 不产生投影。
         assert!(channel.apply_self_profile(&own_profile()).is_none());
+    }
+
+    #[test]
+    fn self_profile_trust_prefers_tags_and_falls_back_to_the_explicit_level() {
+        let channel = presence_channel();
+
+        // 没有 tags：退回显式 trustLevel。
+        let snapshot = channel
+            .apply_self_profile(&json!({
+                "id": "usr_owner",
+                "trustLevel": " Trusted User "
+            }))
+            .expect("explicit trust level changes the snapshot");
+        assert_eq!(snapshot.trust_level.as_deref(), Some("Trusted User"));
+        assert_eq!(snapshot.tags, None);
+
+        // 有 tags：按标签重算（"trusted" = Known User），显式字段可能滞后。
+        let snapshot = channel
+            .apply_self_profile(&json!({
+                "id": "usr_owner",
+                "trustLevel": "Trusted User",
+                "tags": ["system_trust_known"],
+                "developerType": "none"
+            }))
+            .expect("tags recompute the trust level");
+        assert_eq!(snapshot.trust_level.as_deref(), Some("User"));
+        assert_eq!(snapshot.tags, Some(vec!["system_trust_known".to_string()]));
+    }
+
+    #[test]
+    fn self_profile_without_trust_metadata_keeps_the_known_level() {
+        let channel = presence_channel();
+        channel
+            .apply_self_profile(&json!({
+                "id": "usr_owner",
+                "tags": ["system_trust_veteran"],
+                "developerType": "none"
+            }))
+            .expect("trust level");
+
+        // 裁剪载荷（只有装扮、没有 tags / trustLevel）不得把已知等级清成未知，
+        // 反之外部工具只给 developerType 也不能单独把等级算成 Visitor。
+        let snapshot = channel
+            .apply_self_profile(&json!({
+                "id": "usr_owner",
+                "iconFrame": "frame_2",
+                "developerType": "internal"
+            }))
+            .expect("decoration change");
+        assert_eq!(snapshot.icon_frame.as_deref(), Some("frame_2"));
+        assert_eq!(snapshot.trust_level.as_deref(), Some("Trusted User"));
+        assert_eq!(
+            snapshot.tags,
+            Some(vec!["system_trust_veteran".to_string()])
+        );
     }
 
     #[test]
@@ -1153,6 +1295,22 @@ mod tests {
         channel
             .apply_self_profile(&json!({ "id": "usr_owner", "iconFrame": "frame_1" }))
             .expect("decoration");
+
+        channel.clear_presence();
+
+        assert_eq!(
+            channel.presence_snapshot(),
+            SecondaryPresenceSnapshot::default()
+        );
+    }
+
+    #[test]
+    fn clear_presence_drops_a_trust_only_snapshot() {
+        let channel = presence_channel();
+        // 只有信任档没有装扮：通道停止时也不能留下来（自卡不能停在旧账号）。
+        channel
+            .apply_self_profile(&json!({ "id": "usr_owner", "tags": ["system_trust_basic"] }))
+            .expect("trust level");
 
         channel.clear_presence();
 

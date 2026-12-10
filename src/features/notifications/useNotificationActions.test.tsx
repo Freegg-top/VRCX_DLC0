@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     markSeen: vi.fn(),
     openImagePreview: vi.fn(),
     reload: vi.fn(),
+    sendBoopReply: vi.fn(),
     sendButtonResponse: vi.fn(),
     sendInviteResponse: vi.fn(),
     signalFriendLogChanged: vi.fn(),
@@ -75,11 +76,14 @@ vi.mock('@/services/friendLogMutationService', () => ({
     signalFriendLogChanged: mocks.signalFriendLogChanged
 }));
 
-vi.mock('@/services/notificationActionService', () => ({
+vi.mock('@/services/notificationActionService', async (importOriginal) => ({
+    ...(await importOriginal<
+        typeof import('@/services/notificationActionService')
+    >()),
     acceptFriendRequestNotification: mocks.acceptFriendRequest,
     acceptRequestInviteNotification: vi.fn(),
     hideRemoteAndExpireNotification: mocks.hideRemote,
-    sendBoopReplyNotification: vi.fn(),
+    sendBoopReplyNotification: mocks.sendBoopReply,
     sendInviteResponseNotification: mocks.sendInviteResponse,
     sendNotificationButtonResponse: mocks.sendButtonResponse
 }));
@@ -96,9 +100,11 @@ vi.mock('@/services/entityMediaService', () => ({
     openExternalLink: vi.fn()
 }));
 
+import { PlatformCommandError } from '@/platform/tauri/errors';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useMultiAccountStore } from '@/state/multiAccountStore';
+import { useRuntimeStore } from '@/state/runtimeStore';
 import { useVrcNotificationStore } from '@/state/vrcNotificationStore';
 
 import { useNotificationActions } from './useNotificationActions';
@@ -109,6 +115,19 @@ const notification: NotificationRow = {
     senderUsername: 'Friend',
     version: 3
 };
+
+const BACKEND_TEXT = '该账号凭据已过期，请重新登录';
+
+/** 平台层包装后的命令错误：message 带命令名前缀，原文在结构化 payload 里。 */
+function commandError(command: string, message = BACKEND_TEXT) {
+    const rawError = { code: 'custom', message };
+    const error = new PlatformCommandError(
+        { code: 'custom', message },
+        rawError
+    );
+    error.message = `Tauri command failed: ${command}: ${message}`;
+    return error;
+}
 
 /** 把通知行登记到 store 的 owner 桶里（行 owner 是动作身份的唯一来源）。 */
 function seedNotificationOwner(
@@ -155,6 +174,10 @@ describe('useNotificationActions', () => {
             order: []
         });
         useAccountScopeStore.setState({ focusedUserId: null });
+        useRuntimeStore.getState().resetRuntimeState();
+        useRuntimeStore
+            .getState()
+            .setAuthBootstrap({ currentUserId: 'usr_self' });
         seedNotificationOwner('usr_self');
     });
 
@@ -410,5 +433,59 @@ describe('useNotificationActions', () => {
         expect(mocks.hideRemote).toHaveBeenCalledWith(
             expect.objectContaining({ currentUserId: 'usr_other' })
         );
+    });
+
+    it('surfaces the backend message when the row belongs to another account', async () => {
+        mocks.confirm.mockResolvedValue({ ok: true, value: undefined });
+        mocks.hideRemote.mockRejectedValue(
+            commandError('app__notification_hide_and_expire')
+        );
+        seedMultiAccount();
+        seedNotificationOwner('usr_other');
+        const { result } = renderActions();
+
+        await act(async () => result.current.hideNotification(notification));
+
+        expect(mocks.toastError).toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'error', title: BACKEND_TEXT })
+        );
+    });
+
+    it('keeps the legacy message for rows owned by the session account', async () => {
+        mocks.confirm.mockResolvedValue({ ok: true, value: undefined });
+        const error = commandError('app__notification_hide_and_expire');
+        mocks.hideRemote.mockRejectedValue(error);
+        const { result } = renderActions();
+
+        await act(async () => result.current.hideNotification(notification));
+
+        expect(mocks.toastError).toHaveBeenCalledWith(
+            expect.objectContaining({ type: 'error', title: error.message })
+        );
+    });
+
+    it('hands the backend message to the boop dialog when acting as another account', async () => {
+        mocks.sendBoopReply.mockRejectedValue(
+            commandError('app__notification_boop_reply')
+        );
+        seedMultiAccount();
+        seedNotificationOwner('usr_other');
+        const { result } = renderActions();
+
+        await expect(
+            result.current.sendBoopReply(notification, null)
+        ).rejects.toThrow(BACKEND_TEXT);
+        expect(mocks.reload).not.toHaveBeenCalled();
+        expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    });
+
+    it('rethrows the original boop error for rows owned by the session account', async () => {
+        const error = commandError('app__notification_boop_reply');
+        mocks.sendBoopReply.mockRejectedValue(error);
+        const { result } = renderActions();
+
+        await expect(
+            result.current.sendBoopReply(notification, null)
+        ).rejects.toBe(error);
     });
 });

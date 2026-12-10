@@ -2,7 +2,6 @@ import { ChevronDownIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { AccountAvatar } from '@/components/accounts/AccountAvatar';
 import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
 import { accountPresenceLine } from '@/components/accounts/accountPresenceLine';
 import { AccountSigil } from '@/components/accounts/AccountSigil';
@@ -33,18 +32,14 @@ import {
 } from '@/components/sidebar/friends-sidebar/FriendsSidebarLocation';
 import { useFriendsSidebarActions } from '@/components/sidebar/friends-sidebar/useFriendsSidebarActions';
 import { useFriendsSidebarPreferences } from '@/components/sidebar/friends-sidebar/useFriendsSidebarPreferences';
+import { AggregateSelfCard } from '@/components/sidebar/side-panel/AggregateSelfCard';
 import { useFriendsSidebarDisplayPreferences } from '@/components/sidebar/useFriendsSidebarDisplayPreferences';
 import { useFriendsSidebarRuntimeSnapshot } from '@/components/sidebar/useFriendsSidebarRuntimeSnapshot';
 import { UserStatusAvatar } from '@/components/UserStatusAvatar';
 import { presenceLocationTag, presenceOf } from '@/domain/friends/presence';
 import { useNowMs } from '@/lib/useNowMs';
 import { cn } from '@/lib/utils';
-import type { AccountPresence } from '@/platform/tauri/bindings';
 import { userImage } from '@/services/entityMediaService';
-import type {
-    AccountIdentity,
-    AccountRecord
-} from '@/shared/accounts/identity';
 import {
     isAccountOnline,
     isAccountPresenceOnline
@@ -102,57 +97,6 @@ const DROPDOWN_MENU_SLOTS = {
     SubContent: DropdownMenuSubContent
 };
 
-/**
- * 合流态聚合卡：每个在线账号一张紧凑卡（任务 3）。
- *
- * 20px 头像 + 槽位色环 + 显示名 + 副行（实时在场 / 回退同步状态文案）；
- * 点击整张卡 = 聚焦该账号（退出聚焦：侧栏顶上的「回到聚合模式」按钮）。
- */
-function AggregateAccountCard({
-    account,
-    identity,
-    presence,
-    nowMs,
-    onFocus
-}: {
-    account: AccountRecord;
-    identity: AccountIdentity | null;
-    presence: AccountPresence | null;
-    nowMs: number;
-    onFocus(userId: string): void;
-}) {
-    const { t } = useTranslation();
-    const name = account.displayName || account.username || account.userId;
-    // 副行：优先 B 线实时在场；契约未就绪时回退账号同步状态文案。
-    const subline =
-        accountPresenceLine(t, presence) ??
-        accountSyncStatusText(t, account, nowMs) ??
-        t('accounts.status.offline_history');
-
-    return (
-        <button
-            type="button"
-            data-self-aggregate-card={account.userId}
-            aria-label={t('accounts.aggregate.focus_account', { name })}
-            className="focus-visible:ring-ring flex min-w-0 items-center gap-2 rounded-lg p-1.5 text-left outline-none hover:bg-(--state-hover-surface) focus-visible:ring-2"
-            onClick={() => onFocus(account.userId)}
-        >
-            <AccountAvatar account={account} identity={identity} size={20} />
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span
-                    title={name}
-                    className="min-w-0 truncate text-sm leading-5 font-medium"
-                >
-                    {name}
-                </span>
-                <span className="text-content-secondary flex h-4 min-w-0 items-center text-xs leading-4">
-                    <span className="min-w-0 truncate">{subline}</span>
-                </span>
-            </span>
-        </button>
-    );
-}
-
 export function SidePanelSelfHeader() {
     const { t } = useTranslation();
     const [isEditingDescription, setIsEditingDescription] = useState(false);
@@ -193,9 +137,6 @@ export function SidePanelSelfHeader() {
         (state) => state.focusedUserId
     );
     const focusedUserId = multiAccountUi ? scopeFocusedUserId : null;
-    const setFocusedUserId = useAccountScopeStore(
-        (state) => state.setFocusedUserId
-    );
     const focusedAccount = useAccountRegistryStore((state) =>
         focusedUserId ? (state.accountsById[focusedUserId] ?? null) : null
     );
@@ -222,11 +163,9 @@ export function SidePanelSelfHeader() {
         [accounts, focusedUserId, multiAccountUi, presences]
     );
     // 聚焦非活跃账号时开启分钟级定时器，驱动「同步于 N 分钟前」的副行文案。
+    // 聚合卡不显示带相对时间的文案，合流态不需要这个定时器。
     const nowMs = useNowMs({
-        active: Boolean(
-            (focusedAccount && focusedUserId !== currentUserId) ||
-            onlineAccounts.length >= 2
-        ),
+        active: Boolean(focusedAccount && focusedUserId !== currentUserId),
         intervalMs: MINUTE_MS
     });
     // 聚焦非活跃账号时的「自账号行」：注册表记录 + presence 快照。
@@ -243,6 +182,14 @@ export function SidePanelSelfHeader() {
             return null;
         }
         const presence = presences[focusedAccount.userId] ?? null;
+        // 信任字段：presence 契约带 `trustLevel`（如 `Trusted User`）与 `tags`。
+        // 有非空 tags 才铺 tags；只有等级时保持 undefined，让 trustColors 的等级兜底
+        // 生效（空数组会被 resolveTrustNameColour 当成「按 tags 现算」而挡掉兜底）。
+        const trustLevel = presence?.trustLevel?.trim() ?? '';
+        const tags =
+            presence?.tags && presence.tags.length > 0
+                ? presence.tags
+                : undefined;
         return {
             id: focusedAccount.userId,
             displayName:
@@ -263,7 +210,13 @@ export function SidePanelSelfHeader() {
             bannerUrl: presence?.bannerUrl ?? undefined,
             bannerType: presence?.bannerType ?? undefined,
             bannerColor: presence?.bannerColor ?? undefined,
-            badges: presence?.badges ?? undefined
+            badges: presence?.badges ?? undefined,
+            // 信任色：名字颜色走 resolveFriendRowDisplay → resolveTrustNameColour。
+            // 有 tags 按 tags 推导；只有 trustLevel 时 tags 保持 undefined，
+            // 让 trustColors 的 trustLevel 兜底生效（空数组会把兜底挡掉）。
+            tags,
+            trustLevel,
+            $trustLevel: trustLevel
         };
     }, [currentUserId, focusedAccount, focusedUserId, presences]);
     // 自账号动作：聚焦非活跃账号时整组动作切到该账号身份（带 actingUserId）；
@@ -315,30 +268,18 @@ export function SidePanelSelfHeader() {
         input?.select();
     }, [isEditingDescription]);
 
-    // —— 合流态 + ≥2 在线账号：每个在线账号一张紧凑卡（任务 3）——
+    // —— 合流态 + ≥2 在线账号：单张聚合卡（与聚焦卡同构，内容是聚合视觉）——
     // onlineAccounts 只在「多账号 UI 可见 + 未聚焦」时非空，因此不会与聚焦分支撞车。
-    // 点击任一卡 = 聚焦该账号；退出聚焦走侧栏顶上的「回到聚合模式」按钮。
+    // 头像 / 标题点开「聚合身份」面板（面板本体是全局 host，不随卡片挂载）；
+    // 聚焦与回到聚合走侧栏 rail 的账号簇。
     if (onlineAccounts.length >= 2) {
         return (
-            <div className="vrcx-0-side-panel-self flex shrink-0 items-start pt-4 pr-1.5 pb-2 pl-0.5">
-                <div
-                    role="group"
-                    aria-label={t('accounts.aggregate.label')}
-                    data-self-aggregate=""
-                    className="mr-1.5 flex min-w-0 flex-1 flex-col gap-1"
-                >
-                    {onlineAccounts.map((account) => (
-                        <AggregateAccountCard
-                            key={account.userId}
-                            account={account}
-                            identity={identitiesById[account.userId] ?? null}
-                            presence={presences[account.userId] ?? null}
-                            nowMs={nowMs}
-                            onFocus={setFocusedUserId}
-                        />
-                    ))}
-                </div>
-            </div>
+            <AggregateSelfCard
+                accounts={onlineAccounts}
+                identitiesById={identitiesById}
+                showAvatarFrame={showSidebarAvatarFrame}
+                showNameplate={showSidebarNameplate}
+            />
         );
     }
 
@@ -380,6 +321,17 @@ export function SidePanelSelfHeader() {
             : '';
         // 头像走 userImage（与活跃自卡 / 好友行同一条 URL 归一化链路）。
         const focusedImageUrl = userImage(focusedSelfRow, 64);
+        // 名字颜色：与好友行 / 活跃自卡同一条解析链（随机色开关 → 信任色），
+        // 聚焦副账号时按它自己的 presence 信任字段上色。
+        const { nameStyle: focusedNameStyle } = resolveFriendRowDisplay(
+            focusedSelfRow,
+            {
+                randomUserColours,
+                randomUserColourStyle,
+                isDarkMode,
+                trustColor
+            }
+        );
         const openFocusedProfile = () => openFriend(focusedSelfRow);
         const renderFocusedActionItems = (
             slots: typeof CONTEXT_MENU_SLOTS | typeof DROPDOWN_MENU_SLOTS
@@ -466,6 +418,7 @@ export function SidePanelSelfHeader() {
                                             >
                                                 <span
                                                     title={focusedName}
+                                                    style={focusedNameStyle}
                                                     className="min-w-0 truncate text-sm leading-5 font-medium"
                                                 >
                                                     {focusedName}

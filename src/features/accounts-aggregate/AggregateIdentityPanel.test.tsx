@@ -1,0 +1,189 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const registryMocks = vi.hoisted(() => ({
+    ensureAccountRegistryLoaded: vi.fn(() => Promise.resolve()),
+    reloadAccountRegistry: vi.fn(() => Promise.resolve()),
+    refreshAccountSyncStates: vi.fn(() => Promise.resolve()),
+    startAccountSyncStatusWatch: vi.fn(() => () => {})
+}));
+vi.mock('@/services/accountRegistryService', () => registryMocks);
+
+vi.mock('@/services/multiAccountSettingsService', () => ({
+    ensureMultiAccountSettingsLoaded: vi.fn(() => Promise.resolve()),
+    readMultiAccountEnabled: vi.fn(() => Promise.resolve(true)),
+    writeMultiAccountEnabled: vi.fn((enabled: boolean) =>
+        Promise.resolve(enabled)
+    )
+}));
+
+const presenceMocks = vi.hoisted(() => {
+    let snapshot: Record<string, unknown> = {};
+    return {
+        startAccountPresenceWatch: vi.fn(() => () => {}),
+        subscribeAccountPresences: () => () => {},
+        getAccountPresenceSnapshot: () => snapshot,
+        setRows(rows: Record<string, unknown>[]) {
+            snapshot = Object.fromEntries(
+                rows.map((row) => [row.ownerUserId as string, row])
+            );
+        },
+        reset() {
+            snapshot = {};
+        }
+    };
+});
+vi.mock('@/services/accountPresenceService', () => presenceMocks);
+
+import { useAggregateIdentityPanelStore } from '@/components/accounts/aggregateIdentityPanelStore';
+import type { AccountRecord } from '@/shared/accounts/identity';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
+import { usePreferencesStore } from '@/state/preferencesStore';
+
+import {
+    AggregateIdentityPanel,
+    aggregateMemberKey
+} from './AggregateIdentityPanel';
+
+function record(
+    userId: string,
+    overrides: Partial<AccountRecord> = {}
+): AccountRecord {
+    return {
+        userId,
+        displayName: userId.toUpperCase(),
+        username: userId,
+        avatarUrl: null,
+        session: 'active',
+        friendCount: null,
+        feedCount: null,
+        unreadNotificationCount: null,
+        ...overrides
+    };
+}
+
+function seedRegistry(accounts: AccountRecord[]) {
+    useAccountRegistryStore.getState().setAccountRegistry({
+        accounts,
+        identities: accounts.map((account, index) => ({
+            userId: account.userId,
+            slot: ((index % 6) + 1) as 1 | 2 | 3 | 4 | 5 | 6,
+            abbreviation: account.displayName.slice(0, 2),
+            abbreviationKind: 'latin' as const
+        })),
+        order: accounts.map((account) => account.userId)
+    });
+}
+
+describe('AggregateIdentityPanel', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        presenceMocks.reset();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
+        useAccountScopeStore.getState().restoreMergedView();
+        useAggregateIdentityPanelStore.getState().setOpen(false);
+        // 字符流冻结：断言可复现。
+        usePreferencesStore.setState({ reducedMotionAndBlur: true });
+    });
+
+    afterEach(() => {
+        cleanup();
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountScopeStore.getState().restoreMergedView();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
+        useAggregateIdentityPanelStore.getState().setOpen(false);
+        usePreferencesStore.setState({ reducedMotionAndBlur: false });
+    });
+
+    it('renders nothing while closed', () => {
+        seedRegistry([record('usr_a'), record('usr_b')]);
+        const { container } = render(<AggregateIdentityPanel />);
+        expect(
+            container.querySelector('[data-aggregate-identity-panel]')
+        ).toBeNull();
+        expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('lists every account as mark + masked stream, never as a real id or name', () => {
+        seedRegistry([
+            record('usr_a', { displayName: 'Alice', username: 'alice' }),
+            record('usr_b', { displayName: 'Bob', username: 'bob' })
+        ]);
+        useAggregateIdentityPanelStore.getState().setOpen(true);
+
+        const { container } = render(<AggregateIdentityPanel />);
+        const dialog = screen.getByRole('dialog');
+        // 面板内容走 portal：节点查询统一在 document.body 上做。
+        const panel = document.body;
+
+        expect(dialog.textContent).toContain('accounts.aggregate.panel.title');
+        expect(dialog.textContent).toContain(
+            'accounts.aggregate.panel.subtitle'
+        );
+        // 每行一枚标识 + 一段字符流。
+        expect(
+            panel.querySelectorAll('[data-account-mark-variant]')
+        ).toHaveLength(2);
+        expect(panel.querySelectorAll('[data-aggregate-member]')).toHaveLength(
+            2
+        );
+        expect(
+            panel.querySelectorAll('[data-aggregate-stream]').length
+        ).toBeGreaterThanOrEqual(3);
+        // 真实身份不出现。
+        const html = document.body.innerHTML;
+        expect(html).not.toContain('Alice');
+        expect(html).not.toContain('alice');
+        expect(html).not.toContain('usr_a');
+        expect(html).not.toContain('usr_b');
+        expect(container.innerHTML).toBe('');
+    });
+
+    it('sums the merged data into the stat cells', () => {
+        seedRegistry([
+            record('usr_a', { feedCount: 10, unreadNotificationCount: 2 }),
+            record('usr_b', { feedCount: 5, unreadNotificationCount: 3 })
+        ]);
+        useAggregateIdentityPanelStore.getState().setOpen(true);
+
+        render(<AggregateIdentityPanel />);
+        const dialog = screen.getByRole('dialog');
+
+        expect(dialog.textContent).toContain(
+            'accounts.aggregate.panel.stat.feed'
+        );
+        expect(dialog.textContent).toContain('15');
+        expect(dialog.textContent).toContain('5');
+    });
+
+    it('focuses an account from its row and closes the panel', () => {
+        seedRegistry([record('usr_a'), record('usr_b')]);
+        useAggregateIdentityPanelStore.getState().setOpen(true);
+
+        render(<AggregateIdentityPanel />);
+        fireEvent.click(
+            document.querySelector(
+                `[data-aggregate-member-focus="${aggregateMemberKey('usr_b')}"]`
+            ) as HTMLElement
+        );
+
+        expect(useAccountScopeStore.getState().focusedUserId).toBe('usr_b');
+        expect(useAggregateIdentityPanelStore.getState().open).toBe(false);
+    });
+
+    it('stays hidden for a single account or when the master switch is off', () => {
+        seedRegistry([record('usr_a')]);
+        const single = render(<AggregateIdentityPanel />);
+        expect(single.container.innerHTML).toBe('');
+        cleanup();
+
+        seedRegistry([record('usr_a'), record('usr_b')]);
+        useMultiAccountStore.getState().setEnabled(false);
+        const off = render(<AggregateIdentityPanel />);
+        expect(off.container.innerHTML).toBe('');
+    });
+});

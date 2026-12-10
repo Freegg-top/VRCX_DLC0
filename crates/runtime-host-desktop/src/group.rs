@@ -13,12 +13,14 @@ use vrcx_0_application::social::{
     VrchatGroupPagedInput, VrchatGroupPostCreateInput, VrchatGroupPostDeleteInput,
     VrchatGroupPostEditInput, VrchatGroupProfileInput, VrchatGroupRepresentationInput,
     VrchatGroupRoleCreateInput, VrchatGroupRoleInput, VrchatGroupRoleUpdateInput,
-    VrchatGroupUpdateInput, VrchatGroupUserGroupsInput, VrchatGroupUserInput,
+    VrchatGroupTransferCancelInput, VrchatGroupTransferInput, VrchatGroupUpdateInput,
+    VrchatGroupUserGroupsInput, VrchatGroupUserInput,
 };
 use vrcx_0_application_core::{
     RemoteMutationGate, RuntimeAuthScope, RuntimeDiagnostics, RuntimeSyncEngine, WebClient,
 };
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
+use vrcx_0_core::OwnerId;
 
 use crate::Result;
 
@@ -335,5 +337,32 @@ impl DesktopGroupRuntime {
 
     pub async fn delete_role(&self, input: VrchatGroupRoleInput) -> Result<VrchatResponse> {
         Ok(application::delete_role(self.api_deps(), input).await?)
+    }
+
+    /// 群组转让可行性；`acting_user_id` 来自命令尾参。
+    pub async fn transfer_check(
+        &self,
+        input: VrchatGroupTransferInput,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        Ok(application::check_group_transfer(self.api_deps(), input, acting_user_id).await?)
+    }
+
+    /// 发起群组转让（写操作）。
+    pub async fn transfer(
+        &self,
+        input: VrchatGroupTransferInput,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        Ok(application::transfer_group(self.api_deps(), input, acting_user_id).await?)
+    }
+
+    /// 取消进行中的群组转让（写操作）。
+    pub async fn transfer_cancel(
+        &self,
+        input: VrchatGroupTransferCancelInput,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        Ok(application::cancel_group_transfer(self.api_deps(), input, acting_user_id).await?)
     }
 }

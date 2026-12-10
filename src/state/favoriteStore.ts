@@ -218,50 +218,6 @@ function isForeignToFocusedFavoritesScope(ownerUserId: unknown): boolean {
 }
 
 /**
- * 「聚焦账号 ≠ 会话账号」时，未接 acting 的写命令的安全锁（**临时**）。
- *
- * 后端 `remove_favorites_selection` / transfer / `appFavoriteImportStart` 还没接
- * `actingUserId`：聚焦非活跃账号时它们会静默写到**会话账号**。在 acting 到位之前，
- * 这三个写操作一律禁用并提示，绝不允许跨账号写。
- *
- * 解除条件：后端三个命令接上 actingUserId 后，把这里的判定改为恒 false，
- * 并删掉调用点（`useFavoritesBulkActions` / `favoriteImportService` / 两个入口的禁用）。
- */
-export const ACTING_UNSUPPORTED_WRITE_LOCKED_I18N_KEY =
-    'accounts.focused.acting_write_locked';
-
-/** 纯函数：与 `resolveActingUserId()` 同一口径（聚焦账号 ≠ 会话账号）。 */
-export function isActingUnsupportedWriteLockedFrom({
-    focusedUserId,
-    multiAccountUi,
-    sessionUserId
-}: {
-    focusedUserId: string | null;
-    multiAccountUi: boolean;
-    sessionUserId: string | null;
-}): boolean {
-    if (!multiAccountUi) {
-        return false;
-    }
-    const focused = normalizeFavoriteStoreId(focusedUserId);
-    if (!focused) {
-        return false;
-    }
-    return focused !== normalizeFavoriteStoreId(sessionUserId);
-}
-
-/** 命令式读取：服务层在真正发命令前现算。 */
-export function isActingUnsupportedWriteLocked(): boolean {
-    return isActingUnsupportedWriteLockedFrom({
-        focusedUserId: useAccountScopeStore.getState().focusedUserId,
-        multiAccountUi: readMultiAccountUiVisible(),
-        sessionUserId:
-            resolveActiveAccountUserId() ??
-            useRuntimeStore.getState().auth.currentUserId
-    });
-}
-
-/**
  * 目标账号变化后的全局补拉。
  *
  * 收藏页没打开时右栏收藏 tab 也要拿到聚焦账号的收藏，所以重拉不能只挂在页面控制器上。

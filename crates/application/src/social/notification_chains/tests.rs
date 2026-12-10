@@ -165,6 +165,7 @@ async fn hide_404_is_already_resolved_and_still_expires() {
     let outcome = hide_and_expire_notification(
         &actions,
         NotificationHideExpireInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 2),
@@ -184,6 +185,7 @@ async fn hide_failure_skips_expire_and_emit() {
     let outcome = hide_and_expire_notification(
         &actions,
         NotificationHideExpireInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 2),
@@ -205,6 +207,7 @@ async fn hide_expire_failure_is_remote_ok_local_failed() {
     let outcome = hide_and_expire_notification(
         &actions,
         NotificationHideExpireInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 2),
@@ -227,6 +230,7 @@ async fn respond_v2_failure_expires_anyway() {
     let outcome = respond_and_expire_notification(
         &actions,
         NotificationRespondInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 2),
@@ -248,6 +252,7 @@ async fn respond_v1_failure_does_not_expire() {
     let outcome = respond_and_expire_notification(
         &actions,
         NotificationRespondInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 1),
@@ -269,6 +274,7 @@ async fn respond_404_is_already_resolved_and_expires() {
     let outcome = respond_and_expire_notification(
         &actions,
         NotificationRespondInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 1),
@@ -292,6 +298,7 @@ async fn boop_reply_dismisses_matching_rows_before_sending() {
     let outcome = send_boop_reply_notification(
         &actions,
         NotificationBoopReplyInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 2),
@@ -323,6 +330,7 @@ async fn boop_reply_forwards_inventory_item_id() {
     let outcome = send_boop_reply_notification(
         &actions,
         NotificationBoopReplyInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 2),
@@ -347,6 +355,7 @@ async fn boop_reply_send_failure_keeps_dismiss_expirations() {
     let outcome = send_boop_reply_notification(
         &actions,
         NotificationBoopReplyInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 2),
@@ -370,6 +379,7 @@ async fn boop_dismiss_hide_failure_still_expires_each_row() {
     let outcome = dismiss_boop_notifications(
         &actions,
         NotificationBoopDismissInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             sender_user_id: "usr_sender".into(),
@@ -388,6 +398,7 @@ async fn boop_reply_requires_sender_user_id() {
     let result = send_boop_reply_notification(
         &actions,
         NotificationBoopReplyInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: NotificationTarget {
@@ -411,6 +422,7 @@ async fn invite_response_photo_reports_sent_photo() {
     let outcome = send_invite_response_notification(
         &actions,
         NotificationInviteResponseInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 2),
@@ -436,6 +448,7 @@ async fn invite_response_send_failure_skips_hide_and_expire() {
     let outcome = send_invite_response_notification(
         &actions,
         NotificationInviteResponseInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 2),
@@ -458,6 +471,7 @@ async fn invite_response_sent_stays_applied_and_expires_when_hide_fails() {
     let outcome = send_invite_response_notification(
         &actions,
         NotificationInviteResponseInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 1),
@@ -483,6 +497,7 @@ async fn request_invite_accept_sends_invite_with_rsvp_then_cleans_up() {
     let outcome = accept_request_invite_notification(
         &actions,
         NotificationRequestInviteAcceptInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 1),
@@ -540,6 +555,7 @@ async fn request_invite_accept_without_location_still_cleans_up() {
     let outcome = accept_request_invite_notification(
         &actions,
         NotificationRequestInviteAcceptInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 1),
@@ -561,6 +577,7 @@ async fn request_invite_send_failure_skips_cleanup() {
     let outcome = accept_request_invite_notification(
         &actions,
         NotificationRequestInviteAcceptInput {
+            acting_user_id: None,
             owner_user_id: OwnerId::new("usr_self"),
             endpoint: String::new(),
             target: target("notif", 1),
@@ -653,4 +670,52 @@ async fn acting_instance_invite_uses_the_isolated_client_for_message_and_photo_v
         requests[1].path.as_deref(),
         Some("invite/usr%5Freceiver/photo")
     );
+}
+
+#[tokio::test]
+async fn acting_identity_must_match_the_notification_owner() {
+    let actions = FakeActions::new();
+    let result = hide_and_expire_notification(
+        &actions,
+        NotificationHideExpireInput {
+            owner_user_id: OwnerId::new("usr_self"),
+            endpoint: String::new(),
+            target: target("notif", 2),
+            acting_user_id: Some(OwnerId::new("usr_other")),
+        },
+    )
+    .await;
+
+    assert_eq!(
+        result.unwrap_err().to_string(),
+        "Notification action acting account does not match the notification owner."
+    );
+    assert!(actions.remote_calls().is_empty());
+    assert!(actions.expired().is_empty());
+}
+
+#[tokio::test]
+async fn acting_identity_equal_to_the_owner_keeps_the_main_path() {
+    for acting_user_id in [
+        Some(OwnerId::new("usr_self")),
+        Some(OwnerId::default()),
+        None,
+    ] {
+        let actions = FakeActions::new();
+        let outcome = hide_and_expire_notification(
+            &actions,
+            NotificationHideExpireInput {
+                owner_user_id: OwnerId::new("usr_self"),
+                endpoint: String::new(),
+                target: target("notif", 2),
+                acting_user_id,
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(outcome.status, NotificationActionStatus::Applied);
+        assert_eq!(outcome.expired_ids, vec!["notif"]);
+        assert_eq!(actions.remote_calls(), vec!["hide:notif"]);
+    }
 }

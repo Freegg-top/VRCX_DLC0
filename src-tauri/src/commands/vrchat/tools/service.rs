@@ -5,11 +5,13 @@ use tauri::State;
 use crate::error::AppError;
 use crate::state::AppState;
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
+use vrcx_0_core::OwnerId;
 
 use super::types::{
     VrchatToolsCalendarDiscoverInput, VrchatToolsCalendarEventInput, VrchatToolsCalendarGroupInput,
     VrchatToolsCalendarListInput, VrchatToolsFollowGroupEventInput,
     VrchatToolsGroupEventCreateInput, VrchatToolsGroupEventUpdateInput,
+    VrchatToolsInfoPushContentInput, VrchatToolsInfoPushListInput,
     VrchatToolsInviteMessageEditInput, VrchatToolsInviteMessagesInput,
     VrchatToolsModerationReportsInput, VrchatToolsUserNoteSaveInput, VrchatToolsUserReportInput,
 };
@@ -42,16 +44,21 @@ pub async fn app__vrchat_tools_following_calendars_get(
         .map_err(AppError::from)
 }
 
+/// 探索日历事件。
+///
+/// `actingUserId` 为 Some(其他已保存账号) 时走该账号的隔离客户端；缺省 / 空 /
+/// 与会话账号相同 = 主会话（零回归）。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__vrchat_tools_calendar_discover_get(
     state: State<'_, AppState>,
     input: VrchatToolsCalendarDiscoverInput,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<VrchatResponse, AppError> {
     state
         .runtime_host()
         .vrchat_remote()
-        .discover_calendars(input.params)
+        .discover_calendars(input.params, acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }
@@ -235,6 +242,42 @@ pub async fn app__vrchat_tools_invite_message_edit(
             input.slot,
             input.message,
         )
+        .await
+        .map_err(AppError::from)
+}
+
+/// 官方信息推送列表（纯读）。
+///
+/// `actingUserId` 为 Some(其他已保存账号) 时以该账号身份执行（隔离客户端，
+/// 401/403 → 「该账号凭据已过期，请重新登录」）；缺省 / 空 / 同会话账号 = 主会话。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__vrchat_info_push_get(
+    state: State<'_, AppState>,
+    input: VrchatToolsInfoPushListInput,
+    acting_user_id: Option<OwnerId>,
+) -> Result<VrchatResponse, AppError> {
+    state
+        .runtime_host()
+        .vrchat_remote()
+        .info_push(input.params, acting_user_id.as_ref())
+        .await
+        .map_err(AppError::from)
+}
+
+/// 官方信息推送正文（纯读 / 分页）；`actingUserId` 语义同
+/// [`app__vrchat_info_push_get`]。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__vrchat_info_push_content_get(
+    state: State<'_, AppState>,
+    input: VrchatToolsInfoPushContentInput,
+    acting_user_id: Option<OwnerId>,
+) -> Result<VrchatResponse, AppError> {
+    state
+        .runtime_host()
+        .vrchat_remote()
+        .info_push_content(input.entry_id, input.params, acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }

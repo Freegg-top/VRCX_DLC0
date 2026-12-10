@@ -306,6 +306,25 @@ pub struct VrchatGroupUserInput {
     pub acting_user_id: Option<OwnerId>,
 }
 
+/// 群组转让（可行性检查 / 发起）：动作身份由命令尾参 `actingUserId` 提供，
+/// 不放在 input 里，避免同一命令出现两个身份入口。
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VrchatGroupTransferInput {
+    #[serde(default)]
+    pub group_id: String,
+    #[serde(default)]
+    pub transfer_target_id: String,
+}
+
+/// 取消进行中的群组转让。
+#[derive(Debug, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VrchatGroupTransferCancelInput {
+    #[serde(default)]
+    pub group_id: String,
+}
+
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct VrchatGroupMemberRoleInput {

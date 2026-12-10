@@ -328,6 +328,9 @@ export const ConfigKeys = defineConfigKeys({
 
     // ── Onboarding ───────────────────────────────────
     onboarding_welcome_seen: { type: 'bool', default: false },
+    // 新手向导 (features/onboarding) 的「已看过」标记: 看过后不再自动弹,
+    // 设置页「重播向导」不受影响。
+    onboarding_dlcx_guide_seen: { type: 'bool', default: false },
     worldCollectionShareCoachmarkSeen: { type: 'bool', default: false },
 
     // ── Avatar Provider ──────────────────────────────

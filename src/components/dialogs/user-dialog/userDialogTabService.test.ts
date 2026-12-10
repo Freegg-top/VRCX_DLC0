@@ -10,6 +10,8 @@ vi.mock('@/platform/tauri/bindings', () => ({
     }
 }));
 
+import { queryKeys } from '@/lib/entityQueryCache';
+
 import {
     isUserDialogDataTab,
     loadUserDialogTabData,
@@ -17,6 +19,10 @@ import {
     userDialogDataKeyForTab,
     type UserDialogRepositories
 } from './userDialogTabService';
+
+type MutualRequest = Parameters<
+    UserDialogRepositories['userProfileRepository']['getAllMutualFriends']
+>[0];
 
 function repositories(
     overrides: Partial<UserDialogRepositories> = {}
@@ -94,16 +100,112 @@ describe('userDialogTabService', () => {
             avatars: 78
         });
         expect(appUserDialogTabCountsGet).toHaveBeenCalledTimes(1);
-        expect(appUserDialogTabCountsGet).toHaveBeenCalledWith({
-            userId: 'usr_target',
-            avatarReleaseStatus: 'public',
-            includeMutualFriends: true,
-            force: true
+        // 主会话路径：input 结构不变，命令级尾参 actingUserId 传 null。
+        expect(appUserDialogTabCountsGet).toHaveBeenCalledWith(
+            {
+                userId: 'usr_target',
+                avatarReleaseStatus: 'public',
+                includeMutualFriends: true,
+                force: true
+            },
+            null
+        );
+    });
+
+    it('requests tab counts as the focused inactive account', async () => {
+        appUserDialogTabCountsGet.mockResolvedValue({ mutualFriends: 3 });
+
+        await expect(
+            loadUserDialogTabCounts({
+                userId: 'usr_target',
+                endpoint: 'https://api.example.test',
+                currentUserId: 'usr_self',
+                effectiveAvatarReleaseStatus: 'public',
+                includeMutualFriends: true,
+                actingUserId: 'usr_focused',
+                force: true
+            })
+        ).resolves.toEqual({
+            mutual: 3,
+            groups: undefined,
+            worlds: undefined,
+            'favorite-worlds': undefined,
+            avatars: undefined
         });
+        expect(appUserDialogTabCountsGet).toHaveBeenCalledTimes(1);
+        expect(appUserDialogTabCountsGet).toHaveBeenCalledWith(
+            {
+                userId: 'usr_target',
+                avatarReleaseStatus: 'public',
+                includeMutualFriends: true,
+                force: true
+            },
+            'usr_focused'
+        );
+    });
+
+    it.each([
+        ['undefined', undefined],
+        ['null', null],
+        ['empty string', '']
+    ])(
+        'sends a null acting identity on the main-session path (%s)',
+        async (_label, actingUserId) => {
+            appUserDialogTabCountsGet.mockResolvedValue({});
+
+            await loadUserDialogTabCounts({
+                userId: 'usr_target',
+                endpoint: 'https://api.example.test',
+                currentUserId: 'usr_self',
+                effectiveAvatarReleaseStatus: 'all',
+                includeMutualFriends: false,
+                actingUserId,
+                force: true
+            });
+
+            expect(appUserDialogTabCountsGet).toHaveBeenCalledWith(
+                {
+                    userId: 'usr_target',
+                    avatarReleaseStatus: 'all',
+                    includeMutualFriends: false,
+                    force: true
+                },
+                null
+            );
+        }
+    );
+
+    it('keys the tab-counts cache by acting identity', () => {
+        const params = {
+            userId: 'usr_target',
+            currentUserId: 'usr_self',
+            avatarReleaseStatus: 'public' as const,
+            includeMutualFriends: true
+        };
+
+        const mainSessionKey = queryKeys.userDialogTabCounts(
+            { ...params, actingUserId: null },
+            'https://api.example.test'
+        );
+        const focusedKey = queryKeys.userDialogTabCounts(
+            { ...params, actingUserId: 'usr_focused' },
+            'https://api.example.test'
+        );
+        const otherFocusedKey = queryKeys.userDialogTabCounts(
+            { ...params, actingUserId: 'usr_other' },
+            'https://api.example.test'
+        );
+
+        expect(focusedKey).not.toEqual(mainSessionKey);
+        expect(otherFocusedKey).not.toEqual(focusedKey);
+        expect(JSON.stringify(mainSessionKey)).toContain('"actingUserId":null');
+        expect(JSON.stringify(focusedKey)).toContain(
+            '"actingUserId":"usr_focused"'
+        );
     });
 
     it('requests mutual friends, groups, and worlds with the viewed user context', async () => {
-        const calls: Array<[string, Record<string, string>]> = [];
+        const calls: Array<[string, Record<string, unknown>]> = [];
         const fakeRepositories = repositories({
             userProfileRepository: {
                 getAllMutualFriends: async (params) => {
@@ -183,6 +285,71 @@ describe('userDialogTabService', () => {
                 }
             ]
         ]);
+        // 主会话路径必须让 actingUserId 字段整个缺席（后端按缺省 = 活跃会话）。
+        expect('actingUserId' in calls[0][1]).toBe(false);
+    });
+
+    it('requests mutual friends as the focused inactive account when an acting identity is given', async () => {
+        let mutualRequest: MutualRequest | null = null;
+        const fakeRepositories = repositories({
+            userProfileRepository: {
+                getAllMutualFriends: async (params) => {
+                    mutualRequest = params;
+                    return { rows: [{ id: 'usr_friend' }], persisted: false };
+                }
+            }
+        });
+
+        await expect(
+            loadUserDialogTabData({
+                tab: 'mutual',
+                userId: 'usr_target',
+                endpoint: 'https://api.example.test',
+                actingUserId: 'usr_focused',
+                repositories: fakeRepositories
+            })
+        ).resolves.toEqual({
+            rows: [{ id: 'usr_friend' }],
+            favoriteWorldGroups: [],
+            mutualGraphUpdated: false
+        });
+
+        expect(mutualRequest).toEqual({
+            userId: 'usr_target',
+            endpoint: 'https://api.example.test',
+            actingUserId: 'usr_focused'
+        });
+    });
+
+    it('keeps the main-session mutual request free of an acting identity for aggregate, focused-session and single-account paths', async () => {
+        const requests: MutualRequest[] = [];
+        const fakeRepositories = repositories({
+            userProfileRepository: {
+                getAllMutualFriends: async (params) => {
+                    requests.push(params);
+                    return { rows: [], persisted: false };
+                }
+            }
+        });
+
+        for (const actingUserId of [undefined, '']) {
+            await loadUserDialogTabData({
+                tab: 'mutual',
+                userId: 'usr_target',
+                endpoint: 'https://api.example.test',
+                actingUserId,
+                repositories: fakeRepositories
+            });
+        }
+
+        expect(requests).toHaveLength(2);
+        for (const request of requests) {
+            expect(request).toEqual({
+                userId: 'usr_target',
+                endpoint: 'https://api.example.test'
+            });
+            expect('actingUserId' in request).toBe(false);
+        }
     });
 
     it('loads current-user avatars through the My Avatars repository', async () => {

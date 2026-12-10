@@ -9,8 +9,8 @@ use vrcx_0_contracts::vrchat_api::VrchatRequest;
 pub use vrcx_0_contracts::vrchat_requests::{
     CalendarDiscoverParams, CalendarDiscoverScope, CalendarDiscoverSort, CalendarListParams,
     GroupCalendarEventAccessType, GroupCalendarEventMutation, GroupCalendarRecurrence,
-    GroupCalendarRecurrenceEnd, GroupCalendarRecurrenceFrequency, InviteMessageType,
-    ModerationReportType,
+    GroupCalendarRecurrenceEnd, GroupCalendarRecurrenceFrequency, InfoPushContentParams,
+    InfoPushListParams, InviteMessageType, ModerationReportType,
 };
 
 pub fn calendars_get_input(endpoint: String, params: CalendarListParams) -> VrchatRequest {
@@ -324,6 +324,59 @@ pub fn invite_message_edit_input(
                 slot
             ),
             Some(json!({ "message": message })),
+        ),
+    ))
+}
+
+/// 官方信息推送列表（`GET infoPush`）。
+///
+/// 与旧版口径一致：`require` / `include` 缺省（或空数组）时不发送，
+/// `discover` 仅在 `true` 时发送。
+pub fn info_push_get_input(endpoint: String, params: InfoPushListParams) -> VrchatRequest {
+    let mut query_params = HashMap::new();
+    if let Some(require) = params.require.filter(|require| !require.is_empty()) {
+        query_params.insert("require".to_string(), json!(require));
+    }
+    if let Some(include) = params.include.filter(|include| !include.is_empty()) {
+        query_params.insert("include".to_string(), json!(include));
+    }
+    if params.discover == Some(true) {
+        query_params.insert("discover".to_string(), Value::Bool(true));
+    }
+    get_input(endpoint, "infoPush", query_params)
+}
+
+/// 官方信息推送正文（`GET infoPush/{entryId}/content`）。
+///
+/// 缺省口径与旧版一致：`n = 5`、`languageCode = "en"`；`nextCursor` 仅在非空时发送。
+pub fn info_push_content_get_input(
+    endpoint: String,
+    entry_id: String,
+    params: InfoPushContentParams,
+) -> Result<(String, VrchatRequest), HttpApiError> {
+    let entry_id = require_text(entry_id, "VrchatInfoPushContentGet requires entryId.")?;
+    let language_code = params
+        .language_code
+        .map(|language_code| language_code.trim().to_string())
+        .filter(|language_code| !language_code.is_empty())
+        .unwrap_or_else(|| "en".to_string());
+    let mut query_params = HashMap::from([
+        ("n".to_string(), json!(params.n.unwrap_or(5))),
+        ("languageCode".to_string(), Value::String(language_code)),
+    ]);
+    if let Some(next_cursor) = params
+        .next_cursor
+        .map(|next_cursor| next_cursor.trim().to_string())
+        .filter(|next_cursor| !next_cursor.is_empty())
+    {
+        query_params.insert("nextCursor".to_string(), Value::String(next_cursor));
+    }
+    Ok((
+        entry_id.clone(),
+        get_input(
+            endpoint,
+            format!("infoPush/{}/content", encode_path_segment(&entry_id)),
+            query_params,
         ),
     ))
 }
@@ -664,5 +717,79 @@ mod tests {
         .is_err());
         assert!(moderation_reports_get_input("".into(), " ".into(), 100, 0, false, None).is_err());
         assert!(serde_json::from_str::<InviteMessageType>(r#""invite""#).is_err());
+        assert!(info_push_content_get_input(
+            "".into(),
+            " ".into(),
+            InfoPushContentParams::default()
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn info_push_list_sends_the_legacy_query_names() {
+        let request = info_push_get_input(
+            "endpoint".into(),
+            InfoPushListParams {
+                require: Some(vec!["user-all".into(), "world-category".into()]),
+                include: Some(vec!["help-article".into()]),
+                discover: Some(true),
+            },
+        );
+
+        assert_eq!(request.method.as_deref(), Some("GET"));
+        assert_eq!(request.path.as_deref(), Some("infoPush"));
+        let params = request.query_params.as_ref().expect("query params");
+        assert_eq!(
+            params.get("require"),
+            Some(&json!(["user-all", "world-category"]))
+        );
+        assert_eq!(params.get("include"), Some(&json!(["help-article"])));
+        assert_eq!(params.get("discover"), Some(&Value::Bool(true)));
+
+        let bare = info_push_get_input(
+            "endpoint".into(),
+            InfoPushListParams {
+                require: None,
+                include: Some(Vec::new()),
+                discover: Some(false),
+            },
+        );
+        assert!(bare
+            .query_params
+            .as_ref()
+            .is_none_or(|params| params.is_empty()));
+    }
+
+    #[test]
+    fn info_push_content_defaults_like_the_legacy_client() {
+        let (entry_id, request) = info_push_content_get_input(
+            "endpoint".into(),
+            " inf_1 ".into(),
+            InfoPushContentParams::default(),
+        )
+        .unwrap();
+
+        assert_eq!(entry_id, "inf_1");
+        assert_eq!(request.method.as_deref(), Some("GET"));
+        assert_eq!(request.path.as_deref(), Some("infoPush/inf%5F1/content"));
+        let params = request.query_params.as_ref().expect("query params");
+        assert_eq!(params.get("n"), Some(&json!(5)));
+        assert_eq!(params.get("languageCode"), Some(&json!("en")));
+        assert!(!params.contains_key("nextCursor"));
+
+        let (_, paged) = info_push_content_get_input(
+            "endpoint".into(),
+            "inf_1".into(),
+            InfoPushContentParams {
+                n: Some(20),
+                language_code: Some("ja".into()),
+                next_cursor: Some(" cursor-2 ".into()),
+            },
+        )
+        .unwrap();
+        let params = paged.query_params.as_ref().expect("query params");
+        assert_eq!(params.get("n"), Some(&json!(20)));
+        assert_eq!(params.get("languageCode"), Some(&json!("ja")));
+        assert_eq!(params.get("nextCursor"), Some(&json!("cursor-2")));
     }
 }

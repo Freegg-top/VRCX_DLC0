@@ -282,6 +282,9 @@ export function AccountCluster() {
                                 identity={identity}
                                 size={AVATAR_SIZE}
                                 ringless={ringless}
+                                // 多账号形态才挂角标：单账号 / 总开关关时头像
+                                // 保持逐字节原样（只有 1px 中性描边）。
+                                showMark={!ringless}
                             />
                         </button>
                     </AccountClusterEntry>

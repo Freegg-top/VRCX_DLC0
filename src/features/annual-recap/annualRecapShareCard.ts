@@ -271,7 +271,7 @@ function drawMark(context: Context, font: Font, content: ShareCardContent) {
         context.globalAlpha = 1;
         x += size + 11;
     }
-    drawText(context, 'VRCX-0', x, y, font(800, 23), FAINT, 400);
+    drawText(context, 'VRCX_DLC0', x, y, font(800, 23), FAINT, 400);
 }
 
 function drawAvatarTemplate(

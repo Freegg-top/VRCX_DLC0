@@ -6,9 +6,10 @@ use vrcx_0_vrchat_protocol::tools::{
     discover_calendars_get_input, following_calendars_get_input, group_calendar_event_get_input,
     group_calendar_get_input, group_calendar_ics_get_input, group_event_create_input,
     group_event_delete_input, group_event_follow_input, group_event_update_input,
-    invite_message_edit_input, invite_messages_get_input, moderation_reports_get_input,
-    user_note_save_input, user_report_input, CalendarDiscoverParams, CalendarListParams,
-    GroupCalendarEventMutation, InviteMessageType, ModerationReportType,
+    info_push_content_get_input, info_push_get_input, invite_message_edit_input,
+    invite_messages_get_input, moderation_reports_get_input, user_note_save_input,
+    user_report_input, CalendarDiscoverParams, CalendarListParams, GroupCalendarEventMutation,
+    InfoPushContentParams, InfoPushListParams, InviteMessageType, ModerationReportType,
 };
 
 use super::VrchatRemoteFacade;
@@ -36,15 +37,21 @@ impl VrchatRemoteFacade {
         .await
     }
 
+    /// 探索日历事件。
+    ///
+    /// `acting_user_id` 为 Some(其他已保存账号) 时走该账号的隔离客户端；缺省 /
+    /// 空 / 与会话账号相同 → 主会话（零回归）。
     pub async fn discover_calendars(
         &self,
         params: CalendarDiscoverParams,
+        acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
-        self.execute(
+        self.execute_as(
             "app__vrchat_tools_calendar_discover_get",
             "Discovering calendar events.",
             discover_calendars_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), params),
             VrchatScope::Vrchat,
+            acting_user_id,
         )
         .await
     }
@@ -264,6 +271,44 @@ impl VrchatRemoteFacade {
             format!("Editing invite message {slot}."),
             request,
             VrchatScope::Vrchat,
+        )
+        .await
+    }
+
+    /// 官方信息推送列表（纯读）。
+    ///
+    /// `acting_user_id` 为 Some(其他已保存账号) 时走该账号的隔离客户端；
+    /// 缺省 / 空 / 同会话账号 → 主会话（零回归）。
+    pub async fn info_push(
+        &self,
+        params: InfoPushListParams,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        self.execute_as(
+            "app__vrchat_info_push_get",
+            "Getting official info push entries.",
+            info_push_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), params),
+            VrchatScope::Vrchat,
+            acting_user_id,
+        )
+        .await
+    }
+
+    /// 官方信息推送正文（纯读，详情 / 分页）。
+    pub async fn info_push_content(
+        &self,
+        entry_id: String,
+        params: InfoPushContentParams,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        let (entry_id, request) =
+            info_push_content_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), entry_id, params)?;
+        self.execute_as(
+            "app__vrchat_info_push_content_get",
+            format!("Getting content for info push {entry_id}."),
+            request,
+            VrchatScope::Vrchat,
+            acting_user_id,
         )
         .await
     }

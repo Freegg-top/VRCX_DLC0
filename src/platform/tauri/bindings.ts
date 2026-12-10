@@ -236,9 +236,20 @@ export const commands = {
         __TAURI_INVOKE<SharedCollectionImportStatus>(
             'app__shared_collection_import_status'
         ),
-    appFavoriteImportStart: (input: FavoriteImportStartInput) =>
+    /**
+     *  启动收藏导入后台状态机。
+     *
+     *  `actingUserId` 为 Some(其他已保存账号) 时整轮运行锁定该账号身份：
+     *  本地写入落该账号的 owner 分表、远端请求走该账号的隔离客户端；
+     *  缺省 / 空 / 与会话账号相同 = 主会话（零回归）。
+     */
+    appFavoriteImportStart: (
+        input: FavoriteImportStartInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<FavoriteImportStatus>('app__favorite_import_start', {
-            input
+            input,
+            actingUserId
         }),
     appFavoriteImportStatus: () =>
         __TAURI_INVOKE<FavoriteImportStatus>('app__favorite_import_status'),
@@ -303,9 +314,19 @@ export const commands = {
             'app__group_calendar_snapshot_get',
             { input }
         ),
-    appQuickSearchQuery: (input: QuickSearchQueryInput) =>
+    /**
+     *  快速搜索。
+     *
+     *  `owner_user_ids` 为末位可选参数：None / 空 = 现状单账号（当前会话）；
+     *  Some(非空) = 按这些账号聚合本地好友名册与备注，远端来源仍只取活跃会话。
+     */
+    appQuickSearchQuery: (
+        input: QuickSearchQueryInput,
+        ownerUserIds: OwnerId[] | null
+    ) =>
         __TAURI_INVOKE<QuickSearchQueryOutput>('app__quick_search_query', {
-            input
+            input,
+            ownerUserIds
         }),
     appQuickSearchWorkingSetInvalidate: () =>
         __TAURI_INVOKE<null>('app__quick_search_working_set_invalidate'),
@@ -606,15 +627,28 @@ export const commands = {
             ruleId,
             enabled
         }),
-    appFavoritesTransferSelection: (input: FavoriteTransferSelectionInput) =>
+    /**
+     *  批量移动 / 复制收藏。
+     *
+     *  `actingUserId` 为 Some(其他已保存账号) 时以该账号执行：本地写入落该账号的
+     *  owner 分表、远端请求走该账号的隔离客户端；缺省 / 空 / 与会话账号相同 = 主会话。
+     */
+    appFavoritesTransferSelection: (
+        input: FavoriteTransferSelectionInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<FavoriteTransferSelectionResult>(
             'app__favorites_transfer_selection',
-            { input }
+            { input, actingUserId }
         ),
-    appFavoritesRemoveSelection: (input: FavoriteBulkRemoveInput) =>
+    /**  批量取消收藏；`actingUserId` 语义同 [`app__favorites_transfer_selection`]。 */
+    appFavoritesRemoveSelection: (
+        input: FavoriteBulkRemoveInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<FavoriteBulkRemoveResult>(
             'app__favorites_remove_selection',
-            { input }
+            { input, actingUserId }
         ),
     appDesktopWidgetEnabledSet: (enabled: boolean) =>
         __TAURI_INVOKE<DesktopWidgetSnapshot>(
@@ -1972,6 +2006,41 @@ export const commands = {
             'app__vrchat_group_user_instances_get',
             { input }
         ),
+    /**
+     *  群组转让可行性检查。
+     *
+     *  `actingUserId` 为 Some(其他已保存账号) 时以该账号身份执行（隔离客户端，
+     *  401/403 → 「该账号凭据已过期，请重新登录」）；缺省 / 空 / 同会话账号 = 主会话。
+     */
+    appVrchatGroupTransferCheck: (
+        input: VrchatGroupTransferInput,
+        actingUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<HttpApiExecuteResponse>(
+            'app__vrchat_group_transfer_check',
+            { input, actingUserId }
+        ),
+    /**  发起群组转让（写操作）；`actingUserId` 语义同 [`app__vrchat_group_transfer_check`]。 */
+    appVrchatGroupTransfer: (
+        input: VrchatGroupTransferInput,
+        actingUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_group_transfer', {
+            input,
+            actingUserId
+        }),
+    /**
+     *  取消进行中的群组转让（写操作）；`actingUserId` 语义同
+     *  [`app__vrchat_group_transfer_check`]。
+     */
+    appVrchatGroupTransferCancel: (
+        input: VrchatGroupTransferCancelInput,
+        actingUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<HttpApiExecuteResponse>(
+            'app__vrchat_group_transfer_cancel',
+            { input, actingUserId }
+        ),
     appVrchatInstanceClose: (input: VrchatInstanceCloseInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_instance_close', {
             input
@@ -2025,6 +2094,20 @@ export const commands = {
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_instance_short_name_get',
             { input }
+        ),
+    /**
+     *  房间公告（写操作）。
+     *
+     *  `actingUserId` 为 Some(其他已保存账号) 时以该账号身份执行（隔离客户端，
+     *  401/403 → 「该账号凭据已过期，请重新登录」）；缺省 / 空 / 同会话账号 = 主会话。
+     */
+    appVrchatInstanceAnnounce: (
+        input: VrchatInstanceAnnounceInput,
+        actingUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<HttpApiExecuteResponse>(
+            'app__vrchat_instance_announce',
+            { input, actingUserId }
         ),
     appVrchatMediaAvatarGalleryImageUpload: (
         input: VrchatMediaAvatarGalleryImageUploadInput
@@ -2205,10 +2288,19 @@ export const commands = {
             'app__user_groups_overview_get',
             { input }
         ),
-    appUserDialogTabCountsGet: (input: UserDialogTabCountsInput) =>
+    /**
+     *  资料卡页签计数。
+     *
+     *  `actingUserId` 为 Some(其他已保存账号) 时以该账号的隔离客户端取数
+     *  （缓存键含动作账号）；缺省 / 空 / 与会话账号相同 = 主会话（零回归）。
+     */
+    appUserDialogTabCountsGet: (
+        input: UserDialogTabCountsInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<UserDialogTabCountsOutput>(
             'app__user_dialog_tab_counts_get',
-            { input }
+            { input, actingUserId }
         ),
     /**
      *  房内玩家共同好友/共同群组计数批量查询。
@@ -2316,12 +2408,19 @@ export const commands = {
             'app__social_unfriend_selection',
             { input }
         ),
+    /**
+     *  探索日历事件。
+     *
+     *  `actingUserId` 为 Some(其他已保存账号) 时走该账号的隔离客户端；缺省 / 空 /
+     *  与会话账号相同 = 主会话（零回归）。
+     */
     appVrchatToolsCalendarDiscoverGet: (
-        input: VrchatToolsCalendarDiscoverInput
+        input: VrchatToolsCalendarDiscoverInput,
+        actingUserId: OwnerId | null
     ) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_tools_calendar_discover_get',
-            { input }
+            { input, actingUserId }
         ),
     appVrchatToolsFollowingCalendarsGet: (
         input: VrchatToolsCalendarListInput
@@ -2423,6 +2522,32 @@ export const commands = {
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_tools_user_report',
             { input }
+        ),
+    /**
+     *  官方信息推送列表（纯读）。
+     *
+     *  `actingUserId` 为 Some(其他已保存账号) 时以该账号身份执行（隔离客户端，
+     *  401/403 → 「该账号凭据已过期，请重新登录」）；缺省 / 空 / 同会话账号 = 主会话。
+     */
+    appVrchatInfoPushGet: (
+        input: VrchatToolsInfoPushListInput,
+        actingUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_info_push_get', {
+            input,
+            actingUserId
+        }),
+    /**
+     *  官方信息推送正文（纯读 / 分页）；`actingUserId` 语义同
+     *  [`app__vrchat_info_push_get`]。
+     */
+    appVrchatInfoPushContentGet: (
+        input: VrchatToolsInfoPushContentInput,
+        actingUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<HttpApiExecuteResponse>(
+            'app__vrchat_info_push_content_get',
+            { input, actingUserId }
         ),
     appVrchatCurrentUserBadgeUpdate: (input: VrchatCurrentUserBadgeInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
@@ -3047,6 +3172,15 @@ export type AccountFriendEntry = {
     /**  名册头像 URL（缩略图尺寸）；空串表示该账号未记录过头像。 */
     avatarUrl: string;
     /**
+     *  最后已知信任等级（`Trusted User` / `Known User` / `User` /
+     *  `New User` / `Visitor`，与 VRChat 用户档案的 `trustLevel` 同一词表）。
+     *
+     *  来自该账号自己的 `{prefix}_friend_log_current.trust_level`（温备同步 /
+     *  主通道 upsert 写入）。None 表示该账号没有记录过（旧库 / 老事件），
+     *  前端按「未知」处理；空串与 NULL 同样归一为 None。
+     */
+    trustLevel?: string | null;
+    /**
      *  最后已知在场状态：`online` / `offline`（由该账号自己的
      *  `{prefix}_feed_online_offline` 最近一条记录归一化）；
      *  没有历史在场记录（离线账号从未同步过动态）时为 None。
@@ -3135,6 +3269,11 @@ export type AccountOverview = {
  *  装扮字段（iconFrame 起）来自账号自己的完整用户档案：副账号由第二通道
  *  连接后补拉 `GET /users/{self}`，活跃账号从 currentUser 快照提取。拉不到
  *  （无通道 / 通道刚连上档案还没回来）时为 None，前端按缺失处理。
+ *
+ *  信任字段（`trustLevel` / `tags`）同样来自这份完整档案：副账号的
+ *  `GET /users/{self}` 载荷带 `tags`，按与好友侧一致的规则折算成信任等级；
+ *  活跃账号的 currentUser 快照带 `tags` 时也一并平铺。缺 tags 的裁剪载荷
+ *  保持 None，前端按「未知」处理，不会误降级成 Visitor。
  */
 export type AccountPresence = {
     ownerUserId: OwnerId;
@@ -3143,6 +3282,13 @@ export type AccountPresence = {
     location: string;
     worldId: string | null;
     worldName: string | null;
+    /**
+     *  该账号自己的信任等级（`Trusted User` / `Known User` / `User` /
+     *  `New User` / `Visitor`）。
+     */
+    trustLevel?: string | null;
+    /**  该账号自己的用户标签（`tags`，信任等级 / 官方认证标记的原始依据）。 */
+    tags?: string[] | null;
     /**  头像框（inventory template id）。 */
     iconFrame?: string | null;
     /**  铭牌特效（inventory template id）。 */
@@ -5430,6 +5576,8 @@ export type FavoriteImportStatus = {
     operation: FavoriteImportOperation;
     kind: FavoriteEntityKind;
     authScopeGeneration: number;
+    /**  动作账号（整轮导入锁定的身份）；None = 主会话。 */
+    actingUserId: OwnerId | null;
     total: number;
     processed: number;
     succeeded: number;
@@ -7162,6 +7310,29 @@ export type ImportPreview = {
     worldIds: string[];
 };
 
+/**
+ *  官方信息推送正文查询（`GET infoPush/{entryId}/content`）。
+ *
+ *  缺省口径与旧版一致：`n = 5`、`languageCode = "en"`；`nextCursor` 仅在非空时发送。
+ */
+export type InfoPushContentParams = {
+    n?: number | null;
+    languageCode?: string | null;
+    nextCursor?: string | null;
+};
+
+/**
+ *  官方信息推送列表查询（`GET infoPush`）。
+ *
+ *  `require` / `include` 对应旧版同名 query 参数（数组按重复 query key 序列化），
+ *  `discover` 仅在 `true` 时才进 query（旧版同样只在 truthy 时发送）。
+ */
+export type InfoPushListParams = {
+    require?: string[] | null;
+    include?: string[] | null;
+    discover?: boolean | null;
+};
+
 export type InstanceActivityRowOutput = {
     id: number;
     createdAt: string;
@@ -7177,6 +7348,20 @@ export type InstanceActivityRowOutput = {
      *  保持旧输出逐字节不变。
      */
     ownerUserId?: string | null;
+};
+
+/**
+ *  房间公告（`POST instances/{location}/announce`）。
+ *
+ *  旧版固定标题 `Instance Announcement`，这里保持同一缺省值；`imageId` /
+ *  `imageVersion` 缺省时不进请求体（与旧版 `undefined` 语义一致）。
+ */
+export type InstanceAnnouncementRequest = {
+    /**  缺省 → `Instance Announcement`（旧版硬编码值）。 */
+    title?: string | null;
+    message?: string;
+    imageId?: string | null;
+    imageVersion?: number | null;
 };
 
 export type InstanceCreateGroupAccessType = 'members' | 'plus' | 'public';
@@ -7864,6 +8049,8 @@ export type NotificationBoopDismissInput = {
     ownerUserId: OwnerId;
     endpoint?: string;
     senderUserId: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type NotificationBoopReplyInput = {
@@ -7872,6 +8059,8 @@ export type NotificationBoopReplyInput = {
     target: NotificationTarget;
     emojiId?: string;
     inventoryItemId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type NotificationDoNotDisturbMode =
@@ -7890,6 +8079,8 @@ export type NotificationHideExpireInput = {
     ownerUserId: OwnerId;
     endpoint?: string;
     target: NotificationTarget;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type NotificationInstanceInviteInput = {
@@ -7911,6 +8102,8 @@ export type NotificationInviteResponseInput = {
     target: NotificationTarget;
     responseSlot: number;
     imageData?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type NotificationListCursor = {
@@ -7955,6 +8148,11 @@ export type NotificationListQueryInput = {
 
 export type NotificationMarkSeenBatchInput = {
     items?: NotificationMarkSeenBatchItem[];
+    /**
+     *  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号标记
+     *  本地分表与远端已读。
+     */
+    actingUserId?: OwnerId | null;
 };
 
 export type NotificationMarkSeenBatchItem = {
@@ -7985,6 +8183,8 @@ export type NotificationRequestInviteAcceptInput = {
     target: NotificationTarget;
     instanceId?: string;
     worldId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type NotificationRespondInput = {
@@ -7993,6 +8193,8 @@ export type NotificationRespondInput = {
     target: NotificationTarget;
     responseType?: string;
     responseData?: RawJson;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type NotificationSyncOutcome = {
@@ -8991,6 +9193,12 @@ export type SecondarySelfUpdateProjection = {
      *  架构边界：公开 JSON 载荷在类型上用 RawJson 显式标注）。
      */
     badges?: RawJson[] | null;
+    /**
+     *  该账号自己的信任等级（`Trusted User` / `Known User` / `User` /
+     *  `New User` / `Visitor`）。只在档案补拉 / 自身 user-update 后带上：
+     *  自卡的信任档配色与装扮同源，不能等 30 秒轮询。
+     */
+    trustLevel?: string | null;
     /**  产生本投影的时间（RFC3339）。 */
     updatedAt: string;
 };
@@ -9763,6 +9971,20 @@ export type VrchatGroupRoleUpdateInput = {
     actingUserId?: OwnerId | null;
 };
 
+/**  取消进行中的群组转让。 */
+export type VrchatGroupTransferCancelInput = {
+    groupId?: string;
+};
+
+/**
+ *  群组转让（可行性检查 / 发起）：动作身份由命令尾参 `actingUserId` 提供，
+ *  不放在 input 里，避免同一命令出现两个身份入口。
+ */
+export type VrchatGroupTransferInput = {
+    groupId?: string;
+    transferTargetId?: string;
+};
+
 export type VrchatGroupUpdateInput = {
     groupId?: string;
     params: GroupProfileUpdate;
@@ -9781,6 +10003,12 @@ export type VrchatGroupUserInput = {
     userId?: string;
     /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
     actingUserId?: OwnerId | null;
+};
+
+/**  房间公告：`params.title` 缺省 → `Instance Announcement`（与旧版一致）。 */
+export type VrchatInstanceAnnounceInput = {
+    location?: string;
+    params?: InstanceAnnouncementRequest;
 };
 
 export type VrchatInstanceCalendarLinkInput = {
@@ -10100,6 +10328,17 @@ export type VrchatToolsGroupEventUpdateInput = {
     event: GroupCalendarEventMutation;
     /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
     actingUserId?: OwnerId | null;
+};
+
+/**  官方信息推送正文：`n` 缺省 5、`languageCode` 缺省 `en`（旧版口径）。 */
+export type VrchatToolsInfoPushContentInput = {
+    entryId?: string;
+    params?: InfoPushContentParams;
+};
+
+/**  官方信息推送列表：`require` / `include` / `discover` 语义与旧版一致。 */
+export type VrchatToolsInfoPushListInput = {
+    params?: InfoPushListParams;
 };
 
 export type VrchatToolsInviteMessageEditInput = {

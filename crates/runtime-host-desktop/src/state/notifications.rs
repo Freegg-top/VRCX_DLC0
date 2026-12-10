@@ -20,6 +20,30 @@ impl DesktopRuntimeHostState {
         &self,
         input: vrcx_0_application::social::NotificationMarkSeenBatchInput,
     ) -> Result<vrcx_0_application::social::NotificationMarkSeenBatchResult> {
+        // 动作身份：缺省 / 与活跃账号相同 → 主会话（零回归）；其他已保存账号
+        // 走隔离客户端并把 v1 / v2 本地行都写到该账号分表。
+        let active_user_id = self
+            .runtime
+            .desktop_assembly()
+            .auth_scope()
+            .snapshot()
+            .current_user_id;
+        if let Some(owner) = vrcx_0_application::accounts::acting_target(
+            input.acting_user_id.as_ref(),
+            &active_user_id,
+        )
+        .map(|owner| vrcx_0_core::OwnerId::new(owner.as_str().to_string()))
+        {
+            let actions = vrcx_0_outbound_adapters::LocalNotificationMarkSeenActions::new_as(
+                self.runtime.database().as_ref(),
+                self.acting.as_ref(),
+                &owner,
+            )?;
+            let result =
+                vrcx_0_application::social::mark_notifications_seen_batch(&actions, input).await?;
+            self.refresh_tray_notification();
+            return Ok(result);
+        }
         let mutation = vrcx_0_application_core::AuthenticatedMutationContext::capture(
             self.runtime.desktop_assembly().auth_scope(),
             self.runtime.desktop_assembly().remote_mutations(),

@@ -140,6 +140,50 @@ describe('userDialogViewData', () => {
         expect(viewData.groupSearchActive).toBe(true);
     });
 
+    it('drops profile-embedded mutual friends when the acting identity is not the session account', () => {
+        const base = {
+            loadedTabs: {},
+            remoteData: {},
+            remoteStatus: {},
+            friendsById: {},
+            search: {
+                mutual: '',
+                groups: '',
+                worlds: '',
+                favoriteWorlds: '',
+                avatars: ''
+            },
+            mutualSort: 'alphabetical' as const,
+            groupSort: 'alphabetical' as const,
+            isCurrentUser: false,
+            inGameGroupOrder: [],
+            effectiveAvatarReleaseStatus: 'all' as const,
+            avatarSort: 'name' as const,
+            currentUserHasSharedConnectionsOptOut: false
+        };
+        const profile = {
+            mutualFriends: [{ id: 'usr_session_view_friend' }],
+            $mutualFriends: [{ id: 'usr_session_view_friend' }]
+        };
+
+        const sessionView = buildUserDialogListViewData({
+            ...base,
+            profile
+        });
+        const actingView = buildUserDialogListViewData({
+            ...base,
+            profile,
+            allowProfileMutualFallback: false
+        });
+
+        expect(sessionView.mutualFriends.map((friend) => friend.id)).toEqual([
+            'usr_session_view_friend'
+        ]);
+        expect(actingView.mutualFriends).toEqual([]);
+        // 详情未加载时 acting 路径不得混入会话账号的行，但页签本身仍要保留。
+        expect(actingView.tabs.map((tab) => tab.value)).toContain('mutual');
+    });
+
     it('keeps current-user avatar release filters predictable for all and private views', () => {
         const buildAvatarView = (
             effectiveAvatarReleaseStatus: UserDialogAvatarReleaseStatus

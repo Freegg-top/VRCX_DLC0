@@ -97,6 +97,8 @@ export function FriendNetworkPage() {
                         selectedFriendId={state.selectedFriendId}
                         selectedFriendName={state.selectedFriendName}
                         totalCount={state.queryResultCount}
+                        cloudPredictionCount={state.cloud.predictionCount}
+                        cloudLoading={state.cloud.loading}
                     />
                 </section>
             </div>

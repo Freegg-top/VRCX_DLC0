@@ -39,6 +39,15 @@ const navDefinitions = [
         routeName: 'game-log'
     },
     {
+        // 探索实例: 旧版 ri-planet-line（行星）。已注册 lucide:Orbit（行星轨道），
+        // 比 Rocket 更贴旧版语义；Globe 被「好友的世界」占用、Compass 被 direct-access 占用。
+        key: 'explore-instances',
+        icon: 'lucide:Orbit',
+        tooltip: 'nav_tooltip.explore_instances',
+        labelKey: 'nav_tooltip.explore_instances',
+        routeName: 'explore-instances'
+    },
+    {
         key: 'instance-history',
         icon: 'lucide:TextSearch',
         tooltip: 'nav_tooltip.instance_history',

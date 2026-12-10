@@ -413,6 +413,273 @@ describe('secondaryFriendRosterStore', () => {
         expect(row('usr_a')?.profile?.badges).toEqual([{ id: 'bdg_1' }]);
     });
 
+    it('keeps the trust level and tags from a hydrated roster row', () => {
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_a',
+                        displayName: 'A',
+                        // 第二通道 / 落库名册只带等级字符串：没有它名字只能灰。
+                        trustLevel: 'Trusted User',
+                        tags: ['system_trust_veteran']
+                    }
+                ]
+            }
+        ]);
+
+        expect(row('usr_a')?.profile).toEqual({
+            trustLevel: 'Trusted User',
+            tags: ['system_trust_veteran']
+        });
+    });
+
+    it('keeps the trust level and tags from a realtime patch record', () => {
+        useSecondaryFriendRosterStore.getState().applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        trustLevel: 'Known User',
+                        tags: ['system_trust_trusted']
+                    }
+                }
+            ],
+            1
+        );
+
+        expect(row('usr_a')?.profile).toEqual({
+            trustLevel: 'Known User',
+            tags: ['system_trust_trusted']
+        });
+    });
+
+    it('reads the derived $trustLevel key the second channel ships', () => {
+        // 第二通道基线 / 补丁把等级放在派生键 `$trustLevel`（Rust derived_keys）。
+        useSecondaryFriendRosterStore.getState().applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        $trustLevel: 'Trusted User'
+                    }
+                }
+            ],
+            1
+        );
+
+        // 统一收成 `trustLevel`（合成行 / 着色只认这个名字）。
+        expect(row('usr_a')?.profile).toEqual({ trustLevel: 'Trusted User' });
+    });
+
+    it('prefers the derived $trustLevel over a stale plain trustLevel', () => {
+        useSecondaryFriendRosterStore.getState().applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        $trustLevel: 'Known User',
+                        trustLevel: 'Visitor'
+                    }
+                }
+            ],
+            1
+        );
+
+        expect(row('usr_a')?.profile).toEqual({ trustLevel: 'Known User' });
+    });
+
+    it('lets a realtime patch trust level win over the hydrated snapshot', () => {
+        const store = useSecondaryFriendRosterStore.getState();
+        store.hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_a',
+                        displayName: 'A',
+                        trustLevel: 'Visitor',
+                        tags: []
+                    }
+                ]
+            }
+        ]);
+
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        trustLevel: 'New User',
+                        tags: ['system_trust_basic']
+                    }
+                }
+            ],
+            1
+        );
+
+        expect(row('usr_a')?.profile).toEqual({
+            trustLevel: 'New User',
+            tags: ['system_trust_basic']
+        });
+    });
+
+    it('does not let a re-hydration overwrite the realtime trust fields', () => {
+        const store = useSecondaryFriendRosterStore.getState();
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        trustLevel: 'Trusted User',
+                        tags: ['system_trust_veteran']
+                    }
+                }
+            ],
+            1
+        );
+
+        store.hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_a',
+                        displayName: 'A',
+                        trustLevel: 'Visitor',
+                        tags: []
+                    }
+                ]
+            }
+        ]);
+
+        expect(row('usr_a')?.profile).toEqual({
+            trustLevel: 'Trusted User',
+            tags: ['system_trust_veteran']
+        });
+    });
+
+    it('ignores trust fields whose type does not match', () => {
+        const malformedEntry = {
+            userId: 'usr_a',
+            displayName: 'A',
+            trustLevel: 5,
+            tags: 'system_trust_basic'
+        } as unknown as SecondaryRosterHydrationEntry;
+
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [malformedEntry]
+            }
+        ]);
+
+        expect(row('usr_a')?.profile).toBeUndefined();
+    });
+
+    it('keeps only string tags', () => {
+        const entry = {
+            userId: 'usr_a',
+            displayName: 'A',
+            tags: ['system_trust_basic', 42, null]
+        } as unknown as SecondaryRosterHydrationEntry;
+
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [entry]
+            }
+        ]);
+
+        expect(row('usr_a')?.profile?.tags).toEqual(['system_trust_basic']);
+    });
+
+    it('keeps the row revision stable for an equivalent tags payload', () => {
+        const store = useSecondaryFriendRosterStore.getState();
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        trustLevel: 'User',
+                        tags: ['system_trust_known']
+                    }
+                }
+            ],
+            1
+        );
+        const revision =
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.revision ?? 0;
+
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        trustLevel: 'User',
+                        // 新数组引用、内容相同：不能算「行变了」。
+                        tags: ['system_trust_known']
+                    }
+                }
+            ],
+            2
+        );
+
+        expect(
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.revision
+        ).toBe(revision);
+
+        // 等级 / 标签真的变了才 +1。
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        trustLevel: 'Known User',
+                        tags: ['system_trust_trusted']
+                    }
+                }
+            ],
+            3
+        );
+
+        expect(
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.revision
+        ).toBe(revision + 1);
+        expect(row('usr_a')?.profile).toEqual({
+            trustLevel: 'Known User',
+            tags: ['system_trust_trusted']
+        });
+    });
+
     it('removes friends and prunes owners that left the registry', () => {
         const store = useSecondaryFriendRosterStore.getState();
         store.hydrateRosters([

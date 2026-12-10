@@ -17,6 +17,7 @@ use vrcx_0_core::json::RawJson;
 use vrcx_0_core::vrchat_ids::{is_avatar_id, is_user_id, is_world_id};
 use vrcx_0_core::vrchat_json::response_error_message;
 
+use super::acting::{resolve_owned_favorite_acting, OwnedFavoriteActing};
 use super::favorite_transfer::local_group_id;
 
 use vrcx_0_application_core::{
@@ -107,6 +108,8 @@ pub struct FavoriteImportStatus {
     pub operation: FavoriteImportOperation,
     pub kind: FavoriteImportKind,
     pub auth_scope_generation: u64,
+    /// 动作账号（整轮导入锁定的身份）；None = 主会话。
+    pub acting_user_id: Option<OwnerId>,
     pub total: u32,
     pub processed: u32,
     pub succeeded: u32,
@@ -126,6 +129,7 @@ impl Default for FavoriteImportStatus {
             operation: FavoriteImportOperation::Hydrate,
             kind: FavoriteImportKind::Avatar,
             auth_scope_generation: 0,
+            acting_user_id: None,
             total: 0,
             processed: 0,
             succeeded: 0,
@@ -174,7 +178,61 @@ struct FavoriteImportRuntimeShared {
 struct FavoriteImportRuntimeInner {
     status: FavoriteImportStatus,
     cancel: Option<Arc<AtomicBool>>,
-    scope: Option<RuntimeAuthScopeSnapshot>,
+    identity: Option<FavoriteImportIdentity>,
+}
+
+/// 整轮导入锁定的账号身份（开始时解析一次，之后不再看会话）。
+///
+/// - `acting: Some` → 动作账号：本地写该账号 owner 分表、远端走隔离客户端，
+///   会话轮换 / 退出都不影响本轮运行；
+/// - `acting: None` → 主会话：沿用 auth scope 代际门限（零回归）。
+#[derive(Clone)]
+struct FavoriteImportIdentity {
+    /// 真正被写的账号（主会话 = 会话账号；动作 = 动作账号）。
+    owner_user_id: OwnerId,
+    /// 本轮所有请求使用的端点（动作账号 = 该账号 saved endpoint）。
+    endpoint: String,
+    /// 主会话路径的起始 scope（仅主会话用于代际校验）。
+    session_scope: Option<RuntimeAuthScopeSnapshot>,
+    acting: Option<OwnedFavoriteActing>,
+}
+
+impl FavoriteImportIdentity {
+    fn resolve(
+        acting: Option<Arc<dyn crate::accounts::ActingAccountClient>>,
+        acting_user_id: Option<&OwnerId>,
+        scope: &RuntimeAuthScopeSnapshot,
+    ) -> Result<Self> {
+        match resolve_owned_favorite_acting(acting, acting_user_id, &scope.current_user_id)? {
+            Some(acting) => Ok(Self {
+                owner_user_id: acting.owner().clone(),
+                endpoint: acting.endpoint().to_string(),
+                session_scope: None,
+                acting: Some(acting),
+            }),
+            None => Ok(Self {
+                owner_user_id: OwnerId::new(scope.current_user_id.clone()),
+                endpoint: scope.endpoint.clone(),
+                session_scope: Some(scope.clone()),
+                acting: None,
+            }),
+        }
+    }
+
+    /// 主会话路径的起始 scope（仅用于主会话的限速 / 代际门限）。
+    fn session_scope(&self) -> &RuntimeAuthScopeSnapshot {
+        self.session_scope
+            .as_ref()
+            .expect("main session import identity carries its starting scope")
+    }
+
+    /// 会话代际是否已经不再匹配（动作账号恒为 false，与会话无关）。
+    fn is_scope_stale(&self, auth_scope: &RuntimeAuthScope) -> bool {
+        match &self.session_scope {
+            Some(scope) => GATE.ensure_matches(auth_scope, scope).is_err(),
+            None => false,
+        }
+    }
 }
 
 struct PreparedFavoriteImport {
@@ -207,9 +265,27 @@ impl FavoriteImportRuntime {
         self.lock_inner().status.clone()
     }
 
-    pub fn start(&self, input: FavoriteImportStartInput) -> Result<FavoriteImportStatus> {
+    /// 启动一轮导入。
+    ///
+    /// `acting_user_id` 为 Some(其他已保存账号) 时，整轮运行锁定该账号身份：
+    /// 开始前解析一次隔离客户端 / owner / endpoint，途中会话轮换或退出都不会
+    /// 把身份切走或中断（取消只来自本命令的 cancel / 运行期 stop）。
+    pub fn start(
+        &self,
+        input: FavoriteImportStartInput,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<FavoriteImportStatus> {
         let prepared = prepare_favorite_import(input)?;
         let scope = GATE.require_active(&self.auth_scope)?;
+        let identity = FavoriteImportIdentity::resolve(
+            self.favorite_mutations.acting_port(),
+            acting_user_id,
+            &scope,
+        )?;
+        let acting_user_id = identity
+            .acting
+            .as_ref()
+            .map(|acting| acting.owner().clone());
         let cancel = Arc::new(AtomicBool::new(false));
         let status = {
             let mut inner = self.lock_inner();
@@ -225,13 +301,14 @@ impl FavoriteImportRuntime {
                 operation: prepared.operation,
                 kind: prepared.kind,
                 auth_scope_generation: scope.generation,
+                acting_user_id,
                 total: crate::wire_count(prepared.ids.len()),
                 started_at: Some(Utc::now().to_rfc3339()),
                 ..Default::default()
             };
             inner.status = status.clone();
             inner.cancel = Some(Arc::clone(&cancel));
-            inner.scope = Some(scope.clone());
+            inner.identity = Some(identity.clone());
             status
         };
         self.emit_status(status.clone());
@@ -240,7 +317,7 @@ impl FavoriteImportRuntime {
         let run_id = status.run_id.clone();
         self.tasks.spawn_cancellable(move |stop_token| async move {
             runtime
-                .run_job(run_id, prepared, scope, cancel, stop_token)
+                .run_job(run_id, prepared, identity, cancel, stop_token)
                 .await;
         });
         Ok(status)
@@ -269,7 +346,7 @@ impl FavoriteImportRuntime {
             return false;
         }
         inner.cancel = None;
-        inner.scope = None;
+        inner.identity = None;
         true
     }
 
@@ -277,7 +354,7 @@ impl FavoriteImportRuntime {
         &self,
         run_id: String,
         prepared: PreparedFavoriteImport,
-        scope: RuntimeAuthScopeSnapshot,
+        identity: FavoriteImportIdentity,
         cancel: Arc<AtomicBool>,
         stop_token: TaskStopToken,
     ) {
@@ -287,7 +364,7 @@ impl FavoriteImportRuntime {
             .as_ref()
             .filter(|target| target.location == FavoriteImportLocation::Local)
         {
-            if let Err(error) = self.validate_local_target(&scope, prepared.kind, target) {
+            if let Err(error) = self.validate_local_target(&identity, prepared.kind, target) {
                 self.finish_error(&run_id, error);
                 return;
             }
@@ -299,12 +376,12 @@ impl FavoriteImportRuntime {
                 .is_some_and(|target| target.location == FavoriteImportLocation::Remote)
         {
             match self
-                .fetch_remote_favorite_ids(&scope, cancel.as_ref(), &stop_token)
+                .fetch_remote_favorite_ids(&identity, cancel.as_ref(), &stop_token)
                 .await
             {
                 Ok(ids) => Some(ids),
                 Err(error) => {
-                    if self.is_cancelled(&scope, cancel.as_ref(), &stop_token) {
+                    if self.is_cancelled(&identity, cancel.as_ref(), &stop_token) {
                         self.finish_cancelled(&run_id, import_location);
                     } else {
                         self.finish_error(&run_id, error);
@@ -317,12 +394,12 @@ impl FavoriteImportRuntime {
         };
 
         for (index, id) in prepared.ids.iter().enumerate() {
-            if self.is_cancelled(&scope, cancel.as_ref(), &stop_token) {
+            if self.is_cancelled(&identity, cancel.as_ref(), &stop_token) {
                 self.finish_cancelled(&run_id, import_location);
                 return;
             }
             if (index > 0 || remote_ids.is_some())
-                && wait_for_interval(|| self.is_cancelled(&scope, cancel.as_ref(), &stop_token))
+                && wait_for_interval(|| self.is_cancelled(&identity, cancel.as_ref(), &stop_token))
                     .await
             {
                 self.finish_cancelled(&run_id, import_location);
@@ -331,11 +408,11 @@ impl FavoriteImportRuntime {
 
             let result = match prepared.operation {
                 FavoriteImportOperation::Hydrate => {
-                    self.hydrate_one(&scope, prepared.kind, id).await
+                    self.hydrate_one(&identity, prepared.kind, id).await
                 }
                 FavoriteImportOperation::Import => self
                     .import_one(
-                        &scope,
+                        &identity,
                         prepared.kind,
                         id,
                         prepared.target.as_ref().expect("validated import target"),
@@ -359,7 +436,7 @@ impl FavoriteImportRuntime {
                 },
             };
             self.apply_item(&run_id, item);
-            if self.is_cancelled(&scope, cancel.as_ref(), &stop_token) {
+            if self.is_cancelled(&identity, cancel.as_ref(), &stop_token) {
                 self.finish_cancelled(&run_id, import_location);
                 return;
             }
@@ -369,29 +446,50 @@ impl FavoriteImportRuntime {
 
     async fn hydrate_one(
         &self,
-        scope: &RuntimeAuthScopeSnapshot,
+        identity: &FavoriteImportIdentity,
         kind: FavoriteImportKind,
         id: &str,
     ) -> Result<Option<RawJson>> {
-        GATE.ensure_matches(&self.auth_scope, scope)?;
-        let response = match kind {
-            FavoriteImportKind::Avatar => {
+        self.ensure_identity_current(identity)?;
+        let response = match (identity.acting.as_ref(), kind) {
+            (Some(acting), FavoriteImportKind::Avatar) => {
+                let (_, request) = vrcx_0_vrchat_protocol::avatars::avatar_get_input(
+                    identity.endpoint.clone(),
+                    id.to_string(),
+                )?;
+                acting.send(request).await?
+            }
+            (Some(acting), FavoriteImportKind::World) => {
+                let (_, request) = vrcx_0_vrchat_protocol::worlds::world_get_input(
+                    identity.endpoint.clone(),
+                    id.to_string(),
+                )?;
+                acting.send(request).await?
+            }
+            (Some(acting), FavoriteImportKind::Friend) => {
+                let (_, request) = vrcx_0_vrchat_protocol::users::user_get_input(
+                    identity.endpoint.clone(),
+                    id.to_string(),
+                )?;
+                acting.send(request).await?
+            }
+            (None, FavoriteImportKind::Avatar) => {
                 self.remote
-                    .avatar(scope.endpoint.clone(), id.to_string())
+                    .avatar(identity.endpoint.clone(), id.to_string())
                     .await?
             }
-            FavoriteImportKind::World => {
+            (None, FavoriteImportKind::World) => {
                 self.remote
-                    .world(scope.endpoint.clone(), id.to_string())
+                    .world(identity.endpoint.clone(), id.to_string())
                     .await?
             }
-            FavoriteImportKind::Friend => {
+            (None, FavoriteImportKind::Friend) => {
                 self.remote
-                    .user(scope.endpoint.clone(), id.to_string())
+                    .user(identity.endpoint.clone(), id.to_string())
                     .await?
             }
         };
-        let payload = self.parse_response(scope, response, "favorite import profile lookup")?;
+        let payload = self.parse_response(identity, response, "favorite import profile lookup")?;
         let response_id = payload
             .get("id")
             .and_then(Value::as_str)
@@ -405,7 +503,11 @@ impl FavoriteImportRuntime {
             FavoriteImportHydrationCache::Avatar => {
                 if self
                     .avatar_cache
-                    .hydrate_from_payload(&scope.current_user_id, &scope.endpoint, payload.clone())
+                    .hydrate_from_payload(
+                        identity.owner_user_id.as_str(),
+                        &identity.endpoint,
+                        payload.clone(),
+                    )
                     .is_none()
                 {
                     tracing::warn!(avatar_id = %id, "favorite import avatar payload was not cached");
@@ -423,17 +525,17 @@ impl FavoriteImportRuntime {
 
     async fn import_one(
         &self,
-        scope: &RuntimeAuthScopeSnapshot,
+        identity: &FavoriteImportIdentity,
         kind: FavoriteImportKind,
         id: &str,
         target: &FavoriteImportTarget,
         remote_ids: Option<&mut HashSet<String>>,
     ) -> Result<()> {
-        GATE.ensure_matches(&self.auth_scope, scope)?;
+        self.ensure_identity_current(identity)?;
         match target.location {
             FavoriteImportLocation::Local => {
                 let affected = self.store.add(
-                    Some(&OwnerId::new(scope.current_user_id.clone())),
+                    Some(&identity.owner_user_id),
                     kind,
                     id.to_string(),
                     local_group_id(&target.group)?,
@@ -458,23 +560,38 @@ impl FavoriteImportRuntime {
                 let favorite_type = target.favorite_type.ok_or_else(|| {
                     Error::Custom("Remote favorite import requires a favorite type.".into())
                 })?;
-                self.remote_mutations
-                    .wait(scope, FAVORITE_IMPORT_INTERVAL)
-                    .await;
-                GATE.ensure_matches(&self.auth_scope, scope)?;
-                let (_, _, response) = self
-                    .remote
-                    .add(
-                        scope.endpoint.clone(),
-                        super::FavoriteRemoteAddInput {
-                            kind: favorite_type,
-                            entity_id: id.to_string(),
-                            tags: target.group.clone(),
-                        },
-                        None,
-                    )
-                    .await?;
-                self.parse_response(scope, response, "favorite import remote add")?;
+                let response = match identity.acting.as_ref() {
+                    Some(acting) => {
+                        let (_, _, request) =
+                            vrcx_0_vrchat_protocol::favorites::favorite_add_input(
+                                identity.endpoint.clone(),
+                                favorite_type,
+                                id.to_string(),
+                                target.group.clone(),
+                            )?;
+                        acting.send(request).await?
+                    }
+                    None => {
+                        self.remote_mutations
+                            .wait(identity.session_scope(), FAVORITE_IMPORT_INTERVAL)
+                            .await;
+                        self.ensure_identity_current(identity)?;
+                        let (_, _, response) = self
+                            .remote
+                            .add(
+                                identity.endpoint.clone(),
+                                super::FavoriteRemoteAddInput {
+                                    kind: favorite_type,
+                                    entity_id: id.to_string(),
+                                    tags: target.group.clone(),
+                                },
+                                None,
+                            )
+                            .await?;
+                        response
+                    }
+                };
+                self.parse_response(identity, response, "favorite import remote add")?;
                 remote_ids.insert(id.to_string());
             }
         }
@@ -483,32 +600,44 @@ impl FavoriteImportRuntime {
 
     async fn fetch_remote_favorite_ids(
         &self,
-        scope: &RuntimeAuthScopeSnapshot,
+        identity: &FavoriteImportIdentity,
         cancel: &AtomicBool,
         stop_token: &TaskStopToken,
     ) -> Result<HashSet<String>> {
         let mut ids = HashSet::new();
         let mut offset = 0;
         for page in 0..FAVORITE_IMPORT_MAX_PAGES {
-            if self.is_cancelled(scope, cancel, stop_token) {
+            if self.is_cancelled(identity, cancel, stop_token) {
                 return Err(Error::Custom("Favorite import was cancelled.".into()));
             }
-            if page > 0 && wait_for_interval(|| self.is_cancelled(scope, cancel, stop_token)).await
+            if page > 0
+                && wait_for_interval(|| self.is_cancelled(identity, cancel, stop_token)).await
             {
                 return Err(Error::Custom("Favorite import was cancelled.".into()));
             }
-            GATE.ensure_matches(&self.auth_scope, scope)?;
-            let response = self
-                .remote
-                .list(
-                    scope.endpoint.clone(),
-                    FAVORITE_IMPORT_PAGE_SIZE,
-                    offset,
-                    None,
-                )
-                .await?;
+            self.ensure_identity_current(identity)?;
+            let response = match identity.acting.as_ref() {
+                Some(acting) => {
+                    let request = vrcx_0_vrchat_protocol::favorites::favorites_get_input(
+                        identity.endpoint.clone(),
+                        FAVORITE_IMPORT_PAGE_SIZE,
+                        offset,
+                    );
+                    acting.send(request).await?
+                }
+                None => {
+                    self.remote
+                        .list(
+                            identity.endpoint.clone(),
+                            FAVORITE_IMPORT_PAGE_SIZE,
+                            offset,
+                            None,
+                        )
+                        .await?
+                }
+            };
             let payload =
-                self.parse_response(scope, response, "favorite import remote validation")?;
+                self.parse_response(identity, response, "favorite import remote validation")?;
             let rows = payload.as_array().cloned().unwrap_or_default();
             let page_len = rows.len();
             for row in rows {
@@ -529,14 +658,14 @@ impl FavoriteImportRuntime {
 
     fn validate_local_target(
         &self,
-        scope: &RuntimeAuthScopeSnapshot,
+        identity: &FavoriteImportIdentity,
         kind: FavoriteImportKind,
         target: &FavoriteImportTarget,
     ) -> Result<()> {
         let group_id = local_group_id(&target.group)?;
         let groups = self
             .store
-            .list_groups(Some(&OwnerId::new(scope.current_user_id.clone())), kind)?;
+            .list_groups(Some(&identity.owner_user_id), kind)?;
         if groups.iter().any(|group| group.id == group_id) {
             Ok(())
         } else {
@@ -549,11 +678,11 @@ impl FavoriteImportRuntime {
 
     fn parse_response(
         &self,
-        scope: &RuntimeAuthScopeSnapshot,
+        identity: &FavoriteImportIdentity,
         response: VrchatResponse,
         action: &str,
     ) -> Result<Value> {
-        GATE.ensure_matches(&self.auth_scope, scope)?;
+        self.ensure_identity_current(identity)?;
         let payload = serde_json::from_str::<Value>(&response.data)
             .unwrap_or_else(|_| Value::String(response.data.clone()));
         if response.status >= 400 || payload.get("error").is_some() {
@@ -568,13 +697,21 @@ impl FavoriteImportRuntime {
 
     fn is_cancelled(
         &self,
-        scope: &RuntimeAuthScopeSnapshot,
+        identity: &FavoriteImportIdentity,
         cancel: &AtomicBool,
         stop_token: &TaskStopToken,
     ) -> bool {
         cancel.load(Ordering::Acquire)
             || stop_token.is_stop_requested()
-            || GATE.ensure_matches(&self.auth_scope, scope).is_err()
+            || identity.is_scope_stale(&self.auth_scope)
+    }
+
+    /// 主会话：会话代际必须仍然匹配；动作账号：与会话无关，恒通过。
+    fn ensure_identity_current(&self, identity: &FavoriteImportIdentity) -> Result<()> {
+        if identity.is_scope_stale(&self.auth_scope) {
+            return Err(GATE.scope_changed_error());
+        }
+        Ok(())
     }
 
     fn apply_item(&self, run_id: &str, item: FavoriteImportItemResult) {
@@ -621,7 +758,7 @@ impl FavoriteImportRuntime {
         error: Option<String>,
         location: Option<FavoriteImportLocation>,
     ) {
-        let (status, scope) = {
+        let (status, identity) = {
             let mut inner = self.lock_inner();
             if inner.status.run_id != run_id || !is_active_state(inner.status.status) {
                 return;
@@ -633,12 +770,16 @@ impl FavoriteImportRuntime {
                 inner.status.last_error = error;
             }
             inner.cancel = None;
-            let scope = inner.scope.take();
-            (inner.status.clone(), scope)
+            let identity = inner.identity.take();
+            (inner.status.clone(), identity)
         };
-        if let Some(scope) = scope {
-            self.favorite_mutations
-                .complete_import(&scope, &status, location);
+        if let Some(identity) = identity {
+            self.favorite_mutations.complete_import(
+                identity.owner_user_id.as_str(),
+                &identity.endpoint,
+                &status,
+                location,
+            );
         }
         self.emit_status(status);
     }
@@ -859,5 +1000,103 @@ mod tests {
         assert_eq!(status.status, FavoriteImportState::Idle);
         assert!(status.run_id.is_empty());
         assert!(status.items.is_empty());
+    }
+
+    struct TestActing {
+        endpoint: String,
+    }
+
+    impl crate::accounts::ActingAccountClient for TestActing {
+        fn send<'a>(
+            &'a self,
+            _acting_user_id: &'a OwnerId,
+            _request: vrcx_0_contracts::vrchat_api::VrchatRequest,
+            _scope: vrcx_0_contracts::vrchat_api::VrchatScope,
+        ) -> crate::accounts::ActingAccountFuture<'a> {
+            Box::pin(async {
+                Ok(VrchatResponse {
+                    status: 200,
+                    data: "[]".into(),
+                })
+            })
+        }
+
+        fn endpoint(&self, _acting_user_id: &OwnerId) -> Result<String> {
+            Ok(self.endpoint.clone())
+        }
+    }
+
+    fn import_scope() -> RuntimeAuthScopeSnapshot {
+        RuntimeAuthScopeSnapshot {
+            current_user_id: "usr_self".into(),
+            endpoint: "https://api.vrchat.cloud/api/1".into(),
+            generation: 3,
+            active: true,
+        }
+    }
+
+    #[test]
+    fn main_session_import_identity_uses_the_session_owner_and_scope() {
+        let scope = import_scope();
+        let identity = FavoriteImportIdentity::resolve(None, None, &scope).unwrap();
+        assert_eq!(identity.owner_user_id.as_str(), "usr_self");
+        assert_eq!(identity.endpoint, "https://api.vrchat.cloud/api/1");
+        assert!(identity.acting.is_none());
+        assert!(identity.session_scope.is_some());
+        assert!(
+            identity.is_scope_stale(&RuntimeAuthScope::new()),
+            "未登录的主会话代际不匹配，导入应视为过期"
+        );
+    }
+
+    #[test]
+    fn acting_import_identity_locks_the_account_and_ignores_session_rotation() {
+        let scope = import_scope();
+        let auth_scope = RuntimeAuthScope::new();
+        auth_scope.set("usr_self", "https://api.vrchat.cloud/api/1");
+        let port: Arc<dyn crate::accounts::ActingAccountClient> = Arc::new(TestActing {
+            endpoint: "https://example.test/api/1".into(),
+        });
+        let owner = OwnerId::new("usr_other");
+        let identity = FavoriteImportIdentity::resolve(Some(port), Some(&owner), &scope).unwrap();
+
+        assert_eq!(identity.owner_user_id.as_str(), "usr_other");
+        assert_eq!(identity.endpoint, "https://example.test/api/1");
+        assert!(identity.session_scope.is_none());
+
+        // 会话轮换 / 退出：动作账号的整轮导入不能被切走或中断。
+        auth_scope.set("usr_rotated", "https://api.vrchat.cloud/api/1");
+        auth_scope.set("", "");
+        assert!(!identity.is_scope_stale(&auth_scope));
+
+        // 主会话身份则会因为会话代际变化而终止。
+        let main_scope = RuntimeAuthScope::new();
+        let main_start = main_scope.set("usr_self", "https://api.vrchat.cloud/api/1");
+        let main_identity = FavoriteImportIdentity::resolve(None, None, &main_start).unwrap();
+        assert!(!main_identity.is_scope_stale(&main_scope));
+        main_scope.set("usr_rotated", "https://api.vrchat.cloud/api/1");
+        assert!(main_identity.is_scope_stale(&main_scope));
+    }
+
+    #[test]
+    fn import_identity_rejects_acting_without_the_port_and_blank_identity() {
+        let scope = import_scope();
+        let owner = OwnerId::new("usr_other");
+        assert!(FavoriteImportIdentity::resolve(None, Some(&owner), &scope).is_err());
+
+        let port: Arc<dyn crate::accounts::ActingAccountClient> = Arc::new(TestActing {
+            endpoint: "https://example.test/api/1".into(),
+        });
+        for blank in [
+            None,
+            Some(OwnerId::default()),
+            Some(OwnerId::new("usr_self")),
+        ] {
+            let identity =
+                FavoriteImportIdentity::resolve(Some(Arc::clone(&port)), blank.as_ref(), &scope)
+                    .unwrap();
+            assert_eq!(identity.owner_user_id.as_str(), "usr_self");
+            assert!(identity.acting.is_none());
+        }
     }
 }

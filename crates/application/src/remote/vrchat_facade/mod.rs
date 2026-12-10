@@ -318,6 +318,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn calendar_discover_with_acting_identity_uses_the_isolated_client() {
+        let fixture = fixture("facade-calendar-discover-acting");
+        let owner = OwnerId::new("usr_other");
+        fixture
+            .facade
+            .discover_calendars(Default::default(), Some(&owner))
+            .await
+            .unwrap();
+        // 缺省身份仍然走主会话（零回归）。
+        fixture
+            .facade
+            .discover_calendars(Default::default(), None)
+            .await
+            .unwrap();
+
+        assert_eq!(fixture.port.requests.lock().unwrap().len(), 1);
+        let requests = fixture.acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+        assert_eq!(requests[0].1.path.as_deref(), Some("calendar/discover"));
+    }
+
+    #[tokio::test]
     async fn search_without_acting_identity_stays_on_the_main_session() {
         let fixture = fixture("facade-search-main");
         fixture
@@ -493,6 +516,92 @@ mod tests {
         assert_eq!(
             store.reads.lock().unwrap().as_slice(),
             ["usr_main", "usr_other", "usr_main"]
+        );
+    }
+
+    #[tokio::test]
+    async fn info_push_without_acting_identity_stays_on_the_main_session() {
+        let fixture = fixture("facade-info-push-main");
+        fixture
+            .facade
+            .info_push(Default::default(), None)
+            .await
+            .unwrap();
+        fixture
+            .facade
+            .info_push_content("inf_1".into(), Default::default(), None)
+            .await
+            .unwrap();
+
+        let requests = fixture.port.requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].path.as_deref(), Some("infoPush"));
+        assert_eq!(
+            requests[1].path.as_deref(),
+            Some("infoPush/inf%5F1/content")
+        );
+        assert!(fixture.acting.requests.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn info_push_with_acting_identity_uses_the_isolated_client() {
+        let fixture = fixture("facade-info-push-acting");
+        let owner = OwnerId::new("usr_other");
+        fixture
+            .facade
+            .info_push(Default::default(), Some(&owner))
+            .await
+            .unwrap();
+        fixture
+            .facade
+            .info_push_content("inf_1".into(), Default::default(), Some(&owner))
+            .await
+            .unwrap();
+
+        assert!(fixture.port.requests.lock().unwrap().is_empty());
+        let requests = fixture.acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].0, "usr_other");
+        assert_eq!(requests[0].1.path.as_deref(), Some("infoPush"));
+        assert_eq!(requests[1].0, "usr_other");
+    }
+
+    #[tokio::test]
+    async fn instance_announce_with_acting_identity_uses_the_isolated_client() {
+        use vrcx_0_contracts::vrchat_requests::InstanceAnnouncementRequest;
+
+        let fixture = fixture("facade-instance-announce-acting");
+        let owner = OwnerId::new("usr_other");
+        let params = InstanceAnnouncementRequest {
+            title: None,
+            message: "hello".into(),
+            image_id: None,
+            image_version: None,
+        };
+        fixture
+            .facade
+            .instance_announce(
+                "wrld_1:12345~hidden(usr_main)".into(),
+                params.clone(),
+                Some(&owner),
+            )
+            .await
+            .unwrap();
+        // 缺省身份仍然走主会话（零回归）。
+        fixture
+            .facade
+            .instance_announce("wrld_1:12345~hidden(usr_main)".into(), params, None)
+            .await
+            .unwrap();
+
+        assert_eq!(fixture.port.requests.lock().unwrap().len(), 1);
+        let requests = fixture.acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+        assert_eq!(requests[0].1.method.as_deref(), Some("POST"));
+        assert_eq!(
+            requests[0].1.path.as_deref(),
+            Some("instances/wrld_1:12345~hidden(usr_main)/announce")
         );
     }
 }

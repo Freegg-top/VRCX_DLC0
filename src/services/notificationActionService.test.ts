@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { NotificationActionOutcome } from '@/platform/tauri/bindings';
+import { useRuntimeSessionStateStore } from '@/state/runtimeSessionStateStore';
+import { useRuntimeStore } from '@/state/runtimeStore';
 
 const mocks = vi.hoisted(() => ({
     queryNotifications: vi.fn(),
@@ -73,6 +75,12 @@ function deferred<T>() {
 describe('notificationActionService', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        // 默认：行 owner 就是当前会话账号 —— 不切身份，字段必须整体缺省。
+        useRuntimeSessionStateStore.getState().resetRuntimeSessionState();
+        useRuntimeStore.getState().resetRuntimeState();
+        useRuntimeStore
+            .getState()
+            .setAuthBootstrap({ currentUserId: 'usr_self' });
         mocks.recordRecentBoopEmoji.mockResolvedValue(undefined);
         mocks.queryNotifications.mockResolvedValue([]);
         mocks.expireNotification.mockResolvedValue(undefined);
@@ -453,5 +461,147 @@ describe('notificationActionService', () => {
             targetUserId: 'usr_sender',
             targetDisplayName: 'Sender'
         });
+    });
+});
+
+/**
+ * 动作身份（`actingUserId`）。
+ *
+ * 后端判据：有 acting 时 owner 必须等于 acting；缺省 = 主会话。
+ * 因此身份只能取行所属账号，且只有确实要切身份（owner ≠ 当前会话账号）才带字段。
+ */
+describe('notificationActionService（动作身份）', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        useRuntimeSessionStateStore.getState().resetRuntimeSessionState();
+        useRuntimeStore.getState().resetRuntimeState();
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_self'
+        });
+        mocks.recordRecentBoopEmoji.mockResolvedValue(undefined);
+        mocks.queryNotifications.mockResolvedValue([]);
+        mocks.expireNotification.mockResolvedValue(undefined);
+        mocks.appNotificationHideAndExpire.mockResolvedValue(outcome());
+        mocks.appNotificationRequestInviteAccept.mockResolvedValue(outcome());
+        mocks.appNotificationInviteResponseSend.mockResolvedValue(outcome());
+        mocks.appNotificationBoopDismiss.mockResolvedValue(outcome());
+        mocks.appNotificationBoopReply.mockResolvedValue(outcome());
+        mocks.appNotificationRespondAndExpire.mockResolvedValue(outcome());
+    });
+
+    async function runEveryAction(ownerUserId: string) {
+        const {
+            acceptRequestInviteNotification,
+            dismissBoopNotifications,
+            hideRemoteAndExpireNotification,
+            sendBoopReplyNotification,
+            sendInviteResponseNotification,
+            sendNotificationButtonResponse
+        } = await import('./notificationActionService');
+
+        await hideRemoteAndExpireNotification({
+            currentUserId: ownerUserId,
+            notification
+        });
+        await acceptRequestInviteNotification({
+            currentUserId: ownerUserId,
+            notification,
+            instanceId: 'wrld_1:1234',
+            worldId: 'wrld_1'
+        });
+        await sendInviteResponseNotification({
+            currentUserId: ownerUserId,
+            notification,
+            responseSlot: 1
+        });
+        await dismissBoopNotifications({
+            currentUserId: ownerUserId,
+            senderUserId: 'usr_sender'
+        });
+        await sendBoopReplyNotification({
+            currentUserId: ownerUserId,
+            notification
+        });
+        await sendNotificationButtonResponse({
+            currentUserId: ownerUserId,
+            notification,
+            response: { type: 'accept', data: 'payload' }
+        });
+    }
+
+    function lastInput(mock: ReturnType<typeof vi.fn>) {
+        return mock.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    }
+
+    it('omits the field entirely for rows owned by the session account', async () => {
+        await runEveryAction('usr_self');
+
+        for (const mock of [
+            mocks.appNotificationHideAndExpire,
+            mocks.appNotificationRequestInviteAccept,
+            mocks.appNotificationInviteResponseSend,
+            mocks.appNotificationBoopDismiss,
+            mocks.appNotificationBoopReply,
+            mocks.appNotificationRespondAndExpire
+        ]) {
+            expect(mock).toHaveBeenCalledTimes(1);
+            expect(lastInput(mock)).not.toHaveProperty('actingUserId');
+            expect(lastInput(mock).ownerUserId).toBe('usr_self');
+        }
+    });
+
+    it('acts as the row owner when it is not the session account', async () => {
+        // 聚合态的副账号行 / 聚焦非活跃账号：owner 就是要切的身份。
+        await runEveryAction('usr_other');
+
+        for (const mock of [
+            mocks.appNotificationHideAndExpire,
+            mocks.appNotificationRequestInviteAccept,
+            mocks.appNotificationInviteResponseSend,
+            mocks.appNotificationBoopDismiss,
+            mocks.appNotificationBoopReply,
+            mocks.appNotificationRespondAndExpire
+        ]) {
+            expect(mock).toHaveBeenCalledTimes(1);
+            expect(lastInput(mock)).toMatchObject({
+                ownerUserId: 'usr_other',
+                actingUserId: 'usr_other'
+            });
+        }
+    });
+
+    it('follows the backend session mirror after a session rotation', async () => {
+        // 后端把会话轮换到另一个账号：原来的「活跃账号」行现在必须切身份。
+        useRuntimeSessionStateStore.getState().setRuntimeSessionState({
+            activeAccountUserId: 'usr_other',
+            onlineAccountIds: ['usr_other'],
+            source: 'command'
+        });
+
+        await runEveryAction('usr_self');
+
+        expect(lastInput(mocks.appNotificationHideAndExpire)).toMatchObject({
+            ownerUserId: 'usr_self',
+            actingUserId: 'usr_self'
+        });
+        expect(lastInput(mocks.appNotificationBoopReply)).toMatchObject({
+            ownerUserId: 'usr_self',
+            actingUserId: 'usr_self'
+        });
+    });
+
+    it('never invents an identity when the owner is missing', async () => {
+        await runEveryAction('   ');
+
+        for (const mock of [
+            mocks.appNotificationHideAndExpire,
+            mocks.appNotificationRequestInviteAccept,
+            mocks.appNotificationInviteResponseSend,
+            mocks.appNotificationBoopDismiss,
+            mocks.appNotificationBoopReply,
+            mocks.appNotificationRespondAndExpire
+        ]) {
+            expect(lastInput(mock)).not.toHaveProperty('actingUserId');
+        }
     });
 });

@@ -10,9 +10,11 @@ use vrcx_0_application::social::{
     VrchatGroupPagedInput, VrchatGroupPostCreateInput, VrchatGroupPostDeleteInput,
     VrchatGroupPostEditInput, VrchatGroupProfileInput, VrchatGroupRepresentationInput,
     VrchatGroupRoleCreateInput, VrchatGroupRoleInput, VrchatGroupRoleUpdateInput,
-    VrchatGroupUpdateInput, VrchatGroupUserGroupsInput, VrchatGroupUserInput,
+    VrchatGroupTransferCancelInput, VrchatGroupTransferInput, VrchatGroupUpdateInput,
+    VrchatGroupUserGroupsInput, VrchatGroupUserInput,
 };
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
+use vrcx_0_core::OwnerId;
 
 use crate::error::AppError;
 use crate::state::AppState;
@@ -643,6 +645,58 @@ pub async fn app__vrchat_group_role_delete(
         .runtime_host()
         .groups()
         .delete_role(input)
+        .await
+        .map_err(AppError::from)
+}
+
+/// 群组转让可行性检查。
+///
+/// `actingUserId` 为 Some(其他已保存账号) 时以该账号身份执行（隔离客户端，
+/// 401/403 → 「该账号凭据已过期，请重新登录」）；缺省 / 空 / 同会话账号 = 主会话。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__vrchat_group_transfer_check(
+    state: State<'_, AppState>,
+    input: VrchatGroupTransferInput,
+    acting_user_id: Option<OwnerId>,
+) -> Result<VrchatResponse, AppError> {
+    state
+        .runtime_host()
+        .groups()
+        .transfer_check(input, acting_user_id.as_ref())
+        .await
+        .map_err(AppError::from)
+}
+
+/// 发起群组转让（写操作）；`actingUserId` 语义同 [`app__vrchat_group_transfer_check`]。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__vrchat_group_transfer(
+    state: State<'_, AppState>,
+    input: VrchatGroupTransferInput,
+    acting_user_id: Option<OwnerId>,
+) -> Result<VrchatResponse, AppError> {
+    state
+        .runtime_host()
+        .groups()
+        .transfer(input, acting_user_id.as_ref())
+        .await
+        .map_err(AppError::from)
+}
+
+/// 取消进行中的群组转让（写操作）；`actingUserId` 语义同
+/// [`app__vrchat_group_transfer_check`]。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__vrchat_group_transfer_cancel(
+    state: State<'_, AppState>,
+    input: VrchatGroupTransferCancelInput,
+    acting_user_id: Option<OwnerId>,
+) -> Result<VrchatResponse, AppError> {
+    state
+        .runtime_host()
+        .groups()
+        .transfer_cancel(input, acting_user_id.as_ref())
         .await
         .map_err(AppError::from)
 }

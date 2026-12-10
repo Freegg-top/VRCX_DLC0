@@ -4,7 +4,7 @@ import {
     ListIcon,
     WaypointsIcon
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
@@ -19,7 +19,9 @@ import {
     type ToolbarSegmentOption
 } from '@/components/layout/ToolbarControls';
 import type { UserProfileEntity } from '@/domain/entities/user';
+import { formatRelativeTime } from '@/lib/dateTime';
 import { useDialogStore } from '@/state/dialogStore';
+import { Badge } from '@/ui/shadcn/badge';
 import { Spinner } from '@/ui/shadcn/spinner';
 
 import {
@@ -56,6 +58,9 @@ export function UserDialogMutualTab({
     mutualFriends,
     filteredMutualFriends,
     visibleMutualFriends,
+    filteredCloudMutualFriends,
+    cloudMutualStatus,
+    mutualOfficialUnavailable,
     remoteStatus,
     remoteErrors,
     loadTab,
@@ -69,6 +74,9 @@ export function UserDialogMutualTab({
         | 'mutualFriends'
         | 'filteredMutualFriends'
         | 'visibleMutualFriends'
+        | 'filteredCloudMutualFriends'
+        | 'cloudMutualStatus'
+        | 'mutualOfficialUnavailable'
         | 'mutualSort'
         | 'setMutualSort'
     >) {
@@ -91,6 +99,37 @@ export function UserDialogMutualTab({
             icon: WaypointsIcon
         }
     ] satisfies ToolbarSegmentOption<UserDialogMutualView>[];
+    // 云端行只在官方不可用（403/404）且没有历史行时出现；两者同时存在时，
+    // 官方分区也挂上来源徽标，避免「混在一起不说明」。
+    const cloudRows = useMemo(
+        () =>
+            filteredCloudMutualFriends.map((row) => ({
+                id: row.id,
+                displayName: row.displayName,
+                iconUrl: row.iconUrl,
+                $subtitle: t(
+                    'dialog.user.mutual_friends.cloud_connection_stats',
+                    {
+                        count: row.coSeenCount,
+                        lastSeen: row.lastSeen
+                            ? formatRelativeTime(row.lastSeen, {
+                                  minUnit: 'minute'
+                              })
+                            : t(
+                                  'dialog.user.mutual_friends.cloud_last_seen_unknown'
+                              )
+                    }
+                )
+            })),
+        [filteredCloudMutualFriends, t]
+    );
+    // 搜索把云端行全部过滤掉时不留空分区。
+    const hasCloudRows = cloudRows.length > 0;
+    const officialLoading = remoteStatus.mutual === 'running';
+    // 官方不可用且一条历史行都没有时，不能落到「无共同好友」空态：
+    // 那个空态会把「对方未公开」说成「确实没有」。
+    const showOfficialList =
+        !mutualOfficialUnavailable || visibleMutualFriends.length > 0;
 
     return (
         <EntityDialogTabContent
@@ -132,14 +171,89 @@ export function UserDialogMutualTab({
             {showGraph ? (
                 <UserDialogMutualGraph rows={filteredMutualFriends} />
             ) : (
-                <EntityList
-                    rows={visibleMutualFriends}
-                    kind="user"
-                    loading={remoteStatus.mutual === 'running'}
-                    error={remoteErrors.mutual}
-                />
+                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+                    {mutualOfficialUnavailable ? (
+                        <div
+                            role="note"
+                            className="text-muted-foreground flex flex-col gap-1 text-xs"
+                        >
+                            <span>
+                                {t(
+                                    'dialog.user.mutual_friends.official_unavailable_notice'
+                                )}
+                            </span>
+                            {cloudMutualStatus === 'running' ? (
+                                <span>{t('common.loading')}</span>
+                            ) : null}
+                            {cloudMutualStatus === 'unavailable' ? (
+                                <span>
+                                    {t(
+                                        'dialog.user.mutual_friends.cloud_unavailable_notice'
+                                    )}
+                                </span>
+                            ) : null}
+                        </div>
+                    ) : null}
+                    {showOfficialList ? (
+                        <section className="flex flex-col gap-2">
+                            {hasCloudRows ? (
+                                <MutualSourceHeader
+                                    hint={t(
+                                        'dialog.user.mutual_friends.official_source_hint'
+                                    )}
+                                    badge={t(
+                                        'dialog.user.mutual_friends.official_badge'
+                                    )}
+                                    official
+                                />
+                            ) : null}
+                            <EntityList
+                                rows={visibleMutualFriends}
+                                kind="user"
+                                loading={officialLoading}
+                                error={remoteErrors.mutual}
+                            />
+                        </section>
+                    ) : null}
+                    {hasCloudRows ? (
+                        <section className="flex flex-col gap-2">
+                            <MutualSourceHeader
+                                hint={t(
+                                    'dialog.user.mutual_friends.cloud_fallback_hint'
+                                )}
+                                badge={t(
+                                    'dialog.user.mutual_friends.cloud_badge'
+                                )}
+                            />
+                            <EntityList rows={cloudRows} kind="user" />
+                        </section>
+                    ) : null}
+                </div>
             )}
         </EntityDialogTabContent>
+    );
+}
+
+/** 共同好友分区的来源标注：官方行与云端行必须各自挂标签，不能混在一起。 */
+function MutualSourceHeader({
+    hint,
+    badge,
+    official = false
+}: {
+    hint: string;
+    badge: string;
+    official?: boolean;
+}) {
+    return (
+        <div className="flex flex-wrap items-center gap-2">
+            <span className="text-muted-foreground text-sm">{hint}</span>
+            <Badge
+                variant={official ? 'outline' : 'secondary'}
+                className="shrink-0 text-[10px]"
+            >
+                {badge}
+            </Badge>
+        </div>
     );
 }
 
