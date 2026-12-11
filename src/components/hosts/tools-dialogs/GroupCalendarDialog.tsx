@@ -395,7 +395,12 @@ export function GroupCalendarDialog({
         configRepository
             .getBool('groupCalendarShowFeaturedEvents', false)
             .then(setShowFeaturedEvents)
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[group-calendar] read show featured events failed:',
+                    error
+                );
+            });
     }, [open]);
 
     useEffect(() => {
@@ -416,7 +421,12 @@ export function GroupCalendarDialog({
         setShowFeaturedEvents(nextValue);
         await configRepository
             .setBool('groupCalendarShowFeaturedEvents', nextValue)
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[group-calendar] save show featured events failed:',
+                    error
+                );
+            });
     }
 
     function groupIconUrl(groupId: string) {

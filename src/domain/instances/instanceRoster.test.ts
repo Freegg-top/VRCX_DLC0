@@ -6,6 +6,7 @@ import {
     buildInstanceRosterRows,
     mergeInstanceUser,
     mergeInstanceUsers,
+    sortInstanceUserRows,
     type InstanceRosterRow
 } from './instanceRoster';
 
@@ -123,5 +124,30 @@ describe('instanceRoster', () => {
             status: 'join me',
             statusDescription: ''
         });
+    });
+});
+
+describe('sortInstanceUserRows', () => {
+    const rows = [
+        { displayName: 'Zoe', joinedAt: 1 },
+        { displayName: 'Amy', joinedAt: 3 },
+        { displayName: 'Max', joinedAt: 2 }
+    ];
+
+    it('keeps the source order when alphabetical sorting is off', () => {
+        expect(
+            sortInstanceUserRows(rows, false).map((row) => row.displayName)
+        ).toEqual(['Zoe', 'Amy', 'Max']);
+    });
+
+    it('sorts by display name when alphabetical sorting is on', () => {
+        expect(
+            sortInstanceUserRows(rows, true).map((row) => row.displayName)
+        ).toEqual(['Amy', 'Max', 'Zoe']);
+        expect(rows.map((row) => row.displayName)).toEqual([
+            'Zoe',
+            'Amy',
+            'Max'
+        ]);
     });
 });

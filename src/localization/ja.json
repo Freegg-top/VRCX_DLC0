@@ -3503,7 +3503,13 @@
                     "table_density_standard": "標準",
                     "table_density_compact": "低め",
                     "table_entries_settings": "最大読み込み件数",
-                    "table_entries_settings_description": "表示や検索で読み込む、最大エントリ数を設定します"
+                    "table_entries_settings_description": "表示や検索で読み込む、最大エントリ数を設定します",
+                    "closed_instances": "Show Closed Instances",
+                    "closed_instances_description": "Show instances that have been closed. When disabled, closed instances are hidden from the world instance list.",
+                    "sort_instance_users_by": "Sort Users in Instance by",
+                    "sort_instance_users_by_description": "Sort instance and in-room players alphabetically; when disabled they keep the order they joined.",
+                    "sort_instance_users_by_time": "Time in Instance",
+                    "sort_instance_users_by_alphabet": "Name"
                 },
                 "display": {
                     "header": "表示"
@@ -3900,7 +3906,9 @@
                         "header": "YouTube API",
                         "enable": "有効化する",
                         "youtube_api_key": "YouTube API キー",
-                        "enable_tooltip": "ゲームログ用に動画タイトルを、オーバーレイの進行バー用に動画の長さを取得します。"
+                        "enable_tooltip": "ゲームログ用に動画タイトルを、オーバーレイの進行バー用に動画の長さを取得します。",
+                        "hide_bot_error_prompt": "Hide YouTube bot error prompt",
+                        "hide_bot_error_prompt_description": "Stop prompting when videos fail with the \"Sign in to confirm\" error (VRCVideoCacher can fix it)."
                     },
                     "translation_api": {
                         "header": "コンテンツの翻訳",
@@ -4004,6 +4012,10 @@
                         "description": "プリント数が上限を超えると、お気に入り以外のプリントを古い順に削除します。",
                         "limit": "最大保持数",
                         "limit_description": "指定できる範囲は 30-60 です。お気に入りのプリントは自動削除されません。この上限より 5 件少ない数までお気に入りにできます。"
+                    },
+                    "launch_commands": {
+                        "show_confirmation_on_switch_avatar_enable": "Confirm Before Switching Avatars",
+                        "show_confirmation_on_switch_avatar_tooltip": "When disabled, VRCX will not ask for confirmation before switching avatars."
                     }
                 }
             },
@@ -5828,7 +5840,10 @@
                 "block_avatar_title": "アバターをブロックしますか？",
                 "unblock_avatar_title": "アバターのブロックを解除しますか？",
                 "block": "ブロック",
-                "unblock": "ブロック解除"
+                "unblock": "ブロック解除",
+                "confirm_switch_avatar_title": "Switch avatar?",
+                "confirm_switch_avatar_description": "Your current avatar will be changed.",
+                "confirm_switch_avatar_confirm": "Switch"
             },
             "dynamic": {
                 "use_value_as_your_vrchat_fallback_avatar": "{value} を VRChat のフォールバックアバターとして使用しますか？",
@@ -6426,7 +6441,11 @@
             },
             "crop_image": "トリミングしてアップロード",
             "locked_title": "アップロードした画像は一時的にロックされています",
-            "locked_description": "画像は保存されたままです。VRC+ に加入すると再び使えるようになります。"
+            "locked_description": "画像は保存されたままです。VRC+ に加入すると再び使えるようになります。",
+            "show_vrc_emojis": "Show VRChat emojis",
+            "show_vrc_emojis_description": "Show VRChat's own emojis in the emoji panel and inventory (when disabled only your uploaded emojis are shown).",
+            "show_vrc_stickers": "Show VRChat stickers",
+            "show_vrc_stickers_description": "Show VRChat's own stickers in the inventory (when disabled only your uploaded stickers are shown)."
         },
         "inventory": {
             "header": "インベントリ",
@@ -6483,7 +6502,8 @@
             "zoom_level": "ズーム倍率",
             "mode_fit": "フィットモードに切り替え",
             "mode_free": "自由切り抜きに切り替え",
-            "reset": "リセット"
+            "reset": "リセット",
+            "auto_resize": "Auto fit image"
         },
         "gallery_select": {
             "none": "なし"
@@ -7351,7 +7371,9 @@
         "disable_feed_persistence": "フィード履歴の保存を停止しますか？フィードは空のリアルタイム表示から始まり、履歴を使う分析には埋められない空白期間が生じます。フレンドサイドバーなどのリアルタイム機能は引き続き利用できます。",
         "delete_vrc_registry": "VRChat のレジストリ設定を削除しますか？",
         "clear_cache": "すべての VRChat キャッシュをクリアしますか？",
-        "cancel_group_transfer": "Are you sure you want to cancel the pending transfer of this group?"
+        "cancel_group_transfer": "Are you sure you want to cancel the pending transfer of this group?",
+        "youtube_bot_error_title": "YouTube video failed to load",
+        "youtube_bot_error": "YouTube is blocking video playback with a \"Sign in to confirm\" error. VRCVideoCacher can fix this, would you like to open its Steam store page?"
     },
     "prompt": {
         "totp": {
@@ -8477,7 +8499,15 @@
             "empty": "保存されたアカウントはありません。",
             "master_toggle_label": "マルチアカウントモード",
             "master_toggle_description": "アカウントを2つ以上保存している場合、統合表示・アカウントのフォーカス・アカウントごとの「オンライン」スイッチを表示します。",
-            "master_toggle_disabled_hint": "オフ：アプリ全体を単一アカウント表示にします（統合表示・フォーカス・オンラインスイッチなし）。"
+            "master_toggle_disabled_hint": "オフ：アプリ全体を単一アカウント表示にします（統合表示・フォーカス・オンラインスイッチなし）。",
+            "reorder_handle": "Reorder {name}",
+            "reorder_role": "sortable",
+            "reorder_instructions": "Press Space to pick up, use the arrow keys to move, Space to drop and Esc to cancel. You can also press the Up or Down arrow to move an account one row.",
+            "reorder_picked_up": "Picked up {name}",
+            "reorder_moved": "{name} moved to position {position}",
+            "reorder_dropped": "Dropped {name}, order saved",
+            "reorder_canceled": "Reordering {name} canceled",
+            "reorder_failed": "Failed to save the account order, the previous order was restored"
         },
         "summary": {
             "friends": "フレンド {count}",

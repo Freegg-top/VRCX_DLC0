@@ -459,7 +459,9 @@ function scheduleBackoff() {
     });
     retryTimer = setTimeout(() => {
         retryTimer = null;
-        void requestReport(false, false).catch(() => {});
+        void requestReport(false, false).catch((error) => {
+            console.debug('[dlcx] retry report failed:', error);
+        });
     }, delay);
 }
 
@@ -587,7 +589,9 @@ async function requestReport(
 
 function reportNow() {
     try {
-        void requestReport(true, true).catch(() => {});
+        void requestReport(true, true).catch((error) => {
+            console.debug('[dlcx] report now failed:', error);
+        });
     } catch {
         // 同步异常也不能泄漏到主流程.
     }
@@ -598,7 +602,9 @@ function startPolling() {
         return;
     }
     pollTimer = setInterval(() => {
-        void requestReport(false, false).catch(() => {});
+        void requestReport(false, false).catch((error) => {
+            console.debug('[dlcx] polling report failed:', error);
+        });
     }, INGEST_POLL_INTERVAL_MS);
 }
 
@@ -722,7 +728,9 @@ async function requestWorldDiscovery(
 
 function reportWorldDiscoveryNow() {
     try {
-        void requestWorldDiscovery(true, true).catch(() => {});
+        void requestWorldDiscovery(true, true).catch((error) => {
+            console.debug('[dlcx] world discovery now failed:', error);
+        });
     } catch {
         // 同步异常也不能泄漏到主流程.
     }
@@ -733,7 +741,9 @@ function startDiscoveryPolling() {
         return;
     }
     discoveryPollTimer = setInterval(() => {
-        void requestWorldDiscovery(false, false).catch(() => {});
+        void requestWorldDiscovery(false, false).catch((error) => {
+            console.debug('[dlcx] polling world discovery failed:', error);
+        });
     }, INGEST_POLL_INTERVAL_MS);
 }
 

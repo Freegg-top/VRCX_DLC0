@@ -73,7 +73,12 @@ export function useMyAvatarsFilters() {
                     ).map((key) => configRepository.remove(key))
                 );
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[my-avatars] migrate grid density failed:',
+                    error
+                );
+            });
         return () => {
             active = false;
         };

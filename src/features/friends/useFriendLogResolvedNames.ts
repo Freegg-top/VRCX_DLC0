@@ -195,7 +195,12 @@ export function useFriendLogResolvedNames(
                     setNamesById((current) => ({ ...current, ...resolved }));
                 }
             })
-            .catch(() => {})
+            .catch((error) => {
+                console.debug(
+                    '[friends] resolve friend log names failed:',
+                    error
+                );
+            })
             .finally(() => {
                 settled = true;
             });

@@ -478,10 +478,15 @@ function InventoryPageContent() {
                         ))}
                     </TabsList>
                     {CATEGORY_ORDER.map((category) => {
-                        const definition = CATEGORY_DEFINITIONS[category];
-                        const categorySubTab =
-                            inventory.activeSubTabs[category];
-                        const selectedTab = definition.tabs.find(
+                        const visibleTabs =
+                            inventory.visibleTabsByCategory[category];
+                        const categorySubTab = visibleTabs.some(
+                            (entry) =>
+                                entry.key === inventory.activeSubTabs[category]
+                        )
+                            ? inventory.activeSubTabs[category]
+                            : (visibleTabs[0]?.key ?? '');
+                        const selectedTab = visibleTabs.find(
                             (entry) => entry.key === categorySubTab
                         );
                         const selectedScopeKey = scopeKey(
@@ -514,7 +519,7 @@ function InventoryPageContent() {
                                                 value={[categorySubTab]}
                                                 onValueChange={(next) => {
                                                     const selected =
-                                                        definition.tabs.find(
+                                                        visibleTabs.find(
                                                             (tab) =>
                                                                 tab.key ===
                                                                 next[0]
@@ -532,7 +537,7 @@ function InventoryPageContent() {
                                                 variant="outline"
                                                 size="sm"
                                             >
-                                                {definition.tabs.map(
+                                                {visibleTabs.map(
                                                     (tab, index) => (
                                                         <Fragment key={tab.key}>
                                                             {index > 0 ? (

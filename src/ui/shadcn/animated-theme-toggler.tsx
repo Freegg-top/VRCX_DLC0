@@ -280,7 +280,12 @@ export const AnimatedThemeToggler = ({
             flushSync(applyTheme);
         });
         if (typeof transition?.finished?.finally === 'function') {
-            transition.finished.finally(cleanup).catch(() => {});
+            transition.finished.finally(cleanup).catch((error) => {
+                console.debug(
+                    '[theme-toggler] view transition finished failed:',
+                    error
+                );
+            });
         } else {
             cleanup();
         }
@@ -303,7 +308,12 @@ export const AnimatedThemeToggler = ({
                     );
                     activeAnimRef.current = anim;
                 })
-                .catch(() => {});
+                .catch((error) => {
+                    console.debug(
+                        '[theme-toggler] view transition animation failed:',
+                        error
+                    );
+                });
         }
     }, [
         shape,

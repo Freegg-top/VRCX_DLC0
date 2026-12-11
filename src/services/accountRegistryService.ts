@@ -24,6 +24,7 @@ import {
     resolveWarmSessionState,
     sanitizeAccountIdentityMap,
     sanitizeAccountOrder,
+    type AccountIdentity,
     type AccountRecord,
     type AccountSessionState,
     type AccountSyncStatus
@@ -474,6 +475,100 @@ export function reloadAccountRegistry(): Promise<void> {
         reloadPromise = null;
     });
     return reloadPromise;
+}
+
+/**
+ * 把一组账号顺序落到注册表镜像（只换顺序，不重算身份）。
+ *
+ * 身份（槽位 / 缩写）跟着账号走，排序不会让色环换色 —— 这里只把
+ * `identities` 按新顺序重排，保证 `identitiesById` 与 `order` 同序。
+ * 传入顺序里未知 / 重复 / 空的 id 一律丢弃，缺失的账号按当前顺序补在末尾。
+ */
+function applyAccountOrder(order: readonly string[]): string[] {
+    const registry = useAccountRegistryStore.getState();
+    const known = new Set(registry.accounts.map((account) => account.userId));
+    const nextOrder = sanitizeAccountOrder(order).filter((userId) =>
+        known.has(userId)
+    );
+    for (const account of registry.accounts) {
+        if (!nextOrder.includes(account.userId)) {
+            nextOrder.push(account.userId);
+        }
+    }
+
+    const identitiesById = registry.identitiesById;
+    const identities: AccountIdentity[] = [];
+    const placed = new Set<string>();
+    for (const userId of nextOrder) {
+        const identity = identitiesById[userId];
+        if (identity) {
+            identities.push(identity);
+            placed.add(userId);
+        }
+    }
+    for (const identity of registry.identities) {
+        if (!placed.has(identity.userId)) {
+            identities.push(identity);
+        }
+    }
+
+    useAccountRegistryStore.getState().setAccountRegistry({
+        accounts: registry.accounts,
+        identities,
+        order: nextOrder,
+        activeSessionUserId: registry.activeSessionUserId
+    });
+    return nextOrder;
+}
+
+/**
+ * 持久化账号显示顺序（设置页「账号」卡的拖拽 / 键盘排序）。
+ *
+ * 链路：配置 `accountOrder` → `loadAccountRegistry` 的 `resolveAccountOrder`
+ * → `accountRegistryStore.order` → 右栏账号头像簇 / 聚合面板成员行 /
+ * Feed 来源列等全部消费方（它们都订阅 store 的 `order`）。
+ *
+ * 1. 写配置前先乐观更新 store：消费方立刻跟随，不必等 IPC 往返；
+ * 2. 写配置失败 → 原样回滚到调用前的顺序并抛出，由调用方给出可读提示；
+ * 3. 写成功后再重载一次注册表：并发载入若用旧顺序回写了配置，
+ *    重载队列会补跑一轮读到最新值，配置与 store 最终落在同一顺序。
+ *
+ * 返回真正落库的顺序（已按当前账号集合清洗过）。
+ */
+export async function persistAccountOrder(
+    nextOrder: readonly string[]
+): Promise<string[]> {
+    const registry = useAccountRegistryStore.getState();
+    const previousOrder = registry.order;
+    const resolved = applyAccountOrder(nextOrder);
+    if (
+        resolved.length === previousOrder.length &&
+        resolved.every((userId, index) => userId === previousOrder[index])
+    ) {
+        return resolved;
+    }
+
+    try {
+        await configRepository.setString(
+            ACCOUNT_ORDER_CONFIG_KEY,
+            JSON.stringify(resolved)
+        );
+    } catch (error) {
+        // 顺序没落库：把注册表镜像退回原顺序，UI 不会停在「看起来排好了」的状态。
+        applyAccountOrder(previousOrder);
+        throw error;
+    }
+
+    try {
+        await reloadAccountRegistry();
+    } catch (error) {
+        // 配置已经写成功，重载失败不回滚（顺序仍然持久化，下一次载入会读到）。
+        console.warn(
+            'Failed to reload the account registry after reordering:',
+            error
+        );
+    }
+    return resolved;
 }
 
 /**

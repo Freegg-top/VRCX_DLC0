@@ -60,7 +60,12 @@ export function prefetchUserHoverCardProfile(userId: string) {
     const isFriend = Boolean(
         useFriendRosterStore.getState().friendsById[normalizedUserId]
     );
-    loadUserHoverCardProfile(normalizedUserId, isFriend).catch(() => {});
+    loadUserHoverCardProfile(normalizedUserId, isFriend).catch((error) => {
+        console.debug(
+            '[user-hover-card] load hover card profile failed:',
+            error
+        );
+    });
 }
 
 export function useUserHoverCardData({
@@ -153,7 +158,12 @@ export function useUserHoverCardData({
                     setMemo(entry.memo.trim());
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[user-hover-card] load user memo failed:',
+                    error
+                );
+            });
         return () => {
             active = false;
         };
@@ -225,7 +235,12 @@ export function useUserHoverCardData({
                     setWorldProfile(world);
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[user-hover-card] load world profile failed:',
+                    error
+                );
+            });
         return () => {
             active = false;
         };
@@ -250,7 +265,12 @@ export function useUserHoverCardData({
                     setPopulation(normalizeInstanceCounts(response.json));
                 }
             })
-            .catch(() => {})
+            .catch((error) => {
+                console.debug(
+                    '[user-hover-card] load instance population failed:',
+                    error
+                );
+            })
             .finally(() => {
                 if (active) {
                     setPopulationLoading(false);

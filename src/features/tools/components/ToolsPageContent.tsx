@@ -60,7 +60,8 @@ import {
     getQuickAccessDragId,
     normalizePinnedToolKey,
     quickAccessDropId,
-    toolCatalogDropId
+    toolCatalogDropId,
+    toolsCategorySectionId
 } from '../toolsPageHelpers';
 import { useToolsPageState } from '../useToolsPageState';
 import type { ToolStatusSummary } from '../useToolStatusSummaries';
@@ -689,7 +690,7 @@ function ToolCatalogDropZone({
 
 const QUICK_ACCESS_SECTION_ID = 'tools-section-quick-access';
 function categorySectionId(categoryKey: string) {
-    return `tools-section-${categoryKey}`;
+    return toolsCategorySectionId(categoryKey);
 }
 
 export function ToolsPageContent({ embedded = false }: { embedded?: boolean }) {

@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AccountRecord } from '@/shared/accounts/identity';
 
 import {
-    callWithOptionalOwnerScope,
     callWithOwnerScope,
     ownerDataScopeKey,
     resolveOwnerDataScope,
@@ -157,24 +156,12 @@ describe('callWithOwnerScope', () => {
         );
         expect(command).toHaveBeenCalledWith(['usr_a']);
     });
-});
-
-describe('callWithOptionalOwnerScope', () => {
-    it('passes an explicit null owner argument when the scope is null', async () => {
-        const command = vi.fn().mockResolvedValue('ok');
-
-        await expect(
-            callWithOptionalOwnerScope(command, null, 'avatar')
-        ).resolves.toBe('ok');
-        // 显式 null = Rust None（当前活跃会话），与不传参完全等价。
-        expect(command).toHaveBeenCalledWith('avatar', null);
-    });
 
     it('appends the scope as the trailing argument for multi-account scopes', async () => {
         const command = vi.fn().mockResolvedValue('ok');
 
         await expect(
-            callWithOptionalOwnerScope(command, ['usr_a'], 'avatar')
+            callWithOwnerScope(command, ['usr_a'], 'avatar')
         ).resolves.toBe('ok');
         expect(command).toHaveBeenCalledWith('avatar', ['usr_a']);
     });
@@ -183,7 +170,7 @@ describe('callWithOptionalOwnerScope', () => {
         const command = vi.fn().mockResolvedValue('ok');
 
         await expect(
-            callWithOptionalOwnerScope(command, ['usr_a', 'usr_b'])
+            callWithOwnerScope(command, ['usr_a', 'usr_b'])
         ).resolves.toBe('ok');
         expect(command).toHaveBeenCalledWith(['usr_a', 'usr_b']);
     });

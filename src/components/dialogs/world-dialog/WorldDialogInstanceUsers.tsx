@@ -20,10 +20,12 @@ import {
     mergeInstanceUserRows,
     mergeInstanceUsers,
     normalizeInstanceUsers,
+    sortInstanceUserRows,
     type InstanceRosterRow
 } from '@/domain/instances/instanceRoster';
 import { instanceLocationKey } from '@/domain/presence/instancePresence';
 import { entityQueryPolicies, queryKeys } from '@/lib/entityQueryCache';
+import { useConfigBoolPreference } from '@/lib/useConfigPreference';
 import { useKnownUserFact } from '@/lib/useKnownUser';
 import userProfileRepository from '@/repositories/userProfileRepository';
 import { openUserDialog } from '@/services/dialogService';
@@ -82,6 +84,10 @@ export function InstanceUserTiles({
     showInstanceDuration?: boolean;
 }) {
     const { t } = useTranslation();
+    const [instanceUsersSortAlphabetical] = useConfigBoolPreference(
+        'VRCX_instanceUsersSortAlphabetical',
+        false
+    );
     const currentEndpoint = useRuntimeStore(
         (state) => state.auth.currentUserEndpoint
     );
@@ -204,7 +210,10 @@ export function InstanceUserTiles({
     for (const user of rosterUsers) {
         pushUser(user);
     }
-    const users = Array.from(userMap.values());
+    const users = sortInstanceUserRows(
+        Array.from(userMap.values()),
+        instanceUsersSortAlphabetical
+    );
     if (!users.length) {
         return null;
     }

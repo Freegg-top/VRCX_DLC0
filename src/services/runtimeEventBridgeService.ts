@@ -94,6 +94,7 @@ import {
     handleAppUpdateInstalledEvent
 } from './updateInstallService';
 import { applyVrcStatusSnapshot } from './vrcStatusService';
+import { handleYoutubeBotErrorRow } from './youtubeBotErrorPromptService';
 
 function reconcilePendingBackendRealtimeProjectionEvents(): void {
     prunePendingBackendRealtimeProjectionEvents();
@@ -305,6 +306,18 @@ function handleRuntimeEvent(event: RuntimeEvent): void {
 
     if (event.name === 'gameLogProjection') {
         handleRuntimeGameLogProjection(event.payload);
+        return;
+    }
+
+    if (event.name === 'addGameLogEvent') {
+        void handleYoutubeBotErrorRow(event.payload.raw ?? []).catch(
+            (error) => {
+                console.debug(
+                    '[runtime-event-bridge] handle youtube bot error row failed:',
+                    error
+                );
+            }
+        );
         return;
     }
 

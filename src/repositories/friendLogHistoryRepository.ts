@@ -6,7 +6,7 @@ import {
     type FriendLogHistoryQueryInput,
     type FriendLogHistoryRowOutput
 } from '@/platform/tauri/bindings';
-import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 
 export interface FriendLogHistoryRow {
     rowId: number;
@@ -113,7 +113,7 @@ async function getFriendLogHistory(
     const normalizedTargetUserId = options.targetUserId?.trim() ?? '';
     const normalizedTypes = Array.from(new Set(options.types ?? []));
 
-    const rows = await callWithOptionalOwnerScope(
+    const rows = await callWithOwnerScope(
         friendLogHistoryQueryCommand,
         options.ownerUserIds ?? null,
         {

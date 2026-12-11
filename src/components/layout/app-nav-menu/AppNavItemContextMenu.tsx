@@ -57,6 +57,7 @@ function DashboardEntryAction({
             type="button"
             variant="ghost"
             size="icon"
+            aria-label={t('accessibility.more')}
             className="text-sidebar-foreground hover:bg-sidebar-accent absolute top-1 right-1 flex size-5 items-center justify-center rounded-md opacity-0 group-hover/menu-sub-item:opacity-100 focus:opacity-100"
             onClick={(event) => {
                 event.preventDefault();
@@ -69,6 +70,7 @@ function DashboardEntryAction({
         <SidebarMenuAction
             type="button"
             showOnHover
+            aria-label={t('accessibility.more')}
             onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();

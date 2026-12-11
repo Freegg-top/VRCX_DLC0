@@ -1,4 +1,7 @@
+import { useRef } from 'react';
+
 import { InviteMessageDialog } from '@/components/dialogs/InviteMessageDialog';
+import { BackToTopButton } from '@/components/layout/BackToTopButton';
 import { PageScaffold } from '@/components/layout/PageScaffold';
 import { Tabs, TabsContent } from '@/ui/shadcn/tabs';
 
@@ -16,6 +19,7 @@ type VrcNotificationPageProps = {
 export function VrcNotificationPage({
     embedded = false
 }: VrcNotificationPageProps = {}) {
+    const pageRef = useRef<HTMLDivElement | null>(null);
     const {
         actions,
         dialogs,
@@ -34,7 +38,12 @@ export function VrcNotificationPage({
 
     return (
         <>
-            <PageScaffold embedded={embedded} flushBottom={!embedded}>
+            <PageScaffold
+                ref={pageRef}
+                embedded={embedded}
+                flushBottom={!embedded}
+                className="relative"
+            >
                 <Tabs
                     value={filters.quickFilter}
                     onValueChange={(value) => {
@@ -105,6 +114,7 @@ export function VrcNotificationPage({
                         </NotificationActionPendingContext>
                     </TabsContent>
                 </Tabs>
+                <BackToTopButton containerRef={pageRef} />
             </PageScaffold>
             <InviteMessageDialog
                 open={Boolean(dialogs.inviteResponseRequest)}

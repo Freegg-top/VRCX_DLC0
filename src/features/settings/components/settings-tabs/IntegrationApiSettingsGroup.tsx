@@ -169,7 +169,13 @@ export function IntegrationApiSettingsGroup() {
             const message = localizedError(caught);
             try {
                 await refreshStatus();
-            } catch {}
+            } catch (refreshError: unknown) {
+                // 状态刷新失败与上面的主错误分开记录，别混为一谈。
+                console.debug(
+                    '[settings] refresh integration API status failed:',
+                    refreshError
+                );
+            }
             setError(message);
             toast.add({ type: 'error', title: message });
             return false;

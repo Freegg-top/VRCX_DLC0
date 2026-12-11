@@ -53,18 +53,33 @@ export function BackgroundRouteResumeHost(): null {
                     if (storedRoute) {
                         storageRepository
                             .remove(BACKGROUND_MODE_RESUME_ROUTE_STORAGE_KEY)
-                            .catch(() => {});
+                            .catch((error) => {
+                                console.debug(
+                                    '[background-route-resume] remove invalid resume route failed:',
+                                    error
+                                );
+                            });
                     }
                     return;
                 }
                 storageRepository
                     .remove(BACKGROUND_MODE_RESUME_ROUTE_STORAGE_KEY)
-                    .catch(() => {});
+                    .catch((error) => {
+                        console.debug(
+                            '[background-route-resume] remove stored resume route failed:',
+                            error
+                        );
+                    });
                 if (currentRoute(location) !== route) {
                     navigate(route, { replace: true });
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[background-route-resume] restore background route failed:',
+                    error
+                );
+            });
 
         return () => {
             cancelled = true;

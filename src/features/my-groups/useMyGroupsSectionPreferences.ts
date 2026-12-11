@@ -47,7 +47,12 @@ export function useMyGroupsSectionPreferences() {
                     setOpenSections({ own, joined, pending, blocked });
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[my-groups] load section preferences failed:',
+                    error
+                );
+            });
         return () => {
             active = false;
         };

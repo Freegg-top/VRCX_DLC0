@@ -31,7 +31,9 @@ export function useFeedTimeDisplayMode() {
                     setMode(normalizeFeedTimeDisplayMode(value));
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug('[feed] read time display mode failed:', error);
+            });
 
         return () => {
             active = false;

@@ -96,6 +96,22 @@ function isUnavailable(row: WorldInstanceFilterRow, worldCapacity?: number) {
     );
 }
 
+export function isClosedWorldInstanceRow(row: WorldInstanceFilterRow) {
+    return Boolean(instanceRef(row).closedAt || row.closedAt);
+}
+
+/**
+ * 关闭「显示已关闭实例」后，已关闭实例从世界的实例列表里整体隐藏
+ * （对应旧版 `VRCX_isClosedInstancesVisible`），与工具栏的「隐藏不可用」筛选独立。
+ */
+export function filterClosedWorldInstanceRows<
+    Row extends WorldInstanceFilterRow
+>(rows: readonly Row[], closedInstancesVisible: boolean): Row[] {
+    return closedInstancesVisible
+        ? [...rows]
+        : rows.filter((row) => !isClosedWorldInstanceRow(row));
+}
+
 export function activeWorldInstanceFilterCount(filter: WorldInstanceFilter) {
     return [
         filter.categoryId !== '',

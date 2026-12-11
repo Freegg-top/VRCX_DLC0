@@ -137,7 +137,12 @@ export function useFavoritesCollectionsState({
                         }));
                     }
                 })
-                .catch(() => {});
+                .catch((error) => {
+                    console.debug(
+                        '[favorites] resolve favorite user profiles failed:',
+                        error
+                    );
+                });
         }
     }, [requestedFavoriteUserIds, unknownFavoriteUserIdsKey]);
     const favoriteUsersById = useMemo(() => {

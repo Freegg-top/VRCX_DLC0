@@ -26,6 +26,7 @@ type RuntimeStoreState = {
 };
 
 const mocks = vi.hoisted(() => ({
+    getBool: vi.fn(),
     getUserProfile: vi.fn(() => Promise.resolve({})),
     knownCreatorUser: null as Record<string, unknown> | null,
     currentUserSnapshot: null as Record<string, unknown> | null,
@@ -57,6 +58,13 @@ vi.mock('@/components/friends/friendStatusModel', async (importOriginal) => ({
         typeof import('@/components/friends/friendStatusModel')
     >()),
     resolveSidebarStatusDotClassName: () => ''
+}));
+
+vi.mock('@/repositories/configRepository', () => ({
+    default: {
+        getBool: mocks.getBool,
+        setBool: vi.fn()
+    }
 }));
 
 vi.mock('@/components/UserListItem', () => ({
@@ -157,6 +165,7 @@ describe('InstanceUserTiles', () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        mocks.getBool.mockResolvedValue(false);
         mocks.knownCreatorUser = null;
         mocks.queryData = null;
         mocks.currentUserSnapshot = null;
@@ -164,6 +173,46 @@ describe('InstanceUserTiles', () => {
         mocks.currentLocationStartedAt = null;
         useFriendRosterStore.getState().resetRoster();
         useFriendLocationTimeStore.getState().reset();
+    });
+
+    it('sorts instance users by display name when the preference is on', async () => {
+        mocks.getBool.mockResolvedValue(true);
+
+        render(
+            <InstanceUserTiles
+                instance={{
+                    users: [
+                        { id: 'usr_zoe', displayName: 'Zoe' },
+                        { id: 'usr_amy', displayName: 'Amy' }
+                    ]
+                }}
+            />
+        );
+
+        await waitFor(() => {
+            const tiles = screen.getAllByTestId('user-detail-tile');
+            expect(
+                tiles.map((tile) => tile.getAttribute('data-display-name'))
+            ).toEqual(['Amy', 'Zoe']);
+        });
+    });
+
+    it('keeps the instance user order when the preference is off', () => {
+        render(
+            <InstanceUserTiles
+                instance={{
+                    users: [
+                        { id: 'usr_zoe', displayName: 'Zoe' },
+                        { id: 'usr_amy', displayName: 'Amy' }
+                    ]
+                }}
+            />
+        );
+
+        const tiles = screen.getAllByTestId('user-detail-tile');
+        expect(
+            tiles.map((tile) => tile.getAttribute('data-display-name'))
+        ).toEqual(['Zoe', 'Amy']);
     });
 
     it('shows the current user avatar and time in their current instance', () => {

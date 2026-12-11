@@ -2981,7 +2981,13 @@
                     "table_density_standard": "Standard",
                     "table_density_compact": "Compacte",
                     "table_entries_settings": "Paramètres des entrées de tableau",
-                    "table_entries_settings_description": "Contrôle le nombre d'éléments chargés pour les listes et les recherches."
+                    "table_entries_settings_description": "Contrôle le nombre d'éléments chargés pour les listes et les recherches.",
+                    "closed_instances": "Show Closed Instances",
+                    "closed_instances_description": "Show instances that have been closed. When disabled, closed instances are hidden from the world instance list.",
+                    "sort_instance_users_by": "Sort Users in Instance by",
+                    "sort_instance_users_by_description": "Sort instance and in-room players alphabetically; when disabled they keep the order they joined.",
+                    "sort_instance_users_by_time": "Time in Instance",
+                    "sort_instance_users_by_alphabet": "Name"
                 },
                 "display": {
                     "header": "Affichage"
@@ -3370,7 +3376,9 @@
                         "header": "API YouTube",
                         "enable": "Activer",
                         "youtube_api_key": "Clé d'API de YouTube",
-                        "enable_tooltip": "Récupère les titres des vidéos à utiliser avec l'Historique de Jeu et la durée de la barre de progression superposée."
+                        "enable_tooltip": "Récupère les titres des vidéos à utiliser avec l'Historique de Jeu et la durée de la barre de progression superposée.",
+                        "hide_bot_error_prompt": "Hide YouTube bot error prompt",
+                        "hide_bot_error_prompt_description": "Stop prompting when videos fail with the \"Sign in to confirm\" error (VRCVideoCacher can fix it)."
                     },
                     "translation_api": {
                         "header": "Traduction du contenu",
@@ -3474,6 +3482,10 @@
                         "description": "Supprimer l'imprimé non favoris le plus ancien une fois la limite d'imprimés atteinte.",
                         "limit": "Garder au maximum",
                         "limit_description": "La limite autorisée est entre 30 et 60. Les imprimés favoris ne sont pas supprimés. Vous pouvez ajouter jusqu'à 5 favoris en dessous de cette limite."
+                    },
+                    "launch_commands": {
+                        "show_confirmation_on_switch_avatar_enable": "Confirm Before Switching Avatars",
+                        "show_confirmation_on_switch_avatar_tooltip": "When disabled, VRCX will not ask for confirmation before switching avatars."
                     }
                 }
             },
@@ -5238,7 +5250,10 @@
                 "block_avatar_title": "Bloquer l'avatar ?",
                 "unblock_avatar_title": "Débloquer l'avatar ?",
                 "block": "Bloquer",
-                "unblock": "Débloquer"
+                "unblock": "Débloquer",
+                "confirm_switch_avatar_title": "Switch avatar?",
+                "confirm_switch_avatar_description": "Your current avatar will be changed.",
+                "confirm_switch_avatar_confirm": "Switch"
             },
             "dynamic": {
                 "use_value_as_your_vrchat_fallback_avatar": "Utiliser {value} comme Avatar de secours VRChat ?",
@@ -5768,7 +5783,11 @@
             },
             "crop_image": "Confirmer le téléversement",
             "locked_title": "Vos images mises en lignes sont temporairement bloquées",
-            "locked_description": "Celles-ci sont toujours sauvegardées. Abonnez-vous à VRC+ pour les utiliser à nouveau."
+            "locked_description": "Celles-ci sont toujours sauvegardées. Abonnez-vous à VRC+ pour les utiliser à nouveau.",
+            "show_vrc_emojis": "Show VRChat emojis",
+            "show_vrc_emojis_description": "Show VRChat's own emojis in the emoji panel and inventory (when disabled only your uploaded emojis are shown).",
+            "show_vrc_stickers": "Show VRChat stickers",
+            "show_vrc_stickers_description": "Show VRChat's own stickers in the inventory (when disabled only your uploaded stickers are shown)."
         },
         "inventory": {
             "header": "Inventaire",
@@ -5824,7 +5843,8 @@
             "zoom_level": "Niveau de zoom",
             "mode_fit": "Passer en mode Ajusté",
             "mode_free": "Passer en mode Libre",
-            "reset": "Réinitialiser"
+            "reset": "Réinitialiser",
+            "auto_resize": "Auto fit image"
         },
         "gallery_select": {
             "none": "Aucune"
@@ -6658,7 +6678,9 @@
         "disable_feed_persistence": "Arrêter d’enregistrer l’historique du flux ? Le flux repartira d’une vue en temps réel vide et les analyses historiques comporteront une lacune définitive. La barre latérale des amis et les autres fonctions en temps réel resteront disponibles.",
         "delete_vrc_registry": "Supprimer les paramètres de registre VRChat existants ?",
         "clear_cache": "Effacer tout le cache VRChat ?",
-        "cancel_group_transfer": "Are you sure you want to cancel the pending transfer of this group?"
+        "cancel_group_transfer": "Are you sure you want to cancel the pending transfer of this group?",
+        "youtube_bot_error_title": "YouTube video failed to load",
+        "youtube_bot_error": "YouTube is blocking video playback with a \"Sign in to confirm\" error. VRCVideoCacher can fix this, would you like to open its Steam store page?"
     },
     "prompt": {
         "totp": {
@@ -7730,7 +7752,15 @@
             "empty": "Aucun compte enregistré.",
             "master_toggle_label": "Mode multi-comptes",
             "master_toggle_description": "Avec deux comptes ou plus enregistrés, affiche la vue fusionnée, le ciblage de compte et l’interrupteur « En ligne » par compte.",
-            "master_toggle_disabled_hint": "Désactivé : l’application affiche une vue à compte unique (sans vue fusionnée, ciblage ni interrupteurs En ligne)."
+            "master_toggle_disabled_hint": "Désactivé : l’application affiche une vue à compte unique (sans vue fusionnée, ciblage ni interrupteurs En ligne).",
+            "reorder_handle": "Reorder {name}",
+            "reorder_role": "sortable",
+            "reorder_instructions": "Press Space to pick up, use the arrow keys to move, Space to drop and Esc to cancel. You can also press the Up or Down arrow to move an account one row.",
+            "reorder_picked_up": "Picked up {name}",
+            "reorder_moved": "{name} moved to position {position}",
+            "reorder_dropped": "Dropped {name}, order saved",
+            "reorder_canceled": "Reordering {name} canceled",
+            "reorder_failed": "Failed to save the account order, the previous order was restored"
         },
         "summary": {
             "friends": "Amis {count}",

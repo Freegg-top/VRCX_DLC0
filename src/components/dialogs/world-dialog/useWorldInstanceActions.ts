@@ -271,7 +271,12 @@ export function useWorldInstanceActions({
                 [INSTANCE_DIALOG_DISPLAY_NAME_KEY, form.displayName || ''],
                 ...instanceDiscoveryDetailEntries(form)
             ])
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[world-dialog] save instance dialog form failed:',
+                    error
+                );
+            });
     }
 
     function instanceDiscoveryDetailEntries(
@@ -306,7 +311,12 @@ export function useWorldInstanceActions({
                     ]
                 ]);
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[world-dialog] save instance display name presets failed:',
+                    error
+                );
+            });
     }
 
     async function createWorldInstance(form: WorldNewInstanceForm) {

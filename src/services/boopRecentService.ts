@@ -52,6 +52,8 @@ export function recordRecentBoopEmoji(choice: BoopEmojiChoice): Promise<void> {
             JSON.stringify(next)
         );
     });
-    writeQueue = write.catch(() => {});
+    writeQueue = write.catch((error) => {
+        console.debug('[boop-recent] previous queued write failed:', error);
+    });
     return write;
 }

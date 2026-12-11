@@ -229,7 +229,12 @@ export function useAssistantEvents(): void {
                         unsubscribe();
                     }
                 })
-                .catch(() => {});
+                .catch((error) => {
+                    console.debug(
+                        '[assistant] subscribe to assistant events failed:',
+                        error
+                    );
+                });
         }
 
         return () => {

@@ -122,7 +122,12 @@ function CodeBlockCopyButton({
                         navigator.clipboard
                             .writeText(value)
                             .then(() => setCopied(true))
-                            .catch(() => {});
+                            .catch((error) => {
+                                console.debug(
+                                    '[code-block] copy to clipboard failed:',
+                                    error
+                                );
+                            });
                     }}
                     {...props}
                 >

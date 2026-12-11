@@ -185,7 +185,9 @@ function FeedUserLink({
             return;
         }
 
-        userProfileRepository.getUserProfile({ userId }).catch(() => {});
+        userProfileRepository.getUserProfile({ userId }).catch((error) => {
+            console.debug('[feed] resolve unknown user profile failed:', error);
+        });
     }, [currentEndpoint, displayName, userId]);
 
     const userLabel = displayName || UNKNOWN_FEED_USER_DISPLAY_NAME;
@@ -489,7 +491,9 @@ function FeedUserAvatarButton({
             return;
         }
 
-        userProfileRepository.getUserProfile({ userId }).catch(() => {});
+        userProfileRepository.getUserProfile({ userId }).catch((error) => {
+            console.debug('[feed] resolve unknown user profile failed:', error);
+        });
     }, [currentEndpoint, displayName, userId]);
 
     const userLabel = displayName || UNKNOWN_FEED_USER_DISPLAY_NAME;

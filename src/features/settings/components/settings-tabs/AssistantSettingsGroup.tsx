@@ -63,7 +63,9 @@ export function AssistantSettingsGroup({
         }
         let stale = false;
         loadLlmEndpoints()
-            .catch(() => {})
+            .catch((error) => {
+                console.debug('[settings] load LLM endpoints failed:', error);
+            })
             .finally(() => {
                 if (!stale) {
                     setEndpointsLoaded(true);
@@ -76,7 +78,12 @@ export function AssistantSettingsGroup({
                     setSelection(status.lastSelection);
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[settings] load assistant runtime status failed:',
+                    error
+                );
+            });
         commands
             .appLlmEndpointFollowCustomProxy()
             .then((enabled) => {
@@ -84,7 +91,12 @@ export function AssistantSettingsGroup({
                     setFollowCustomProxy(enabled);
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[settings] load follow custom proxy failed:',
+                    error
+                );
+            });
         return () => {
             stale = true;
         };

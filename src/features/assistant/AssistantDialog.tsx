@@ -180,18 +180,30 @@ export function AssistantDialog() {
         if (open) {
             refreshSessions();
             loadLlmEndpoints()
-                .catch(() => {})
+                .catch((error) => {
+                    console.debug(
+                        '[assistant] load LLM endpoints failed:',
+                        error
+                    );
+                })
                 .finally(() => setEndpointsLoaded(true));
             commands
                 .appAssistantReasoningEffort()
                 .then((effort) => setAssistantReasoningEffort(effort))
-                .catch(() => {});
+                .catch((error) => {
+                    console.debug(
+                        '[assistant] load reasoning effort failed:',
+                        error
+                    );
+                });
         }
     }, [open]);
 
     useEffect(() => {
         if (open && activeSessionId && !messages) {
-            void openSession(activeSessionId).catch(() => {});
+            void openSession(activeSessionId).catch((error) => {
+                console.debug('[assistant] open session failed:', error);
+            });
         }
     }, [activeSessionId, messages, open]);
 
@@ -213,7 +225,9 @@ export function AssistantDialog() {
                     setRuntimeSelection(selectionFromSession(session));
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug('[assistant] load session failed:', error);
+            });
         return () => {
             active = false;
         };
@@ -250,7 +264,12 @@ export function AssistantDialog() {
     }
 
     function refreshSelectableModels() {
-        loadLlmEndpoints().catch(() => {});
+        loadLlmEndpoints().catch((error) => {
+            console.debug(
+                '[assistant] refresh selectable models failed:',
+                error
+            );
+        });
     }
 
     async function updateReasoningEffort(effort: string) {

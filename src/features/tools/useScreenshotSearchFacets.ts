@@ -32,7 +32,9 @@ export function useScreenshotSearchFacets(
                     setWorldFacets(worlds);
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug('[tools] load search facets failed:', error);
+            });
         return () => {
             active = false;
         };

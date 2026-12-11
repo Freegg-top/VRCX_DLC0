@@ -123,10 +123,8 @@ function isBackendActive(status: FavoriteImportStatus): boolean {
  * 导入启动命令的动作身份是**命令级尾参**（第 2 位，`OwnerId | null`），不是 input 字段：
  * `null` / 缺省 = 主会话，聚焦非活跃账号时传该账号 id（整轮导入锁定该账号身份）。
  *
- * 当前 `src/platform/tauri/bindings.ts` 里该命令仍是单参包装
- * （`(input) => invoke(name, { input })`，多传的实参不会进入 invoke payload），
- * 主会话重新生成 bindings 后本调用才真正生效；断言只是让调用形态先按契约落地
- * 并通过类型检查 —— 重生成后的签名与断言一致，断言依然成立。
+ * bindings 已重生成：该命令的签名与下面的断言一致，断言退化为恒等，
+ * `actingUserId` 会进入 invoke payload。
  */
 const favoriteImportStartCommand =
     commands.appFavoriteImportStart as unknown as (

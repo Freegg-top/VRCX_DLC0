@@ -30,7 +30,9 @@ export async function refreshInventoryBundles(currentUserId: string | null) {
 
 export function startInventoryBundleWatch(currentUserId: string) {
     const check = () => {
-        refreshInventoryBundles(currentUserId).catch(() => {});
+        refreshInventoryBundles(currentUserId).catch((error) => {
+            console.debug('[inventory-bundle] refresh bundles failed:', error);
+        });
     };
     let interval: ReturnType<typeof setInterval> | null = null;
     const timeout = setTimeout(() => {

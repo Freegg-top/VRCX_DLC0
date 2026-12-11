@@ -9,7 +9,7 @@ import {
     resolveActingUserId
 } from '@/services/actingIdentityService';
 import { toast } from '@/services/toastService';
-import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { useFavoriteRevisionStore } from '@/state/favoriteRevisionStore';
 import {
     getOwnerDataScope,
@@ -83,7 +83,7 @@ export function useLocalFavoriteCustomOrder({
             return;
         }
         const sequence = ++sequenceRef.current;
-        callWithOptionalOwnerScope(
+        callWithOwnerScope(
             commands.appFavoriteLocalCustomOrder,
             getOwnerDataScope(),
             kind

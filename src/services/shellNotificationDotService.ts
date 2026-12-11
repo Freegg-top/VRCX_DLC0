@@ -31,14 +31,24 @@ export function syncShellNotificationDot(force = false): void {
         useShellStore.getState().trayIconNotify !== nextTrayIconNotify
     ) {
         state.setTrayIconNotify(nextTrayIconNotify);
-        setTrayIconNotification(nextTrayIconNotify).catch(() => {});
+        setTrayIconNotification(nextTrayIconNotify).catch((error) => {
+            console.debug(
+                '[shell-notification-dot] set tray icon notification failed:',
+                error
+            );
+        });
     }
     if (
         force ||
         useShellStore.getState().taskbarIconNotify !== nextTaskbarIconNotify
     ) {
         state.setTaskbarIconNotify(nextTaskbarIconNotify);
-        setTaskbarOverlayNotification(nextTaskbarIconNotify).catch(() => {});
+        setTaskbarOverlayNotification(nextTaskbarIconNotify).catch((error) => {
+            console.debug(
+                '[shell-notification-dot] set taskbar overlay notification failed:',
+                error
+            );
+        });
     }
 }
 

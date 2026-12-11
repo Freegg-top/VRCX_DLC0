@@ -224,7 +224,12 @@ function useAppNavNotifications({
         if (sessionPhase !== 'ready' || !currentUserId) {
             return;
         }
-        refreshVrcNotificationsForCurrentUser().catch(() => {});
+        refreshVrcNotificationsForCurrentUser().catch((error) => {
+            console.debug(
+                '[app-nav-menu] refresh notifications failed:',
+                error
+            );
+        });
     }, [currentUserId, sessionPhase]);
 
     useEffect(() => {
@@ -501,7 +506,12 @@ export function AppNavMenu({ isCollapsed }: { isCollapsed: boolean }) {
     });
 
     useEffect(() => {
-        ensureDashboardsLoaded().catch(() => {});
+        ensureDashboardsLoaded().catch((error) => {
+            console.debug(
+                '[app-nav-menu] ensure dashboards loaded failed:',
+                error
+            );
+        });
     }, []);
 
     useEffect(() => {

@@ -39,6 +39,7 @@ import {
     seedOwnerScopeAccounts
 } from '@/test/ownerScopeFixtures';
 
+import { CATEGORY_DEFINITIONS } from './inventoryHelpers';
 import { InventoryItemCard, InventoryPage } from './InventoryPage';
 
 const LOCKED_MESSAGE = 'accounts.aggregate.actions_locked';
@@ -106,7 +107,13 @@ function stateValue() {
         setProfileDecorationEquipped: noop,
         uploadInputRef: { current: null },
         uploadSelectedFile: noop,
-        uploadingTarget: ''
+        uploadingTarget: '',
+        visibleTabsByCategory: {
+            emojis: CATEGORY_DEFINITIONS.emojis.tabs,
+            stickers: CATEGORY_DEFINITIONS.stickers.tabs,
+            items: CATEGORY_DEFINITIONS.items.tabs,
+            cosmetics: CATEGORY_DEFINITIONS.cosmetics.tabs
+        }
     };
 }
 

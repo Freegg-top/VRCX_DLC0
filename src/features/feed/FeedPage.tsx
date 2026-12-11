@@ -1,8 +1,10 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { InstanceHistoryDialog } from '@/components/dialogs/InstanceHistoryDialog';
+import { BackToTopButton } from '@/components/layout/BackToTopButton';
 import { PageBody, PageScaffold } from '@/components/layout/PageScaffold';
+import { cn } from '@/lib/utils';
 import {
     readFeedRouteUserIds,
     withFeedRouteUserIds
@@ -23,6 +25,7 @@ type FeedPageProps = {
 };
 
 export function FeedPage({ embedded = false }: FeedPageProps = {}) {
+    const pageRef = useRef<HTMLDivElement | null>(null);
     const [searchParams, setSearchParams] = useSearchParams();
     const routeScopedUserIds = useMemo(
         () => (embedded ? [] : readFeedRouteUserIds(searchParams)),
@@ -78,7 +81,11 @@ export function FeedPage({ embedded = false }: FeedPageProps = {}) {
     }
 
     return (
-        <PageScaffold embedded={embedded} className={embedded ? '' : 'feed'}>
+        <PageScaffold
+            ref={pageRef}
+            embedded={embedded}
+            className={cn('relative', embedded ? '' : 'feed')}
+        >
             {embedded ? null : <FeedFirstRunTip />}
             {effectiveViewMode === 'columns' ? (
                 <PageBody className="gap-2">
@@ -97,6 +104,7 @@ export function FeedPage({ embedded = false }: FeedPageProps = {}) {
                     setRouteScopedUserIds={setRouteScopedUserIds}
                 />
             )}
+            <BackToTopButton containerRef={pageRef} />
         </PageScaffold>
     );
 }

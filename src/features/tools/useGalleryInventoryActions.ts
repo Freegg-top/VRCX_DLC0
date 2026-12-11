@@ -198,7 +198,12 @@ export function useGalleryInventoryActions({
                         (item) => item.id !== normalizedInventoryId
                     )
                 }));
-                refreshInventoryBundles(currentUserId).catch(() => {});
+                refreshInventoryBundles(currentUserId).catch((error) => {
+                    console.debug(
+                        '[tools] refresh inventory bundles failed:',
+                        error
+                    );
+                });
                 await refreshInventory();
                 toast.add({
                     type: 'success',

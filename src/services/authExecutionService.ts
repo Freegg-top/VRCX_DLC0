@@ -311,7 +311,9 @@ async function completeTwoFactorChallenge(
     let mode = normalizeTwoFactorMode(challenge.mode);
     let challengeAttemptId = challenge.attemptId;
 
-    flashWindow().catch(() => {});
+    flashWindow().catch((error) => {
+        console.debug('[auth-execution] flash window failed:', error);
+    });
 
     while (true) {
         ensureCurrentAuthAttempt(attempt);

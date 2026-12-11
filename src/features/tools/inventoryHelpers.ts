@@ -52,6 +52,11 @@ export type InventoryCategoryDefinition = {
     labelKey: string;
     tabs: InventoryTabDefinition[];
 };
+
+export type VrcInventoryVisibility = {
+    showVrcEmojis: boolean;
+    showVrcStickers: boolean;
+};
 export const INITIAL_INVENTORY_SUB_TABS = Object.freeze({
     emojis: 'custom',
     stickers: 'custom',
@@ -220,6 +225,34 @@ export const CATEGORY_DEFINITIONS: Record<
 
 export function scopeKey(category: string, tab: string) {
     return `${category}:${tab}`;
+}
+
+/** 该子页签是否只列 VRChat 官方（非 UGC）条目。 */
+export function isVrcExclusiveInventoryTab(tab: InventoryTabDefinition) {
+    return (
+        tab.source === 'inventory' &&
+        (tab.params.notFlags?.includes('ugc') ?? false)
+    );
+}
+
+/**
+ * 「显示 VRC 表情/贴纸」（旧版 `VRCX_showVrcEmojis` / `VRCX_showVrcStickers`）。
+ *
+ * 关闭时，表情/贴纸分类里的 VRChat 官方（exclusive）子页签不展示；
+ * 其余分类与自定义（UGC）页签不受影响。
+ */
+export function visibleInventoryTabs(
+    category: InventoryCategory,
+    tabs: readonly InventoryTabDefinition[],
+    { showVrcEmojis, showVrcStickers }: VrcInventoryVisibility
+): InventoryTabDefinition[] {
+    if (category !== 'emojis' && category !== 'stickers') {
+        return [...tabs];
+    }
+    const showVrc = category === 'emojis' ? showVrcEmojis : showVrcStickers;
+    return showVrc
+        ? [...tabs]
+        : tabs.filter((tab) => !isVrcExclusiveInventoryTab(tab));
 }
 
 export function readGridDensityPreference() {

@@ -3,6 +3,7 @@
 import { Combobox as ComboboxPrimitive } from '@base-ui/react';
 import { ChevronDownIcon, XIcon, CheckIcon } from 'lucide-react';
 import * as React from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/shadcn/button';
@@ -37,10 +38,12 @@ function ComboboxTrigger({
 }
 
 function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
+    const { t } = useTranslation();
     return (
         <ComboboxPrimitive.Clear
             data-slot="combobox-clear"
             render={<InputGroupButton variant="ghost" size="icon-xs" />}
+            aria-label={t('common.actions.clear')}
             className={cn(className)}
             {...props}
         >

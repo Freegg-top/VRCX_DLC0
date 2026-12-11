@@ -278,7 +278,12 @@ function DeviceLoginForm({ busy, run }: { busy: boolean; run: RunAction }) {
             return undefined;
         }
         const timer = window.setInterval(() => {
-            commands.appFeedLoggerStatus().catch(() => {});
+            commands.appFeedLoggerStatus().catch((error) => {
+                console.debug(
+                    '[offline-record] poll feed logger status failed:',
+                    error
+                );
+            });
         }, DEVICE_LOGIN_STATUS_POLL_MS);
         return () => window.clearInterval(timer);
     }, [waiting]);

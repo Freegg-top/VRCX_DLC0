@@ -44,7 +44,9 @@ export function useScreenshotMetadataSearch() {
                     setSearchLayoutState('list');
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug('[tools] read search layout failed:', error);
+            });
         return () => {
             active = false;
         };
@@ -74,7 +76,9 @@ export function useScreenshotMetadataSearch() {
         setSearchLayoutState(layout);
         configRepository
             .setString(SCREENSHOT_SEARCH_LAYOUT_CONFIG_KEY, layout)
-            .catch(() => {});
+            .catch((error) => {
+                console.debug('[tools] save search layout failed:', error);
+            });
     }
 
     function setSearchResults({

@@ -3,7 +3,7 @@ import {
     type InstanceActivityRowOutput
 } from '@/platform/tauri/bindings';
 import type { InstanceActivityRow } from '@/repositories/instanceActivityRepository';
-import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 /**
@@ -11,7 +11,7 @@ import { getOwnerDataScope } from '@/state/ownerDataScope';
  *
  * `appInstanceActivityDatesGet` / `appInstanceActivityRowsGet` 在仓储层
  * （instanceActivityRepository）里是无范围的调用；这里用
- * `callWithOptionalOwnerScope` 包一层：聚焦时把 `[focusedUserId]` 作为末位
+ * `callWithOwnerScope` 包一层：聚焦时把 `[focusedUserId]` 作为末位
  * `ownerUserIds` 追加，聚合态被页面门挡住不会走到这里，单账号 / 总开关关时
  * 范围为 `null`（与不传参等价，零回归）。
  *
@@ -39,7 +39,7 @@ export async function queryInstanceActivityDates(
         return [];
     }
 
-    const rows = await callWithOptionalOwnerScope(
+    const rows = await callWithOwnerScope(
         commands.appInstanceActivityDatesGet,
         getOwnerDataScope(),
         normalizedUserId
@@ -51,7 +51,7 @@ export async function queryInstanceActivityRows(
     startDate: string,
     endDate: string
 ): Promise<InstanceActivityRow[]> {
-    const rows = await callWithOptionalOwnerScope(
+    const rows = await callWithOwnerScope(
         commands.appInstanceActivityRowsGet,
         getOwnerDataScope(),
         startDate,

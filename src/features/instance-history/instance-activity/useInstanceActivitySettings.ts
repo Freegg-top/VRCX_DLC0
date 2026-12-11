@@ -56,7 +56,12 @@ export function useInstanceActivitySettings() {
                     setIsChartCollapsed(nextChartCollapsed);
                 }
             )
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[instance-activity] load settings failed:',
+                    error
+                );
+            });
 
         return () => {
             active = false;

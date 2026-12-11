@@ -1,5 +1,5 @@
 import { commands } from '@/platform/tauri/bindings';
-import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { normalizeString } from '@/shared/utils/string';
 import { getOwnerDataScope } from '@/state/ownerDataScope';
 
@@ -162,7 +162,7 @@ async function queryLatestSessions({
         configRepository.getInt('searchLimit', 0)
     ]);
 
-    return callWithOptionalOwnerScope(
+    return callWithOwnerScope(
         commands.appGameLogSessionsQuery,
         getOwnerDataScope(),
         {

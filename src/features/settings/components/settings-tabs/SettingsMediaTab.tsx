@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 
 import { SettingsCard } from '@/components/layout/SettingsCard';
+import { useConfigBoolPreference } from '@/lib/useConfigPreference';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { Button } from '@/ui/shadcn/button';
 import {
@@ -53,6 +54,15 @@ export function SettingsMediaTab() {
         onSaveInstanceEmojiChange
     } = media;
     const { t } = useTranslation();
+    // 机器级偏好：不进 preferencesStore，直接读写配置并广播变更。
+    const [showVrcEmojis, setShowVrcEmojis] = useConfigBoolPreference(
+        'VRCX_showVrcEmojis',
+        false
+    );
+    const [showVrcStickers, setShowVrcStickers] = useConfigBoolPreference(
+        'VRCX_showVrcStickers',
+        false
+    );
     return (
         <SettingsTabContent value="media">
             <SettingsCard
@@ -303,6 +313,18 @@ export function SettingsMediaTab() {
                         onCheckedChange={onSaveInstanceStickersChange}
                     />
                 </Field>
+                <Field
+                    settingId="media.stickers.show-vrc-stickers"
+                    label={t('dialog.gallery_icons.show_vrc_stickers')}
+                    description={t(
+                        'dialog.gallery_icons.show_vrc_stickers_description'
+                    )}
+                >
+                    <Switch
+                        checked={showVrcStickers}
+                        onCheckedChange={setShowVrcStickers}
+                    />
+                </Field>
             </SettingsCard>
             <SettingsCard
                 cardId="media.emoji"
@@ -327,6 +349,18 @@ export function SettingsMediaTab() {
                     <Switch
                         checked={prefs.saveInstanceEmoji}
                         onCheckedChange={onSaveInstanceEmojiChange}
+                    />
+                </Field>
+                <Field
+                    settingId="media.emoji.show-vrc-emojis"
+                    label={t('dialog.gallery_icons.show_vrc_emojis')}
+                    description={t(
+                        'dialog.gallery_icons.show_vrc_emojis_description'
+                    )}
+                >
+                    <Switch
+                        checked={showVrcEmojis}
+                        onCheckedChange={setShowVrcEmojis}
                     />
                 </Field>
             </SettingsCard>

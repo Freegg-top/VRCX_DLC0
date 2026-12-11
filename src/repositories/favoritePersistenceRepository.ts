@@ -9,7 +9,7 @@ import {
     actingUserIdFields,
     resolveActingUserId
 } from '@/services/actingIdentityService';
-import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 type LocalFavoriteKind = FavoriteEntityKind;
@@ -67,9 +67,9 @@ async function createLocalFavoriteGroup({
 
 async function getWorldFavorites() {
     // 多账号（第二波）：聚焦 = 该账号的收藏、聚合 = 各账号合并；
-    // 单账号 / 总开关关时不追加参数（零回归）。bindings 重生成后自动生效。
+    // 单账号 / 总开关关时范围为 `null`（与不传参等价，零回归）。
     return (
-        await callWithOptionalOwnerScope(
+        await callWithOwnerScope(
             commands.appFavoriteList,
             getOwnerDataScope(),
             'world'

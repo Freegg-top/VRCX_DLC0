@@ -55,7 +55,12 @@ export function useInstancePopulation({
                     setPopulation(normalizeInstanceCounts(response.json));
                 }
             })
-            .catch(() => {})
+            .catch((error) => {
+                console.debug(
+                    '[instance-population] load instance population failed:',
+                    error
+                );
+            })
             .finally(() => {
                 if (active) {
                     setLoading(false);

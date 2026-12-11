@@ -169,11 +169,10 @@ function loadInstanceRows(source: ExploreInstanceShelfSource) {
 }
 
 /**
- * `app__vrchat_tools_calendar_discover_get` 的最终签名：命令级尾参 `actingUserId`
+ * `app__vrchat_tools_calendar_discover_get` 的签名：命令级尾参 `actingUserId`
  * （`OwnerId | null`；`null` = 主会话）。
  *
- * `bindings.ts` 将在整合时由主会话重生成；在那之前这里做一次受控断言，
- * 重生成后实际签名与该类型一致，断言退化为恒等、依然成立。
+ * bindings 已重生成，实际签名与该类型一致，这里的断言退化为恒等。
  */
 type AppVrchatToolsCalendarDiscoverGet = (
     input: VrchatToolsCalendarDiscoverInput,

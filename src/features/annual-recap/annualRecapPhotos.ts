@@ -44,7 +44,12 @@ export function useRecapPhotoUrls(
                         );
                     }
                 })
-                .catch(() => {});
+                .catch((error) => {
+                    console.debug(
+                        '[annual-recap] resolve photo url failed:',
+                        error
+                    );
+                });
         }
         return () => {
             active = false;

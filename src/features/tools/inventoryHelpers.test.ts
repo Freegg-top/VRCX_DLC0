@@ -17,8 +17,10 @@ import {
     CATEGORY_DEFINITIONS,
     getLatestFileUrl,
     getUsefulDisplayName,
+    isVrcExclusiveInventoryTab,
     parseEmojiUploadSettings,
-    validateImageFile
+    validateImageFile,
+    visibleInventoryTabs
 } from './inventoryHelpers';
 
 vi.mock('@/services/toastService', () => ({
@@ -347,5 +349,61 @@ describe('inventory helpers', () => {
 
     it('has no profile decoration label for other item types', () => {
         expect(resolveProfileDecorationTypeLabelKey('portalskin')).toBeNull();
+    });
+});
+
+describe('visibleInventoryTabs', () => {
+    it('hides the VRChat exclusive emoji and sticker tabs while VRC items are hidden', () => {
+        expect(
+            visibleInventoryTabs('emojis', CATEGORY_DEFINITIONS.emojis.tabs, {
+                showVrcEmojis: false,
+                showVrcStickers: false
+            }).map((tab) => tab.key)
+        ).toEqual(['custom', 'archived']);
+        expect(
+            visibleInventoryTabs(
+                'stickers',
+                CATEGORY_DEFINITIONS.stickers.tabs,
+                {
+                    showVrcEmojis: false,
+                    showVrcStickers: false
+                }
+            ).map((tab) => tab.key)
+        ).toEqual(['custom', 'archived']);
+    });
+
+    it('keeps the VRChat exclusive tabs when the preference is on', () => {
+        expect(
+            visibleInventoryTabs('emojis', CATEGORY_DEFINITIONS.emojis.tabs, {
+                showVrcEmojis: true,
+                showVrcStickers: false
+            }).map((tab) => tab.key)
+        ).toEqual(['custom', 'exclusive', 'archived']);
+        expect(
+            visibleInventoryTabs(
+                'stickers',
+                CATEGORY_DEFINITIONS.stickers.tabs,
+                {
+                    showVrcEmojis: false,
+                    showVrcStickers: true
+                }
+            ).map((tab) => tab.key)
+        ).toEqual(['custom', 'exclusive', 'archived']);
+    });
+
+    it('never hides tabs of the other categories', () => {
+        expect(
+            visibleInventoryTabs('items', CATEGORY_DEFINITIONS.items.tabs, {
+                showVrcEmojis: false,
+                showVrcStickers: false
+            })
+        ).toEqual(CATEGORY_DEFINITIONS.items.tabs);
+        expect(
+            isVrcExclusiveInventoryTab(
+                CATEGORY_DEFINITIONS.emojis.tabs.find(
+                    (tab) => tab.key === 'exclusive'
+                )!
+            )
+        ).toBe(true);
     });
 });

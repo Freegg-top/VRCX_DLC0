@@ -14,6 +14,7 @@ import {
 } from '@/components/layout/ToolbarControls';
 import { normalizeLocationText } from '@/components/location/locationModel';
 import type { WorldProfileRecord } from '@/domain/entities/world';
+import { useConfigBoolPreference } from '@/lib/useConfigPreference';
 import { useStableCommands } from '@/lib/useStableCommands';
 import { cn } from '@/lib/utils';
 import type {
@@ -48,6 +49,7 @@ import {
 import {
     EMPTY_WORLD_INSTANCE_FILTER,
     activeWorldInstanceFilterCount,
+    filterClosedWorldInstanceRows,
     filterWorldInstanceRows,
     worldInstanceFilterOptions,
     worldInstanceOccupancy,
@@ -263,6 +265,10 @@ export function WorldDialogInstancesPanel({
     const [filter, setFilter] = useState<WorldInstanceFilter>(
         EMPTY_WORLD_INSTANCE_FILTER
     );
+    const [isClosedInstancesVisible] = useConfigBoolPreference(
+        'VRCX_isClosedInstancesVisible',
+        true
+    );
     const { languageName } = useLanguageNames();
     const { onShowHistory: showInstanceHistory } = useStableCommands({
         onShowHistory
@@ -303,7 +309,11 @@ export function WorldDialogInstancesPanel({
             : instanceCreateOptionLabel(option, kind, t);
     };
 
-    const filterOptions = worldInstanceFilterOptions(rows);
+    const listedRows = filterClosedWorldInstanceRows(
+        rows,
+        isClosedInstancesVisible
+    );
+    const filterOptions = worldInstanceFilterOptions(listedRows);
     const activeFilterCount = activeWorldInstanceFilterCount(filter);
     const hasMenuFilters = Boolean(
         activeFilterCount ||
@@ -311,7 +321,7 @@ export function WorldDialogInstancesPanel({
         filterOptions.vibeIds.length ||
         filterOptions.languages.length
     );
-    const visibleRows = filterWorldInstanceRows(rows, filter, {
+    const visibleRows = filterWorldInstanceRows(listedRows, filter, {
         isFriend: (userId) =>
             userId !== currentUserId && visibleInstanceUserIds.has(userId),
         worldCapacity: world.capacity

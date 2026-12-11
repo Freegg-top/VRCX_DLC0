@@ -10,7 +10,6 @@ import {
 } from '@/platform/tauri/bindings';
 import { throwIfAccountBoundActionLocked } from '@/services/accountBoundActionGuard';
 import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
-import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
 import {
     DEFAULT_MAX_TABLE_SIZE,
     DEFAULT_SEARCH_LIMIT
@@ -387,7 +386,7 @@ const gameLog = {
         }
 
         // 后端已加 ownerUserIds：聚焦=该账号，聚合=合并，单账号=null（旧路径）。
-        return callWithOptionalOwnerScope(
+        return callWithOwnerScope(
             commands.appInstanceHistoryQuery,
             getOwnerDataScope(),
             {

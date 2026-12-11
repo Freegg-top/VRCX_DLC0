@@ -4,7 +4,7 @@ import {
     type AccountPresenceState
 } from '@/platform/tauri/bindings';
 import { readRemovedAccountIds } from '@/services/removedAccountsService';
-import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { SECOND_MS } from '@/shared/constants/time';
 import { isRecord } from '@/shared/utils/record';
 import { getOwnerDataScope } from '@/state/ownerDataScope';
@@ -40,9 +40,9 @@ const PRESENCE_STATES: readonly AccountPresenceState[] = [
 /**
  * presence 附带的档案装扮字段（后端契约新增，可选、camelCase、空缺省）。
  *
- * bindings 尚未重生成时先按后端约定的字段名在本地声明；重生成后
- * `AccountPresenceRecord` 与契约取交集，同名同型即可无缝对齐，
- * 消费方（聚焦自卡 / 资料卡种子）不需要再改。
+ * bindings 已重生成，契约 `AccountPresence` 里已带同名同型字段；这里保留本地声明
+ * 与契约取交集（`AccountPresenceRecord`），消费方（聚焦自卡 / 资料卡种子）
+ * 仍按「字段存在则用」处理。
  */
 export type AccountPresenceProfileFields = {
     iconFrame?: string | null;
@@ -177,9 +177,8 @@ function sanitizePresence(value: unknown): AccountPresenceRecord | null {
     if (tags !== undefined) {
         profile.tags = tags;
     }
-    // 断言而非直接标注：bindings 重生成后契约可能把档案字段声明成必填
-    //（Rust `Option<T>` → `T | null`），而这里按「字段存在才写」构造，
-    // 用断言让两种契约形态都能通过类型检查。
+    // 断言而非直接标注：契约把档案字段声明成必填（Rust `Option<T>` → `T | null`），
+    // 而这里按「字段存在才写」构造，用断言让两种契约形态都能通过类型检查。
     return { ...base, ...profile } as AccountPresenceRecord;
 }
 
@@ -205,7 +204,7 @@ async function resolveWorldNames(
     let summaries: Awaited<ReturnType<typeof commands.appWorldSummariesGet>>;
     try {
         // 聚合态=全部账号的摘要合并（各账号 presence 的世界名都要能解析）。
-        summaries = await callWithOptionalOwnerScope(
+        summaries = await callWithOwnerScope(
             commands.appWorldSummariesGet,
             getOwnerDataScope(),
             pendingIds

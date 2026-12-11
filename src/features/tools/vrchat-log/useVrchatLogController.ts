@@ -434,7 +434,9 @@ export function useVrchatLogController() {
                         : t('view.tools.vrchat_log.error_load_entries');
                 setError(message);
                 toast.add({ type: 'error', title: message });
-                loadFiles('').catch(() => {});
+                loadFiles('').catch((error) => {
+                    console.debug('[vrchat-log] reload files failed:', error);
+                });
             } finally {
                 if (mountedRef.current && requestRef.current === requestId) {
                     setIsEntriesLoading(false);
@@ -652,7 +654,12 @@ export function useVrchatLogController() {
                             ? tailError.message
                             : t('view.tools.vrchat_log.error_tail');
                     setError(message);
-                    loadFiles('').catch(() => {});
+                    loadFiles('').catch((error) => {
+                        console.debug(
+                            '[vrchat-log] reload files after tail error failed:',
+                            error
+                        );
+                    });
                 })
                 .finally(() => {
                     inFlight = false;

@@ -8,10 +8,33 @@ import {
     quickAccessConfigKey,
     toolCategories
 } from '@/shared/constants/tools';
+import { safeJsonParse } from '@/shared/utils/json';
 import { isRecord } from '@/shared/utils/record';
 
 export const quickAccessDropId = 'tools-quick-access-drop-zone';
 export const toolCatalogDropId = 'tools-catalog-drop-zone';
+
+/** 工具页分类折叠状态的配置键（旧版 `VRCX_toolsCategoryCollapsed`）。 */
+export const toolsCategoryCollapsedConfigKey = 'VRCX_toolsCategoryCollapsed';
+
+export function toolsCategorySectionId(categoryKey: string): string {
+    return `tools-section-${categoryKey}`;
+}
+
+/** 解析配置里的折叠表：`{ [分类 key]: true 表示已折叠 }`，脏值一律丢弃。 */
+export function parseToolsCategoryCollapsed(
+    value: unknown
+): Record<string, boolean> {
+    const parsed = typeof value === 'string' ? safeJsonParse(value) : value;
+    if (!isRecord(parsed)) {
+        return {};
+    }
+    return Object.fromEntries(
+        Object.entries(parsed).filter(
+            (entry): entry is [string, boolean] => typeof entry[1] === 'boolean'
+        )
+    );
+}
 
 const quickAccessDragPrefix = 'tools-quick-access-tool:';
 const catalogDragPrefix = 'tools-catalog-tool:';

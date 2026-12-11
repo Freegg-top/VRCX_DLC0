@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useMergedFriendRoster } from '@/components/accounts/useMergedFriendRoster';
 import { commands, type FriendAvatarUsageRow } from '@/platform/tauri/bindings';
-import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { getOwnerDataScope } from '@/state/ownerDataScope';
 import { useUserFactsStore } from '@/state/userFactsStore';
@@ -98,7 +98,7 @@ export function useFriendAvatars(selectedFriendId: string) {
         }
         setLoading(true);
         try {
-            const fetched = await callWithOptionalOwnerScope(
+            const fetched = await callWithOwnerScope(
                 commands.appFriendAvatarUsage,
                 getOwnerDataScope(),
                 selectedFriendId

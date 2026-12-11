@@ -79,7 +79,12 @@ export function MetadataAuthorLink({ author }: { author: AuthorDetail }) {
                     );
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[tools] resolve screenshot user display name failed:',
+                    error
+                );
+            });
 
         return () => {
             active = false;

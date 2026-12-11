@@ -63,7 +63,9 @@ export function useScreenshotPeopleSections(
                     });
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug('[tools] load unfriended people failed:', error);
+            });
         return () => {
             active = false;
         };

@@ -182,7 +182,12 @@ export function useSettingsIntegrations({ commit }: SettingsIntegrationsDeps) {
                     translationAPIKey: translationAPIKey || ''
                 }));
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[settings] load integration API keys failed:',
+                    error
+                );
+            });
         return () => {
             active = false;
         };
@@ -230,9 +235,16 @@ export function useSettingsIntegrations({ commit }: SettingsIntegrationsDeps) {
     }
 
     function openTranslationApiDialog() {
-        loadLlmEndpoints().catch(() => {});
+        loadLlmEndpoints().catch((error) => {
+            console.debug('[settings] load LLM endpoints failed:', error);
+        });
         setTranslationDefaultModel(undefined);
-        loadTranslationDefaultModel().catch(() => {});
+        loadTranslationDefaultModel().catch((error) => {
+            console.debug(
+                '[settings] load translation default model failed:',
+                error
+            );
+        });
         const assignment = translationAssignment({
             translationEndpointId: integrationPrefs.translationEndpointId || '',
             translationAPIModel: integrationPrefs.translationAPIModel || ''

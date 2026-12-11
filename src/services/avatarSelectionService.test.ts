@@ -2,13 +2,34 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     selectAvatar: vi.fn(),
-    selectFallbackAvatar: vi.fn()
+    selectFallbackAvatar: vi.fn(),
+    getBool: vi.fn(),
+    confirm: vi.fn(),
+    launchDialogOpen: false
 }));
 
 vi.mock('@/repositories/avatarProfileRepository', () => ({
     default: {
         selectAvatar: mocks.selectAvatar,
         selectFallbackAvatar: mocks.selectFallbackAvatar
+    }
+}));
+
+vi.mock('@/repositories/configRepository', () => ({
+    default: { getBool: mocks.getBool }
+}));
+
+vi.mock('@/services/i18nService', () => ({
+    default: { t: (key: string) => key }
+}));
+
+vi.mock('@/state/modalStore', () => ({
+    useModalStore: { getState: () => ({ confirm: mocks.confirm }) }
+}));
+
+vi.mock('@/state/launchStore', () => ({
+    useLaunchStore: {
+        getState: () => ({ launchDialog: { open: mocks.launchDialogOpen } })
     }
 }));
 
@@ -41,6 +62,9 @@ describe('avatarSelectionService', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         useRuntimeStore.getState().resetRuntimeState();
+        mocks.getBool.mockResolvedValue(false);
+        mocks.confirm.mockResolvedValue({ ok: true, reason: 'ok' });
+        mocks.launchDialogOpen = false;
     });
 
     it('invokes the avatar selection command and reports the backend apply result', async () => {
@@ -159,6 +183,68 @@ describe('avatarSelectionService', () => {
         );
 
         expect(mocks.selectAvatar).not.toHaveBeenCalled();
+    });
+
+    it('asks for confirmation before switching when the preference is on', async () => {
+        setAuthenticatedSnapshot({
+            id: 'usr_self',
+            currentAvatar: 'avtr_old'
+        });
+        mocks.getBool.mockResolvedValue(true);
+        mocks.selectAvatar.mockResolvedValue({
+            applied: true,
+            status: 200,
+            json: { id: 'usr_self', currentAvatar: 'avtr_new' }
+        });
+
+        await expect(selectAvatar('avtr_new')).resolves.toMatchObject({
+            applied: true
+        });
+
+        expect(mocks.getBool).toHaveBeenCalledWith(
+            'VRCX_showConfirmationOnSwitchAvatar',
+            false
+        );
+        expect(mocks.confirm).toHaveBeenCalledTimes(1);
+        expect(mocks.selectAvatar).toHaveBeenCalledWith({
+            avatarId: 'avtr_new'
+        });
+    });
+
+    it('keeps the current avatar when the confirmation is cancelled', async () => {
+        setAuthenticatedSnapshot({
+            id: 'usr_self',
+            currentAvatar: 'avtr_old'
+        });
+        mocks.getBool.mockResolvedValue(true);
+        mocks.confirm.mockResolvedValue({ ok: false, reason: 'cancel' });
+
+        await expect(selectAvatar('avtr_new')).resolves.toEqual({
+            applied: false
+        });
+
+        expect(mocks.selectAvatar).not.toHaveBeenCalled();
+    });
+
+    it('skips the extra confirmation inside the launch dialog flow', async () => {
+        setAuthenticatedSnapshot({
+            id: 'usr_self',
+            currentAvatar: 'avtr_old'
+        });
+        mocks.getBool.mockResolvedValue(true);
+        mocks.launchDialogOpen = true;
+        mocks.selectAvatar.mockResolvedValue({
+            applied: true,
+            status: 200,
+            json: { id: 'usr_self', currentAvatar: 'avtr_new' }
+        });
+
+        await selectAvatar('avtr_new');
+
+        expect(mocks.confirm).not.toHaveBeenCalled();
+        expect(mocks.selectAvatar).toHaveBeenCalledWith({
+            avatarId: 'avtr_new'
+        });
     });
 
     it('invokes the fallback selection command', async () => {

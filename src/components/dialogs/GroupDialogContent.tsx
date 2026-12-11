@@ -53,7 +53,12 @@ export function GroupDialogContent({
                     actions.refreshGroup();
                 },
                 onReloadProfile: () => {
-                    actions.reloadGroupProfile().catch(() => {});
+                    actions.reloadGroupProfile().catch((error) => {
+                        console.debug(
+                            '[group-dialog] reload group profile failed:',
+                            error
+                        );
+                    });
                 },
                 onJoin: () => {
                     actions.joinGroup();

@@ -270,7 +270,12 @@ async function runMarkReadBatch(
     } catch (error) {
         clearPending();
         if (isCurrentNotificationScope(scope)) {
-            await loadVrcNotificationsForCurrentUser().catch(() => {});
+            await loadVrcNotificationsForCurrentUser().catch((error) => {
+                console.debug(
+                    '[vrc-notification] reload notifications failed:',
+                    error
+                );
+            });
         }
         throw actingUserId ? actingBatchError(error) : error;
     }
@@ -512,7 +517,12 @@ export async function refreshVrcNotificationsForCurrentUser(): Promise<
 export function setVrcNotificationCenterOpen(isCenterOpen: boolean): void {
     useVrcNotificationStore.getState().setCenterOpen(isCenterOpen);
     if (isCenterOpen) {
-        refreshVrcNotificationsForCurrentUser().catch(() => {});
+        refreshVrcNotificationsForCurrentUser().catch((error) => {
+            console.debug(
+                '[vrc-notification] refresh notifications failed:',
+                error
+            );
+        });
     }
 }
 

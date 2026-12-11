@@ -1,9 +1,10 @@
 import { HistoryIcon, SearchXIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
 import { InstanceHistoryDialog } from '@/components/dialogs/InstanceHistoryDialog';
+import { BackToTopButton } from '@/components/layout/BackToTopButton';
 import {
     EmptyState,
     LoadingState,
@@ -72,6 +73,7 @@ function resolveNoHistoryCopy({
 export function GameLogPage({ embedded = false }: { embedded?: boolean } = {}) {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const pageRef = useRef<HTMLDivElement | null>(null);
     const gameLogIngestSupported = useRuntimeStore(
         (state) => state.hostCapabilities.runtimeGameLogIngest.supported
     );
@@ -167,7 +169,7 @@ export function GameLogPage({ embedded = false }: { embedded?: boolean } = {}) {
     }
 
     return (
-        <PageScaffold embedded={embedded}>
+        <PageScaffold ref={pageRef} embedded={embedded} className="relative">
             <GameLogToolbar
                 detail={
                     rowsState.detail
@@ -266,6 +268,7 @@ export function GameLogPage({ embedded = false }: { embedded?: boolean } = {}) {
                     )}
                 </PageBody>
             </GameLogFilterCommandsContext>
+            <BackToTopButton containerRef={pageRef} />
             <InstanceHistoryDialog
                 open={previousInstancesDialog.open}
                 onOpenChange={previousInstancesDialog.setOpen}

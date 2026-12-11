@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { resolveProfileDecorationMutation } from '@/domain/entities/inventory';
+import { useConfigBoolPreference } from '@/lib/useConfigPreference';
 import vrchatMediaRepository, {
     type InventoryItemRecord,
     type MediaFileRecord
@@ -23,11 +24,13 @@ import type { GalleryGridDensity } from './galleryDensity';
 import {
     buildEmojiUploadParams,
     CATEGORY_DEFINITIONS,
+    CATEGORY_ORDER,
     INITIAL_INVENTORY_SUB_TABS,
     getInventoryGridDensityConfig,
     parseEmojiUploadSettings,
     readGridDensityPreference,
     scopeKey,
+    visibleInventoryTabs,
     writeGridDensityPreference,
     type InventoryCategory,
     type InventoryTabDefinition,
@@ -201,7 +204,35 @@ export function useInventoryPageState() {
         globalThis.$debug?.debugVrcPlus
     );
 
-    const activeSubTab = activeSubTabs[activeCategory];
+    // 「显示 VRC 表情/贴纸」关闭时，表情/贴纸分类不展示 VRChat 官方（exclusive）子页签。
+    const [showVrcEmojis] = useConfigBoolPreference(
+        'VRCX_showVrcEmojis',
+        false
+    );
+    const [showVrcStickers] = useConfigBoolPreference(
+        'VRCX_showVrcStickers',
+        false
+    );
+    const visibleTabsByCategory = useMemo(() => {
+        const result = {} as Record<
+            InventoryCategory,
+            InventoryTabDefinition[]
+        >;
+        for (const category of CATEGORY_ORDER) {
+            result[category] = visibleInventoryTabs(
+                category,
+                CATEGORY_DEFINITIONS[category].tabs,
+                { showVrcEmojis, showVrcStickers }
+            );
+        }
+        return result;
+    }, [showVrcEmojis, showVrcStickers]);
+
+    const activeSubTab = visibleTabsByCategory[activeCategory].some(
+        (entry) => entry.key === activeSubTabs[activeCategory]
+    )
+        ? activeSubTabs[activeCategory]
+        : (visibleTabsByCategory[activeCategory][0]?.key ?? '');
     const activeScopeKey = scopeKey(activeCategory, activeSubTab);
     const activeUploadTarget =
         CATEGORY_DEFINITIONS[activeCategory].tabs.find(
@@ -527,7 +558,12 @@ export function useInventoryPageState() {
                     type: 'success',
                     title: t('view.tools.label.inventory_bundle_consumed')
                 });
-                refreshInventoryBundles(currentUserId).catch(() => {});
+                refreshInventoryBundles(currentUserId).catch((error) => {
+                    console.debug(
+                        '[tools] refresh inventory bundles failed:',
+                        error
+                    );
+                });
                 await refreshScope(activeCategory, activeSubTab);
             }
         } catch (error) {
@@ -715,6 +751,7 @@ export function useInventoryPageState() {
                 : EMPTY_LOADING_BY_SCOPE,
         setActiveCategory,
         setActiveSubTabs,
+        visibleTabsByCategory,
         setEmojiAnimFps,
         setEmojiAnimFrameCount,
         setEmojiAnimLoopPingPong,

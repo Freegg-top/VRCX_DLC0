@@ -39,7 +39,12 @@ export function useAvatarProviderConfig({ commit }: AvatarProviderConfigDeps) {
         const saveSeq = avatarProviderSaveSeqRef.current + 1;
         avatarProviderSaveSeqRef.current = saveSeq;
         const saveTask = avatarProviderSaveQueueRef.current
-            .catch(() => {})
+            .catch((error) => {
+                console.debug(
+                    '[settings] previous avatar provider save failed:',
+                    error
+                );
+            })
             .then(() => avatarSearchProviderRepository.saveConfig(nextConfig));
 
         avatarProviderSaveQueueRef.current = saveTask.then(

@@ -122,7 +122,9 @@ export function useMyAvatarsTableState({
                     pageSize: resolvedActivePageSize
                 }));
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug('[my-avatars] load table state failed:', error);
+            });
         return () => {
             active = false;
         };

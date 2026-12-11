@@ -205,7 +205,12 @@ export function useFriendListRows({
                 setUserMemoById(nextMemos);
                 setUserNoteById(nextNotes);
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[friends] load friend memos and notes failed:',
+                    error
+                );
+            });
         return () => {
             active = false;
         };
@@ -226,7 +231,12 @@ export function useFriendListRows({
                     );
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[friends] load friend profile bios failed:',
+                    error
+                );
+            });
         return () => {
             active = false;
         };

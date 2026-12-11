@@ -45,6 +45,18 @@ export const PLAYER_LIST_ICON_COLUMN_ID = 'icon';
 export const DEFAULT_PLAYER_LIST_SORTING = [{ id: 'icon', desc: true }];
 
 /**
+ * 房内玩家列表的默认排序。
+ *
+ * 「实例用户按字母排序」（旧版 `VRCX_instanceUsersSortAlphabetical`）打开时，
+ * 默认排序改为按显示名升序；关闭时沿用图标权重排序。用户手动改过排序后以持久化为准。
+ */
+export function defaultPlayerListSorting(alphabetical = false): SortingState {
+    return alphabetical
+        ? [{ id: 'displayName', desc: false }]
+        : DEFAULT_PLAYER_LIST_SORTING;
+}
+
+/**
  * 共同好友/共同群组角标对图标列排序权重的贡献
  * （迁移自 VRCX_DLC fork 的 getInstanceIconWeight：共同好友数为主权重、共同群组数为次级）。
  *
@@ -79,9 +91,12 @@ export function writePersistedPlayerListState(patch: Record<string, unknown>) {
     writePersistedTableState(PLAYER_LIST_STORAGE_KEY, patch);
 }
 
-export function sanitizePlayerListSorting(value: unknown): SortingState {
+export function sanitizePlayerListSorting(
+    value: unknown,
+    alphabetical = false
+): SortingState {
     if (!Array.isArray(value)) {
-        return DEFAULT_PLAYER_LIST_SORTING;
+        return defaultPlayerListSorting(alphabetical);
     }
 
     const filtered = value.filter(
@@ -91,7 +106,7 @@ export function sanitizePlayerListSorting(value: unknown): SortingState {
             PLAYER_LIST_SORTABLE_COLUMN_IDS.includes(entry.id)
     );
 
-    return filtered.length ? filtered : DEFAULT_PLAYER_LIST_SORTING;
+    return filtered.length ? filtered : defaultPlayerListSorting(alphabetical);
 }
 
 export function sanitizePlayerListColumnVisibility(

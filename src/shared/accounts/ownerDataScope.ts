@@ -9,7 +9,7 @@ import type { AccountRecord } from '@/shared/accounts/identity';
 /**
  * 分析类页面的「数据范围」（多账号并行在线·第二波）。
  *
- * 后端正在给一批读命令加可选的 `ownerUserIds`：
+ * 后端已给一批读命令加了可选的 `ownerUserIds`：
  * - `None` / 空列表 = 旧的单活跃账号行为 —— 单账号用户必须逐字节走这条老路；
  * - 聚焦 = 只查该账号自己的分表；
  * - 聚合 = 合并列表内各账号的数据。
@@ -106,25 +106,5 @@ export function callWithOwnerScope<Args extends unknown[], Result>(
     scope: OwnerDataScope,
     ...args: Args
 ): Promise<Result> {
-    return command(...args, scope ?? null);
-}
-
-/**
- * 过渡调用：给「后端正在加 `ownerUserIds`、bindings 还没重生成」的命令用。
- *
- * **实现与 callWithOwnerScope 完全相同**（末尾追加 `scope ?? null`）——早期版本
- * 曾是「null 时不追加实参」，bindings 重生成后签名要求显式传参，改为始终追加，
- * 语义等价（Rust 侧 `Option<Vec<OwnerId>>` 把 null 与缺省都视为 None）。
- *
- * 唯一的差别是**类型**：命令签名还没带末位 `ownerUserIds` 时，`Args` 会被推成
- * `[]`，调用点需要自己 `as ScopedCommand<...>` 断言一次；bindings 重生成后
- * 断言可删。运行期无影响——当前生成的绑定包装会忽略多余实参。
- */
-export function callWithOptionalOwnerScope<Args extends unknown[], Result>(
-    command: ScopedCommand<Args, Result>,
-    scope: OwnerDataScope,
-    ...args: Args
-): Promise<Result> {
-    // 与 callWithOwnerScope 相同语义：显式 null = Rust None（当前活跃会话）。
     return command(...args, scope ?? null);
 }

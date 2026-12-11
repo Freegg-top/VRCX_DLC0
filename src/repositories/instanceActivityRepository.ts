@@ -3,7 +3,7 @@ import {
     type InstanceActivityRowOutput,
     type WorldSummaryOutput
 } from '@/platform/tauri/bindings';
-import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 export interface InstanceActivityRow {
@@ -38,7 +38,7 @@ async function getAvailableDates(userId: string): Promise<string[]> {
         return [];
     }
 
-    const rows = await callWithOptionalOwnerScope(
+    const rows = await callWithOwnerScope(
         commands.appInstanceActivityDatesGet,
         getOwnerDataScope(),
         normalizedUserId
@@ -50,7 +50,7 @@ async function getInstanceActivityRows(
     startDate: string,
     endDate: string
 ): Promise<InstanceActivityRow[]> {
-    const rows = await callWithOptionalOwnerScope(
+    const rows = await callWithOwnerScope(
         commands.appInstanceActivityRowsGet,
         getOwnerDataScope(),
         startDate,
@@ -70,7 +70,7 @@ async function getWorldSummariesByIds(
         return {};
     }
 
-    const rows = await callWithOptionalOwnerScope(
+    const rows = await callWithOwnerScope(
         commands.appWorldSummariesGet,
         getOwnerDataScope(),
         ids

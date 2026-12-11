@@ -201,7 +201,9 @@ export function useGalleryPageController() {
         navigate,
         refreshAll: () => {
             refreshAllAssets();
-            void refreshMediaProfile().catch(() => {});
+            void refreshMediaProfile().catch((error) => {
+                console.debug('[tools] refresh media profile failed:', error);
+            });
         },
         setActiveTab,
         beginUpload,

@@ -44,9 +44,18 @@ async function performRegistryBackupMaintenance(reason: string) {
         return;
     }
 
-    await commands
-        .appEnsureMainWindow()
-        .catch(() => focusWindow().catch(() => {}));
+    await commands.appEnsureMainWindow().catch((error) => {
+        console.debug(
+            '[registry-backup] ensure main window failed, focusing window instead:',
+            error
+        );
+        return focusWindow().catch((focusError) => {
+            console.debug(
+                '[registry-backup] focus window fallback failed:',
+                focusError
+            );
+        });
+    });
     await useModalStore.getState().alert({
         title: i18n.t(
             'service.background_maintenance.label.vrchat_registry_backup'
@@ -56,7 +65,9 @@ async function performRegistryBackupMaintenance(reason: string) {
         )
     });
     useRuntimeStore.getState().setSystemHostOpen('registryBackupOpen', true);
-    await focusWindow().catch(() => {});
+    await focusWindow().catch((error) => {
+        console.debug('[registry-backup] focus window failed:', error);
+    });
     if (result.restorePromptBackupDate) {
         const acknowledgedDate =
             await commands.appRegistryBackupRestorePromptAcknowledge(

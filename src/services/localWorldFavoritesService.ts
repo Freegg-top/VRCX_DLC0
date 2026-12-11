@@ -3,7 +3,7 @@ import type {
     LocalFavoriteGroup
 } from '@/domain/favorites/types';
 import { commands } from '@/platform/tauri/bindings';
-import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 export interface LocalWorldFavoritesSnapshot {
@@ -13,7 +13,7 @@ export interface LocalWorldFavoritesSnapshot {
 
 export async function loadLocalWorldFavoritesSnapshot(): Promise<LocalWorldFavoritesSnapshot> {
     // 多账号（第二波）：聚焦 = 该账号的本地世界收藏、聚合 = 各账号合并。
-    const snapshot = await callWithOptionalOwnerScope(
+    const snapshot = await callWithOwnerScope(
         commands.appFavoriteLocalSnapshot,
         getOwnerDataScope(),
         'world'

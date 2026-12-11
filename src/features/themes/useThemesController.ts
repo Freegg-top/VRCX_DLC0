@@ -94,7 +94,9 @@ export function useThemesController() {
         activeSource === 'built-in' ? selectedSource : activeSource;
 
     useEffect(() => {
-        loadCatalog().catch(() => {});
+        loadCatalog().catch((error) => {
+            console.debug('[themes] load catalog failed:', error);
+        });
         setOverrideDraft(getCommunityThemeOverrideCssSnapshot());
     }, []);
 

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { SettingsCard } from '@/components/layout/SettingsCard';
+import { useConfigBoolPreference } from '@/lib/useConfigPreference';
 import type { HostPlatform } from '@/platform/tauri/bindings';
 import { Badge } from '@/ui/shadcn/badge';
 import { Button } from '@/ui/shadcn/button';
@@ -93,6 +94,9 @@ export function SettingsSystemTabContent({
     onFocusVrchatOnJoinChange
 }: SettingsSystemTabContentProps) {
     const { t } = useTranslation();
+    // 机器级偏好：不进 preferencesStore，直接读写配置并广播变更。
+    const [showConfirmationOnSwitchAvatar, setShowConfirmationOnSwitchAvatar] =
+        useConfigBoolPreference('VRCX_showConfirmationOnSwitchAvatar', false);
     const isWindows = hostPlatform === 'windows';
     const startupLabel = isWindows
         ? t('view.settings.general.application.startup')
@@ -320,6 +324,20 @@ export function SettingsSystemTabContent({
                         />
                     </Field>
                 ) : null}
+                <Field
+                    settingId="system.vrchat.confirm-avatar-switch"
+                    label={t(
+                        'view.settings.advanced.advanced.launch_commands.show_confirmation_on_switch_avatar_enable'
+                    )}
+                    description={t(
+                        'view.settings.advanced.advanced.launch_commands.show_confirmation_on_switch_avatar_tooltip'
+                    )}
+                >
+                    <Switch
+                        checked={showConfirmationOnSwitchAvatar}
+                        onCheckedChange={setShowConfirmationOnSwitchAvatar}
+                    />
+                </Field>
             </SettingsCard>
             <SettingsCard
                 cardId="system.updates"

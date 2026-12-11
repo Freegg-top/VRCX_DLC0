@@ -150,7 +150,9 @@ export async function triggerToolByKey(
     }
 
     recordToolOpen(resolvedToolKey);
-    void recordRecentToolOpen(resolvedToolKey).catch(() => {});
+    void recordRecentToolOpen(resolvedToolKey).catch((error) => {
+        console.debug('[tool-action] record recent tool open failed:', error);
+    });
 
     if (action.type === 'route') {
         navigate(toolRouteMap[action.routeName] ?? '/tools');

@@ -14,7 +14,9 @@ function warmImage(url: string): Promise<void> {
         image.onload = () => {
             void image
                 .decode()
-                .catch(() => {})
+                .catch((error) => {
+                    console.debug('[annual-recap] decode image failed:', error);
+                })
                 .finally(resolve);
         };
         image.onerror = () => {

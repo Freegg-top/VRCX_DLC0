@@ -2,7 +2,7 @@ import {
     commands,
     type LocalModerationOutput
 } from '@/platform/tauri/bindings';
-import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 interface LocalModerationQueryInput {
@@ -22,7 +22,7 @@ async function getAllLocalModerations(ownerUserId: string) {
 
     // 多账号（第二波）：范围作为末位可选参数追加 —— 聚焦 = 该账号的屏蔽名单、
     // 聚合 = 各账号合并；单账号 / 总开关关时不追加（零回归）。
-    const rows = await callWithOptionalOwnerScope(
+    const rows = await callWithOwnerScope(
         commands.appLocalModerationList,
         getOwnerDataScope(),
         normalizedOwnerUserId

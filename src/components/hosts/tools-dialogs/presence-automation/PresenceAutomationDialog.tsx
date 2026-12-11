@@ -59,7 +59,12 @@ function enqueueConfigWrite<TResult>(
     const queues = queueRef.current;
     const previousWrite = queues.get(key) || Promise.resolve();
     const nextWrite = previousWrite
-        .catch(() => {})
+        .catch((error) => {
+            console.debug(
+                '[presence-automation] previous queued write failed:',
+                error
+            );
+        })
         .then(write)
         .then(() => publishToolsStatusUpdated())
         .catch(onError)

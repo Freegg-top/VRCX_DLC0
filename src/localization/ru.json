@@ -3540,7 +3540,13 @@
                     "table_density_standard": "Стандартные",
                     "table_density_compact": "Компактный",
                     "table_entries_settings": "Настройка таблиц",
-                    "table_entries_settings_description": "Настройте, сколько элементов загружается для списков и поиска."
+                    "table_entries_settings_description": "Настройте, сколько элементов загружается для списков и поиска.",
+                    "closed_instances": "Show Closed Instances",
+                    "closed_instances_description": "Show instances that have been closed. When disabled, closed instances are hidden from the world instance list.",
+                    "sort_instance_users_by": "Sort Users in Instance by",
+                    "sort_instance_users_by_description": "Sort instance and in-room players alphabetically; when disabled they keep the order they joined.",
+                    "sort_instance_users_by_time": "Time in Instance",
+                    "sort_instance_users_by_alphabet": "Name"
                 },
                 "display": {
                     "header": "Показать"
@@ -3937,7 +3943,9 @@
                         "header": "YouTube API",
                         "enable": "Включить",
                         "youtube_api_key": "YouTube API Спецификация",
-                        "enable_tooltip": "Подает видеозаголовки для использования с GameLog и продолжительность накладок"
+                        "enable_tooltip": "Подает видеозаголовки для использования с GameLog и продолжительность накладок",
+                        "hide_bot_error_prompt": "Hide YouTube bot error prompt",
+                        "hide_bot_error_prompt_description": "Stop prompting when videos fail with the \"Sign in to confirm\" error (VRCVideoCacher can fix it)."
                     },
                     "translation_api": {
                         "header": "Перевод содержимого",
@@ -4041,6 +4049,10 @@
                         "description": "Удалить старейшую нелюбовь VRChat отпечатки, когда ваш список распечаток выше предела.",
                         "limit": "Оставайтесь на максимуме",
                         "limit_description": "Допустимый диапазон 30-60. Избранные отпечатки никогда не удаляются. Вы можете выбрать до 5 меньше, чем этот предел."
+                    },
+                    "launch_commands": {
+                        "show_confirmation_on_switch_avatar_enable": "Confirm Before Switching Avatars",
+                        "show_confirmation_on_switch_avatar_tooltip": "When disabled, VRCX will not ask for confirmation before switching avatars."
                     }
                 }
             },
@@ -5833,7 +5845,10 @@
                 "block_avatar_title": "Блок аватар?",
                 "unblock_avatar_title": "Разблокировать Аватар?",
                 "block": "Блок",
-                "unblock": "Разблокировать"
+                "unblock": "Разблокировать",
+                "confirm_switch_avatar_title": "Switch avatar?",
+                "confirm_switch_avatar_description": "Your current avatar will be changed.",
+                "confirm_switch_avatar_confirm": "Switch"
             },
             "dynamic": {
                 "use_value_as_your_vrchat_fallback_avatar": "Использовать {value} как запасной аватар в VRChat?",
@@ -6441,7 +6456,11 @@
             },
             "crop_image": "Подтвердить загрузку",
             "locked_title": "Загруженные изображения временно заблокированы",
-            "locked_description": "Они по-прежнему сохранены. Оформите VRC+, чтобы снова ими пользоваться."
+            "locked_description": "Они по-прежнему сохранены. Оформите VRC+, чтобы снова ими пользоваться.",
+            "show_vrc_emojis": "Show VRChat emojis",
+            "show_vrc_emojis_description": "Show VRChat's own emojis in the emoji panel and inventory (when disabled only your uploaded emojis are shown).",
+            "show_vrc_stickers": "Show VRChat stickers",
+            "show_vrc_stickers_description": "Show VRChat's own stickers in the inventory (when disabled only your uploaded stickers are shown)."
         },
         "inventory": {
             "header": "Инвентарь",
@@ -6498,7 +6517,8 @@
             "zoom_level": "Уровень масштабирования",
             "mode_fit": "Переключиться в режим подгонки",
             "mode_free": "Переключиться на свободный режим",
-            "reset": "Сбросить"
+            "reset": "Сбросить",
+            "auto_resize": "Auto fit image"
         },
         "gallery_select": {
             "none": "Отсутствует"
@@ -7366,7 +7386,9 @@
         "disable_feed_persistence": "Прекратить сохранять историю ленты? Лента начнёт работу с пустого представления реального времени, а в анализе истории останется постоянный пробел. Боковая панель друзей и другие функции реального времени останутся доступными.",
         "delete_vrc_registry": "Удалить существующие настройки реестра VRChat?",
         "clear_cache": "Продолжить? VRChat Кэш",
-        "cancel_group_transfer": "Are you sure you want to cancel the pending transfer of this group?"
+        "cancel_group_transfer": "Are you sure you want to cancel the pending transfer of this group?",
+        "youtube_bot_error_title": "YouTube video failed to load",
+        "youtube_bot_error": "YouTube is blocking video playback with a \"Sign in to confirm\" error. VRCVideoCacher can fix this, would you like to open its Steam store page?"
     },
     "prompt": {
         "totp": {
@@ -8463,7 +8485,15 @@
             "empty": "Сохранённых аккаунтов пока нет.",
             "master_toggle_label": "Режим нескольких аккаунтов",
             "master_toggle_description": "При двух и более сохранённых аккаунтах показывает объединённый вид, фокус на аккаунте и переключатель «В сети» для каждого аккаунта.",
-            "master_toggle_disabled_hint": "Выключено: приложение отображается как один аккаунт (без объединённого вида, фокуса и переключателей «В сети»)."
+            "master_toggle_disabled_hint": "Выключено: приложение отображается как один аккаунт (без объединённого вида, фокуса и переключателей «В сети»).",
+            "reorder_handle": "Reorder {name}",
+            "reorder_role": "sortable",
+            "reorder_instructions": "Press Space to pick up, use the arrow keys to move, Space to drop and Esc to cancel. You can also press the Up or Down arrow to move an account one row.",
+            "reorder_picked_up": "Picked up {name}",
+            "reorder_moved": "{name} moved to position {position}",
+            "reorder_dropped": "Dropped {name}, order saved",
+            "reorder_canceled": "Reordering {name} canceled",
+            "reorder_failed": "Failed to save the account order, the previous order was restored"
         },
         "summary": {
             "friends": "Друзья {count}",

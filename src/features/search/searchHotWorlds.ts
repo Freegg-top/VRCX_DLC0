@@ -3,7 +3,7 @@ import type { FriendRecord } from '@/domain/friends/types';
 import { commands } from '@/platform/tauri/bindings';
 import worldProfileRepository from '@/repositories/worldProfileRepository';
 import { resolveActingUserId } from '@/services/actingIdentityService';
-import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { isRecord } from '@/shared/utils/record';
 import { getOwnerDataScope } from '@/state/ownerDataScope';
 
@@ -95,7 +95,7 @@ export function groupFriendsByWorld<T extends Pick<FriendRecord, '$presence'>>(
 export async function loadRecentFriendCounts(
     worlds: readonly SearchHotWorld[]
 ): Promise<Record<string, number>> {
-    const rows = await callWithOptionalOwnerScope(
+    const rows = await callWithOwnerScope(
         commands.appWorldRecentFriendCounts,
         getOwnerDataScope(),
         worlds.map((entry) => entry.world.id)

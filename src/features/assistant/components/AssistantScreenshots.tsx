@@ -39,7 +39,9 @@ function ScreenshotStrip({ strip }: { strip: AssistantScreenshotsData }) {
                     setImages(found);
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug('[assistant] load screenshots failed:', error);
+            });
         return () => {
             active = false;
         };

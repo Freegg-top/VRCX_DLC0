@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { SettingsCard } from '@/components/layout/SettingsCard';
+import { useConfigBoolPreference } from '@/lib/useConfigPreference';
 import type { PreferencesSnapshot } from '@/state/preferencesStore';
 import { Button } from '@/ui/shadcn/button';
 import {
@@ -72,6 +73,11 @@ export function SettingsInterfaceDisplayCards({
     onFeedTimeDisplayModeChange
 }: SettingsInterfaceDisplayCardsProps) {
     const { t } = useTranslation();
+    // 机器级偏好：不进 preferencesStore，直接读写配置并广播变更。
+    const [isClosedInstancesVisible, setIsClosedInstancesVisible] =
+        useConfigBoolPreference('VRCX_isClosedInstancesVisible', true);
+    const [instanceUsersSortAlphabetical, setInstanceUsersSortAlphabetical] =
+        useConfigBoolPreference('VRCX_instanceUsersSortAlphabetical', false);
 
     return (
         <>
@@ -113,6 +119,21 @@ export function SettingsInterfaceDisplayCards({
                     <Switch
                         checked={prefs.isAgeGatedInstancesVisible}
                         onCheckedChange={onAgeGatedInstancesVisibleChange}
+                    />
+                </Field>
+
+                <Field
+                    settingId="interface.display.closed-instances"
+                    label={t(
+                        'view.settings.appearance.appearance.closed_instances'
+                    )}
+                    description={t(
+                        'view.settings.appearance.appearance.closed_instances_description'
+                    )}
+                >
+                    <Switch
+                        checked={isClosedInstancesVisible}
+                        onCheckedChange={setIsClosedInstancesVisible}
                     />
                 </Field>
 
@@ -200,6 +221,37 @@ export function SettingsInterfaceDisplayCards({
                     >
                         {t('common.actions.configure')}
                     </Button>
+                </Field>
+
+                <Field
+                    settingId="interface.tables.instance-users-sort"
+                    label={t(
+                        'view.settings.appearance.appearance.sort_instance_users_by'
+                    )}
+                    description={t(
+                        'view.settings.appearance.appearance.sort_instance_users_by_description'
+                    )}
+                >
+                    <SegmentedPreference
+                        value={instanceUsersSortAlphabetical ? 'true' : 'false'}
+                        onChange={(value) => {
+                            setInstanceUsersSortAlphabetical(value === 'true');
+                        }}
+                        options={[
+                            {
+                                value: 'false',
+                                label: t(
+                                    'view.settings.appearance.appearance.sort_instance_users_by_time'
+                                )
+                            },
+                            {
+                                value: 'true',
+                                label: t(
+                                    'view.settings.appearance.appearance.sort_instance_users_by_alphabet'
+                                )
+                            }
+                        ]}
+                    />
                 </Field>
             </SettingsCard>
 

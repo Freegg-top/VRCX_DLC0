@@ -48,10 +48,8 @@ import {
  * `null` / 缺省 = 主会话，聚焦非活跃账号时传该账号 id（本地落它的 owner 分表、
  * 远端走它的隔离客户端）。
  *
- * 当前 `src/platform/tauri/bindings.ts` 里这两个命令仍是单参包装
- * （`(input) => invoke(name, { input })`，多传的实参不会进入 invoke payload），
- * 主会话重新生成 bindings 后本调用才真正生效；断言只是让调用形态先按契约落地
- * 并通过类型检查 —— 重生成后的签名与断言一致，断言依然成立。
+ * bindings 已重生成：这两个命令的签名与下面的断言一致，断言退化为恒等，
+ * `actingUserId` 会进入 invoke payload。
  */
 const removeSelectionCommand =
     commands.appFavoritesRemoveSelection as unknown as (

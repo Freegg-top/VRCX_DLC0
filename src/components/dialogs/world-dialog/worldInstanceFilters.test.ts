@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
     EMPTY_WORLD_INSTANCE_FILTER,
     activeWorldInstanceFilterCount,
+    filterClosedWorldInstanceRows,
     filterWorldInstanceRows,
+    isClosedWorldInstanceRow,
     worldInstanceFilterOptions,
     worldInstanceOccupancy,
     type WorldInstanceFilterRow
@@ -139,5 +141,34 @@ describe('worldInstanceFilterOptions', () => {
             vibeIds: ['ivib_chill', 'ivib_cozy', 'ivib_competitive'],
             languages: ['jpn', 'eng']
         });
+    });
+});
+
+describe('filterClosedWorldInstanceRows', () => {
+    it('keeps closed instances while the preference is on', () => {
+        expect(ids(filterClosedWorldInstanceRows(rows, true))).toEqual([
+            'hangout-jp',
+            'games-en',
+            'closed',
+            'plain'
+        ]);
+    });
+
+    it('hides closed instances when the preference is off', () => {
+        expect(ids(filterClosedWorldInstanceRows(rows, false))).toEqual([
+            'hangout-jp',
+            'games-en',
+            'plain'
+        ]);
+    });
+
+    it('detects closed rows from either the instance or its ref', () => {
+        expect(isClosedWorldInstanceRow(row('a', { closedAt: 'now' }))).toBe(
+            true
+        );
+        expect(
+            isClosedWorldInstanceRow(row('b', {}, { closedAt: 'now' }))
+        ).toBe(true);
+        expect(isClosedWorldInstanceRow(row('c', {}))).toBe(false);
     });
 });

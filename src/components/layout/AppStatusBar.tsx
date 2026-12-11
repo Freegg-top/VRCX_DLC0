@@ -161,7 +161,12 @@ export function AppStatusBar({
                     }
                 }
             )
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[app-status-bar] load clock settings failed:',
+                    error
+                );
+            });
 
         return () => {
             active = false;

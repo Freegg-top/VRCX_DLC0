@@ -29,6 +29,8 @@ export function recordRecentToolOpen(toolKey: string): Promise<void> {
             JSON.stringify(next)
         );
     });
-    writeQueue = write.catch(() => {});
+    writeQueue = write.catch((error) => {
+        console.debug('[tool-recent] previous queued write failed:', error);
+    });
     return write;
 }

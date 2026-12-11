@@ -3674,7 +3674,13 @@
                     "table_density_standard": "标准",
                     "table_density_compact": "紧凑",
                     "table_entries_settings": "条目读取设置",
-                    "table_entries_settings_description": "控制读取列表和进行搜索时加载的条目数量"
+                    "table_entries_settings_description": "控制读取列表和进行搜索时加载的条目数量",
+                    "closed_instances": "显示已关闭实例",
+                    "closed_instances_description": "显示已关闭的房间。关闭后，已关闭的房间会从世界的房间列表中隐藏。",
+                    "sort_instance_users_by": "房间玩家排序规则",
+                    "sort_instance_users_by_description": "按字母排序实例与房内玩家；关闭时保持进房先后。",
+                    "sort_instance_users_by_time": "时间",
+                    "sort_instance_users_by_alphabet": "字母顺序"
                 },
                 "display": {
                     "header": "显示设置"
@@ -4071,7 +4077,9 @@
                         "header": "YouTube API",
                         "enable": "启用",
                         "youtube_api_key": "YouTube API 密钥",
-                        "enable_tooltip": "获取视频标题以供日志记录使用，会一并获取进度条的时间"
+                        "enable_tooltip": "获取视频标题以供日志记录使用，会一并获取进度条的时间",
+                        "hide_bot_error_prompt": "隐藏 YouTube Bot 错误提示",
+                        "hide_bot_error_prompt_description": "不再提示因「登录确认」导致的视频加载失败（VRCVideoCacher 可修复）。"
                     },
                     "translation_api": {
                         "header": "内容翻译",
@@ -4175,6 +4183,10 @@
                         "description": "当拍立得数量超过上限时，删除最旧的未收藏 VRChat 拍立得。",
                         "limit": "最多保留",
                         "limit_description": "允许范围为 30-60。已收藏的拍立得永远不会被自动删除；可收藏的拍立得数量最多为上限减 5。"
+                    },
+                    "launch_commands": {
+                        "show_confirmation_on_switch_avatar_enable": "切换模型前显示确认对话框",
+                        "show_confirmation_on_switch_avatar_tooltip": "关闭后，切换模型时 VRCX 将不会弹至前台要求确认。"
                     }
                 }
             },
@@ -5999,7 +6011,10 @@
                 "block_avatar_title": "屏蔽模型？",
                 "unblock_avatar_title": "取消屏蔽模型？",
                 "block": "屏蔽",
-                "unblock": "取消屏蔽"
+                "unblock": "取消屏蔽",
+                "confirm_switch_avatar_title": "切换模型？",
+                "confirm_switch_avatar_description": "将切换你当前使用的模型。",
+                "confirm_switch_avatar_confirm": "切换"
             },
             "dynamic": {
                 "use_value_as_your_vrchat_fallback_avatar": "将 {value} 设为你的 VRChat 备用模型？",
@@ -6620,7 +6635,11 @@
             },
             "crop_image": "确认上传",
             "locked_title": "已上传的图片暂时锁定",
-            "locked_description": "图片仍然保存着，加入 VRC+ 后即可恢复使用。"
+            "locked_description": "图片仍然保存着，加入 VRC+ 后即可恢复使用。",
+            "show_vrc_emojis": "显示 VRChat 表情",
+            "show_vrc_emojis_description": "在表情面板与库存中显示 VRChat 官方表情（关闭时仅显示自己上传的表情）。",
+            "show_vrc_stickers": "显示 VRChat 贴纸",
+            "show_vrc_stickers_description": "在库存中显示 VRChat 官方贴纸（关闭时仅显示自己上传的贴纸）。"
         },
         "inventory": {
             "header": "库存",
@@ -6677,7 +6696,8 @@
             "zoom_level": "缩放比例",
             "mode_fit": "切换到适应模式",
             "mode_free": "切换到自由模式",
-            "reset": "重置"
+            "reset": "重置",
+            "auto_resize": "自动调整图像"
         },
         "gallery_select": {
             "none": "无"
@@ -7545,7 +7565,9 @@
         "disable_feed_persistence": "确定停止保存好友动态历史吗？好友动态将从空白开始实时记录，依赖历史的分析会出现永久空档；好友侧边栏和其他实时功能仍可使用。",
         "delete_vrc_registry": "确定要删除 VRC 的设置数据吗？",
         "clear_cache": "确定要清除所有 VRChat 缓存吗？",
-        "cancel_group_transfer": "确定要取消该群组正在进行的转让吗？"
+        "cancel_group_transfer": "确定要取消该群组正在进行的转让吗？",
+        "youtube_bot_error_title": "YouTube 视频加载失败",
+        "youtube_bot_error": "YouTube 正在阻止视频播放，出现「登录确认」错误。VRCVideoCacher 可以修复这个问题，要打开它的 Steam 商店页面吗？"
     },
     "prompt": {
         "totp": {
@@ -8671,7 +8693,15 @@
             "empty": "暂无已保存的账号。",
             "master_toggle_label": "多账号模式",
             "master_toggle_description": "保存两个及以上账号时，显示合流视图、账号聚焦与每账号「在线」开关。",
-            "master_toggle_disabled_hint": "已关闭：全应用按单账号显示（无合流视图、聚焦与在线开关）。"
+            "master_toggle_disabled_hint": "已关闭：全应用按单账号显示（无合流视图、聚焦与在线开关）。",
+            "reorder_handle": "拖拽排序：{name}",
+            "reorder_role": "可排序",
+            "reorder_instructions": "按空格键拿起，方向键移动，空格键放下，Esc 取消。也可以直接按上下方向键上移或下移。",
+            "reorder_picked_up": "已拿起 {name}",
+            "reorder_moved": "{name} 移到第 {position} 位",
+            "reorder_dropped": "{name} 已放下，顺序已保存",
+            "reorder_canceled": "已取消 {name} 的排序",
+            "reorder_failed": "保存账号顺序失败，已恢复原顺序"
         },
         "summary": {
             "friends": "好友 {count}",

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import Cropper, { type Area } from 'react-easy-crop';
 import { useTranslation } from 'react-i18next';
 
+import { useConfigBoolPreference } from '@/lib/useConfigPreference';
 import { cn } from '@/lib/utils';
 import { validateImageUploadFile } from '@/shared/utils/imageUpload';
 import { Button } from '@/ui/shadcn/button';
@@ -169,6 +170,11 @@ export function ImageCropDialog({
     onConfirm
 }: ImageCropDialogProps) {
     const { t } = useTranslation();
+    // 「自动缩放」（旧版 VRCX_imageCropAutoResize）：打开后跳过手动裁剪，直接上传原图。
+    const [autoResize, setAutoResize] = useConfigBoolPreference(
+        'VRCX_imageCropAutoResize',
+        false
+    );
 
     const cropSession = useImageCropDialogSession();
     const {
@@ -375,15 +381,26 @@ export function ImageCropDialog({
         const img = originalImgRef.current;
         if (!file || !validateImageUploadFile(file).ok || !img) return;
 
-        const pixels: Area = croppedAreaPixels ?? {
-            x: 0,
-            y: 0,
-            width: img.width * previewScaleRef.current,
-            height: img.height * previewScaleRef.current
-        };
+        const opts: ImageCropDialogConfirmOptions = {};
+        if (noteEnabled) opts.note = note.slice(0, noteMaxLength);
+        if (cropWhiteBorderEnabled) opts.cropWhiteBorder = cropWhiteBorder;
+        const confirmOptions = Object.keys(opts).length > 0 ? opts : undefined;
 
         setIsConfirming(true);
         try {
+            // 自动缩放：不做裁剪，按原图直接上传（等价旧版 confirm 直接回传 file）。
+            if (autoResize) {
+                await onConfirm?.(file, confirmOptions);
+                return;
+            }
+
+            const pixels: Area = croppedAreaPixels ?? {
+                x: 0,
+                y: 0,
+                width: img.width * previewScaleRef.current,
+                height: img.height * previewScaleRef.current
+            };
+
             const blob = await cropImage(
                 img,
                 previewScaleRef.current,
@@ -394,14 +411,7 @@ export function ImageCropDialog({
                 file
             );
 
-            const opts: ImageCropDialogConfirmOptions = {};
-            if (noteEnabled) opts.note = note.slice(0, noteMaxLength);
-            if (cropWhiteBorderEnabled) opts.cropWhiteBorder = cropWhiteBorder;
-
-            await onConfirm?.(
-                blob,
-                Object.keys(opts).length > 0 ? opts : undefined
-            );
+            await onConfirm?.(blob, confirmOptions);
         } finally {
             setIsConfirming(false);
         }
@@ -489,7 +499,19 @@ export function ImageCropDialog({
                             inert={isConfirming}
                             className="bg-muted/60 ring-border/60 relative flex items-center justify-center overflow-hidden rounded-xl border p-2 shadow-inner ring-1 ring-inset"
                         >
-                            {previewSrc && cropperReady ? (
+                            {autoResize ? (
+                                previewSrc ? (
+                                    <img
+                                        src={previewSrc}
+                                        alt={resolvedTitle}
+                                        className="max-h-[clamp(18rem,50vh,34rem)] w-full object-contain"
+                                    />
+                                ) : (
+                                    <div className="flex items-center justify-center">
+                                        <Spinner />
+                                    </div>
+                                )
+                            ) : previewSrc && cropperReady ? (
                                 <div
                                     ref={cropStageRef}
                                     className="animate-in fade-in-0 zoom-in-[0.98] relative w-full overflow-hidden rounded-lg bg-neutral-950 duration-200 ease-out motion-reduce:animate-none"
@@ -730,28 +752,30 @@ export function ImageCropDialog({
                             ) : null}
                         </div>
 
-                        <ImageCropToolbar
-                            model={{
-                                disabled: toolsDisabled,
-                                fitLabel,
-                                fitWhole,
-                                flipH,
-                                flipV,
-                                zoomPercent,
-                                zoomSliderValue
-                            }}
-                            actions={{
-                                flipHorizontal: doFlipH,
-                                flipVertical: doFlipV,
-                                reset,
-                                rotateLeft,
-                                rotateRight,
-                                toggleFit,
-                                zoomIn,
-                                zoomOut,
-                                setZoom: onZoomSlider
-                            }}
-                        />
+                        {autoResize ? null : (
+                            <ImageCropToolbar
+                                model={{
+                                    disabled: toolsDisabled,
+                                    fitLabel,
+                                    fitWhole,
+                                    flipH,
+                                    flipV,
+                                    zoomPercent,
+                                    zoomSliderValue
+                                }}
+                                actions={{
+                                    flipHorizontal: doFlipH,
+                                    flipVertical: doFlipV,
+                                    reset,
+                                    rotateLeft,
+                                    rotateRight,
+                                    toggleFit,
+                                    zoomIn,
+                                    zoomOut,
+                                    setZoom: onZoomSlider
+                                }}
+                            />
+                        )}
 
                         {noteEnabled ? (
                             <Field>
@@ -795,6 +819,24 @@ export function ImageCropDialog({
                 </TooltipProvider>
 
                 <DialogFooter>
+                    {previewSrc ? (
+                        <Field
+                            orientation="horizontal"
+                            className="h-9 w-auto sm:mr-auto"
+                        >
+                            <Checkbox
+                                id="image-crop-auto-resize"
+                                checked={autoResize}
+                                disabled={isConfirming}
+                                onCheckedChange={(value) =>
+                                    setAutoResize(Boolean(value))
+                                }
+                            />
+                            <FieldLabel htmlFor="image-crop-auto-resize">
+                                {t('dialog.image_crop.auto_resize')}
+                            </FieldLabel>
+                        </Field>
+                    ) : null}
                     <Button
                         variant="outline"
                         disabled={isConfirming}

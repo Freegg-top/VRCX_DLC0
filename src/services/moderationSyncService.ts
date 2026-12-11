@@ -51,7 +51,6 @@ export async function refreshModerationSync(
     input: ModerationSyncRefreshInput,
     actingUserId: string | null = null
 ): Promise<ModerationSyncRefreshResult> {
-    // bindings 重生成前，当前包装只接收 `input`，多传的实参会被忽略（运行期无影响）。
     const result = await commands.appModerationSyncRefresh(input, actingUserId);
     publishModerationSyncChange({ ownerUserId: result.userId });
     return result;

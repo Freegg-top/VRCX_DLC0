@@ -1,10 +1,23 @@
+import {
+    closestCenter,
+    DndContext,
+    KeyboardSensor,
+    PointerSensor,
+    useSensor,
+    useSensors,
+    type DragEndEvent
+} from '@dnd-kit/core';
+import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
+import {
+    arrayMove,
+    SortableContext,
+    sortableKeyboardCoordinates,
+    verticalListSortingStrategy
+} from '@dnd-kit/sortable';
 import { PlusIcon, RefreshCwIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { ACCOUNT_ADDED_FADE_CLASS_NAME } from '@/components/accounts/accountAddedFade';
-import { AccountAvatar } from '@/components/accounts/AccountAvatar';
-import { useAccountRealtimeEnabled } from '@/components/accounts/useAccountRealtimeEnabled';
 import { useAccounts } from '@/components/accounts/useAccounts';
 import {
     useMultiAccountEnabled,
@@ -12,8 +25,12 @@ import {
 } from '@/components/accounts/useMultiAccountMode';
 import { SettingsCard } from '@/components/layout/SettingsCard';
 import { cn } from '@/lib/utils';
-import { reloadAccountRegistry } from '@/services/accountRegistryService';
+import {
+    persistAccountOrder,
+    reloadAccountRegistry
+} from '@/services/accountRegistryService';
 import { writeMultiAccountEnabled } from '@/services/multiAccountSettingsService';
+import { toast } from '@/services/toastService';
 import type { AccountRecord } from '@/shared/accounts/identity';
 import { useAccountAddDialogStore } from '@/state/accountAddDialogStore';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
@@ -22,56 +39,44 @@ import { Button } from '@/ui/shadcn/button';
 import { Switch } from '@/ui/shadcn/switch';
 
 import { Field } from '../SettingsField';
+import { SortableAccountRow } from './accounts/SortableAccountRow';
 
 function accountLabel(account: AccountRecord) {
     return account.displayName || account.username || account.userId;
 }
 
-function formatCount(value: number | null) {
-    return value === null ? '—' : String(value);
+/**
+ * 按给定顺序重排账号记录；顺序里未知 / 重复的 id 丢弃，缺失的账号按原顺序补在末尾。
+ * `order` 为 null（没有进行中的排序写回）时直接返回注册表顺序。
+ */
+function applyOrder(
+    accounts: readonly AccountRecord[],
+    order: readonly string[] | null
+): AccountRecord[] {
+    if (!order) {
+        return [...accounts];
+    }
+    const byId = new Map(accounts.map((account) => [account.userId, account]));
+    const ordered: AccountRecord[] = [];
+    for (const userId of order) {
+        const account = byId.get(userId);
+        if (account) {
+            ordered.push(account);
+            byId.delete(userId);
+        }
+    }
+    for (const account of accounts) {
+        if (byId.has(account.userId)) {
+            ordered.push(account);
+        }
+    }
+    return ordered;
 }
 
-/**
- * 单账号「在线」开关（新规格一等公民功能；复用 appAccountRealtimeSettingsGet/Set）。
- *
- * 状态由 useAccountRealtimeEnabled 统一持有：标题栏头像右键菜单的
- * 「设为在线 / 设为离线」与这里共用同一份 store，任一处切换另一处立即跟随。
- * `reloadToken` 变化（手动刷新账号列表）时重新读一次 Rust 侧配置。
- */
-function AccountRealtimeToggle({
-    userId,
-    reloadToken
-}: {
-    userId: string;
-    reloadToken: number;
-}) {
-    const { t } = useTranslation();
-    const { enabled, saving, setEnabled } = useAccountRealtimeEnabled(
-        userId,
-        reloadToken
-    );
-    const controlId = `settings-account-realtime-${userId}`;
-    const label = t('accounts.realtime.toggle_label');
-
+function isSameOrder(left: readonly string[], right: readonly string[]) {
     return (
-        <div className="flex shrink-0 flex-col items-end gap-0.5">
-            <div className="flex items-center gap-2">
-                <label
-                    htmlFor={controlId}
-                    className="text-xs leading-none font-medium"
-                >
-                    {label}
-                </label>
-                <Switch
-                    id={controlId}
-                    data-settings-account-realtime={userId}
-                    aria-label={label}
-                    checked={enabled === true}
-                    disabled={saving}
-                    onCheckedChange={setEnabled}
-                />
-            </div>
-        </div>
+        left.length === right.length &&
+        left.every((userId, index) => userId === right[index])
     );
 }
 
@@ -84,7 +89,10 @@ function AccountRealtimeToggle({
  * 「添加账号」与标题栏 [+] 共用同一个 shell 级对话框。
  * 顶部「多账号模式」总开关关闭时，账号列表降级为单账号样式：
  * 不显示聚焦动作与「在线」开关，头像退回无色环。
- * TODO(阶段③)：完整账号管理页（拖拽排序）替代本卡。
+ *
+ * 多账号 UI 可见时账号行可拖拽排序（指针 + 键盘）：松手后把新顺序写回配置
+ * `accountOrder`（`persistAccountOrder`），注册表 `order` 乐观更新，右栏头像簇 /
+ * 聚合面板成员行 / Feed 来源列等消费方立刻跟随；写回失败回滚到原顺序并弹提示。
  */
 export function SettingsAccountsCard() {
     const { t } = useTranslation();
@@ -105,6 +113,45 @@ export function SettingsAccountsCard() {
     const [refreshing, setRefreshing] = useState(false);
     // 每账号在线开关的重读令牌：手动刷新账号列表时各行重新读一次 Rust 侧配置。
     const [realtimeReloadToken, setRealtimeReloadToken] = useState(0);
+    // 排序写回期间的乐观顺序：写回链排空（成功 → 注册表已是新顺序；失败 → 注册表已回滚）后清空。
+    const [pendingOrder, setPendingOrder] = useState<string[] | null>(null);
+    // 键盘移动后把焦点还给被移动账号的手柄（token 每次 +1，重复移动同一行也生效）。
+    const [focusRequest, setFocusRequest] = useState<{
+        userId: string;
+        token: number;
+    } | null>(null);
+    // 连续排序的写回串行化：连按方向键 / 连拖时后一次写回排在前一次之后，
+    // 避免两次 IPC 交错把旧顺序写回去。
+    const writeChainRef = useRef<Promise<void>>(Promise.resolve());
+    const pendingWritesRef = useRef(0);
+
+    const sensors = useSensors(
+        useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+        useSensor(KeyboardSensor, {
+            coordinateGetter: sortableKeyboardCoordinates
+        })
+    );
+
+    const orderedAccounts = useMemo(
+        () => applyOrder(accounts, pendingOrder),
+        [accounts, pendingOrder]
+    );
+    const itemIds = useMemo(
+        () => orderedAccounts.map((account) => account.userId),
+        [orderedAccounts]
+    );
+    const namesById = useMemo(
+        () =>
+            new Map(
+                orderedAccounts.map((account) => [
+                    account.userId,
+                    accountLabel(account)
+                ])
+            ),
+        [orderedAccounts]
+    );
+    // 单账号 / 总开关关闭时顺序对全应用没有意义：不渲染手柄，保持既有样式。
+    const reorderable = multiAccountUi && orderedAccounts.length > 1;
 
     const refresh = () => {
         setRefreshing(true);
@@ -142,6 +189,65 @@ export function SettingsAccountsCard() {
                 setMultiAccountSaving(false);
             });
     };
+
+    /** 把新顺序写回配置 `accountOrder`；失败回滚到原顺序并给出可读提示。 */
+    const commitOrder = (nextOrder: string[]) => {
+        if (isSameOrder(nextOrder, itemIds)) {
+            return;
+        }
+        // 列表先按新顺序渲染；注册表镜像由 persistAccountOrder 乐观更新，
+        // 全局消费方（右栏头像簇 / 聚合面板 / Feed 来源列）立刻跟随。
+        setPendingOrder(nextOrder);
+        pendingWritesRef.current += 1;
+        writeChainRef.current = writeChainRef.current.then(async () => {
+            try {
+                await persistAccountOrder(nextOrder);
+            } catch (error: unknown) {
+                // 注册表已由 persistAccountOrder 回滚；这里只负责把提示给到用户。
+                console.warn('Failed to persist the account order:', error);
+                toast.add({
+                    type: 'error',
+                    title: t('accounts.settings.reorder_failed')
+                });
+            } finally {
+                pendingWritesRef.current -= 1;
+                if (pendingWritesRef.current === 0) {
+                    setPendingOrder(null);
+                }
+            }
+        });
+    };
+
+    const handleDragEnd = ({ active, over }: DragEndEvent) => {
+        if (!over || active.id === over.id) {
+            return;
+        }
+        const from = itemIds.indexOf(String(active.id));
+        const to = itemIds.indexOf(String(over.id));
+        if (from < 0 || to < 0) {
+            return;
+        }
+        commitOrder(arrayMove(itemIds, from, to));
+    };
+
+    /** 键盘 ↑ / ↓：把某个账号上移 / 下移一行（越界时静默不动）。 */
+    const moveAccount = (userId: string, delta: number) => {
+        const from = itemIds.indexOf(userId);
+        const to = from + delta;
+        if (from < 0 || to < 0 || to >= itemIds.length) {
+            return;
+        }
+        commitOrder(arrayMove(itemIds, from, to));
+        setFocusRequest((current) => ({
+            userId,
+            token: (current?.token ?? 0) + 1
+        }));
+    };
+
+    const announcementName = (id: string | number) =>
+        namesById.get(String(id)) ?? String(id);
+    const announcementPosition = (id: string | number | null | undefined) =>
+        id === null || id === undefined ? 0 : itemIds.indexOf(String(id)) + 1;
 
     return (
         <SettingsCard
@@ -197,90 +303,97 @@ export function SettingsAccountsCard() {
                     onCheckedChange={changeMultiAccount}
                 />
             </Field>
-            {accounts.length === 0 ? (
+            {orderedAccounts.length === 0 ? (
                 <div className="text-muted-foreground rounded-md border border-dashed px-3 py-2 text-sm">
                     {t('accounts.settings.empty')}
                 </div>
             ) : (
-                <div className="flex flex-col">
-                    {accounts.map((account) => {
-                        const identity = identitiesById[account.userId] ?? null;
-                        const name = accountLabel(account);
-                        const isFocused =
-                            multiAccountUi && focusedUserId === account.userId;
-                        return (
-                            <div
-                                key={account.userId}
-                                data-settings-account-row={account.userId}
-                                className={cn(
-                                    'flex items-center gap-3 py-1.5',
-                                    recentlyAddedUserId === account.userId &&
-                                        ACCOUNT_ADDED_FADE_CLASS_NAME
-                                )}
-                            >
-                                <AccountAvatar
+                <DndContext
+                    accessibility={{
+                        container:
+                            typeof document === 'undefined'
+                                ? undefined
+                                : document.body,
+                        announcements: {
+                            onDragStart: ({ active }) =>
+                                t('accounts.settings.reorder_picked_up', {
+                                    name: announcementName(active.id)
+                                }),
+                            onDragOver: ({ active, over }) =>
+                                over
+                                    ? t('accounts.settings.reorder_moved', {
+                                          name: announcementName(active.id),
+                                          position: announcementPosition(
+                                              over.id
+                                          )
+                                      })
+                                    : undefined,
+                            onDragMove: ({ active, over }) =>
+                                over
+                                    ? t('accounts.settings.reorder_moved', {
+                                          name: announcementName(active.id),
+                                          position: announcementPosition(
+                                              over.id
+                                          )
+                                      })
+                                    : undefined,
+                            onDragEnd: ({ active, over }) =>
+                                over
+                                    ? t('accounts.settings.reorder_dropped', {
+                                          name: announcementName(active.id),
+                                          position: announcementPosition(
+                                              over.id
+                                          )
+                                      })
+                                    : undefined,
+                            onDragCancel: ({ active }) =>
+                                t('accounts.settings.reorder_canceled', {
+                                    name: announcementName(active.id)
+                                })
+                        },
+                        screenReaderInstructions: {
+                            draggable: t(
+                                'accounts.settings.reorder_instructions'
+                            )
+                        }
+                    }}
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    modifiers={[restrictToVerticalAxis]}
+                    onDragEnd={handleDragEnd}
+                >
+                    <SortableContext
+                        items={itemIds}
+                        strategy={verticalListSortingStrategy}
+                    >
+                        <div className="flex flex-col">
+                            {orderedAccounts.map((account) => (
+                                <SortableAccountRow
+                                    key={account.userId}
                                     account={account}
-                                    identity={identity}
-                                    size={20}
-                                    ringless={!multiAccountUi}
+                                    identity={
+                                        identitiesById[account.userId] ?? null
+                                    }
+                                    name={accountLabel(account)}
+                                    multiAccountUi={multiAccountUi}
+                                    reorderable={reorderable}
+                                    isFocused={
+                                        multiAccountUi &&
+                                        focusedUserId === account.userId
+                                    }
+                                    recentlyAdded={
+                                        recentlyAddedUserId === account.userId
+                                    }
+                                    realtimeReloadToken={realtimeReloadToken}
+                                    focusRequest={focusRequest}
+                                    onMove={moveAccount}
+                                    onFocusAccount={toggleFocus}
+                                    onRestoreMergedView={restoreMergedView}
                                 />
-                                <div className="flex min-w-0 flex-1 flex-col">
-                                    <span className="truncate text-sm font-medium">
-                                        {name}
-                                    </span>
-                                    <span className="text-muted-foreground truncate text-xs tabular-nums">
-                                        {t('accounts.summary.friends', {
-                                            count: formatCount(
-                                                account.friendCount
-                                            )
-                                        })}
-                                        {' · '}
-                                        {t('accounts.summary.feed', {
-                                            count: formatCount(
-                                                account.feedCount
-                                            )
-                                        })}
-                                        {' · '}
-                                        {t('accounts.summary.unread', {
-                                            count: formatCount(
-                                                account.unreadNotificationCount
-                                            )
-                                        })}
-                                    </span>
-                                </div>
-                                {/* 多账号 UI 可见时所有账号平级给「在线」开关
-                                    （会话账号关掉后由 Rust 轮换自动接管） */}
-                                {multiAccountUi ? (
-                                    <AccountRealtimeToggle
-                                        userId={account.userId}
-                                        reloadToken={realtimeReloadToken}
-                                    />
-                                ) : null}
-                                {/* 聚焦 / 恢复合流只在多账号 UI 可见时提供 */}
-                                {multiAccountUi ? (
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="xs"
-                                        className="h-6 shrink-0 px-2 text-xs"
-                                        aria-pressed={isFocused}
-                                        onClick={() =>
-                                            isFocused
-                                                ? restoreMergedView()
-                                                : toggleFocus(account.userId)
-                                        }
-                                    >
-                                        {isFocused
-                                            ? t('accounts.restore_merged')
-                                            : t('accounts.focus_account', {
-                                                  name
-                                              })}
-                                    </Button>
-                                ) : null}
-                            </div>
-                        );
-                    })}
-                </div>
+                            ))}
+                        </div>
+                    </SortableContext>
+                </DndContext>
             )}
         </SettingsCard>
     );

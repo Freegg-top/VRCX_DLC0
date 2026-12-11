@@ -120,7 +120,9 @@ export function useScreenshotGalleryController({
                 }
                 setStoredGalleryFolder(folder || '');
             })
-            .catch(() => {})
+            .catch((error) => {
+                console.debug('[tools] read gallery folder failed:', error);
+            })
             .finally(() => {
                 if (active) {
                     setIsGalleryFolderPreferenceLoaded(true);
@@ -159,7 +161,9 @@ export function useScreenshotGalleryController({
                 SCREENSHOT_GALLERY_FOLDER_CONFIG_KEY,
                 selectedGalleryFolder
             )
-            .catch(() => {});
+            .catch((error) => {
+                console.debug('[tools] save gallery folder failed:', error);
+            });
     }, [
         isGalleryFolderPreferenceLoaded,
         isGalleryMode,

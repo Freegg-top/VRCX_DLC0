@@ -374,7 +374,12 @@ export function useUserDialogSupplementalData({
                     return mergedStats;
                 });
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[user-dialog] load user game log stats failed:',
+                    error
+                );
+            });
 
         return () => {
             active = false;
@@ -458,7 +463,12 @@ export function useUserDialogSupplementalData({
                     )
                 }));
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[user-dialog] load user friend log history failed:',
+                    error
+                );
+            });
 
         return () => {
             active = false;

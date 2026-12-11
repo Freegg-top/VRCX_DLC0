@@ -71,7 +71,12 @@ async function ensureTauriSubscription(name: string): Promise<UnlistenFn> {
             ) {
                 try {
                     unlisten();
-                } catch {}
+                } catch (error) {
+                    console.debug(
+                        '[tauri/events] unlisten stale subscription failed:',
+                        error
+                    );
+                }
                 if (tauriRegistrations.get(name) === bucket) {
                     tauriRegistrations.delete(name);
                 }
@@ -151,7 +156,12 @@ function offTauriEvent(name: string, handler: TauriEventHandler): void {
         if (registration?.unlisten) {
             try {
                 registration.unlisten();
-            } catch {}
+            } catch (error) {
+                console.debug(
+                    '[tauri/events] unlisten on last handler removal failed:',
+                    error
+                );
+            }
             tauriRegistrations.delete(name);
         }
     }
@@ -167,7 +177,12 @@ export function clearTauriEventListeners(name: string | null = null): void {
             if (registration?.unlisten) {
                 try {
                     registration.unlisten();
-                } catch {}
+                } catch (error) {
+                    console.debug(
+                        '[tauri/events] unlisten while clearing all listeners failed:',
+                        error
+                    );
+                }
             }
         }
         listeners.clear();
@@ -180,7 +195,12 @@ export function clearTauriEventListeners(name: string | null = null): void {
     if (registration?.unlisten) {
         try {
             registration.unlisten();
-        } catch {}
+        } catch (error) {
+            console.debug(
+                '[tauri/events] unlisten while clearing listener failed:',
+                error
+            );
+        }
     }
     tauriRegistrations.delete(name);
 }

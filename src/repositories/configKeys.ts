@@ -81,6 +81,10 @@ export const ConfigKeys = defineConfigKeys({
     hideNicknames: { type: 'bool', default: false },
     showInstanceIdInLocation: { type: 'bool', default: false },
     isAgeGatedInstancesVisible: { type: 'bool', default: true },
+    // 旧版 VRCX_isClosedInstancesVisible：关闭后隐藏世界的已关闭实例。
+    isClosedInstancesVisible: { type: 'bool', default: true },
+    // 旧版 VRCX_instanceUsersSortAlphabetical：实例/房内玩家按显示名排序（默认按进房时间）。
+    instanceUsersSortAlphabetical: { type: 'bool', default: false },
     showUserDialogProfileBackground: { type: 'bool', default: true },
     showUserDialogAvatarFrame: { type: 'bool', default: true },
     showUserDialogProfileEffect: { type: 'bool', default: true },
@@ -139,6 +143,13 @@ export const ConfigKeys = defineConfigKeys({
     autoDeletePrintsFavoriteIds: { type: 'string', default: '[]' },
     saveInstanceStickers: { type: 'bool', default: false },
     saveInstanceEmoji: { type: 'bool', default: false },
+    // 旧版 VRCX_imageCropAutoResize：裁剪对话框跳过手动裁剪，直接上传原图。
+    imageCropAutoResize: { type: 'bool', default: false },
+    // 旧版 VRCX_showConfirmationOnSwitchAvatar：切换当前模型前先弹确认框。
+    showConfirmationOnSwitchAvatar: { type: 'bool', default: false },
+    // 旧版 VRCX_showVrcEmojis / VRCX_showVrcStickers：库存表情/贴纸是否包含 VRChat 官方（非 UGC）条目。
+    showVrcEmojis: { type: 'bool', default: false },
+    showVrcStickers: { type: 'bool', default: false },
     avatarRemoteDatabase: { type: 'bool', default: true },
     screenshotHelper: { type: 'bool', default: true },
     screenshotHelperModifyFilename: { type: 'bool', default: false },
@@ -156,6 +167,8 @@ export const ConfigKeys = defineConfigKeys({
     // ── Settings - Integrations ──────────────────────
     youtubeAPI: { type: 'bool', default: false },
     youtubeAPIKey: { type: 'string', default: '' },
+    // 旧版 VRCX_hideYoutubeBotErrorPrompt：不再提示 YouTube「登录确认」拦截错误。
+    hideYoutubeBotErrorPrompt: { type: 'bool', default: false },
     translationAPI: { type: 'bool', default: false },
     translationAPIKey: { type: 'string', default: '' },
     translationAPIType: { type: 'string', default: 'google' },
@@ -288,6 +301,8 @@ export const ConfigKeys = defineConfigKeys({
     FriendLocationViewMode: { type: 'string', default: 'people' },
     groupCalendarShowFeaturedEvents: { type: 'bool', default: false },
     toolsRecentList: { type: 'string', default: '[]' },
+    // 旧版 VRCX_toolsCategoryCollapsed：工具页各分类的折叠状态（JSON：{ [分类 key]: boolean }）。
+    toolsCategoryCollapsed: { type: 'string', default: '{}' },
     boopRecentEmojis: { type: 'string', default: '[]' },
     screenshotGalleryFolder: { type: 'string', default: '' },
 

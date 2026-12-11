@@ -21,7 +21,12 @@ export function useHighlightedCode(value: string, language: string) {
                     setLoaded({ language, highlighter: next });
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[highlighted-code] load highlighter failed:',
+                    error
+                );
+            });
 
         return () => {
             cancelled = true;

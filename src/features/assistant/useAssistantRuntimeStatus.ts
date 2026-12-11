@@ -22,7 +22,9 @@ export function useAssistantRuntimeStatus(): AssistantRuntimeStatus | null {
                     setStatus(next);
                 }
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug('[assistant] load runtime status failed:', error);
+            });
         return () => {
             active = false;
         };

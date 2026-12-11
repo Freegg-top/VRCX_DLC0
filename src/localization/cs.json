@@ -3541,7 +3541,13 @@
                     "table_density_standard": "Standardní",
                     "table_density_compact": "Kompaktní",
                     "table_entries_settings": "Nastavení počtu položek v tabulce",
-                    "table_entries_settings_description": "Určuje, kolik položek se načítá do seznamů a výsledků vyhledávání."
+                    "table_entries_settings_description": "Určuje, kolik položek se načítá do seznamů a výsledků vyhledávání.",
+                    "closed_instances": "Show Closed Instances",
+                    "closed_instances_description": "Show instances that have been closed. When disabled, closed instances are hidden from the world instance list.",
+                    "sort_instance_users_by": "Sort Users in Instance by",
+                    "sort_instance_users_by_description": "Sort instance and in-room players alphabetically; when disabled they keep the order they joined.",
+                    "sort_instance_users_by_time": "Time in Instance",
+                    "sort_instance_users_by_alphabet": "Name"
                 },
                 "display": {
                     "header": "Zobrazení"
@@ -3938,7 +3944,9 @@
                         "header": "YouTube API",
                         "enable": "Povolit",
                         "youtube_api_key": "Klíč YouTube API",
-                        "enable_tooltip": "Načítá názvy videí pro použití v GameLogu a délku pro ukazatel průběhu v overlayi"
+                        "enable_tooltip": "Načítá názvy videí pro použití v GameLogu a délku pro ukazatel průběhu v overlayi",
+                        "hide_bot_error_prompt": "Hide YouTube bot error prompt",
+                        "hide_bot_error_prompt_description": "Stop prompting when videos fail with the \"Sign in to confirm\" error (VRCVideoCacher can fix it)."
                     },
                     "translation_api": {
                         "header": "Překlad obsahu",
@@ -4042,6 +4050,10 @@
                         "description": "Smaže nejstarší neoblíbené tisky VRChat, pokud seznam tisků překročí limit.",
                         "limit": "Zachovat nejvýše",
                         "limit_description": "Povolený rozsah je 30–60. Oblíbené tisky se nikdy nemažou. Do oblíbených můžete přidat maximálně o 5 méně, než je tento limit."
+                    },
+                    "launch_commands": {
+                        "show_confirmation_on_switch_avatar_enable": "Confirm Before Switching Avatars",
+                        "show_confirmation_on_switch_avatar_tooltip": "When disabled, VRCX will not ask for confirmation before switching avatars."
                     }
                 }
             },
@@ -5838,7 +5850,10 @@
                 "block_avatar_title": "Zablokovat avatara?",
                 "unblock_avatar_title": "Odblokovat avatara?",
                 "block": "Zablokovat",
-                "unblock": "Odblokovat"
+                "unblock": "Odblokovat",
+                "confirm_switch_avatar_title": "Switch avatar?",
+                "confirm_switch_avatar_description": "Your current avatar will be changed.",
+                "confirm_switch_avatar_confirm": "Switch"
             },
             "dynamic": {
                 "use_value_as_your_vrchat_fallback_avatar": "Použít {value} jako váš záložní avatar VRChat?",
@@ -6446,7 +6461,11 @@
             },
             "crop_image": "Potvrdit nahrání",
             "locked_title": "Nahrané obrázky jsou dočasně uzamčené",
-            "locked_description": "Zůstávají uložené. Po připojení k VRC+ je můžeš znovu používat."
+            "locked_description": "Zůstávají uložené. Po připojení k VRC+ je můžeš znovu používat.",
+            "show_vrc_emojis": "Show VRChat emojis",
+            "show_vrc_emojis_description": "Show VRChat's own emojis in the emoji panel and inventory (when disabled only your uploaded emojis are shown).",
+            "show_vrc_stickers": "Show VRChat stickers",
+            "show_vrc_stickers_description": "Show VRChat's own stickers in the inventory (when disabled only your uploaded stickers are shown)."
         },
         "inventory": {
             "header": "Inventář",
@@ -6503,7 +6522,8 @@
             "zoom_level": "Úroveň přiblížení",
             "mode_fit": "Přepnout na režim Přizpůsobit",
             "mode_free": "Přepnout na volný režim",
-            "reset": "Resetovat"
+            "reset": "Resetovat",
+            "auto_resize": "Auto fit image"
         },
         "gallery_select": {
             "none": "Žádné"
@@ -7371,7 +7391,9 @@
         "disable_feed_persistence": "Přestat ukládat historii Zdroje? Zdroj začne prázdným živým zobrazením a v analýzách založených na historii zůstane trvalá mezera. Postranní panel přátel a další funkce v reálném čase zůstanou dostupné.",
         "delete_vrc_registry": "Smazat stávající nastavení registru VRChat?",
         "clear_cache": "Vymazat celou mezipaměť VRChat?",
-        "cancel_group_transfer": "Are you sure you want to cancel the pending transfer of this group?"
+        "cancel_group_transfer": "Are you sure you want to cancel the pending transfer of this group?",
+        "youtube_bot_error_title": "YouTube video failed to load",
+        "youtube_bot_error": "YouTube is blocking video playback with a \"Sign in to confirm\" error. VRCVideoCacher can fix this, would you like to open its Steam store page?"
     },
     "prompt": {
         "totp": {
@@ -8468,7 +8490,15 @@
             "empty": "Zatím žádné uložené účty.",
             "master_toggle_label": "Režim více účtů",
             "master_toggle_description": "Při uložení dvou a více účtů zobrazí sloučené zobrazení, zaměření účtu a přepínač „Online“ pro každý účet.",
-            "master_toggle_disabled_hint": "Vypnuto: aplikace se zobrazí jako jeden účet (bez sloučeného zobrazení, zaměření a přepínačů Online)."
+            "master_toggle_disabled_hint": "Vypnuto: aplikace se zobrazí jako jeden účet (bez sloučeného zobrazení, zaměření a přepínačů Online).",
+            "reorder_handle": "Reorder {name}",
+            "reorder_role": "sortable",
+            "reorder_instructions": "Press Space to pick up, use the arrow keys to move, Space to drop and Esc to cancel. You can also press the Up or Down arrow to move an account one row.",
+            "reorder_picked_up": "Picked up {name}",
+            "reorder_moved": "{name} moved to position {position}",
+            "reorder_dropped": "Dropped {name}, order saved",
+            "reorder_canceled": "Reordering {name} canceled",
+            "reorder_failed": "Failed to save the account order, the previous order was restored"
         },
         "summary": {
             "friends": "Přátelé {count}",

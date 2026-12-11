@@ -487,7 +487,12 @@ function registerWorldOpenShare(worldId: string): void {
         return;
     }
 
-    commands.appWorldOpenRegister(normalizedWorldId).catch(() => {});
+    commands.appWorldOpenRegister(normalizedWorldId).catch((error) => {
+        console.debug(
+            '[world-profile-repository] register world open failed:',
+            error
+        );
+    });
 }
 
 async function getAllWorldsByUser({

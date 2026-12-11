@@ -53,8 +53,8 @@ const CHUNK_EVENT = 'dlcx-watch-chunk';
 /**
  * 后端命令契约 (名字与 Rust 侧一字不差: app_dlcx_watch_start / app_dlcx_watch_stop)。
  *
- * bindings.ts 尚未重生成时这两个命令在类型上缺失, 这里只做窄类型投影,
- * 不改 bindings.ts; 运行时仍按「命令不存在」兜底为连接失败。
+ * bindings 已重生成, 这两个命令在类型上就位; 这里保留窄类型投影, 不改 bindings.ts;
+ * 运行时仍按「命令不存在」兜底为连接失败。
  */
 type DlcxWatchCommands = {
     appDlcxWatchStart: (

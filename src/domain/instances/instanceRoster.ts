@@ -324,6 +324,26 @@ export function mergeInstanceUsers(...sources: unknown[]): InstanceRosterRow[] {
     return Array.from(rowsByKey.values());
 }
 
+/**
+ * 实例/房内玩家排序。
+ *
+ * `alphabetical` 打开时按显示名升序（对应旧版 `instanceUsersSortAlphabetical`）；
+ * 关闭时保持来源顺序（运行时名单本身即进房先后），不做重排，避免改动现有默认行为。
+ */
+export function sortInstanceUserRows<Row extends { displayName?: unknown }>(
+    rows: readonly Row[],
+    alphabetical: boolean
+): Row[] {
+    if (!alphabetical) {
+        return [...rows];
+    }
+    return [...rows].sort((left, right) =>
+        String(left.displayName ?? '').localeCompare(
+            String(right.displayName ?? '')
+        )
+    );
+}
+
 export function isSameInstanceLocation(left: unknown, right: unknown): boolean {
     const leftTag = firstText(left);
     const rightTag = firstText(right);

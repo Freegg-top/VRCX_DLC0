@@ -311,7 +311,12 @@ export async function sendBoopReplyNotification({
     });
     unwrapNotificationActionOutcome(outcome);
     if (emoji) {
-        await recordRecentBoopEmoji(emoji).catch(() => {});
+        await recordRecentBoopEmoji(emoji).catch((error) => {
+            console.debug(
+                '[notification-action] record recent boop emoji failed:',
+                error
+            );
+        });
     }
 }
 

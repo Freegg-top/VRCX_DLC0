@@ -198,9 +198,19 @@ export function useActivityJourneyFeed(
                         setPhotos(next);
                     }
                 })
-                .catch(() => {});
+                .catch((error) => {
+                    console.debug(
+                        '[activity] load journey photos failed:',
+                        error
+                    );
+                });
         });
-        void startScreenshotLibraryScan(false).catch(() => {});
+        void startScreenshotLibraryScan(false).catch((error) => {
+            console.debug(
+                '[activity] start screenshot library scan failed:',
+                error
+            );
+        });
         return unsubscribe;
     }, [screenshotsAvailable]);
 

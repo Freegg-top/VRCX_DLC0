@@ -71,7 +71,12 @@ export function isImageDecoded(src: string) {
 export function preloadImages(sources: readonly string[]) {
     for (const src of sources) {
         if (src) {
-            decodeImage(src).catch(() => {});
+            decodeImage(src).catch((error) => {
+                console.debug(
+                    '[image-decode-cache] preload image decode failed:',
+                    error
+                );
+            });
         }
     }
 }

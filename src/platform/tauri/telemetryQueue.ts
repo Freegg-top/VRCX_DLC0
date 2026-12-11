@@ -11,7 +11,12 @@ function flushTelemetryEvents(): void {
     flushTimer = null;
     const events = pendingEvents;
     pendingEvents = [];
-    void invokeTauri(TELEMETRY_RECORD_COMMAND, { events }).catch(() => {});
+    void invokeTauri(TELEMETRY_RECORD_COMMAND, { events }).catch((error) => {
+        console.debug(
+            '[telemetry-queue] flush telemetry events failed:',
+            error
+        );
+    });
 }
 
 export function queueTelemetryEvent(event: TelemetryClientEvent): void {

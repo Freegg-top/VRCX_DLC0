@@ -19,7 +19,12 @@ export function useDashboardStoreState() {
     const dashboard = dashboards.find((entry) => entry.id === id) || null;
 
     useEffect(() => {
-        ensureDashboardsLoaded().catch(() => {});
+        ensureDashboardsLoaded().catch((error) => {
+            console.debug(
+                '[dashboard] ensure dashboards loaded failed:',
+                error
+            );
+        });
     }, []);
 
     return {

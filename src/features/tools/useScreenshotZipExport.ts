@@ -44,7 +44,12 @@ export function useScreenshotZipExport() {
                 ),
                 cancelLabel: t('common.actions.cancel'),
                 onCancel: () => {
-                    commands.appCancelScreenshotExport().catch(() => {});
+                    commands.appCancelScreenshotExport().catch((error) => {
+                        console.debug(
+                            '[tools] cancel screenshot export failed:',
+                            error
+                        );
+                    });
                 }
             });
             session.progressToast.update(progress);

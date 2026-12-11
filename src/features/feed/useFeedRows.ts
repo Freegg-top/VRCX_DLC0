@@ -480,7 +480,12 @@ export function useFeedRows({
                     return changed ? nextNamesById : current;
                 });
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[feed] resolve game log display names failed:',
+                    error
+                );
+            });
         return () => {
             active = false;
         };
@@ -566,7 +571,7 @@ export function useFeedRows({
                     } catch (error) {
                         // 单个账号失败不影响其它账号的展示。
                         console.warn(
-                            `Failed to query feed rows for ${ownerUserId}:`,
+                            `[feed] aggregate feed query missed rows for account ${ownerUserId}:`,
                             error
                         );
                         return { ownerUserId, rows: [], failed: true };

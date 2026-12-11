@@ -1,12 +1,21 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const renderedInstanceIds = vi.hoisted((): string[] => []);
 const mocks = vi.hoisted(() => ({
     createOptions: new Promise<unknown>(() => {}),
-    renderedTags: [] as unknown[][]
+    renderedTags: [] as unknown[][],
+    getBool: vi.fn(),
+    setBool: vi.fn()
+}));
+
+vi.mock('@/repositories/configRepository', () => ({
+    default: {
+        getBool: mocks.getBool,
+        setBool: mocks.setBool
+    }
 }));
 
 vi.mock('react-i18next', async (importOriginal) => ({
@@ -29,12 +38,17 @@ vi.mock('@/repositories/vrchatInstanceRepository', () => ({
     default: { getInstanceCreateOptions: () => mocks.createOptions }
 }));
 
-vi.mock('@/components/instances/InstanceActionBar', () => ({
-    InstanceActionBar: ({ instance }: { instance: { id: string } }) => {
-        renderedInstanceIds.push(instance.id);
-        return null;
-    }
-}));
+vi.mock('@/components/instances/InstanceActionBar', async () => {
+    const React = await import('react');
+    return {
+        InstanceActionBar: ({ instance }: { instance: { id: string } }) => {
+            renderedInstanceIds.push(instance.id);
+            return React.createElement('span', {
+                'data-instance-id': instance.id
+            });
+        }
+    };
+});
 
 vi.mock('@/components/instances/CurrentInstanceBadge', () => ({
     CurrentInstanceBadge: () => null
@@ -131,11 +145,63 @@ function renderPanel(rows: WorldDialogInstanceRow[]) {
 }
 
 describe('WorldDialogInstancesPanel', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.getBool.mockResolvedValue(true);
+        mocks.setBool.mockResolvedValue(null);
+    });
+
     afterEach(() => {
         cleanup();
         renderedInstanceIds.length = 0;
         mocks.renderedTags.length = 0;
         mocks.createOptions = new Promise(() => {});
+    });
+
+    it('hides closed instances when the closed instances preference is off', async () => {
+        mocks.getBool.mockResolvedValue(false);
+        const [openRow, closedRow] = buildRows(1);
+        const { container } = render(
+            renderPanel([
+                openRow!,
+                {
+                    ...closedRow!,
+                    id: 'closed',
+                    ref: { closedAt: '2026-11-10T00:00:00Z' }
+                }
+            ])
+        );
+
+        await waitFor(() =>
+            expect(
+                container.querySelector('[data-instance-id="closed"]')
+            ).toBeNull()
+        );
+        expect(container.querySelector('[data-instance-id="1"]')).toBeTruthy();
+        expect(mocks.getBool).toHaveBeenCalledWith(
+            'VRCX_isClosedInstancesVisible',
+            true
+        );
+    });
+
+    it('keeps closed instances visible while the preference is on', async () => {
+        const [openRow, closedRow] = buildRows(1);
+        const { container } = render(
+            renderPanel([
+                openRow!,
+                {
+                    ...closedRow!,
+                    id: 'closed',
+                    ref: { closedAt: '2026-11-10T00:00:00Z' }
+                }
+            ])
+        );
+
+        await waitFor(() =>
+            expect(
+                container.querySelector('[data-instance-id="closed"]')
+            ).toBeTruthy()
+        );
     });
 
     it('labels vibes with their original name and offers the translation as a hint', async () => {

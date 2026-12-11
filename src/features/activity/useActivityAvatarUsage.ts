@@ -62,7 +62,12 @@ export function useActivityAvatarUsage(
                     }
                 });
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[activity] resolve avatar usage profiles failed:',
+                    error
+                );
+            });
 
         return () => {
             active = false;

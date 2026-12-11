@@ -8,7 +8,7 @@ import type {
     FriendWorldsSort
 } from '@/platform/tauri/bindings';
 import { commands } from '@/platform/tauri/bindings';
-import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { getOwnerDataScope } from '@/state/ownerDataScope';
@@ -107,7 +107,7 @@ export function useFriendWorldsPageController(): FriendWorldsPageController {
         let active = true;
         setLoading(true);
         setError(null);
-        callWithOptionalOwnerScope(
+        callWithOwnerScope(
             commands.appFriendWorlds,
             getOwnerDataScope(),
             selectedFriendId,

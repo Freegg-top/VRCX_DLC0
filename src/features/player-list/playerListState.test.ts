@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
     PLAYER_LIST_COLUMN_IDS,
     DEFAULT_PLAYER_LIST_SORTING,
+    defaultPlayerListSorting,
     PLAYER_LIST_STORAGE_KEY,
     playerListMutualBadgeWeight,
     readPersistedPlayerListState,
@@ -11,6 +12,26 @@ import {
     sanitizePlayerListSorting,
     writePersistedPlayerListState
 } from './playerListState';
+
+describe('defaultPlayerListSorting', () => {
+    it('sorts the player list by display name when instance users sort alphabetically', () => {
+        expect(defaultPlayerListSorting(true)).toEqual([
+            { id: 'displayName', desc: false }
+        ]);
+        expect(defaultPlayerListSorting(false)).toEqual(
+            DEFAULT_PLAYER_LIST_SORTING
+        );
+        expect(sanitizePlayerListSorting(null, true)).toEqual([
+            { id: 'displayName', desc: false }
+        ]);
+    });
+
+    it('keeps a saved sorting choice over the alphabetical default', () => {
+        expect(
+            sanitizePlayerListSorting([{ id: 'timer', desc: true }], true)
+        ).toEqual([{ id: 'timer', desc: true }]);
+    });
+});
 
 describe('playerListState', () => {
     beforeEach(() => {

@@ -49,6 +49,7 @@ import {
     toolCatalogDropId,
     toolsPageCategories
 } from './toolsPageHelpers';
+import { useToolsCategoryCollapsedState } from './useToolsCategoryCollapsedState';
 import { useToolStatusSummaries } from './useToolStatusSummaries';
 
 function useToolsQuickAccessState() {
@@ -81,7 +82,12 @@ function useToolsQuickAccessState() {
             const nextKeys = normalizeQuickAccessToolKeys(value);
             configRepository
                 .setString(quickAccessConfigKey, JSON.stringify(nextKeys))
-                .catch(() => {});
+                .catch((error) => {
+                    console.debug(
+                        '[tools] save quick access tool keys failed:',
+                        error
+                    );
+                });
             return nextKeys;
         });
     }
@@ -127,6 +133,7 @@ function useRecentTools(availableToolMap: Map<string, ToolDefinition>) {
 export function useToolsPageState() {
     const navigate = useNavigate();
     const { t, i18n } = useTranslation();
+    useToolsCategoryCollapsedState();
     const hostCapabilities = useRuntimeStore((state) => state.hostCapabilities);
     const dashboards = useDashboardStore((state) => state.dashboards);
     const preferencesHydrated = usePreferencesStore(
@@ -215,7 +222,9 @@ export function useToolsPageState() {
     );
 
     useEffect(() => {
-        ensureDashboardsLoaded().catch(() => {});
+        ensureDashboardsLoaded().catch((error) => {
+            console.debug('[tools] ensure dashboards loaded failed:', error);
+        });
     }, []);
 
     useEffect(() => {
@@ -236,9 +245,13 @@ export function useToolsPageState() {
             setNavHiddenKeys(model.hiddenKeys);
         }
 
-        loadModel().catch(() => {});
+        loadModel().catch((error) => {
+            console.debug('[tools] load nav layout failed:', error);
+        });
         const handleNavLayoutUpdated = () => {
-            loadModel().catch(() => {});
+            loadModel().catch((error) => {
+                console.debug('[tools] reload nav layout failed:', error);
+            });
         };
         window.addEventListener(
             NAV_LAYOUT_UPDATED_EVENT,

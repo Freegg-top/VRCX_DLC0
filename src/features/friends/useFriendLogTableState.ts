@@ -113,7 +113,12 @@ export function useFriendLogTableState({
                         : { ...current, pageSize: resolvedActivePageSize }
                 );
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[friends] load friend log table state failed:',
+                    error
+                );
+            });
         return () => {
             active = false;
         };

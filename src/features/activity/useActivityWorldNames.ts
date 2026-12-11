@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { commands } from '@/platform/tauri/bindings';
 import worldProfileRepository from '@/repositories/worldProfileRepository';
-import { callWithOptionalOwnerScope } from '@/shared/accounts/ownerDataScope';
+import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';
 import { getOwnerDataScope } from '@/state/ownerDataScope';
 
 import { resolveMissingEntities } from './resolveMissingEntities';
@@ -36,7 +36,7 @@ export function useActivityWorldNames(
             setSummaries((previous) => new Map(previous).set(id, value));
         };
 
-        void callWithOptionalOwnerScope(
+        void callWithOwnerScope(
             commands.appWorldSummariesGet,
             getOwnerDataScope(),
             ids
@@ -62,7 +62,9 @@ export function useActivityWorldNames(
                 }
                 setSummaries((previous) => new Map([...previous, ...resolved]));
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug('[activity] resolve world names failed:', error);
+            });
 
         const pending = ids.filter((id) => !resolvedRef.current.has(id));
         void resolveMissingEntities({

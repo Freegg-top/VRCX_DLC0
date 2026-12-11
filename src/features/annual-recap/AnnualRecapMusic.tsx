@@ -252,7 +252,9 @@ export function RecapMusic({
             return;
         }
         if (playing) {
-            void element.play().catch(() => {});
+            void element.play().catch((error) => {
+                console.debug('[annual-recap] play music failed:', error);
+            });
         } else {
             element.pause();
         }

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+    act,
     cleanup,
     fireEvent,
     render,
@@ -29,10 +30,21 @@ const registryMocks = vi.hoisted(() => ({
     ensureAccountRegistryLoaded: vi.fn(() => Promise.resolve()),
     reloadAccountRegistry: vi.fn(() => Promise.resolve()),
     refreshAccountSyncStates: vi.fn(() => Promise.resolve()),
-    startAccountSyncStatusWatch: vi.fn(() => () => {})
+    startAccountSyncStatusWatch: vi.fn(() => () => {}),
+    persistAccountOrder: vi.fn((order: readonly string[]) =>
+        Promise.resolve([...order])
+    )
 }));
 
 vi.mock('@/services/accountRegistryService', () => registryMocks);
+
+// 排序写回失败的提示走 toast（断言用，不渲染真实 toast 管理器）。
+const toastMocks = vi.hoisted(() => ({
+    add: vi.fn(() => 'toast-id'),
+    close: vi.fn()
+}));
+
+vi.mock('@/services/toastService', () => ({ toast: toastMocks }));
 
 // 单账号实时通道开关：按 (userId, enabled) 记录调用，默认关。
 const realtimeMocks = vi.hoisted(() => ({
@@ -96,6 +108,69 @@ function seedRegistry(accounts: AccountRecord[]) {
     });
 }
 
+/** 行高（px）：拖拽测试里给 jsdom 补上真实的行矩形。 */
+const ROW_HEIGHT = 40;
+
+/**
+ * jsdom 的 getBoundingClientRect 一律返回 0×0，dnd-kit 的碰撞检测就没法算。
+ * 这里按 DOM 顺序给账号行造矩形（行 i → top = i × 40）。
+ */
+function stubRowRects() {
+    return vi
+        .spyOn(Element.prototype, 'getBoundingClientRect')
+        .mockImplementation(function getBoundingClientRect(this: Element) {
+            const row = this.closest('[data-settings-account-row]');
+            if (row?.parentElement) {
+                const index = Array.from(row.parentElement.children).indexOf(
+                    row
+                );
+                return new DOMRect(0, index * ROW_HEIGHT, 320, ROW_HEIGHT);
+            }
+            return new DOMRect(0, 0, 320, ROW_HEIGHT * 2);
+        });
+}
+
+/** jsdom 没有 PointerEvent：用 MouseEvent 伪造（dnd-kit 只读 clientX/Y、button、isPrimary）。 */
+function dispatchPointer(
+    type: 'pointerdown' | 'pointermove' | 'pointerup',
+    target: EventTarget,
+    clientY: number
+) {
+    const event = new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        button: 0,
+        clientX: 10,
+        clientY
+    });
+    Object.defineProperty(event, 'isPrimary', { value: true });
+    act(() => {
+        target.dispatchEvent(event);
+    });
+}
+
+function rowOrder(container: HTMLElement) {
+    return Array.from(
+        container.querySelectorAll('[data-settings-account-row]')
+    ).map((row) => row.getAttribute('data-settings-account-row'));
+}
+
+/**
+ * 模拟真实 `persistAccountOrder`：先乐观更新注册表镜像的 order，再异步落库。
+ * 失败用例单独覆盖成 reject（不碰 store，模拟「写配置失败 + 服务侧回滚」）。
+ */
+function applyOrderToRegistry(order: readonly string[]) {
+    const registry = useAccountRegistryStore.getState();
+    useAccountRegistryStore.getState().setAccountRegistry({
+        accounts: registry.accounts,
+        identities: registry.identities,
+        order: [...order],
+        activeSessionUserId: registry.activeSessionUserId
+    });
+    return Promise.resolve([...order]);
+}
+
 describe('SettingsAccountsCard', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -107,6 +182,9 @@ describe('SettingsAccountsCard', () => {
         );
         multiAccountMocks.writeMultiAccountEnabled.mockImplementation(
             (enabled: boolean) => Promise.resolve(enabled)
+        );
+        registryMocks.persistAccountOrder.mockImplementation(
+            (order: readonly string[]) => applyOrderToRegistry(order)
         );
         useMultiAccountStore.getState().resetMultiAccountSettings();
         useAccountRealtimeStore.getState().resetAccountRealtime();
@@ -406,5 +484,153 @@ describe('SettingsAccountsCard', () => {
                 '[data-setting-id="social.accounts.multi-account"]'
             )
         ).not.toBeNull();
+    });
+
+    // —— 账号顺序：拖拽 / 键盘排序 ——
+    it('renders a drag handle on every row when two or more accounts are saved', () => {
+        seedRegistry([record('usr_self'), record('usr_other')]);
+        const { container } = render(<SettingsAccountsCard />);
+
+        expect(
+            container.querySelectorAll('[data-settings-account-handle]')
+        ).toHaveLength(2);
+        expect(
+            container
+                .querySelector('[data-settings-account-handle="usr_self"]')
+                ?.getAttribute('aria-label')
+        ).toBe('accounts.settings.reorder_handle');
+        // 现有功能不回退：在线开关 / 聚焦动作仍在。
+        expect(
+            container.querySelector(
+                '[data-settings-account-realtime="usr_other"]'
+            )
+        ).not.toBeNull();
+        expect(
+            screen.getAllByRole('button', { name: 'accounts.focus_account' })
+        ).toHaveLength(2);
+    });
+
+    it('hides the drag handle when only one account is saved', () => {
+        seedRegistry([record('usr_self')]);
+        const { container } = render(<SettingsAccountsCard />);
+
+        expect(
+            container.querySelector('[data-settings-account-handle]')
+        ).toBeNull();
+        expect(registryMocks.persistAccountOrder).not.toHaveBeenCalled();
+    });
+
+    it('hides the drag handle when the multi-account master switch is off', () => {
+        seedRegistry([record('usr_self'), record('usr_other')]);
+        useMultiAccountStore.getState().setEnabled(false);
+        const { container } = render(<SettingsAccountsCard />);
+
+        expect(
+            container.querySelector('[data-settings-account-handle]')
+        ).toBeNull();
+        // 列表保持现状：账号行照常列出。
+        expect(rowOrder(container)).toEqual(['usr_self', 'usr_other']);
+    });
+
+    it('moves an account down / up with the keyboard and persists the order', async () => {
+        seedRegistry([record('usr_self'), record('usr_other')]);
+        const { container } = render(<SettingsAccountsCard />);
+        const handle = container.querySelector<HTMLElement>(
+            '[data-settings-account-handle="usr_self"]'
+        ) as HTMLElement;
+
+        fireEvent.keyDown(handle, { key: 'ArrowDown' });
+
+        // 列表立刻按新顺序渲染，焦点仍停在被移动账号的手柄上。
+        expect(rowOrder(container)).toEqual(['usr_other', 'usr_self']);
+        expect(document.activeElement).toBe(handle);
+        await waitFor(() => {
+            expect(registryMocks.persistAccountOrder).toHaveBeenCalledWith([
+                'usr_other',
+                'usr_self'
+            ]);
+        });
+
+        fireEvent.keyDown(handle, { key: 'ArrowUp' });
+
+        expect(rowOrder(container)).toEqual(['usr_self', 'usr_other']);
+        await waitFor(() => {
+            expect(registryMocks.persistAccountOrder).toHaveBeenLastCalledWith([
+                'usr_self',
+                'usr_other'
+            ]);
+        });
+        // 写回完成后顺序保持（注册表镜像已是新顺序）。
+        await waitFor(() => {
+            expect(rowOrder(container)).toEqual(['usr_self', 'usr_other']);
+        });
+    });
+
+    it('ignores keyboard moves that would leave the list', () => {
+        seedRegistry([record('usr_self'), record('usr_other')]);
+        const { container } = render(<SettingsAccountsCard />);
+        const handle = container.querySelector<HTMLElement>(
+            '[data-settings-account-handle="usr_self"]'
+        ) as HTMLElement;
+
+        fireEvent.keyDown(handle, { key: 'ArrowUp' });
+
+        expect(registryMocks.persistAccountOrder).not.toHaveBeenCalled();
+        expect(rowOrder(container)).toEqual(['usr_self', 'usr_other']);
+    });
+
+    it('persists the new order after a pointer drag', async () => {
+        seedRegistry([record('usr_self'), record('usr_other')]);
+        const rects = stubRowRects();
+        try {
+            const { container } = render(<SettingsAccountsCard />);
+            const handle = container.querySelector<HTMLElement>(
+                '[data-settings-account-handle="usr_self"]'
+            ) as HTMLElement;
+
+            dispatchPointer('pointerdown', handle, 10);
+            // 超过 6px 激活阈值后开始拖拽，再把第一行拖到第二行的位置。
+            dispatchPointer('pointermove', document, 20);
+            dispatchPointer('pointermove', document, 60);
+            dispatchPointer('pointerup', document, 60);
+
+            await waitFor(() => {
+                expect(registryMocks.persistAccountOrder).toHaveBeenCalledWith([
+                    'usr_other',
+                    'usr_self'
+                ]);
+            });
+            // 写回完成后顺序保持。
+            await waitFor(() => {
+                expect(rowOrder(container)).toEqual(['usr_other', 'usr_self']);
+            });
+        } finally {
+            rects.mockRestore();
+        }
+    });
+
+    it('rolls the list back and shows a readable error when the write fails', async () => {
+        registryMocks.persistAccountOrder.mockRejectedValue(new Error('boom'));
+        seedRegistry([record('usr_self'), record('usr_other')]);
+        const { container } = render(<SettingsAccountsCard />);
+        const handle = container.querySelector<HTMLElement>(
+            '[data-settings-account-handle="usr_self"]'
+        ) as HTMLElement;
+
+        fireEvent.keyDown(handle, { key: 'ArrowDown' });
+        expect(rowOrder(container)).toEqual(['usr_other', 'usr_self']);
+
+        await waitFor(() => {
+            expect(toastMocks.add).toHaveBeenCalledWith({
+                type: 'error',
+                title: 'accounts.settings.reorder_failed'
+            });
+        });
+        // 写回失败 → 回到原顺序（不静默停留在「看起来排好了」的状态）。
+        await waitFor(() => {
+            expect(rowOrder(container)).toEqual(['usr_self', 'usr_other']);
+        });
+        // 手柄仍可用（写回失败不锁死排序）。
+        expect(handle.hasAttribute('disabled')).toBe(false);
     });
 });

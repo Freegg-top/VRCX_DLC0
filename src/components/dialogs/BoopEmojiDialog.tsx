@@ -21,6 +21,7 @@ import {
     resolveInventoryName
 } from '@/domain/entities/inventory';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
+import { useConfigBoolPreference } from '@/lib/useConfigPreference';
 import { cn } from '@/lib/utils';
 import vrchatMediaRepository, {
     type InventoryItemRecord
@@ -129,13 +130,18 @@ async function fetchCustomEmojis(): Promise<BoopEmojiChoice[]> {
         : [];
 }
 
-async function fetchInventoryEmojis(): Promise<BoopEmojiChoice[]> {
+async function fetchInventoryEmojis(
+    showVrcEmojis: boolean
+): Promise<BoopEmojiChoice[]> {
+    // 「显示 VRC 表情」关闭时只留 UGC 条目，打开时 VRChat 官方表情一并列出（旧版语义）。
     const { items } = await vrchatMediaRepository.collectInventoryItems({
         types: ['emoji'],
-        notFlags: ['ugc'],
         archived: false
     });
-    return items.map(normalizeInventoryEmoji).filter((emoji) => emoji !== null);
+    const rows = showVrcEmojis
+        ? items
+        : items.filter((item) => item.flags?.includes('ugc'));
+    return rows.map(normalizeInventoryEmoji).filter((emoji) => emoji !== null);
 }
 
 function useEmojiRows(
@@ -349,6 +355,10 @@ export function BoopEmojiDialog({
 }: BoopEmojiDialogProps) {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const [showVrcEmojis] = useConfigBoolPreference(
+        'VRCX_showVrcEmojis',
+        false
+    );
     const [choice, setChoice] = useState<BoopEmojiChoice | null>(null);
     const [emojiSource, setEmojiSource] = useState<EmojiSource>('default');
     const [sending, setSending] = useState(false);
@@ -358,7 +368,11 @@ export function BoopEmojiDialog({
         fetchCustomEmojis,
         open && isLocalUserVrcPlusSupporter
     );
-    const inventory = useEmojiRows(fetchInventoryEmojis, open);
+    const fetchInventory = useCallback(
+        () => fetchInventoryEmojis(showVrcEmojis),
+        [showVrcEmojis]
+    );
+    const inventory = useEmojiRows(fetchInventory, open);
 
     useEffect(() => {
         if (open) {

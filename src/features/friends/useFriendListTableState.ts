@@ -103,7 +103,12 @@ export function useFriendListTableState({
                     pageSize: resolvedActivePageSize
                 }));
             })
-            .catch(() => {});
+            .catch((error) => {
+                console.debug(
+                    '[friends] load friend list table state failed:',
+                    error
+                );
+            });
         return () => {
             active = false;
         };

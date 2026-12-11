@@ -206,7 +206,12 @@ export async function sendBoopToUser({
             : {})
     });
     if (emoji) {
-        await recordRecentBoopEmoji(emoji).catch(() => {});
+        await recordRecentBoopEmoji(emoji).catch((error) => {
+            console.debug(
+                '[invite-delivery] record recent boop emoji failed:',
+                error
+            );
+        });
     }
     return response;
 }

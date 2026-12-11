@@ -3674,7 +3674,13 @@
                     "table_density_standard": "標準",
                     "table_density_compact": "緊湊",
                     "table_entries_settings": "表格最大列數",
-                    "table_entries_settings_description": "控制清單與搜尋載入的項目數量。"
+                    "table_entries_settings_description": "控制清單與搜尋載入的項目數量。",
+                    "closed_instances": "顯示已關閉實例",
+                    "closed_instances_description": "顯示已關閉的房間。關閉後，已關閉的房間會從世界的房間列表中隱藏。",
+                    "sort_instance_users_by": "房間玩家排序規則",
+                    "sort_instance_users_by_description": "按字母排序實例與房內玩家；關閉時保持進房先後。",
+                    "sort_instance_users_by_time": "時間",
+                    "sort_instance_users_by_alphabet": "字母順序"
                 },
                 "display": {
                     "header": "顯示"
@@ -4071,7 +4077,9 @@
                         "header": "YouTube API",
                         "enable": "啟用",
                         "youtube_api_key": "YouTube API 金鑰",
-                        "enable_tooltip": "擷取影片標題，以便與 GameLog 搭配使用，並擷取時間長度，以便覆蓋進度條"
+                        "enable_tooltip": "擷取影片標題，以便與 GameLog 搭配使用，並擷取時間長度，以便覆蓋進度條",
+                        "hide_bot_error_prompt": "隱藏 YouTube Bot 錯誤提示",
+                        "hide_bot_error_prompt_description": "不再提示因「登入確認」導致的影片載入失敗（VRCVideoCacher 可修復）。"
                     },
                     "translation_api": {
                         "header": "內容翻譯",
@@ -4175,6 +4183,10 @@
                         "description": "當 VRChat 拍立得數量超過設定上限時，自動刪除最舊且未收藏的拍立得。",
                         "limit": "最多保留",
                         "limit_description": "允許範圍為 30～60。已收藏的拍立得永遠不會被刪除。可收藏的拍立得數量最多比此上限少 5 張。"
+                    },
+                    "launch_commands": {
+                        "show_confirmation_on_switch_avatar_enable": "切換模型前顯示確認對話框",
+                        "show_confirmation_on_switch_avatar_tooltip": "關閉後，切換模型時 VRCX 將不會彈至前景要求確認。"
                     }
                 }
             },
@@ -5990,7 +6002,10 @@
                 "block_avatar_title": "封鎖角色？",
                 "unblock_avatar_title": "解除封鎖角色？",
                 "block": "封鎖",
-                "unblock": "解除封鎖"
+                "unblock": "解除封鎖",
+                "confirm_switch_avatar_title": "切換模型？",
+                "confirm_switch_avatar_description": "將切換你目前使用的模型。",
+                "confirm_switch_avatar_confirm": "切換"
             },
             "dynamic": {
                 "use_value_as_your_vrchat_fallback_avatar": "將 {value} 設為你的 VRChat 備用角色？",
@@ -6611,7 +6626,11 @@
             },
             "crop_image": "確認上傳",
             "locked_title": "已上傳的圖片暫時鎖定",
-            "locked_description": "圖片仍會保留，加入 VRC+ 後即可恢復使用。"
+            "locked_description": "圖片仍會保留，加入 VRC+ 後即可恢復使用。",
+            "show_vrc_emojis": "顯示 VRChat 表情",
+            "show_vrc_emojis_description": "在表情面板與庫存中顯示 VRChat 官方表情（關閉時僅顯示自己上傳的表情）。",
+            "show_vrc_stickers": "顯示 VRChat 貼紙",
+            "show_vrc_stickers_description": "在庫存中顯示 VRChat 官方貼紙（關閉時僅顯示自己上傳的貼紙）。"
         },
         "inventory": {
             "header": "庫存",
@@ -6668,7 +6687,8 @@
             "zoom_level": "縮放等級",
             "mode_fit": "切換為適應模式",
             "mode_free": "切換為自由模式",
-            "reset": "重設"
+            "reset": "重設",
+            "auto_resize": "自動調整影像"
         },
         "gallery_select": {
             "none": "無"
@@ -7536,7 +7556,9 @@
         "disable_feed_persistence": "確定停止儲存好友動態歷史嗎？好友動態會從空白即時狀態開始，依賴歷史的分析將留下永久空缺；好友側邊欄與其他即時功能仍可使用。",
         "delete_vrc_registry": "要刪除現有的 VRChat 登錄檔設定嗎？",
         "clear_cache": "要清除所有 VRChat 快取嗎？",
-        "cancel_group_transfer": "確定要取消該群組正在進行的轉讓嗎？"
+        "cancel_group_transfer": "確定要取消該群組正在進行的轉讓嗎？",
+        "youtube_bot_error_title": "YouTube 影片載入失敗",
+        "youtube_bot_error": "YouTube 正在阻止影片播放，出現「登入確認」錯誤。VRCVideoCacher 可以修復這個問題，要開啟它的 Steam 商店頁面嗎？"
     },
     "prompt": {
         "totp": {
@@ -8662,7 +8684,15 @@
             "empty": "尚無已儲存的帳號。",
             "master_toggle_label": "多帳號模式",
             "master_toggle_description": "儲存兩個及以上帳號時，顯示合流檢視、帳號聚焦與每帳號「在線」開關。",
-            "master_toggle_disabled_hint": "已關閉：全應用程式按單帳號顯示（無合流檢視、聚焦與在線開關）。"
+            "master_toggle_disabled_hint": "已關閉：全應用程式按單帳號顯示（無合流檢視、聚焦與在線開關）。",
+            "reorder_handle": "拖曳排序：{name}",
+            "reorder_role": "可排序",
+            "reorder_instructions": "按空格鍵拿起，方向鍵移動，空格鍵放下，Esc 取消。也可以直接按上下方向鍵上移或下移。",
+            "reorder_picked_up": "已拿起 {name}",
+            "reorder_moved": "{name} 移到第 {position} 位",
+            "reorder_dropped": "{name} 已放下，順序已儲存",
+            "reorder_canceled": "已取消 {name} 的排序",
+            "reorder_failed": "儲存帳號順序失敗，已恢復原順序"
         },
         "summary": {
             "friends": "好友 {count}",

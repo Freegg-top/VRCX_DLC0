@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { SettingsCard } from '@/components/layout/SettingsCard';
+import { useConfigBoolPreference } from '@/lib/useConfigPreference';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { Button } from '@/ui/shadcn/button';
 import { Input } from '@/ui/shadcn/input';
@@ -37,6 +38,9 @@ export function SettingsIntegrationsTab() {
         onOpenAvatarProviderDialog
     } = integrations;
     const { t } = useTranslation();
+    // 机器级偏好：不进 preferencesStore，直接读写配置并广播变更。
+    const [hideYoutubeBotErrorPrompt, setHideYoutubeBotErrorPrompt] =
+        useConfigBoolPreference('VRCX_hideYoutubeBotErrorPrompt', false);
     const setSystemHostOpen = useRuntimeStore(
         (state) => state.setSystemHostOpen
     );
@@ -358,6 +362,20 @@ export function SettingsIntegrationsTab() {
                     >
                         {t('common.actions.configure')}
                     </Button>
+                </Field>
+                <Field
+                    settingId="integrations.youtube.bot-error-prompt"
+                    label={t(
+                        'view.settings.advanced.advanced.youtube_api.hide_bot_error_prompt'
+                    )}
+                    description={t(
+                        'view.settings.advanced.advanced.youtube_api.hide_bot_error_prompt_description'
+                    )}
+                >
+                    <Switch
+                        checked={hideYoutubeBotErrorPrompt}
+                        onCheckedChange={setHideYoutubeBotErrorPrompt}
+                    />
                 </Field>
             </SettingsCard>
 

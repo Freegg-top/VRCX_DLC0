@@ -197,6 +197,13 @@ defineCard(
             descriptionKey:
                 'view.settings.advanced.advanced_ui.behavior.focus_on_join_description',
             prefKey: 'focusVrchatOnJoin'
+        },
+        {
+            key: 'confirm-avatar-switch',
+            labelKey:
+                'view.settings.advanced.advanced.launch_commands.show_confirmation_on_switch_avatar_enable',
+            descriptionKey:
+                'view.settings.advanced.advanced.launch_commands.show_confirmation_on_switch_avatar_tooltip'
         }
     ]
 );
@@ -361,6 +368,12 @@ defineCard('interface', 'display', 'view.settings.appearance.display.header', [
         prefKey: 'isAgeGatedInstancesVisible'
     },
     {
+        key: 'closed-instances',
+        labelKey: 'view.settings.appearance.appearance.closed_instances',
+        descriptionKey:
+            'view.settings.appearance.appearance.closed_instances_description'
+    },
+    {
         key: 'show-mutual-friends-badge',
         labelKey:
             'view.settings.appearance.player_list.show_mutual_friends_badge',
@@ -399,6 +412,13 @@ defineCard(
                 'view.settings.appearance.appearance.table_entries_settings',
             descriptionKey:
                 'view.settings.appearance.appearance.table_entries_settings_description'
+        },
+        {
+            key: 'instance-users-sort',
+            labelKey:
+                'view.settings.appearance.appearance.sort_instance_users_by',
+            descriptionKey:
+                'view.settings.appearance.appearance.sort_instance_users_by_description'
         }
     ]
 );
@@ -1090,6 +1110,11 @@ defineCard(
             labelKey:
                 'view.settings.advanced.advanced.save_instance_stickers_to_file.description',
             prefKey: 'saveInstanceStickers'
+        },
+        {
+            key: 'show-vrc-stickers',
+            labelKey: 'dialog.gallery_icons.show_vrc_stickers',
+            descriptionKey: 'dialog.gallery_icons.show_vrc_stickers_description'
         }
     ]
 );
@@ -1104,6 +1129,11 @@ defineCard(
             labelKey:
                 'view.settings.advanced.advanced.save_instance_emoji_to_file.description',
             prefKey: 'saveInstanceEmoji'
+        },
+        {
+            key: 'show-vrc-emojis',
+            labelKey: 'dialog.gallery_icons.show_vrc_emojis',
+            descriptionKey: 'dialog.gallery_icons.show_vrc_emojis_description'
         }
     ]
 );
@@ -1300,6 +1330,13 @@ defineCard(
             key: 'api-key',
             labelKey:
                 'view.settings.advanced.advanced.youtube_api.youtube_api_key'
+        },
+        {
+            key: 'bot-error-prompt',
+            labelKey:
+                'view.settings.advanced.advanced.youtube_api.hide_bot_error_prompt',
+            descriptionKey:
+                'view.settings.advanced.advanced.youtube_api.hide_bot_error_prompt_description'
         }
     ]
 );
