@@ -985,6 +985,8 @@
         "settings": "設定",
         "expand_nav": "ナビを展開",
         "collapse_nav": "ナビを折りたたむ",
+        "pin_nav": "ナビを固定",
+        "unpin_nav": "ナビの固定を解除",
         "toggle_theme": "テーマを切り替える",
         "explore_instances": "Explore Instances"
     },
@@ -994,6 +996,7 @@
         "update_downloading": "ダウンロード中",
         "update_downloaded": "再起動",
         "mark_all_read": "すべてを既読にする",
+        "peek_on_hover": "折りたたみ時にホバーで展開",
         "edit_dashboard": "ダッシュボードを編集",
         "delete_dashboard": "ダッシュボードを削除",
         "custom_nav": {
@@ -3221,7 +3224,12 @@
                 "interaction": {
                     "header": "インタラクション",
                     "auto_decline_friend_requests": "会ったことのない人のフレンドリクエストを自動で断る",
-                    "auto_decline_friend_requests_description": "VRCX_DLC0 のゲームログに相手と同じインスタンスにいた記録がない場合、フレンドリクエストを自動で断ります。VRCX_DLC0 を使う前やゲームログをオフにしていた間の出会いは記録されないため、会ったことのある人でも断ってしまうことがあります。"
+                    "auto_decline_friend_requests_description": "VRCX_DLC0 のゲームログに相手と同じインスタンスにいた記録がない場合、フレンドリクエストを自動で断ります。VRCX_DLC0 を使う前やゲームログをオフにしていた間の出会いは記録されないため、会ったことのある人でも断ってしまうことがあります。",
+                    "auto_decline_group_invites": "グループへの招待を自動で断る",
+                    "auto_decline_group_invites_description": "グループへの招待が届いたら自動で断ります。VRChat で「断る」を押したときと同じです。VRCX_DLC0 を起動していない間に届いた招待はそのままです。",
+                    "auto_decline_group_invites_off": "オフ",
+                    "auto_decline_group_invites_non_friends": "フレンド以外から",
+                    "auto_decline_group_invites_everyone": "すべての人から"
                 },
                 "favorites": {
                     "header": "お気に入り"
@@ -3303,7 +3311,11 @@
             "interface": {
                 "navigation": {
                     "header": "ナビゲーション",
-                    "show_new_dashboard_button": "新しいダッシュボードのボタンを表示"
+                    "show_new_dashboard_button": "新しいダッシュボードのボタンを表示",
+                    "collapse_mode": "ナビの折りたたみ方",
+                    "collapse_mode_hover": "ホバーで展開",
+                    "collapse_mode_icons": "アイコンのみ",
+                    "collapse_mode_description": "ホバーで展開：アイコンバーにマウスを乗せるとナビ全体を表示し、下のボタンで固定・固定解除します。アイコンのみ：アイコンだけを表示し、下のボタンでナビを展開・折りたたみます。"
                 },
                 "lists_tables": {
                     "header": "リストとテーブル"
@@ -4672,8 +4684,8 @@
             "contributors": "コントリビューター",
             "contributors_error": "コントリビューター一覧を読み込めませんでした。",
             "thanks": "翻訳、テスト、不具合報告、アイデアの一つひとつがコミュニティから届いています。ありがとうございます。",
-            "fork_notice": "VRCX_DLC0 は Map1en による VRCX-0 の改版で、同じ GPL-3.0 ライセンスで提供されます。",
-            "upstream_link": "VRCX-0 の GitHub",
+            "fork_notice": "VRCX_DLC0 は Map1en による VRCX_DLC0 の改版で、同じ GPL-3.0 ライセンスで提供されます。",
+            "upstream_link": "VRCX_DLC0 の GitHub",
             "links": "リンク",
             "link_github": "GitHub",
             "link_issues": "Issues",
@@ -4805,16 +4817,28 @@
             "title": "参加中のグループ",
             "description": "参加しているグループを整理します。ゲーム内での並び順、プロフィールでの公開範囲、退出をここで変更できます。",
             "group_count": "グループ {count} 件",
-            "edit_mode": "編集",
-            "exit_edit_mode": "完了",
+            "group_by": "分類方法",
+            "group_by_ownership": "作成・参加別",
+            "group_by_visibility": "公開範囲別",
+            "reorder_mode": "並べ替え",
+            "reorder_done": "完了",
+            "reorder_title": "ゲーム内の並び順",
             "section_own": "自分のグループ",
             "section_joined": "参加したグループ",
+            "section_visible": "全員に表示",
+            "section_friends": "フレンドに表示",
+            "section_hidden": "非表示",
             "section_pending": "招待と参加リクエスト",
             "section_blocked": "ブロック中のグループ",
-            "order_hint": "グループをドラッグして、VRChat 内での表示順を変更します。",
+            "order_hint": "ドラッグで並べ替えるか、先頭・末尾へ移動します。「完了」を押すと保存されます。",
+            "order_search_hint": "検索中は先頭・末尾への移動のみできます。",
+            "move_to_top": "先頭へ移動",
+            "move_to_bottom": "末尾へ移動",
+            "drag_handle": "ドラッグして {name} を並べ替え",
             "order_game_running": "VRChat が起動中です。並び順の変更はゲーム終了時に上書きされることがあります。",
             "order_unavailable": "並び順を変更できません：{reason}",
             "order_unavailable_reason_fallback": "この環境では VRChat の設定を読み込めません。",
+            "order_load_failed": "ゲーム内の並び順を読み込めませんでした。",
             "order_save_failed": "ゲーム内の並び順を保存できませんでした。",
             "row_actions": "グループの操作",
             "leave": "退出",
@@ -6626,6 +6650,21 @@
             "loading_gallery_description": "インデックス済みのスクリーンショット一覧を読み込んでいます。",
             "gallery_load_failed": "スクリーンショットギャラリーの読み込みに失敗しました",
             "scan_failed": "スクリーンショットライブラリのスキャンに失敗しました",
+            "external_directories": {
+                "title": "外部フォルダー",
+                "on_demand_hint": "OneDrive などのクラウドストレージと同期しているフォルダーは、スキャン時に写真がすべてこのコンピューターにダウンロードされます。",
+                "overlaps_primary": "VRChat の写真フォルダーと重なっているため使用していません",
+                "offline": "オフライン",
+                "remove_directory": "{{path}} のスクリーンショットライブラリへの登録を解除",
+                "remove": "解除",
+                "scan_running": "スクリーンショットのスキャンが終わるまでお待ちください。",
+                "add": "フォルダーを追加",
+                "overlaps": "既存のスクリーンショットフォルダーと親子関係にないフォルダーを選んでください。",
+                "unavailable": "選択したフォルダーにアクセスできません。",
+                "failed": "外部フォルダーを更新できませんでした。",
+                "original_unavailable": "フォルダーがオフラインのため、元の写真を開けません。",
+                "badge": "外部"
+            },
             "thumbnail_failed": "サムネイルを表示できません",
             "hide_details": "画像情報を隠す",
             "show_details": "画像情報を表示",

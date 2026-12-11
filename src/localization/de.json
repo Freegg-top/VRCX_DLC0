@@ -990,6 +990,8 @@
         "settings": "Einstellungen",
         "expand_nav": "Navigation erweitern",
         "collapse_nav": "Navigation einklappen",
+        "pin_nav": "Navigation anheften",
+        "unpin_nav": "Navigation lösen",
         "toggle_theme": "Design wechseln",
         "explore_instances": "Explore Instances"
     },
@@ -999,6 +1001,7 @@
         "update_downloading": "Lädt herunter",
         "update_downloaded": "Neu starten",
         "mark_all_read": "Alle als gelesen markieren",
+        "peek_on_hover": "Eingeklappt beim Überfahren ausklappen",
         "edit_dashboard": "Dashboard bearbeiten",
         "delete_dashboard": "Dashboard löschen",
         "custom_nav": {
@@ -3234,7 +3237,12 @@
                 "interaction": {
                     "header": "Interaktion",
                     "auto_decline_friend_requests": "Freundschaftsanfragen von Unbekannten automatisch ablehnen",
-                    "auto_decline_friend_requests_description": "Lehnt eine Freundschaftsanfrage ab, wenn das Spielprotokoll von VRCX_DLC0 keinen gemeinsamen Instanzaufenthalt mit dem Absender enthält. Begegnungen vor der Nutzung von VRCX_DLC0 oder bei ausgeschaltetem Spielprotokoll sind nicht erfasst, daher kann auch jemand abgelehnt werden, den du schon getroffen hast."
+                    "auto_decline_friend_requests_description": "Lehnt eine Freundschaftsanfrage ab, wenn das Spielprotokoll von VRCX_DLC0 keinen gemeinsamen Instanzaufenthalt mit dem Absender enthält. Begegnungen vor der Nutzung von VRCX_DLC0 oder bei ausgeschaltetem Spielprotokoll sind nicht erfasst, daher kann auch jemand abgelehnt werden, den du schon getroffen hast.",
+                    "auto_decline_group_invites": "Gruppeneinladungen automatisch ablehnen",
+                    "auto_decline_group_invites_description": "Lehnt Gruppeneinladungen direkt beim Eingang ab, genau wie „Ablehnen“ in VRChat. Einladungen, die eingehen, während VRCX_DLC0 nicht läuft, bleiben unberührt.",
+                    "auto_decline_group_invites_off": "Aus",
+                    "auto_decline_group_invites_non_friends": "Von Nicht-Freunden",
+                    "auto_decline_group_invites_everyone": "Von allen"
                 },
                 "favorites": {
                     "header": "Favoriten"
@@ -3316,7 +3324,11 @@
             "interface": {
                 "navigation": {
                     "header": "Navigation",
-                    "show_new_dashboard_button": "Neue Dashboard-Schaltfläche anzeigen"
+                    "show_new_dashboard_button": "Neue Dashboard-Schaltfläche anzeigen",
+                    "collapse_mode": "Eingeklappte Navigation",
+                    "collapse_mode_hover": "Beim Überfahren ausklappen",
+                    "collapse_mode_icons": "Nur Symbole",
+                    "collapse_mode_description": "Beim Überfahren ausklappen: Verweilt der Mauszeiger auf der Symbolleiste, erscheint die vollständige Navigation; die untere Schaltfläche heftet sie an oder löst sie. Nur Symbole: Es werden nur Symbole angezeigt; die untere Schaltfläche klappt die Navigation aus oder ein."
                 },
                 "lists_tables": {
                     "header": "Listen & Tabellen"
@@ -4685,8 +4697,8 @@
             "contributors": "Mitwirkende",
             "contributors_error": "Die Liste der Mitwirkenden konnte nicht geladen werden.",
             "thanks": "Jede Übersetzung, jeder Test, jeder Fehlerbericht und jede Idee kommt aus der Community. Vielen Dank.",
-            "fork_notice": "VRCX_DLC0 ist eine bearbeitete Ausgabe von VRCX-0 von Map1en, veröffentlicht unter derselben GPL-3.0-Lizenz.",
-            "upstream_link": "VRCX-0 auf GitHub",
+            "fork_notice": "VRCX_DLC0 ist eine bearbeitete Ausgabe von VRCX_DLC0 von Map1en, veröffentlicht unter derselben GPL-3.0-Lizenz.",
+            "upstream_link": "VRCX_DLC0 auf GitHub",
             "links": "Links",
             "link_github": "GitHub",
             "link_issues": "Issues",
@@ -4822,16 +4834,28 @@
             "title": "Meine Gruppen",
             "description": "Verwalte die Gruppen, denen du beigetreten bist: die Reihenfolge im Spiel, die Sichtbarkeit in deinem Profil und Austritte.",
             "group_count": "{count} Gruppe(n)",
-            "edit_mode": "Bearbeiten",
-            "exit_edit_mode": "Fertig",
+            "group_by": "Gliedern nach",
+            "group_by_ownership": "Eigene / beigetretene",
+            "group_by_visibility": "Nach Sichtbarkeit",
+            "reorder_mode": "Sortieren",
+            "reorder_done": "Fertig",
+            "reorder_title": "Reihenfolge im Spiel festlegen",
             "section_own": "Eigene Gruppen",
             "section_joined": "Beigetretene Gruppen",
+            "section_visible": "Für alle sichtbar",
+            "section_friends": "Für Freunde sichtbar",
+            "section_hidden": "Ausgeblendet",
             "section_pending": "Einladungen & Anfragen",
             "section_blocked": "Blockierte Gruppen",
-            "order_hint": "Ziehe die Gruppen, um ihre Anzeigereihenfolge in VRChat festzulegen.",
+            "order_hint": "Ziehe Gruppen oder verschiebe sie ganz nach oben oder unten. Änderungen werden mit „Fertig“ gespeichert.",
+            "order_search_hint": "Während der Suche lassen sich Gruppen nur ganz nach oben oder unten verschieben.",
+            "move_to_top": "Ganz nach oben",
+            "move_to_bottom": "Ganz nach unten",
+            "drag_handle": "{name} per Ziehen verschieben",
             "order_game_running": "VRChat läuft. Änderungen an der Reihenfolge können beim Beenden des Spiels überschrieben werden.",
             "order_unavailable": "Gruppenreihenfolge nicht verfügbar: {reason}",
             "order_unavailable_reason_fallback": "Die VRChat-Einstellungen können auf diesem System nicht gelesen werden.",
+            "order_load_failed": "Die Gruppenreihenfolge im Spiel konnte nicht gelesen werden.",
             "order_save_failed": "Die Gruppenreihenfolge konnte nicht gespeichert werden.",
             "row_actions": "Gruppenaktionen",
             "leave": "Verlassen",
@@ -6608,6 +6632,21 @@
             "loading_gallery_description": "Die indizierte Screenshot-Liste wird gelesen.",
             "gallery_load_failed": "Screenshot-Galerie konnte nicht geladen werden",
             "scan_failed": "Screenshot-Bibliothek konnte nicht gescannt werden",
+            "external_directories": {
+                "title": "Externe Ordner",
+                "on_demand_hint": "Wird der Ordner mit OneDrive oder einem anderen Cloud-Speicher synchronisiert, lädt der Scan alle Fotos darin auf diesen Computer herunter.",
+                "overlaps_primary": "Überschneidet sich mit dem VRChat-Fotoordner, wird nicht verwendet",
+                "offline": "Offline",
+                "remove_directory": "{{path}} aus der Screenshot-Bibliothek entfernen",
+                "remove": "Entfernen",
+                "scan_running": "Warte, bis der Scan abgeschlossen ist.",
+                "add": "Ordner hinzufügen",
+                "overlaps": "Wähle einen Ordner, der weder über noch unter einem vorhandenen Screenshot-Ordner liegt.",
+                "unavailable": "Der ausgewählte Ordner ist nicht verfügbar.",
+                "failed": "Externe Ordner konnten nicht aktualisiert werden.",
+                "original_unavailable": "Der Ordner ist offline. Das Originalfoto ist nicht verfügbar.",
+                "badge": "Extern"
+            },
             "thumbnail_failed": "Vorschaubild nicht verfügbar",
             "hide_details": "Bildinformationen ausblenden",
             "show_details": "Bildinformationen einblenden",

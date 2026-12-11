@@ -782,6 +782,16 @@ mod tests {
         ) -> Result<(String, VrchatRequest)> {
             Ok((String::new(), fake_request(endpoint, "notifications")))
         }
+
+        fn notification_respond(
+            &self,
+            endpoint: String,
+            _notification_id: String,
+            _response_type: String,
+            _response_data: Value,
+        ) -> Result<(String, VrchatRequest)> {
+            Ok((String::new(), fake_request(endpoint, "notifications")))
+        }
     }
 
     /// 聚焦副账号：远端取数走 acting 发送器、跳过活跃会话的 stale 硬门，

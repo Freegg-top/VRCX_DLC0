@@ -212,13 +212,17 @@ describe('my groups aggregate lock', () => {
         await act(async () => {
             await Promise.resolve();
         });
+        await act(async () => {
+            await result.current.enterReorderMode();
+        });
         act(() => {
-            result.current.enterEditMode();
+            result.current.moveGroup('grp_a', 'grp_b');
         });
         await act(async () => {
-            await result.current.moveGroup('grp_a', 'grp_b');
+            await result.current.saveReorder();
         });
 
+        expect(result.current.reorderMode).toBe(false);
         expect(commandMocks.appVrchatGroupOrderSet).not.toHaveBeenCalled();
     });
 

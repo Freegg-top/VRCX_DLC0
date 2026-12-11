@@ -127,7 +127,7 @@ impl DesktopDataDirRuntime {
         let directory = app_paths::app_data_dir_state(&self.resolution)?;
         if configured_data_dir_differs(&directory) {
             return Err(vrcx_0_application_core::Error::Custom(
-                "Restart VRCX-0 before changing the data directory again.".into(),
+                "Restart VRCX_DLC0 before changing the data directory again.".into(),
             )
             .into());
         }

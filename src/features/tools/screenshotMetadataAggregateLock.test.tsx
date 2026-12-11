@@ -51,6 +51,8 @@ function renderViewer() {
             canNavigatePrev={false}
             canNavigateNext={false}
             isDetailsVisible={false}
+            readOnly={false}
+            offline={false}
             isFavorite={false}
             isVrcPlusSupporter
             isUploadingScreenshot={false}

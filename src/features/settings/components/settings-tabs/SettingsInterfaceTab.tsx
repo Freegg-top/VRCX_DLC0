@@ -29,6 +29,7 @@ export function SettingsInterfaceTab() {
             isAgeGatedInstancesVisible: state.isAgeGatedInstancesVisible,
             showMutualFriendsBadge: state.showMutualFriendsBadge,
             showNewDashboardButton: state.showNewDashboardButton,
+            navPeekOnHover: state.navPeekOnHover,
             dtHour12: state.dtHour12,
             dtIsoFormat: state.dtIsoFormat,
             weekStartsOn: state.weekStartsOn,
@@ -58,6 +59,7 @@ export function SettingsInterfaceTab() {
         onAgeGatedInstancesVisibleChange,
         onShowMutualFriendsBadgeChange,
         onShowNewDashboardButtonChange,
+        onNavPeekOnHoverChange,
         onOpenTablePageSizes,
         onOpenTableLimits,
         onHour12Change,
@@ -101,6 +103,7 @@ export function SettingsInterfaceTab() {
                 }
                 onShowMutualFriendsBadgeChange={onShowMutualFriendsBadgeChange}
                 onShowNewDashboardButtonChange={onShowNewDashboardButtonChange}
+                onNavPeekOnHoverChange={onNavPeekOnHoverChange}
                 onOpenTablePageSizes={onOpenTablePageSizes}
                 onOpenTableLimits={onOpenTableLimits}
                 onHour12Change={onHour12Change}

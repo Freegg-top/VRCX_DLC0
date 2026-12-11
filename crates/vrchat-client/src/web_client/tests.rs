@@ -156,14 +156,14 @@ fn accepts_cookie_store_with_vrchat_domain() {
 
 #[test]
 fn builds_user_agent_with_version() {
-    assert_eq!(build_vrcx_user_agent("2.9.2"), "VRCX-0/2.9.2");
-    assert_eq!(build_vrcx_user_agent("  2.9.2  "), "VRCX-0/2.9.2");
+    assert_eq!(build_vrcx_user_agent("2.9.2"), "VRCX_DLC0/2.9.2");
+    assert_eq!(build_vrcx_user_agent("  2.9.2  "), "VRCX_DLC0/2.9.2");
 }
 
 #[test]
 fn builds_user_agent_without_version_when_empty() {
-    assert_eq!(build_vrcx_user_agent(""), "VRCX-0");
-    assert_eq!(build_vrcx_user_agent("   "), "VRCX-0");
+    assert_eq!(build_vrcx_user_agent(""), "VRCX_DLC0");
+    assert_eq!(build_vrcx_user_agent("   "), "VRCX_DLC0");
 }
 
 async fn capture_request_head() -> (std::net::SocketAddr, tokio::task::JoinHandle<String>) {
@@ -209,7 +209,7 @@ async fn transport_sends_owned_user_agent_and_ignores_request_override() -> Resu
     assert_eq!(response, (200, "ok".into()));
     assert!(captured
         .lines()
-        .any(|line| line.eq_ignore_ascii_case("user-agent: VRCX-0/2.9.2")));
+        .any(|line| line.eq_ignore_ascii_case("user-agent: VRCX_DLC0/2.9.2")));
     assert!(!captured.contains("caller-override"));
     Ok(())
 }
@@ -230,7 +230,7 @@ async fn external_transport_sends_fixed_version_instead_of_app_version() -> Resu
         assert_eq!(response, (200, "ok".into()));
         assert!(captured
             .lines()
-            .any(|line| line.eq_ignore_ascii_case("user-agent: VRCX-0/2.0.0")));
+            .any(|line| line.eq_ignore_ascii_case("user-agent: VRCX_DLC0/2.0.0")));
         assert!(!captured.contains("2.9.2"));
         assert!(!captured.contains("caller-override"));
     }

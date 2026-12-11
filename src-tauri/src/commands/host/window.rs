@@ -350,7 +350,7 @@ pub fn app__open_devtools(app_handle: AppHandle) -> Result<(), AppError> {
 pub async fn app__restart_application(app_handle: AppHandle) -> Result<(), AppError> {
     #[cfg(debug_assertions)]
     {
-        tracing::warn!("app__restart_application ignored in dev build; restart VRCX-0 manually");
+        tracing::warn!("app__restart_application ignored in dev build; restart VRCX_DLC0 manually");
         let _ = app_handle;
         Ok(())
     }
@@ -583,6 +583,25 @@ pub(crate) fn default_desktop_notification_sound() -> &'static str {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         "message-new-instant"
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
+    {
+        "Default"
+    }
+}
+
+pub(crate) fn queue_ready_notification_sound() -> &'static str {
+    #[cfg(target_os = "windows")]
+    {
+        "Reminder"
+    }
+    #[cfg(target_os = "macos")]
+    {
+        "Glass"
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        "alarm-clock-elapsed"
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
     {

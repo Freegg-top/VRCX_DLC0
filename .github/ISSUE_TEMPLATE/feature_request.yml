@@ -6,7 +6,7 @@ body:
     - type: markdown
       attributes:
           value: |
-              Got an idea? We'd love to hear it!
+              Got an idea? We'd love to hear it! VRCX_DLC0 is already a pretty complete toolbox (building on years of VRCX experience). Please only suggest features you genuinely find meaningful and that people would actually use.
 
     - type: textarea
       attributes:

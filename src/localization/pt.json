@@ -990,6 +990,8 @@
         "settings": "Configurações",
         "expand_nav": "Expandir navegação",
         "collapse_nav": "Recolher navegação",
+        "pin_nav": "Fixar Navegação",
+        "unpin_nav": "Desafixar Navegação",
         "toggle_theme": "Alternar Tema",
         "explore_instances": "Explore Instances"
     },
@@ -999,6 +1001,7 @@
         "update_downloading": "Baixando",
         "update_downloaded": "Reiniciar",
         "mark_all_read": "Marcar Tudo como Lido",
+        "peek_on_hover": "Expandir ao Passar o Cursor Quando Recolhida",
         "edit_dashboard": "Editar Painel",
         "delete_dashboard": "Excluir Painel",
         "custom_nav": {
@@ -3234,7 +3237,12 @@
                 "interaction": {
                     "header": "Interação",
                     "auto_decline_friend_requests": "Recusar automaticamente pedidos de amizade de quem nunca encontrou",
-                    "auto_decline_friend_requests_description": "Recusa um pedido de amizade quando o Registro do Jogo do VRCX_DLC0 não tem nenhum registo de terem estado na mesma instância. Encontros anteriores ao uso do VRCX_DLC0, ou com o Registro do Jogo desligado, não ficam registados, por isso alguém que já conheceu pode ser recusado."
+                    "auto_decline_friend_requests_description": "Recusa um pedido de amizade quando o Registro do Jogo do VRCX_DLC0 não tem nenhum registo de terem estado na mesma instância. Encontros anteriores ao uso do VRCX_DLC0, ou com o Registro do Jogo desligado, não ficam registados, por isso alguém que já conheceu pode ser recusado.",
+                    "auto_decline_group_invites": "Recusar automaticamente convites de grupo",
+                    "auto_decline_group_invites_description": "Recusa convites de grupo assim que chegam, tal como carregar em Recusar no VRChat. Convites recebidos enquanto o VRCX_DLC0 não está aberto ficam como estão.",
+                    "auto_decline_group_invites_off": "Desligado",
+                    "auto_decline_group_invites_non_friends": "De quem não é amigo",
+                    "auto_decline_group_invites_everyone": "De todos"
                 },
                 "favorites": {
                     "header": "Favoritos"
@@ -3316,7 +3324,11 @@
             "interface": {
                 "navigation": {
                     "header": "Navegação",
-                    "show_new_dashboard_button": "Mostrar Botão \"Novo Painel\""
+                    "show_new_dashboard_button": "Mostrar Botão \"Novo Painel\"",
+                    "collapse_mode": "Navegação Recolhida",
+                    "collapse_mode_hover": "Expandir ao Passar o Cursor",
+                    "collapse_mode_icons": "Somente Ícones",
+                    "collapse_mode_description": "Expandir ao passar o cursor: deixar o cursor sobre a barra de ícones mostra a navegação completa, e o botão inferior a fixa ou desafixa. Somente ícones: só os ícones são mostrados, e o botão inferior expande ou recolhe a navegação."
                 },
                 "lists_tables": {
                     "header": "Listas e Tabelas"
@@ -4685,8 +4697,8 @@
             "contributors": "Contribuidores",
             "contributors_error": "Não foi possível carregar a lista de contribuidores.",
             "thanks": "Cada tradução, teste, relato de bug e ideia vem da comunidade. Agradecemos.",
-            "fork_notice": "VRCX_DLC0 é uma edição modificada do VRCX-0 de Map1en, publicada sob a mesma licença GPL-3.0.",
-            "upstream_link": "VRCX-0 no GitHub",
+            "fork_notice": "VRCX_DLC0 é uma edição modificada do VRCX_DLC0 de Map1en, publicada sob a mesma licença GPL-3.0.",
+            "upstream_link": "VRCX_DLC0 no GitHub",
             "links": "Links",
             "link_github": "GitHub",
             "link_issues": "Issues",
@@ -4822,16 +4834,28 @@
             "title": "Meus grupos",
             "description": "Gerencie os grupos dos quais você participa: a ordem no jogo, quem os vê no seu perfil e de quais sair.",
             "group_count": "{count} grupo(s)",
-            "edit_mode": "Editar",
-            "exit_edit_mode": "Concluir",
+            "group_by": "Agrupar por",
+            "group_by_ownership": "Próprios / participando",
+            "group_by_visibility": "Por visibilidade",
+            "reorder_mode": "Reordenar",
+            "reorder_done": "Concluir",
+            "reorder_title": "Ordem no jogo",
             "section_own": "Meus grupos",
             "section_joined": "Grupos em que participo",
+            "section_visible": "Visíveis para todos",
+            "section_friends": "Visíveis para amigos",
+            "section_hidden": "Ocultos",
             "section_pending": "Convites e solicitações",
             "section_blocked": "Grupos bloqueados",
-            "order_hint": "Arraste os grupos para definir a ordem em que aparecem no VRChat.",
+            "order_hint": "Arraste os grupos ou mova-os para o início ou o fim. As alterações são salvas ao clicar em Concluir.",
+            "order_search_hint": "Durante a busca, só é possível mover grupos para o início ou o fim.",
+            "move_to_top": "Mover para o início",
+            "move_to_bottom": "Mover para o fim",
+            "drag_handle": "Arraste para mover {name}",
             "order_game_running": "O VRChat está em execução. As mudanças de ordem podem ser sobrescritas ao fechar o jogo.",
             "order_unavailable": "Não é possível alterar a ordem dos grupos: {reason}",
             "order_unavailable_reason_fallback": "Não é possível ler as preferências do VRChat neste sistema.",
+            "order_load_failed": "Não foi possível ler a ordem dos grupos no jogo.",
             "order_save_failed": "Não foi possível salvar a ordem dos grupos no jogo.",
             "row_actions": "Ações do grupo",
             "leave": "Sair",
@@ -6613,6 +6637,21 @@
             "loading_gallery_description": "Lendo a lista indexada de capturas de tela.",
             "gallery_load_failed": "Falha ao carregar a galeria de capturas de tela",
             "scan_failed": "Falha ao verificar a biblioteca de capturas de tela",
+            "external_directories": {
+                "title": "Pastas externas",
+                "on_demand_hint": "Se a pasta for sincronizada com o OneDrive ou outro serviço de nuvem, a verificação baixará todas as fotos dela para este computador.",
+                "overlaps_primary": "Sobrepõe a pasta de fotos do VRChat; não está em uso",
+                "offline": "Offline",
+                "remove_directory": "Remover {{path}} da biblioteca de capturas de tela",
+                "remove": "Remover",
+                "scan_running": "Aguarde o término da verificação das capturas de tela.",
+                "add": "Adicionar pasta",
+                "overlaps": "Escolha uma pasta que não esteja dentro de uma pasta de capturas existente nem a contenha.",
+                "unavailable": "A pasta selecionada está indisponível.",
+                "failed": "Não foi possível atualizar as pastas externas.",
+                "original_unavailable": "A pasta está offline. A foto original está indisponível.",
+                "badge": "Externa"
+            },
             "thumbnail_failed": "Miniatura indisponível",
             "hide_details": "Ocultar informações",
             "show_details": "Mostrar informações",

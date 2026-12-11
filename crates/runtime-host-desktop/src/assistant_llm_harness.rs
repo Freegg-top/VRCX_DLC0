@@ -63,6 +63,16 @@ fn harness_chatbox_unavailable() -> vrcx_0_application_core::Error {
     vrcx_0_application_core::Error::Custom("Chatbox is not available in the harness".into())
 }
 
+fn harness_screenshot_directories(
+    runtime: &RuntimeHostState,
+) -> vrcx_0_outbound_adapters::screenshots::ScreenshotDirectories {
+    vrcx_0_outbound_adapters::screenshots::ScreenshotDirectories::new(
+        vrcx_0_host_desktop::vrchat_paths::vrchat_photos_location(),
+        runtime.desktop_assembly().config_store(),
+    )
+    .unwrap()
+}
+
 fn harness_chatbox() -> vrcx_0_mcp::McpChatbox {
     Arc::new(HarnessChatbox)
 }
@@ -402,7 +412,7 @@ impl Harness {
             !log.answer
                 .match_indices("VRCX")
                 .any(|(start, _)| !log.answer[start + 4..].starts_with("-0")),
-            "the answer calls the app VRCX instead of VRCX-0",
+            "the answer calls the app VRCX instead of VRCX_DLC0",
         );
         if locale == "ja" {
             self.check(
@@ -587,7 +597,11 @@ impl Rig {
             .event_bus()
             .set_sink(ChannelSink(sender));
         let meter = Arc::new(LlmMeter::default());
-        let mut deps = assistant_controller_deps_for(&runtime, harness_chatbox());
+        let mut deps = assistant_controller_deps_for(
+            &runtime,
+            harness_chatbox(),
+            harness_screenshot_directories(&runtime),
+        );
         deps.llm_factory = Arc::new(MeteredFactory(
             llm_factory(deps.llm_factory),
             Arc::clone(&meter),
@@ -831,6 +845,7 @@ async fn find_ambiguous_fragment(
     let tools = vrcx_0_mcp::spawn_in_process_tools(mcp_runtime_for(
         runtime,
         harness_chatbox(),
+        harness_screenshot_directories(runtime),
         McpCaller::Assistant,
     ))
     .await
@@ -859,6 +874,7 @@ async fn top_fading_friend(runtime: &RuntimeHostState) -> Option<String> {
     let tools = vrcx_0_mcp::spawn_in_process_tools(mcp_runtime_for(
         runtime,
         harness_chatbox(),
+        harness_screenshot_directories(runtime),
         McpCaller::Assistant,
     ))
     .await
@@ -880,6 +896,7 @@ async fn month_minutes(runtime: &RuntimeHostState) -> Option<i64> {
     let tools = vrcx_0_mcp::spawn_in_process_tools(mcp_runtime_for(
         runtime,
         harness_chatbox(),
+        harness_screenshot_directories(runtime),
         McpCaller::Assistant,
     ))
     .await
@@ -1097,7 +1114,7 @@ fn reads_as_english(answer: &str) -> bool {
 }
 
 #[tokio::test]
-#[ignore = "calls a real LLM against a snapshot of the local VRCX-0 database; set VRCX0_HARNESS_LLM_BASE_URL, VRCX0_HARNESS_LLM_MODEL and VRCX0_HARNESS_LLM_API_KEY (env or .env.local)"]
+#[ignore = "calls a real LLM against a snapshot of the local VRCX_DLC0 database; set VRCX0_HARNESS_LLM_BASE_URL, VRCX0_HARNESS_LLM_MODEL and VRCX0_HARNESS_LLM_API_KEY (env or .env.local)"]
 async fn assistant_answers_key_questions_with_a_real_llm() {
     let env = HarnessEnv::load();
     let api_key = env.require("VRCX0_HARNESS_LLM_API_KEY");
@@ -2173,7 +2190,7 @@ fn bucket_total(row: &Value) -> i64 {
 }
 
 #[tokio::test]
-#[ignore = "reads a snapshot of the local VRCX-0 database; optional VRCX0_HARNESS_DATA_DIR, VRCX0_HARNESS_USER_ID and VRCX0_HARNESS_DUMP_DIR (env or .env.local)"]
+#[ignore = "reads a snapshot of the local VRCX_DLC0 database; optional VRCX0_HARNESS_DATA_DIR, VRCX0_HARNESS_USER_ID and VRCX0_HARNESS_DUMP_DIR (env or .env.local)"]
 async fn assistant_tools_agree_with_the_snapshot() {
     let env = HarnessEnv::load();
     let Snapshot {
@@ -2190,6 +2207,7 @@ async fn assistant_tools_agree_with_the_snapshot() {
         tools: vrcx_0_mcp::spawn_in_process_tools(mcp_runtime_for(
             &runtime,
             harness_chatbox(),
+            harness_screenshot_directories(&runtime),
             McpCaller::Assistant,
         ))
         .await

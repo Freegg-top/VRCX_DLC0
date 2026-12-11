@@ -76,7 +76,8 @@ function renderCards() {
                 dtHour12: false,
                 dtIsoFormat: false,
                 weekStartsOn: 1,
-                feedTimeDisplayMode: 'relative'
+                feedTimeDisplayMode: 'relative',
+                navPeekOnHover: false
             }}
             onShowInstanceIdInLocationChange={noop}
             onAgeGatedInstancesVisibleChange={noop}
@@ -88,6 +89,7 @@ function renderCards() {
             onIsoFormatChange={noop}
             onWeekStartsOnChange={noop}
             onFeedTimeDisplayModeChange={noop}
+            onNavPeekOnHoverChange={noop}
         />
     );
 }
