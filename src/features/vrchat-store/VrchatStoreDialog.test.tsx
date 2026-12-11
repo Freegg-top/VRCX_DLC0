@@ -14,7 +14,8 @@ const commandMocks = vi.hoisted(() => ({
     appVrchatEconomyPurchasesGet: vi.fn(),
     appVrchatEconomyBalanceGet: vi.fn(),
     appVrchatEconomyPurchaseListingPost: vi.fn(),
-    appVrchatUserProfileGet: vi.fn()
+    appVrchatUserProfileGet: vi.fn(),
+    appVrchatUserProfileSelfGet: vi.fn()
 }));
 
 const mocks = vi.hoisted(() => ({
@@ -127,7 +128,7 @@ describe('VrchatStoreDialog', () => {
         commandMocks.appVrchatEconomyPurchaseListingPost.mockResolvedValue(
             okResponse({})
         );
-        commandMocks.appVrchatUserProfileGet.mockResolvedValue(
+        commandMocks.appVrchatUserProfileSelfGet.mockResolvedValue(
             okResponse({ tags: ['system_supporter'] })
         );
         mocks.confirm.mockResolvedValue({ ok: true });
@@ -187,10 +188,9 @@ describe('VrchatStoreDialog', () => {
             'usr_other'
         );
         // 聚焦非会话账号：VRC+ 读该账号自己的资料。
-        expect(commandMocks.appVrchatUserProfileGet).toHaveBeenCalledWith({
-            userId: 'usr_other',
-            asSelf: true
-        });
+        expect(commandMocks.appVrchatUserProfileSelfGet).toHaveBeenCalledWith(
+            'usr_other'
+        );
 
         const ownedButton = screen.getByRole('button', {
             name: 'economy.owned'
@@ -238,7 +238,7 @@ describe('VrchatStoreDialog', () => {
         render(<VrchatStoreDialog open onOpenChange={() => {}} />);
         await screen.findByText('Buyable Coat');
 
-        expect(commandMocks.appVrchatUserProfileGet).not.toHaveBeenCalled();
+        expect(commandMocks.appVrchatUserProfileSelfGet).not.toHaveBeenCalled();
 
         fireEvent.click(
             screen.getByRole('button', {

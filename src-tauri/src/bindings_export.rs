@@ -671,6 +671,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             commands::vrchat::users::service::app__vrchat_user_get,
             commands::vrchat::users::service::app__vrchat_users_get_cached,
             commands::vrchat::users::service::app__vrchat_user_profile_get,
+            commands::vrchat::users::service::app__vrchat_user_profile_self_get,
             commands::vrchat::users::service::app__vrchat_profile_themes_get,
             commands::vrchat::users::service::app__vrchat_profile_theme_create,
             commands::vrchat::users::service::app__vrchat_profile_theme_update,

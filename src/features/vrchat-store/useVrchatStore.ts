@@ -121,7 +121,7 @@ export function useVrchatStore(
             return undefined;
         }
         let active = true;
-        void fetchVrcPlusStatus(userId)
+        void fetchVrcPlusStatus(actingUserId)
             .then((next) => {
                 if (active) {
                     setVrcPlus(next);
@@ -136,7 +136,7 @@ export function useVrchatStore(
         return () => {
             active = false;
         };
-    }, [isSessionAccount, sessionVrcPlus, userId]);
+    }, [actingUserId, isSessionAccount, sessionVrcPlus]);
 
     const refresh = useCallback(() => {
         setReloadToken((token) => token + 1);

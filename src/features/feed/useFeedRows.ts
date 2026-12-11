@@ -127,6 +127,8 @@ export function useFeedRows({
     const aggregateHasMoreRef = useRef(false);
     const aggregateOwnerKeyRef = useRef('');
     const requestIdRef = useRef(0);
+    // 已渲染行对应的数据语义键（见 rowsSemanticsKey）。
+    const rowsSemanticsKeyRef = useRef('');
     const lastLiveFeedSequenceRef = useRef(0);
     const rowsRef = useRef(rows);
     const liveMergeRequestIdRef = useRef(0);
@@ -187,6 +189,48 @@ export function useFeedRows({
             latestReloadToken,
             scopeOwnerKey,
             warmSyncRevision
+        ]
+    );
+    /**
+     * 数据语义键：账号范围 / 筛选条件 / 主动刷新 / 当前账号 / 持久化开关。
+     *
+     * 这些一变，已渲染的行就不再属于当前视图，重查前必须清空（数据语义变了，不是失败）。
+     * 温备版本、离线回填这类「同一语义的新数据落库」不在键里：重查期间旧行继续显示，
+     * 请求失败时也保留 —— 一次网络抖动不该把整页清掉。
+     */
+    const rowsSemanticsKey = useMemo(
+        () =>
+            JSON.stringify({
+                activeFilters,
+                currentUserId,
+                dateFrom,
+                dateTo,
+                deferredSearchQuery,
+                favoriteUserIds,
+                favoritesOnly,
+                feedPersistenceDisabled,
+                hiddenExcludedUserIds,
+                hiddenUserIds,
+                latestReloadToken,
+                scopeKind: scope.kind,
+                scopeOwnerKey,
+                scopedUserIds
+            }),
+        [
+            activeFilters,
+            currentUserId,
+            dateFrom,
+            dateTo,
+            deferredSearchQuery,
+            favoriteUserIds,
+            favoritesOnly,
+            feedPersistenceDisabled,
+            hiddenExcludedUserIds,
+            hiddenUserIds,
+            latestReloadToken,
+            scope.kind,
+            scopeOwnerKey,
+            scopedUserIds
         ]
     );
     const friendLogNamesById = useMemo(
@@ -515,6 +559,14 @@ export function useFeedRows({
         aggregateOwnerKeyRef.current = '';
         setHasMore(false);
         setLoadingOlder(false);
+        // 数据语义变了（账号集合 / 筛选条件 / 主动刷新 / 换账号）：已渲染的行不再
+        // 属于当前视图，重查前清空。语义没变（温备版本、离线回填触发的重查）时旧行
+        // 继续显示，请求失败也不清 —— 只有「请求失败」不该把整页清掉。
+        if (rowsSemanticsKeyRef.current !== rowsSemanticsKey) {
+            rowsSemanticsKeyRef.current = rowsSemanticsKey;
+            rowsRef.current = [];
+            setRows([]);
+        }
         if (!searchMode) {
             viewingLatestRef.current = true;
             updateHasUnloadedLatest(false);
@@ -612,7 +664,8 @@ export function useFeedRows({
                 if (requestIdRef.current !== requestId) {
                     return;
                 }
-                setRows([]);
+                // 请求失败：保留已渲染的行（语义没变才有可保留的行），只标记错误态；
+                // 首次加载就失败时没有可保留的行，自然回到空态 + 错误展示。
                 setLoadStatus('error');
                 console.error(error);
             });
@@ -644,7 +697,7 @@ export function useFeedRows({
                     if (requestIdRef.current !== requestId) {
                         return;
                     }
-                    setRows([]);
+                    // 请求失败：保留已渲染的行（搜索条件没变时），只标记错误态。
                     setLoadStatus('error');
                     console.error(error);
                 });
@@ -708,7 +761,7 @@ export function useFeedRows({
                 if (requestIdRef.current !== requestId) {
                     return;
                 }
-                setRows([]);
+                // 请求失败：保留已渲染的行（语义没变才有可保留的行），只标记错误态。
                 setLoadStatus('error');
                 console.error(error);
             });
@@ -730,6 +783,7 @@ export function useFeedRows({
         isFavoritesLoaded,
         latestReloadToken,
         preferencesReady,
+        rowsSemanticsKey,
         scope,
         scopeOwnerKey,
         searchMode,
@@ -868,6 +922,8 @@ export function useFeedRows({
                     if (requestIdRef.current === requestId) {
                         aggregateHasMoreRef.current = false;
                         setHasMore(false);
+                        // 加载更早失败：已渲染的行原样保留，只标记错误态。
+                        setLoadStatus('error');
                     }
                     console.error(error);
                 })
@@ -908,6 +964,8 @@ export function useFeedRows({
             .catch((error: unknown) => {
                 if (requestIdRef.current === requestId) {
                     setHasMore(false);
+                    // 加载更早失败：已渲染的行原样保留，只标记错误态。
+                    setLoadStatus('error');
                 }
                 console.error(error);
             })

@@ -86,6 +86,7 @@ import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useFeedLiveStore } from '@/state/feedLiveStore';
 import { useMultiAccountStore } from '@/state/multiAccountStore';
+import { useOfflineRecordStore } from '@/state/offlineRecordStore';
 
 import { createDeferred, flush, pushLiveEntry } from './feedLiveMergeTestUtils';
 import { FEED_PAGE_SIZE } from './feedPaging';
@@ -611,6 +612,137 @@ describe('useFeedRows', () => {
         expect(result.current.rows.map((row) => row.userId)).toEqual([
             'usr_restarted'
         ]);
+    });
+
+    describe('query failures', () => {
+        /** 手动控制失败时机的查询（用于断言请求在途时的行为）。 */
+        function createPendingQuery<T>() {
+            let reject: (reason?: unknown) => void = () => {};
+            const promise = new Promise<T>((_, rejectPromise) => {
+                reject = rejectPromise;
+            });
+            return {
+                promise,
+                fail(reason: unknown) {
+                    reject(reason);
+                }
+            };
+        }
+
+        it('falls back to the empty state when the first load fails', async () => {
+            mocks.queryFeedLatest.mockRejectedValue(new Error('boom'));
+
+            const { result } = renderFeedRows();
+            await flush();
+
+            expect(result.current.loadStatus).toBe('error');
+            expect(result.current.rows).toEqual([]);
+        });
+
+        it('keeps the rendered rows when a re-query for the same view fails', async () => {
+            mocks.queryFeedLatest.mockResolvedValue({
+                rows: [{ userId: 'usr_base' }],
+                maxSequence: 0
+            });
+            const { result } = renderFeedRows();
+            await flush();
+            expect(result.current.loadStatus).toBe('ready');
+            expect(result.current.rows.map((row) => row.userId)).toEqual([
+                'usr_base'
+            ]);
+
+            // 离线回填落库触发同一语义的重查（账号范围 / 筛选都没变），这次失败。
+            mocks.queryFeedLatest.mockRejectedValue(new Error('boom'));
+            act(() => {
+                useOfflineRecordStore.getState().markBackfilled();
+            });
+            await flush();
+
+            expect(mocks.queryFeedLatest).toHaveBeenCalledTimes(2);
+            expect(result.current.loadStatus).toBe('error');
+            expect(result.current.rows.map((row) => row.userId)).toEqual([
+                'usr_base'
+            ]);
+        });
+
+        it('keeps the rendered rows when loading older rows fails', async () => {
+            mocks.queryFeedLatest.mockResolvedValue({
+                rows: [
+                    {
+                        created_at: '2026-05-15T00:00:00.000Z',
+                        rowId: 80,
+                        sourceRank: 60,
+                        type: 'GPS',
+                        userId: 'usr_base'
+                    }
+                ],
+                maxSequence: 0,
+                persistedCursor: {
+                    createdAt: '2026-05-15T00:00:00.000Z',
+                    sourceRank: 60,
+                    rowId: 80
+                },
+                persistedHasMore: true
+            });
+            mocks.queryFeedPage.mockRejectedValue(new Error('boom'));
+            const { result } = renderFeedRows();
+            await flush();
+            expect(result.current.hasMore).toBe(true);
+
+            act(() => result.current.loadOlder());
+            await flush();
+
+            expect(mocks.queryFeedPage).toHaveBeenCalledTimes(1);
+            expect(result.current.rows.map((row) => row.userId)).toEqual([
+                'usr_base'
+            ]);
+            expect(result.current.loadStatus).toBe('error');
+        });
+
+        it('clears the rendered rows when the filters change', async () => {
+            mocks.queryFeedLatest.mockResolvedValue({
+                rows: [{ userId: 'usr_base' }],
+                maxSequence: 0
+            });
+            const { result, rerender } = renderFeedRows();
+            await flush();
+            expect(result.current.rows).toHaveLength(1);
+
+            // 筛选条件变了：数据语义变了，重查前清空（旧筛选的行不该留着）。
+            const pending = createPendingQuery<{
+                rows: FeedRow[];
+                maxSequence: number;
+            }>();
+            mocks.queryFeedLatest.mockReturnValueOnce(pending.promise);
+            rerender({ ...BASE_PROPS, activeFilters: ['GPS'] });
+            await flush();
+            expect(result.current.rows).toEqual([]);
+
+            await act(async () => {
+                pending.fail(new Error('boom'));
+            });
+            await flush();
+
+            expect(result.current.loadStatus).toBe('error');
+            expect(result.current.rows).toEqual([]);
+        });
+
+        it('clears the rendered rows on an explicit reload of the latest edge', async () => {
+            mocks.queryFeedLatest.mockResolvedValue({
+                rows: [{ userId: 'usr_base' }],
+                maxSequence: 0
+            });
+            const { result } = renderFeedRows();
+            await flush();
+            expect(result.current.rows).toHaveLength(1);
+
+            mocks.queryFeedLatest.mockRejectedValue(new Error('boom'));
+            act(() => result.current.reloadLatest());
+            await flush();
+
+            expect(result.current.loadStatus).toBe('error');
+            expect(result.current.rows).toEqual([]);
+        });
     });
 
     describe('multi-account scope', () => {
@@ -1212,9 +1344,146 @@ describe('useFeedRows', () => {
             const { result } = renderFeedRows();
             await flush();
 
+            // 首次加载就失败：没有可保留的行，维持空态 + 错误展示。
             expect(result.current.loadStatus).toBe('error');
             expect(result.current.rows).toEqual([]);
             expect(mocks.queryFeedPage).not.toHaveBeenCalled();
+        });
+
+        it('keeps the merged rows when a re-query for the same scope fails', async () => {
+            seedAccounts('usr_self', 'usr_other');
+            mocks.queryFeedLatest.mockResolvedValue({
+                rows: [
+                    {
+                        rowId: 1,
+                        sourceRank: 60,
+                        type: 'GPS',
+                        created_at: '2026-05-15T00:02:00.000Z',
+                        userId: 'usr_friend_self',
+                        ownerUserId: 'usr_self'
+                    },
+                    {
+                        rowId: 2,
+                        sourceRank: 60,
+                        type: 'GPS',
+                        created_at: '2026-05-15T00:01:00.000Z',
+                        userId: 'usr_friend_other',
+                        ownerUserId: 'usr_other'
+                    }
+                ],
+                maxSequence: 0,
+                persistedCursor: null,
+                persistedHasMore: false
+            });
+
+            const { result } = renderFeedRows();
+            await flush();
+            const loadedRows = result.current.rows;
+            expect(result.current.loadStatus).toBe('ready');
+            expect(loadedRows).toHaveLength(2);
+
+            // 温备同步落库触发同一账号集合的重查（语义没变），这次请求失败。
+            mocks.queryFeedLatest.mockRejectedValue(new Error('boom'));
+            act(() => {
+                useAccountRegistryStore.getState().bumpWarmSyncRevision();
+            });
+            await flush();
+
+            expect(mocks.queryFeedLatest).toHaveBeenCalledTimes(2);
+            expect(result.current.loadStatus).toBe('error');
+            expect(result.current.rows).toEqual(loadedRows);
+        });
+
+        it('keeps the merged rows when loading older rows fails', async () => {
+            seedAccounts('usr_self', 'usr_other');
+            const backend = createMergedFeedBackend({
+                rowsByOwner: {
+                    usr_self: ownedRows(
+                        'usr_self',
+                        3,
+                        1,
+                        '2026-05-15T02:00:00.000Z'
+                    ),
+                    usr_other: ownedRows(
+                        'usr_other',
+                        3,
+                        1,
+                        '2026-05-15T01:00:00.000Z'
+                    )
+                },
+                pageSize: 2
+            });
+            mocks.queryFeedLatest.mockImplementation(() =>
+                Promise.resolve(backend.latest())
+            );
+            mocks.queryFeedPage.mockRejectedValue(new Error('boom'));
+
+            const { result } = renderFeedRows();
+            await flush();
+            const loadedRows = result.current.rows;
+            expect(loadedRows).toHaveLength(2);
+            expect(result.current.hasMore).toBe(true);
+
+            act(() => result.current.loadOlder());
+            await flush();
+
+            expect(mocks.queryFeedPage).toHaveBeenCalledTimes(1);
+            expect(result.current.rows).toEqual(loadedRows);
+            expect(result.current.loadStatus).toBe('error');
+        });
+
+        it('clears the merged rows when the account set changes', async () => {
+            seedAccounts('usr_self', 'usr_other');
+            mocks.queryFeedLatest.mockResolvedValue({
+                rows: [
+                    {
+                        rowId: 1,
+                        sourceRank: 60,
+                        type: 'GPS',
+                        created_at: '2026-05-15T00:02:00.000Z',
+                        userId: 'usr_friend_self',
+                        ownerUserId: 'usr_self'
+                    },
+                    {
+                        rowId: 2,
+                        sourceRank: 60,
+                        type: 'GPS',
+                        created_at: '2026-05-15T00:01:00.000Z',
+                        userId: 'usr_friend_other',
+                        ownerUserId: 'usr_other'
+                    }
+                ],
+                maxSequence: 0,
+                persistedCursor: null,
+                persistedHasMore: false
+            });
+
+            const { result } = renderFeedRows();
+            await flush();
+            expect(result.current.rows).toHaveLength(2);
+
+            // 账号集合变化（新增账号）：数据语义变了，重查前清空旧账号集合的行，
+            // 这次重查失败也维持空态 + 错误展示。
+            let failQuery: (reason: unknown) => void = () => {};
+            mocks.queryFeedLatest.mockReturnValueOnce(
+                new Promise((_, reject) => {
+                    failQuery = reject;
+                })
+            );
+            act(() => {
+                seedAccounts('usr_self', 'usr_other', 'usr_third');
+            });
+            await flush();
+            expect(result.current.rows).toEqual([]);
+
+            await act(async () => {
+                failQuery(new Error('boom'));
+            });
+            await flush();
+
+            expect(mocks.queryFeedLatest).toHaveBeenCalledTimes(2);
+            expect(result.current.loadStatus).toBe('error');
+            expect(result.current.rows).toEqual([]);
         });
     });
 });

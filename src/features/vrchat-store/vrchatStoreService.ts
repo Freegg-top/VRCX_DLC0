@@ -130,17 +130,18 @@ export async function fetchCreditBalance(
 /**
  * 视角账号的 VRC+ 状态。
  *
- * 会话账号直接读实时快照（见 `useVrchatStore`）；聚焦**非会话**账号时读
- * `GET profile/{id}?asSelf=true`（后端 `free_store_vrc_plus` 用的同一个接口）。
+ * 会话账号直接读实时快照（见 `useVrchatStore`）；聚焦**非会话**账号时用
+ * `app__vrchat_user_profile_self_get`（`GET profile/{acting 账号}?asSelf=true`，
+ * 与后端 `free_store_vrc_plus` 同一个接口），按该账号自己的凭据读取。
  *
- * 注意：`appVrchatUserProfileGet` 目前没有 `actingUserId` 尾参，这条读取走的是
- * 活跃会话客户端（公开资料接口）。它只影响展示价 / `totalPrice` 的取值，
- * 后端仍会校验实际成交价。
+ * 它决定展示价 / `totalPrice` 的取值；后端仍会校验实际成交价。
  */
-export async function fetchVrcPlusStatus(userId: string): Promise<boolean> {
+export async function fetchVrcPlusStatus(
+    actingUserId: string | null
+): Promise<boolean> {
     const json = unwrapVrchatResponse<unknown>(
-        await commands.appVrchatUserProfileGet({ userId, asSelf: true }),
-        `profile/${encodeURIComponent(userId)}`
+        await commands.appVrchatUserProfileSelfGet(actingUserId),
+        'profile/self'
     ).json;
     return profileHasVrcPlus(json);
 }

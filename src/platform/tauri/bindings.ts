@@ -2659,6 +2659,19 @@ export const commands = {
             input
         }),
     /**
+     *  读取「acting 账号自己」的资料（`GET profile/{userId}?asSelf=true`）。
+     *
+     *  旧版 `getSelfProfile` 同口径；返回原始 `VrchatResponse { status, data }`，
+     *  前端用 `unwrapVrchatResponse` 解，从 `data.tags` 读 `system_supporter`。
+     *  `actingUserId` 缺省 / 空 / 与活跃账号相同 → 主会话（零回归）；
+     *  其他已保存账号 → 该账号隔离客户端（凭据过期返回「该账号凭据已过期，请重新登录」）。
+     */
+    appVrchatUserProfileSelfGet: (actingUserId: OwnerId | null) =>
+        __TAURI_INVOKE<HttpApiExecuteResponse>(
+            'app__vrchat_user_profile_self_get',
+            { actingUserId }
+        ),
+    /**
      *  当前账号的 VRC+ 个人资料主题目录（主题列表 + 当前选中项）。
      *
      *  旧版没有独立的列表接口：主题来自 `GET profile/{userId}?asSelf=true`。

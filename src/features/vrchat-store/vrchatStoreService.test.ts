@@ -7,7 +7,8 @@ const commandMocks = vi.hoisted(() => ({
     appVrchatEconomyPurchaseListingPost: vi.fn(),
     appVrchatEconomyFreeStoreListingsCheck: vi.fn(),
     appVrchatEconomyFreeStoreListingFailuresAdd: vi.fn(),
-    appVrchatUserProfileGet: vi.fn()
+    appVrchatUserProfileGet: vi.fn(),
+    appVrchatUserProfileSelfGet: vi.fn()
 }));
 
 vi.mock('@/platform/tauri/bindings', () => ({
@@ -343,20 +344,19 @@ describe('vrchat store service', () => {
         ).not.toHaveBeenCalled();
     });
 
-    it('reads the VRC+ status from the account profile', async () => {
-        commandMocks.appVrchatUserProfileGet.mockResolvedValueOnce(
+    it('reads the VRC+ status from the acting account profile', async () => {
+        commandMocks.appVrchatUserProfileSelfGet.mockResolvedValueOnce(
             okResponse({ tags: ['system_supporter'] })
         );
-        commandMocks.appVrchatUserProfileGet.mockResolvedValueOnce(
+        commandMocks.appVrchatUserProfileSelfGet.mockResolvedValueOnce(
             okResponse({ tags: [] })
         );
 
         await expect(fetchVrcPlusStatus('usr_other')).resolves.toBe(true);
         await expect(fetchVrcPlusStatus('usr_other')).resolves.toBe(false);
-        expect(commandMocks.appVrchatUserProfileGet).toHaveBeenCalledWith({
-            userId: 'usr_other',
-            asSelf: true
-        });
+        expect(commandMocks.appVrchatUserProfileSelfGet).toHaveBeenCalledWith(
+            'usr_other'
+        );
     });
 
     it('refreshes the shared purchases cache with the full list', async () => {

@@ -37,6 +37,44 @@ impl VrchatRemoteFacade {
         Ok(response)
     }
 
+    /// 读取「acting 账号自己」的资料（`GET profile/{userId}?asSelf=true`）。
+    ///
+    /// 与旧版 `getSelfProfile` 同口径（`refs/VRCX/src/api/user.ts`），也与
+    /// `free_store_vrc_plus` 读取副账号 VRC+ 状态用的是同一个接口，因此返回体
+    /// 里的 `tags`（`system_supporter`）可直接用于商城展示价与扣价判定。
+    /// `acting_user_id` 缺省 / 空 / 与活跃账号相同 → 主会话（零回归）；
+    /// 其他已保存账号 → 该账号的隔离客户端（401/403 → 凭据过期提示）。
+    pub async fn self_profile(&self, acting_user_id: Option<&OwnerId>) -> Result<VrchatResponse> {
+        let active_user_id = self.auth_scope.snapshot().current_user_id;
+        // 空白 acting 视为缺省（前端清空选择时可能传空串/空白串）。
+        let acting_owner = acting_user_id
+            .map(|owner| owner.as_str().trim())
+            .filter(|owner| !owner.is_empty())
+            .map(OwnerId::new);
+        let acting_user_id = acting_owner.as_ref();
+        let owner_user_id = acting_target(acting_user_id, &active_user_id)
+            .map(|owner| owner.as_str().to_string())
+            .unwrap_or(active_user_id);
+        let user_id = require_text(
+            owner_user_id,
+            "VrchatUserProfileSelfGet requires an authenticated user.",
+        )?;
+        let (user_id, request) =
+            profile_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), user_id, true)?;
+        let response = self
+            .execute_as(
+                "app__vrchat_user_profile_self_get",
+                format!("Getting self profile for {user_id}."),
+                request,
+                VrchatScope::Vrchat,
+                acting_user_id,
+            )
+            .await?;
+        // 故意不做 observe_profile_bio：该响应对应的是 acting 账号自己的资料，
+        // 而 bio 观察按会话账号归属，写进去会把副号的 bio 记到主账号名下。
+        Ok(response)
+    }
+
     /// 当前账号的 VRC+ 资料主题目录（主题列表 + 当前选中项）。
     ///
     /// 旧版没有独立的列表接口：主题来自 `GET profile/{userId}?asSelf=true`
@@ -400,5 +438,258 @@ mod tests {
             serde_json::to_value(&params).unwrap(),
             serde_json::json!({ "name": "Dark", "iconColor": "aabbcc" })
         );
+    }
+}
+
+#[cfg(test)]
+mod self_profile_tests {
+    use std::sync::{Arc, Mutex};
+
+    use vrcx_0_application_core::{RemoteMutationGate, Result as CoreResult, RuntimeAuthScope};
+    use vrcx_0_application_realtime::test_support::{runtime_with_active_session, TestDir};
+    use vrcx_0_contracts::vrchat_api::{VrchatRequest, VrchatResponse, VrchatScope};
+    use vrcx_0_core::OwnerId;
+
+    use crate::accounts::{ActingAccountClient, ActingAccountFuture};
+    use crate::media::MediaUploadPreprocessor;
+    use crate::remote::{VrchatApiFuture, VrchatApiPort, VrchatApiRuntime};
+    use crate::social::{PrintFavoritesStore, ProfileBioRecord, ProfileBioStore};
+
+    use super::super::VrchatRemoteFacade;
+
+    #[derive(Default)]
+    struct RecordingPort {
+        requests: Mutex<Vec<VrchatRequest>>,
+    }
+
+    impl VrchatApiPort for RecordingPort {
+        fn execute(
+            &self,
+            _command: String,
+            _detail: String,
+            input: VrchatRequest,
+            _scope: VrchatScope,
+        ) -> VrchatApiFuture<'_> {
+            self.requests.lock().unwrap().push(input);
+            Box::pin(async {
+                Ok(VrchatResponse {
+                    status: 200,
+                    data: r#"{"id":"usr_main","tags":["system_supporter"]}"#.into(),
+                })
+            })
+        }
+    }
+
+    struct StubActing {
+        requests: Mutex<Vec<(String, VrchatRequest)>>,
+    }
+
+    impl ActingAccountClient for StubActing {
+        fn send<'a>(
+            &'a self,
+            acting_user_id: &'a OwnerId,
+            request: VrchatRequest,
+            _scope: VrchatScope,
+        ) -> ActingAccountFuture<'a> {
+            self.requests
+                .lock()
+                .unwrap()
+                .push((acting_user_id.as_str().to_string(), request));
+            Box::pin(async {
+                Ok(VrchatResponse {
+                    status: 200,
+                    data: r#"{"id":"usr_other","tags":[]}"#.into(),
+                })
+            })
+        }
+
+        fn endpoint(&self, _acting_user_id: &OwnerId) -> CoreResult<String> {
+            Ok("https://api.example.test/api/1".into())
+        }
+    }
+
+    struct PassthroughMediaUpload;
+
+    impl MediaUploadPreprocessor for PassthroughMediaUpload {
+        fn prepare(&self, input: VrchatRequest) -> CoreResult<VrchatRequest> {
+            Ok(input)
+        }
+    }
+
+    struct EmptyPrintFavorites;
+
+    impl PrintFavoritesStore for EmptyPrintFavorites {
+        fn auto_delete_enabled(&self) -> CoreResult<bool> {
+            Ok(false)
+        }
+        fn auto_delete_limit(&self) -> CoreResult<String> {
+            Ok("60".into())
+        }
+        fn legacy_favorite_ids(&self) -> CoreResult<serde_json::Value> {
+            Ok(serde_json::json!([]))
+        }
+        fn favorite_ids(&self, _user_id: &str) -> CoreResult<Option<serde_json::Value>> {
+            Ok(None)
+        }
+        fn write_favorite_ids(&self, _user_id: &str, _ids: &serde_json::Value) -> CoreResult<()> {
+            Ok(())
+        }
+    }
+
+    struct EmptyProfileBio;
+
+    impl ProfileBioStore for EmptyProfileBio {
+        fn last_seen(
+            &self,
+            _owner: &OwnerId,
+            _user_id: &str,
+        ) -> CoreResult<Option<ProfileBioRecord>> {
+            Ok(None)
+        }
+        fn record(
+            &self,
+            _owner: &OwnerId,
+            _user_id: &str,
+            _record: &ProfileBioRecord,
+        ) -> CoreResult<()> {
+            Ok(())
+        }
+        fn mark_checked(
+            &self,
+            _owner: &OwnerId,
+            _user_id: &str,
+            _checked_at: &str,
+        ) -> CoreResult<()> {
+            Ok(())
+        }
+        fn next_stale_friend(
+            &self,
+            _owner: &OwnerId,
+            _checked_before: &str,
+        ) -> CoreResult<Option<String>> {
+            Ok(None)
+        }
+        fn observe_self_bio(
+            &self,
+            _owner: &OwnerId,
+            _bio: &str,
+            _observed_at: &str,
+        ) -> CoreResult<()> {
+            Ok(())
+        }
+    }
+
+    struct Fixture {
+        _dir: TestDir,
+        facade: VrchatRemoteFacade,
+        port: Arc<RecordingPort>,
+        acting: Arc<StubActing>,
+    }
+
+    fn fixture(name: &str) -> Fixture {
+        fixture_with_session(name, true)
+    }
+
+    fn fixture_with_session(name: &str, authenticated: bool) -> Fixture {
+        let (dir, runtime, _) = runtime_with_active_session(name).expect("realtime test runtime");
+        let auth_scope = RuntimeAuthScope::new();
+        if authenticated {
+            auth_scope.set("usr_main", "https://api.vrchat.cloud/api/1");
+        }
+        let port = Arc::new(RecordingPort::default());
+        let acting = Arc::new(StubActing {
+            requests: Mutex::new(Vec::new()),
+        });
+        let api = VrchatApiRuntime::new(
+            auth_scope.clone(),
+            Arc::new(RemoteMutationGate::default()),
+            port.clone(),
+        );
+        let facade = VrchatRemoteFacade::new(
+            api,
+            Arc::new(PassthroughMediaUpload),
+            Arc::new(EmptyPrintFavorites),
+            Arc::new(EmptyProfileBio),
+            Arc::clone(runtime.runtime()),
+            auth_scope,
+            acting.clone(),
+        );
+        Fixture {
+            _dir: dir,
+            facade,
+            port,
+            acting,
+        }
+    }
+
+    fn self_profile_request(request: &VrchatRequest) -> (&str, bool) {
+        assert_eq!(request.method.as_deref(), Some("GET"));
+        let as_self = request
+            .query_params
+            .as_ref()
+            .and_then(|params| params.get("asSelf"))
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        (request.path.as_deref().unwrap_or_default(), as_self)
+    }
+
+    #[tokio::test]
+    async fn self_profile_without_an_acting_account_reads_the_session_account() {
+        let fixture = fixture("facade-self-profile-session");
+
+        // None / 空串 / 空白串 / 与会话账号相同 → 全部走主会话。
+        for acting in [
+            None,
+            Some(OwnerId::new("")),
+            Some(OwnerId::new("   ")),
+            Some(OwnerId::new("usr_main")),
+        ] {
+            let response = fixture.facade.self_profile(acting.as_ref()).await.unwrap();
+            assert_eq!(response.status, 200);
+        }
+
+        let requests = fixture.port.requests.lock().unwrap();
+        assert_eq!(requests.len(), 4);
+        for request in requests.iter() {
+            assert_eq!(self_profile_request(request), ("profile/usr%5Fmain", true));
+        }
+        assert!(fixture.acting.requests.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn self_profile_with_another_account_uses_the_isolated_client() {
+        let fixture = fixture("facade-self-profile-acting");
+
+        let response = fixture
+            .facade
+            .self_profile(Some(&OwnerId::new("  usr_other  ")))
+            .await
+            .unwrap();
+
+        // 返回形态保持原始 VrchatResponse（status + data 原样透传）。
+        assert_eq!(response.status, 200);
+        assert_eq!(response.data, r#"{"id":"usr_other","tags":[]}"#);
+        assert!(fixture.port.requests.lock().unwrap().is_empty());
+        let requests = fixture.acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+        assert_eq!(
+            self_profile_request(&requests[0].1),
+            ("profile/usr%5Fother", true)
+        );
+    }
+
+    #[tokio::test]
+    async fn self_profile_without_a_session_reports_the_missing_account() {
+        let fixture = fixture_with_session("facade-self-profile-signed-out", false);
+
+        let error = fixture.facade.self_profile(None).await.unwrap_err();
+
+        assert_eq!(
+            error.to_string(),
+            "VrchatUserProfileSelfGet requires an authenticated user."
+        );
+        assert!(fixture.port.requests.lock().unwrap().is_empty());
+        assert!(fixture.acting.requests.lock().unwrap().is_empty());
     }
 }
