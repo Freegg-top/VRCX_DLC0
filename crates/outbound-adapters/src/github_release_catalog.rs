@@ -10,7 +10,14 @@ use vrcx_0_application::profile::{
 use vrcx_0_application_core::{Error, WebClient};
 use vrcx_0_contracts::external_api::{self, ExternalApiScope};
 
-const GITHUB_RELEASES_URL: &str = "https://api.github.com/repos/Map1en/VRCX-0/releases";
+/// 更新目录来源：**我们自己的仓库**（`Freegg-top/VRCX_DLC0`）。
+///
+/// 原来指向 fork 上游 `Map1en/VRCX-0`，结果启动会弹「VRCX_DLC0 有可用更新 2.37.0」，
+/// 点更新装的是上游构建 —— 装完就没有任何 DLC 功能了（多账号、商城、云端监察等）。
+/// 注意：本仓库目前是私有的、也还没有发布任何 Release，所以目录请求会 404，
+/// 应用按「没有更新」处理（不会弹错误）；等我们开始发 Release（并把仓库改成公开
+/// 或给目录请求带凭据）后，更新提示才会重新出现。
+const GITHUB_RELEASES_URL: &str = "https://api.github.com/repos/Freegg-top/VRCX_DLC0/releases";
 
 pub struct GitHubReleaseCatalogAdapter {
     web: Arc<WebClient>,
