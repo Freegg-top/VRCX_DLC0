@@ -5,7 +5,7 @@ import {
     type AnnualRecapDay
 } from '@/platform/tauri/bindings';
 
-import markUrl from '../../../images/brand/VRCX-0.svg?url';
+import markUrl from '../../../images/brand/VRCX_DLC0.png?url';
 import { calendarDots, clockRays } from './annualRecapModel';
 
 export type ShareCardImage = ImageBitmap | HTMLImageElement;

@@ -1,6 +1,6 @@
 <div align="center">
 
-# <img src="images/brand/VRCX-0.png" alt="VRCX_DLC0 Logo" width="25"> VRCX_DLC0
+# <img src="images/brand/VRCX_DLC0.png" alt="VRCX_DLC0 Logo" width="25"> VRCX_DLC0
 
 ### Faster. Better. Works with AI.
 
@@ -11,8 +11,6 @@ English | [Français](README.fr-FR.md) | [简体中文](README.zh-CN.md) | [繁�
 [![Download](https://img.shields.io/badge/Download%20VRCX_DLC0-4340a2?style=for-the-badge)](https://github.com/Freegg-top/VRCX_DLC0/releases/latest)
 
 Windows · macOS · Linux
-
-![VRCX_DLC0](images/screenshots/user-dialog.webp)
 
 </div>
 

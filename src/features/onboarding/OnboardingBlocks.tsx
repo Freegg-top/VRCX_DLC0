@@ -13,7 +13,7 @@ import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/lib/utils';
 
-import logoUrl from '../../../images/brand/VRCX-0.svg?url';
+import logoUrl from '../../../images/brand/VRCX_DLC0.png?url';
 import { ONBOARDING_NS } from './onboardingI18n';
 import { OnboardingIllustration } from './OnboardingIllustrations';
 import type {
