@@ -21,3 +21,6 @@ scripts/package-windows-release.ps1
 .agents/
 .mcp.json
 tsconfig.tsbuildinfo
+
+# VC++ 运行库 DLL：打包前由 scripts/stage-vc-runtime.mjs 从 System32 暂存，不进仓库
+src-tauri/resources/vc-runtime/
