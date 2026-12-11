@@ -140,8 +140,8 @@ describe('Friend History browsing and search', () => {
         );
     });
 
-    it('keeps old history and search results stable when a new revision arrives', async () => {
-        const { result, rerender } = renderHook(useFriendLogRows, {
+    it('keeps an older history window stable when a new revision arrives', async () => {
+        const { result } = renderHook(useFriendLogRows, {
             initialProps: initial
         });
         await waitFor(() => expect(result.current.loadStatus).toBe('ready'));
@@ -153,14 +153,28 @@ describe('Friend History browsing and search', () => {
         expect(
             friendLogHistoryRepository.getFriendLogHistory
         ).toHaveBeenCalledTimes(1);
+    });
+
+    it('refreshes the open search results when a new revision arrives', async () => {
+        const { result, rerender } = renderHook(useFriendLogRows, {
+            initialProps: initial
+        });
+        await waitFor(() => expect(result.current.loadStatus).toBe('ready'));
         rerender({ ...initial, searchQuery: 'Name' });
         await waitFor(() => expect(result.current.loadStatus).toBe('ready'));
         const count = vi.mocked(friendLogHistoryRepository.getFriendLogHistory)
             .mock.calls.length;
+
         act(() => useFriendLogStore.getState().bumpRevision());
-        expect(
-            friendLogHistoryRepository.getFriendLogHistory
-        ).toHaveBeenCalledTimes(count);
+
+        await waitFor(() =>
+            expect(
+                friendLogHistoryRepository.getFriendLogHistory
+            ).toHaveBeenCalledTimes(count + 1)
+        );
+        await waitFor(() => expect(result.current.loadStatus).toBe('ready'));
+        expect(result.current.searchMode).toBe(true);
+        expect(result.current.rows).toHaveLength(180);
     });
 
     it('preserves a trimmed window during manual refresh', async () => {

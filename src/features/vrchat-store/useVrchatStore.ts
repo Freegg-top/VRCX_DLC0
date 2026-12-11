@@ -55,6 +55,9 @@ export type VrchatStoreController = {
  * - 购买：确认框（展示价 = VRC+ 折扣后的成交价）→ `quantity: 1` → 成功 toast →
  *   刷新余额；无论成败都重新拉全量购买记录（旧版在 `finally` 里刷）；
  * - 视角账号切换：清空上一账号的货架 / 已拥有 / 余额 / VRC+，避免串号显示。
+ * - 购买后的两个刷新用**发起时的闭包身份**，所以刷新前必须复核身份没变：
+ *   购买期间（确认框 / 请求在途）切了聚焦或会话轮换 → 整次跳过，不写视图也不写
+ *   共享缓存；刷新请求在途期间身份又变 → 结果丢弃。
  *
  * VRC+ 三态：会话账号读快照（同步已知）；聚焦副号等它自己的资料请求 settle
  * （失败按 false）之前保持「未知」，未知时禁止购买 —— 应用后端不校验
@@ -160,27 +163,49 @@ export function useVrchatStore(
         setReloadToken((token) => token + 1);
     }, []);
 
-    const refreshCredits = useCallback(async () => {
-        try {
-            const nextBalance = await fetchCreditBalance(userId, actingUserId);
-            setBalance(nextBalance);
-            if (nextBalance !== null) {
-                // 与其它视图（用户对话框余额）共享同一份缓存。
-                vrchatEconomyRepository.setBalance(userId, nextBalance);
+    // 两个刷新都带 `stillCurrent` 复核：购买期间身份变了（切聚焦 / 会话轮换）时，
+    // 视图已在切账号 effect 里重置，再把**发起账号**的余额 / 购买记录写进来就是
+    // 串号显示。请求发出前由 `purchase` 把关（整次跳过，连共享缓存都不写），
+    // 请求在途期间身份又变则由这里把结果丢弃。
+    const refreshCredits = useCallback(
+        async (stillCurrent?: () => boolean) => {
+            try {
+                const nextBalance = await fetchCreditBalance(
+                    userId,
+                    actingUserId
+                );
+                if (stillCurrent && !stillCurrent()) {
+                    return;
+                }
+                setBalance(nextBalance);
+                if (nextBalance !== null) {
+                    // 与其它视图（用户对话框余额）共享同一份缓存。
+                    vrchatEconomyRepository.setBalance(userId, nextBalance);
+                }
+            } catch (refreshError) {
+                console.error(refreshError);
             }
-        } catch (refreshError) {
-            console.error(refreshError);
-        }
-    }, [actingUserId, userId]);
+        },
+        [actingUserId, userId]
+    );
 
-    const refreshPurchases = useCallback(async () => {
-        try {
-            const purchases = await refreshPurchasesCache(userId, actingUserId);
-            setOwned(collectOwnedIds(purchases, userId));
-        } catch (refreshError) {
-            console.error(refreshError);
-        }
-    }, [actingUserId, userId]);
+    const refreshPurchases = useCallback(
+        async (stillCurrent?: () => boolean) => {
+            try {
+                const purchases = await refreshPurchasesCache(
+                    userId,
+                    actingUserId
+                );
+                if (stillCurrent && !stillCurrent()) {
+                    return;
+                }
+                setOwned(collectOwnedIds(purchases, userId));
+            } catch (refreshError) {
+                console.error(refreshError);
+            }
+        },
+        [actingUserId, userId]
+    );
 
     // 提交前复核用：始终跟随**最新一次渲染**的视角账号 / VRC+ 状态。
     // 确认框打开期间组件会继续重渲染，但已经发起的那次 `purchase` 闭包是旧的。
@@ -199,6 +224,13 @@ export function useVrchatStore(
             // 发起确认时的动作身份（与免费商店领取同一个解析函数）。
             const actingAtConfirm = resolveActingUserId() ?? null;
             const userIdAtConfirm = userId;
+            // 发起时的身份是否仍是**当前**身份：购买提交后刷新余额 / 购买记录之前
+            // 必须复核（与提交前的复核同一个解析函数）。动作身份与视角账号任一变了
+            // 就说明视图已经属于别的账号 —— 这次刷新整体跳过：不发请求、不写视图、
+            // 也不写共享缓存（`refreshPurchasesCache` / `setBalance` 都不碰）。
+            const identityStillCurrent = () =>
+                (resolveActingUserId() ?? null) === actingAtConfirm &&
+                latestRef.current.userId === userIdAtConfirm;
             const { ok } = await confirm({
                 title: t('common.actions.confirm'),
                 description: t(`${STORE_I18N}.purchase_confirm`, {
@@ -238,7 +270,11 @@ export function useVrchatStore(
                         defaultValue: 'Purchase successful'
                     })
                 });
-                await refreshCredits();
+                // 请求在途期间切了聚焦 / 会话轮换：视图已经是另一个账号的了，
+                // 这次余额刷新必须整次跳过（`finally` 里的购买记录刷新同理）。
+                if (identityStillCurrent()) {
+                    await refreshCredits(identityStillCurrent);
+                }
             } catch (purchaseError) {
                 console.error('Failed to purchase listing', purchaseError);
                 toast.add({
@@ -254,7 +290,9 @@ export function useVrchatStore(
                 });
             } finally {
                 setPurchasingListingId('');
-                void refreshPurchases();
+                if (identityStillCurrent()) {
+                    void refreshPurchases(identityStillCurrent);
+                }
             }
         },
         [confirm, refreshCredits, refreshPurchases, t, userId, vrcPlus]

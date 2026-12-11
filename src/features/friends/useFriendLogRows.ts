@@ -49,6 +49,25 @@ function rowIdentityOf(row: FriendLogRow, ownerUserId: string): string {
 }
 
 /**
+ * 查询成功后清掉「本次实际展示范围」的待读（浏览态与搜索态同一套口径）。
+ *
+ * - 只清本次实际展示的账号：聚焦 / 聚合 = `ownerScope`，单账号 = 活跃账号；
+ * - 请求发起后又来了新信号（`revision` 变化）→ 这份结果已经不是「最新」，
+ *   待读留给下一轮查询清（否则刚到、还没显示的行会被当成已读）；
+ * - 查询失败不会走到这里（catch 分支不清），红点保留。
+ */
+function acknowledgeDisplayedPending(
+    ownerUserIds: readonly string[],
+    revisionAtStart: number
+): string[] {
+    const store = useFriendLogStore.getState();
+    if (store.revision !== revisionAtStart) {
+        return [];
+    }
+    return store.clearPendingOwners(ownerUserIds);
+}
+
+/**
  * 探测「较新的行被当前筛选挡住」。
  *
  * 信号只说「某账号的好友日志变了」，不带行信息；页面要判断「点开却看不到新行」，
@@ -233,10 +252,11 @@ export function useFriendLogRows({
     useEffect(() => {
         if (seenRevisionRef.current === revision) return;
         seenRevisionRef.current = revision;
-        if (searchMode) return;
+        // 搜索态同样就地重查：否则用户停在搜索结果上时，新变化点亮的红点
+        // 等不到「查询成功」那一轮，只能一直亮到手动刷新 / 改筛选。
         if (viewingLatestRef.current) setLiveRefreshToken((token) => token + 1);
         else setHasUnloadedLatest(true);
-    }, [revision, searchMode]);
+    }, [revision]);
 
     useEffect(() => {
         const requestId = ++requestRef.current;
@@ -307,12 +327,10 @@ export function useFriendLogRows({
 
                 // 查询成功后才清待读，且只清本次实际展示范围内的账号；
                 // 查询失败（catch）不清，红点保留。
-                const cleared =
-                    useFriendLogStore.getState().revision === revisionAtStart
-                        ? useFriendLogStore
-                              .getState()
-                              .clearPendingOwners(acknowledgedOwnerIds)
-                        : [];
+                const cleared = acknowledgeDisplayedPending(
+                    acknowledgedOwnerIds,
+                    revisionAtStart
+                );
                 if (!cleared.length) {
                     return;
                 }

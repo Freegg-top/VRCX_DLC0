@@ -24,8 +24,9 @@ pub use acting::{
     ActingAccountFuture, ActingRequest, ACTING_ACCOUNT_CREDENTIALS_EXPIRED,
 };
 pub use presence::{
-    api_row_presence_view, FriendPresenceKind, FriendPresenceStateRow, FRIEND_STATE_ACTIVE,
-    FRIEND_STATE_OFFLINE, FRIEND_STATE_ONLINE, FRIEND_UNKNOWN_ONLINE_LOCATION,
+    api_row_presence_view, api_row_presence_view_with_since, FriendPresenceKind,
+    FriendPresenceStateRow, FRIEND_STATE_ACTIVE, FRIEND_STATE_OFFLINE, FRIEND_STATE_ONLINE,
+    FRIEND_UNKNOWN_ONLINE_LOCATION,
 };
 pub use secondary_realtime::{
     account_realtime_enabled, SavedCredentialRealtimeAccountSource, SecondaryGroupInstancesFuture,

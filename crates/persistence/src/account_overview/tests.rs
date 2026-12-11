@@ -4,8 +4,8 @@ use vrcx_0_contracts::account::{AccountOverview, AccountSyncStatus};
 use vrcx_0_core::OwnerId;
 
 use super::{
-    account_friend_presence_states, account_friend_roster_rows, account_overview_get,
-    account_overview_list,
+    account_friend_online_since_ms, account_friend_presence_states, account_friend_roster_rows,
+    account_overview_get, account_overview_list,
 };
 use crate::database::DatabaseService;
 use crate::realtime::{ensure_realtime_tables, normalize_user_table_prefix};
@@ -483,6 +483,153 @@ fn roster_rows_without_presence_history_keep_the_fields_empty() -> Result<(), Er
     // 种子数据只有 GPS / Status / Avatar 动态，没有在线/离线记录。
     assert_eq!(friend_a.state, None);
     assert_eq!(friend_a.last_seen_at, None);
+    assert_eq!(friend_a.online_since_ms, None);
+    Ok(())
+}
+
+#[test]
+fn roster_rows_expose_the_current_online_since_only_while_online() -> Result<(), Error> {
+    let dir = TestDir::new("account-roster-online-since");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+    let prefix = normalize_user_table_prefix("usr_account_one")?;
+    // friend_a：上次离线后重新上线，最近一条事件就是 Online —— 它的时间就是
+    // 当前这次在线会话的起点。
+    for (created_at, entry_type) in [
+        ("2026-05-20T00:10:00Z", "Offline"),
+        ("2026-05-20T01:20:00Z", "Online"),
+    ] {
+        db.execute_non_query(
+            &format!(
+                "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type) VALUES ('{created_at}', 'usr_friend_a', 'Friend A', '{entry_type}')"
+            ),
+            &Default::default(),
+        )?;
+    }
+    // friend_b：上线过又已离线 —— 最近的 Online 时间属于上一次会话，不能当
+    // 本次起点（否则「在线时长」会从现在一直算到上次上线）。
+    for (created_at, entry_type) in [
+        ("2026-05-20T02:00:00Z", "Online"),
+        ("2026-05-20T03:00:00Z", "Offline"),
+    ] {
+        db.execute_non_query(
+            &format!(
+                "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type) VALUES ('{created_at}', 'usr_friend_b', 'Friend B', '{entry_type}')"
+            ),
+            &Default::default(),
+        )?;
+    }
+
+    let rows = account_friend_roster_rows(&db, "usr_account_one")?;
+    let friend_a = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_a")
+        .expect("friend a row");
+    assert_eq!(friend_a.state.as_deref(), Some("online"));
+    assert_eq!(
+        friend_a.online_since_ms,
+        crate::activity::parse_activity_time_ms("2026-05-20T01:20:00Z"),
+        "在线起点 = 最近一条 Online 事件的时间"
+    );
+
+    let friend_b = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_b")
+        .expect("friend b row");
+    assert_eq!(friend_b.state.as_deref(), Some("offline"));
+    assert_eq!(
+        friend_b.online_since_ms, None,
+        "离线行的旧 Online 时间不是当前起点"
+    );
+    // 载荷里是 camelCase 的 `onlineSinceMs`，None 直接省略（不写 null）。
+    let value = serde_json::to_value(friend_a).expect("serialize friend a");
+    assert_eq!(
+        value["onlineSinceMs"],
+        serde_json::json!(crate::activity::parse_activity_time_ms(
+            "2026-05-20T01:20:00Z"
+        ))
+    );
+    let value = serde_json::to_value(friend_b).expect("serialize friend b");
+    assert!(value.get("onlineSinceMs").is_none());
+    Ok(())
+}
+
+#[test]
+fn roster_rows_do_not_reuse_a_previous_session_as_online_since() -> Result<(), Error> {
+    let dir = TestDir::new("account-roster-online-since-stale");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+    let prefix = normalize_user_table_prefix("usr_account_one")?;
+    // friend_a：旧库最后一条事件是上一次会话的下线（Offline）；连接时的全量
+    // 刷新写下了更新的 online 快照（好友在本账号离线期间重新上线）。我们知道
+    // 「现在在线」，但不知道起点 —— 上次会话的旧时间必须保持 None，不能当
+    // 本次起点（否则「在线时长」会从那次上线一直算到现在）。
+    db.execute_non_query(
+        &format!(
+            "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type) VALUES ('2026-05-20T00:10:00Z', 'usr_friend_a', 'Friend A', 'Offline')"
+        ),
+        &Default::default(),
+    )?;
+    crate::realtime::friend_presence_state_upsert(
+        &db,
+        "usr_account_one",
+        &[crate::realtime::FriendPresenceSnapshotRow {
+            user_id: "usr_friend_a".into(),
+            state: "online".into(),
+            location: "wrld_a:1".into(),
+            platform: "standalonewindows".into(),
+            updated_at: "2026-05-20T05:00:00Z".into(),
+        }],
+    )?;
+
+    let rows = account_friend_roster_rows(&db, "usr_account_one")?;
+    let friend_a = rows
+        .iter()
+        .find(|row| row.user_id == "usr_friend_a")
+        .expect("friend a row");
+    assert_eq!(friend_a.state.as_deref(), Some("online"));
+    assert_eq!(
+        friend_a.online_since_ms, None,
+        "最近一条事件是上一次会话的下线：本次在线起点未知，不能编造"
+    );
+    assert_eq!(
+        friend_a.last_seen_at.as_deref(),
+        Some("2026-05-20T05:00:00Z")
+    );
+    Ok(())
+}
+
+#[test]
+fn online_since_map_only_covers_roster_friends_whose_latest_event_is_online() -> Result<(), Error> {
+    let dir = TestDir::new("account-online-since-map");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+    let prefix = normalize_user_table_prefix("usr_account_one")?;
+    for (user_id, created_at, entry_type) in [
+        // 名册内、最近事件 Online：应返回。
+        ("usr_friend_a", "2026-05-20T01:20:00Z", "Online"),
+        // 名册内、最近事件 Offline：旧 Online 不算本次起点。
+        ("usr_friend_b", "2026-05-20T02:00:00Z", "Online"),
+        ("usr_friend_b", "2026-05-20T03:00:00Z", "Offline"),
+        // 名册外（已删除好友）的历史事件不得出现。
+        ("usr_gone", "2026-05-20T04:00:00Z", "Online"),
+    ] {
+        db.execute_non_query(
+            &format!(
+                "INSERT INTO {prefix}_feed_online_offline (created_at, user_id, display_name, type) VALUES ('{created_at}', '{user_id}', 'Friend', '{entry_type}')"
+            ),
+            &Default::default(),
+        )?;
+    }
+
+    let map = account_friend_online_since_ms(&db, "usr_account_one")?;
+    assert_eq!(map.len(), 1, "只有最近事件仍是 Online 的名册好友");
+    assert_eq!(
+        map.get("usr_friend_a").copied(),
+        crate::activity::parse_activity_time_ms("2026-05-20T01:20:00Z")
+    );
+    assert!(!map.contains_key("usr_friend_b"));
+    assert!(!map.contains_key("usr_gone"));
     Ok(())
 }
 

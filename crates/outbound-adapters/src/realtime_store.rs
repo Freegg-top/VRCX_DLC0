@@ -184,19 +184,28 @@ impl SocialMutationStore for PersistenceRealtimeStore {
     }
 }
 
-/// 好友在场快照（`{prefix}_friend_presence_state`）的写入端口。
+/// 好友在场快照（`{prefix}_friend_presence_state`）的读写端口。
 ///
 /// 单独拆一个 trait（而不是并进 `RealtimeStore`）：`RealtimeStore` 在
 /// application-realtime 里是主通道的稳定端口，副账号的连接刷新只需要
-/// 「再会写这张表」这一项能力。宿主装配时 `PersistenceRealtimeStore` 同时
-/// 实现两者，`LocalSecondaryRealtimeStore::new` 用泛型一次收下（装配代码
-/// 不需要感知这个端口）。
+/// 「再会写这张表 / 读这份在场状态」这一项能力。宿主装配时
+/// `PersistenceRealtimeStore` 同时实现两者，`LocalSecondaryRealtimeStore::new`
+/// 用泛型一次收下（装配代码不需要感知这个端口）。
 pub trait FriendPresenceStateSink: Send + Sync {
     fn write_friend_presence_states(
         &self,
         owner_user_id: &str,
         rows: &[FriendPresenceStateRow],
     ) -> crate::Result<()>;
+
+    /// 名册内好友「当前这次在线会话的起点」（epoch 毫秒）。
+    ///
+    /// 与 `SecondaryRealtimeStore::friend_online_since_ms` 同一语义：只包含
+    /// 最近一条在场事件仍是 `Online` 的好友（源自 `{prefix}_feed_online_offline`）。
+    fn friend_online_since_ms(
+        &self,
+        owner_user_id: &str,
+    ) -> crate::Result<std::collections::HashMap<String, i64>>;
 }
 
 impl FriendPresenceStateSink for PersistenceRealtimeStore {
@@ -221,5 +230,17 @@ impl FriendPresenceStateSink for PersistenceRealtimeStore {
                 )
                 .collect::<Vec<_>>(),
         )?)
+    }
+
+    fn friend_online_since_ms(
+        &self,
+        owner_user_id: &str,
+    ) -> crate::Result<std::collections::HashMap<String, i64>> {
+        Ok(
+            vrcx_0_persistence::account_overview::account_friend_online_since_ms(
+                &self.db,
+                owner_user_id,
+            )?,
+        )
     }
 }

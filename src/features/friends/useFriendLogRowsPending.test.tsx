@@ -66,6 +66,13 @@ function isProbeQuery(queryOptions: { types?: string[] } = {}) {
     return queryOptions.types === undefined;
 }
 
+/** 只数主查询（探测查询是纯读的附带请求，不算重查）。 */
+function mainQueryCalls() {
+    return queryCalls().filter(
+        ([, queryOptions]) => !isProbeQuery(queryOptions)
+    );
+}
+
 beforeEach(() => {
     vi.resetAllMocks();
     resetOwnerScopeStores();
@@ -149,10 +156,60 @@ describe('friend log pending owners by displayed scope', () => {
         ]);
     });
 
-    it('keeps the pending owners when a newer signal arrived while the query was running', async () => {
+    it('keeps the pending owners when a newer signal arrived while a search query was running', async () => {
         seedOwnerScopeAccounts(['usr_self', 'usr_other']);
         focusOwnerScopeAccount('usr_other');
         useFriendLogStore.setState({ pendingOwnerUserIds: ['usr_other'] });
+
+        const finishes: Array<(rows: FriendLogRow[]) => void> = [];
+        vi.mocked(
+            friendLogHistoryRepository.getFriendLogHistory
+        ).mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    finishes.push(resolve);
+                })
+        );
+
+        const { result } = renderHook(() =>
+            useFriendLogRows(searchModeOptions)
+        );
+        expect(finishes).toHaveLength(1);
+
+        act(() => {
+            useFriendLogStore.getState().bumpRevision();
+            useFriendLogStore.getState().markOwnerPending('usr_other');
+        });
+        // 搜索态同样就地重查：信号之后发起的这一轮才有资格清待读。
+        expect(finishes).toHaveLength(2);
+
+        // 作废的那份结果（信号之前发起）绝不能清待读：它已经不是「最新」。
+        await act(async () => finishes[0]([row()]));
+        expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([
+            'usr_other'
+        ]);
+
+        // 留给下一轮：信号之后发起的查询成功才清。
+        await act(async () => finishes[1]([row()]));
+        expect(result.current.loadStatus).toBe('ready');
+        expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([]);
+    });
+
+    it('keeps the pending owners when a newer signal arrives while viewing an older window', async () => {
+        seedOwnerScopeAccounts(['usr_self']);
+
+        const { result, rerender } = renderHook(
+            (props: typeof options) => useFriendLogRows(props),
+            { initialProps: options }
+        );
+        await waitFor(() => expect(result.current.loadStatus).toBe('ready'));
+        // 初始查询没有待读可清，所以不会触发探测查询（后面的受控查询不会被抢走）。
+        expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([]);
+        // 用户往下翻到了更早的窗口：新信号只标记「有更新的行没加载」，不重查。
+        act(() => result.current.setViewingLatest(false));
+        act(() => {
+            useFriendLogStore.getState().markOwnerPending('usr_self');
+        });
 
         let finish: (rows: FriendLogRow[]) => void = () => {};
         vi.mocked(
@@ -163,21 +220,16 @@ describe('friend log pending owners by displayed scope', () => {
                     finish = resolve;
                 })
         );
-
-        // 搜索态不会因 revision 自动重查：这份结果就是唯一一次查询，
-        // 期间又来了变化 → 它已经不是「最新」，待读必须留着。
-        const { result } = renderHook(() =>
-            useFriendLogRows(searchModeOptions)
-        );
+        rerender({ ...options, refreshToken: 1 });
         act(() => {
             useFriendLogStore.getState().bumpRevision();
-            useFriendLogStore.getState().markOwnerPending('usr_other');
         });
         await act(async () => finish([row()]));
 
+        // 这份结果的信号水位已经过期：待读留给用户回到最新窗口的那一轮。
         expect(result.current.loadStatus).toBe('ready');
         expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([
-            'usr_other'
+            'usr_self'
         ]);
     });
 
@@ -196,6 +248,85 @@ describe('friend log pending owners by displayed scope', () => {
 
         await waitFor(() =>
             expect(queryCalls().length).toBeGreaterThan(before)
+        );
+        await waitFor(() =>
+            expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([])
+        );
+    });
+
+    it('clears every queried account after a search-mode query succeeds', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        useFriendLogStore.setState({
+            pendingOwnerUserIds: ['usr_self', 'usr_other', 'usr_removed']
+        });
+
+        const { result } = renderHook(() =>
+            useFriendLogRows(searchModeOptions)
+        );
+        await waitFor(() => expect(result.current.loadStatus).toBe('ready'));
+
+        expect(result.current.searchMode).toBe(true);
+        expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([
+            'usr_removed'
+        ]);
+    });
+
+    it('clears only the focused account after a search-mode query succeeds', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+        useFriendLogStore.setState({
+            pendingOwnerUserIds: ['usr_self', 'usr_other']
+        });
+
+        const { result } = renderHook(() =>
+            useFriendLogRows(searchModeOptions)
+        );
+        await waitFor(() => expect(result.current.loadStatus).toBe('ready'));
+
+        expect(result.current.currentUserId).toBe('usr_other');
+        expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([
+            'usr_self'
+        ]);
+    });
+
+    it('keeps the pending owners when a search-mode query fails', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        useFriendLogStore.setState({
+            pendingOwnerUserIds: ['usr_self', 'usr_other']
+        });
+        vi.mocked(
+            friendLogHistoryRepository.getFriendLogHistory
+        ).mockRejectedValue(new Error('query failed'));
+
+        const { result } = renderHook(() =>
+            useFriendLogRows(searchModeOptions)
+        );
+        await waitFor(() => expect(result.current.loadStatus).toBe('error'));
+
+        expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([
+            'usr_self',
+            'usr_other'
+        ]);
+    });
+
+    it('re-queries the open search results when a change arrives for the displayed account', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+
+        const { result } = renderHook(() =>
+            useFriendLogRows(searchModeOptions)
+        );
+        await waitFor(() => expect(result.current.loadStatus).toBe('ready'));
+        const before = mainQueryCalls().length;
+
+        act(() => {
+            useFriendLogStore.getState().bumpRevision();
+            useFriendLogStore.getState().markOwnerPending('usr_other');
+        });
+
+        // 停在搜索结果上时来新变化：自己重查，红点不必等用户手动刷新。
+        await waitFor(() =>
+            expect(mainQueryCalls().length).toBeGreaterThan(before)
         );
         await waitFor(() =>
             expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([])

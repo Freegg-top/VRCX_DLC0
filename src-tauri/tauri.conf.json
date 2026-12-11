@@ -82,7 +82,7 @@
             }
         },
         "updater": {
-            "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIwQTA3NTFDOTAxM0E3MjYKUldRbXB4T1FISFdnc0dXNWJhUEVNUVNNcm5ubytmR3lEdTBCUzJPUFY0dHpLcW1UdldwUFB4OWEK",
+            "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVENTJGOEE3N0RGMkQyOTEKUldTUjB2SjlwL2hTWFlXWFZ0WTluemd1QjVpRHNyRWJRTHZlR2JZVXl6ZENtZmlkZEszOUt0ODEK",
             "endpoints": [
                 "https://github.com/Freegg-top/VRCX_DLC0/releases/latest/download/latest_linux_and_macos.json",
                 "https://github.com/Freegg-top/VRCX_DLC0/releases/latest/download/latest_windows.json"

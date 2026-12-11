@@ -90,6 +90,9 @@ mod tests;
 ///   更晚（旧库 / 只写了事件的路径）时，回退到事件回放：`type` 归一化成小写，
 ///   位置取最后已知位置（最后状态是离线时不给位置，避免误导 UI）；
 /// - `lastSeenAt`：快照的观察时间，或最近一条在线/离线动态的 `created_at`。
+/// - `onlineSinceMs`：当前这次在线会话的起点（epoch 毫秒）。只有最终档是在场
+///   且最近一条在场事件本身就是 `Online` 时给出（见 [`current_online_since_ms`]）；
+///   离线 / 无事件 / 起点未知一律 None，前端回退到最后活跃时间。
 ///
 /// 档案字段（签名 / 头像框 / 铭牌特效 / 资料特效 / 横幅 / 图标 / 徽章）来自
 /// `profile_json`，由 `AccountFriendEntry::apply_profile_json` 平铺；解析失败
@@ -156,13 +159,21 @@ pub fn account_friend_roster_rows(
             let snapshot_updated_at = text_column(9);
             let trust_level = text_column(10);
             let (state, location, last_seen_at) = prefer_presence_snapshot(
-                feed_state,
-                feed_created_at,
+                feed_state.clone(),
+                feed_created_at.clone(),
                 gps_location,
                 gps_created_at,
                 snapshot_state,
                 snapshot_location,
                 snapshot_updated_at,
+            );
+            // 在线起点：把「最近一条在场事件」的时间透出给前端排序用。
+            // 只有最近事件本身是 Online 时它才是这次会话的起点（见
+            // [`current_online_since_ms`]），其余情况一律 None。
+            let online_since_ms = current_online_since_ms(
+                state.as_deref(),
+                feed_state.as_deref(),
+                feed_created_at.as_deref(),
             );
             let mut entry = AccountFriendEntry {
                 user_id,
@@ -172,6 +183,7 @@ pub fn account_friend_roster_rows(
                 state,
                 location,
                 last_seen_at,
+                online_since_ms,
                 // 档案字段先置 None，下面按 profile_json 平铺。
                 status: None,
                 status_description: None,
@@ -248,6 +260,32 @@ fn prefer_presence_snapshot(
         feed_created_at
     };
     (state, location, last_seen_at)
+}
+
+/// 当前这次在线会话的起点（epoch 毫秒）。
+///
+/// `state` 是名册行最终采用的在场档（快照优先 / 事件回放兜底）；
+/// `latest_event` / `latest_event_at` 是该好友最近一条 Online/Offline 事件
+/// （不论最终档取自哪一路）。只有**最终档是在场（`online` / `active`）且最近
+/// 一条事件本身就是 `Online`** 时，那条事件的 `created_at` 才是这次会话的
+/// 起点：最新事件是 `Offline` 时，更早的 Online 时间属于上一次会话（本账号
+/// 离线期间好友上下线过时尤其明显），拿它当起点会把「在线时长」算成上次
+/// 上线以来的时长。
+///
+/// 起点取自最近事件而非「更早的某次 Online」还保证了：快照把幽灵在线纠正
+/// 为离线的行不会把旧 Online 时间透出去。
+fn current_online_since_ms(
+    state: Option<&str>,
+    latest_event: Option<&str>,
+    latest_event_at: Option<&str>,
+) -> Option<i64> {
+    if !matches!(state, Some("online" | "active")) {
+        return None;
+    }
+    if !latest_event.is_some_and(|value| value.eq_ignore_ascii_case("online")) {
+        return None;
+    }
+    latest_event_at.and_then(parse_activity_time_ms)
 }
 
 /// 温备在线状态对账用的「名册里每个好友的当前在场状态」快照。
@@ -330,6 +368,57 @@ pub struct AccountFriendPresenceState {
     pub online_since: Option<String>,
     /// 最后已知位置（最近 Online 事件位置与最新 GPS 位置里更晚的那个）。
     pub last_location: Option<String>,
+}
+
+/// 名册内好友「当前这次在线会话的起点」（epoch 毫秒，`user_id → 起点`）。
+///
+/// 连接时的全量名册刷新投影用：REST 好友行只说明「现在在线」，不带起点；
+/// 库里该好友最近一条 `{prefix}_feed_online_offline` 事件仍是 `Online` 时，
+/// 那条事件的 `created_at` 就是当前会话的起点（与
+/// [`account_friend_roster_rows`] 透出的 `onlineSinceMs` 同一判定，见
+/// [`current_online_since_ms`]）。
+///
+/// 最新事件是 `Offline`（期间下过线）/ 没有事件 / 时间戳无法解析的行不出现在
+/// 结果里，调用方按「起点未知」处理（保持投影里的 `onlineSinceMs: null`）。
+/// 只读 `{prefix}_friend_log_current` 名册里的好友（已删除好友的历史事件不算）。
+pub fn account_friend_online_since_ms(
+    db: &DatabaseService,
+    owner_user_id: &str,
+) -> Result<std::collections::HashMap<String, i64>, Error> {
+    let owner_user_id = normalize_text(owner_user_id);
+    if owner_user_id.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    let user_prefix = normalize_user_table_prefix(&owner_user_id)?;
+    ensure_realtime_tables(db, &user_prefix)?;
+    // 按名册逐行取最近一条在场事件（与 `account_friend_presence_states`
+    // 同一套「(user_id, created_at) 索引 + 自增 id 决胜」写法），只有它本身
+    // 是 Online 时那条事件的 created_at 才是当前会话起点。
+    let sql = format!(
+        "SELECT c.user_id, \
+         (SELECT o.type FROM {user_prefix}_feed_online_offline o WHERE o.user_id = c.user_id \
+          ORDER BY COALESCE(julianday(o.created_at), 0) DESC, o.id DESC LIMIT 1), \
+         (SELECT o.created_at FROM {user_prefix}_feed_online_offline o WHERE o.user_id = c.user_id \
+          ORDER BY COALESCE(julianday(o.created_at), 0) DESC, o.id DESC LIMIT 1) \
+         FROM {user_prefix}_friend_log_current c WHERE c.user_id != ''"
+    );
+    Ok(db
+        .execute(&sql, &ParamsBuilder::new().build())?
+        .into_iter()
+        .filter_map(|row| {
+            let user_id = row
+                .first()
+                .and_then(|value| value.as_str())
+                .map(str::trim)
+                .filter(|value| !value.is_empty())?;
+            let latest_event = row.get(1).and_then(|value| value.as_str())?;
+            if !latest_event.trim().eq_ignore_ascii_case("online") {
+                return None;
+            }
+            let created_at = row.get(2).and_then(|value| value.as_str())?;
+            Some((user_id.to_string(), parse_activity_time_ms(created_at)?))
+        })
+        .collect())
 }
 
 /// 取「最近 Online 事件位置」与「最新 GPS 位置」中时间更晚的那个。

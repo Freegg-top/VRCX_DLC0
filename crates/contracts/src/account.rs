@@ -107,6 +107,19 @@ pub struct AccountFriendEntry {
     /// 最后已知在场变化时间（RFC3339，取最近一条在线/离线动态的 created_at）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_seen_at: Option<String>,
+    /// 当前这次在线的起点（epoch 毫秒，`PresenceView::Online.online_since_ms`
+    /// 同一语义与同一字段名）。
+    ///
+    /// 只在好友当前仍是在场档（`state` 为 `online` / `active`）且该账号记录
+    /// 到的**最近一条在场事件就是 `Online`** 时给出：时间取那条事件的
+    /// `created_at`。最新事件是 `Offline`（期间下过线，例如本账号离线期间
+    /// 好友上下线过）或没有历史事件时为 None——更早的 Online 时间属于上一次
+    /// 会话，当成本次起点会把「在线时长」算成上次上线以来的时长。
+    ///
+    /// None = 起点未知 / 离线，前端按「未知」处理并回退到最后活跃时间
+    /// （`lastSeenAt` / `last_activity`），不要当成 0。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub online_since_ms: Option<i64>,
     /// 最后已知自定义状态（`join me` / `active` / `ask me` / `busy`）。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,

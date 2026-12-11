@@ -2,8 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+// 更新清单里的下载地址必须指向**我们自己的**仓库（与 tauri.conf.json 的
+// updater.endpoints、github_release_catalog.rs 的目录地址保持一致）。
 const REPO_RELEASE_DOWNLOAD_BASE =
-    'https://github.com/Map1en/VRCX-0/releases/download';
+    'https://github.com/Freegg-top/VRCX_DLC0/releases/download';
 
 type UpdaterPlatform = {
     signature: string;

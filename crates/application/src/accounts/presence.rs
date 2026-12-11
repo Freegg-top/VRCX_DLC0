@@ -186,7 +186,25 @@ impl FriendPresenceStateRow {
 ///
 /// 位置缺失 / 是 `offline` 的在线好友用 `private` 哨兵：投影必须保持「在线
 /// 且位置未知」，不能落成离线（否则前端会把好友划进离线桶）。
+///
+/// 起点未知（REST 行不带在线起点）：与既有基线语义一致保持 `None`。连接时
+/// 全量刷新若能从库里拿到起点，用
+/// [`api_row_presence_view_with_since`] 一并带上——否则整批刷新会把前端刚
+/// 拿到的在线起点覆写成 null。
 pub fn api_row_presence_view(kind: FriendPresenceKind, entry: &Value) -> PresenceView {
+    api_row_presence_view_with_since(kind, entry, None)
+}
+
+/// 同 [`api_row_presence_view`]，但带上库里已知的当前会话在线起点
+/// （epoch 毫秒，来源见 `account_friend_online_since_ms`）。
+///
+/// 只有 `Online` 档有位放起点（`Active` / `Offline` 视图没有该字段）；
+/// 调用方给非 `Online` 档传 `Some` 时忽略。
+pub fn api_row_presence_view_with_since(
+    kind: FriendPresenceKind,
+    entry: &Value,
+    online_since_ms: Option<i64>,
+) -> PresenceView {
     let text = |key: &str| {
         entry
             .get(key)
@@ -208,7 +226,7 @@ pub fn api_row_presence_view(kind: FriendPresenceKind, entry: &Value) -> Presenc
             PresenceView::Online {
                 place: PresencePlace::new(&place),
                 platform,
-                online_since_ms: None,
+                online_since_ms,
             }
         }
         FriendPresenceKind::Offline => PresenceView::Offline,

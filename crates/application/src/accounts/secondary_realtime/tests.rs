@@ -28,6 +28,7 @@ use super::{
 use crate::accounts::FriendPresenceStateRow;
 use crate::game::BackgroundGroupInstancesRefresh;
 use vrcx_0_core::json::RawJson;
+use vrcx_0_core::presence::PresenceView;
 
 const OWNER: &str = "usr_other";
 const ENABLED_KEY: &str = "accountRealtime_usr_other";
@@ -95,6 +96,8 @@ struct TestStore {
     writes: Mutex<Vec<(OwnerId, RealtimePersistenceBatch)>>,
     /// 连接时全量名册刷新 / WS 在场变化写下的三档快照行。
     presence_states: Mutex<Vec<(String, Vec<FriendPresenceStateRow>)>>,
+    /// 库里已知的在线起点（`user_id → epoch ms`）。
+    online_since: Mutex<HashMap<String, i64>>,
 }
 
 impl TestStore {
@@ -110,6 +113,16 @@ impl TestStore {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .clone()
+    }
+
+    fn seed_online_since(&self, rows: &[(&str, i64)]) {
+        *self
+            .online_since
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = rows
+            .iter()
+            .map(|(user_id, ms)| (user_id.to_string(), *ms))
+            .collect();
     }
 
     fn seed_roster(&self, owner_user_id: &str, rows: Vec<SecondaryRealtimeRosterRow>) {
@@ -156,6 +169,17 @@ impl SecondaryRealtimeStore for TestStore {
             .unwrap_or_else(|error| error.into_inner())
             .push((owner_user_id.to_string(), rows.to_vec()));
         Ok(())
+    }
+
+    fn friend_online_since_ms(
+        &self,
+        _owner_user_id: &str,
+    ) -> vrcx_0_application_core::Result<HashMap<String, i64>> {
+        Ok(self
+            .online_since
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone())
     }
 }
 
@@ -1637,6 +1661,11 @@ async fn connect_refreshes_the_full_roster_projects_every_friend_and_stores_thre
         // 自己不进名册。
         roster_friend(OWNER, "Owner", "web", ""),
     ]);
+    // 库里已知 usr_game 这次会话的起点：连接刷新投影必须带上它（否则整批
+    // 刷新会把前端已有的 onlineSinceMs 覆写成 null，排序丢失）。
+    harness
+        .store
+        .seed_online_since(&[("usr_game", 1_700_000_000_000)]);
     harness
         .config
         .set_bool(ENABLED_KEY, true)
@@ -1732,6 +1761,17 @@ async fn connect_refreshes_the_full_roster_projects_every_friend_and_stores_thre
         patch_of("usr_game")["presence"]["view"]["place"]["location"]["tag"],
         "wrld_a:1"
     );
+    assert_eq!(
+        patch_of("usr_game")["presence"]["view"]["onlineSinceMs"],
+        1_700_000_000_000_i64,
+        "库里已知的在线起点必须进投影"
+    );
+    assert!(
+        patch_of("usr_web")["presence"]["view"]
+            .get("onlineSinceMs")
+            .is_none(),
+        "active 档没有起点字段"
+    );
     assert_eq!(patch_of("usr_off")["presence"]["view"]["kind"], "offline");
     assert_eq!(
         patch_of("usr_off")["record"]["displayName"],
@@ -1740,6 +1780,74 @@ async fn connect_refreshes_the_full_roster_projects_every_friend_and_stores_thre
     );
 
     harness.runtime.stop_all();
+}
+
+/// 全量刷新投影的起点规则：已知才带、离线 / 未知保持 None。
+#[test]
+fn roster_projection_patches_carry_online_since_only_for_known_online_friends() {
+    let entries = [
+        roster_friend("usr_game", "Game", "standalonewindows", "wrld_a:1"),
+        // 在线但库里没有起点（例如本账号离线期间好友重新上线）。
+        roster_friend("usr_new", "New", "android", "wrld_b:2"),
+        roster_friend("usr_web", "Web", "web", ""),
+        // 离线行带 API 的最后活跃 / 最后登录：排序字段必须透出。
+        json!({
+            "id": "usr_off",
+            "displayName": "Off",
+            "username": "off",
+            "platform": "",
+            "location": "offline",
+            "last_activity": "2026-12-01T00:00:00.000Z",
+            "last_login": "2026-11-30T00:00:00.000Z",
+        }),
+    ];
+    let online_since = HashMap::from([
+        ("usr_game".to_string(), 1_700_000_000_000_i64),
+        // 离线好友就算表里误带起点也不能进视图。
+        ("usr_off".to_string(), 42_i64),
+    ]);
+    let patches = super::roster_projection_patches(&entries, OWNER, &online_since);
+    assert_eq!(patches.len(), 4);
+    let patch_of = |user_id: &str| {
+        patches
+            .iter()
+            .find(|patch| patch.user_id == user_id)
+            .unwrap_or_else(|| panic!("patch for {user_id}"))
+    };
+    assert!(matches!(
+        &patch_of("usr_game").presence.view,
+        PresenceView::Online {
+            online_since_ms: Some(1_700_000_000_000),
+            place,
+            ..
+        } if place.location.tag == "wrld_a:1"
+    ));
+    assert!(matches!(
+        &patch_of("usr_new").presence.view,
+        PresenceView::Online {
+            online_since_ms: None,
+            ..
+        }
+    ));
+    assert!(matches!(
+        &patch_of("usr_web").presence.view,
+        PresenceView::Active { .. }
+    ));
+    assert!(matches!(
+        &patch_of("usr_off").presence.view,
+        PresenceView::Offline
+    ));
+    assert_eq!(
+        patch_of("usr_off").record.last_activity.as_str(),
+        Some("2026-12-01T00:00:00.000Z")
+    );
+    assert_eq!(
+        patch_of("usr_off").record.last_login.as_str(),
+        Some("2026-11-30T00:00:00.000Z")
+    );
+    // REST 行没带这两个键时不写空串（保持「缺失」语义）。
+    assert!(patch_of("usr_game").record.last_activity.is_missing());
+    assert!(patch_of("usr_game").record.last_login.is_missing());
 }
 
 #[tokio::test]

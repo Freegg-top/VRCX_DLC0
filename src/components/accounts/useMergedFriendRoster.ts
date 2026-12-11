@@ -14,7 +14,6 @@ import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
 import {
     useSecondaryFriendRosterStore,
-    type SecondaryFriendPresence,
     type SecondaryFriendRow,
     type SecondaryRosterSlice
 } from '@/state/secondaryFriendRosterStore';
@@ -105,11 +104,18 @@ function normalizeId(value: unknown): string {
  * 没有在场数据（落库快照行 / 实时补丁还没到）时**不能一律算离线**：
  * owner 的实时通道在线说明这份名册正在被刷新，只是这一行还没收到 presence，
  * 归「活跃中」；owner 离线才归离线。显示名 / 头像照旧保留。
+ *
+ * 在线起点（`onlineSinceMs`）取「补丁 `presence.onlineSinceMs` 优先、水合
+ * `row.hydratedOnlineSinceMs` 兜底」，合流行再并上各账号聚合出来的最新起点
+ * （`aggregateOnlineSinceMs`）。三处都取不到就是**未知** —— 保持 `null`，
+ * 绝不填 0：侧栏「最后活跃」据此回退到最后活跃时间。
  */
 function presenceViewOf(
-    presence: SecondaryFriendPresence | null,
-    ownerOnline: boolean
+    row: SecondaryFriendRow,
+    ownerOnline: boolean,
+    aggregateOnlineSinceMs: number | null = null
 ): PresenceView {
+    const presence = row.presence;
     if (!presence) {
         return ownerOnline
             ? { kind: 'active', platform: '' }
@@ -128,7 +134,186 @@ function presenceViewOf(
             travelingTo: null
         },
         platform: '',
-        onlineSinceMs: null
+        onlineSinceMs: latestOnlineSinceMs(
+            presence.onlineSinceMs,
+            row.hydratedOnlineSinceMs,
+            aggregateOnlineSinceMs
+        )
+    };
+}
+
+/** 在线起点（epoch 毫秒）：只有有限正数才算已知；0 / 非数字一律按未知。 */
+function readOnlineSinceMs(value: unknown): number | null {
+    return typeof value === 'number' && Number.isFinite(value) && value > 0
+        ? value
+        : null;
+}
+
+/** 候选起点里最新的那个（最晚开始在线 = 最近活跃）；全未知返回 null。 */
+function latestOnlineSinceMs(
+    ...candidates: readonly (number | null | undefined)[]
+): number | null {
+    let latest: number | null = null;
+    for (const candidate of candidates) {
+        const value = readOnlineSinceMs(candidate);
+        if (value !== null && (latest === null || value > latest)) {
+            latest = value;
+        }
+    }
+    return latest;
+}
+
+/** 活动时间值（侧栏排序认字符串 / 数字两种写法）。 */
+type ActivityValue = string | number;
+
+/** 活动值归一化：非空字符串 / 有限数字保留，空串与其它类型按缺失。 */
+function readActivityValue(value: unknown): ActivityValue | undefined {
+    if (typeof value === 'number') {
+        return Number.isFinite(value) ? value : undefined;
+    }
+    if (typeof value === 'string') {
+        return value.trim() || undefined;
+    }
+    return undefined;
+}
+
+/** 时间戳可比键：数字按自身，字符串按 `Date.parse`；解析不出返回 null。 */
+function activityKey(value: ActivityValue): number | null {
+    if (typeof value === 'number') {
+        return value;
+    }
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * 各账号里最新的那个活动值。
+ *
+ * 能解析出时间的取最大；全都解析不出时保留第一个（按账号顺序，顺序稳定）——
+ * 绝不因为「比不出先后」就丢掉值，也绝不合成空串。
+ */
+function latestActivityValue(
+    values: readonly ActivityValue[]
+): ActivityValue | undefined {
+    let latest: ActivityValue | undefined;
+    let latestKey: number | null = null;
+    for (const value of values) {
+        const key = activityKey(value);
+        if (key === null) {
+            latest ??= value;
+            continue;
+        }
+        if (latestKey === null || key > latestKey) {
+            latest = value;
+            latestKey = key;
+        }
+    }
+    return latest;
+}
+
+/**
+ * 合成行的排序数据（只喂排序，不改行的在场档位 / 显示字段）。
+ *
+ * `undefined` = 缺失（不写键）；`onlineSinceMs: null` = 起点未知。
+ */
+type MergedRowActivity = {
+    /** 各账号在线起点里最新的那个（最晚开始在线 = 最近活跃）；全未知为 null。 */
+    onlineSinceMs: number | null;
+    /** 各账号「最后活跃」里最新的那个；全缺失为 undefined。 */
+    lastActivity?: ActivityValue;
+    /** 各账号 `last_login` 里最新的那个；全缺失为 undefined。 */
+    lastLogin?: ActivityValue;
+};
+
+/**
+ * 单条副账号行自己的排序数据。
+ *
+ * `last_activity` 优先 record 的 `lastActivity`，其次 `lastLogin`，再次水合的
+ * `lastSeenAt`（离线行的等价数据）；`last_login` 只认真实的 `lastLogin`。
+ */
+function ownActivityOf(
+    row: SecondaryFriendRow
+): Omit<MergedRowActivity, 'onlineSinceMs'> {
+    const lastActivity = readActivityValue(row.lastActivity);
+    const lastLogin = readActivityValue(row.lastLogin);
+    const lastSeenAt = readActivityValue(row.lastSeenAt);
+    return {
+        lastActivity: lastActivity ?? lastLogin ?? lastSeenAt,
+        lastLogin
+    };
+}
+
+/** 活跃账号富行的在线起点（online / pendingOffline 才带）。 */
+function activeRowOnlineSinceMs(row: FriendRecord): number | null {
+    const presence = row.$presence;
+    return presence?.kind === 'online' || presence?.kind === 'pendingOffline'
+        ? readOnlineSinceMs(presence.onlineSinceMs)
+        : null;
+}
+
+/**
+ * 合流行跨账号聚合：同一好友在多个账号下都出现时，排序数据取各账号里最新的那个。
+ *
+ * - 在线起点取 max（最晚开始在线 = 最近活跃）；只认**在线档**的行，
+ *   离线 / 活跃中行不带起点（拿旧会话的起点当本次起点会把在线时长算错）。
+ * - `last_activity` / `last_login` 取 max；一个账号都没有就保持缺失。
+ *
+ * 在场档位 / 显示行仍由 `rowRank` 决胜（在线状态是全局事实、取最新观察），
+ * 这里只补排序键。
+ */
+function aggregateRowActivity(
+    friendId: string,
+    owners: readonly string[],
+    activeUserId: string,
+    friendsById: FriendRosterById,
+    secondaryRosters: Record<string, SecondaryRosterSlice>,
+    isOwnerOnline: (ownerUserId: string) => boolean
+): MergedRowActivity {
+    const onlineStarts: number[] = [];
+    const lastActivityValues: ActivityValue[] = [];
+    const lastLoginValues: ActivityValue[] = [];
+
+    for (const ownerUserId of owners) {
+        if (ownerUserId === activeUserId) {
+            const row = friendsById[friendId];
+            if (!row) {
+                continue;
+            }
+            const since = activeRowOnlineSinceMs(row);
+            if (since !== null) {
+                onlineStarts.push(since);
+            }
+            const lastActivity = readActivityValue(row.last_activity);
+            const lastLogin = readActivityValue(row.last_login);
+            if (lastActivity !== undefined) {
+                lastActivityValues.push(lastActivity);
+            }
+            if (lastLogin !== undefined) {
+                lastLoginValues.push(lastLogin);
+            }
+            continue;
+        }
+        const row = secondaryRosters[ownerUserId]?.rowsById[friendId];
+        if (!row) {
+            continue;
+        }
+        const view = presenceViewOf(row, isOwnerOnline(ownerUserId));
+        if (view.kind === 'online' && view.onlineSinceMs !== null) {
+            onlineStarts.push(view.onlineSinceMs);
+        }
+        const own = ownActivityOf(row);
+        if (own.lastActivity !== undefined) {
+            lastActivityValues.push(own.lastActivity);
+        }
+        if (own.lastLogin !== undefined) {
+            lastLoginValues.push(own.lastLogin);
+        }
+    }
+
+    return {
+        onlineSinceMs: onlineStarts.length ? Math.max(...onlineStarts) : null,
+        lastActivity: latestActivityValue(lastActivityValues),
+        lastLogin: latestActivityValue(lastLoginValues)
     };
 }
 
@@ -220,10 +405,16 @@ function readSecondaryFriendNumber(row: SecondaryFriendRow): number {
  *   留空串，交给 trustColors 的等级兜底；**此时 tags 必须是 undefined 而不是 []**
  *   —— `resolveTrustNameColour` 见到数组就按 tags 现算（空数组 → untrusted），
  *   会把等级兜底挡掉。
+ *
+ * 排序用的活动时间（`last_activity` / `last_login`）与在线起点：
+ * - 传入 `aggregate`（合流行）时用跨账号聚合值，否则用这一行自己的；
+ * - 都没有就**不写这个键**（保持缺失，不写空串）—— 侧栏「都未知 → 按显示名
+ *   兜底」的既有行为原样保留。
  */
 function createSecondaryFriendRow(
     row: SecondaryFriendRow,
-    ownerOnline: boolean
+    ownerOnline: boolean,
+    aggregate?: MergedRowActivity
 ): FriendRecord {
     const tags = readSecondaryTags(row);
     const developerType = readSecondaryTrustString(row, 'developerType');
@@ -231,7 +422,11 @@ function createSecondaryFriendRow(
     const trust = tags ? computeTrustLevel(tags, developerType) : null;
     const trustLevel = explicitTrustLevel || trust?.trustLevel || '';
 
-    return {
+    const own = ownActivityOf(row);
+    const lastActivity = aggregate?.lastActivity ?? own.lastActivity;
+    const lastLogin = aggregate?.lastLogin ?? own.lastLogin;
+
+    const record: FriendRecord = {
         id: row.userId,
         displayName: row.displayName || row.userId,
         username: '',
@@ -245,7 +440,11 @@ function createSecondaryFriendRow(
         // 头像优先用名册缩略图，档案里的 iconUrl 只做兜底，避免行头像换成全尺寸图。
         iconUrl: row.avatarUrl || row.profile?.iconUrl || undefined,
         [SECONDARY_ROSTER_ROW_FLAG]: true,
-        $presence: presenceViewOf(row.presence, ownerOnline),
+        $presence: presenceViewOf(
+            row,
+            ownerOnline,
+            aggregate?.onlineSinceMs ?? null
+        ),
         $trustLevel: trustLevel,
         // 与活跃名册同款：两种写法都带，trustColors 的兜底认哪个都能命中。
         trustLevel,
@@ -257,6 +456,15 @@ function createSecondaryFriendRow(
         $isProbableTroll: trust?.isProbableTroll ?? false,
         $platform: ''
     };
+
+    // 缺失就整个不写：侧栏把「字段不存在」当未知，写空串会被当成「待得最久」。
+    if (lastActivity !== undefined) {
+        record.last_activity = lastActivity;
+    }
+    if (lastLogin !== undefined) {
+        record.last_login = lastLogin;
+    }
+    return record;
 }
 
 /** 副账号行按显示名排序（与名册 store 的兜底排序思路一致），保证顺序稳定。 */
@@ -395,7 +603,7 @@ export function buildMergedFriendRoster({
             return null;
         }
         const bucket = bucketOfView(
-            presenceViewOf(row.presence, isOwnerOnline(ownerUserId))
+            presenceViewOf(row, isOwnerOnline(ownerUserId))
         );
         return BUCKET_RANK[bucket] * BUCKET_RANK_WEIGHT + ownerPriority;
     };
@@ -428,7 +636,16 @@ export function buildMergedFriendRoster({
         }
         const synthesized = createSecondaryFriendRow(
             row,
-            isOwnerOnline(displayOwner)
+            isOwnerOnline(displayOwner),
+            // 合流行：排序数据跨账号聚合（起点 / 活动取各账号最新的那个）。
+            aggregateRowActivity(
+                friendId,
+                owners,
+                activeUserId,
+                friendsById,
+                secondaryRosters,
+                isOwnerOnline
+            )
         );
         mergedFriendsById[friendId] = synthesized;
         secondaryRows.push(synthesized);

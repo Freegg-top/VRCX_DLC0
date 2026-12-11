@@ -28,6 +28,15 @@ export type SecondaryFriendPresence = {
     kind: SecondaryPresenceKind;
     location?: string | null;
     updatedAt?: string | null;
+    /**
+     * 当前这次在线的起点（epoch 毫秒），来自实时补丁 `presence.view.onlineSinceMs`。
+     *
+     * 只在 online 档（补丁的 online / pendingOffline）写入；未知 / 非在线一律
+     * **不写这个键** —— 缺失 = 未知，消费侧据此回退到最后活跃时间，绝不能当 0。
+     * 与水合来源的 {@link SecondaryFriendRow.hydratedOnlineSinceMs} 分开存：
+     * 补丁优先、水合兜底，两个来源在行上始终可区分。
+     */
+    onlineSinceMs?: number;
 };
 
 export type SecondaryFriendRow = {
@@ -37,6 +46,28 @@ export type SecondaryFriendRow = {
     presence: SecondaryFriendPresence | null;
     /** 档案字段组；载荷一个字段都没带时整体缺省（不给空对象，行比较更省）。 */
     profile?: SecondaryFriendProfile;
+    /**
+     * 水合行 `AccountFriendEntry.onlineSinceMs`（epoch 毫秒）。
+     *
+     * 后端只在该账号当前仍是在场档（`state` 为 `online` / `active`）且记录到的
+     * 最近一条在场事件就是 `Online` 时给出；最新事件是 `Offline` / 没有历史事件
+     * 时为 null —— 缺失 = 未知（不要当成 0）。
+     *
+     * 实时 presence 存在时也保留：消费侧按「补丁 `presence.onlineSinceMs` 优先、
+     * 这里兜底」取值。
+     */
+    hydratedOnlineSinceMs?: number;
+    /** 补丁 record 的 `last_activity`（REST 行自带；缺失 / 空串一律不写键）。 */
+    lastActivity?: string | number;
+    /** 补丁 record 的 `last_login`（同上）。 */
+    lastLogin?: string | number;
+    /**
+     * 水合行 `lastSeenAt`（该账号最近一条在场变化时间，≈ `last_activity`）。
+     *
+     * 刻意**不**折进 `presence.updatedAt`：补丁的 `updatedAt` 是接收时间，
+     * 两者混在一个字段里消费侧就分不出「上次活跃」和「刚收到」。
+     */
+    lastSeenAt?: string;
 };
 
 /**
@@ -123,6 +154,18 @@ export type SecondaryRosterHydrationEntry = {
     state?: string | null;
     location?: string | null;
     lastSeenAt?: string | null;
+    /**
+     * 当前这次在线的起点（epoch 毫秒，`AccountFriendEntry.onlineSinceMs`）。
+     * null / 缺省 = 未知（最新事件是 Offline 或没有历史事件），不要当成 0。
+     */
+    onlineSinceMs?: number | null;
+    /**
+     * 落库名册行**当前不带**这两个键（`AccountFriendEntry` 只有 `lastSeenAt`）：
+     * 声明成可选只是为了水合能按「补丁优先、水合只补缺」兜底 —— 后端哪天补上
+     * 就能直接生效，今天读到的一律是 undefined。
+     */
+    last_activity?: string | number | null;
+    last_login?: string | number | null;
     status?: string | null;
     statusDescription?: string | null;
     iconFrame?: string | null;
@@ -195,6 +238,32 @@ function normalizePresenceKind(value: unknown): SecondaryPresenceKind | null {
     }
 }
 
+/**
+ * 在线起点（epoch 毫秒）：只有有限正数才算「已知」。
+ *
+ * null / 缺省 / 非数字 / 非正数一律按未知返回 undefined —— 消费侧据此回退到
+ * 最后活跃时间。后端从不给 0，这里也不合成 0。
+ */
+function normalizeOnlineSinceMs(value: unknown): number | undefined {
+    return typeof value === 'number' && Number.isFinite(value) && value > 0
+        ? value
+        : undefined;
+}
+
+/**
+ * 活动时间戳（`last_activity` / `last_login`）：非空字符串 / 有限数字保留，
+ * 空串与 null 一律按缺失（后端缺失时不写空串，这里也不合成）。
+ */
+function normalizeActivityValue(value: unknown): string | number | undefined {
+    if (typeof value === 'number') {
+        return Number.isFinite(value) ? value : undefined;
+    }
+    if (typeof value === 'string') {
+        return value.trim() || undefined;
+    }
+    return undefined;
+}
+
 /** 实时 presence → 精简在场：桶取 presenceSection，位置取实例 tag。 */
 function presenceFromEntry(entry: PresenceEntry): SecondaryFriendPresence {
     const view = entry.view;
@@ -204,7 +273,20 @@ function presenceFromEntry(entry: PresenceEntry): SecondaryFriendPresence {
         view.kind === 'online' || view.kind === 'pendingOffline'
             ? normalizeOptionalString(view.place?.location?.tag)
             : null;
-    return { kind, location, updatedAt: new Date().toISOString() };
+    const presence: SecondaryFriendPresence = {
+        kind,
+        location,
+        updatedAt: new Date().toISOString()
+    };
+    // 在线起点只有在线档才有；未知就**不写这个键**（缺失 = 未知，不是 0）。
+    const onlineSinceMs =
+        view.kind === 'online' || view.kind === 'pendingOffline'
+            ? normalizeOnlineSinceMs(view.onlineSinceMs)
+            : undefined;
+    if (onlineSinceMs !== undefined) {
+        presence.onlineSinceMs = onlineSinceMs;
+    }
+    return presence;
 }
 
 /** 落库行 → 在场：只有带 state 字段时才算有在场数据。 */
@@ -235,7 +317,9 @@ function isSamePresence(
     return (
         left.kind === right.kind &&
         (left.location ?? null) === (right.location ?? null) &&
-        (left.updatedAt ?? null) === (right.updatedAt ?? null)
+        (left.updatedAt ?? null) === (right.updatedAt ?? null) &&
+        // 起点变了必须算「行变了」，否则补丁只改起点时行会被判没变而丢更新。
+        (left.onlineSinceMs ?? null) === (right.onlineSinceMs ?? null)
     );
 }
 
@@ -403,7 +487,14 @@ function isSameRow(
         left.displayName === right.displayName &&
         (left.avatarUrl ?? null) === (right.avatarUrl ?? null) &&
         isSamePresence(left.presence, right.presence) &&
-        isSameProfile(left.profile, right.profile)
+        isSameProfile(left.profile, right.profile) &&
+        // 新字段同样参与「行变了没有」的判定：只有它们变了也要 +1，
+        // 否则补丁 / 水合带来的起点与活动时间会被判成没变而丢更新。
+        (left.hydratedOnlineSinceMs ?? null) ===
+            (right.hydratedOnlineSinceMs ?? null) &&
+        (left.lastActivity ?? null) === (right.lastActivity ?? null) &&
+        (left.lastLogin ?? null) === (right.lastLogin ?? null) &&
+        (left.lastSeenAt ?? null) === (right.lastSeenAt ?? null)
     );
 }
 
@@ -466,7 +557,25 @@ export const useSecondaryFriendRosterStore = create<SecondaryFriendRosterState>(
                             existing?.profile,
                             readProfileFields(entry),
                             false
-                        )
+                        ),
+                        // 水合来源的在线起点 / 最后在场时间：与实时 presence 分开存
+                        // （补丁压不过它们，消费侧「补丁优先、水合兜底」），水合自己
+                        // 重灌时按最新快照更新。未知一律不写键 —— 不填 0 / 空串。
+                        hydratedOnlineSinceMs:
+                            normalizeOnlineSinceMs(entry?.onlineSinceMs) ??
+                            existing?.hydratedOnlineSinceMs,
+                        lastSeenAt:
+                            normalizeOptionalString(entry?.lastSeenAt) ??
+                            existing?.lastSeenAt ??
+                            undefined,
+                        // 活动时间：补丁 record 的值优先，水合只补缺 —— 落库名册
+                        // 行重灌时**绝不能**把实时值抹掉（行对象是整条重建的）。
+                        lastActivity:
+                            existing?.lastActivity ??
+                            normalizeActivityValue(entry?.last_activity),
+                        lastLogin:
+                            existing?.lastLogin ??
+                            normalizeActivityValue(entry?.last_login)
                     };
                     if (isSameRow(existing, nextRow)) {
                         continue;
@@ -543,7 +652,18 @@ export const useSecondaryFriendRosterStore = create<SecondaryFriendRosterState>(
                             existing?.profile,
                             readProfileFields(record),
                             true
-                        )
+                        ),
+                        // 最小 record 透出的 last_activity / last_login：带了就压过
+                        // 旧值（补丁更新），没带保留旧值 —— 后端「缺失」不是「清空」。
+                        lastActivity:
+                            normalizeActivityValue(record.last_activity) ??
+                            existing?.lastActivity,
+                        lastLogin:
+                            normalizeActivityValue(record.last_login) ??
+                            existing?.lastLogin,
+                        // 水合来源的字段补丁既不覆盖也不清空。
+                        hydratedOnlineSinceMs: existing?.hydratedOnlineSinceMs,
+                        lastSeenAt: existing?.lastSeenAt
                     };
                     if (isSameRow(existing, nextRow)) {
                         continue;

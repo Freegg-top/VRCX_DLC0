@@ -2,8 +2,8 @@ use serde_json::json;
 use vrcx_0_core::presence::{LeaveTarget, Place, PresencePlace, PresenceView};
 
 use super::{
-    api_row_presence_view, FriendPresenceKind, FriendPresenceStateRow,
-    FRIEND_UNKNOWN_ONLINE_LOCATION,
+    api_row_presence_view, api_row_presence_view_with_since, FriendPresenceKind,
+    FriendPresenceStateRow, FRIEND_UNKNOWN_ONLINE_LOCATION,
 };
 
 const NOW: &str = "2026-12-11T00:00:00+00:00";
@@ -178,6 +178,47 @@ fn api_rows_build_matching_projection_views() {
     let gone = json!({ "platform": "" , "location": "offline" });
     assert_eq!(
         api_row_presence_view(FriendPresenceKind::from_api_row(&gone), &gone),
+        PresenceView::Offline
+    );
+}
+
+#[test]
+fn projection_views_carry_the_known_online_since() {
+    let in_game = json!({ "platform": "standalonewindows", "location": "wrld_a:1", "travelingToLocation": "" });
+    let view = api_row_presence_view_with_since(
+        FriendPresenceKind::from_api_row(&in_game),
+        &in_game,
+        Some(1_700_000_000_000),
+    );
+    assert!(matches!(
+        view,
+        PresenceView::Online { ref place, online_since_ms: Some(1_700_000_000_000), .. }
+            if place.location.tag == "wrld_a:1"
+    ));
+    // 起点未知时保持既有基线语义（None）：整批刷新不该凭空造出起点。
+    assert!(matches!(
+        api_row_presence_view_with_since(
+            FriendPresenceKind::from_api_row(&in_game),
+            &in_game,
+            None,
+        ),
+        PresenceView::Online {
+            online_since_ms: None,
+            ..
+        }
+    ));
+
+    // active / offline 视图没有起点字段：传进来的值被忽略。
+    let web = json!({ "platform": "web" });
+    assert_eq!(
+        api_row_presence_view_with_since(FriendPresenceKind::from_api_row(&web), &web, Some(7),),
+        PresenceView::Active {
+            platform: "web".into()
+        }
+    );
+    let gone = json!({ "platform": "", "location": "offline" });
+    assert_eq!(
+        api_row_presence_view_with_since(FriendPresenceKind::from_api_row(&gone), &gone, Some(7),),
         PresenceView::Offline
     );
 }

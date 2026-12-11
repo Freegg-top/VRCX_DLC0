@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { onlinePresence } from '@/test/presenceFixtures';
+import { onlinePresence, pendingPresence } from '@/test/presenceFixtures';
 
 import {
     useSecondaryFriendRosterStore,
@@ -723,5 +723,401 @@ describe('secondaryFriendRosterStore', () => {
         expect(
             useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
         ).toBeUndefined();
+    });
+
+    // —— 在线起点 / 活动时间（合流「最后活跃 / 最后见过」排序的数据源）——
+
+    it('keeps the online start of a realtime patch on the presence', () => {
+        useSecondaryFriendRosterStore.getState().applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: { id: 'usr_a', displayName: 'A' },
+                    presence: {
+                        rev: 1,
+                        view: onlinePresence(
+                            'wrld_1:1',
+                            'standalonewindows',
+                            1_700_000_000_000
+                        )
+                    }
+                }
+            ],
+            1
+        );
+
+        expect(row('usr_a')?.presence?.kind).toBe('online');
+        expect(row('usr_a')?.presence?.onlineSinceMs).toBe(1_700_000_000_000);
+    });
+
+    it('leaves the online start unset when the patch does not know it', () => {
+        // 未知 ≠ 0：键必须整个不存在，消费侧才回退到最后活跃时间。
+        useSecondaryFriendRosterStore.getState().applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: { id: 'usr_a', displayName: 'A' },
+                    // onlineSinceMs 为 null（后端「起点未知」）。
+                    presence: { rev: 1, view: onlinePresence('wrld_1:1') }
+                },
+                {
+                    userId: 'usr_b',
+                    record: { id: 'usr_b', displayName: 'B' },
+                    presence: { rev: 1, view: pendingPresence('wrld_1:1') }
+                }
+            ],
+            1
+        );
+
+        expect(row('usr_a')?.presence).not.toHaveProperty('onlineSinceMs');
+        expect(row('usr_b')?.presence?.kind).toBe('online');
+        expect(row('usr_b')?.presence).not.toHaveProperty('onlineSinceMs');
+    });
+
+    it('never writes an online start for a non-online patch', () => {
+        useSecondaryFriendRosterStore.getState().applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_offline',
+                    record: { id: 'usr_offline', displayName: 'Offline' },
+                    presence: { rev: 1, view: { kind: 'offline' } }
+                },
+                {
+                    userId: 'usr_active',
+                    record: { id: 'usr_active', displayName: 'Active' },
+                    presence: {
+                        rev: 1,
+                        view: { kind: 'active', platform: '' }
+                    }
+                }
+            ],
+            1
+        );
+
+        expect(row('usr_offline')?.presence).not.toHaveProperty(
+            'onlineSinceMs'
+        );
+        expect(row('usr_active')?.presence).not.toHaveProperty('onlineSinceMs');
+    });
+
+    it('keeps the hydrated online start and last seen time on the row', () => {
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_a',
+                        displayName: 'A',
+                        state: 'online',
+                        location: 'wrld_1:123',
+                        lastSeenAt: '2026-05-15T00:00:00Z',
+                        onlineSinceMs: 1_700_000_000_000
+                    }
+                ]
+            }
+        ]);
+
+        // 水合起点是**行级**字段：与补丁来源的 presence.onlineSinceMs 分开存，
+        // 两个来源在行上始终可区分。
+        expect(row('usr_a')?.hydratedOnlineSinceMs).toBe(1_700_000_000_000);
+        expect(row('usr_a')?.lastSeenAt).toBe('2026-05-15T00:00:00Z');
+        expect(row('usr_a')?.presence).not.toHaveProperty('onlineSinceMs');
+        // presence.updatedAt 的既有语义不变（仍是 lastSeenAt）。
+        expect(row('usr_a')?.presence?.updatedAt).toBe('2026-05-15T00:00:00Z');
+    });
+
+    it('leaves the hydrated online start unset when the backend does not know it', () => {
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_a',
+                        displayName: 'A',
+                        state: 'online',
+                        // 最新事件是 Offline / 没有历史事件 → null = 未知。
+                        onlineSinceMs: null,
+                        lastSeenAt: null
+                    }
+                ]
+            }
+        ]);
+
+        expect(row('usr_a')?.hydratedOnlineSinceMs).toBeUndefined();
+        expect(row('usr_a')?.lastSeenAt).toBeUndefined();
+    });
+
+    it('ignores an online start that is not a positive finite number', () => {
+        const malformed = {
+            userId: 'usr_a',
+            displayName: 'A',
+            state: 'online',
+            onlineSinceMs: 0
+        } as unknown as SecondaryRosterHydrationEntry;
+        const malformedText = {
+            userId: 'usr_b',
+            displayName: 'B',
+            state: 'online',
+            onlineSinceMs: '1700000000000'
+        } as unknown as SecondaryRosterHydrationEntry;
+
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [malformed, malformedText]
+            }
+        ]);
+
+        // 0 / 字符串都不是「已知起点」：按未知处理，绝不当成 0 落行。
+        expect(row('usr_a')?.hydratedOnlineSinceMs).toBeUndefined();
+        expect(row('usr_b')?.hydratedOnlineSinceMs).toBeUndefined();
+    });
+
+    it('lets a patch record activity override old values and keeps them when absent', () => {
+        const store = useSecondaryFriendRosterStore.getState();
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        last_activity: '2026-05-01T00:00:00Z',
+                        last_login: '2026-05-02T00:00:00Z'
+                    }
+                }
+            ],
+            1
+        );
+
+        expect(row('usr_a')?.lastActivity).toBe('2026-05-01T00:00:00Z');
+        expect(row('usr_a')?.lastLogin).toBe('2026-05-02T00:00:00Z');
+
+        // 补丁没带这两个键 = 「缺失」而不是「清空」：旧值必须留着。
+        store.applyPatches(
+            'usr_other',
+            [{ userId: 'usr_a', record: { id: 'usr_a', displayName: 'A' } }],
+            2
+        );
+
+        expect(row('usr_a')?.lastActivity).toBe('2026-05-01T00:00:00Z');
+        expect(row('usr_a')?.lastLogin).toBe('2026-05-02T00:00:00Z');
+
+        // 带了就压过旧值（补丁更新）。
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        last_activity: '2026-06-01T00:00:00Z',
+                        last_login: '2026-06-02T00:00:00Z'
+                    }
+                }
+            ],
+            3
+        );
+
+        expect(row('usr_a')?.lastActivity).toBe('2026-06-01T00:00:00Z');
+        expect(row('usr_a')?.lastLogin).toBe('2026-06-02T00:00:00Z');
+    });
+
+    it('treats an empty activity string as missing instead of an empty value', () => {
+        useSecondaryFriendRosterStore.getState().applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        last_activity: '',
+                        last_login: null
+                    }
+                }
+            ],
+            1
+        );
+
+        // 空串在侧栏排序里有「待得最久」的含义：后端缺失时不写空串，这里也不合成。
+        expect(row('usr_a')?.lastActivity).toBeUndefined();
+        expect(row('usr_a')?.lastLogin).toBeUndefined();
+    });
+
+    it('does not let a re-hydration wipe the patch activity values', () => {
+        const store = useSecondaryFriendRosterStore.getState();
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        last_activity: '2026-05-01T00:00:00Z',
+                        last_login: '2026-05-02T00:00:00Z'
+                    }
+                }
+            ],
+            1
+        );
+
+        store.hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_a',
+                        displayName: 'A (db)',
+                        lastSeenAt: '2026-04-01T00:00:00Z'
+                    }
+                ]
+            }
+        ]);
+
+        // 行是整条重建的：补丁来源的实时值必须显式保留。
+        expect(row('usr_a')?.lastActivity).toBe('2026-05-01T00:00:00Z');
+        expect(row('usr_a')?.lastLogin).toBe('2026-05-02T00:00:00Z');
+        // 水合来源的字段照常落行。
+        expect(row('usr_a')?.lastSeenAt).toBe('2026-04-01T00:00:00Z');
+    });
+
+    it('does not let a patch wipe the hydrated online start and last seen time', () => {
+        const store = useSecondaryFriendRosterStore.getState();
+        store.hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_a',
+                        displayName: 'A',
+                        state: 'online',
+                        lastSeenAt: '2026-05-15T00:00:00Z',
+                        onlineSinceMs: 1_700_000_000_000
+                    }
+                ]
+            }
+        ]);
+
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: { id: 'usr_a', displayName: 'A' },
+                    // 补丁在线但起点未知：补丁来源不写键，水合来源原样保留。
+                    presence: { rev: 1, view: onlinePresence('wrld_1:1') }
+                }
+            ],
+            1
+        );
+
+        expect(row('usr_a')?.hydratedOnlineSinceMs).toBe(1_700_000_000_000);
+        expect(row('usr_a')?.lastSeenAt).toBe('2026-05-15T00:00:00Z');
+        expect(row('usr_a')?.presence).not.toHaveProperty('onlineSinceMs');
+    });
+
+    it('treats a row as changed when only the activity fields change', () => {
+        const store = useSecondaryFriendRosterStore.getState();
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        last_activity: '2026-05-01T00:00:00Z'
+                    }
+                }
+            ],
+            1
+        );
+        const revision =
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.revision ?? 0;
+
+        // 等价载荷：不能算「行变了」。
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        last_activity: '2026-05-01T00:00:00Z'
+                    }
+                }
+            ],
+            2
+        );
+        expect(
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.revision
+        ).toBe(revision);
+
+        // 只有活动时间变了：必须 +1，否则更新会被判成没变而丢。
+        store.applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_a',
+                    record: {
+                        id: 'usr_a',
+                        displayName: 'A',
+                        last_activity: '2026-06-01T00:00:00Z'
+                    }
+                }
+            ],
+            3
+        );
+        expect(
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.revision
+        ).toBe(revision + 1);
+    });
+
+    it('treats a row as changed when only the hydrated online start changes', () => {
+        const store = useSecondaryFriendRosterStore.getState();
+        const hydrate = (onlineSinceMs: number) =>
+            store.hydrateRosters([
+                {
+                    ownerUserId: 'usr_other',
+                    friends: [
+                        {
+                            userId: 'usr_a',
+                            displayName: 'A',
+                            state: 'online',
+                            lastSeenAt: '2026-05-15T00:00:00Z',
+                            onlineSinceMs
+                        }
+                    ]
+                }
+            ]);
+
+        hydrate(1_700_000_000_000);
+        const revision =
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.revision ?? 0;
+
+        hydrate(1_700_000_000_000);
+        expect(
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.revision
+        ).toBe(revision);
+
+        hydrate(1_800_000_000_000);
+        expect(
+            useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
+                ?.revision
+        ).toBe(revision + 1);
+        expect(row('usr_a')?.hydratedOnlineSinceMs).toBe(1_800_000_000_000);
     });
 });

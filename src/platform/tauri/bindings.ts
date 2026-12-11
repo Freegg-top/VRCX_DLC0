@@ -2662,7 +2662,8 @@ export const commands = {
      *  读取「acting 账号自己」的资料（`GET profile/{userId}?asSelf=true`）。
      *
      *  旧版 `getSelfProfile` 同口径；返回原始 `VrchatResponse { status, data }`，
-     *  前端用 `unwrapVrchatResponse` 解，从 `data.tags` 读 `system_supporter`。
+     *  前端用 `unwrapVrchatResponse` 解。该响应是**资料对象**，没有 `tags`，
+     *  VRC+ 判定读 `hasVrcPlus`（见 `profileHasVrcPlus`）。
      *  `actingUserId` 缺省 / 空 / 与活跃账号相同 → 主会话（零回归）；
      *  其他已保存账号 → 该账号隔离客户端（凭据过期返回「该账号凭据已过期，请重新登录」）。
      */
@@ -3359,6 +3360,20 @@ export type AccountFriendEntry = {
     location?: string | null;
     /**  最后已知在场变化时间（RFC3339，取最近一条在线/离线动态的 created_at）。 */
     lastSeenAt?: string | null;
+    /**
+     *  当前这次在线的起点（epoch 毫秒，`PresenceView::Online.online_since_ms`
+     *  同一语义与同一字段名）。
+     *
+     *  只在好友当前仍是在场档（`state` 为 `online` / `active`）且该账号记录
+     *  到的**最近一条在场事件就是 `Online`** 时给出：时间取那条事件的
+     *  `created_at`。最新事件是 `Offline`（期间下过线，例如本账号离线期间
+     *  好友上下线过）或没有历史事件时为 None——更早的 Online 时间属于上一次
+     *  会话，当成本次起点会把「在线时长」算成上次上线以来的时长。
+     *
+     *  None = 起点未知 / 离线，前端按「未知」处理并回退到最后活跃时间
+     *  （`lastSeenAt` / `last_activity`），不要当成 0。
+     */
+    onlineSinceMs?: number | null;
     /**  最后已知自定义状态（`join me` / `active` / `ask me` / `busy`）。 */
     status?: string | null;
     /**  最后已知状态签名。 */
@@ -6555,6 +6570,11 @@ export type FriendProjection = {
     patches?: FriendProjectionPatch[];
     removals?: string[];
     locationTimeSnapshot?: FriendLocationTime[] | null;
+    /**
+     *  好友日志历史表新增了行（驱动前端红点 / 好友日志页刷新）。
+     *
+     *  名册行的头像 / 档案更新不算：持久层没有写历史行时这里必须为 false。
+     */
     friendLogChanged: boolean;
 };
 

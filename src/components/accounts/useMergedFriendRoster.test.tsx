@@ -698,6 +698,288 @@ describe('buildMergedFriendRoster', () => {
         expect(row.$trustClass).toBe('');
         expect(row.tags).toBeUndefined();
     });
+
+    // —— 在线起点 / 最后活跃（合流「最后活跃 / 最后见过」排序的数据源）——
+
+    function mergedRowOf(rows: SecondaryFriendRow[], owner = 'usr_other') {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', owner],
+            secondaryRosters: { [owner]: sliceOf(rows) },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+        return merged.friendsById[rows[0].userId];
+    }
+
+    it('keeps the online start a realtime patch carries', () => {
+        const row = mergedRowOf([
+            {
+                userId: 'usr_b',
+                displayName: 'B',
+                presence: {
+                    kind: 'online',
+                    location: 'wrld_1:1',
+                    onlineSinceMs: 1_700_000_000_000
+                }
+            }
+        ]);
+
+        expect(row.$presence).toMatchObject({
+            kind: 'online',
+            onlineSinceMs: 1_700_000_000_000
+        });
+    });
+
+    it('falls back to the hydrated online start when the patch does not know it', () => {
+        const row = mergedRowOf([
+            {
+                userId: 'usr_b',
+                displayName: 'B',
+                presence: { kind: 'online', location: 'wrld_1:1' },
+                hydratedOnlineSinceMs: 1_650_000_000_000
+            }
+        ]);
+
+        expect(row.$presence).toMatchObject({
+            kind: 'online',
+            onlineSinceMs: 1_650_000_000_000
+        });
+    });
+
+    it('prefers the patch online start over the hydrated one', () => {
+        const row = mergedRowOf([
+            {
+                userId: 'usr_b',
+                displayName: 'B',
+                presence: {
+                    kind: 'online',
+                    location: 'wrld_1:1',
+                    onlineSinceMs: 1_700_000_000_000
+                },
+                hydratedOnlineSinceMs: 1_650_000_000_000
+            }
+        ]);
+
+        expect(row.$presence).toMatchObject({
+            kind: 'online',
+            onlineSinceMs: 1_700_000_000_000
+        });
+    });
+
+    it('leaves the online start unknown instead of zero', () => {
+        const row = mergedRowOf([
+            secondaryRow('usr_b', 'B', { kind: 'online', location: 'wrld_1:1' })
+        ]);
+
+        const view = row.$presence;
+        expect(view.kind).toBe('online');
+        // 未知必须回退到最后活跃时间：绝不能是 0（0 会被排序当成「待得最久」）。
+        expect(view.kind === 'online' ? view.onlineSinceMs : 'n/a').toBeNull();
+    });
+
+    it('never carries an online start on a non-online row', () => {
+        const offline = mergedRowOf([
+            {
+                userId: 'usr_b',
+                displayName: 'B',
+                presence: { kind: 'offline' },
+                hydratedOnlineSinceMs: 1_650_000_000_000
+            }
+        ]);
+
+        expect(offline.$presence).toEqual({ kind: 'offline' });
+    });
+
+    it('carries the record activity onto the synthesized row', () => {
+        const row = mergedRowOf([
+            {
+                userId: 'usr_b',
+                displayName: 'B',
+                presence: { kind: 'offline' },
+                lastActivity: '2026-05-01T00:00:00.000Z',
+                lastLogin: '2026-05-02T00:00:00.000Z'
+            }
+        ]);
+
+        expect(row.last_activity).toBe('2026-05-01T00:00:00.000Z');
+        expect(row.last_login).toBe('2026-05-02T00:00:00.000Z');
+    });
+
+    it('falls back to last_login and then to the hydrated last seen time', () => {
+        const withLogin = mergedRowOf([
+            {
+                userId: 'usr_b',
+                displayName: 'B',
+                presence: { kind: 'offline' },
+                lastLogin: '2026-05-02T00:00:00.000Z',
+                lastSeenAt: '2026-04-01T00:00:00.000Z'
+            }
+        ]);
+        const withLastSeen = mergedRowOf([
+            {
+                userId: 'usr_b',
+                displayName: 'B',
+                presence: { kind: 'offline' },
+                lastSeenAt: '2026-04-01T00:00:00.000Z'
+            }
+        ]);
+
+        // 优先级：record.last_activity → last_login → 水合 lastSeenAt。
+        expect(withLogin.last_activity).toBe('2026-05-02T00:00:00.000Z');
+        expect(withLogin.last_login).toBe('2026-05-02T00:00:00.000Z');
+        expect(withLastSeen.last_activity).toBe('2026-04-01T00:00:00.000Z');
+        // 没有真实 last_login 就不写这个键（不合成）。
+        expect(withLastSeen).not.toHaveProperty('last_login');
+    });
+
+    it('keeps the activity fields unset when the row has none', () => {
+        const row = mergedRowOf([secondaryRow('usr_b', 'B')]);
+
+        // 缺失就整个不写：侧栏「都未知 → 按显示名兜底」的既有行为原样保留。
+        expect(row).not.toHaveProperty('last_activity');
+        expect(row).not.toHaveProperty('last_login');
+    });
+
+    it('takes the latest online start and activity across every account', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_first', 'usr_second'],
+            secondaryRosters: {
+                usr_first: sliceOf([
+                    {
+                        userId: 'usr_shared',
+                        displayName: 'First',
+                        presence: {
+                            kind: 'online',
+                            location: 'wrld_1:1',
+                            onlineSinceMs: 1_700_000_000_000
+                        },
+                        lastActivity: '2026-05-01T00:00:00.000Z',
+                        lastLogin: '2026-05-02T00:00:00.000Z'
+                    }
+                ]),
+                usr_second: sliceOf([
+                    {
+                        userId: 'usr_shared',
+                        displayName: 'Second',
+                        presence: {
+                            kind: 'online',
+                            location: 'wrld_2:2',
+                            onlineSinceMs: 1_800_000_000_000
+                        },
+                        lastActivity: '2026-06-01T00:00:00.000Z',
+                        lastLogin: '2026-04-01T00:00:00.000Z'
+                    }
+                ])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+
+        const row = merged.friendsById.usr_shared;
+        // 显示行仍按既有规则决胜（同档位 → 账号顺序），聚合只动排序键。
+        expect(row.displayName).toBe('First');
+        expect(merged.ownersByFriendId?.usr_shared).toEqual([
+            'usr_first',
+            'usr_second'
+        ]);
+        // 在线起点取各账号里最新的那个（最晚开始在线 = 最近活跃）。
+        expect(row.$presence).toMatchObject({
+            kind: 'online',
+            onlineSinceMs: 1_800_000_000_000
+        });
+        // last_activity / last_login 各取最大值。
+        expect(row.last_activity).toBe('2026-06-01T00:00:00.000Z');
+        expect(row.last_login).toBe('2026-05-02T00:00:00.000Z');
+    });
+
+    it('aggregates the active account activity into a merged secondary row', () => {
+        const source = activeSourceWithOfflineFriend('usr_shared');
+        const activeRow: FriendRecord = {
+            ...source.friendsById.usr_shared,
+            last_activity: '2026-07-01T00:00:00.000Z',
+            last_login: '2026-07-02T00:00:00.000Z'
+        };
+        const merged = buildMergedFriendRoster({
+            ...source,
+            friendsById: { usr_shared: activeRow },
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    {
+                        userId: 'usr_shared',
+                        displayName: 'Fresh',
+                        presence: { kind: 'online', location: 'wrld_9:9' },
+                        lastActivity: '2026-05-01T00:00:00.000Z'
+                    }
+                ])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+
+        const row = merged.friendsById.usr_shared;
+        // 副账号那一行在线 → 显示它（档位压过活跃账号的离线行）。
+        expect(row.displayName).toBe('Fresh');
+        // 排序数据并上活跃账号的值：各账号取最大。
+        expect(row.last_activity).toBe('2026-07-01T00:00:00.000Z');
+        expect(row.last_login).toBe('2026-07-02T00:00:00.000Z');
+    });
+
+    it('leaves the active account row untouched when it wins the display', () => {
+        const source = activeSource(['usr_shared']);
+
+        const merged = buildMergedFriendRoster({
+            ...source,
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    {
+                        userId: 'usr_shared',
+                        displayName: 'Other',
+                        presence: {
+                            kind: 'online',
+                            location: 'wrld_1:1',
+                            onlineSinceMs: 1_900_000_000_000
+                        },
+                        lastActivity: '2026-08-01T00:00:00.000Z'
+                    }
+                ])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+
+        // 活跃账号胜出 → 原引用返回：不克隆、不改写它的排序键（既有行为不回归）。
+        expect(merged.friendsById.usr_shared).toBe(
+            source.friendsById.usr_shared
+        );
+    });
+
+    it('keeps the row own activity in the focused scope', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    {
+                        userId: 'usr_b',
+                        displayName: 'B',
+                        presence: { kind: 'offline' },
+                        lastActivity: '2026-05-01T00:00:00.000Z'
+                    }
+                ])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: 'usr_other'
+        });
+
+        // 聚焦态只看这一个账号：聚合没有别的账号可并，用行自己的值。
+        expect(merged.friendsById.usr_b.last_activity).toBe(
+            '2026-05-01T00:00:00.000Z'
+        );
+    });
 });
 
 describe('useMergedFriendRoster', () => {
@@ -858,11 +1140,81 @@ describe('useMergedFriendRoster', () => {
         useAccountScopeStore.getState().setFocusedUserId('usr_other');
 
         const { result } = renderHook(() =>
-            useMergedFriendRoster(activeSource(['usr_a']))
+            useMergedFriendRoster(activeSource([]))
         );
 
         expect(result.current.scope).toBe('focused');
         expect(result.current.orderedFriendIds).toEqual(['usr_b']);
+    });
+
+    it('surfaces the hydrated online start and last seen time', () => {
+        seedRegistry(['usr_self', 'usr_other']);
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_b',
+                        displayName: 'B',
+                        state: 'online',
+                        location: 'wrld_1:1',
+                        onlineSinceMs: 1_700_000_000_000,
+                        lastSeenAt: '2026-05-15T00:00:00Z'
+                    }
+                ]
+            }
+        ]);
+
+        const { result } = renderHook(() =>
+            useMergedFriendRoster(activeSource([]))
+        );
+
+        const row = result.current.friendsById.usr_b;
+        // 落库名册 → store → 合成行：水合起点与最后在场时间一路带到列表行。
+        expect(row.$presence).toMatchObject({
+            kind: 'online',
+            onlineSinceMs: 1_700_000_000_000
+        });
+        expect(row.last_activity).toBe('2026-05-15T00:00:00Z');
+    });
+
+    it('surfaces the patch online start and activity through the store', () => {
+        seedRegistry(['usr_self', 'usr_other']);
+        useSecondaryFriendRosterStore.getState().applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_b',
+                    record: {
+                        id: 'usr_b',
+                        displayName: 'B',
+                        last_activity: '2026-05-01T00:00:00Z',
+                        last_login: '2026-05-02T00:00:00Z'
+                    },
+                    presence: {
+                        rev: 1,
+                        view: onlinePresence(
+                            'wrld_1:1',
+                            'standalonewindows',
+                            1_700_000_000_000
+                        )
+                    }
+                }
+            ],
+            1
+        );
+
+        const { result } = renderHook(() =>
+            useMergedFriendRoster(activeSource([]))
+        );
+
+        const row = result.current.friendsById.usr_b;
+        expect(row.$presence).toMatchObject({
+            kind: 'online',
+            onlineSinceMs: 1_700_000_000_000
+        });
+        expect(row.last_activity).toBe('2026-05-01T00:00:00Z');
+        expect(row.last_login).toBe('2026-05-02T00:00:00Z');
     });
 });
 

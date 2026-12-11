@@ -29,7 +29,7 @@ import { FriendLogPage } from './FriendLogPage';
 function controllerValue() {
     return {
         filters: {
-            selectedTypes: [],
+            selectedTypes: [] as string[],
             setSelectedTypes: vi.fn(),
             targetUser: null,
             setTargetUser: vi.fn(),
@@ -61,6 +61,12 @@ function controllerValue() {
             rowsOwnerUserId: 'usr_self',
             loadStatus: 'ready',
             detail: '',
+            // 页面读 rows.hiddenNewRows（hook 在顶层返回，控制器把它铺进 rows）；
+            // 这里必须显式声明，否则下面用例里的赋值过不了 tsc。
+            hiddenNewRows: null as {
+                total: number;
+                hiddenByHideUnfriends: number;
+            } | null,
             resolveDisplayName: (row: { displayName?: string }) =>
                 row.displayName || ''
         },

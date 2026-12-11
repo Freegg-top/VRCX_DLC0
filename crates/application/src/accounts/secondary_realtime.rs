@@ -94,8 +94,8 @@ use vrcx_0_core::vrchat_endpoints::{
 use vrcx_0_core::OwnerId;
 
 use super::presence::{
-    api_row_presence_view, FriendPresenceKind, FriendPresenceStateRow, FRIEND_STATE_OFFLINE,
-    FRIEND_STATE_ONLINE,
+    api_row_presence_view_with_since, FriendPresenceKind, FriendPresenceStateRow,
+    FRIEND_STATE_OFFLINE, FRIEND_STATE_ONLINE,
 };
 use super::MULTI_ACCOUNT_ENABLED_CONFIG_KEY;
 use crate::auth::{saved_credential_session_data, saved_snapshot, AuthCredentialStore};
@@ -307,6 +307,19 @@ pub trait SecondaryRealtimeStore: Send + Sync {
         owner_user_id: &str,
         rows: &[FriendPresenceStateRow],
     ) -> Result<()>;
+
+    /// 名册内好友「当前这次在线会话的起点」（epoch 毫秒，`user_id → 起点`）。
+    ///
+    /// 连接时的全量名册刷新用它补齐投影里的 `onlineSinceMs`：REST 好友行只
+    /// 说明「现在在线」，不带起点；库里该好友最近一条在场事件仍是 `Online`
+    /// 时，那条事件的 `created_at` 就是本次会话的起点（与落库名册读侧的
+    /// `AccountFriendEntry.onlineSinceMs` 同一判定）。
+    ///
+    /// 缺省实现返回空表 = 起点未知（投影保持 `onlineSinceMs: null`，与既有
+    /// 「基线不保证起点」语义一致）：测试替身 / 不关心起点的实现不必修改。
+    fn friend_online_since_ms(&self, _owner_user_id: &str) -> Result<HashMap<String, i64>> {
+        Ok(HashMap::new())
+    }
 }
 
 /// 通道首次启动时的即时同步端口（生产实现转发给温备单账号同步）。
@@ -1588,7 +1601,21 @@ impl SecondaryRealtimeRuntime {
                 );
             }
         }
-        let patches = roster_projection_patches(&roster, owner_user_id.as_str());
+        // 库里已知的在线起点：REST 行只说明「现在在线」，不带起点；不带上它
+        // 整批刷新会把前端已有的 `onlineSinceMs` 覆写成 null（排序丢失）。
+        // 读失败按「起点未知」继续投影：名册本身仍然可用。
+        let online_since = match self.store.friend_online_since_ms(owner_user_id.as_str()) {
+            Ok(map) => map,
+            Err(error) => {
+                tracing::warn!(
+                    user_id = %owner_user_id.as_str(),
+                    error = %error,
+                    "secondary realtime friend online-since read failed"
+                );
+                HashMap::new()
+            }
+        };
+        let patches = roster_projection_patches(&roster, owner_user_id.as_str(), &online_since);
         if patches.is_empty() {
             return;
         }
@@ -2200,10 +2227,19 @@ impl Drop for RosterRefreshGuard {
 
 /// 全量名册 → 好友投影补丁（每位好友一条，覆盖全部好友，含离线纠正）。
 ///
-/// `record` 只带最小可渲染字段（id / 名字 / 名册头像）：档案字段由落库名册
-/// 水合与后续 WS 补丁维护，这里不重复搬运整份用户对象（上千好友时事件会
-/// 膨胀到兆级）。`presence` 用与主通道同形的视图，`active` 档由此进入前端。
-fn roster_projection_patches(entries: &[Value], owner_user_id: &str) -> Vec<FriendProjectionPatch> {
+/// `record` 只带最小可渲染字段（id / 名字 / 名册头像 + `last_activity` /
+/// `last_login`）：档案字段由落库名册水合与后续 WS 补丁维护，这里不重复搬运
+/// 整份用户对象（上千好友时事件会膨胀到兆级）。`presence` 用与主通道同形的
+/// 视图，`active` 档由此进入前端。
+///
+/// `online_since`（`user_id → 起点 epoch ms`，来自 `friend_online_since_ms`）
+/// 只对在线好友生效：REST 行不带在线起点，缺了它整批刷新会把前端已有的
+/// `onlineSinceMs` 冲成 null；表里没有的好友保持 None（起点未知）。
+fn roster_projection_patches(
+    entries: &[Value],
+    owner_user_id: &str,
+    online_since: &HashMap<String, i64>,
+) -> Vec<FriendProjectionPatch> {
     let owner_user_id = owner_user_id.trim();
     let mut seen = HashSet::new();
     let mut patches = Vec::new();
@@ -2239,6 +2275,22 @@ fn roster_projection_patches(entries: &[Value], owner_user_id: &str) -> Vec<Frie
         // 名册头像（缩略图尺寸，与落库 `avatar_url` 同一取值函数）：前端补丁
         // 合并只从 `iconUrl` 读头像，缺失好友（本地名册还没有的）也能先显示。
         record.icon_url = avatar_url_from_value(entry).to_string();
+        // 离线行的「最后活跃 / 最后登录」排序吃这两个键（主通道基线的
+        // `FriendRecord` 同样保留它们）：REST 行带了就透出，缺失 / null 保持
+        // `OptionalCompactString` 的「缺失」语义，不写空串。
+        let text = |key: &str| {
+            object
+                .get(key)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+        };
+        if let Some(last_activity) = text("last_activity") {
+            record.last_activity = last_activity.into();
+        }
+        if let Some(last_login) = text("last_login") {
+            record.last_login = last_login.into();
+        }
         let kind = FriendPresenceKind::from_api_row(entry);
         patches.push(FriendProjectionPatch {
             user_id: user_id.to_string(),
@@ -2246,7 +2298,11 @@ fn roster_projection_patches(entries: &[Value], owner_user_id: &str) -> Vec<Frie
             presence: PresenceEntry {
                 // 与主通道 / 温备对账一致用 rev 0：副账号名册不看 rev。
                 rev: 0,
-                view: api_row_presence_view(kind, entry),
+                view: api_row_presence_view_with_since(
+                    kind,
+                    entry,
+                    online_since.get(user_id).copied(),
+                ),
             },
         });
     }

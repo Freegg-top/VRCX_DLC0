@@ -520,6 +520,13 @@ impl SecondaryRealtimeStore for LocalSecondaryRealtimeStore {
         self.presence
             .write_friend_presence_states(owner_user_id, rows)
     }
+
+    fn friend_online_since_ms(
+        &self,
+        owner_user_id: &str,
+    ) -> Result<std::collections::HashMap<String, i64>> {
+        self.presence.friend_online_since_ms(owner_user_id)
+    }
 }
 
 #[cfg(test)]
