@@ -48,6 +48,7 @@ const navIconEntries: Array<readonly [NavIconKey, string]> = [
     ['lucide:Network', 'Network'],
     ['lucide:Wrench', 'Tools'],
     ['lucide:Star', 'Star'],
+    ['lucide:Sparkles', 'Sparkles'],
     ['lucide:Folder', 'Folder'],
     ['lucide:LayoutDashboard', 'Dashboard'],
     ['lucide:Camera', 'Camera'],

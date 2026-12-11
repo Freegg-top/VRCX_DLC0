@@ -260,11 +260,6 @@ export function AppMenuBar({ showHelp = true }: { showHelp?: boolean }) {
                                 >
                                     GitHub
                                 </MenuItem>
-                                <MenuItem
-                                    onClick={() => openLink(links.discord)}
-                                >
-                                    Discord
-                                </MenuItem>
                             </MenubarGroup>
                             <MenubarSeparator />
                             {developerToolsAvailable ? (

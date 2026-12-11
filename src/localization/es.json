@@ -1422,10 +1422,6 @@
             "no_authenticated_user_snapshot_is_available": "Inicia sesión antes de actualizar los amigos"
         }
     },
-    "support_vrcx": {
-        "title": "Apoyar a VRCX_DLC0",
-        "description": "Apoya el desarrollo futuro de VRCX_DLC0 a través de GitHub Sponsors o Ko-fi."
-    },
     "view": {
         "login": {
             "savedAccounts": "Cuentas guardadas",
@@ -4693,6 +4689,12 @@
             "contributors": "Colaboradores",
             "contributors_error": "No se pudo cargar la lista de colaboradores.",
             "thanks": "Cada traducción, prueba, informe de error e idea viene de la comunidad. Gracias.",
+            "fork_notice": "VRCX_DLC0 es una edición modificada de VRCX-0 de Map1en, publicada bajo la misma licencia GPL-3.0.",
+            "upstream_link": "VRCX-0 en GitHub",
+            "links": "Enlaces",
+            "link_github": "GitHub",
+            "link_issues": "Incidencias",
+            "link_releases": "Versiones",
             "license_line": "Libre y de código abierto bajo GPL-3.0"
         },
         "activity": {
@@ -7202,7 +7204,6 @@
             "support_title": "Si VRCX_DLC0 te resulta útil",
             "support_description": "Una estrella en GitHub es la forma más sencilla de apoyar el proyecto.",
             "star_on_github": "Dar estrella en GitHub",
-            "support_development": "Apoyar el desarrollo",
             "loading": "Cargando registro de cambios",
             "failed_to_load": "No se pudo cargar el registro de cambios.",
             "empty": "No hay registro de cambios disponible para esta versión.",
@@ -7669,7 +7670,6 @@
             "newer_schema_title": "Esta base de datos es de una versión más reciente de VRCX_DLC0",
             "update_to_latest": "Actualizar a la última versión",
             "updating_to_latest": "Actualizando…",
-            "contact_discord": "Contáctanos en Discord",
             "update_opened_download_page": "No se pudo actualizar desde la aplicación. Se abrió la página de descarga en el navegador.",
             "fresh_start_confirm_title": "¿Usar una nueva base de datos?",
             "fresh_start_confirm_description": "VRCX_DLC0 conservará la base de datos actual y los archivos del fallo en una carpeta de recuperación y después se reiniciará con una base de datos nueva y vacía. La configuración, el historial local y los datos de cuentas guardados no se transferirán a la nueva base de datos.",

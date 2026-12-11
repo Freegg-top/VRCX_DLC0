@@ -1,28 +1,23 @@
 <div align="center">
 
-# <img src="images/brand/VRCX-0.png" alt="VRCX-0 Logo" width="25"> VRCX-0
+# <img src="images/brand/VRCX-0.png" alt="VRCX_DLC0 Logo" width="25"> VRCX_DLC0
 
 ### VRCX, plus léger et plus rapide.
 
 [English](README.md) | Français | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-Hant.md) | [日本語](README.ja-JP.md) | [한국어](README.ko-KR.md)
 
-[![Version](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/Map1en/VRCX-0/badge-data/version.json&style=flat&color=4340a2&labelColor=1f2328&logo=github&logoColor=white)](https://github.com/Map1en/VRCX-0/releases/latest)
-[![Téléchargements](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/Map1en/VRCX-0/badge-data/downloads.json&style=flat&color=4340a2&labelColor=1f2328)](https://github.com/Map1en/VRCX-0)
-[![Installer](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/Map1en/VRCX-0/badge-data/windows-installer-size.json&style=flat&label=installer&color=4340a2&labelColor=1f2328&logo=github&logoColor=white)](https://github.com/Map1en/VRCX-0/releases/latest)
-[![Discord](https://img.shields.io/discord/1494343220467994644?style=flat&logo=discord&logoColor=white&label=discord&color=5865f2&labelColor=1f2328)](https://discord.gg/fehKP3SVPN)
-<br>
-[![CI](https://img.shields.io/github/actions/workflow/status/Map1en/VRCX-0/ci.yml?branch=master&label=CI&style=flat&labelColor=1f2328)](https://github.com/Map1en/VRCX-0/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/Map1en/VRCX-0/badge-data/coverage.json&style=flat&color=brightgreen&labelColor=1f2328)](https://github.com/Map1en/VRCX-0)
 [![License](https://img.shields.io/badge/license-GPL--3.0-4c566a?style=flat&labelColor=1f2328)](LICENSE)
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2FMap1en%2FVRCX-0.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2FMap1en%2FVRCX-0?ref=badge_shield)
 
-[![Télécharger](https://img.shields.io/badge/Download%20VRCX--0-4340a2?style=for-the-badge)](https://github.com/Map1en/VRCX-0/releases/latest)
+[![Télécharger](https://img.shields.io/badge/Download%20VRCX_DLC0-4340a2?style=for-the-badge)](https://github.com/Freegg-top/VRCX_DLC0/releases/latest)
 
 Windows · macOS · Linux
 
-![VRCX-0](images/screenshots/user-dialog.webp)
+![VRCX_DLC0](images/screenshots/user-dialog.webp)
 
 </div>
+
+> [!NOTE]
+> **VRCX_DLC0** est une édition modifiée (fork) de [VRCX-0](https://github.com/Map1en/VRCX-0) par Map1en. Elle conserve la licence GPL-3.0, les mentions de droits d'auteur et les crédits de l'amont — voir [FORK_NOTICE.md](FORK_NOTICE.md).
 
 > [!NOTE]
 > Cette traduction n'est peut-être pas à jour. Consultez la
@@ -43,15 +38,15 @@ nouvelles fonctionnalités sont créées.
 ## Installation
 
 Récupérez la
-[dernière version](https://github.com/Map1en/VRCX-0/releases/latest) pour
+[dernière version](https://github.com/Freegg-top/VRCX_DLC0/releases/latest) pour
 votre plateforme :
 
-| Platforme             | Fichier                                     |
-| --------------------- | ------------------------------------------- |
-| Windows               | `VRCX-0_<version>_windows_x86_64_setup.exe` |
-| macOS (Apple Silicon) | `VRCX-0_<version>_macos_aarch64.dmg`        |
-| macOS (Intel)         | `VRCX-0_<version>_macos_x86_64.dmg`         |
-| Linux                 | `.AppImage`, `.deb`, or `.rpm`              |
+| Platforme             | Fichier                                        |
+| --------------------- | ---------------------------------------------- |
+| Windows               | `VRCX_DLC0_<version>_windows_x86_64_setup.exe` |
+| macOS (Apple Silicon) | `VRCX_DLC0_<version>_macos_aarch64.dmg`        |
+| macOS (Intel)         | `VRCX_DLC0_<version>_macos_x86_64.dmg`         |
+| Linux                 | `.AppImage`, `.deb`, or `.rpm`                 |
 
 L'installation est unique — VRCX-0 se mettra à jour automatiquement.
 
@@ -107,13 +102,22 @@ De plus :
 
 ## Licence
 
-VRCX-0 est sous Licence publique générale GNU v3.0 (GPLv3).
+VRCX_DLC0 est sous Licence publique générale GNU v3.0 (GPLv3), héritée de VRCX-0.
 
-[![Statut FOSSA](https://app.fossa.com/api/projects/git%2Bgithub.com%2FMap1en%2FVRCX-0.svg?type=large)](https://app.fossa.com/projects/git%2Bgithub.com%2FMap1en%2FVRCX-0?ref=badge_large)
+VRCX_DLC0 n'est pas approuvé par VRChat Inc. VRChat et toutes les propriétés
+associées sont des marques ou des marques déposées de VRChat Inc.
+
+## Crédits
+
+VRCX_DLC0 est une édition modifiée de [VRCX-0](https://github.com/Map1en/VRCX-0) par Map1en.
+Les mentions de droits d'auteur, de licence et de tiers de l'amont sont conservées
+telles quelles dans [LICENSE](LICENSE), [LICENSES/](LICENSES) et [NOTICE](NOTICE).
+[FORK_NOTICE.md](FORK_NOTICE.md) détaille ce que cette édition change et
+quels services de l'amont sont encore utilisés.
 
 ## Contribuer
 
-Suivez ces étapes pour contribuer ou créer VRCX-0 localement. Veuillez lire
+Suivez ces étapes pour contribuer ou créer VRCX_DLC0 localement. Veuillez lire
 [CONTRIBUTING.md](CONTRIBUTING.md) avant de contribuer.
 
 Configuration requise : Node.js ≥ 24.10, npm ≥ 11.5 et une chaîne d'outils
@@ -124,8 +128,8 @@ Sur Linux, installez aussi les paquets système listés dans les
 [prérequis de Tauri](https://v2.tauri.app/start/prerequisites/#linux).
 
 ```bash
-git clone https://github.com/Map1en/VRCX-0
-cd VRCX-0
+git clone https://github.com/Freegg-top/VRCX_DLC0
+cd VRCX_DLC0
 
 npm install
 ```

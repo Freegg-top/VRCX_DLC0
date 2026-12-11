@@ -31,6 +31,7 @@ import {
 import { isMultiAccountUiVisible } from '@/shared/accounts/multiAccountMode';
 import { getDismissResponse } from '@/shared/utils/notificationResponse';
 import {
+    isNotificationExpired,
     isUnreadInvite,
     isUnseenNotification,
     RECENT_WINDOW_MS
@@ -184,6 +185,20 @@ function viewScopeOf(scope: NotificationAccountScope): NotificationViewScope {
 
 function canMarkNotificationRead(notification: NotificationRow): boolean {
     return isUnseenNotification(notification) || isUnreadInvite(notification);
+}
+
+/**
+ * 批量「全部已读」的目标口径 = **后端未读计数口径**
+ * （`account_overview`：v1 `seen = 0 且未过期` + v2 `seen = 0 且未过期`）。
+ *
+ * 与单行「标为已读」动作的 UI 口径（`canMarkNotificationRead`：只认 v2 未读 /
+ * v1 好友请求 / invite）**故意不同**：聚合卡片的「未读 M」按后端全量计数，批量动作
+ * 必须把同一批行标掉数字才可能归零；单行动作口径保持不变。
+ *
+ * `seen !== true` 对齐后端 `COALESCE(seen, 0) = 0`（NULL / 0 都算未读）。
+ */
+function isBackendUnreadNotification(notification: NotificationRow): boolean {
+    return notification?.seen !== true && !isNotificationExpired(notification);
 }
 
 function notificationMarkSeenBatchItem(
@@ -751,17 +766,246 @@ export async function markVrcNotificationRead(
     };
 }
 
-export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> {
+/**
+ * 后端 `app__notification_mark_seen_batch` 的单批上限
+ * （Rust `NOTIFICATION_MARK_SEEN_MAX_ITEMS`）：超限整批被拒，所以补拉出来的
+ * 大批量必须按账号切片再发，不能把一个账号的全部未读塞进一个 batch。
+ */
+const NOTIFICATION_MARK_SEEN_BATCH_LIMIT = 1000;
+
+/** 「全部已读」的一行目标：行 + 它自己的归属账号（补拉的行不在 store 里，归属必须自带）。 */
+type NotificationMarkAllTarget = {
+    notification: NotificationRow;
+    ownerUserId: string;
+};
+
+/**
+ * 补拉结果。
+ *
+ * - `rows`：作用域内**尚未加载**的未读行（已读判定沿用 `canMarkNotificationRead`）；
+ * - `failedOwnerUserIds`：补拉失败的账号 —— 这些账号**一行都不标**（未读集合不完整，
+ *   标了就是谎报已读）。
+ */
+type UnloadedUnreadBackfill = {
+    rows: NotificationMarkAllTarget[];
+    failedOwnerUserIds: Set<string>;
+};
+
+function cursorSortKey(cursor: NotificationListCursor): [number, string] {
+    const millis = Date.parse(String(cursor?.createdAt ?? ''));
+    return [Number.isFinite(millis) ? millis : 0, String(cursor?.id ?? '')];
+}
+
+/**
+ * store 里已加载的行 → 单账号游标。
+ *
+ * 与 `notificationListCursorOf` 同口径（`id` + `createdAt` 缺一不可），只是 store 行
+ * 的类型更宽松（`createdAt` 可能是 number / null，或只有 `created_at` 旧字段），
+ * 这里收窄成后端认的字符串游标。
+ */
+function loadedRowCursor(
+    row: NotificationRow | undefined
+): NotificationListCursor | null {
+    const id = normalizeNotificationId(row?.id);
+    const createdAt = row?.createdAt ?? row?.created_at;
+    if (
+        !id ||
+        createdAt === null ||
+        createdAt === undefined ||
+        createdAt === ''
+    ) {
+        return null;
+    }
+    return { createdAt: String(createdAt), id };
+}
+
+/**
+ * 游标是否严格向更早推进（与后端 `(created_at, id)` 倒序口径一致）。
+ *
+ * 后端按「严格早于游标」筛行，正常情况下游标必然前进；万一游标不前进（后端异常 /
+ * 口径变化）必须立刻停，否则补拉会变成无上限的翻页。
+ */
+function isStrictlyOlderCursor(
+    next: NotificationListCursor,
+    previous: NotificationListCursor | null
+): boolean {
+    if (!previous) {
+        return true;
+    }
+    const [nextMillis, nextId] = cursorSortKey(next);
+    const [previousMillis, previousId] = cursorSortKey(previous);
+    if (nextMillis !== previousMillis) {
+        return nextMillis < previousMillis;
+    }
+    return nextId < previousId;
+}
+
+/**
+ * 把作用域内**尚未加载的未读通知**补齐（按账号分页拉取）。
+ *
+ * 根因：聚合卡片的「未读 M」是后端全量计数（v1+v2 里 `seen = 0` 且未过期的全部行），
+ * 而「全部已读」过去只遍历 `store.rows`（已加载的那批），没翻到的未读永远清不掉。
+ *
+ * 补拉口径：
+ * - 游标**明确为 null**（该账号已加载到底）→ 零查询；
+ * - 游标非空（store 明知还有更早数据）→ 从**该账号自己**已加载的最后一行的游标起查
+ *   （聚合态 store 里那份是全局游标，不能拿去当单账号游标用）；
+ * - **从未加载过**（`olderCursorByOwner` 里没有这个账号）→ 从顶部起查（顺带吃到后端
+ *   `includeUnseen`），补完再纳入标记；
+ * - 逐页串行、沿用 `NOTIFICATION_OLDER_PAGE_SIZE` 与单账号游标推导（与
+ *   `loadOlderVrcNotificationsForCurrentUser` 同款），不并发、不放大页；
+ * - 收集口径与批量目标一致（后端未读计数口径，见 `isBackendUnreadNotification`）；
+ * - 作用域在补拉期间被换掉（切账号 / reset）时返回 `null`，调用方什么都不标。
+ */
+async function collectUnloadedUnreadNotifications(
+    scope: NotificationOperationScope,
+    ownerUserIds: readonly string[]
+): Promise<UnloadedUnreadBackfill | null> {
+    const rows: NotificationMarkAllTarget[] = [];
+    const failedOwnerUserIds = new Set<string>();
+
+    for (const ownerUserId of ownerUserIds) {
+        if (!ownerUserId) {
+            continue;
+        }
+        const state = useVrcNotificationStore.getState();
+        const cursors = state.olderCursorByOwner;
+        const hasCursorEntry = Object.prototype.hasOwnProperty.call(
+            cursors,
+            ownerUserId
+        );
+        if (hasCursorEntry && !cursors[ownerUserId]) {
+            // 游标明确为 null：该账号已加载到底，没有未加载的行，零查询。
+            continue;
+        }
+        const loadedRows = state.rowsByOwner[ownerUserId] ?? [];
+        const knownIds = new Set<string>();
+        for (const row of loadedRows) {
+            const id = normalizeNotificationId(row?.id);
+            if (id) {
+                knownIds.add(id);
+            }
+        }
+        const ownerRows: NotificationMarkAllTarget[] = [];
+        try {
+            // 从未加载过 → 从顶部起查；否则接着已加载的最后一页往下翻。
+            let cursor = hasCursorEntry
+                ? loadedRowCursor(loadedRows.at(-1))
+                : null;
+            for (;;) {
+                const page =
+                    await notificationPersistenceRepository.queryNotificationsPage(
+                        {
+                            userId: ownerUserId,
+                            limit: NOTIFICATION_OLDER_PAGE_SIZE,
+                            cursor
+                        }
+                    );
+                if (!isCurrentNotificationScope(scope)) {
+                    return null;
+                }
+                const items = page?.items ?? [];
+                for (const row of items) {
+                    const id = normalizeNotificationId(row?.id);
+                    if (!id || knownIds.has(id)) {
+                        continue;
+                    }
+                    knownIds.add(id);
+                    if (isBackendUnreadNotification(row)) {
+                        ownerRows.push({ notification: row, ownerUserId });
+                    }
+                }
+                // 单账号游标推导与既有「更早一页」一致：本页装满才继续翻。
+                const nextCursor =
+                    items.length >= NOTIFICATION_OLDER_PAGE_SIZE
+                        ? notificationListCursorOf(items.at(-1))
+                        : null;
+                if (!nextCursor || !isStrictlyOlderCursor(nextCursor, cursor)) {
+                    break;
+                }
+                cursor = nextCursor;
+            }
+            rows.push(...ownerRows);
+        } catch (error) {
+            // 该账号补拉失败：整账号跳过（已拉到的半截也不算数），绝不谎报已读。
+            console.warn(
+                `[vrc-notification] failed to backfill unread notifications for ${ownerUserId}:`,
+                error
+            );
+            failedOwnerUserIds.add(ownerUserId);
+        }
+    }
+
+    return { rows, failedOwnerUserIds };
+}
+
+function chunkMarkSeenItems(
+    items: NotificationMarkSeenBatchItem[]
+): NotificationMarkSeenBatchItem[][] {
+    const chunks: NotificationMarkSeenBatchItem[][] = [];
+    for (
+        let index = 0;
+        index < items.length;
+        index += NOTIFICATION_MARK_SEEN_BATCH_LIMIT
+    ) {
+        chunks.push(
+            items.slice(index, index + NOTIFICATION_MARK_SEEN_BATCH_LIMIT)
+        );
+    }
+    return chunks;
+}
+
+/** 进行中的「全部已读」：补拉阶段还没有进度可看，用它挡住并发的第二次触发。 */
+let markAllSeenInFlight: Promise<MarkAllSeenResult> | null = null;
+
+export function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> {
+    if (markAllSeenInFlight) {
+        // 与既有「进度进行中再点一次」同语义：直接静默返回，不重复标。
+        return Promise.resolve({ failedCount: 0 });
+    }
+    const run = runMarkAllVrcNotificationsSeen();
+    markAllSeenInFlight = run;
+    const clear = () => {
+        if (markAllSeenInFlight === run) {
+            markAllSeenInFlight = null;
+        }
+    };
+    run.then(clear, clear);
+    return run;
+}
+
+async function runMarkAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> {
     const store = useVrcNotificationStore.getState();
     const scope = captureNotificationScope();
-    const recentCutoff = Date.now() - RECENT_WINDOW_MS;
-    const targetRows = store.rows.filter(
-        (notification) =>
-            canMarkNotificationRead(notification) ||
-            isRecentDismissible(notification, recentCutoff)
-    );
-    if (!scope || store.markAllSeenProgress || !targetRows.length) {
+    if (!scope || store.markAllSeenProgress) {
         return { failedCount: 0 };
+    }
+
+    // 先补齐作用域内尚未加载的未读行（聚合态覆盖范围内每个账号，聚焦态只管聚焦账号）。
+    const accountScope = resolveNotificationAccountScope(scope.currentUserId);
+    const backfill = await collectUnloadedUnreadNotifications(
+        scope,
+        accountScope.ownerUserIds
+    );
+    if (!backfill || !isCurrentNotificationScope(scope)) {
+        // 作用域在补拉期间被换掉：什么都不标（与既有「切账号后丢弃」一致）。
+        return { failedCount: 0 };
+    }
+
+    const recentCutoff = Date.now() - RECENT_WINDOW_MS;
+    // 批量目标口径 = 后端未读计数口径（v1+v2 里 seen=0 且未过期的全部行），
+    // 外加既有的「最近可 dismiss 的已读行」（与今天一致）。
+    const loadedTargets = useVrcNotificationStore
+        .getState()
+        .rows.filter(
+            (notification) =>
+                isBackendUnreadNotification(notification) ||
+                isRecentDismissible(notification, recentCutoff)
+        );
+    const hasTargets = loadedTargets.length > 0 || backfill.rows.length > 0;
+    if (!hasTargets) {
+        // 没有任何可标的行；补拉失败的账号仍然要让用户看见（不能静默当作全部已读）。
+        return { failedCount: backfill.failedOwnerUserIds.size };
     }
 
     const dismissTargets: {
@@ -769,27 +1013,56 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
         response: NotificationResponse;
         ownerUserId: string;
     }[] = [];
-    const readRows: { notification: NotificationRow; ownerUserId: string }[] =
-        [];
+    const readRows: NotificationMarkAllTarget[] = [];
     /** 归属账号解析不出的行：整批拒绝（绝不以活跃账号代劳），计入失败。 */
     const unresolvedOwnerIds: string[] = [];
-    for (const notification of targetRows) {
+    const failedIds: string[] = [];
+    /** 补拉失败的账号：一行都不标（未读集合不完整，标了就是谎报已读）。 */
+    const skippedOwnerUserIds = backfill.failedOwnerUserIds;
+    /** 因账号补拉失败而放弃的已加载行：只标记给 UI 看，不重复计入 failedCount。 */
+    const skippedRowIds: string[] = [];
+    /**
+     * 分流：v2 未读行沿用既有「有 delete 响应就 dismiss」；**其余未读行（v1 的
+     * message / boop / group.invite 等）一律走已读批次**（`seeNotification` 通道）——
+     * 它们进不了单行「标为已读」的 UI 口径，但必须被批量标掉，否则卡片数字不归零。
+     * 已读行仍按既有 `isRecentDismissible` 走 dismiss。
+     */
+    const classifyTarget = (
+        notification: NotificationRow,
+        ownerUserId: string
+    ) => {
+        const backendUnread = isBackendUnreadNotification(notification);
         const response =
             isUnseenNotification(notification) ||
-            isRecentDismissible(notification, recentCutoff)
+            (!backendUnread && isRecentDismissible(notification, recentCutoff))
                 ? getDismissResponse(notification.responses)
                 : null;
+        if (response) {
+            dismissTargets.push({ notification, response, ownerUserId });
+        } else {
+            readRows.push({ notification, ownerUserId });
+        }
+    };
+
+    for (const notification of loadedTargets) {
         const ownerUserId = ownerUserIdOf(notification);
         if (!ownerUserId) {
             // 归属不明的行整批拒绝（绝不以活跃账号代劳），计入失败让 UI 可见。
             unresolvedOwnerIds.push(normalizeNotificationId(notification.id));
             continue;
         }
-        if (response) {
-            dismissTargets.push({ notification, response, ownerUserId });
-        } else {
-            readRows.push({ notification, ownerUserId });
+        if (skippedOwnerUserIds.has(ownerUserId)) {
+            // 该账号补拉失败：连已加载的行也不标，标记成失败让用户看得见。
+            skippedRowIds.push(normalizeNotificationId(notification.id));
+            continue;
         }
+        classifyTarget(notification, ownerUserId);
+    }
+    for (const entry of backfill.rows) {
+        if (skippedOwnerUserIds.has(entry.ownerUserId)) {
+            continue;
+        }
+        classifyTarget(entry.notification, entry.ownerUserId);
     }
 
     const readItemsByOwner = new Map<string, NotificationMarkSeenBatchItem[]>();
@@ -824,7 +1097,6 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
         queuedIds: dismissIds
     });
 
-    const failedIds: string[] = [];
     const collectRemoteFailures = (
         results: NotificationMarkSeenItemResult[]
     ) => {
@@ -873,11 +1145,14 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
             if (!items.length) {
                 continue;
             }
-            await runOwnerReadBatch(ownerUserId, items);
-            updateProgress((progress) => ({
-                ...progress,
-                done: progress.done + items.length
-            }));
+            // 补拉可能让单个账号的未读超过后端单批上限：按账号切片，逐批发。
+            for (const chunk of chunkMarkSeenItems(items)) {
+                await runOwnerReadBatch(ownerUserId, chunk);
+                updateProgress((progress) => ({
+                    ...progress,
+                    done: progress.done + chunk.length
+                }));
+            }
         }
 
         const failedDismissRows: {
@@ -938,7 +1213,9 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
         }
         if (fallbackItemsByOwner.size && isCurrentNotificationScope(scope)) {
             for (const [ownerUserId, items] of fallbackItemsByOwner) {
-                await runOwnerReadBatch(ownerUserId, items);
+                for (const chunk of chunkMarkSeenItems(items)) {
+                    await runOwnerReadBatch(ownerUserId, chunk);
+                }
             }
         }
 
@@ -947,20 +1224,32 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
         }
     } finally {
         if (isCurrentNotificationScope(scope)) {
-            store.finishMarkAllSeen([...failedIds, ...unresolvedOwnerIds]);
+            store.finishMarkAllSeen([
+                ...failedIds,
+                ...unresolvedOwnerIds,
+                ...skippedRowIds
+            ]);
         }
     }
     if (actingBatchFailure) {
         // 副账号批次失败：其它账号已经标完，这里原样抛出后端文案（凭据过期 / stale）。
         throw actingBatchFailure;
     }
-    return { failedCount: failedIds.length + unresolvedOwnerIds.length };
+    return {
+        failedCount:
+            failedIds.length +
+            unresolvedOwnerIds.length +
+            // 补拉失败的账号按账号计一次：即使一行都没加载到也要让 UI 知道没标完。
+            skippedOwnerUserIds.size
+    };
 }
 
 export function resetVrcNotificationState(): void {
     notificationScopeGeneration += 1;
     notificationRowsRevision += 1;
     resetAggregateCursor();
+    // 与 store.reset() 清进度同语义：重置后允许立刻再点一次「全部已读」。
+    markAllSeenInFlight = null;
     useVrcNotificationStore.getState().reset();
     syncShellUnseenCount(0);
 }

@@ -1419,10 +1419,6 @@
             "no_authenticated_user_snapshot_is_available": "登入後才能重新整理好友"
         }
     },
-    "support_vrcx": {
-        "title": "支持 VRCX_DLC0",
-        "description": "透過 GitHub Sponsors 或 Ko-fi 支持 VRCX_DLC0 後續開發。"
-    },
     "view": {
         "login": {
             "savedAccounts": "已儲存的帳號",
@@ -4847,6 +4843,12 @@
             "contributors": "貢獻者",
             "contributors_error": "無法載入貢獻者清單。",
             "thanks": "每一則翻譯、每一次測試、每一份錯誤回報，以及每一個點子，都來自社群。謝謝你。",
+            "fork_notice": "VRCX_DLC0 是 Map1en 的 VRCX-0 的改版，沿用同一份 GPL-3.0 授權條款。",
+            "upstream_link": "VRCX-0 專案主頁",
+            "links": "連結",
+            "link_github": "GitHub",
+            "link_issues": "問題回報",
+            "link_releases": "版本發布",
             "license_line": "依據 GPL-3.0 授權的免費及開源軟體"
         },
         "activity": {
@@ -7352,7 +7354,6 @@
             "support_title": "如果 VRCX_DLC0 對你有幫助",
             "support_description": "給專案點個 Star 就是最直接的支持。",
             "star_on_github": "給專案點 Star",
-            "support_development": "支持開發",
             "loading": "正在載入更新紀錄",
             "failed_to_load": "更新紀錄載入失敗。",
             "empty": "此版本沒有可用的更新紀錄。",
@@ -7819,7 +7820,6 @@
             "newer_schema_title": "這個資料庫來自較新的版本",
             "update_to_latest": "更新到最新版",
             "updating_to_latest": "正在更新…",
-            "contact_discord": "到 Discord 聯絡我們",
             "update_opened_download_page": "無法在應用程式內更新，已在瀏覽器中開啟下載頁面。",
             "fresh_start_confirm_title": "要改用新的資料庫嗎？",
             "fresh_start_confirm_description": "VRCX_DLC0 會將目前的資料庫與升級失敗檔案保留在復原資料夾中，然後使用新的空白資料庫重新啟動。新的資料庫不會保留設定、本機歷史紀錄與已儲存的帳號資料。",

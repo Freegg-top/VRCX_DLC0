@@ -171,7 +171,6 @@ export function MacNativeMenuActionHost() {
                 action !== 'restart' &&
                 action !== 'github' &&
                 action !== 'report-issue' &&
-                action !== 'discord' &&
                 action !== 'changelog' &&
                 action !== 'keyboard-shortcuts' &&
                 action !== 'about' &&
@@ -244,9 +243,6 @@ export function MacNativeMenuActionHost() {
                     break;
                 case 'report-issue':
                     openExternalLink(links.issues);
-                    break;
-                case 'discord':
-                    openExternalLink(links.discord);
                     break;
                 case 'changelog':
                     openExternalLink(links.releases);

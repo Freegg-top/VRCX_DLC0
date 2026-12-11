@@ -9,7 +9,6 @@ import type { DatabaseUpgradeStage } from '@/platform/tauri/bindings';
 import {
     confirmLegacyDatabaseMigration,
     createDatabaseUpgradeGitHubIssue,
-    openDatabaseUpgradeDiscord,
     openDatabaseUpgradeFailureLogFolder,
     retryDatabaseUpgrade,
     startFreshDatabaseAfterUpgradeFailure,
@@ -298,15 +297,6 @@ export function DatabaseUpgradeDialog({ open }: { open: boolean }) {
                                 }}
                             >
                                 {t('message.database.use_new_database')}
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => {
-                                    void openDatabaseUpgradeDiscord();
-                                }}
-                            >
-                                {t('message.database.contact_discord')}
                             </Button>
                             <Button
                                 type="button"

@@ -635,7 +635,10 @@ export function useTitleBarActions(
                             onClick={openQuickSearch}
                         >
                             <SearchIcon data-icon="inline-start" />
-                            <span className="hidden min-w-0 truncate min-[640px]:block">
+                            {/* 行盒（16px）本身在按钮里是居中的，但中文回退字形的墨迹
+                                比基线高约 0.7px，视觉上偏上；下移 0.5px 后与图标、
+                                徽标同一行视觉居中（1x 屏上按整像素落到 +1px，不发虚）。 */}
+                            <span className="hidden min-w-0 translate-y-[0.5px] truncate min-[640px]:block">
                                 {quickSearchLabel}
                             </span>
                             <KeyboardShortcut

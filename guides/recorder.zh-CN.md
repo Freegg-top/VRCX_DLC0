@@ -2,6 +2,9 @@
 
 [English](recorder.md) | **简体中文** | [繁體中文](recorder.zh-Hant.md) | [日本語](recorder.ja-JP.md) | [한국어](recorder.ko-KR.md)
 
+> [!NOTE]
+> VRCX_DLC0 是 [VRCX-0](https://github.com/Map1en/VRCX-0)（Map1en）的改版。下文的记录端程序、Docker 镜像与安装脚本由上游 VRCX-0 项目发布；在 VRCX_DLC0 发布自己的构建之前，这些链接仍指向上游。
+
 自建记录端运行在常开的机器上，在 VRCX-0 关闭期间记录好友动态。VRCX-0 启动后，这段时间的记录会补回本地好友动态。
 
 > [!WARNING]

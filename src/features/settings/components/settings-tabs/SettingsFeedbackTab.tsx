@@ -155,14 +155,6 @@ export function SettingsFeedbackTab() {
                     >
                         GitHub Issues
                     </button>
-                    {' · '}
-                    <button
-                        type="button"
-                        className="hover:text-foreground font-medium transition-colors"
-                        onClick={() => void openExternalLink(links.discord)}
-                    >
-                        Discord
-                    </button>
                 </p>
             </div>
         </SettingsTabContent>

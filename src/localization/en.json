@@ -1492,10 +1492,6 @@
             "no_authenticated_user_snapshot_is_available": "Sign in before refreshing friends"
         }
     },
-    "support_vrcx": {
-        "title": "Support VRCX_DLC0",
-        "description": "Support future VRCX_DLC0 development through GitHub Sponsors or Ko-fi."
-    },
     "view": {
         "login": {
             "savedAccounts": "Saved Accounts",
@@ -4927,6 +4923,12 @@
             "contributors": "Contributors",
             "contributors_error": "Couldn't load the contributor list.",
             "thanks": "Every translation, test, bug report, and idea comes from the community. Thank you.",
+            "fork_notice": "VRCX_DLC0 is a modified edition of VRCX-0 by Map1en, released under the same GPL-3.0 license.",
+            "upstream_link": "VRCX-0 on GitHub",
+            "links": "Links",
+            "link_github": "GitHub",
+            "link_issues": "Issues",
+            "link_releases": "Releases",
             "license_line": "Free and open source under GPL-3.0"
         },
         "activity": {
@@ -7446,7 +7448,6 @@
             "support_title": "If VRCX_DLC0 helps you",
             "support_description": "A GitHub Star is the easiest way to support the project.",
             "star_on_github": "Star on GitHub",
-            "support_development": "Support development",
             "loading": "Loading changelog",
             "failed_to_load": "Failed to load changelog.",
             "empty": "No changelog is available for this release.",
@@ -7913,7 +7914,6 @@
             "newer_schema_title": "This database is from a newer VRCX_DLC0",
             "update_to_latest": "Update to latest version",
             "updating_to_latest": "Updating…",
-            "contact_discord": "Contact us on Discord",
             "update_opened_download_page": "Couldn't update in the app. The download page has been opened in your browser.",
             "fresh_start_confirm_title": "Start with a new database?",
             "fresh_start_confirm_description": "VRCX_DLC0 will keep the current database and failed upgrade files in a recovery folder, then restart with a new empty database. Settings, local history, and saved account data will not appear in the new database.",

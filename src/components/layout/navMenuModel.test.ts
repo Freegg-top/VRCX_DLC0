@@ -42,6 +42,35 @@ function getFolderName(model: Awaited<ReturnType<typeof loadNavMenuModel>>) {
 }
 
 describe('navMenuModel defaults', () => {
+    it('uses the people icon for the default social folder', () => {
+        const layout = createBaseDefaultNavLayout((key: string) => key);
+        const socialFolder = layout.find(
+            (entry) =>
+                entry.type === 'folder' && entry.id === 'default-folder-social'
+        );
+
+        expect(socialFolder).toMatchObject({ icon: 'lucide:UsersRound' });
+    });
+
+    it('overrides the gallery default icon in the model layer', async () => {
+        mocks.getString.mockResolvedValue(
+            JSON.stringify([{ type: 'item', key: 'tool-gallery' }])
+        );
+        const model = await loadNavMenuModel({
+            dashboards: [],
+            t: createTranslate()
+        });
+
+        expect(
+            model.definitions.find(
+                (definition) => definition.key === 'tool-gallery'
+            )?.icon
+        ).toBe('lucide:Image');
+        expect(
+            model.menuItems.find((item) => item.index === 'tool-gallery')?.icon
+        ).toBe('lucide:Image');
+    });
+
     it('places browse history directly after search', () => {
         const layout = createBaseDefaultNavLayout((key: string) => key);
         const searchIndex = layout.findIndex(

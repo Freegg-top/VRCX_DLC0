@@ -19,8 +19,11 @@ const VRChatCameraResolutions: VRChatResolution[] = [
     { name: '7680x4320 (8K)', width: 7680, height: 4320 }
 ];
 
+// 更新目录与更新日志来源：我们自己的仓库（`Freegg-top/VRCX_DLC0`）。
+// 与 Rust 侧 crates/outbound-adapters/src/github_release_catalog.rs 保持一致。
+// 仓库公开并发布 Release 之前，请求会 404，界面按「没有更新 / 加载失败」处理。
 const GITHUB_RELEASES_URL =
-    'https://api.github.com/repos/Map1en/VRCX-0/releases';
+    'https://api.github.com/repos/Freegg-top/VRCX_DLC0/releases';
 
 const TABLE_MAX_SIZE_MIN = 100;
 const TABLE_MAX_SIZE_MAX = 10000;

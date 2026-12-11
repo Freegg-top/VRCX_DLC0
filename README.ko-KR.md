@@ -1,27 +1,23 @@
 <div align="center">
 
-# <img src="images/brand/VRCX-0.png" alt="VRCX-0 Logo" width="25"> VRCX-0
+# <img src="images/brand/VRCX-0.png" alt="VRCX_DLC0 Logo" width="25"> VRCX_DLC0
 
 ### 더 빠르고, 더 편하게. AI 지원.
 
 [English](README.md) | [Français](README.fr-FR.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-Hant.md) | [日本語](README.ja-JP.md) | 한국어
 
-[![Release](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/Map1en/VRCX-0/badge-data/version.json&style=flat&color=4c566a&labelColor=1f2328&logo=github&logoColor=white)](https://github.com/Map1en/VRCX-0/releases/latest)
-[![Downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/Map1en/VRCX-0/badge-data/downloads.json&style=flat&color=4c566a&labelColor=1f2328)](https://github.com/Map1en/VRCX-0/releases)
-[![Windows installer size](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/Map1en/VRCX-0/badge-data/windows-installer-size.json&style=flat&label=installer&color=4c566a&labelColor=1f2328&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTIuNCAyLjRoOC41djguNUgyLjR6TTEzLjEgMi40SDIxLjZ2OC41aC04LjV6TTIuNCAxMy4xaDguNVYyMS42SDIuNHpNMTMuMSAxMy4xSDIxLjZWMjEuNmgtOC41eiIvPjwvc3ZnPg%3D%3D)](https://github.com/Map1en/VRCX-0/releases/latest)
-[![Discord](https://img.shields.io/discord/1494343220467994644?style=flat&logo=discord&logoColor=white&label=discord&color=5865f2&labelColor=1f2328)](https://discord.gg/fehKP3SVPN)
-<br>
-[![CI](https://img.shields.io/github/actions/workflow/status/Map1en/VRCX-0/ci.yml?branch=master&label=ci&style=flat&labelColor=1f2328)](https://github.com/Map1en/VRCX-0/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/Map1en/VRCX-0/badge-data/coverage.json&style=flat&color=4c566a&labelColor=1f2328)](https://github.com/Map1en/VRCX-0/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0-4c566a?style=flat&labelColor=1f2328)](LICENSE)
 
-[![Download](https://img.shields.io/badge/Download%20VRCX--0-4340a2?style=for-the-badge)](https://github.com/Map1en/VRCX-0/releases/latest)
+[![Download](https://img.shields.io/badge/Download%20VRCX_DLC0-4340a2?style=for-the-badge)](https://github.com/Freegg-top/VRCX_DLC0/releases/latest)
 
 Windows · macOS · Linux
 
-![VRCX-0](images/screenshots/user-dialog.webp)
+![VRCX_DLC0](images/screenshots/user-dialog.webp)
 
 </div>
+
+> [!NOTE]
+> **VRCX_DLC0**은 [VRCX-0](https://github.com/Map1en/VRCX-0)(Map1en)의 개량판(포크)입니다. 상류의 GPL-3.0 라이선스, 저작권 표시, 크레딧을 그대로 유지합니다. 자세한 내용은 [FORK_NOTICE.md](FORK_NOTICE.md)를 참고하세요.
 
 VRChat 데스크톱 도구 모음입니다. 친구와 인스턴스, 월드와 아바타, 스크린샷, 그룹, 알림, 채팅박스, VR 오버레이, 백업까지 한곳에서 다룰 수 있습니다. [VRCX](https://github.com/vrcx-team/VRCX)의 [자매 프로젝트](https://github.com/vrcx-team/VRCX/releases/tag/v2026.05.03)로, VRCX의 이전 유지보수 담당자 중 한 명이 처음부터 새로 만들었습니다. VRCX 데이터와 설정을 그대로 가져올 수 있고, VRCX의 기능도 대부분 갖추었으며, 더 빠르고 가벼워 몇 년치 기록이 쌓여도 쾌적합니다.
 
@@ -84,15 +80,14 @@ VRCX의 나머지 기능도 VRCX-0에 대부분 있습니다.
 
 ## 설치
 
-[최신 릴리스](https://github.com/Map1en/VRCX-0/releases/latest)에서 사용 중인 플랫폼에 맞는 파일을 받으세요:
+[최신 릴리스](https://github.com/Freegg-top/VRCX_DLC0/releases/latest)에서 사용 중인 플랫폼에 맞는 파일을 받으세요:
 
-| 플랫폼                          | 파일                                                                                                                                     |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Windows                         | `VRCX-0_<버전>_windows_x86_64_setup.exe`                                                                                                 |
-| macOS (Apple Silicon)           | `VRCX-0_<버전>_macos_aarch64.dmg`                                                                                                        |
-| macOS (Intel)                   | `VRCX-0_<버전>_macos_x86_64.dmg`                                                                                                         |
-| Linux                           | `.AppImage`, `.deb`, `.rpm`                                                                                                              |
-| Arch Linux (AUR, 커뮤니티 관리) | [`vrcx-0-bin`](https://aur.archlinux.org/packages/vrcx-0-bin) 또는 [`vrcx-0`](https://aur.archlinux.org/packages/vrcx-0) (소스에서 빌드) |
+| 플랫폼                | 파일                                        |
+| --------------------- | ------------------------------------------- |
+| Windows               | `VRCX_DLC0_<버전>_windows_x86_64_setup.exe` |
+| macOS (Apple Silicon) | `VRCX_DLC0_<버전>_macos_aarch64.dmg`        |
+| macOS (Intel)         | `VRCX_DLC0_<버전>_macos_x86_64.dmg`         |
+| Linux                 | `.AppImage`, `.deb`, `.rpm`                 |
 
 macOS에서 처음 실행이 차단되면 **시스템 설정 → 개인정보 보호 및 보안**에서 **그래도 열기**를 클릭하세요.
 
@@ -136,9 +131,8 @@ VRCX-0을 설치하면 VRCX 데이터베이스와 설정을 자동으로 가져�
 
 ## 피드백
 
-- 질문 및 소통: [Discord](https://discord.gg/fehKP3SVPN)
-- 버그 제보 및 기능 요청: [GitHub Issues](https://github.com/Map1en/VRCX-0/issues)
-- 개발 블로그: [blog.vrcx-0.dev](https://blog.vrcx-0.dev/en/)
+- 버그 제보 및 기능 요청: [GitHub Issues](https://github.com/Freegg-top/VRCX_DLC0/issues)
+- 소스 코드 및 릴리스: [github.com/Freegg-top/VRCX_DLC0](https://github.com/Freegg-top/VRCX_DLC0)
 
 ## 기술 구조
 
@@ -147,22 +141,21 @@ VRCX-0을 설치하면 VRCX 데이터베이스와 설정을 자동으로 가져�
 - Rust와 화면 사이의 IPC는 모두 타입이 지정되어 있으며, TypeScript 바인딩은 Rust에서 자동 생성됩니다
 - 레이어 간 경계는 CI의 아키텍처 테스트로 보장합니다
 - VR 오버레이는 네이티브로 렌더링하며 OpenVR와 OpenXR을 모두 지원합니다
-- VRChat 로그 파서와 인스턴스 위치(location) 파서도 각각 [vrchat-output-log](https://crates.io/crates/vrchat-output-log), [vrchat-location](https://crates.io/crates/vrchat-location)으로 따로 공개되어 다른 Rust 프로젝트에서도 사용할 수 있습니다
-  [![vrchat-output-log on crates.io](https://img.shields.io/crates/v/vrchat-output-log?style=flat&label=vrchat-output-log&color=4c566a&labelColor=1f2328)](https://crates.io/crates/vrchat-output-log) [![vrchat-location on crates.io](https://img.shields.io/crates/v/vrchat-location?style=flat&label=vrchat-location&color=4c566a&labelColor=1f2328)](https://crates.io/crates/vrchat-location)
+- VRChat 로그 파서와 인스턴스 위치(location) 파서도 각각 [vrchat-output-log](crates/vrchat-output-log), [vrchat-location](crates/vrchat-location)으로 따로 공개되어 다른 Rust 프로젝트에서도 사용할 수 있습니다
 
 자세한 내용은 [ARCHITECTURE.md](ARCHITECTURE.md)(영어)를 참고하세요.
 
 ## 소스에서 빌드
 
-다음 단계는 VRCX-0 개발에 참여하거나 로컬에서 직접 빌드할 때 사용합니다. 기여하기 전에 [CONTRIBUTING.md](CONTRIBUTING.md)를 확인하세요.
+다음 단계는 VRCX_DLC0 개발에 참여하거나 로컬에서 직접 빌드할 때 사용합니다. 기여하기 전에 [CONTRIBUTING.md](CONTRIBUTING.md)를 확인하세요.
 
 필요 사항: Node.js ≥ 24.10, npm ≥ 11.5, rustup을 통해 설치한 안정 버전 Rust 툴체인.
 Windows에서는 **Visual Studio Build Tools**를 설치하고 **"C++를 사용한 데스크톱 개발"** 을 선택해야 합니다.
 Linux에서는 Tauri [사전 요구 사항](https://v2.tauri.app/start/prerequisites/#linux)에 나온 시스템 패키지도 설치해야 합니다.
 
 ```bash
-git clone https://github.com/Map1en/VRCX-0
-cd VRCX-0
+git clone https://github.com/Freegg-top/VRCX_DLC0
+cd VRCX_DLC0
 
 npm install
 ```
@@ -181,10 +174,12 @@ npm run tauri:build -- --no-sign --no-bundle
 
 ## 라이선스
 
-VRCX-0은 GNU General Public License v3.0 (GPLv3)에 따라 배포됩니다.
+VRCX_DLC0은 GNU General Public License v3.0 (GPLv3)에 따라 배포됩니다(VRCX-0에서 이어받음).
 
 [crates/vrchat-output-log](crates/vrchat-output-log)의 `vrchat-output-log` crate와 [crates/vrchat-location](crates/vrchat-location)의 `vrchat-location` crate는 별도로 MIT 또는 Apache-2.0 라이선스로 배포됩니다.
 
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2FMap1en%2FVRCX-0.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2FMap1en%2FVRCX-0?ref=badge_large)
+VRCX_DLC0은 VRChat Inc.의 승인을 받은 프로젝트가 아닙니다. VRChat 및 관련된 모든 명칭과 로고는 VRChat Inc.의 상표 또는 등록 상표입니다.
 
-VRCX-0은 VRChat Inc.의 승인을 받은 프로젝트가 아닙니다. VRChat 및 관련된 모든 명칭과 로고는 VRChat Inc.의 상표 또는 등록 상표입니다.
+## 크레딧
+
+VRCX_DLC0은 [VRCX-0](https://github.com/Map1en/VRCX-0)(Map1en)의 개량판입니다. 상류의 저작권, 라이선스, 제3자 고지는 [LICENSE](LICENSE), [LICENSES/](LICENSES), [NOTICE](NOTICE)에 그대로 유지되어 있습니다. 이 개량판에서 바뀐 점과 계속 사용하는 상류 서비스는 [FORK_NOTICE.md](FORK_NOTICE.md)에 정리했습니다.

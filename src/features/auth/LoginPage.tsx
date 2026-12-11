@@ -178,10 +178,7 @@ export function LoginPage() {
                     </Button>
                 </div>
             </div>
-            <LoginPageFooter
-                onOpenGithub={actions.openGithub}
-                onOpenDiscord={actions.openDiscord}
-            />
+            <LoginPageFooter onOpenGithub={actions.openGithub} />
             <LoginProxySettingsDialog
                 open={proxyDialog.open}
                 enabled={proxyDialog.enabled}

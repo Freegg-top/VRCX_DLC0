@@ -2,6 +2,9 @@
 
 **English** | [简体中文](recorder.zh-CN.md) | [繁體中文](recorder.zh-Hant.md) | [日本語](recorder.ja-JP.md) | [한국어](recorder.ko-KR.md)
 
+> [!NOTE]
+> VRCX_DLC0 is a modified edition of [VRCX-0](https://github.com/Map1en/VRCX-0) by Map1en. The recorder binaries, Docker image and install script below are published by the upstream VRCX-0 project, so those links still point there until VRCX_DLC0 publishes its own builds.
+
 The Self-hosted Recorder runs on an always-on machine and records friend activity while VRCX-0 is closed. When VRCX-0 starts, the recorded activity is filled into the local Feed.
 
 > [!WARNING]

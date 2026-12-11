@@ -8,11 +8,9 @@ body:
           value: |
               Thanks for reporting! Please make sure you're on the **latest version** first — the bug may already be fixed.
 
-              Need quick help? Join our [Discord](https://discord.gg/fehKP3SVPN).
-
     - type: input
       attributes:
-          label: VRCX-0 version
+          label: VRCX_DLC0 version
           description: You can find this in Settings → About (e.g., 2.34.0)
     - type: input
       attributes:
@@ -32,6 +30,6 @@ body:
           label: Screenshots / error log
           description: |
               Screenshots help a lot! If you see an error, the log file is at:
-              - **Windows:** `%APPDATA%\VRCX-0\error-log.txt`
-              - **macOS:** `~/Library/Application Support/VRCX-0/error-log.txt`
-              - **Linux:** `~/.local/share/VRCX-0/error-log.txt`
+              - **Windows:** `%APPDATA%\VRCX_DLC0\error-log.txt`
+              - **macOS:** `~/Library/Application Support/VRCX_DLC0/error-log.txt`
+              - **Linux:** `~/.local/share/VRCX_DLC0/error-log.txt`

@@ -130,6 +130,29 @@ export const ACTION_NAV_DEFINITIONS: readonly NavDefinition[] = Object.freeze([
     }
 ]);
 
+/**
+ * 默认导航模型里的图标覆盖（按导航 key）。
+ *
+ * 工具条目的图标定义在 `shared/constants/tools.ts`（不在本文件的地盘），
+ * 需要换默认图标时在模型层声明，load / save 两条路径都会应用；
+ * 用户布局里显式存了图标的条目不受影响（显式值优先）。
+ */
+export const DEFAULT_NAV_ICON_OVERRIDES: Readonly<Record<string, string>> =
+    Object.freeze({
+        // 相册：images（两张叠放的相框）在 16px 下笔画糊成一团，
+        // 换成单框的 image —— 语义仍是「照片 / 相册」，线条更干净。
+        'tool-gallery': 'lucide:Image'
+    });
+
+function withDefaultIconOverrides(
+    definitions: readonly NavDefinition[]
+): NavDefinition[] {
+    return definitions.map((definition) => {
+        const icon = DEFAULT_NAV_ICON_OVERRIDES[definition.key];
+        return icon ? { ...definition, icon } : definition;
+    });
+}
+
 export const routePathByName = Object.freeze({
     feed: '/feed',
     'friends-locations': '/friends-locations',
@@ -219,7 +242,12 @@ export function createBaseDefaultNavLayout(t: TranslateKey): NavLayoutEntry[] {
             id: 'default-folder-social',
             nameKey: 'nav_tooltip.social',
             name: t('nav_tooltip.social'),
-            icon: 'lucide:ContactRound',
+            // 社交 = 人：users-round 比 contact-round（联系人卡片）语义更准，
+            // 16px 下的墨迹占比也从 42% 降到 29%，和相邻条目更一致。
+            // 用 round 版本而不是 users：默认布局里 friend-avatars（users）是
+            // 顶层条目，撞图标更显眼；favorite-groups（users-round）收在收藏
+            // 文件夹里，折叠时看不到。
+            icon: 'lucide:UsersRound',
             items: ['friend-log', 'friend-list', 'moderation']
         },
         { type: 'item', key: 'notification' },
@@ -615,13 +643,13 @@ export async function loadNavMenuModel({
     t: TranslateKey;
 }) {
     const dashboardDefinitions = buildDashboardNavDefinitions(dashboards);
-    const definitions = [
+    const definitions = withDefaultIconOverrides([
         ...navDefinitions,
         // 动作型导航项（direct-access）：进 definitions（可解析 / 可隐藏 / 可在
         // 自定义导航里手动添加），但刻意不进 appendDefinitions（不会自动出现）。
         ...ACTION_NAV_DEFINITIONS,
         ...dashboardDefinitions
-    ];
+    ]);
     const definitionMap = createNavDefinitionMap(definitions);
     const defaultLayout = insertDashboardEntries(
         createBaseDefaultNavLayout(t),
@@ -718,13 +746,13 @@ export async function saveNavMenuModel({
     t: TranslateKey;
 }) {
     const dashboardDefinitions = buildDashboardNavDefinitions(dashboards);
-    const definitions = [
+    const definitions = withDefaultIconOverrides([
         ...navDefinitions,
         // 动作型导航项（direct-access）：进 definitions（可解析 / 可隐藏 / 可在
         // 自定义导航里手动添加），但刻意不进 appendDefinitions（不会自动出现）。
         ...ACTION_NAV_DEFINITIONS,
         ...dashboardDefinitions
-    ];
+    ]);
     const definitionMap = createNavDefinitionMap(definitions);
     const normalizedHiddenKeys = normalizeHiddenKeys(
         (Array.isArray(hiddenKeys) ? hiddenKeys : []).filter(

@@ -1,4 +1,4 @@
-import { CoffeeIcon, HeartIcon, type LucideIcon } from 'lucide-react';
+import { BugIcon, GitForkIcon, TagIcon, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -35,29 +35,30 @@ const PLATFORM_LABELS: Record<string, string> = {
 
 type AboutActionLink = {
     key: string;
-    label: string;
+    labelKey: string;
     href: string;
     icon: LucideIcon;
 };
 
-const SUPPORT_LINKS: AboutActionLink[] = [
+// 全部指向我们自己的仓库（Freegg-top/VRCX_DLC0），不再跳原作者的个人页面。
+const PROJECT_LINKS: AboutActionLink[] = [
     {
-        key: 'github-sponsors',
-        label: 'GitHub Sponsors',
-        href: links.githubSponsors,
-        icon: HeartIcon
+        key: 'github',
+        labelKey: 'view.about.link_github',
+        href: links.github,
+        icon: GitForkIcon
     },
     {
-        key: 'kofi',
-        label: 'Ko-fi',
-        href: links.kofi,
-        icon: CoffeeIcon
+        key: 'issues',
+        labelKey: 'view.about.link_issues',
+        href: links.issues,
+        icon: BugIcon
     },
     {
-        key: 'afdian',
-        label: '爱发电',
-        href: links.afdian,
-        icon: HeartIcon
+        key: 'releases',
+        labelKey: 'view.about.link_releases',
+        href: links.releases,
+        icon: TagIcon
     }
 ];
 
@@ -239,6 +240,18 @@ export function AboutVrcxDialog({
                             </>
                         ) : null}
                     </div>
+                    <p className="text-muted-foreground/80 mt-2 max-w-sm text-xs leading-relaxed text-balance">
+                        {t('view.about.fork_notice')}{' '}
+                        <button
+                            type="button"
+                            className="text-foreground/80 hover:text-foreground focus-visible:ring-ring/50 rounded-sm underline decoration-dotted underline-offset-2 transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                            onClick={() => {
+                                openExternalLink(links.upstream);
+                            }}
+                        >
+                            {t('view.about.upstream_link')}
+                        </button>
+                    </p>
                 </div>
 
                 <section className="mt-5 flex flex-col items-center gap-3.5 text-center">
@@ -253,18 +266,18 @@ export function AboutVrcxDialog({
 
                 <div className="mt-6 flex flex-col items-center gap-3">
                     <span
-                        id="about-support-title"
+                        id="about-links-title"
                         className="text-muted-foreground/60 text-[10px] font-medium tracking-[0.16em] uppercase"
                     >
-                        {t('support_vrcx.title')}
+                        {t('view.about.links')}
                     </span>
                     <div
                         className="flex flex-wrap justify-center gap-2"
                         role="group"
-                        aria-labelledby="about-support-title"
+                        aria-labelledby="about-links-title"
                     >
-                        {SUPPORT_LINKS.map(
-                            ({ key, label, href, icon: Icon }) => (
+                        {PROJECT_LINKS.map(
+                            ({ key, labelKey, href, icon: Icon }) => (
                                 <Button
                                     key={key}
                                     type="button"
@@ -276,7 +289,7 @@ export function AboutVrcxDialog({
                                     }}
                                 >
                                     <Icon data-icon="inline-start" />
-                                    {label}
+                                    {t(labelKey)}
                                 </Button>
                             )
                         )}

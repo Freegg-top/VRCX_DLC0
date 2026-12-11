@@ -99,7 +99,6 @@ pub(crate) mod macos_menu {
         pub(crate) send_feedback: String,
         pub(crate) report_issue: String,
         pub(crate) github: String,
-        pub(crate) discord: String,
         #[cfg(feature = "devtools")]
         pub(crate) open_devtools: String,
         pub(crate) support_vrcx: String,
@@ -173,7 +172,6 @@ pub(crate) mod macos_menu {
             send_feedback: text(language, ShellKey::NativeShellMenuHelpSendFeedback),
             report_issue: text(language, ShellKey::NativeShellMenuHelpReportIssue),
             github: "GitHub".to_string(),
-            discord: "Discord".to_string(),
             #[cfg(feature = "devtools")]
             open_devtools: text(language, ShellKey::NativeShellMenuHelpOpenDevtools),
             support_vrcx: text(language, ShellKey::NativeShellMenuHelpSupportVrcx),

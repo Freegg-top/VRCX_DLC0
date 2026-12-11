@@ -6,7 +6,7 @@ body:
     - type: markdown
       attributes:
           value: |
-              Got an idea? We'd love to hear it! You can also discuss ideas on [Discord](https://discord.gg/fehKP3SVPN).
+              Got an idea? We'd love to hear it!
 
     - type: textarea
       attributes:

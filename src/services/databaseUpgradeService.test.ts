@@ -544,7 +544,7 @@ describe('databaseUpgradeService', () => {
 
         expect(mocks.appAppUpdateInstallConfirm).not.toHaveBeenCalled();
         expect(mocks.openExternalLink).toHaveBeenCalledWith(
-            'https://github.com/Map1en/VRCX-0/releases'
+            'https://github.com/Freegg-top/VRCX_DLC0/releases'
         );
         vi.unstubAllGlobals();
     });
@@ -567,7 +567,7 @@ describe('databaseUpgradeService', () => {
 
         expect(mocks.restartApplication).not.toHaveBeenCalled();
         expect(mocks.openExternalLink).toHaveBeenCalledWith(
-            'https://github.com/Map1en/VRCX-0/releases'
+            'https://github.com/Freegg-top/VRCX_DLC0/releases'
         );
         vi.unstubAllGlobals();
     });

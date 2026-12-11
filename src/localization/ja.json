@@ -1415,10 +1415,6 @@
             "no_authenticated_user_snapshot_is_available": "フレンドを更新するにはログインしてください"
         }
     },
-    "support_vrcx": {
-        "title": "VRCX_DLC0 をサポート",
-        "description": "VRCX_DLC0 の開発を続けていくため、GitHub Sponsors または Ko-fi から応援していただけます。"
-    },
     "view": {
         "login": {
             "savedAccounts": "保存済みのアカウント",
@@ -4676,6 +4672,12 @@
             "contributors": "コントリビューター",
             "contributors_error": "コントリビューター一覧を読み込めませんでした。",
             "thanks": "翻訳、テスト、不具合報告、アイデアの一つひとつがコミュニティから届いています。ありがとうございます。",
+            "fork_notice": "VRCX_DLC0 は Map1en による VRCX-0 の改版で、同じ GPL-3.0 ライセンスで提供されます。",
+            "upstream_link": "VRCX-0 の GitHub",
+            "links": "リンク",
+            "link_github": "GitHub",
+            "link_issues": "Issues",
+            "link_releases": "リリース",
             "license_line": "GPL-3.0 のフリー・オープンソースソフトウェア"
         },
         "activity": {
@@ -7167,7 +7169,6 @@
             "support_title": "VRCX_DLC0 が役に立っているなら",
             "support_description": "Star を付けてもらえるだけでも、開発を続ける大きな励みになります。",
             "star_on_github": "GitHub で Star",
-            "support_development": "開発を支援",
             "loading": "更新履歴を読み込んでいます",
             "failed_to_load": "更新履歴の読み込みに失敗しました。",
             "empty": "このリリースには利用可能な更新履歴がありません。",
@@ -7634,7 +7635,6 @@
             "newer_schema_title": "新しいバージョンで使われたデータベースです",
             "update_to_latest": "最新版にアップデート",
             "updating_to_latest": "アップデート中…",
-            "contact_discord": "Discord で問い合わせる",
             "update_opened_download_page": "アプリ内でアップデートできなかったため、ブラウザでダウンロードページを開きました。",
             "fresh_start_confirm_title": "新しいデータベースを使用しますか？",
             "fresh_start_confirm_description": "VRCX_DLC0 は現在のデータベースとアップグレード失敗時のファイルを復旧フォルダに保存し、新しい空のデータベースで再起動します。新しいデータベースには設定、ローカル履歴、保存済みアカウント情報は引き継がれません。",

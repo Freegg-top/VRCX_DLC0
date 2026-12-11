@@ -1422,10 +1422,6 @@
             "no_authenticated_user_snapshot_is_available": "Melde dich an, bevor du Freunde aktualisierst"
         }
     },
-    "support_vrcx": {
-        "title": "VRCX_DLC0 unterstützen",
-        "description": "Unterstütze die zukünftige Entwicklung von VRCX_DLC0 über GitHub Sponsors oder Ko-fi."
-    },
     "view": {
         "login": {
             "savedAccounts": "Gespeicherte Konten",
@@ -4689,6 +4685,12 @@
             "contributors": "Mitwirkende",
             "contributors_error": "Die Liste der Mitwirkenden konnte nicht geladen werden.",
             "thanks": "Jede Übersetzung, jeder Test, jeder Fehlerbericht und jede Idee kommt aus der Community. Vielen Dank.",
+            "fork_notice": "VRCX_DLC0 ist eine bearbeitete Ausgabe von VRCX-0 von Map1en, veröffentlicht unter derselben GPL-3.0-Lizenz.",
+            "upstream_link": "VRCX-0 auf GitHub",
+            "links": "Links",
+            "link_github": "GitHub",
+            "link_issues": "Issues",
+            "link_releases": "Versionen",
             "license_line": "Frei und Open Source unter GPL-3.0"
         },
         "activity": {
@@ -7149,7 +7151,6 @@
             "support_title": "Wenn dir VRCX_DLC0 hilft",
             "support_description": "Ein GitHub Star ist der einfachste Weg, das Projekt zu unterstützen.",
             "star_on_github": "Auf GitHub sternen",
-            "support_development": "Entwicklung unterstützen",
             "loading": "Änderungsprotokoll wird geladen",
             "failed_to_load": "Änderungsprotokoll konnte nicht geladen werden.",
             "empty": "Für diese Version ist kein Änderungsprotokoll verfügbar.",
@@ -7616,7 +7617,6 @@
             "newer_schema_title": "Diese Datenbank stammt von einer neueren VRCX_DLC0-Version",
             "update_to_latest": "Auf neueste Version aktualisieren",
             "updating_to_latest": "Wird aktualisiert…",
-            "contact_discord": "Kontaktiere uns auf Discord",
             "update_opened_download_page": "Die Aktualisierung in der App ist fehlgeschlagen. Die Download-Seite wurde im Browser geöffnet.",
             "fresh_start_confirm_title": "Eine neue Datenbank verwenden?",
             "fresh_start_confirm_description": "VRCX_DLC0 bewahrt die aktuelle Datenbank und die Dateien des fehlgeschlagenen Upgrades in einem Wiederherstellungsordner auf und startet dann mit einer neuen, leeren Datenbank neu. Einstellungen, lokaler Verlauf und gespeicherte Kontodaten werden nicht in die neue Datenbank übernommen.",

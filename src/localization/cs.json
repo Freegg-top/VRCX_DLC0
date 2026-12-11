@@ -1436,10 +1436,6 @@
             "no_authenticated_user_snapshot_is_available": "Před obnovením přátel se přihlaste"
         }
     },
-    "support_vrcx": {
-        "title": "Podpořte VRCX_DLC0",
-        "description": "Podpořte budoucí vývoj VRCX_DLC0 přes GitHub Sponsors nebo Ko-fi."
-    },
     "view": {
         "login": {
             "savedAccounts": "Uložené účty",
@@ -4720,6 +4716,12 @@
             "contributors": "Přispěvatelé",
             "contributors_error": "Seznam přispěvatelů se nepodařilo načíst.",
             "thanks": "Každý překlad, test, hlášení chyby i nápad pochází od komunity. Děkujeme.",
+            "fork_notice": "VRCX_DLC0 je upravená edice VRCX-0 od Map1ena, vydaná pod stejnou licencí GPL-3.0.",
+            "upstream_link": "VRCX-0 na GitHubu",
+            "links": "Odkazy",
+            "link_github": "GitHub",
+            "link_issues": "Issues",
+            "link_releases": "Vydání",
             "license_line": "Svobodný a otevřený software pod licencí GPL-3.0"
         },
         "activity": {
@@ -7189,7 +7191,6 @@
             "support_title": "Pokud vám VRCX_DLC0 pomáhá",
             "support_description": "Nejjednodušší způsob, jak podpořit projekt, je hvězdička na GitHubu.",
             "star_on_github": "Dát hvězdičku na GitHubu",
-            "support_development": "Podpořit vývoj",
             "loading": "Načítání seznamu změn",
             "failed_to_load": "Nepodařilo se načíst seznam změn.",
             "empty": "Pro tuto verzi není k dispozici žádný seznam změn.",
@@ -7656,7 +7657,6 @@
             "newer_schema_title": "Tato databáze pochází z novější verze VRCX_DLC0",
             "update_to_latest": "Aktualizovat na nejnovější verzi",
             "updating_to_latest": "Aktualizace…",
-            "contact_discord": "Kontaktujte nás na Discordu",
             "update_opened_download_page": "Aktualizace v aplikaci se nezdařila. Stránka ke stažení byla otevřena v prohlížeči.",
             "fresh_start_confirm_title": "Použít novou databázi?",
             "fresh_start_confirm_description": "VRCX_DLC0 zachová současnou databázi a soubory neúspěšné aktualizace ve složce pro obnovení a poté se restartuje s novou prázdnou databází. Nastavení, místní historie a uložené údaje účtů se do nové databáze nepřenesou.",

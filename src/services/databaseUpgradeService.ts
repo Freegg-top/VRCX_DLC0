@@ -397,10 +397,6 @@ export async function createDatabaseUpgradeGitHubIssue(): Promise<void> {
     await openExternalLink(DATABASE_UPGRADE_ISSUE_URL);
 }
 
-export async function openDatabaseUpgradeDiscord(): Promise<void> {
-    await openExternalLink(links.discord);
-}
-
 async function latestInstallableRelease(): Promise<AppUpdateReleaseSnapshot | null> {
     const releases = await Promise.all([
         commands.appAppUpdateReleaseGet('stable'),

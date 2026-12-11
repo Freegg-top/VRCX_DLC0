@@ -1419,10 +1419,6 @@
             "no_authenticated_user_snapshot_is_available": "登录后才能刷新好友"
         }
     },
-    "support_vrcx": {
-        "title": "支持 VRCX_DLC0",
-        "description": "通过 GitHub Sponsors 或 Ko-fi 支持 VRCX_DLC0 后续开发。"
-    },
     "view": {
         "login": {
             "savedAccounts": "已保存的账号",
@@ -4847,6 +4843,12 @@
             "contributors": "贡献者",
             "contributors_error": "贡献者列表加载失败。",
             "thanks": "每一份翻译、每一次测试、每条反馈和每个想法，都来自社区。谢谢你们。",
+            "fork_notice": "VRCX_DLC0 是 Map1en 的 VRCX-0 的改版，沿用同一份 GPL-3.0 许可证。",
+            "upstream_link": "VRCX-0 项目主页",
+            "links": "链接",
+            "link_github": "GitHub",
+            "link_issues": "问题反馈",
+            "link_releases": "版本发布",
             "license_line": "GPL-3.0 自由开源"
         },
         "activity": {
@@ -7361,7 +7363,6 @@
             "support_title": "如果 VRCX_DLC0 对你有帮助",
             "support_description": "给项目点个 Star 就是最直接的支持。",
             "star_on_github": "给项目点 Star",
-            "support_development": "支持开发",
             "loading": "正在加载更新日志",
             "failed_to_load": "更新日志加载失败。",
             "empty": "这个版本没有可用的更新日志。",
@@ -7828,7 +7829,6 @@
             "newer_schema_title": "这个数据库来自更新的版本",
             "update_to_latest": "更新到最新版",
             "updating_to_latest": "正在更新…",
-            "contact_discord": "到 Discord 联系我们",
             "update_opened_download_page": "无法在应用内更新，已在浏览器中打开下载页面。",
             "fresh_start_confirm_title": "要改用新的数据库吗？",
             "fresh_start_confirm_description": "VRCX_DLC0 会将当前数据库和升级失败文件保留在恢复文件夹中，然后使用新的空数据库重启。新数据库中不会保留设置、本地历史和已保存的账号数据。",

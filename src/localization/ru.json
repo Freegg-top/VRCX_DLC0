@@ -1436,10 +1436,6 @@
             "no_authenticated_user_snapshot_is_available": "Войдите в систему перед обновлением списка друзей"
         }
     },
-    "support_vrcx": {
-        "title": "Поддержка VRCX_DLC0",
-        "description": "Поддержите дальнейшую разработку VRCX_DLC0 через GitHub Sponsors или Ko-fi."
-    },
     "view": {
         "login": {
             "savedAccounts": "Сохраненные аккаунты",
@@ -4715,6 +4711,12 @@
             "contributors": "Участники",
             "contributors_error": "Не удалось загрузить список участников.",
             "thanks": "Каждый перевод, тест, отчёт об ошибке и идея — вклад сообщества. Спасибо.",
+            "fork_notice": "VRCX_DLC0 — изменённая версия VRCX-0 от Map1en, распространяется под той же лицензией GPL-3.0.",
+            "upstream_link": "VRCX-0 на GitHub",
+            "links": "Ссылки",
+            "link_github": "GitHub",
+            "link_issues": "Issues",
+            "link_releases": "Релизы",
             "license_line": "Свободное ПО с открытым исходным кодом под GPL-3.0"
         },
         "activity": {
@@ -7184,7 +7186,6 @@
             "support_title": "Если VRCX_DLC0 вам помогает",
             "support_description": "Звезда на GitHub — самый простой способ поддержать проект.",
             "star_on_github": "Звезда включёна. GitHub",
-            "support_development": "Поддержка развития",
             "loading": "Загрузка журнала изменений",
             "failed_to_load": "Не удалось загрузить журнал изменений.",
             "empty": "Для этого выпуска журнал изменений недоступен.",
@@ -7651,7 +7652,6 @@
             "newer_schema_title": "Эта база данных из более новой версии VRCX_DLC0",
             "update_to_latest": "Обновить до последней версии",
             "updating_to_latest": "Обновление…",
-            "contact_discord": "Написать нам в Discord",
             "update_opened_download_page": "Не удалось обновить приложение. Страница загрузки открыта в браузере.",
             "fresh_start_confirm_title": "Использовать новую базу данных?",
             "fresh_start_confirm_description": "VRCX_DLC0 сохранит текущую базу и файлы неудачного обновления в папке восстановления, а затем перезапустится с новой пустой базой. Настройки, локальная история и сохранённые данные учётных записей не будут перенесены в новую базу.",

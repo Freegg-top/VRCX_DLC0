@@ -13,7 +13,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
     confirmLegacyDatabaseMigration: vi.fn(),
     createDatabaseUpgradeGitHubIssue: vi.fn(),
-    openDatabaseUpgradeDiscord: vi.fn(),
     openDatabaseUpgradeFailureLogFolder: vi.fn(),
     retryDatabaseUpgrade: vi.fn(),
     startFreshDatabaseAfterUpgradeFailure: vi.fn(),
@@ -167,9 +166,6 @@ describe('DatabaseUpgradeDialog', () => {
         expect(
             screen.getByText('message.database.update_opened_download_page')
         ).not.toBeNull();
-
-        fireEvent.click(screen.getByText('message.database.contact_discord'));
-        expect(mocks.openDatabaseUpgradeDiscord).toHaveBeenCalledTimes(1);
 
         fireEvent.click(screen.getByText('message.database.use_new_database'));
         expect(

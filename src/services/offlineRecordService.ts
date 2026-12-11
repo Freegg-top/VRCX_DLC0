@@ -14,7 +14,9 @@ import { toast } from './toastService';
 
 export type OfflineRecordHealthLevel = 'ok' | 'warning' | 'error';
 
-const GUIDE_BASE_URL = 'https://github.com/Map1en/VRCX-0/blob/master/guides/';
+// 录制器指南随本仓库发布（guides/ 目录），改动指南后记得一并推送。
+const GUIDE_BASE_URL =
+    'https://github.com/Freegg-top/VRCX_DLC0/blob/master/guides/';
 const GUIDE_FILES: Record<string, string> = {
     'zh-CN': 'recorder.zh-CN.md',
     'zh-TW': 'recorder.zh-Hant.md',

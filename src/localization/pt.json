@@ -1422,10 +1422,6 @@
             "no_authenticated_user_snapshot_is_available": "Entre antes de atualizar os amigos"
         }
     },
-    "support_vrcx": {
-        "title": "Apoiar o VRCX_DLC0",
-        "description": "Apoie o desenvolvimento futuro do VRCX_DLC0 pelo GitHub Sponsors ou Ko-fi."
-    },
     "view": {
         "login": {
             "savedAccounts": "Contas Salvas",
@@ -4689,6 +4685,12 @@
             "contributors": "Contribuidores",
             "contributors_error": "Não foi possível carregar a lista de contribuidores.",
             "thanks": "Cada tradução, teste, relato de bug e ideia vem da comunidade. Agradecemos.",
+            "fork_notice": "VRCX_DLC0 é uma edição modificada do VRCX-0 de Map1en, publicada sob a mesma licença GPL-3.0.",
+            "upstream_link": "VRCX-0 no GitHub",
+            "links": "Links",
+            "link_github": "GitHub",
+            "link_issues": "Issues",
+            "link_releases": "Versões",
             "license_line": "Livre e de código aberto sob GPL-3.0"
         },
         "activity": {
@@ -7154,7 +7156,6 @@
             "support_title": "Se o VRCX_DLC0 te ajuda",
             "support_description": "Uma estrela no GitHub é a forma mais fácil de apoiar o projeto.",
             "star_on_github": "Dar uma estrela no GitHub",
-            "support_development": "Apoiar o desenvolvimento",
             "loading": "Carregando changelog",
             "failed_to_load": "Falha ao carregar o changelog.",
             "empty": "Nenhum changelog disponível para esta versão.",
@@ -7621,7 +7622,6 @@
             "newer_schema_title": "Este banco de dados é de uma versão mais recente do VRCX_DLC0",
             "update_to_latest": "Atualizar para a versão mais recente",
             "updating_to_latest": "Atualizando…",
-            "contact_discord": "Fale conosco no Discord",
             "update_opened_download_page": "Não foi possível atualizar pelo aplicativo. A página de download foi aberta no navegador.",
             "fresh_start_confirm_title": "Usar um novo banco de dados?",
             "fresh_start_confirm_description": "O VRCX_DLC0 manterá o banco atual e os arquivos da falha em uma pasta de recuperação e reiniciará com um novo banco vazio. As configurações, o histórico local e os dados de contas salvas não serão transferidos para o novo banco.",

@@ -2,6 +2,9 @@
 
 [English](recorder.md) | [简体中文](recorder.zh-CN.md) | [繁體中文](recorder.zh-Hant.md) | [日本語](recorder.ja-JP.md) | **한국어**
 
+> [!NOTE]
+> VRCX_DLC0은 [VRCX-0](https://github.com/Map1en/VRCX-0)(Map1en)의 개량판입니다. 아래의 기록기 실행 파일, Docker 이미지, 설치 스크립트는 상류 VRCX-0 프로젝트가 배포합니다. VRCX_DLC0 자체 빌드를 공개하기 전까지 링크는 상류를 가리킵니다.
+
 자체 호스팅 기록기는 항상 켜져 있는 기기에서 실행되며, VRCX-0이 꺼져 있는 동안 친구 활동을 기록합니다. VRCX-0을 시작하면 그동안의 기록이 로컬 피드에 채워집니다.
 
 > [!WARNING]

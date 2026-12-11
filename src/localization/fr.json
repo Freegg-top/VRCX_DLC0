@@ -1229,10 +1229,6 @@
             "no_authenticated_user_snapshot_is_available": "Connectez-vous avant d'actualiser les amis"
         }
     },
-    "support_vrcx": {
-        "title": "Soutenir VRCX_DLC0",
-        "description": "Soutenez le développement futur de VRCX_DLC0 via GitHub Sponsors ou Ko-fi."
-    },
     "view": {
         "login": {
             "savedAccounts": "Comptes enregistrés",
@@ -4143,6 +4139,12 @@
             "contributors": "Contributeurs",
             "contributors_error": "Impossible de charger la liste des contributeurs.",
             "thanks": "Les traductions, les tests, les signalements de bugs et les idées viennent de la communauté. Merci.",
+            "fork_notice": "VRCX_DLC0 est une édition modifiée de VRCX-0 par Map1en, publiée sous la même licence GPL-3.0.",
+            "upstream_link": "VRCX-0 sur GitHub",
+            "links": "Liens",
+            "link_github": "GitHub",
+            "link_issues": "Tickets",
+            "link_releases": "Versions",
             "license_line": "Libre et open source sous GPL-3.0"
         },
         "activity": {
@@ -6480,7 +6482,6 @@
             "support_title": "Si VRCX_DLC0 vous est utile",
             "support_description": "Une étoile sur GitHub est le moyen le plus simple de soutenir le projet.",
             "star_on_github": "Mettre une étoile sur GitHub",
-            "support_development": "Soutenir le développement",
             "loading": "Chargement du journal des modifications...",
             "failed_to_load": "Échec du chargement du journal des modifications.",
             "latest_release": "Dernière version",

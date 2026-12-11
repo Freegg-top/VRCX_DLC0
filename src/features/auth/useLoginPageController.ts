@@ -17,7 +17,6 @@ export function useLoginPageController() {
 
     return {
         actions: {
-            openDiscord: () => page.openExternalLink(links.discord),
             openForgotPassword: () =>
                 page.openExternalLink(links.vrchatPassword),
             openGithub: () => page.openExternalLink(links.github),

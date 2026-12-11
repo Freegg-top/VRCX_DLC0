@@ -2,6 +2,9 @@
 
 [English](recorder.md) | [简体中文](recorder.zh-CN.md) | [繁體中文](recorder.zh-Hant.md) | **日本語** | [한국어](recorder.ko-KR.md)
 
+> [!NOTE]
+> VRCX_DLC0 は [VRCX-0](https://github.com/Map1en/VRCX-0)（Map1en）の改版です。以下のレコーダーの実行ファイル、Docker イメージ、インストールスクリプトは上流の VRCX-0 プロジェクトが配布しています。VRCX_DLC0 独自のビルドを公開するまでは、リンクは上流を指します。
+
 セルフホストレコーダーは常時稼働するマシン上で動作し、VRCX-0 を閉じている間のフレンドのアクティビティを記録します。VRCX-0 の起動後、その間の記録がローカルのフィードに補完されます。
 
 > [!WARNING]

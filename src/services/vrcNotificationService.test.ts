@@ -478,6 +478,10 @@ describe('vrcNotificationStore', () => {
             created_at: '2020-01-01T00:00:00.000Z'
         };
         upsertVrcNotification(friendRequest);
+        // 该账号从未加载过：补拉一次（从顶部起查），没有更多未读行。
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([])
+        );
 
         await markAllVrcNotificationsSeen();
 
@@ -497,7 +501,7 @@ describe('vrcNotificationStore', () => {
         });
         expect(
             notificationRepositoryMock.queryNotificationsPage
-        ).not.toHaveBeenCalled();
+        ).toHaveBeenCalledWith({ userId: 'usr_me', limit: 100, cursor: null });
     });
 
     it('marks a v1 friend request seen', async () => {
@@ -1628,6 +1632,10 @@ describe('vrcNotificationStore', () => {
         notificationActionMocks.sendNotificationButtonResponse.mockReturnValueOnce(
             dismissal.promise
         );
+        // 该账号从未加载过：只有开头那一次补拉，reset 之后不得再重查。
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([])
+        );
 
         const marking = markAllVrcNotificationsSeen();
         await vi.waitFor(() =>
@@ -1644,7 +1652,7 @@ describe('vrcNotificationStore', () => {
         ).toHaveBeenCalledOnce();
         expect(
             notificationRepositoryMock.queryNotificationsPage
-        ).not.toHaveBeenCalled();
+        ).toHaveBeenCalledTimes(1);
         expect(useVrcNotificationStore.getState()).toMatchObject({
             rows: [],
             markAllSeenProgress: null,
@@ -2215,5 +2223,637 @@ describe('多账号通知范围（per-owner）', () => {
         expect(
             useVrcNotificationStore.getState().markAllSeenFailedIds
         ).toContain('notif_other');
+    });
+});
+
+/**
+ * 「全部已读」必须覆盖作用域内**尚未加载**的未读行。
+ *
+ * 聚合卡片的「未读 M」是后端全量计数（v1+v2 里 `seen = 0` 且未过期的全部行），
+ * 而标记过去只遍历已加载的 `store.rows` —— 没翻到的未读永远清不掉。
+ */
+describe('全部已读：先补拉尚未加载的未读行', () => {
+    function seedAccounts(userIds: string[]) {
+        useAccountRegistryStore.getState().setAccountRegistry({
+            accounts: userIds.map((userId) => ({
+                userId,
+                displayName: userId,
+                username: userId,
+                avatarUrl: null,
+                session: 'offline' as const,
+                friendCount: null,
+                feedCount: null,
+                unreadNotificationCount: null
+            })),
+            identities: [],
+            order: userIds
+        });
+    }
+
+    /** 未读行（v2 未读 = 已读判定里最常见的一档），带后端会同时给出的两个时间字段。 */
+    function unreadRow(
+        id: string,
+        createdAt: string,
+        overrides: Record<string, unknown> = {}
+    ) {
+        return {
+            id,
+            type: 'inviteResponse',
+            version: 2,
+            seen: false,
+            created_at: createdAt,
+            createdAt,
+            ...overrides
+        };
+    }
+
+    /** 合流行：带账号归属（后端 `owner_user_id`）。 */
+    function ownedRow(
+        id: string,
+        createdAt: string,
+        ownerUserId: string,
+        overrides: Record<string, unknown> = {}
+    ) {
+        return { ...unreadRow(id, createdAt, overrides), ownerUserId };
+    }
+
+    type NotificationQuery = {
+        userId?: string;
+        ownerUserIds?: string[];
+        limit?: number;
+        cursor?: NotificationListCursor | null;
+    };
+
+    function queryCalls(): NotificationQuery[] {
+        return notificationRepositoryMock.queryNotificationsPage.mock.calls.map(
+            (call) => call[0] as NotificationQuery
+        );
+    }
+
+    beforeEach(() => {
+        notificationRepositoryMock.queryNotificationsPage.mockReset();
+        notificationRepositoryMock.seenNotificationV2.mockReset();
+        notificationRepositoryMock.seenNotificationV2.mockResolvedValue(
+            undefined
+        );
+        commandMocks.markSeenBatch.mockReset();
+        commandMocks.sync.mockReset();
+        notificationActionMocks.sendNotificationButtonResponse.mockReset();
+        notificationActionMocks.sendNotificationButtonResponse.mockResolvedValue(
+            undefined
+        );
+        commandMocks.markSeenBatch.mockImplementation(
+            async ({ items }: { items: Array<{ id: string }> }) => ({
+                total: items.length,
+                succeeded: items.length,
+                failed: 0,
+                items: items.map((item) => ({
+                    id: item.id,
+                    state: 'succeeded',
+                    attempts: 1,
+                    message: ''
+                })),
+                lastError: null
+            })
+        );
+        useRuntimeStore.getState().resetRuntimeState();
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_me',
+            currentUserEndpoint: 'https://api.example.test/api/1'
+        });
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountScopeStore.getState().restoreMergedView();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
+        resetVrcNotificationState();
+    });
+
+    afterEach(() => {
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountScopeStore.getState().restoreMergedView();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
+        resetVrcNotificationState();
+    });
+
+    /** 聚合首屏：每个账号一行未读，后端说还有更早的页（留下「还有未加载数据」的游标）。 */
+    function mergedFirstPage() {
+        return notificationPage(
+            [
+                ownedRow(
+                    'notif_other_loaded',
+                    '2026-08-16T02:00:00.000Z',
+                    'usr_other'
+                ),
+                ownedRow(
+                    'notif_me_loaded',
+                    '2026-08-16T01:00:00.000Z',
+                    'usr_me'
+                )
+            ],
+            {
+                nextCursor: {
+                    createdAt: '2026-08-16T01:00:00.000Z',
+                    id: 'notif_me_loaded',
+                    ownerUserId: 'usr_me'
+                },
+                hasMore: true
+            }
+        );
+    }
+
+    it('backfills unloaded unread rows for every account in scope before marking them', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        notificationRepositoryMock.queryNotificationsPage.mockImplementation(
+            async (query: NotificationQuery) => {
+                if (query.ownerUserIds) {
+                    return mergedFirstPage();
+                }
+                // 补拉：单账号、更早一页。
+                return notificationPage([
+                    unreadRow(
+                        query.userId === 'usr_me'
+                            ? 'notif_me_unloaded'
+                            : 'notif_other_unloaded',
+                        '2026-08-15T00:00:00.000Z'
+                    )
+                ]);
+            }
+        );
+
+        await loadVrcNotificationsForCurrentUser();
+        await expect(markAllVrcNotificationsSeen()).resolves.toEqual({
+            failedCount: 0
+        });
+
+        // 聚合态：范围内每个账号各补拉一次，起点是该账号自己已加载的最后一行。
+        expect(queryCalls().slice(1)).toEqual([
+            {
+                userId: 'usr_me',
+                limit: 100,
+                cursor: {
+                    createdAt: '2026-08-16T01:00:00.000Z',
+                    id: 'notif_me_loaded'
+                }
+            },
+            {
+                userId: 'usr_other',
+                limit: 100,
+                cursor: {
+                    createdAt: '2026-08-16T02:00:00.000Z',
+                    id: 'notif_other_loaded'
+                }
+            }
+        ]);
+        // 补拉必须发生在任何已读批次之前。
+        const firstBatchOrder =
+            commandMocks.markSeenBatch.mock.invocationCallOrder[0];
+        for (const order of notificationRepositoryMock.queryNotificationsPage.mock.invocationCallOrder.slice(
+            1
+        )) {
+            expect(order).toBeLessThan(firstBatchOrder);
+        }
+
+        // 补拉到的未读行与已加载的行一起、按账号分批标掉。
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledTimes(2);
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [
+                { id: 'notif_me_loaded', version: 2 },
+                { id: 'notif_me_unloaded', version: 2 }
+            ]
+        });
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [
+                { id: 'notif_other_loaded', version: 2 },
+                { id: 'notif_other_unloaded', version: 2 }
+            ],
+            actingUserId: 'usr_other'
+        });
+    });
+
+    it('keeps paging an account until there are no more pages', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        const fullPageRows = [
+            unreadRow('notif_me_unloaded_1', '2026-08-15T02:00:00.000Z'),
+            ...Array.from({ length: 99 }, (_, index) =>
+                unreadRow(
+                    `notif_me_read_${index}`,
+                    new Date(
+                        Date.parse('2026-08-15T01:00:00.000Z') - index * 1000
+                    ).toISOString(),
+                    { seen: true }
+                )
+            )
+        ];
+        let meBackfillCalls = 0;
+        notificationRepositoryMock.queryNotificationsPage.mockImplementation(
+            async (query: NotificationQuery) => {
+                if (query.ownerUserIds) {
+                    return mergedFirstPage();
+                }
+                if (query.userId !== 'usr_me') {
+                    return notificationPage([]);
+                }
+                meBackfillCalls += 1;
+                return meBackfillCalls === 1
+                    ? notificationPage(fullPageRows)
+                    : notificationPage([
+                          unreadRow(
+                              'notif_me_unloaded_2',
+                              '2026-08-14T00:00:00.000Z'
+                          )
+                      ]);
+            }
+        );
+
+        await loadVrcNotificationsForCurrentUser();
+        await expect(markAllVrcNotificationsSeen()).resolves.toEqual({
+            failedCount: 0
+        });
+
+        // 本页装满才继续翻；游标跟着本页最后一行走。
+        expect(queryCalls().slice(1)).toEqual([
+            {
+                userId: 'usr_me',
+                limit: 100,
+                cursor: {
+                    createdAt: '2026-08-16T01:00:00.000Z',
+                    id: 'notif_me_loaded'
+                }
+            },
+            {
+                userId: 'usr_me',
+                limit: 100,
+                cursor: {
+                    createdAt: fullPageRows[99].createdAt,
+                    id: 'notif_me_read_98'
+                }
+            },
+            { userId: 'usr_other', limit: 100, cursor: expect.anything() }
+        ]);
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [
+                { id: 'notif_me_loaded', version: 2 },
+                { id: 'notif_me_unloaded_1', version: 2 },
+                { id: 'notif_me_unloaded_2', version: 2 }
+            ]
+        });
+    });
+
+    it('only backfills and marks the focused account', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        const focusedRows = Array.from({ length: 500 }, (_, index) =>
+            unreadRow(
+                `notif_other_focused_${index}`,
+                new Date(
+                    Date.parse('2026-08-16T03:00:00.000Z') - index * 1000
+                ).toISOString(),
+                { seen: index > 0 }
+            )
+        );
+        notificationRepositoryMock.queryNotificationsPage
+            .mockResolvedValueOnce(mergedFirstPage())
+            // 聚焦态重新加载：满页才会留下「还有更早数据」的游标。
+            .mockResolvedValueOnce(notificationPage(focusedRows))
+            .mockResolvedValueOnce(
+                notificationPage([
+                    unreadRow(
+                        'notif_other_unloaded',
+                        '2026-08-15T00:00:00.000Z'
+                    )
+                ])
+            );
+        await loadVrcNotificationsForCurrentUser();
+        useAccountScopeStore.getState().setFocusedUserId('usr_other');
+        await loadVrcNotificationsForCurrentUser();
+
+        await expect(markAllVrcNotificationsSeen()).resolves.toEqual({
+            failedCount: 0
+        });
+
+        // 只补拉聚焦账号，范围外的账号一次都不查。
+        expect(queryCalls().slice(2)).toEqual([
+            {
+                userId: 'usr_other',
+                limit: 100,
+                cursor: {
+                    createdAt: focusedRows[499].createdAt,
+                    id: 'notif_other_focused_499'
+                }
+            }
+        ]);
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledTimes(1);
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [
+                { id: 'notif_other_focused_0', version: 2 },
+                { id: 'notif_other_unloaded', version: 2 }
+            ],
+            actingUserId: 'usr_other'
+        });
+        // 聚焦账号之外的未读行原封不动。
+        expect(
+            useVrcNotificationStore
+                .getState()
+                .rowsByOwner.usr_me?.find((row) => row.id === 'notif_me_loaded')
+        ).toMatchObject({ seen: false });
+    });
+
+    it('never marks an account read when its backfill fails', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        notificationRepositoryMock.queryNotificationsPage
+            .mockResolvedValueOnce(mergedFirstPage())
+            .mockResolvedValueOnce(
+                notificationPage([
+                    unreadRow('notif_me_unloaded', '2026-08-15T00:00:00.000Z')
+                ])
+            )
+            .mockRejectedValueOnce(new Error('database is locked'));
+        await loadVrcNotificationsForCurrentUser();
+
+        await expect(markAllVrcNotificationsSeen()).resolves.toEqual({
+            failedCount: 1
+        });
+
+        // 补拉失败的账号：一行都不标（已加载的也不标），也不发它的批次。
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledTimes(1);
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [
+                { id: 'notif_me_loaded', version: 2 },
+                { id: 'notif_me_unloaded', version: 2 }
+            ]
+        });
+        const state = useVrcNotificationStore.getState();
+        expect(
+            state.rowsByOwner.usr_other?.find(
+                (row) => row.id === 'notif_other_loaded'
+            )
+        ).toMatchObject({ seen: false });
+        // 失败要让用户看得见：行标成失败，计数不为零（聚合卡不会假装归零）。
+        expect(state.markAllSeenFailedIds).toContain('notif_other_loaded');
+    });
+
+    it('marks every backend-unread row it backfills and skips seen or expired ones', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        notificationRepositoryMock.queryNotificationsPage
+            .mockResolvedValueOnce(mergedFirstPage())
+            .mockResolvedValueOnce(
+                notificationPage([
+                    unreadRow('notif_me_unread', '2026-08-15T04:00:00.000Z'),
+                    unreadRow('notif_me_seen', '2026-08-15T03:00:00.000Z', {
+                        seen: true
+                    }),
+                    unreadRow('notif_me_expired', '2026-08-15T02:00:00.000Z', {
+                        expired: true
+                    }),
+                    unreadRow(
+                        'notif_me_v1_message',
+                        '2026-08-15T01:00:00.000Z',
+                        {
+                            version: 1,
+                            type: 'message'
+                        }
+                    ),
+                    unreadRow(
+                        'notif_me_v1_friend',
+                        '2026-08-15T00:00:00.000Z',
+                        {
+                            version: 1,
+                            type: 'friendRequest'
+                        }
+                    )
+                ])
+            )
+            .mockResolvedValueOnce(notificationPage([]));
+        await loadVrcNotificationsForCurrentUser();
+
+        await expect(markAllVrcNotificationsSeen()).resolves.toEqual({
+            failedCount: 0
+        });
+
+        // 批量目标 = 后端计数口径：seen=0 且未过期的行全标（v1 message 也在内）；
+        // 已读 / 过期行不算。
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [
+                { id: 'notif_me_loaded', version: 2 },
+                { id: 'notif_me_unread', version: 2 },
+                { id: 'notif_me_v1_message', version: 1 },
+                { id: 'notif_me_v1_friend', version: 1 }
+            ]
+        });
+    });
+
+    it('marks backend-unread v1 rows the single row action does not cover', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        const message = {
+            id: 'notif_v1_message',
+            type: 'message',
+            version: 1,
+            seen: false,
+            created_at: '2026-08-16T03:00:00.000Z'
+        };
+        const boop = {
+            id: 'notif_v1_boop',
+            type: 'boop',
+            version: 1,
+            seen: false,
+            created_at: '2026-08-16T02:00:00.000Z'
+        };
+        const groupInvite = {
+            id: 'notif_v1_group_invite',
+            type: 'group.invite',
+            version: 1,
+            seen: false,
+            created_at: '2026-08-16T01:00:00.000Z'
+        };
+        const seenV1 = {
+            id: 'notif_v1_seen',
+            type: 'message',
+            version: 1,
+            seen: true,
+            created_at: '2026-08-16T00:30:00.000Z'
+        };
+        const expiredV1 = {
+            id: 'notif_v1_expired',
+            type: 'message',
+            version: 1,
+            seen: false,
+            expired: true,
+            created_at: '2026-08-16T00:00:00.000Z'
+        };
+        for (const notification of [
+            message,
+            boop,
+            groupInvite,
+            seenV1,
+            expiredV1
+        ]) {
+            upsertVrcNotification(notification, 'usr_me');
+        }
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([])
+        );
+
+        await expect(markAllVrcNotificationsSeen()).resolves.toEqual({
+            failedCount: 0
+        });
+
+        // v1 message / boop / group.invite 的 seen=0 行全部走已读批次（seeNotification）；
+        // 已读行与过期行不算未读。
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledTimes(1);
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [
+                { id: 'notif_v1_message', version: 1 },
+                { id: 'notif_v1_boop', version: 1 },
+                { id: 'notif_v1_group_invite', version: 1 }
+            ]
+        });
+    });
+
+    it('keeps the single row read action limited to its original types', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        const message = {
+            id: 'notif_v1_message',
+            type: 'message',
+            version: 1,
+            seen: false,
+            created_at: '2026-08-16T03:00:00.000Z'
+        };
+        const boop = {
+            id: 'notif_v1_boop',
+            type: 'boop',
+            version: 1,
+            seen: false,
+            created_at: '2026-08-16T02:00:00.000Z'
+        };
+        const groupInvite = {
+            id: 'notif_v1_group_invite',
+            type: 'group.invite',
+            version: 1,
+            seen: false,
+            created_at: '2026-08-16T01:00:00.000Z'
+        };
+        const friendRequest = {
+            id: 'notif_v1_friend',
+            type: 'friendRequest',
+            version: 1,
+            seen: false,
+            created_at: '2026-08-16T00:00:00.000Z'
+        };
+        for (const notification of [
+            message,
+            boop,
+            groupInvite,
+            friendRequest
+        ]) {
+            upsertVrcNotification(notification, 'usr_me');
+        }
+
+        // 单行「标为已读」的口径不变：这三类不触发任何批次，也不补拉。
+        for (const notification of [message, boop, groupInvite]) {
+            await expect(
+                markVrcNotificationRead(notification)
+            ).resolves.toEqual({ remoteFailed: false, message: '' });
+        }
+        expect(commandMocks.markSeenBatch).not.toHaveBeenCalled();
+        expect(
+            notificationRepositoryMock.queryNotificationsPage
+        ).not.toHaveBeenCalled();
+
+        // v1 好友请求仍是单行动作认的类型。
+        await expect(markVrcNotificationRead(friendRequest)).resolves.toEqual({
+            remoteFailed: false,
+            message: ''
+        });
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledTimes(1);
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [{ id: 'notif_v1_friend', version: 1 }]
+        });
+    });
+
+    it('backfills an account that was never loaded into the store', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        // 只加载过 usr_me（且已到底）；usr_other 从未加载过。
+        useAccountScopeStore.getState().setFocusedUserId('usr_me');
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValueOnce(
+            notificationPage([
+                unreadRow('notif_me_loaded', '2026-08-16T01:00:00.000Z')
+            ])
+        );
+        await loadVrcNotificationsForCurrentUser();
+        useAccountScopeStore.getState().restoreMergedView();
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValueOnce(
+            notificationPage([
+                unreadRow('notif_other_unloaded', '2026-08-15T00:00:00.000Z')
+            ])
+        );
+
+        await expect(markAllVrcNotificationsSeen()).resolves.toEqual({
+            failedCount: 0
+        });
+
+        // 从未加载过的账号从顶部起查一次；已加载到底的账号零查询。
+        expect(queryCalls().slice(1)).toEqual([
+            { userId: 'usr_other', limit: 100, cursor: null }
+        ]);
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [{ id: 'notif_me_loaded', version: 2 }]
+        });
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [{ id: 'notif_other_unloaded', version: 2 }],
+            actingUserId: 'usr_other'
+        });
+    });
+
+    it('does not query accounts that are already loaded to the end', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage(
+                [
+                    ownedRow(
+                        'notif_other_loaded',
+                        '2026-08-16T02:00:00.000Z',
+                        'usr_other'
+                    ),
+                    ownedRow(
+                        'notif_me_loaded',
+                        '2026-08-16T01:00:00.000Z',
+                        'usr_me'
+                    )
+                ],
+                { hasMore: false }
+            )
+        );
+        await loadVrcNotificationsForCurrentUser();
+
+        await expect(markAllVrcNotificationsSeen()).resolves.toEqual({
+            failedCount: 0
+        });
+
+        // 游标为 null = 已加载到底：补拉零查询（不会因为「全部已读」多打后端）。
+        expect(
+            notificationRepositoryMock.queryNotificationsPage
+        ).toHaveBeenCalledTimes(1);
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps a single row read free of backfill queries', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        const otherRow = ownedRow(
+            'notif_other_loaded',
+            '2026-08-16T02:00:00.000Z',
+            'usr_other'
+        );
+        upsertVrcNotification(otherRow, 'usr_other');
+
+        await expect(markVrcNotificationRead(otherRow)).resolves.toEqual({
+            remoteFailed: false,
+            message: ''
+        });
+
+        expect(
+            notificationRepositoryMock.queryNotificationsPage
+        ).not.toHaveBeenCalled();
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [{ id: 'notif_other_loaded', version: 2 }],
+            actingUserId: 'usr_other'
+        });
     });
 });
