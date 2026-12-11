@@ -409,13 +409,21 @@ function dedupeFreeStoreListings(
 
 /**
  * 账号是否 VRC+（后端 `profile_has_vrc_plus` 同口径）：
- * `tags` 含 `system_supporter`，或旧版字段 `$isVRCPlus`。
+ * `tags` 含 `system_supporter`，或旧版字段 `$isVRCPlus`，或资料接口的 `hasVrcPlus`。
+ *
+ * 三种来源对应三种响应体，缺一不可：
+ * - 实时快照 / `GET users/{id}`：带 `tags`（旧版 `$isVRCPlus` 由它派生）；
+ * - `GET profile/{id}?asSelf=true`（聚焦副号读自身资料）：**没有 `tags`**，
+ *   只有 `hasVrcPlus` 布尔 + `trustTags`（实测两账号分别 false / true）。
  */
 export function profileHasVrcPlus(profile: unknown): boolean {
     if (!isRecord(profile)) {
         return false;
     }
     if (profile.$isVRCPlus === true) {
+        return true;
+    }
+    if (profile.hasVrcPlus === true) {
         return true;
     }
     const tags = profile.tags;

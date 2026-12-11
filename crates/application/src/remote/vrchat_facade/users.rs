@@ -40,8 +40,11 @@ impl VrchatRemoteFacade {
     /// 读取「acting 账号自己」的资料（`GET profile/{userId}?asSelf=true`）。
     ///
     /// 与旧版 `getSelfProfile` 同口径（`refs/VRCX/src/api/user.ts`），也与
-    /// `free_store_vrc_plus` 读取副账号 VRC+ 状态用的是同一个接口，因此返回体
-    /// 里的 `tags`（`system_supporter`）可直接用于商城展示价与扣价判定。
+    /// `free_store_vrc_plus` 读取副账号 VRC+ 状态用的是同一个接口。
+    /// **注意返回体形状**：这个接口返回的是资料对象（`themes` / `badges` /
+    /// `hasVrcPlus` / `trustTags` …），**没有 `tags` 字段**——VRC+ 判定要读
+    /// `hasVrcPlus` 布尔（前端 `profileHasVrcPlus`、后端 `profile_has_vrc_plus`
+    /// 都已按三种响应体兼容）。
     /// `acting_user_id` 缺省 / 空 / 与活跃账号相同 → 主会话（零回归）；
     /// 其他已保存账号 → 该账号的隔离客户端（401/403 → 凭据过期提示）。
     pub async fn self_profile(&self, acting_user_id: Option<&OwnerId>) -> Result<VrchatResponse> {

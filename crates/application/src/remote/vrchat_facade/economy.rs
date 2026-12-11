@@ -439,7 +439,20 @@ fn parse_response_array(response: VrchatResponse, action: &str) -> Result<Vec<Va
         .ok_or_else(|| Error::Custom(format!("{action}: expected a JSON array response.")))
 }
 
+/// 账号是否 VRC+（前端 `profileHasVrcPlus` 同口径）。
+///
+/// 三种响应体都要认：
+/// - 实时快照 / `GET users/{id}`：带 `tags`（旧版 `$isVRCPlus` 由它派生）；
+/// - `GET profile/{id}?asSelf=true`（副账号读自身资料）：**没有 `tags`**，
+///   只有 `hasVrcPlus` 布尔 + `trustTags` —— 只看 `tags` 会把 VRC+ 会员判成非会员，
+///   导致免费商店漏掉 VRC+ 专属物品、商城按原价扣费。
 fn profile_has_vrc_plus(profile: &Value) -> bool {
+    if profile.get("hasVrcPlus").and_then(Value::as_bool) == Some(true) {
+        return true;
+    }
+    if profile.get("$isVRCPlus").and_then(Value::as_bool) == Some(true) {
+        return true;
+    }
     profile
         .get("tags")
         .and_then(Value::as_array)
@@ -868,6 +881,26 @@ mod tests {
             "tags": ["system_trust_known"],
         })));
         assert!(!profile_has_vrc_plus(&json!({})));
+    }
+
+    #[test]
+    fn vrc_plus_status_reads_has_vrc_plus_from_the_self_profile() {
+        // 实测 `GET profile/{id}?asSelf=true` 的响应没有 `tags`，只有 `hasVrcPlus`。
+        assert!(profile_has_vrc_plus(&json!({
+            "id": "usr_supporter",
+            "hasVrcPlus": true,
+            "trustTags": ["system_trust_basic", "system_trust_legend"],
+        })));
+        assert!(!profile_has_vrc_plus(&json!({
+            "id": "usr_plain",
+            "hasVrcPlus": false,
+            "trustTags": ["system_trust_basic", "system_trust_known"],
+        })));
+        // trustTags 里的 system_supporter 不算（旧版口径只看 tags）。
+        assert!(!profile_has_vrc_plus(&json!({
+            "trustTags": ["system_supporter"],
+        })));
+        assert!(profile_has_vrc_plus(&json!({ "$isVRCPlus": true })));
     }
 
     #[test]

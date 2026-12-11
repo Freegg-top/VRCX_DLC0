@@ -39,6 +39,8 @@ export function useVrchatStoreAccount(): VrchatStoreAccount {
     const sessionVrcPlus = Boolean(
         currentUserSnapshot?.$isVRCPlus ||
         currentUserSnapshot?.tags?.includes?.('system_supporter') ||
+        // 快照若是资料形状（无 tags），读 hasVrcPlus（与 profileHasVrcPlus 同口径）。
+        currentUserSnapshot?.hasVrcPlus === true ||
         globalThis.$debug?.debugVrcPlus
     );
 

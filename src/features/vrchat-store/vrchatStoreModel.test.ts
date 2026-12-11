@@ -437,4 +437,27 @@ describe('profileHasVrcPlus', () => {
         expect(profileHasVrcPlus({})).toBe(false);
         expect(profileHasVrcPlus(null)).toBe(false);
     });
+
+    it('reads hasVrcPlus from the self profile response (no tags there)', () => {
+        // 实测 `GET profile/{id}?asSelf=true`：44~45 个字段，没有 tags，
+        // 只有 hasVrcPlus 布尔 + trustTags。
+        expect(
+            profileHasVrcPlus({
+                id: 'usr_supporter',
+                hasVrcPlus: true,
+                trustTags: ['system_trust_basic', 'system_trust_legend']
+            })
+        ).toBe(true);
+        expect(
+            profileHasVrcPlus({
+                id: 'usr_plain',
+                hasVrcPlus: false,
+                trustTags: ['system_trust_basic', 'system_trust_known']
+            })
+        ).toBe(false);
+        // trustTags 里的 system_supporter 不算（旧版口径只看 tags）。
+        expect(profileHasVrcPlus({ trustTags: ['system_supporter'] })).toBe(
+            false
+        );
+    });
 });
