@@ -18,6 +18,22 @@ use vrcx_0_runtime_host_desktop::{DesktopRuntimeHostOptions, DesktopRuntimeHostS
 
 pub const BACKGROUND_MODE_RESUME_ROUTE_STORAGE_KEY: &str = "VRCX_BackgroundModeResumeRoute";
 
+/// 机器级设置（不区分账号）：禁用主窗口 WebView2 的 GPU 加速。
+///
+/// 旧版键 `VRCX_DisableGpuAcceleration`；配置仓储按 `resolve_config_key`
+/// 统一去掉 `VRCX_` 前缀并小写，所以新旧写法落在同一行。
+/// 该值只在创建主窗口时读取，修改后需要重启（或重建主窗口）才生效。
+pub const DISABLE_GPU_ACCELERATION_CONFIG_KEY: &str = "disableGpuAcceleration";
+
+/// 机器级设置（不区分账号）：旧版 VR overlay 的低配/无 GPU 渲染开关。
+///
+/// 新版 overlay 只有 Slint 软件渲染，没有可切换的 GPU 路径；保留该键是为了
+/// 兼容旧配置与未来的渲染后端，不产生实际影响。
+pub const DISABLE_VR_OVERLAY_GPU_ACCELERATION_CONFIG_KEY: &str = "disableVrOverlayGpuAcceleration";
+
+/// 当前主窗口创建时实际应用的 GPU 加速禁用值（用于判断是否需要重启）。
+pub static APPLIED_DISABLE_GPU_ACCELERATION: AtomicBool = AtomicBool::new(false);
+
 pub struct AppState {
     runtime: DesktopRuntimeHostState,
     mcp_controller: McpServerController,

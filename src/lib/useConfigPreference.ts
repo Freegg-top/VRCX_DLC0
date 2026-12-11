@@ -71,3 +71,61 @@ export function useConfigBoolPreference(
 
     return [value, setPreference];
 }
+
+export type ConfigFloatPreferenceSetter = (value: number) => void;
+
+export function loadConfigFloat(key: string, defaultValue: number) {
+    return configRepository.getFloat(key, defaultValue);
+}
+
+export function setConfigFloatPreference(key: string, value: number) {
+    publishPreferenceChanged(key, value);
+    return configRepository.setFloat(key, value);
+}
+
+export function useConfigFloatPreference(
+    key: string,
+    defaultValue: number
+): [number, ConfigFloatPreferenceSetter] {
+    const [value, setValue] = useState(defaultValue);
+
+    useEffect(() => {
+        let active = true;
+        loadConfigFloat(key, defaultValue)
+            .then((next) => {
+                if (active) {
+                    setValue(next);
+                }
+            })
+            .catch((error) => {
+                console.debug(
+                    '[config-preference] read preference failed:',
+                    error
+                );
+            });
+        const unsubscribe = onPreferenceChanged(key, (next) => {
+            if (active && typeof next === 'number') {
+                setValue(next);
+            }
+        });
+        return () => {
+            active = false;
+            unsubscribe();
+        };
+    }, [defaultValue, key]);
+
+    const setPreference = useCallback(
+        (next: number) => {
+            setValue(next);
+            void setConfigFloatPreference(key, next).catch((error) => {
+                console.debug(
+                    '[config-preference] save preference failed:',
+                    error
+                );
+            });
+        },
+        [key]
+    );
+
+    return [value, setPreference];
+}

@@ -1002,6 +1002,140 @@ pub struct WorldUpdateRequest {
     pub disabled_prop_abilities: Option<Vec<String>>,
 }
 
+/// 世界标签编辑器的完整提交状态。
+///
+/// 与旧版 `SetWorldTagsDialog.vue` 的字段一一对应：`authorTags` / `contentTags`
+/// 是逗号分隔的文本（旧版原样提交），其余布尔项对应勾选框。
+/// `existingTags` / `existingDisabledPropAbilities` 是当前世界已加载的数据，
+/// 用来保留旧版会丢弃的未知标签与未知 prop ability。
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorldTagsUpdateInput {
+    #[serde(default)]
+    pub world_id: String,
+    #[serde(default)]
+    pub existing_tags: Vec<String>,
+    #[serde(default)]
+    pub existing_disabled_prop_abilities: Vec<String>,
+    #[serde(default)]
+    pub author_tags: String,
+    #[serde(default)]
+    pub content_tags: String,
+    #[serde(default)]
+    pub avatar_scaling_disabled: bool,
+    #[serde(default)]
+    pub focus_view_disabled: bool,
+    #[serde(default)]
+    pub debug_allowed: bool,
+    #[serde(default)]
+    pub content_horror: bool,
+    #[serde(default)]
+    pub content_gore: bool,
+    #[serde(default)]
+    pub content_violence: bool,
+    #[serde(default)]
+    pub content_adult: bool,
+    #[serde(default)]
+    pub content_sex: bool,
+    #[serde(default = "default_true")]
+    pub emoji: bool,
+    #[serde(default = "default_true")]
+    pub stickers: bool,
+    #[serde(default = "default_true")]
+    pub pedestals: bool,
+    #[serde(default = "default_true")]
+    pub prints: bool,
+    #[serde(default = "default_true")]
+    pub drones: bool,
+    #[serde(default = "default_true")]
+    pub props: bool,
+    #[serde(default = "default_true")]
+    pub third_person: bool,
+    #[serde(default = "default_true")]
+    pub prop_movement: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// 世界标签写回的最终取值 + VRChat 原始响应。
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WorldTagsUpdateOutput {
+    pub tags: Vec<String>,
+    pub disabled_prop_abilities: Vec<String>,
+    pub response: crate::vrchat_api::VrchatResponse,
+}
+
+/// VRC+ 个人资料主题创建请求（`POST profile/theme`）。
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileThemeCreateRequest {
+    pub name: String,
+    pub button_color: String,
+    pub icon_color: String,
+    pub subtext_color: String,
+}
+
+/// VRC+ 个人资料主题更新请求体（`PUT profile/theme/{themeId}`）。
+///
+/// 三个颜色与名称都是可选的（OpenAPI `UpdateProfileThemeRequest`）。
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileThemeUpdateRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub button_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtext_color: Option<String>,
+}
+
+/// 更新命令入参：主题 id 走路径，`params` 走请求体。
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProfileThemeUpdateInput {
+    #[serde(default)]
+    pub theme_id: String,
+    pub params: ProfileThemeUpdateRequest,
+}
+
+/// `GET profile/{userId}?asSelf=true` 返回的单条主题（`ProfileTheme`）。
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileThemeOutput {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub button_color: String,
+    #[serde(default)]
+    pub icon_color: String,
+    #[serde(default)]
+    pub subtext_color: String,
+}
+
+/// 当前账号的 VRC+ 资料主题目录（来自 self profile）。
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileThemeCatalogOutput {
+    #[serde(default)]
+    pub themes: Vec<ProfileThemeOutput>,
+    /// VRChat 响应里的字段名是 `themeId`（不是 `selectedThemeId`）。
+    #[serde(default, rename = "themeId", skip_serializing_if = "Option::is_none")]
+    pub selected_theme_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme_button_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme_icon_color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme_subtext_color: Option<String>,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum WorldRatingValue {

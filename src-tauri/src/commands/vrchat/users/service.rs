@@ -8,11 +8,80 @@ use crate::error::AppError;
 use crate::state::AppState;
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
 use vrcx_0_core::json::RawJson;
+use vrcx_0_core::OwnerId;
 
 use super::types::{
+    ProfileThemeCatalogOutput, ProfileThemeCreateRequest, ProfileThemeUpdateInput,
     VrchatCurrentUserBadgeInput, VrchatCurrentUserProfileUpdateInput, VrchatCurrentUserTagsInput,
     VrchatCurrentUserUpdateInput, VrchatUserInput, VrchatUserProfileInput,
 };
+
+/// 当前账号的 VRC+ 个人资料主题目录（主题列表 + 当前选中项）。
+///
+/// 旧版没有独立的列表接口：主题来自 `GET profile/{userId}?asSelf=true`。
+/// `actingUserId` 缺省 / 空 / 与活跃账号相同 → 主会话（零回归）；
+/// 其他已保存账号 → 该账号隔离客户端（凭据过期返回「该账号凭据已过期，请重新登录」）。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__vrchat_profile_themes_get(
+    state: State<'_, AppState>,
+    acting_user_id: Option<OwnerId>,
+) -> Result<ProfileThemeCatalogOutput, AppError> {
+    state
+        .runtime_host()
+        .vrchat_remote()
+        .profile_themes(acting_user_id.as_ref())
+        .await
+        .map_err(AppError::from)
+}
+
+/// 创建 VRC+ 个人资料主题（`POST profile/theme`）。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__vrchat_profile_theme_create(
+    state: State<'_, AppState>,
+    input: ProfileThemeCreateRequest,
+    acting_user_id: Option<OwnerId>,
+) -> Result<VrchatResponse, AppError> {
+    state
+        .runtime_host()
+        .vrchat_remote()
+        .create_profile_theme(input, acting_user_id.as_ref())
+        .await
+        .map_err(AppError::from)
+}
+
+/// 更新 VRC+ 个人资料主题（`PUT profile/theme/{themeId}`）。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__vrchat_profile_theme_update(
+    state: State<'_, AppState>,
+    input: ProfileThemeUpdateInput,
+    acting_user_id: Option<OwnerId>,
+) -> Result<VrchatResponse, AppError> {
+    state
+        .runtime_host()
+        .vrchat_remote()
+        .update_profile_theme(input, acting_user_id.as_ref())
+        .await
+        .map_err(AppError::from)
+}
+
+/// 删除 VRC+ 个人资料主题（`DELETE profile/theme/{themeId}`）。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__vrchat_profile_theme_delete(
+    state: State<'_, AppState>,
+    theme_id: String,
+    acting_user_id: Option<OwnerId>,
+) -> Result<VrchatResponse, AppError> {
+    state
+        .runtime_host()
+        .vrchat_remote()
+        .delete_profile_theme(theme_id, acting_user_id.as_ref())
+        .await
+        .map_err(AppError::from)
+}
 
 #[tauri::command]
 #[specta::specta]

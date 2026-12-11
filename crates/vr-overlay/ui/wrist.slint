@@ -26,6 +26,7 @@ export component WristPanel inherits Window {
     background: transparent;
 
     in property <bool> dark-background: true;
+    in property <bool> background-enabled: true;
     in property <[WristDeviceItem]> devices: [];
     in property <[WristFeedItem]> feed-lines: [];
     in property <string> footer-left;
@@ -42,7 +43,7 @@ export component WristPanel inherits Window {
     out property <length> device-spacing: 10px;
     out property <length> device-room: device-strip.width - 16px;
 
-    property <color> background-color: root.dark-background ? #0d1117f2 : #0d1117b8;
+    property <color> background-color: !root.background-enabled ? transparent : (root.dark-background ? #0d1117f2 : #0d1117b8);
     property <color> edge-color: #ffffff24;
     property <color> divider-color: #ffffff1f;
     property <color> muted-color: root.dark-background ? #aeb6c2 : #d5dbe4;

@@ -15,6 +15,10 @@ pub const VR_OVERLAY_HAND_CONFIG_KEY: &str = "wristOverlayHand";
 pub const VR_OVERLAY_SIZE_CONFIG_KEY: &str = "wristOverlaySize";
 pub const VR_OVERLAY_HIDE_PRIVATE_WORLDS_CONFIG_KEY: &str = "wristOverlayHidePrivateWorlds";
 pub const VR_OVERLAY_DARK_BACKGROUND_CONFIG_KEY: &str = "wristOverlayDarkBackground";
+/// 手腕 overlay 是否绘制背景面板（旧版 `VRCX_vrBackgroundEnabled`）。
+///
+/// 默认 `true`（保持新版当前外观）；关闭后面板背景透明，直接透出 VR 画面。
+pub const VR_OVERLAY_BACKGROUND_ENABLED_CONFIG_KEY: &str = "wristOverlayBackgroundEnabled";
 pub const VR_OVERLAY_SHOW_DEVICES_CONFIG_KEY: &str = "wristOverlayShowDevices";
 pub const VR_OVERLAY_SHOW_BATTERY_PERCENT_CONFIG_KEY: &str = "wristOverlayShowBatteryPercent";
 pub const VR_OVERLAY_SHOW_SECONDS_CONFIG_KEY: &str = "wristOverlayShowSeconds";
@@ -254,6 +258,9 @@ pub(super) fn load_runtime_config(
     let dark_background = config
         .get_bool(VR_OVERLAY_DARK_BACKGROUND_CONFIG_KEY, true)
         .unwrap_or(true);
+    let background_enabled = config
+        .get_bool(VR_OVERLAY_BACKGROUND_ENABLED_CONFIG_KEY, true)
+        .unwrap_or(true);
     let show_devices = config
         .get_bool(VR_OVERLAY_SHOW_DEVICES_CONFIG_KEY, true)
         .unwrap_or(true);
@@ -317,6 +324,7 @@ pub(super) fn load_runtime_config(
             size,
             hide_private_worlds,
             dark_background,
+            background_enabled,
             show_devices,
             show_battery_percent,
         },

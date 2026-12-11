@@ -31,6 +31,9 @@ type ToolDialogHostKey =
     | 'presenceInviteRequestsOpen'
     | 'groupCalendarOpen'
     | 'groupInvitesOpen'
+    | 'blockedGroupsOpen'
+    | 'emojiSlotsOpen'
+    | 'stickerSlotsOpen'
     | 'exportDiscordNamesOpen'
     | 'noteExportOpen'
     | 'exportFriendsListOpen'
@@ -60,6 +63,9 @@ const toolDialogHostMap: Record<ToolDialogKey, ToolDialogHostKey> = {
     'presence-invite-requests': 'presenceInviteRequestsOpen',
     'group-calendar': 'groupCalendarOpen',
     'group-invites': 'groupInvitesOpen',
+    'blocked-groups': 'blockedGroupsOpen',
+    'emoji-slots': 'emojiSlotsOpen',
+    'sticker-slots': 'stickerSlotsOpen',
     'export-discord-names': 'exportDiscordNamesOpen',
     'note-export': 'noteExportOpen',
     'export-friends-list': 'exportFriendsListOpen',

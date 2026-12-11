@@ -138,6 +138,22 @@ defineCard(
             requiresRestart: true
         },
         {
+            // 两个 GPU 项都走后端命令；不设 platforms（非 Windows 要显示为不可用而不是隐藏），
+            // 也不设 requiresRestart（组件按后端 desktopRestartRequired 自绘徽标）。
+            key: 'gpu-acceleration',
+            labelKey:
+                'view.settings.general.application.disable_gpu_acceleration',
+            descriptionKey:
+                'view.settings.general.application.disable_gpu_acceleration_tooltip'
+        },
+        {
+            key: 'vr-overlay-gpu-acceleration',
+            labelKey:
+                'view.settings.general.application.disable_vr_overlay_gpu_acceleration',
+            descriptionKey:
+                'view.settings.general.application.vr_overlay_gpu_acceleration_unsupported'
+        },
+        {
             key: 'background-mode',
             labelKey: 'view.settings.general.application.background_mode',
             descriptionKey:
@@ -987,6 +1003,12 @@ defineCard('vr', 'wrist', 'view.settings.vr.wrist_overlay.header', [
         labelKey: 'view.settings.vr.wrist_overlay.dark_background',
         dependsOn: 'enabled',
         prefKey: 'wristOverlayDarkBackground'
+    },
+    {
+        // VR 背景开关走后端命令（overlay 下一帧生效），不挂 prefKey。
+        key: 'background',
+        labelKey: 'view.settings.vr.wrist_overlay.background',
+        descriptionKey: 'view.settings.vr.wrist_overlay.background_description'
     },
     {
         key: 'hide-private-worlds',

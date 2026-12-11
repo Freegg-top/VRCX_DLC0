@@ -4,6 +4,8 @@ use crate::model::{DeviceChip, FeedLine, OverlayFooter, OverlayNowPlaying, Overl
 pub struct WristSurfaceModel {
     pub size: OverlaySize,
     pub dark_background: bool,
+    /// 是否绘制背景面板（旧版 `VRCX_vrBackgroundEnabled`）。
+    pub background_enabled: bool,
     pub show_battery_percent: bool,
     pub devices: Vec<DeviceChip>,
     pub feed_rows: Vec<FeedLine>,

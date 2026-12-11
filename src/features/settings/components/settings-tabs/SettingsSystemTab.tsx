@@ -8,6 +8,7 @@ import { Button } from '@/ui/shadcn/button';
 import { Switch } from '@/ui/shadcn/switch';
 
 import { SETTINGS_DEFAULT_VALUES } from '../../settingsFieldState';
+import { GpuAccelerationSetting } from '../GpuAccelerationSetting';
 import { LinuxRenderingSetting } from '../LinuxRenderingSetting';
 import { PrivacyLockSetting } from '../PrivacyLockSetting';
 import { Field } from '../SettingsField';
@@ -170,6 +171,7 @@ export function SettingsSystemTabContent({
                 {isWindows ? <TrayShortcutSetting /> : null}
                 <PrivacyLockSetting />
                 {hostPlatform === 'linux' ? <LinuxRenderingSetting /> : null}
+                <GpuAccelerationSetting />
                 <Field
                     settingId="system.window.background-mode"
                     onReset={() =>

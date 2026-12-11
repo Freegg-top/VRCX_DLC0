@@ -45,6 +45,21 @@ const GroupInvitesDialog = lazy(() =>
         default: module.GroupInvitesDialog
     }))
 );
+const BlockedGroupsDialog = lazy(() =>
+    import('./tools-dialogs/BlockedGroupsDialog').then((module) => ({
+        default: module.BlockedGroupsDialog
+    }))
+);
+const EmojiSlotsDialog = lazy(() =>
+    import('./tools-dialogs/item-slots/ItemSlotsDialog').then((module) => ({
+        default: module.EmojiSlotsDialog
+    }))
+);
+const StickerSlotsDialog = lazy(() =>
+    import('./tools-dialogs/item-slots/ItemSlotsDialog').then((module) => ({
+        default: module.StickerSlotsDialog
+    }))
+);
 const ExportDiscordNamesDialog = lazy(() =>
     import('./tools-dialogs/ExportListDialogs').then((module) => ({
         default: module.ExportDiscordNamesDialog
@@ -114,6 +129,15 @@ export function ToolsDialogsHost() {
     // 首次打开时才由 setSystemHostOpen 写入，这里显式收敛成 boolean。
     const groupInvitesOpen = useRuntimeStore((state) =>
         Boolean(state.systemHosts.groupInvitesOpen)
+    );
+    const blockedGroupsOpen = useRuntimeStore((state) =>
+        Boolean(state.systemHosts.blockedGroupsOpen)
+    );
+    const emojiSlotsOpen = useRuntimeStore((state) =>
+        Boolean(state.systemHosts.emojiSlotsOpen)
+    );
+    const stickerSlotsOpen = useRuntimeStore((state) =>
+        Boolean(state.systemHosts.stickerSlotsOpen)
     );
     const exportDiscordNamesOpen = useRuntimeStore(
         (state) => state.systemHosts.exportDiscordNamesOpen
@@ -196,6 +220,30 @@ export function ToolsDialogsHost() {
                     open={groupInvitesOpen}
                     onOpenChange={(open: boolean) =>
                         setSystemHostOpen('groupInvitesOpen', open)
+                    }
+                />
+            </MountOnFirstOpen>
+            <MountOnFirstOpen open={blockedGroupsOpen}>
+                <BlockedGroupsDialog
+                    open={blockedGroupsOpen}
+                    onOpenChange={(open: boolean) =>
+                        setSystemHostOpen('blockedGroupsOpen', open)
+                    }
+                />
+            </MountOnFirstOpen>
+            <MountOnFirstOpen open={emojiSlotsOpen}>
+                <EmojiSlotsDialog
+                    open={emojiSlotsOpen}
+                    onOpenChange={(open: boolean) =>
+                        setSystemHostOpen('emojiSlotsOpen', open)
+                    }
+                />
+            </MountOnFirstOpen>
+            <MountOnFirstOpen open={stickerSlotsOpen}>
+                <StickerSlotsDialog
+                    open={stickerSlotsOpen}
+                    onOpenChange={(open: boolean) =>
+                        setSystemHostOpen('stickerSlotsOpen', open)
                     }
                 />
             </MountOnFirstOpen>

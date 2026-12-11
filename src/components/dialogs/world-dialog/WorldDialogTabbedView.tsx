@@ -34,6 +34,7 @@ import {
     EntityDialogScaffold,
     EntityDialogTwoColumnLayout
 } from '../EntityDialogScaffold';
+import { SetWorldTagsDialog } from './SetWorldTagsDialog';
 import { useWorldDialogCurrentInstance } from './useWorldDialogCurrentInstance';
 import type {
     WorldFriendVisits,
@@ -234,7 +235,6 @@ export function WorldDialogTabbedView({
         onRefresh,
         onHome,
         onEditDetails,
-        onChangeTags,
         onChangeAllowedDomains,
         onChangeImage,
         onNewInstance,
@@ -260,6 +260,9 @@ export function WorldDialogTabbedView({
         screenshotCacheStatus
     } = useWorldDialogTabbedRuntimeState();
     const [activeTab, setActiveTab] = useState(() => lastWorldDialogTab);
+    // 世界标签对话框（旧版 SetWorldTagsDialog）：由「管理世界 → 编辑内容警告 / 设置 / 标签」
+    // 打开，提交成功后刷新世界。
+    const [worldTagsDialogOpen, setWorldTagsDialogOpen] = useState(false);
     const [creatorGroupsById, setCreatorGroupsById] = useState<
         Record<string, GroupProfileRecord>
     >({});
@@ -541,7 +544,7 @@ export function WorldDialogTabbedView({
         onChangeAllowedDomains,
         onEditDetails,
         onChangeImage,
-        onChangeTags,
+        onChangeTags: () => setWorldTagsDialogOpen(true),
         onChangeTab: changeTab,
         onCopyWorldId: () => copyWorldText(world.id, t('dialog.world.info.id')),
         onCopyWorldName: () =>
@@ -631,6 +634,12 @@ export function WorldDialogTabbedView({
                     tabCommands={tabCommands}
                 />
             </EntityDialogTwoColumnLayout>
+            <SetWorldTagsDialog
+                open={worldTagsDialogOpen}
+                onOpenChange={setWorldTagsDialogOpen}
+                world={world}
+                onSaved={onRefresh}
+            />
         </EntityDialogScaffold>
     );
 }

@@ -2,14 +2,35 @@
 
 use tauri::State;
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
+use vrcx_0_core::OwnerId;
 
 use crate::error::AppError;
 use crate::state::AppState;
 
 use super::types::{
     VrchatWorldIdInput, VrchatWorldListByUserInput, VrchatWorldPersistentDataDeleteInput,
-    VrchatWorldRatingSetInput, VrchatWorldSaveInput,
+    VrchatWorldRatingSetInput, VrchatWorldSaveInput, WorldTagsUpdateInput, WorldTagsUpdateOutput,
 };
+
+/// 设置世界标签（旧版 `SetWorldTagsDialog`）：`PUT worlds/{worldId}`，
+/// 只提交 `tags` 与 `disabledPropAbilities`。
+///
+/// `actingUserId` 缺省 / 空 / 与活跃账号相同 → 主会话（零回归）；
+/// 其他已保存账号 → 该账号隔离客户端（凭据过期返回「该账号凭据已过期，请重新登录」）。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__vrchat_world_tags_set(
+    state: State<'_, AppState>,
+    input: WorldTagsUpdateInput,
+    acting_user_id: Option<OwnerId>,
+) -> Result<WorldTagsUpdateOutput, AppError> {
+    state
+        .runtime_host()
+        .worlds()
+        .save_tags(input, acting_user_id.as_ref())
+        .await
+        .map_err(AppError::from)
+}
 
 #[tauri::command]
 #[specta::specta]

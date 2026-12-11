@@ -675,6 +675,22 @@ export const commands = {
             'app__vr_overlay_test_mode_set',
             { testMode }
         ),
+    /**  读取手腕 overlay 背景开关（机器级，不支持 acting）。 */
+    appVrOverlayBackgroundGet: () =>
+        __TAURI_INVOKE<VrOverlayWristBackgroundSnapshot>(
+            'app__vr_overlay_background_get'
+        ),
+    /**
+     *  写入手腕 overlay 背景开关（机器级，不支持 acting）。
+     *
+     *  写入后 `config_set_values` 会标记 overlay 配置脏，运行中的 overlay 在下一
+     *  帧生效，无需重启。
+     */
+    appVrOverlayBackgroundSet: (enabled: boolean) =>
+        __TAURI_INVOKE<VrOverlayWristBackgroundSnapshot>(
+            'app__vr_overlay_background_set',
+            { enabled }
+        ),
     appRegistryBackupList: () =>
         __TAURI_INVOKE<RegistryBackupSnapshot[]>('app__registry_backup_list'),
     appRegistryBackupCreate: (name: string) =>
@@ -2589,6 +2605,45 @@ export const commands = {
         __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_user_profile_get', {
             input
         }),
+    /**
+     *  当前账号的 VRC+ 个人资料主题目录（主题列表 + 当前选中项）。
+     *
+     *  旧版没有独立的列表接口：主题来自 `GET profile/{userId}?asSelf=true`。
+     *  `actingUserId` 缺省 / 空 / 与活跃账号相同 → 主会话（零回归）；
+     *  其他已保存账号 → 该账号隔离客户端（凭据过期返回「该账号凭据已过期，请重新登录」）。
+     */
+    appVrchatProfileThemesGet: (actingUserId: OwnerId | null) =>
+        __TAURI_INVOKE<ProfileThemeCatalogOutput>(
+            'app__vrchat_profile_themes_get',
+            { actingUserId }
+        ),
+    /**  创建 VRC+ 个人资料主题（`POST profile/theme`）。 */
+    appVrchatProfileThemeCreate: (
+        input: ProfileThemeCreateRequest,
+        actingUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<HttpApiExecuteResponse>(
+            'app__vrchat_profile_theme_create',
+            { input, actingUserId }
+        ),
+    /**  更新 VRC+ 个人资料主题（`PUT profile/theme/{themeId}`）。 */
+    appVrchatProfileThemeUpdate: (
+        input: ProfileThemeUpdateInput,
+        actingUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<HttpApiExecuteResponse>(
+            'app__vrchat_profile_theme_update',
+            { input, actingUserId }
+        ),
+    /**  删除 VRC+ 个人资料主题（`DELETE profile/theme/{themeId}`）。 */
+    appVrchatProfileThemeDelete: (
+        themeId: string,
+        actingUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<HttpApiExecuteResponse>(
+            'app__vrchat_profile_theme_delete',
+            { themeId, actingUserId }
+        ),
     appVrchatCurrentUserAccountStandingGet: () =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_current_user_account_standing_get'
@@ -2636,6 +2691,21 @@ export const commands = {
     appVrchatWorldSave: (input: VrchatWorldSaveInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_world_save', {
             input
+        }),
+    /**
+     *  设置世界标签（旧版 `SetWorldTagsDialog`）：`PUT worlds/{worldId}`，
+     *  只提交 `tags` 与 `disabledPropAbilities`。
+     *
+     *  `actingUserId` 缺省 / 空 / 与活跃账号相同 → 主会话（零回归）；
+     *  其他已保存账号 → 该账号隔离客户端（凭据过期返回「该账号凭据已过期，请重新登录」）。
+     */
+    appVrchatWorldTagsSet: (
+        input: WorldTagsUpdateInput,
+        actingUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<WorldTagsUpdateOutput>('app__vrchat_world_tags_set', {
+            input,
+            actingUserId
         }),
     appVrchatWorldUnpublish: (input: VrchatWorldIdInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_world_unpublish', {
@@ -2872,6 +2942,30 @@ export const commands = {
         __TAURI_INVOKE<null>('app__copy_image_to_clipboard', { path }),
     appSetStartup: (enabled: boolean) =>
         __TAURI_INVOKE<boolean>('app__set_startup', { enabled }),
+    /**  读取 GPU 加速设置（机器级，不支持 acting）。 */
+    appGpuAccelerationGet: () =>
+        __TAURI_INVOKE<GpuAccelerationSnapshot>('app__gpu_acceleration_get'),
+    /**
+     *  写入主窗口 GPU 加速开关（机器级，不支持 acting）。
+     *
+     *  只在创建主窗口时读取，因此返回 `desktopRestartRequired = true` 时需要重启
+     *  （或由前端提示用户）才写入 WebView2 启动参数。
+     */
+    appGpuAccelerationSet: (desktopDisabled: boolean) =>
+        __TAURI_INVOKE<GpuAccelerationSnapshot>('app__gpu_acceleration_set', {
+            desktopDisabled
+        }),
+    /**
+     *  写入 VR overlay GPU 加速兼容键（机器级，不支持 acting）。
+     *
+     *  新版 overlay 只有 Slint 软件渲染：这里持久化旧键以避免配置丢失，但返回值
+     *  里 `vrOverlaySupported = false` 且不产生任何渲染变化。
+     */
+    appVrOverlayGpuAccelerationSet: (disabled: boolean) =>
+        __TAURI_INVOKE<GpuAccelerationSnapshot>(
+            'app__vr_overlay_gpu_acceleration_set',
+            { disabled }
+        ),
     appDeleteVrchatRegistryFolder: () =>
         __TAURI_INVOKE<null>('app__delete_vrchat_registry_folder'),
     appSetVrchatRegistryKey: (key: string, value: JsonValue, typeInt: number) =>
@@ -2880,6 +2974,12 @@ export const commands = {
             value,
             typeInt
         }),
+    /**
+     *  读单个 VRChat 注册表键（物品栏位分组等按账号 id 分键的本地数据）。
+     *  键不存在时返回 `null`，不报错。
+     */
+    appGetVrchatRegistryKey: (key: string) =>
+        __TAURI_INVOKE<JsonValue>('app__get_vrchat_registry_key', { key }),
     appVrchatGroupOrderGet: (actingUserId: OwnerId | null) =>
         __TAURI_INVOKE<string[]>('app__vrchat_group_order_get', {
             actingUserId
@@ -6884,6 +6984,24 @@ export type GameNoVrPayload = {
     isGameNoVR: boolean;
 };
 
+/**  GPU 加速设置快照（机器级，不区分账号）。 */
+export type GpuAccelerationSnapshot = {
+    /**  配置里是否要求禁用主窗口 WebView2 的 GPU 加速。 */
+    desktopDisabled: boolean;
+    /**  当前平台是否支持该开关（只有 Windows/WebView2 有落点）。 */
+    desktopSupported: boolean;
+    /**  当前主窗口创建时实际是否禁用了 GPU。 */
+    desktopApplied: boolean;
+    /**  配置值与当前窗口不一致时为 true：需要重启（或重建主窗口）才生效。 */
+    desktopRestartRequired: boolean;
+    /**  配置里是否要求禁用 VR overlay 的 GPU 加速（旧版兼容键）。 */
+    vrOverlayDisabled: boolean;
+    /**  新版 overlay 是否支持该开关。 */
+    vrOverlaySupported: boolean;
+    /**  不支持时的说明（新版 overlay 只有 Slint 软件渲染）。 */
+    vrOverlayNote?: string | null;
+};
+
 export type GroupBanImportItemResult = {
     userId: string;
     state: GroupBanImportItemState;
@@ -8579,6 +8697,51 @@ export type ProfileRestoreValidationOutcome = {
     failure?: ProfileRestoreFailure | null;
 };
 
+/**  当前账号的 VRC+ 资料主题目录（来自 self profile）。 */
+export type ProfileThemeCatalogOutput = {
+    themes?: ProfileThemeOutput[];
+    /**  VRChat 响应里的字段名是 `themeId`（不是 `selectedThemeId`）。 */
+    themeId?: string | null;
+    themeButtonColor?: string | null;
+    themeIconColor?: string | null;
+    themeSubtextColor?: string | null;
+};
+
+/**  VRC+ 个人资料主题创建请求（`POST profile/theme`）。 */
+export type ProfileThemeCreateRequest = {
+    name: string;
+    buttonColor: string;
+    iconColor: string;
+    subtextColor: string;
+};
+
+/**  `GET profile/{userId}?asSelf=true` 返回的单条主题（`ProfileTheme`）。 */
+export type ProfileThemeOutput = {
+    id?: string;
+    name?: string;
+    buttonColor?: string;
+    iconColor?: string;
+    subtextColor?: string;
+};
+
+/**  更新命令入参：主题 id 走路径，`params` 走请求体。 */
+export type ProfileThemeUpdateInput = {
+    themeId?: string;
+    params: ProfileThemeUpdateRequest;
+};
+
+/**
+ *  VRC+ 个人资料主题更新请求体（`PUT profile/theme/{themeId}`）。
+ *
+ *  三个颜色与名称都是可选的（OpenAPI `UpdateProfileThemeRequest`）。
+ */
+export type ProfileThemeUpdateRequest = {
+    name?: string | null;
+    buttonColor?: string | null;
+    iconColor?: string | null;
+    subtextColor?: string | null;
+};
+
 export type ProxySettingsTestInput = {
     proxy?: string;
 };
@@ -9630,6 +9793,10 @@ export type VrOverlayRuntimeSnapshot = {
     testMode: boolean;
 };
 
+export type VrOverlayWristBackgroundSnapshot = {
+    enabled: boolean;
+};
+
 export type VrcStatusSnapshot = {
     status: string;
     indicator: string;
@@ -10556,6 +10723,45 @@ export type WorldSummaryOutput = {
     thumbnailImageUrl: string;
     updated_at: string;
     version: number;
+};
+
+/**
+ *  世界标签编辑器的完整提交状态。
+ *
+ *  与旧版 `SetWorldTagsDialog.vue` 的字段一一对应：`authorTags` / `contentTags`
+ *  是逗号分隔的文本（旧版原样提交），其余布尔项对应勾选框。
+ *  `existingTags` / `existingDisabledPropAbilities` 是当前世界已加载的数据，
+ *  用来保留旧版会丢弃的未知标签与未知 prop ability。
+ */
+export type WorldTagsUpdateInput = {
+    worldId?: string;
+    existingTags?: string[];
+    existingDisabledPropAbilities?: string[];
+    authorTags?: string;
+    contentTags?: string;
+    avatarScalingDisabled?: boolean;
+    focusViewDisabled?: boolean;
+    debugAllowed?: boolean;
+    contentHorror?: boolean;
+    contentGore?: boolean;
+    contentViolence?: boolean;
+    contentAdult?: boolean;
+    contentSex?: boolean;
+    emoji?: boolean;
+    stickers?: boolean;
+    pedestals?: boolean;
+    prints?: boolean;
+    drones?: boolean;
+    props?: boolean;
+    thirdPerson?: boolean;
+    propMovement?: boolean;
+};
+
+/**  世界标签写回的最终取值 + VRChat 原始响应。 */
+export type WorldTagsUpdateOutput = {
+    tags: string[];
+    disabledPropAbilities: string[];
+    response: HttpApiExecuteResponse;
 };
 
 export type WorldUpdateRequest = {

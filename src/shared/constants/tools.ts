@@ -22,6 +22,9 @@ export type ToolDialogKey =
     | 'presence-invite-requests'
     | 'group-calendar'
     | 'group-invites'
+    | 'blocked-groups'
+    | 'emoji-slots'
+    | 'sticker-slots'
     | 'export-discord-names'
     | 'note-export'
     | 'export-friends-list'
@@ -149,6 +152,30 @@ const toolDefinitions: ToolDefinition[] = [
         descriptionKey: 'view.tools.pictures.inventory_description',
         navEligible: true,
         action: { type: 'route', routeName: 'inventory' }
+    },
+    {
+        key: 'emoji-slots',
+        category: 'image',
+        iconKey: 'smile',
+        navIcon: 'lucide:Smile',
+        titleKey: 'view.tools.pictures.emoji_slots',
+        descriptionKey: 'view.tools.pictures.emoji_slots_description',
+        navEligible: true,
+        // 栏位分组存在 VRChat 注册表里：没有注册表能力时整条工具不可用。
+        requiredCapability: 'registryPrefs',
+        action: { type: 'dialog', dialogKey: 'emoji-slots' }
+    },
+    {
+        key: 'sticker-slots',
+        category: 'image',
+        iconKey: 'sticker',
+        navIcon: 'lucide:Tags',
+        titleKey: 'view.tools.pictures.sticker_slots',
+        descriptionKey: 'view.tools.pictures.sticker_slots_description',
+        navEligible: true,
+        // 栏位分组存在 VRChat 注册表里：没有注册表能力时整条工具不可用。
+        requiredCapability: 'registryPrefs',
+        action: { type: 'dialog', dialogKey: 'sticker-slots' }
     },
     {
         key: 'vrc-photos',
@@ -403,6 +430,16 @@ const toolDefinitions: ToolDefinition[] = [
         descriptionKey: 'view.tools.group.group_invites_description',
         navEligible: true,
         action: { type: 'dialog', dialogKey: 'group-invites' }
+    },
+    {
+        key: 'blocked-groups',
+        category: 'group',
+        iconKey: 'ban',
+        navIcon: 'lucide:ShieldAlert',
+        titleKey: 'view.tools.group.blocked_groups',
+        descriptionKey: 'view.tools.group.blocked_groups_description',
+        navEligible: true,
+        action: { type: 'dialog', dialogKey: 'blocked-groups' }
     },
     {
         key: 'my-groups',

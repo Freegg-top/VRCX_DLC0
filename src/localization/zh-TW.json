@@ -2696,7 +2696,9 @@
                 "my_groups": "我的群組",
                 "my_groups_description": "排序、隱藏和退出已加入的群組",
                 "group_invites": "群組邀請",
-                "group_invites_description": "接受、拒絕或封鎖待處理的群組邀請"
+                "group_invites_description": "接受、拒絕或封鎖待處理的群組邀請",
+                "blocked_groups": "封鎖群組",
+                "blocked_groups_description": "檢視與取消封鎖你已封鎖的群組"
             },
             "user": {
                 "discord_names_description": "尋找你 VRChat 好友的 Discord 用戶名稱",
@@ -2724,7 +2726,11 @@
                 "gallery": "圖片管理器",
                 "gallery_description": "相簿、頭像圖示和拍立得",
                 "inventory": "庫存",
-                "inventory_description": "管理表情符號、貼圖、物品和裝飾"
+                "inventory_description": "管理表情符號、貼圖、物品和裝飾",
+                "emoji_slots": "表情欄位",
+                "emoji_slots_description": "編排遊戲內表情快捷欄",
+                "sticker_slots": "貼紙欄位",
+                "sticker_slots_description": "編排遊戲內貼紙快捷欄"
             },
             "shortcuts": {
                 "header": "捷徑",
@@ -3440,7 +3446,9 @@
                     "vr_device_status": "VR 裝置狀態",
                     "battery_percentage": "顯示電量百分比",
                     "show_seconds": "顯示秒數",
-                    "wrist_feed_notifications": "手腕疊加通知篩選器"
+                    "wrist_feed_notifications": "手腕疊加通知篩選器",
+                    "background": "VR 背景",
+                    "background_description": "手腕疊加層是否繪製背景面板。關閉後面板透明，直接透出 VR 畫面。立即生效。"
                 },
                 "test_mode": {
                     "header": "疊加介面測試",
@@ -3587,7 +3595,13 @@
                     "check_for_updates_and_update": "檢查更新並安裝",
                     "update_check_disabled": "已停用",
                     "update_check_disabled_build_description": "這是已停用更新檢查的特殊版本。請透過套件管理器或聯絡維護者更新 VRCX_DLC0。",
-                    "proxy": "代理設定"
+                    "proxy": "代理設定",
+                    "disable_gpu_acceleration": "停用 GPU 加速",
+                    "disable_gpu_acceleration_tooltip": "僅在你知道自己在做什麼時變更此選項，它可能修復介面顯示問題。需要重新啟動 VRCX_DLC0。",
+                    "gpu_acceleration_restart_required": "已儲存，但目前視窗尚未套用。重新啟動 VRCX_DLC0 後生效。",
+                    "gpu_acceleration_unsupported": "僅 Windows（WebView2）支援。",
+                    "disable_vr_overlay_gpu_acceleration": "停用 VR 疊加介面的 GPU 加速",
+                    "vr_overlay_gpu_acceleration_unsupported": "VR 疊加介面使用軟體算繪，該開關僅為相容舊版設定保留，不產生實際影響。"
                 },
                 "favorites": {
                     "header": "收藏分組篩選",
@@ -6630,7 +6644,29 @@
             "show_vrc_emojis": "顯示 VRChat 表情",
             "show_vrc_emojis_description": "在表情面板與庫存中顯示 VRChat 官方表情（關閉時僅顯示自己上傳的表情）。",
             "show_vrc_stickers": "顯示 VRChat 貼紙",
-            "show_vrc_stickers_description": "在庫存中顯示 VRChat 官方貼紙（關閉時僅顯示自己上傳的貼紙）。"
+            "show_vrc_stickers_description": "在庫存中顯示 VRChat 官方貼紙（關閉時僅顯示自己上傳的貼紙）。",
+            "emoji_slots": {
+                "header": "表情欄位",
+                "save": "儲存",
+                "game_running_locked": "關閉 VRChat 後才能編輯表情欄位。",
+                "your_items": "我的表情",
+                "vrchat_items": "VRChat 表情",
+                "over_limit": "表情太多，移除一些才能儲存",
+                "saved": "表情欄位已儲存",
+                "save_failed": "儲存表情欄位失敗",
+                "unknown_item": "未知表情"
+            },
+            "sticker_slots": {
+                "header": "貼紙欄位",
+                "save": "儲存",
+                "game_running_locked": "關閉 VRChat 後才能編輯貼紙欄位。",
+                "your_items": "我的貼紙",
+                "vrchat_items": "VRChat 貼紙",
+                "over_limit": "貼紙太多，移除一些才能儲存",
+                "saved": "貼紙欄位已儲存",
+                "save_failed": "儲存貼紙欄位失敗",
+                "unknown_item": "未知貼紙"
+            }
         },
         "inventory": {
             "header": "庫存",
@@ -7544,6 +7580,37 @@
             "send_failed": "發送公告失敗。",
             "sending": "傳送中...",
             "send": "發送房間公告"
+        },
+        "blocked_groups": {
+            "header": "已封鎖的群組",
+            "unblock": "取消封鎖"
+        },
+        "profile_theme": {
+            "tab": "主題",
+            "header": "資料主題",
+            "name": "主題名稱",
+            "name_placeholder": "主題名稱",
+            "button_color": "按鈕",
+            "icon_color": "圖示",
+            "subtext_color": "副文字",
+            "create": "新增主題",
+            "create_confirm": "建立",
+            "create_description": "請輸入主題名稱（1–12 個字元）。",
+            "delete": "刪除主題",
+            "name_invalid": "主題名稱需為 1–12 個字元。",
+            "color_invalid": "主題顏色必須是 6 位十六進位值。",
+            "empty_title": "還沒有主題",
+            "empty_description": "建立一個主題來自訂你的資料。",
+            "load_failed": "載入資料主題失敗",
+            "create_failed": "建立資料主題失敗",
+            "update_failed": "更新資料主題失敗",
+            "delete_failed": "刪除資料主題失敗",
+            "display": {
+                "header": "顯示",
+                "themes": "顯示 VRC+ 資料主題",
+                "background_opacity": "資料背景透明度",
+                "background_opacity_description": "1 = 背景完全透出，0 = 完全被卡片遮住。"
+            }
         }
     },
     "confirm": {
@@ -7558,7 +7625,8 @@
         "clear_cache": "要清除所有 VRChat 快取嗎？",
         "cancel_group_transfer": "確定要取消該群組正在進行的轉讓嗎？",
         "youtube_bot_error_title": "YouTube 影片載入失敗",
-        "youtube_bot_error": "YouTube 正在阻止影片播放，出現「登入確認」錯誤。VRCVideoCacher 可以修復這個問題，要開啟它的 Steam 商店頁面嗎？"
+        "youtube_bot_error": "YouTube 正在阻止影片播放，出現「登入確認」錯誤。VRCVideoCacher 可以修復這個問題，要開啟它的 Steam 商店頁面嗎？",
+        "unblock_group": "確定要取消封鎖這個群組嗎？"
     },
     "prompt": {
         "totp": {

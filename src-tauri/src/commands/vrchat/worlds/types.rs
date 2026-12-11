@@ -3,6 +3,7 @@ use vrcx_0_application::remote::{
     deserialize_nonnegative_i32, QueryOrder, ReleaseStatusFilter, WorldRatingValue,
     WorldSearchSort, WorldUpdateRequest,
 };
+pub use vrcx_0_contracts::vrchat_requests::{WorldTagsUpdateInput, WorldTagsUpdateOutput};
 
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

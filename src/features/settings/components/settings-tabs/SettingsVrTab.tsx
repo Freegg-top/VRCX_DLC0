@@ -28,6 +28,7 @@ import { overlayToastOptions } from '../../settingsOptions';
 import { Field } from '../SettingsField';
 import { SettingsTabContent } from '../SettingsViewParts';
 import { useSettingsVrTabState } from '../useSettingsVrTabState';
+import { VrOverlayBackgroundSetting } from '../VrOverlayBackgroundSetting';
 
 type SettingsVrPrefs = Pick<
     PreferencesSnapshot,
@@ -903,6 +904,8 @@ function SettingsVrTabContent({
                         onCheckedChange={onWristOverlayDarkBackgroundChange}
                     />
                 </Field>
+
+                <VrOverlayBackgroundSetting />
 
                 <Field
                     settingId="vr.wrist.hide-private-worlds"

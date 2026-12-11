@@ -2559,7 +2559,9 @@
                 "my_groups": "Мои группы",
                 "my_groups_description": "Сортировать, скрывать и покидать группы",
                 "group_invites": "Group Invites",
-                "group_invites_description": "Accept, decline or block pending group invites"
+                "group_invites_description": "Accept, decline or block pending group invites",
+                "blocked_groups": "Blocked Groups",
+                "blocked_groups_description": "View and unblock groups you have blocked"
             },
             "user": {
                 "discord_names_description": "Найти имена пользователей Discord ваших друзей из VRChat",
@@ -2587,7 +2589,11 @@
                 "gallery": "Галерея",
                 "gallery_description": "Фото, иконки профиля и принты",
                 "inventory": "VRC+ Управление изображениями и инвентарем",
-                "inventory_description": "Управление изображениями и инвентарем VRC+"
+                "inventory_description": "Управление изображениями и инвентарем VRC+",
+                "emoji_slots": "Emoji Slots",
+                "emoji_slots_description": "Arrange the in-game emoji quick slots",
+                "sticker_slots": "Sticker Slots",
+                "sticker_slots_description": "Arrange the in-game sticker quick slots"
             },
             "shortcuts": {
                 "header": "Папки",
@@ -3306,7 +3312,9 @@
                     "vr_device_status": "Статус устройства VR",
                     "battery_percentage": "Аккумуляторная батарея (в процентах)",
                     "show_seconds": "Показывать секунды",
-                    "wrist_feed_notifications": "Фильтры уведомления Wrist"
+                    "wrist_feed_notifications": "Фильтры уведомления Wrist",
+                    "background": "VR Background",
+                    "background_description": "Draw the panel background behind the wrist overlay. Turn it off to make the panel transparent so the VR view shows through. Takes effect immediately."
                 },
                 "test_mode": {
                     "header": "Тест оверлея",
@@ -3453,7 +3461,13 @@
                     "check_for_updates_and_update": "Проверить и установить обновления",
                     "update_check_disabled": "Отключено",
                     "update_check_disabled_build_description": "В этой специальной сборке проверка обновлений отключена. Для обновления VRCX_DLC0 используйте менеджер пакетов или обратитесь к сопровождающему.",
-                    "proxy": "Настройки прокси-сервера"
+                    "proxy": "Настройки прокси-сервера",
+                    "disable_gpu_acceleration": "Disable GPU Acceleration",
+                    "disable_gpu_acceleration_tooltip": "Only change this option if you know what you are doing. It may fix UI rendering issues. Requires restarting VRCX_DLC0.",
+                    "gpu_acceleration_restart_required": "Saved, but not applied to the current window yet. Restart VRCX_DLC0 to apply it.",
+                    "gpu_acceleration_unsupported": "Only available on Windows (WebView2).",
+                    "disable_vr_overlay_gpu_acceleration": "Disable VR Overlay GPU Acceleration",
+                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect."
                 },
                 "favorites": {
                     "header": "Избранные друзья",
@@ -6460,7 +6474,29 @@
             "show_vrc_emojis": "Show VRChat emojis",
             "show_vrc_emojis_description": "Show VRChat's own emojis in the emoji panel and inventory (when disabled only your uploaded emojis are shown).",
             "show_vrc_stickers": "Show VRChat stickers",
-            "show_vrc_stickers_description": "Show VRChat's own stickers in the inventory (when disabled only your uploaded stickers are shown)."
+            "show_vrc_stickers_description": "Show VRChat's own stickers in the inventory (when disabled only your uploaded stickers are shown).",
+            "emoji_slots": {
+                "header": "Emoji Slots",
+                "save": "Save",
+                "game_running_locked": "Close VRChat to edit emoji slots.",
+                "your_items": "Your emojis",
+                "vrchat_items": "VRChat emojis",
+                "over_limit": "Too many emojis, remove some to save",
+                "saved": "Emoji slots saved",
+                "save_failed": "Failed to save emoji slots",
+                "unknown_item": "Unknown emoji"
+            },
+            "sticker_slots": {
+                "header": "Sticker Slots",
+                "save": "Save",
+                "game_running_locked": "Close VRChat to edit sticker slots.",
+                "your_items": "Your stickers",
+                "vrchat_items": "VRChat stickers",
+                "over_limit": "Too many stickers, remove some to save",
+                "saved": "Sticker slots saved",
+                "save_failed": "Failed to save sticker slots",
+                "unknown_item": "Unknown sticker"
+            }
         },
         "inventory": {
             "header": "Инвентарь",
@@ -7374,6 +7410,37 @@
             "send_failed": "Failed to send the announcement.",
             "sending": "Sending...",
             "send": "Send Announcement"
+        },
+        "blocked_groups": {
+            "header": "Blocked Groups",
+            "unblock": "Unblock"
+        },
+        "profile_theme": {
+            "tab": "Theme",
+            "header": "Profile theme",
+            "name": "Theme name",
+            "name_placeholder": "Theme name",
+            "button_color": "Button",
+            "icon_color": "Icon",
+            "subtext_color": "Subtext",
+            "create": "Create theme",
+            "create_confirm": "Create",
+            "create_description": "Enter a theme name (1-12 characters).",
+            "delete": "Delete theme",
+            "name_invalid": "Theme name must be between 1 and 12 characters.",
+            "color_invalid": "Theme colors must be 6-digit hex values.",
+            "empty_title": "No themes yet",
+            "empty_description": "Create a theme to customize your profile.",
+            "load_failed": "Failed to load profile themes",
+            "create_failed": "Failed to create profile theme",
+            "update_failed": "Failed to update profile theme",
+            "delete_failed": "Failed to delete profile theme",
+            "display": {
+                "header": "Display",
+                "themes": "Show VRC+ profile themes",
+                "background_opacity": "Profile background opacity",
+                "background_opacity_description": "1 shows the profile background fully, 0 hides it behind the card."
+            }
         }
     },
     "confirm": {
@@ -7388,7 +7455,8 @@
         "clear_cache": "Продолжить? VRChat Кэш",
         "cancel_group_transfer": "Are you sure you want to cancel the pending transfer of this group?",
         "youtube_bot_error_title": "YouTube video failed to load",
-        "youtube_bot_error": "YouTube is blocking video playback with a \"Sign in to confirm\" error. VRCVideoCacher can fix this, would you like to open its Steam store page?"
+        "youtube_bot_error": "YouTube is blocking video playback with a \"Sign in to confirm\" error. VRCVideoCacher can fix this, would you like to open its Steam store page?",
+        "unblock_group": "Are you sure you want to unblock this group?"
     },
     "prompt": {
         "totp": {

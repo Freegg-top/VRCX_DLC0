@@ -68,6 +68,8 @@ pub struct WristOverlayRenderOptions {
     pub size: WristOverlaySizePreset,
     pub hide_private_worlds: bool,
     pub dark_background: bool,
+    /// 是否绘制背景面板（旧版 `VRCX_vrBackgroundEnabled`）。
+    pub background_enabled: bool,
     pub show_devices: bool,
     pub show_battery_percent: bool,
 }
@@ -78,6 +80,7 @@ impl Default for WristOverlayRenderOptions {
             size: WristOverlaySizePreset::Normal,
             hide_private_worlds: false,
             dark_background: true,
+            background_enabled: true,
             show_devices: true,
             show_battery_percent: false,
         }
@@ -209,6 +212,7 @@ pub fn build_wrist_surface_model(input: WristOverlayFrameInput) -> WristSurfaceM
     WristSurfaceModel {
         size: input.options.size.overlay_size(),
         dark_background: input.options.dark_background,
+        background_enabled: input.options.background_enabled,
         show_battery_percent: input.options.show_battery_percent,
         devices: if input.options.show_devices {
             input

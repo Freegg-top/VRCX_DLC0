@@ -174,7 +174,9 @@ pub(crate) fn build_remote_runtimes(
         Arc::new(CachedWorldResponseProjection::new(Arc::clone(
             context.world_cache(),
         ))),
-    );
+    )
+    // 动作身份（多账号）：世界标签写入按 actingUserId 走副账号隔离客户端。
+    .with_acting(Arc::clone(&acting));
     let vrchat_remote = VrchatRemoteFacade::new(
         vrchat_api.clone(),
         media_upload_adapter,

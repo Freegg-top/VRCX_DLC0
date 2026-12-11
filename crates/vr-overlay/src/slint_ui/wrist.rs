@@ -71,6 +71,8 @@ impl SlintSurfaceHost for SlintWristHost {
 
     fn write_model(&mut self, model: &WristSurfaceModel) {
         self.component.set_dark_background(model.dark_background);
+        self.component
+            .set_background_enabled(model.background_enabled);
         self.write_devices(model);
         self.component
             .set_feed_lines(wrist_feed_model(&model.feed_rows, model.dark_background));

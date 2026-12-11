@@ -97,3 +97,15 @@ pub async fn app__set_vrchat_registry_key(
     })
     .await
 }
+
+/// 读单个 VRChat 注册表键（物品栏位分组等按账号 id 分键的本地数据）。
+/// 键不存在时返回 `null`，不报错。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__get_vrchat_registry_key(key: String) -> Result<serde_json::Value, AppError> {
+    require_host_capability(HostCapability::RegistryPrefs)?;
+    run_blocking("registry key read", move || {
+        vrchat_registry::get_registry_key(&key)
+    })
+    .await
+}

@@ -37,20 +37,23 @@ import {
 } from '../useUserDialogProfileDecorations';
 import type { useUserDialogSelfActions } from '../useUserDialogSelfActions';
 import { UserDialogProfileBackgroundPicker } from './UserDialogProfileBackgroundPicker';
+import { UserDialogProfileThemePanel } from './UserDialogProfileThemePanel';
 import { UserProfileMediaPicker } from './UserProfileMediaPicker';
 
 type ProfileEditTab =
     | 'details'
     | ProfileMediaField
     | ProfileDecorationSlot
-    | 'background';
+    | 'background'
+    | 'theme';
 
 const PROFILE_EDIT_TABS: readonly ProfileEditTab[] = [
     'details',
     'userIcon',
     'banner',
     ...PROFILE_DECORATION_SLOTS,
-    'background'
+    'background',
+    'theme'
 ];
 
 function isProfileEditTab(value: string): value is ProfileEditTab {
@@ -274,6 +277,9 @@ export function UserDialogProfileEditPanel({
         if (tab === 'background') {
             return t('dialog.inventory.background');
         }
+        if (tab === 'theme') {
+            return t('dialog.profile_theme.tab', { defaultValue: 'Theme' });
+        }
         return t(resolveProfileDecorationTypeLabelKey(tab) ?? '');
     };
 
@@ -343,6 +349,8 @@ export function UserDialogProfileEditPanel({
                         pendingKey={decorations.pendingKey}
                         onUpdateBackground={decorations.updateBackground}
                     />
+                ) : activeTab === 'theme' ? (
+                    <UserDialogProfileThemePanel />
                 ) : isProfileDecorationSlot(activeTab) ? (
                     <ProfileDecorationSlotPicker
                         slot={activeTab}

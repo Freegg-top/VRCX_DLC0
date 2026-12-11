@@ -86,6 +86,10 @@ export const ConfigKeys = defineConfigKeys({
     // 旧版 VRCX_instanceUsersSortAlphabetical：实例/房内玩家按显示名排序（默认按进房时间）。
     instanceUsersSortAlphabetical: { type: 'bool', default: false },
     showUserDialogProfileBackground: { type: 'bool', default: true },
+    // 旧版 VRCX_displayVRCProfileThemes：用户对话框是否套用 VRC+ 资料主题配色。
+    displayVRCProfileThemes: { type: 'bool', default: true },
+    // 旧版 VRCX_profileBackgroundOpacity：资料背景可见度（1 = 背景完全透出，0 = 全遮罩）。
+    profileBackgroundOpacity: { type: 'float', default: 0.5 },
     showUserDialogAvatarFrame: { type: 'bool', default: true },
     showUserDialogProfileEffect: { type: 'bool', default: true },
     showUserDialogNameplateEffect: { type: 'bool', default: true },
@@ -236,6 +240,17 @@ export const ConfigKeys = defineConfigKeys({
     wristOverlayShowSeconds: { type: 'bool', default: false },
 
     // ── Settings - VR Background ─────────────────────
+    // 旧版 VRCX_vrBackgroundEnabled：手腕 overlay 是否绘制背景面板。
+    // 机器级偏好，读写走后端命令（appVrOverlayBackgroundGet/Set）；默认 true = 保持新版现有外观。
+    wristOverlayBackgroundEnabled: { type: 'bool', default: true },
+
+    // ── Settings - GPU Acceleration ──────────────────
+    // 旧版 VRCX_DisableGpuAcceleration / VRCX_DisableVrOverlayGpuAcceleration。
+    // 机器级偏好，读写走后端命令（appGpuAccelerationGet/Set、appVrOverlayGpuAccelerationSet）；
+    // 主窗口项只在创建主窗口时读取，改动后需要重启才生效。
+    disableGpuAcceleration: { type: 'bool', default: false },
+    disableVrOverlayGpuAcceleration: { type: 'bool', default: false },
+
     // ── Auto State Change ────────────────────────────
     autoAcceptInviteRequests: { type: 'string', default: 'Off' },
     autoDeclineFriendRequests: { type: 'bool', default: false },

@@ -42,6 +42,22 @@ fn slint_wrist_renderer_reuses_cached_frame_for_equal_model() {
 }
 
 #[test]
+fn wrist_background_switch_turns_the_panel_transparent() {
+    ensure_platform().unwrap();
+    let mut renderer = SlintWristRenderer::new();
+    let model = sample_wrist_model();
+    let alpha = |frame: &RgbaFrame| frame.data[((20 * frame.size.width + 505) * 4 + 3) as usize];
+
+    let opaque = renderer.render(&model).unwrap();
+    assert!(alpha(&opaque) > 200);
+
+    let mut transparent = model;
+    transparent.background_enabled = false;
+    let frame = renderer.render(&transparent).unwrap();
+    assert_eq!(alpha(&frame), 0);
+}
+
+#[test]
 fn hmd_toasts_put_the_newest_card_on_the_inner_edge_of_the_stack() {
     use slint::Model;
 
@@ -667,6 +683,7 @@ fn sample_wrist_model() -> WristSurfaceModel {
     WristSurfaceModel {
         size: OverlaySize::new(512, 512),
         dark_background: true,
+        background_enabled: true,
         show_battery_percent: true,
         devices: vec![
             DeviceChip {

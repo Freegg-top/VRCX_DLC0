@@ -285,6 +285,19 @@ pub(super) fn create_main_window(
                 "window.__VRCX_SYSTEM_WINDOW_FRAME__ = {system_frame};"
             ))
             .browser_accelerator_keys(cfg!(feature = "devtools"));
+        // GPU 加速（机器级设置，旧版 VRCX_DisableGpuAcceleration）：
+        // 只在创建主窗口时读取，因此在设置命令里会返回 restartRequired。
+        // 注意：一旦显式设置 additional_browser_args，wry 不再自动追加默认
+        // 特性开关、autoplay 与 proxy 参数，必须在这里完整复刻。
+        let disable_gpu = state
+            .runtime_host()
+            .config_bool(crate::state::DISABLE_GPU_ACCELERATION_CONFIG_KEY, false);
+        crate::state::APPLIED_DISABLE_GPU_ACCELERATION
+            .store(disable_gpu, std::sync::atomic::Ordering::Relaxed);
+        if disable_gpu {
+            builder =
+                builder.additional_browser_args(&webview2_browser_arguments_without_gpu(proxy_url));
+        }
     }
     #[cfg(target_os = "macos")]
     {
@@ -673,11 +686,52 @@ pub fn refresh_tray_menu(app: &tauri::AppHandle, state: &AppState) -> Result<(),
     Ok(())
 }
 
+/// 禁用 WebView2 GPU 时使用的启动参数。
+///
+/// `WebviewWindowBuilder::additional_browser_args` 会覆盖 wry 的默认参数，因此
+/// 这里必须复刻 wry 0.58 默认追加的内容：
+/// - `--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection`
+/// - `--autoplay-policy=no-user-gesture-required`（autoplay 默认开启）
+/// - `--proxy-server=...`（仅在有代理时；wry 从 `proxy_url` 生成）
+///
+/// 然后再追加 `--disable-gpu`（旧版 CefSharp 的等价开关）。
+#[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+fn webview2_browser_arguments_without_gpu(proxy_url: Option<&str>) -> String {
+    let mut arguments = String::from(
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+         --autoplay-policy=no-user-gesture-required",
+    );
+    if let Some(proxy_url) = proxy_url {
+        arguments.push_str(" --proxy-server=");
+        arguments.push_str(proxy_url);
+    }
+    arguments.push_str(" --disable-gpu");
+    arguments
+}
+
 #[cfg(test)]
 mod tests {
     use tauri::{PhysicalPosition, PhysicalSize};
 
-    use super::size_fits_monitors;
+    use super::{size_fits_monitors, webview2_browser_arguments_without_gpu};
+
+    #[test]
+    fn gpu_disabled_browser_arguments_keep_wry_defaults_and_proxy() {
+        let arguments = webview2_browser_arguments_without_gpu(Some("socks5://127.0.0.1:7890"));
+        assert!(
+            arguments.contains("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection")
+        );
+        assert!(arguments.contains("--autoplay-policy=no-user-gesture-required"));
+        assert!(arguments.contains("--proxy-server=socks5://127.0.0.1:7890"));
+        assert!(arguments.ends_with("--disable-gpu"));
+    }
+
+    #[test]
+    fn gpu_disabled_browser_arguments_omit_proxy_when_direct() {
+        let arguments = webview2_browser_arguments_without_gpu(None);
+        assert!(!arguments.contains("--proxy-server"));
+        assert!(arguments.ends_with("--disable-gpu"));
+    }
 
     #[test]
     fn saved_size_must_fit_the_combined_monitor_bounds() {

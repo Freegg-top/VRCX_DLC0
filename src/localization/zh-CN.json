@@ -2696,7 +2696,9 @@
                 "my_groups": "我的群组",
                 "my_groups_description": "排序、隐藏和退出已加入的群组",
                 "group_invites": "群组邀请",
-                "group_invites_description": "接受、拒绝或屏蔽待处理的群组邀请"
+                "group_invites_description": "接受、拒绝或屏蔽待处理的群组邀请",
+                "blocked_groups": "屏蔽群组",
+                "blocked_groups_description": "查看与取消屏蔽你已屏蔽的群组"
             },
             "user": {
                 "discord_names_description": "查找好友的 Discord 名称（如果他们有写上去的话）",
@@ -2724,7 +2726,11 @@
                 "gallery": "相册",
                 "gallery_description": "照片、头像和拍立得",
                 "inventory": "库存",
-                "inventory_description": "管理表情、贴纸、物品和装饰"
+                "inventory_description": "管理表情、贴纸、物品和装饰",
+                "emoji_slots": "表情栏位",
+                "emoji_slots_description": "编排游戏内表情快捷栏",
+                "sticker_slots": "贴纸栏位",
+                "sticker_slots_description": "编排游戏内贴纸快捷栏"
             },
             "shortcuts": {
                 "header": "文件夹",
@@ -3440,7 +3446,9 @@
                     "vr_device_status": "VR 设备状态",
                     "battery_percentage": "显示电量百分比",
                     "show_seconds": "显示秒数",
-                    "wrist_feed_notifications": "手腕叠加界面通知筛选器"
+                    "wrist_feed_notifications": "手腕叠加界面通知筛选器",
+                    "background": "VR 背景",
+                    "background_description": "手腕叠加层是否绘制背景面板。关闭后面板透明，直接透出 VR 画面。立即生效。"
                 },
                 "test_mode": {
                     "header": "叠加界面测试",
@@ -3587,7 +3595,13 @@
                     "check_for_updates_and_update": "检查更新并安装",
                     "update_check_disabled": "已禁用",
                     "update_check_disabled_build_description": "这是已禁用更新检测的特殊版本。请通过软件包管理器或联系维护者更新 VRCX_DLC0。",
-                    "proxy": "代理服务器设置"
+                    "proxy": "代理服务器设置",
+                    "disable_gpu_acceleration": "禁用 GPU 加速",
+                    "disable_gpu_acceleration_tooltip": "仅在你知道自己在做什么时更改此选项，它可能修复界面显示问题。需要重启 VRCX_DLC0。",
+                    "gpu_acceleration_restart_required": "已保存，但当前窗口尚未应用。重启 VRCX_DLC0 后生效。",
+                    "gpu_acceleration_unsupported": "仅 Windows（WebView2）支持。",
+                    "disable_vr_overlay_gpu_acceleration": "禁用 VR 叠加界面的 GPU 加速",
+                    "vr_overlay_gpu_acceleration_unsupported": "VR 叠加界面使用软件渲染，该开关仅为兼容旧版设置保留，不产生实际影响。"
                 },
                 "favorites": {
                     "header": "筛选好友分组",
@@ -6639,7 +6653,29 @@
             "show_vrc_emojis": "显示 VRChat 表情",
             "show_vrc_emojis_description": "在表情面板与库存中显示 VRChat 官方表情（关闭时仅显示自己上传的表情）。",
             "show_vrc_stickers": "显示 VRChat 贴纸",
-            "show_vrc_stickers_description": "在库存中显示 VRChat 官方贴纸（关闭时仅显示自己上传的贴纸）。"
+            "show_vrc_stickers_description": "在库存中显示 VRChat 官方贴纸（关闭时仅显示自己上传的贴纸）。",
+            "emoji_slots": {
+                "header": "表情栏位",
+                "save": "保存",
+                "game_running_locked": "关闭 VRChat 后才能编辑表情栏位。",
+                "your_items": "我的表情",
+                "vrchat_items": "VRChat 表情",
+                "over_limit": "表情太多，移除一些才能保存",
+                "saved": "表情栏位已保存",
+                "save_failed": "保存表情栏位失败",
+                "unknown_item": "未知表情"
+            },
+            "sticker_slots": {
+                "header": "贴纸栏位",
+                "save": "保存",
+                "game_running_locked": "关闭 VRChat 后才能编辑贴纸栏位。",
+                "your_items": "我的贴纸",
+                "vrchat_items": "VRChat 贴纸",
+                "over_limit": "贴纸太多，移除一些才能保存",
+                "saved": "贴纸栏位已保存",
+                "save_failed": "保存贴纸栏位失败",
+                "unknown_item": "未知贴纸"
+            }
         },
         "inventory": {
             "header": "库存",
@@ -7553,6 +7589,37 @@
             "send_failed": "发送公告失败。",
             "sending": "发送中...",
             "send": "发送房间公告"
+        },
+        "blocked_groups": {
+            "header": "已屏蔽的群组",
+            "unblock": "取消屏蔽"
+        },
+        "profile_theme": {
+            "tab": "主题",
+            "header": "资料主题",
+            "name": "主题名称",
+            "name_placeholder": "主题名称",
+            "button_color": "按钮",
+            "icon_color": "图标",
+            "subtext_color": "副文本",
+            "create": "新建主题",
+            "create_confirm": "创建",
+            "create_description": "请输入主题名称（1–12 个字符）。",
+            "delete": "删除主题",
+            "name_invalid": "主题名称需为 1–12 个字符。",
+            "color_invalid": "主题颜色必须是 6 位十六进制值。",
+            "empty_title": "还没有主题",
+            "empty_description": "创建一个主题来自定义你的资料。",
+            "load_failed": "加载资料主题失败",
+            "create_failed": "创建资料主题失败",
+            "update_failed": "更新资料主题失败",
+            "delete_failed": "删除资料主题失败",
+            "display": {
+                "header": "显示",
+                "themes": "显示 VRC+ 资料主题",
+                "background_opacity": "资料背景透明度",
+                "background_opacity_description": "1 = 背景完全透出，0 = 完全被卡片遮住。"
+            }
         }
     },
     "confirm": {
@@ -7567,7 +7634,8 @@
         "clear_cache": "确定要清除所有 VRChat 缓存吗？",
         "cancel_group_transfer": "确定要取消该群组正在进行的转让吗？",
         "youtube_bot_error_title": "YouTube 视频加载失败",
-        "youtube_bot_error": "YouTube 正在阻止视频播放，出现「登录确认」错误。VRCVideoCacher 可以修复这个问题，要打开它的 Steam 商店页面吗？"
+        "youtube_bot_error": "YouTube 正在阻止视频播放，出现「登录确认」错误。VRCVideoCacher 可以修复这个问题，要打开它的 Steam 商店页面吗？",
+        "unblock_group": "确定要取消屏蔽这个群组吗？"
     },
     "prompt": {
         "totp": {

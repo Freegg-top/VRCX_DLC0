@@ -41,6 +41,9 @@ import {
     EntityLinkFactRow,
     EntityOverviewCard
 } from '../../EntityDialogScaffold';
+import { resolveProfileThemeColors } from '../profileThemeColors';
+import { resolveProfileBackgroundScrimScale } from '../profileThemeDisplay';
+import { useProfileThemeDisplayPreferences } from '../useProfileThemeDisplayPreferences';
 import type {
     resolveFriendRequestState,
     resolvePlatformMeta
@@ -146,7 +149,8 @@ function linearGradientStyle(
 
 function resolveProfileBackgroundStyle(
     profile: UserDialogProfileRecord,
-    isDarkTheme: boolean
+    isDarkTheme: boolean,
+    scrimScale = 1
 ): CSSProperties | undefined {
     if (profile.backgroundType === 'gradient') {
         const start = normalizeProfileAppearanceColor(
@@ -159,8 +163,13 @@ function resolveProfileBackgroundStyle(
             return undefined;
         }
         const gradient = `linear-gradient(180deg, ${start}, ${end})`;
-        const scrimPercent = Math.round(
-            resolveProfileGradientScrimAlpha(start, end, isDarkTheme) * 100
+        const scrimPercent = Math.min(
+            100,
+            Math.round(
+                resolveProfileGradientScrimAlpha(start, end, isDarkTheme) *
+                    scrimScale *
+                    100
+            )
         );
         if (!scrimPercent) {
             return { backgroundImage: gradient };
@@ -173,9 +182,14 @@ function resolveProfileBackgroundStyle(
     if (profile.backgroundType === 'texture') {
         const url = resolveUserDialogBackgroundTextureUrl(profile);
         if (url) {
-            const overlay = 'color-mix(in oklch, var(--card) 55%, transparent)';
-            const lowerOverlay =
-                'color-mix(in oklch, var(--card) 82%, transparent)';
+            const overlay = `color-mix(in oklch, var(--card) ${Math.min(
+                100,
+                Math.round(55 * scrimScale)
+            )}%, transparent)`;
+            const lowerOverlay = `color-mix(in oklch, var(--card) ${Math.min(
+                100,
+                Math.round(82 * scrimScale)
+            )}%, transparent)`;
             return {
                 backgroundImage: `linear-gradient(${overlay} 0, ${overlay} 20rem, ${lowerOverlay} 34rem), url("${url}")`,
                 backgroundPosition: 'top center',
@@ -283,13 +297,16 @@ function preferenceLabel(value: boolean, t: TFunction) {
 
 function HeaderRowIcon({
     icon,
-    className
+    className,
+    color
 }: {
     icon: ReactNode;
     className?: string;
+    color?: string;
 }) {
     return (
         <span
+            style={color ? { color } : undefined}
             className={cn(
                 'flex size-4 shrink-0 items-center justify-center opacity-70 [&_svg]:size-3.5',
                 className
@@ -302,14 +319,16 @@ function HeaderRowIcon({
 
 function HeaderMetaRow({
     icon,
+    iconColor,
     children
 }: {
     icon?: ReactNode;
+    iconColor?: string;
     children: ReactNode;
 }) {
     return (
         <div className="flex min-w-0 items-center gap-2">
-            {icon ? <HeaderRowIcon icon={icon} /> : null}
+            {icon ? <HeaderRowIcon icon={icon} color={iconColor} /> : null}
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-0.5">
                 {children}
             </div>
@@ -554,6 +573,10 @@ export function UserDialogHeaderSection({
     const { t } = useTranslation();
     const { languageName, languageDetail } = useLanguageNames();
     const resolvedThemeMode = useResolvedThemeMode();
+    // 机器级展示偏好：VRC+ 资料主题配色开关 + 资料背景透明度（旧版在「设置 → 界面」）。
+    const { displayThemes, backgroundOpacity } =
+        useProfileThemeDisplayPreferences();
+    const isDarkTheme = resolvedThemeMode === 'dark';
     const {
         actionStatus = 'idle',
         appearanceVisibility,
@@ -708,8 +731,18 @@ export function UserDialogHeaderSection({
     const hasProfileBadges = hasRenderableUserProfileBadges(profile);
     const isOwner = profile.id === OWNER_USER_ID;
     const profileBackgroundStyle = appearanceVisibility.profileBackground
-        ? resolveProfileBackgroundStyle(profile, resolvedThemeMode === 'dark')
+        ? resolveProfileBackgroundStyle(
+              profile,
+              isDarkTheme,
+              resolveProfileBackgroundScrimScale(backgroundOpacity)
+          )
         : undefined;
+    // 旧版：displayVRCProfileThemes 关闭时完全不套用主题配色（保持默认外观）。
+    const profileThemeColors = displayThemes
+        ? resolveProfileThemeColors(profile, isDarkTheme)
+        : null;
+    const profileSubtextColor = profileThemeColors?.subtextColor || undefined;
+    const profileIconColor = profileThemeColors?.iconColor || undefined;
     const nameplateEffect = appearanceVisibility.nameplateEffect
         ? profileAppearance.nameplateEffect
         : undefined;
@@ -928,9 +961,19 @@ export function UserDialogHeaderSection({
                     profile={profile}
                     relationshipBadges={relationshipBadges}
                 />
-                <div className="text-muted-foreground flex min-w-0 flex-col gap-1.5 text-xs">
+                <div
+                    className="text-muted-foreground flex min-w-0 flex-col gap-1.5 text-xs"
+                    style={
+                        profileSubtextColor
+                            ? { color: profileSubtextColor }
+                            : undefined
+                    }
+                >
                     {estimatedOnlineForText ? (
-                        <HeaderMetaRow icon={<ClockIcon />}>
+                        <HeaderMetaRow
+                            icon={<ClockIcon />}
+                            iconColor={profileIconColor}
+                        >
                             <span className="min-w-0 truncate">
                                 {t('dialog.user.info.estimated_online_for', {
                                     duration: estimatedOnlineForText
@@ -949,6 +992,7 @@ export function UserDialogHeaderSection({
                     {hasIdentityMeta ? (
                         <HeaderMetaRow
                             icon={pronounsText ? undefined : <UserRoundIcon />}
+                            iconColor={profileIconColor}
                         >
                             {pronounsText ? (
                                 <Tooltip>
@@ -957,6 +1001,7 @@ export function UserDialogHeaderSection({
                                             <span className="flex min-w-0 cursor-default items-center gap-2">
                                                 <HeaderRowIcon
                                                     icon={<UserRoundIcon />}
+                                                    color={profileIconColor}
                                                 />
                                                 <span className="min-w-0 truncate">
                                                     {pronounsText}
@@ -976,7 +1021,10 @@ export function UserDialogHeaderSection({
                         </HeaderMetaRow>
                     ) : null}
                     {hasTitleMeta ? (
-                        <HeaderMetaRow icon={<GlobeIcon />}>
+                        <HeaderMetaRow
+                            icon={<GlobeIcon />}
+                            iconColor={profileIconColor}
+                        >
                             {profileLanguages.map((language, index) => {
                                 return (
                                     <span
@@ -1041,10 +1089,18 @@ export function UserDialogHeaderSection({
                             title={t('dialog.user.actions.edit_status')}
                             onClick={onEditSelfStatus}
                         >
-                            <span className="flex min-w-0 items-start gap-2">
+                            <span
+                                className="flex min-w-0 items-start gap-2"
+                                style={
+                                    profileSubtextColor
+                                        ? { color: profileSubtextColor }
+                                        : undefined
+                                }
+                            >
                                 <HeaderRowIcon
                                     icon={<PencilIcon />}
                                     className="mt-0.5"
+                                    color={profileIconColor}
                                 />
                                 <span className="min-w-0">
                                     {typeof profile.statusDescription ===
@@ -1055,10 +1111,18 @@ export function UserDialogHeaderSection({
                             </span>
                         </Button>
                     ) : (
-                        <div className="text-muted-foreground flex max-h-24 min-w-0 items-start gap-2 overflow-auto text-sm whitespace-pre-wrap">
+                        <div
+                            className="text-muted-foreground flex max-h-24 min-w-0 items-start gap-2 overflow-auto text-sm whitespace-pre-wrap"
+                            style={
+                                profileSubtextColor
+                                    ? { color: profileSubtextColor }
+                                    : undefined
+                            }
+                        >
                             <HeaderRowIcon
                                 icon={<PencilIcon />}
                                 className="mt-0.5"
+                                color={profileIconColor}
                             />
                             <span className="min-w-0">
                                 {typeof profile.statusDescription === 'string'
@@ -1071,7 +1135,14 @@ export function UserDialogHeaderSection({
             ) : null}
 
             {detail ? (
-                <div className="text-muted-foreground text-xs">
+                <div
+                    className="text-muted-foreground text-xs"
+                    style={
+                        profileSubtextColor
+                            ? { color: profileSubtextColor }
+                            : undefined
+                    }
+                >
                     {isValidElement(detail)
                         ? detail
                         : userFacingErrorMessage(

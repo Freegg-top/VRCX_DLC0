@@ -7,12 +7,41 @@ use vrcx_0_application_core::vrchat_api::require_text;
 use vrcx_0_application_core::{
     AuthenticatedMutationContext, RemoteMutationGate, Result, RuntimeAuthScope,
 };
-use vrcx_0_contracts::vrchat_api::VrchatResponse;
+use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
 use vrcx_0_contracts::vrchat_requests::{
-    QueryOrder, ReleaseStatusFilter, WorldRatingValue, WorldSearchSort, WorldUpdateRequest,
+    QueryOrder, ReleaseStatusFilter, WorldRatingValue, WorldSearchSort, WorldTagsUpdateInput,
+    WorldTagsUpdateOutput, WorldUpdateRequest,
 };
+use vrcx_0_core::OwnerId;
+
+use crate::accounts::{resolve_acting, ActingAccountClient};
 
 const WORLD_REMOTE_MUTATION_INTERVAL: Duration = Duration::from_millis(250);
+
+const WORLD_TAG_AUTHOR_PREFIX: &str = "author_tag_";
+const WORLD_TAG_CONTENT_PREFIX: &str = "content_";
+const WORLD_TAG_DEBUG_ALLOWED: &str = "debug_allowed";
+const WORLD_PROP_ABILITY_PLAYER_MOVEMENT: &str = "player_movement";
+/// 由标签编辑器勾选框管理的 `content_*` 标签（其余 `content_*` 视为自定义标签保留）。
+const WORLD_MANAGED_CONTENT_TAGS: [&str; 5] = [
+    "content_horror",
+    "content_gore",
+    "content_violence",
+    "content_adult",
+    "content_sex",
+];
+/// 由标签编辑器勾选框管理的 `feature_*` 标签。
+const WORLD_MANAGED_FEATURE_TAGS: [&str; 9] = [
+    "feature_avatar_scaling_disabled",
+    "feature_focus_view_disabled",
+    "feature_emoji_disabled",
+    "feature_stickers_disabled",
+    "feature_pedestals_disabled",
+    "feature_prints_disabled",
+    "feature_drones_disabled",
+    "feature_props_disabled",
+    "feature_third_person_view_disabled",
+];
 
 pub fn deserialize_nonnegative_i32<'de, D>(deserializer: D) -> std::result::Result<i32, D::Error>
 where
@@ -103,6 +132,9 @@ pub struct WorldRemoteRuntime {
     remote_mutations: Arc<RemoteMutationGate>,
     remote: Arc<dyn WorldRemotePort>,
     projection: Arc<dyn WorldResponseProjectionPort>,
+    /// 动作身份端口（多账号）：`save_tags` 的 `actingUserId` 走该账号的隔离客户端。
+    /// 缺省为 None，既有命令行为完全不变。
+    acting: Option<Arc<dyn ActingAccountClient>>,
 }
 
 impl WorldRemoteRuntime {
@@ -117,7 +149,14 @@ impl WorldRemoteRuntime {
             remote_mutations,
             remote,
             projection,
+            acting: None,
         }
+    }
+
+    /// 装配动作身份端口（生产接线；测试可省略）。
+    pub fn with_acting(mut self, acting: Arc<dyn ActingAccountClient>) -> Self {
+        self.acting = Some(acting);
+        self
     }
 
     pub async fn list_by_user(
@@ -170,6 +209,64 @@ impl WorldRemoteRuntime {
         }
         self.execute_mutation(WorldRemoteOperation::Save { world_id, params })
             .await
+    }
+
+    /// 世界标签编辑器的落库入口（旧版 `SetWorldTagsDialog.vue` 的语义）。
+    ///
+    /// 读取的旧状态由调用方随 `input.existing*` 传入（旧版同样从已加载的
+    /// world 对象取）；写入走 `PUT worlds/{worldId}`，只提交
+    /// `tags` 与 `disabledPropAbilities`。
+    /// `acting_user_id` 为 Some(其他已保存账号) 时用该账号的隔离客户端写。
+    pub async fn save_tags(
+        &self,
+        input: WorldTagsUpdateInput,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<WorldTagsUpdateOutput> {
+        let world_id = require_text(
+            input.world_id.clone(),
+            "VrchatWorldTagsSet requires worldId.",
+        )?;
+        let (tags, disabled_prop_abilities) = plan_world_tags(&input);
+        let params = WorldUpdateRequest {
+            id: world_id.clone(),
+            name: None,
+            description: None,
+            capacity: None,
+            recommended_capacity: None,
+            preview_youtube_id: None,
+            tags: Some(tags.clone()),
+            url_list: None,
+            disabled_prop_abilities: Some(disabled_prop_abilities.clone()),
+        };
+        let response = self.save_as(world_id, params, acting_user_id).await?;
+        Ok(WorldTagsUpdateOutput {
+            tags,
+            disabled_prop_abilities,
+            response,
+        })
+    }
+
+    async fn save_as(
+        &self,
+        world_id: String,
+        params: WorldUpdateRequest,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        let active_user_id = self.auth_scope.snapshot().current_user_id;
+        match resolve_acting(self.acting.as_deref(), acting_user_id, &active_user_id)? {
+            Some(acting) => {
+                let endpoint = acting.endpoint()?;
+                let (_, request) =
+                    vrcx_0_vrchat_protocol::worlds::world_save_input(endpoint, world_id, params)?;
+                let response = acting.send(request, VrchatScope::Vrchat).await?;
+                if (200..300).contains(&response.status) {
+                    self.projection.hydrate(&response);
+                }
+                Ok(response)
+            }
+            // 缺省 / 与活跃账号相同 → 既有主会话路径（零回归）。
+            None => self.save(world_id, params).await,
+        }
     }
 
     pub async fn delete(&self, world_id: String) -> Result<VrchatResponse> {
@@ -256,6 +353,125 @@ fn require_nonnegative(value: i32) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+fn is_managed_world_tag(tag: &str) -> bool {
+    tag == WORLD_TAG_DEBUG_ALLOWED
+        || WORLD_MANAGED_FEATURE_TAGS.contains(&tag)
+        || tag.starts_with(WORLD_TAG_AUTHOR_PREFIX)
+        || tag.starts_with(WORLD_TAG_CONTENT_PREFIX)
+}
+
+fn push_unique(values: &mut Vec<String>, value: impl Into<String>) {
+    let value = value.into();
+    if !value.is_empty() && !values.iter().any(|existing| existing == &value) {
+        values.push(value);
+    }
+}
+
+/// 计算标签编辑器提交后的 `tags` / `disabledPropAbilities`。
+///
+/// 与旧版 `SetWorldTagsDialog.vue` 一致：
+/// - `authorTags` / `contentTags` 是逗号分隔文本，分别加 `author_tag_` /
+///   `content_` 前缀；
+/// - `content_*`、`debug_allowed`、`feature_*` 的已知标签由勾选框决定；
+/// - `player_movement` 由 `propMovement` 决定。
+///
+/// 与旧版不同的两处（均为避免丢数据）：
+/// - 旧版会丢掉既不是 `author_tag_`/`content_`/`debug_allowed`/已知 `feature_*`
+///   的标签，这里原样保留；
+/// - 旧版会重排标签顺序，这里保持稳定顺序（先去重再提交）。
+pub(crate) fn plan_world_tags(input: &WorldTagsUpdateInput) -> (Vec<String>, Vec<String>) {
+    let mut tags = Vec::new();
+
+    for tag in input.author_tags.split(',') {
+        let tag = tag.trim();
+        if !tag.is_empty() {
+            push_unique(&mut tags, format!("{WORLD_TAG_AUTHOR_PREFIX}{tag}"));
+        }
+    }
+
+    // 自定义 content_* 标签：旧版从已加载的 world 派生（隐藏字段），这里接受
+    // 显式输入并保留 existingTags 里未受勾选框管理的值。
+    for tag in input.content_tags.split(',') {
+        let tag = tag.trim();
+        if tag.is_empty() {
+            continue;
+        }
+        let full_tag = format!("{WORLD_TAG_CONTENT_PREFIX}{tag}");
+        if WORLD_MANAGED_CONTENT_TAGS.contains(&full_tag.as_str()) {
+            continue;
+        }
+        push_unique(&mut tags, full_tag);
+    }
+    for tag in &input.existing_tags {
+        let tag = tag.trim();
+        let Some(custom) = tag.strip_prefix(WORLD_TAG_CONTENT_PREFIX) else {
+            continue;
+        };
+        if custom.is_empty() || WORLD_MANAGED_CONTENT_TAGS.contains(&tag) {
+            continue;
+        }
+        push_unique(&mut tags, tag);
+    }
+
+    // 旧版不会回传的未知标签：保留（避免世界创建者自定义标签被静默删除）。
+    for tag in &input.existing_tags {
+        let tag = tag.trim();
+        if tag.is_empty() || is_managed_world_tag(tag) {
+            continue;
+        }
+        push_unique(&mut tags, tag);
+    }
+
+    for (enabled, tag) in [
+        (input.content_horror, "content_horror"),
+        (input.content_gore, "content_gore"),
+        (input.content_violence, "content_violence"),
+        (input.content_adult, "content_adult"),
+        (input.content_sex, "content_sex"),
+        (input.debug_allowed, WORLD_TAG_DEBUG_ALLOWED),
+    ] {
+        if enabled {
+            push_unique(&mut tags, tag);
+        }
+    }
+
+    for (disabled, tag) in [
+        (
+            input.avatar_scaling_disabled,
+            "feature_avatar_scaling_disabled",
+        ),
+        (input.focus_view_disabled, "feature_focus_view_disabled"),
+        (!input.emoji, "feature_emoji_disabled"),
+        (!input.stickers, "feature_stickers_disabled"),
+        (!input.pedestals, "feature_pedestals_disabled"),
+        (!input.prints, "feature_prints_disabled"),
+        (!input.drones, "feature_drones_disabled"),
+        (!input.props, "feature_props_disabled"),
+        (!input.third_person, "feature_third_person_view_disabled"),
+    ] {
+        if disabled {
+            push_unique(&mut tags, tag);
+        }
+    }
+
+    let mut disabled_prop_abilities = Vec::new();
+    for ability in &input.existing_disabled_prop_abilities {
+        let ability = ability.trim();
+        if ability.is_empty() || ability == WORLD_PROP_ABILITY_PLAYER_MOVEMENT {
+            continue;
+        }
+        push_unique(&mut disabled_prop_abilities, ability);
+    }
+    if !input.prop_movement {
+        push_unique(
+            &mut disabled_prop_abilities,
+            WORLD_PROP_ABILITY_PLAYER_MOVEMENT,
+        );
+    }
+
+    (tags, disabled_prop_abilities)
 }
 
 #[cfg(test)]

@@ -3,12 +3,14 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+use serde::Serialize;
 use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt as _;
 
 use crate::commands::blocking::run_blocking;
 use crate::error::AppError;
 use crate::state::AppState;
+use vrcx_0_contracts::ConfigWriteEntry;
 use vrcx_0_runtime_host_desktop::AutostartPlatform;
 
 #[cfg(not(windows))]
@@ -419,6 +421,112 @@ pub async fn app__set_startup(app_handle: AppHandle, enabled: bool) -> Result<bo
             .set_autostart_preference(&TauriAutostartPlatform(app_handle.clone()), enabled)
     })
     .await
+}
+
+/// GPU 加速设置快照（机器级，不区分账号）。
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct GpuAccelerationSnapshot {
+    /// 配置里是否要求禁用主窗口 WebView2 的 GPU 加速。
+    pub desktop_disabled: bool,
+    /// 当前平台是否支持该开关（只有 Windows/WebView2 有落点）。
+    pub desktop_supported: bool,
+    /// 当前主窗口创建时实际是否禁用了 GPU。
+    pub desktop_applied: bool,
+    /// 配置值与当前窗口不一致时为 true：需要重启（或重建主窗口）才生效。
+    pub desktop_restart_required: bool,
+    /// 配置里是否要求禁用 VR overlay 的 GPU 加速（旧版兼容键）。
+    pub vr_overlay_disabled: bool,
+    /// 新版 overlay 是否支持该开关。
+    pub vr_overlay_supported: bool,
+    /// 不支持时的说明（新版 overlay 只有 Slint 软件渲染）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vr_overlay_note: Option<String>,
+}
+
+const VR_OVERLAY_GPU_ACCELERATION_NOTE: &str =
+    "新版 VR overlay 使用 Slint 软件渲染，没有可切换的 GPU 路径；该开关仅为兼容旧版配置保留，不产生实际影响。";
+
+fn gpu_acceleration_snapshot(state: &AppState) -> GpuAccelerationSnapshot {
+    let desktop_disabled = state
+        .runtime_host()
+        .config_bool(crate::state::DISABLE_GPU_ACCELERATION_CONFIG_KEY, false);
+    let desktop_supported = cfg!(target_os = "windows");
+    let desktop_applied = crate::state::APPLIED_DISABLE_GPU_ACCELERATION.load(Ordering::Relaxed);
+    let vr_overlay_disabled = state.runtime_host().config_bool(
+        crate::state::DISABLE_VR_OVERLAY_GPU_ACCELERATION_CONFIG_KEY,
+        false,
+    );
+    GpuAccelerationSnapshot {
+        desktop_disabled,
+        desktop_supported,
+        desktop_applied: desktop_supported && desktop_applied,
+        desktop_restart_required: desktop_supported && desktop_disabled != desktop_applied,
+        vr_overlay_disabled,
+        vr_overlay_supported: false,
+        vr_overlay_note: Some(VR_OVERLAY_GPU_ACCELERATION_NOTE.to_string()),
+    }
+}
+
+/// 读取 GPU 加速设置（机器级，不支持 acting）。
+#[tauri::command(async)]
+#[specta::specta]
+pub fn app__gpu_acceleration_get(state: State<'_, AppState>) -> GpuAccelerationSnapshot {
+    gpu_acceleration_snapshot(&state)
+}
+
+/// 写入主窗口 GPU 加速开关（机器级，不支持 acting）。
+///
+/// 只在创建主窗口时读取，因此返回 `desktopRestartRequired = true` 时需要重启
+/// （或由前端提示用户）才写入 WebView2 启动参数。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__gpu_acceleration_set(
+    app_handle: AppHandle,
+    desktop_disabled: bool,
+) -> Result<GpuAccelerationSnapshot, AppError> {
+    use tauri::Manager;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app_handle.state::<AppState>();
+        state
+            .runtime_host()
+            .config_set_values(vec![ConfigWriteEntry {
+                key: crate::state::DISABLE_GPU_ACCELERATION_CONFIG_KEY.to_string(),
+                value: desktop_disabled.to_string(),
+            }])?;
+        Ok(gpu_acceleration_snapshot(&state))
+    })
+    .await
+    .map_err(|error| AppError::Custom(format!("GPU acceleration task failed: {error}")))?
+}
+
+/// 写入 VR overlay GPU 加速兼容键（机器级，不支持 acting）。
+///
+/// 新版 overlay 只有 Slint 软件渲染：这里持久化旧键以避免配置丢失，但返回值
+/// 里 `vrOverlaySupported = false` 且不产生任何渲染变化。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__vr_overlay_gpu_acceleration_set(
+    app_handle: AppHandle,
+    disabled: bool,
+) -> Result<GpuAccelerationSnapshot, AppError> {
+    use tauri::Manager;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app_handle.state::<AppState>();
+        state
+            .runtime_host()
+            .config_set_values(vec![ConfigWriteEntry {
+                key: crate::state::DISABLE_VR_OVERLAY_GPU_ACCELERATION_CONFIG_KEY.to_string(),
+                value: disabled.to_string(),
+            }])?;
+        Ok(gpu_acceleration_snapshot(&state))
+    })
+    .await
+    .map_err(|error| {
+        AppError::Custom(format!("VR overlay GPU acceleration task failed: {error}"))
+    })?
 }
 
 #[tauri::command]
