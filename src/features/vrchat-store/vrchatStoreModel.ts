@@ -285,32 +285,59 @@ export function isListingOwned(
 }
 
 /**
+ * 视角账号的 VRC+ 状态。
+ *
+ * `null` = **未知**：聚焦副号时它自己的资料请求还没 settle（成功 / 失败都算
+ * settle）。未知时没有可信成交价 —— 既不能开确认框也不能提交：应用后端
+ * **不校验** `totalPrice`，提交什么价完全由前端决定，错了只能等 VRChat 服务端拒单。
+ */
+export type VrcPlusStatus = boolean | null;
+
+/**
  * 实际成交价（旧版 `getListingPrice` / `getEffectiveListingPrice`）：
  * VRC+ 账号且 listing 带折扣价 → 折扣价（含 0），否则原价。
+ *
+ * VRC+ 未知 → `null`（没有可信成交价）。确认框文案与 `totalPrice` 都取这一个
+ * 函数（展示价与提交价同源），未知时两边一起不放行。
  */
 export function listingPurchasePrice(
     listing: StoreListing,
-    vrcPlus: boolean
-): number {
+    vrcPlus: VrcPlusStatus
+): number | null {
+    if (vrcPlus === null) {
+        return null;
+    }
     if (vrcPlus && listing.vrcPlusDiscountPrice !== null) {
         return listing.vrcPlusDiscountPrice;
     }
     return listing.priceTokens;
 }
 
-/** 购买入参（旧版 `purchaseListing`：`totalPrice` 用展示价，`quantity` 固定 1）。 */
+/**
+ * 购买入参（旧版 `purchaseListing`：`totalPrice` 用展示价，`quantity` 固定 1）。
+ *
+ * VRC+ 未知 → `null`（拿不到可信成交价，调用方必须放弃购买）。
+ */
 export function buildPurchaseInput(
     listing: StoreListing,
-    vrcPlus: boolean
-): PurchaseListingInput {
+    vrcPlus: VrcPlusStatus
+): PurchaseListingInput | null {
+    const totalPrice = listingPurchasePrice(listing, vrcPlus);
+    if (totalPrice === null) {
+        return null;
+    }
     return {
         listingId: listing.id,
-        totalPrice: listingPurchasePrice(listing, vrcPlus),
+        totalPrice,
         quantity: 1
     };
 }
 
-/** 能否购买（旧版 `canPurchaseListing`）：没有正在购买、余额已知且够用。 */
+/**
+ * 能否购买（旧版 `canPurchaseListing`）：没有正在购买、余额已知且够用。
+ *
+ * VRC+ 未知一律 false —— 资料回来之前不允许按任何价格下单。
+ */
 export function canPurchaseListing({
     listing,
     purchasingListingId,
@@ -320,12 +347,14 @@ export function canPurchaseListing({
     listing: StoreListing;
     purchasingListingId: string;
     balance: number | null;
-    vrcPlus: boolean;
+    vrcPlus: VrcPlusStatus;
 }): boolean {
+    const price = listingPurchasePrice(listing, vrcPlus);
     return (
+        price !== null &&
         !purchasingListingId &&
         balance !== null &&
-        balance >= listingPurchasePrice(listing, vrcPlus)
+        balance >= price
     );
 }
 

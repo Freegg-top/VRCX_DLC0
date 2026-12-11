@@ -134,7 +134,10 @@ export async function fetchCreditBalance(
  * `app__vrchat_user_profile_self_get`（`GET profile/{acting 账号}?asSelf=true`，
  * 与后端 `free_store_vrc_plus` 同一个接口），按该账号自己的凭据读取。
  *
- * 它决定展示价 / `totalPrice` 的取值；后端仍会校验实际成交价。
+ * 它决定展示价 / `totalPrice` 的取值。应用后端**不校验**成交价
+ * （`crates/application/src/remote/vrchat_facade/economy.rs` 把 `totalPrice`
+ * 原样透传给 VRChat），价格对不对只由 VRChat 服务端说了算 —— 所以前端必须
+ * 自己在未知时拦住购买（见 `useVrchatStore` 的 VRC+ 三态）。
  */
 export async function fetchVrcPlusStatus(
     actingUserId: string | null

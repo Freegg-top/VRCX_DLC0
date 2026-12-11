@@ -36,19 +36,21 @@ import {
  * - 登录后约 60 秒首次检查，之后每 3 小时一次；
  * - 设置 `VRCX_freeStoreItemNotifications` 由 false 变 true 时立即检查；
  * - 为 false 时**不调用**检查命令，并隐藏已打开的对话框；
- * - 登出（会话账号没了）时清空对话框。
+ * - 会话账号变了（登出，或 S1 → S2 的非登出轮换）时清空对话框。
  *
  * 展示：仅应用内对话框 —— 不写数据库通知、不发系统通知。
  * 检查命令 reject 时静默（只打日志），与旧版一致。
  *
  * 多账号：账号维度 —— 聚合态不检查、对话框隐藏；聚焦态以聚焦账号身份检查 / 领取，
  * 对话框只在该账号在视角内时显示（后端返回的 `ownerUserId` 归账号）。
+ * 领取前用 `resolveActingUserId()` 复核一次动作身份，与检查时固化的值不一致
+ * （聚焦 / 会话在检查之后变过）就关掉对话框、一条命令都不发。
  */
 export type FreeStoreNoticeDialog = {
     visible: boolean;
     listings: FreeStoreListing[];
     ownerUserId: string;
-    /** 检查时的动作身份；领取 / 写失败列表沿用它，避免中途切聚焦后领到别的账号。 */
+    /** 检查时的动作身份；领取 / 写失败列表沿用它，领取前会再复核一次。 */
     actingUserId: string | null;
 };
 
@@ -126,10 +128,20 @@ export function useFreeStoreNotice(): FreeStoreNoticeController {
         runCheckRef.current = runCheck;
     }, [runCheck]);
 
+    const sessionUserIdRef = useRef(sessionUserId);
+
     // 登录后 60 秒首次检查，之后每 3 小时一次；登出 / 换会话账号时重置。
     useEffect(() => {
-        if (!sessionUserId) {
+        if (sessionUserIdRef.current !== sessionUserId) {
+            sessionUserIdRef.current = sessionUserId;
+            // 会话账号换了（含 S1 → S2 的非登出轮换）：对话框里的
+            // `ownerUserId` / `actingUserId` 属于**旧**会话。留着的话，
+            // 用户聚焦旧 owner 时对话框会重新可见，领取命令却以 `null`
+            // 发出去 → 后端把 null 解析成**当前**会话，用新会话的凭据去领
+            // 旧账号的物品，失败列表还会写进新会话的去重键。
             setDialogState(CLOSED_DIALOG);
+        }
+        if (!sessionUserId) {
             return undefined;
         }
         let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(
@@ -186,17 +198,23 @@ export function useFreeStoreNotice(): FreeStoreNoticeController {
         if (isClaiming || !dialog.visible || dialog.listings.length === 0) {
             return;
         }
+        // 领取前用**与检查时同一个解析函数**复核动作身份：检查之后聚焦 /
+        // 会话变过，固化下来的 `actingUserId` 就不能再拿去发命令
+        // （`null` 会被后端解析成当前会话 —— 那是另一个账号的凭据）。
+        // 身份对不上：直接关掉对话框，一条命令都不发。
+        const actingUserId = resolveActingUserId() ?? null;
+        if (actingUserId !== dialog.actingUserId) {
+            setDialogState(CLOSED_DIALOG);
+            return;
+        }
         setIsClaiming(true);
         try {
             const { claimed, failedListingIds } = await claimFreeStoreListings(
                 dialog.listings,
-                dialog.actingUserId
+                actingUserId
             );
             // 失败的 id 写入持久化失败列表（之后永不提示）。
-            await addFreeStoreListingFailures(
-                failedListingIds,
-                dialog.actingUserId
-            );
+            await addFreeStoreListingFailures(failedListingIds, actingUserId);
             if (claimed > 0) {
                 toast.add({
                     type: 'success',
@@ -215,19 +233,18 @@ export function useFreeStoreNotice(): FreeStoreNoticeController {
                     t(`${FREE_STORE_I18N}.claim_failed`, {
                         defaultValue: "Couldn't claim the free items"
                     }),
-                    dialog.actingUserId ?? undefined
+                    actingUserId ?? undefined
                 )
             });
         } finally {
             setIsClaiming(false);
             closeDialog();
             // 旧版 `userStore.getAllProductPurchases()`：领取结束后刷新全量购买记录。
-            void refreshPurchasesCache(
-                dialog.ownerUserId,
-                dialog.actingUserId
-            ).catch((refreshError: unknown) => {
-                console.error(refreshError);
-            });
+            void refreshPurchasesCache(dialog.ownerUserId, actingUserId).catch(
+                (refreshError: unknown) => {
+                    console.error(refreshError);
+                }
+            );
         }
     }, [closeDialog, dialog, isClaiming, t]);
 

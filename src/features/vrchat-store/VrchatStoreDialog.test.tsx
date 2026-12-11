@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+    act,
     cleanup,
     fireEvent,
     render,
@@ -101,6 +102,20 @@ const purchases = [
         products: []
     }
 ];
+
+async function flush() {
+    await act(async () => {
+        for (let index = 0; index < 20; index += 1) {
+            await Promise.resolve();
+        }
+    });
+}
+
+function buyButtons() {
+    return screen.getAllByRole('button', {
+        name: 'view.tools.marketplace.buy'
+    }) as HTMLButtonElement[];
+}
 
 describe('VrchatStoreDialog', () => {
     beforeEach(() => {
@@ -334,5 +349,163 @@ describe('VrchatStoreDialog', () => {
 
         expect(screen.getByText('Buyable Coat')).toBeTruthy();
         expect(screen.queryByText('Owned Hat')).toBeNull();
+    });
+
+    it('never buys at the previous account price while the VRC+ status is unknown', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_self');
+        // 会话账号是 VRC+（旧实现会把这份 true 带到副号上）。
+        useRuntimeStore.setState((state) => ({
+            auth: {
+                ...state.auth,
+                currentUserId: 'usr_self',
+                currentUserSnapshot: {
+                    id: 'usr_self',
+                    tags: ['system_supporter']
+                }
+            }
+        }));
+        commandMocks.appVrchatEconomyPurchasesGet.mockImplementation(
+            async ({ buyerId }: { buyerId: string }) =>
+                okResponse(
+                    buyerId === 'usr_other'
+                        ? purchases.map((purchase) => ({
+                              ...purchase,
+                              buyerId: 'usr_other'
+                          }))
+                        : []
+                )
+        );
+        // 副号自己的资料一直没回来（货架 + 余额先到）。
+        let resolveProfile: (value: unknown) => void = () => {};
+        commandMocks.appVrchatUserProfileSelfGet.mockReturnValue(
+            new Promise((resolve) => {
+                resolveProfile = resolve;
+            })
+        );
+
+        render(<VrchatStoreDialog open onOpenChange={() => {}} />);
+        await screen.findByText('Buyable Coat');
+        // 会话账号：VRC+ 已知 → 折扣价可买。
+        expect(buyButtons().every((button) => !button.disabled)).toBe(true);
+
+        // 切到非 VRC+ 副号。
+        await act(async () => {
+            focusOwnerScopeAccount('usr_other');
+        });
+        await screen.findByText('Buyable Coat');
+        await waitFor(() =>
+            expect(
+                commandMocks.appVrchatUserProfileSelfGet
+            ).toHaveBeenCalledWith('usr_other')
+        );
+        // 余额已经到位（不是余额门槛），但 VRC+ 未知 → 购买入口一律禁用。
+        expect(screen.getByText('view.tools.marketplace.credits')).toBeTruthy();
+        expect(buyButtons()).toHaveLength(1);
+        expect(buyButtons()[0].disabled).toBe(true);
+
+        fireEvent.click(buyButtons()[0]);
+        await flush();
+        expect(mocks.confirm).not.toHaveBeenCalled();
+        expect(
+            commandMocks.appVrchatEconomyPurchaseListingPost
+        ).not.toHaveBeenCalled();
+
+        // 资料 settle（副号不是 VRC+）之后，才按它自己的原价放行。
+        await act(async () => {
+            resolveProfile(okResponse({ hasVrcPlus: false }));
+        });
+        await waitFor(() => expect(buyButtons()[0].disabled).toBe(false));
+
+        fireEvent.click(buyButtons()[0]);
+        await waitFor(() =>
+            expect(
+                commandMocks.appVrchatEconomyPurchaseListingPost
+            ).toHaveBeenCalledWith(
+                { listingId: 'lst_buy', totalPrice: 200, quantity: 1 },
+                'usr_other'
+            )
+        );
+    });
+
+    it('abandons the purchase when the focus changed while the confirmation was open', async () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other', 'usr_third']);
+        focusOwnerScopeAccount('usr_other');
+        commandMocks.appVrchatEconomyPurchasesGet.mockImplementation(
+            async ({ buyerId }: { buyerId: string }) =>
+                okResponse(
+                    purchases.map((purchase) => ({ ...purchase, buyerId }))
+                )
+        );
+        commandMocks.appVrchatUserProfileSelfGet.mockResolvedValue(
+            okResponse({ hasVrcPlus: false })
+        );
+        let resolveConfirm: (value: { ok: boolean }) => void = () => {};
+        mocks.confirm.mockReturnValue(
+            new Promise((resolve) => {
+                resolveConfirm = resolve;
+            })
+        );
+
+        render(<VrchatStoreDialog open onOpenChange={() => {}} />);
+        await screen.findByText('Buyable Coat');
+        fireEvent.click(buyButtons()[0]);
+        await waitFor(() => expect(mocks.confirm).toHaveBeenCalled());
+
+        // 确认框还开着的时候切到另一个账号。
+        await act(async () => {
+            focusOwnerScopeAccount('usr_third');
+        });
+        await act(async () => {
+            resolveConfirm({ ok: true });
+        });
+        await flush();
+
+        // 绝不能用旧闭包里的身份提交。
+        expect(
+            commandMocks.appVrchatEconomyPurchaseListingPost
+        ).not.toHaveBeenCalled();
+        expect(mocks.toastAdd).toHaveBeenCalledWith({
+            type: 'error',
+            title: 'view.tools.marketplace.purchase_failed'
+        });
+    });
+
+    it('abandons the purchase when the session account changed while the confirmation was open', async () => {
+        seedOwnerScopeAccounts(['usr_self']);
+        let resolveConfirm: (value: { ok: boolean }) => void = () => {};
+        mocks.confirm.mockReturnValue(
+            new Promise((resolve) => {
+                resolveConfirm = resolve;
+            })
+        );
+
+        render(<VrchatStoreDialog open onOpenChange={() => {}} />);
+        await screen.findByText('Buyable Coat');
+        fireEvent.click(buyButtons()[0]);
+        await waitFor(() => expect(mocks.confirm).toHaveBeenCalled());
+
+        // 确认框还开着的时候会话轮换到另一个账号（未聚焦，acting 身份不变）。
+        await act(async () => {
+            useRuntimeStore.setState((state) => ({
+                auth: {
+                    ...state.auth,
+                    currentUserId: 'usr_other',
+                    currentUserSnapshot: { id: 'usr_other', tags: [] }
+                }
+            }));
+        });
+        await act(async () => {
+            resolveConfirm({ ok: true });
+        });
+        await flush();
+
+        expect(
+            commandMocks.appVrchatEconomyPurchaseListingPost
+        ).not.toHaveBeenCalled();
+        expect(mocks.toastAdd).toHaveBeenCalledWith({
+            type: 'error',
+            title: 'view.tools.marketplace.purchase_failed'
+        });
     });
 });

@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import vrchatEconomyRepository from '@/repositories/vrchatEconomyRepository';
-import { actionErrorTitle } from '@/services/actingIdentityService';
+import {
+    actionErrorTitle,
+    resolveActingUserId
+} from '@/services/actingIdentityService';
 import { toast } from '@/services/toastService';
 import { useModalStore } from '@/state/modalStore';
 
@@ -15,7 +18,8 @@ import {
     listingPurchasePrice,
     type OwnedEconomyIds,
     type StoreListing,
-    type StoreShelf
+    type StoreShelf,
+    type VrcPlusStatus
 } from './vrchatStoreModel';
 import {
     fetchAllPurchases,
@@ -30,7 +34,11 @@ export type VrchatStoreController = {
     shelves: StoreShelf[];
     owned: OwnedEconomyIds;
     balance: number | null;
-    vrcPlus: boolean;
+    /**
+     * 视角账号的 VRC+ 状态；`null` = **未知**（聚焦副号的资料还没 settle）。
+     * 未知时购买入口（按钮 / 确认框 / 命令）一律不放行。
+     */
+    vrcPlus: VrcPlusStatus;
     isLoading: boolean;
     error: unknown;
     purchasingListingId: string;
@@ -46,7 +54,11 @@ export type VrchatStoreController = {
  * - 打开 / 刷新：三家店货架 + 全量购买记录 + 余额一起拉（`Promise.all`）；
  * - 购买：确认框（展示价 = VRC+ 折扣后的成交价）→ `quantity: 1` → 成功 toast →
  *   刷新余额；无论成败都重新拉全量购买记录（旧版在 `finally` 里刷）；
- * - 视角账号切换：清空上一账号的货架 / 已拥有 / 余额，避免串号显示。
+ * - 视角账号切换：清空上一账号的货架 / 已拥有 / 余额 / VRC+，避免串号显示。
+ *
+ * VRC+ 三态：会话账号读快照（同步已知）；聚焦副号等它自己的资料请求 settle
+ * （失败按 false）之前保持「未知」，未知时禁止购买 —— 应用后端不校验
+ * `totalPrice`，按上一账号的 VRC+ 提交就是按错价格下单。
  */
 export function useVrchatStore(
     account: VrchatStoreAccount
@@ -58,7 +70,9 @@ export function useVrchatStore(
     const [shelves, setShelves] = useState<StoreShelf[]>([]);
     const [owned, setOwned] = useState<OwnedEconomyIds>(NOTHING_OWNED);
     const [balance, setBalance] = useState<number | null>(null);
-    const [vrcPlus, setVrcPlus] = useState(sessionVrcPlus);
+    const [vrcPlus, setVrcPlus] = useState<VrcPlusStatus>(
+        isSessionAccount ? sessionVrcPlus : null
+    );
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<unknown>(null);
     const [purchasingListingId, setPurchasingListingId] = useState('');
@@ -71,6 +85,8 @@ export function useVrchatStore(
         setOwned(NOTHING_OWNED);
         setBalance(null);
         setError(null);
+        // 切账号：VRC+ 回到「未知」，直到下面那个 effect 给出本账号的确定值。
+        setVrcPlus(null);
     }, [actingUserId, userId]);
 
     useEffect(() => {
@@ -114,7 +130,8 @@ export function useVrchatStore(
         };
     }, [actingUserId, reloadToken, userId]);
 
-    // VRC+ 决定展示价 / 成交价：会话账号读快照；聚焦非会话账号读该账号自己的资料。
+    // VRC+ 决定展示价 / 成交价：会话账号读快照（同步已知）；聚焦非会话账号读该账号
+    // 自己的资料，**settle（成功 / 失败都算）之前保持「未知」**。
     useEffect(() => {
         if (isSessionAccount) {
             setVrcPlus(sessionVrcPlus);
@@ -130,13 +147,14 @@ export function useVrchatStore(
             .catch((statusError: unknown) => {
                 console.error(statusError);
                 if (active) {
+                    // 失败也算 settle：按非 VRC+ 处理（原价），不再卡在未知。
                     setVrcPlus(false);
                 }
             });
         return () => {
             active = false;
         };
-    }, [actingUserId, isSessionAccount, sessionVrcPlus]);
+    }, [actingUserId, isSessionAccount, sessionVrcPlus, userId]);
 
     const refresh = useCallback(() => {
         setReloadToken((token) => token + 1);
@@ -164,9 +182,23 @@ export function useVrchatStore(
         }
     }, [actingUserId, userId]);
 
+    // 提交前复核用：始终跟随**最新一次渲染**的视角账号 / VRC+ 状态。
+    // 确认框打开期间组件会继续重渲染，但已经发起的那次 `purchase` 闭包是旧的。
+    const latestRef = useRef({ userId, vrcPlus });
+    useEffect(() => {
+        latestRef.current = { userId, vrcPlus };
+    }, [userId, vrcPlus]);
+
     const purchase = useCallback(
         async (listing: StoreListing) => {
             const price = listingPurchasePrice(listing, vrcPlus);
+            if (price === null) {
+                // VRC+ 未知（聚焦副号的资料还没回来）：成交价不可信，确认框都不开。
+                return;
+            }
+            // 发起确认时的动作身份（与免费商店领取同一个解析函数）。
+            const actingAtConfirm = resolveActingUserId() ?? null;
+            const userIdAtConfirm = userId;
             const { ok } = await confirm({
                 title: t('common.actions.confirm'),
                 description: t(`${STORE_I18N}.purchase_confirm`, {
@@ -178,12 +210,28 @@ export function useVrchatStore(
             if (!ok) {
                 return;
             }
+            // 点 OK 之后、发命令之前复核：确认期间切了聚焦 / 会话轮换 / VRC+ 变未知
+            // 或价格变了，一律放弃 —— 绝不用旧闭包里的身份与价格提交
+            // （应用后端不校验 `totalPrice`，提交什么价由前端说了算）。
+            const latest = latestRef.current;
+            const input = buildPurchaseInput(listing, latest.vrcPlus);
+            if (
+                (resolveActingUserId() ?? null) !== actingAtConfirm ||
+                latest.userId !== userIdAtConfirm ||
+                input === null ||
+                input.totalPrice !== price
+            ) {
+                toast.add({
+                    type: 'error',
+                    title: t(`${STORE_I18N}.purchase_failed`, {
+                        defaultValue: 'Purchase failed'
+                    })
+                });
+                return;
+            }
             setPurchasingListingId(listing.id);
             try {
-                await purchaseStoreListing(
-                    buildPurchaseInput(listing, vrcPlus),
-                    actingUserId
-                );
+                await purchaseStoreListing(input, actingAtConfirm);
                 toast.add({
                     type: 'success',
                     title: t(`${STORE_I18N}.purchase_success`, {
@@ -201,7 +249,7 @@ export function useVrchatStore(
                             defaultValue: 'Purchase failed'
                         }),
                         // 聚焦副号：透出后端文案（凭据过期等）。
-                        actingUserId ?? undefined
+                        actingAtConfirm ?? undefined
                     )
                 });
             } finally {
@@ -209,7 +257,7 @@ export function useVrchatStore(
                 void refreshPurchases();
             }
         },
-        [actingUserId, confirm, refreshCredits, refreshPurchases, t, vrcPlus]
+        [confirm, refreshCredits, refreshPurchases, t, userId, vrcPlus]
     );
 
     return {

@@ -322,4 +322,33 @@ describe('FeedVirtualListShell', () => {
 
         expect(onlyType).toHaveBeenCalledWith('Status');
     });
+
+    it('warns that the feed query failed while keeping the loaded rows', () => {
+        const view = render(
+            <FeedVirtualListShell {...props} loadStatus="error" />
+        );
+
+        expect(screen.getByRole('alert').textContent).toContain(
+            'view.feed.error.feed_query_failed'
+        );
+        expect(
+            view.container.querySelectorAll('[data-feed-list-summary]')
+        ).toHaveLength(1);
+    });
+
+    it('keeps a single message when there are no rows to keep', () => {
+        render(
+            <FeedVirtualListShell
+                {...props}
+                loadStatus="error"
+                rows={[]}
+                sourceRows={[]}
+            />
+        );
+
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(
+            screen.getAllByText('view.feed.error.feed_query_failed')
+        ).toHaveLength(1);
+    });
 });

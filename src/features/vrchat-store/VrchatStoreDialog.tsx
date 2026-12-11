@@ -39,7 +39,8 @@ import {
     listingDaysLeft,
     type OwnedEconomyIds,
     type StoreListing,
-    type StoreShelf
+    type StoreShelf,
+    type VrcPlusStatus
 } from './vrchatStoreModel';
 
 /**
@@ -203,7 +204,8 @@ function StoreShelfSection({
     locked: boolean;
     owned: OwnedEconomyIds;
     balance: number | null;
-    vrcPlus: boolean;
+    /** `null` = 未知（副号资料未返回）：`canPurchaseListing` 一律 false。 */
+    vrcPlus: VrcPlusStatus;
     purchasingListingId: string;
     onPurchase: (listing: StoreListing) => void;
 }) {

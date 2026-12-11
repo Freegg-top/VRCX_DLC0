@@ -1,5 +1,5 @@
-use std::collections::HashSet;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use serde_json::{json, Value};
 use vrcx_0_application_core::{ConfigStore, Error, Result, RuntimeAuthScopeSnapshot};
@@ -238,6 +238,8 @@ impl VrchatRemoteFacade {
     ///
     /// 配置键 `VRCX_failedFreeListingIds_<userId>`，值为 JSON 字符串数组；
     /// 与旧版一样只增不减（失败过的 listing 不会再提示）。
+    /// 「读配置 → 合并 → 写配置」这一段由 [`merge_free_listing_failures`]
+    /// 进程内按账号加锁串行，并发调用不会互相覆盖丢 id。
     /// 返回本次真正新增的 id 数量。
     pub fn add_free_store_listing_failures(
         &self,
@@ -253,30 +255,14 @@ impl VrchatRemoteFacade {
                 "VRChat free store failures require an authenticated user.".into(),
             ));
         }
-        let ids = listing_ids
-            .into_iter()
-            .map(|id| id.trim().to_string())
-            .filter(|id| !id.is_empty())
-            .collect::<Vec<_>>();
+        let ids = normalize_failure_listing_ids(listing_ids);
         if ids.is_empty() {
             return Ok(0);
         }
 
         let config = self.free_store_config()?;
         let key = free_listing_failures_key(&owner);
-        let mut existing = scalar_text_array(Some(&config.get_json(&key, json!([]))?));
-        let mut seen = existing.iter().cloned().collect::<HashSet<_>>();
-        let mut added = 0_u32;
-        for id in ids {
-            if seen.insert(id.clone()) {
-                existing.push(id);
-                added = added.saturating_add(1);
-            }
-        }
-        if added > 0 {
-            config.set_json(&key, &json!(existing))?;
-        }
-        Ok(added)
+        merge_free_listing_failures(config.as_ref(), &key, ids)
     }
 
     fn free_store_config(&self) -> Result<&Arc<dyn ConfigStore>> {
@@ -385,43 +371,136 @@ impl VrchatRemoteFacade {
         expected_scope: &RuntimeAuthScopeSnapshot,
         is_acting: bool,
     ) -> Result<Vec<Value>> {
-        let mut purchases = Vec::new();
-        for page_index in 0..FREE_STORE_MAX_PURCHASE_PAGES {
-            if !is_acting {
-                FREE_STORE_GATE.ensure_matches(&self.auth_scope, expected_scope)?;
-            }
-            let offset = (page_index as i32).saturating_mul(FREE_STORE_PURCHASE_PAGE_SIZE);
-            let (_, request) = purchases_get_input(
-                VRCHAT_API_DEFAULT_ENDPOINT.into(),
-                owner.as_str().to_string(),
-                FREE_STORE_PURCHASE_PAGE_SIZE,
-                offset,
-            )?;
-            let response = self
-                .execute_as(
-                    "app__vrchat_economy_free_store_listings_check",
-                    format!("Checking purchases for {owner}."),
-                    request,
-                    VrchatScope::Vrchat,
-                    acting_user_id,
-                )
-                .await?;
-            if !is_acting {
-                FREE_STORE_GATE.ensure_matches(&self.auth_scope, expected_scope)?;
-            }
-            let rows = parse_response_array(response, "VRChat purchases request failed")?;
-            let is_last_page = rows.len() < FREE_STORE_PURCHASE_PAGE_SIZE as usize;
-            purchases.extend(rows);
-            if is_last_page {
-                return Ok(purchases);
-            }
-        }
-        Ok(purchases)
+        collect_paged_json_arrays(
+            FREE_STORE_PURCHASE_PAGE_SIZE,
+            FREE_STORE_MAX_PURCHASE_PAGES,
+            |offset| async move {
+                if !is_acting {
+                    FREE_STORE_GATE.ensure_matches(&self.auth_scope, expected_scope)?;
+                }
+                let (_, request) = purchases_get_input(
+                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                    owner.as_str().to_string(),
+                    FREE_STORE_PURCHASE_PAGE_SIZE,
+                    offset,
+                )?;
+                let response = self
+                    .execute_as(
+                        "app__vrchat_economy_free_store_listings_check",
+                        format!("Checking purchases for {owner}."),
+                        request,
+                        VrchatScope::Vrchat,
+                        acting_user_id,
+                    )
+                    .await?;
+                if !is_acting {
+                    FREE_STORE_GATE.ensure_matches(&self.auth_scope, expected_scope)?;
+                }
+                parse_response_array(response, "VRChat purchases request failed")
+            },
+        )
+        .await
     }
 }
 
 fn free_listing_failures_key(owner: &OwnerId) -> String {
     format!("{FREE_STORE_FAILURES_KEY_PREFIX}{}", owner.as_str())
+}
+
+/// 失败 id 归一化：trim + 丢空串（与旧版写配置前一致）。
+fn normalize_failure_listing_ids(listing_ids: Vec<String>) -> Vec<String> {
+    listing_ids
+        .into_iter()
+        .map(|id| id.trim().to_string())
+        .filter(|id| !id.is_empty())
+        .collect()
+}
+
+/// 失败列表的「读配置 → 合并 → 写配置」临界区。
+///
+/// 并发调用（例如两个账号 / 两次领取失败同时落盘）若不加锁会读到同一份旧值、
+/// 各自写回自己的快照，后写的覆盖先写的 → 丢掉 listing id，被丢的 id 之后
+/// 会被当成「新物品」反复提示且永远写不进失败列表（领取失败永久重试）。
+/// 这里按配置键（= 账号）加锁串行；锁只覆盖同步的配置读写，不含 await。
+///
+/// 注意：与 `shown_free_listing_ids` 是**两把不同的锁**。`free_store_listings_check`
+/// 先读失败列表、后拿 shown 锁，本函数也不会去碰 shown 集合，不存在嵌套加锁。
+fn merge_free_listing_failures(
+    config: &dyn ConfigStore,
+    key: &str,
+    ids: Vec<String>,
+) -> Result<u32> {
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    with_free_listing_failures_lock(key, || {
+        let mut existing = scalar_text_array(Some(&config.get_json(key, json!([]))?));
+        let mut seen = existing.iter().cloned().collect::<HashSet<_>>();
+        let mut added = 0_u32;
+        for id in ids {
+            if seen.insert(id.clone()) {
+                existing.push(id);
+                added = added.saturating_add(1);
+            }
+        }
+        if added > 0 {
+            config.set_json(key, &json!(existing))?;
+        }
+        Ok(added)
+    })
+}
+
+type FreeListingFailuresLockMap = HashMap<String, Weak<Mutex<()>>>;
+
+/// 进程内按配置键复用的互斥锁（同一套「Weak 复用 + 清理」写法见
+/// `persistence/src/activity_page/lock.rs`）。
+fn with_free_listing_failures_lock<T>(key: &str, operation: impl FnOnce() -> T) -> T {
+    static LOCKS: OnceLock<Mutex<FreeListingFailuresLockMap>> = OnceLock::new();
+    let lock = {
+        let mut locks = LOCKS
+            .get_or_init(|| Mutex::new(FreeListingFailuresLockMap::new()))
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        locks.retain(|_, lock| lock.strong_count() > 0);
+        locks.get(key).and_then(Weak::upgrade).unwrap_or_else(|| {
+            let lock = Arc::new(Mutex::new(()));
+            locks.insert(key.to_string(), Arc::downgrade(&lock));
+            lock
+        })
+    };
+    let _guard = lock.lock().unwrap_or_else(|error| error.into_inner());
+    operation()
+}
+
+/// 旧版 `processBulk({ N: 0 })` / 前端 `fetchAllPurchases` 的翻页骨架。
+///
+/// - `offset` 从 0 开始，每页按**本页实际返回条数**递增（旧版 `params.offset += batchSize`），
+///   不能用 `页序号 * 页大小`：服务端返回条数与请求页大小不一致时固定步长会跳记录；
+/// - 本页条数 < `page_size`（含空页）即停——不足一页说明已经到尾页；
+/// - 最多请求 `max_pages` 页：旧版没有这个上限，这里保留既有的防御性上限，
+///   避免异常服务端一直返回满页导致无限翻页。
+async fn collect_paged_json_arrays<F, Fut>(
+    page_size: i32,
+    max_pages: usize,
+    mut fetch_page: F,
+) -> Result<Vec<Value>>
+where
+    F: FnMut(i32) -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<Value>>>,
+{
+    let page_size = page_size.max(1);
+    let mut rows = Vec::new();
+    let mut offset = 0_i32;
+    for _ in 0..max_pages {
+        let batch = fetch_page(offset).await?;
+        let batch_len = batch.len();
+        rows.extend(batch);
+        if batch_len < page_size as usize {
+            break;
+        }
+        offset = offset.saturating_add(i32::try_from(batch_len).unwrap_or(i32::MAX));
+    }
+    Ok(rows)
 }
 
 fn parse_response_json(response: VrchatResponse, action: &str) -> Result<Value> {
@@ -623,6 +702,10 @@ fn listing_id_of(listing: &Value) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Barrier;
+    use std::time::Duration;
+
     use super::*;
 
     fn shelf(listings: Vec<Value>) -> Value {
@@ -909,5 +992,384 @@ mod tests {
             free_listing_failures_key(&OwnerId::new("usr_123")),
             "VRCX_failedFreeListingIds_usr_123"
         );
+    }
+
+    fn purchase_page(range: std::ops::Range<usize>) -> Vec<Value> {
+        range
+            .map(|index| {
+                json!({
+                    "purchaseId": format!("pch_{index:04}"),
+                    "purchaseActive": true,
+                    "buyerId": "usr_owner",
+                    "listingId": format!("prod_{index:04}"),
+                    "products": [],
+                })
+            })
+            .collect()
+    }
+
+    fn purchase_ids(rows: &[Value]) -> Vec<String> {
+        rows.iter()
+            .filter_map(|row| row.get("purchaseId").and_then(Value::as_str))
+            .map(str::to_string)
+            .collect()
+    }
+
+    fn expected_purchase_ids(range: std::ops::Range<usize>) -> Vec<String> {
+        range.map(|index| format!("pch_{index:04}")).collect()
+    }
+
+    #[tokio::test]
+    async fn purchase_paging_advances_the_offset_by_the_actual_page_length() {
+        let dataset = Arc::new(purchase_page(0..200));
+        let offsets = Arc::new(Mutex::new(Vec::new()));
+        // 前两页满页、第三页只有 40 条：offset 必须是 0 → 50 → 100（累计实际条数）。
+        let page_lengths = [50_usize, 50, 40];
+        let rows = collect_paged_json_arrays(FREE_STORE_PURCHASE_PAGE_SIZE, 100, |offset| {
+            let dataset = Arc::clone(&dataset);
+            let offsets = Arc::clone(&offsets);
+            async move {
+                offsets
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push(offset);
+                let start = offset as usize;
+                let page_index = start / FREE_STORE_PURCHASE_PAGE_SIZE as usize;
+                let len = page_lengths.get(page_index).copied().unwrap_or(0);
+                let end = (start + len).min(dataset.len());
+                Ok(dataset[start..end].to_vec())
+            }
+        })
+        .await
+        .expect("paged purchases");
+
+        assert_eq!(
+            *offsets.lock().unwrap_or_else(|error| error.into_inner()),
+            vec![0, 50, 100]
+        );
+        assert_eq!(rows.len(), 140);
+        assert_eq!(purchase_ids(&rows), expected_purchase_ids(0..140));
+    }
+
+    #[tokio::test]
+    async fn purchase_paging_stops_on_a_short_or_empty_page() {
+        // 第一页只有 30 条（服务端其实还有数据）也要停：与旧版 / 前端同口径。
+        let dataset = Arc::new(purchase_page(0..200));
+        let offsets = Arc::new(Mutex::new(Vec::new()));
+        let rows = collect_paged_json_arrays(FREE_STORE_PURCHASE_PAGE_SIZE, 100, |offset| {
+            let dataset = Arc::clone(&dataset);
+            let offsets = Arc::clone(&offsets);
+            async move {
+                offsets
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push(offset);
+                let start = offset as usize;
+                let end = (start + 30).min(dataset.len());
+                Ok(dataset[start..end].to_vec())
+            }
+        })
+        .await
+        .expect("short page");
+        assert_eq!(
+            *offsets.lock().unwrap_or_else(|error| error.into_inner()),
+            vec![0]
+        );
+        assert_eq!(rows.len(), 30);
+
+        // 空页第一页就停，不会继续发请求。
+        let offsets = Arc::new(Mutex::new(Vec::new()));
+        let rows = collect_paged_json_arrays(FREE_STORE_PURCHASE_PAGE_SIZE, 100, |offset| {
+            let offsets = Arc::clone(&offsets);
+            async move {
+                offsets
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push(offset);
+                Ok(Vec::new())
+            }
+        })
+        .await
+        .expect("empty page");
+        assert!(rows.is_empty());
+        assert_eq!(
+            *offsets.lock().unwrap_or_else(|error| error.into_inner()),
+            vec![0]
+        );
+    }
+
+    #[tokio::test]
+    async fn purchase_paging_keeps_the_defensive_page_cap() {
+        let offsets = Arc::new(Mutex::new(Vec::new()));
+        let rows = collect_paged_json_arrays(
+            FREE_STORE_PURCHASE_PAGE_SIZE,
+            FREE_STORE_MAX_PURCHASE_PAGES,
+            |offset| {
+                let offsets = Arc::clone(&offsets);
+                async move {
+                    offsets
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .push(offset);
+                    let start = offset as usize;
+                    Ok(purchase_page(
+                        start..start + FREE_STORE_PURCHASE_PAGE_SIZE as usize,
+                    ))
+                }
+            },
+        )
+        .await
+        .expect("capped purchases");
+
+        assert_eq!(
+            rows.len(),
+            FREE_STORE_PURCHASE_PAGE_SIZE as usize * FREE_STORE_MAX_PURCHASE_PAGES
+        );
+        let offsets = offsets.lock().unwrap_or_else(|error| error.into_inner());
+        assert_eq!(offsets.len(), FREE_STORE_MAX_PURCHASE_PAGES);
+        assert_eq!(
+            offsets.last().copied(),
+            Some(
+                (FREE_STORE_MAX_PURCHASE_PAGES as i32 - 1)
+                    .saturating_mul(FREE_STORE_PURCHASE_PAGE_SIZE)
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn purchase_paging_offsets_follow_the_served_row_count() {
+        // 服务端每页返回 60 条（多于请求的 50 条）时下一页 offset 必须是 60；
+        // 若按「页序号 * 页大小」会重复抓 50..60 并漏掉 110..120。
+        let offsets = Arc::new(Mutex::new(Vec::new()));
+        let rows = collect_paged_json_arrays(FREE_STORE_PURCHASE_PAGE_SIZE, 3, |offset| {
+            let offsets = Arc::clone(&offsets);
+            async move {
+                offsets
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push(offset);
+                let start = offset as usize;
+                Ok(purchase_page(start..start + 60))
+            }
+        })
+        .await
+        .expect("over-returning purchases");
+
+        assert_eq!(
+            *offsets.lock().unwrap_or_else(|error| error.into_inner()),
+            vec![0, 60, 120]
+        );
+        assert_eq!(purchase_ids(&rows), expected_purchase_ids(0..180));
+    }
+
+    #[tokio::test]
+    async fn paged_purchases_still_deduplicate_owned_listings() {
+        // 服务端两页之间有重叠（同一 purchase 出现在相邻两页）：
+        // 分页收集后 owned 集合仍按 id 去重，已购物品不会被当成新物品。
+        let rows =
+            collect_paged_json_arrays(FREE_STORE_PURCHASE_PAGE_SIZE, 100, |offset| async move {
+                let start = offset as usize;
+                let begin = start.saturating_sub(1);
+                let end = (begin + FREE_STORE_PURCHASE_PAGE_SIZE as usize).min(200);
+                Ok(purchase_page(begin..end))
+            })
+            .await
+            .expect("overlapping purchases");
+
+        let (owned_listing_ids, owned_product_ids) = owned_ids_from_purchases(&rows, "usr_owner");
+        assert_eq!(owned_listing_ids.len(), 200);
+        assert!(owned_product_ids.is_empty());
+
+        let shelves = vec![shelf(vec![
+            listing("prod_0150", true, 0, &[]),
+            listing("prod_0200", true, 0, &[]),
+        ])];
+        let mut shown = HashSet::new();
+        let listings = select_new_free_listings(
+            &shelves,
+            &rows,
+            "usr_owner",
+            false,
+            &mut shown,
+            &HashSet::new(),
+        );
+        assert_eq!(listings.len(), 1);
+        assert_eq!(
+            listings[0].get("id").and_then(Value::as_str),
+            Some("prod_0200")
+        );
+    }
+
+    /// 测试用配置存储：`get_raw` 先取快照再睡眠，放大真实 DB I/O 的读窗口。
+    /// 不加锁时两个并发「读 → 合并 → 写」都会基于同一份旧快照写回，后者覆盖前者。
+    struct SlowConfigStore {
+        values: Mutex<HashMap<String, Value>>,
+        read_delay: Duration,
+        writes: AtomicUsize,
+    }
+
+    impl SlowConfigStore {
+        fn new(read_delay: Duration) -> Self {
+            Self {
+                values: Mutex::new(HashMap::new()),
+                read_delay,
+                writes: AtomicUsize::new(0),
+            }
+        }
+
+        fn ids(&self, key: &str) -> Vec<String> {
+            self.values
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .get(key)
+                .and_then(Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default()
+        }
+    }
+
+    impl ConfigStore for SlowConfigStore {
+        fn get_raw(&self, key: &str) -> Result<Option<String>> {
+            let snapshot = self
+                .values
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .get(key)
+                .map(Value::to_string);
+            std::thread::sleep(self.read_delay);
+            Ok(snapshot)
+        }
+
+        fn get_bool(&self, key: &str, default: bool) -> Result<bool> {
+            Ok(self
+                .get_raw(key)?
+                .map(|raw| serde_json::from_str(&raw).unwrap_or(default))
+                .unwrap_or(default))
+        }
+
+        fn get_string(&self, key: &str, default: &str) -> Result<String> {
+            Ok(self
+                .get_raw(key)?
+                .map(|raw| serde_json::from_str::<String>(&raw).unwrap_or(raw))
+                .unwrap_or_else(|| default.to_string()))
+        }
+
+        fn get_json(&self, key: &str, default: Value) -> Result<Value> {
+            Ok(self
+                .get_raw(key)?
+                .and_then(|raw| serde_json::from_str(&raw).ok())
+                .unwrap_or(default))
+        }
+
+        fn set_bool(&self, key: &str, value: bool) -> Result<()> {
+            self.set_json(key, &json!(value))
+        }
+
+        fn set_string(&self, key: &str, value: &str) -> Result<()> {
+            self.set_json(key, &json!(value))
+        }
+
+        fn set_json(&self, key: &str, value: &Value) -> Result<()> {
+            self.writes.fetch_add(1, Ordering::AcqRel);
+            self.values
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .insert(key.to_string(), value.clone());
+            Ok(())
+        }
+
+        fn remove(&self, key: &str) -> Result<()> {
+            self.writes.fetch_add(1, Ordering::AcqRel);
+            self.values
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .remove(key);
+            Ok(())
+        }
+
+        fn write_generation(&self) -> u64 {
+            self.writes.load(Ordering::Acquire) as u64
+        }
+    }
+
+    #[test]
+    fn concurrent_failure_adds_keep_every_listing_id() {
+        let config = Arc::new(SlowConfigStore::new(Duration::from_millis(50)));
+        let key = free_listing_failures_key(&OwnerId::new("usr_owner"));
+        let barrier = Arc::new(Barrier::new(2));
+        let handles = ["prod_a", "prod_b"].map(|listing_id| {
+            let config = Arc::clone(&config);
+            let barrier = Arc::clone(&barrier);
+            let key = key.clone();
+            std::thread::spawn(move || {
+                barrier.wait();
+                merge_free_listing_failures(&*config, &key, vec![listing_id.to_string()])
+            })
+        });
+        for handle in handles {
+            let added = handle
+                .join()
+                .expect("failure writer thread")
+                .expect("merge failures");
+            assert_eq!(added, 1);
+        }
+
+        let stored = config.ids(&key);
+        assert_eq!(
+            stored.len(),
+            2,
+            "concurrent failures_add lost a listing id: {stored:?}"
+        );
+        assert!(stored.contains(&"prod_a".to_string()));
+        assert!(stored.contains(&"prod_b".to_string()));
+        assert_eq!(config.writes.load(Ordering::Acquire), 2);
+    }
+
+    #[test]
+    fn failure_merge_is_idempotent_and_skips_writes_for_empty_input() {
+        let config = SlowConfigStore::new(Duration::ZERO);
+        let key = free_listing_failures_key(&OwnerId::new("usr_owner"));
+        let expected = vec!["prod_a".to_string(), "prod_b".to_string()];
+
+        assert_eq!(
+            merge_free_listing_failures(
+                &config,
+                &key,
+                normalize_failure_listing_ids(vec![
+                    " prod_a ".to_string(),
+                    String::new(),
+                    "prod_a".to_string(),
+                ]),
+            )
+            .expect("first merge"),
+            1
+        );
+        assert_eq!(
+            merge_free_listing_failures(
+                &config,
+                &key,
+                normalize_failure_listing_ids(vec!["prod_a".to_string(), "prod_b".to_string()]),
+            )
+            .expect("second merge"),
+            1
+        );
+        assert_eq!(config.ids(&key), expected);
+        assert_eq!(config.writes.load(Ordering::Acquire), 2);
+
+        // 空数组（含全空白）直接返回 0，不写盘。
+        let ids = normalize_failure_listing_ids(vec!["   ".to_string(), String::new()]);
+        assert!(ids.is_empty());
+        assert_eq!(
+            merge_free_listing_failures(&config, &key, ids).expect("empty merge"),
+            0
+        );
+        assert_eq!(config.writes.load(Ordering::Acquire), 2);
+        assert_eq!(config.ids(&key), expected);
     }
 }

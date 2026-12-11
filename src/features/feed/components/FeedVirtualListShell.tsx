@@ -1,4 +1,4 @@
-import { ChevronRightIcon } from 'lucide-react';
+import { ChevronRightIcon, TriangleAlertIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -95,6 +95,29 @@ function FeedListDayHeading({
         >
             <span className="text-muted-foreground col-[2/-1] px-[var(--vrcx-0-table-cell-padding-inline)] text-xs font-medium tracking-wide tabular-nums">
                 {label}
+            </span>
+        </div>
+    );
+}
+
+/**
+ * 重查失败但已加载的行被保留（见 useFeedRows）时的提示条。
+ *
+ * 空态分支里已经有错误文案，所以这里只在列表真的渲染了行时出现，
+ * 避免同一屏出现两条错误提示。
+ */
+function FeedLoadErrorNotice() {
+    const { t } = useTranslation();
+
+    return (
+        <div
+            role="alert"
+            data-feed-load-error=""
+            className="border-destructive/40 bg-destructive/10 text-destructive flex shrink-0 items-start gap-2 rounded-md border px-3 py-2 text-sm"
+        >
+            <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" />
+            <span className="min-w-0">
+                {t('view.feed.error.feed_query_failed')}
             </span>
         </div>
     );
@@ -328,7 +351,10 @@ export function FeedVirtualListShell({
 
     return (
         <LogFilterContextMenu commands={filterCommands}>
-            <div className="flex min-h-0 flex-1 flex-col">
+            <div className="flex min-h-0 flex-1 flex-col gap-2">
+                {loadStatus === 'error' && rows.length > 0 ? (
+                    <FeedLoadErrorNotice />
+                ) : null}
                 <VirtualHistoryList
                     rows={entries}
                     estimatedRowHeight={estimatedRowHeight}

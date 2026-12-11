@@ -293,6 +293,25 @@ describe('purchase price and input', () => {
         ).toEqual({ listingId: 'lst_1', totalPrice: 100, quantity: 1 });
     });
 
+    it('never prices, submits or allows buying while the VRC+ status is unknown', () => {
+        const discounted = listing({
+            priceTokens: 100,
+            vrcPlusDiscountPrice: 80
+        });
+
+        // 未知 = 没有可信成交价：确认框文案与 totalPrice 同源，一起不放行。
+        expect(listingPurchasePrice(discounted, null)).toBeNull();
+        expect(buildPurchaseInput(discounted, null)).toBeNull();
+        expect(
+            canPurchaseListing({
+                listing: discounted,
+                purchasingListingId: '',
+                balance: 500,
+                vrcPlus: null
+            })
+        ).toBe(false);
+    });
+
     it('requires a known balance that covers the price and no purchase in flight', () => {
         const target = listing({ priceTokens: 100 });
 

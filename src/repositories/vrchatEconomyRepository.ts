@@ -93,6 +93,10 @@ async function getPurchases({
     userId: string;
     force?: boolean;
 }): Promise<EconomyPurchaseRecord[]> {
+    // 整页拉取期间锁定同一个动作身份：后端把 buyerId 锁成 acting，
+    // 翻页途中切聚焦若逐页现读，会把另一个账号的购买记录 append 进
+    // 键为 economyPurchases(userId) 的缓存（串号）。
+    const actingUserId = resolveActingUserId() ?? null;
     return fetchCachedData({
         queryKey: queryKeys.economyPurchases(
             userId,
@@ -111,7 +115,7 @@ async function getPurchases({
                                 offset
                             },
                             // 聚焦非活跃账号时以该账号读购买记录；null = 主会话。
-                            resolveActingUserId() ?? null
+                            actingUserId
                         ),
                         'economy/purchases'
                     ).json
@@ -189,11 +193,14 @@ export function economyBalanceQueryOptions(userId: string) {
     return queryOptions({
         queryKey: queryKeys.economyBalance(userId, DEFAULT_VRCHAT_API_ENDPOINT),
         queryFn: async (): Promise<number | null> => {
+            // 进入查询时锁定动作身份：本次查询全程复用同一个 acting，
+            // 不在命令调用点现读（与 getPurchases / getLicensedAvatars 同口径）。
+            const actingUserId = resolveActingUserId() ?? null;
             const json = unwrapVrchatResponse<unknown>(
                 await commands.appVrchatEconomyBalanceGet(
                     { userId },
                     // 聚焦非活跃账号时以该账号读余额；null = 主会话。
-                    resolveActingUserId() ?? null
+                    actingUserId
                 ),
                 `user/${encodeURIComponent(userId)}/economy/balance`
             ).json;

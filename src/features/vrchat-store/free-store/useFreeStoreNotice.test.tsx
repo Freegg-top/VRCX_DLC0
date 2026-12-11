@@ -374,6 +374,84 @@ describe('useFreeStoreNotice', () => {
         expect(screen.getByTestId('visible').textContent).toBe('false');
     });
 
+    it('drops an open dialog when the session rotates to another account', async () => {
+        commandMocks.appVrchatEconomyFreeStoreListingsCheck.mockResolvedValue(
+            checkResult(['lst_a'], 'usr_self')
+        );
+
+        const { rerender } = render(<Probe />);
+        await advance(60_000);
+        expect(screen.getByTestId('visible').textContent).toBe('true');
+        expect(visibleIds()).toBe('lst_a');
+
+        // 会话从 S1 轮换到 S2（不是登出），用户随后聚焦旧 owner（此时它是副号）。
+        await act(async () => {
+            seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+            useRuntimeStore.setState((state) => ({
+                auth: {
+                    ...state.auth,
+                    currentUserId: 'usr_other',
+                    currentUserSnapshot: { id: 'usr_other' }
+                }
+            }));
+            focusOwnerScopeAccount('usr_self');
+        });
+        rerender(<Probe />);
+        await flush();
+
+        expect(screen.getByTestId('visible').textContent).toBe('false');
+        expect(visibleIds()).toBe('');
+
+        fireEvent.click(screen.getByRole('button', { name: 'claim' }));
+        await flush();
+
+        // 旧账号的物品绝不能用新会话（S2）的凭据去领。
+        expect(
+            commandMocks.appVrchatEconomyPurchaseListingPost
+        ).not.toHaveBeenCalled();
+        expect(
+            commandMocks.appVrchatEconomyFreeStoreListingFailuresAdd
+        ).not.toHaveBeenCalled();
+    });
+
+    it('refuses to claim when the acting identity changed after the check', async () => {
+        commandMocks.appVrchatEconomyFreeStoreListingsCheck.mockResolvedValue(
+            checkResult(['lst_a'], 'usr_self')
+        );
+
+        render(<Probe />);
+        await advance(60_000);
+        expect(screen.getByTestId('visible').textContent).toBe('true');
+
+        // 后端把会话轮换到另一个账号（会话态镜像），前端 auth 快照还是旧账号：
+        // 对话框在视角内仍然可见，但检查时固化的动作身份（null = 当时的会话）已失效。
+        await act(async () => {
+            seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+            focusOwnerScopeAccount('usr_self');
+            useRuntimeSessionStateStore.getState().setRuntimeSessionState({
+                activeAccountUserId: 'usr_other',
+                onlineAccountIds: ['usr_self', 'usr_other'],
+                source: 'command'
+            });
+        });
+        await flush();
+        expect(screen.getByTestId('visible').textContent).toBe('true');
+
+        fireEvent.click(screen.getByRole('button', { name: 'claim' }));
+        await flush();
+
+        expect(
+            commandMocks.appVrchatEconomyPurchaseListingPost
+        ).not.toHaveBeenCalled();
+        expect(
+            commandMocks.appVrchatEconomyFreeStoreListingFailuresAdd
+        ).not.toHaveBeenCalled();
+        expect(
+            commandMocks.appVrchatEconomyPurchasesGet
+        ).not.toHaveBeenCalled();
+        expect(screen.getByTestId('visible').textContent).toBe('false');
+    });
+
     it('drops the dialog on logout and restarts the schedule on the next login', async () => {
         commandMocks.appVrchatEconomyFreeStoreListingsCheck
             .mockResolvedValueOnce(checkResult(['lst_a']))
