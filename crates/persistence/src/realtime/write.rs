@@ -49,10 +49,14 @@ pub fn write_realtime_batch(
     db.write_transaction(|tx| {
         let mut counts = RealtimeWriteCounts::default();
         for entry in &batch.friend_log_upserts {
-            counts.add_realtime_rows(upsert_friend_log_current(tx, &user_prefix, entry)?);
+            let written = upsert_friend_log_current(tx, &user_prefix, entry)?;
+            counts.add_realtime_rows(written.affected);
+            counts.add_friend_log_history_rows(written.history);
         }
         for entry in &batch.friend_log_deletes {
-            counts.add_realtime_rows(delete_friend_log_current(tx, &user_prefix, entry)?);
+            let written = delete_friend_log_current(tx, &user_prefix, entry)?;
+            counts.add_realtime_rows(written.affected);
+            counts.add_friend_log_history_rows(written.history);
         }
         for entry in &batch.feed_entries {
             counts.add_realtime_rows(insert_feed_entry(tx, &user_prefix, entry)?);

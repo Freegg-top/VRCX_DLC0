@@ -986,4 +986,64 @@ mod tests {
         ));
         assert_eq!(friend_view(&runtime, "usr_friend"), PresenceView::Offline);
     }
+
+    #[test]
+    fn friend_delete_of_unknown_user_does_not_flag_friend_log_change() {
+        let runtime = RealtimeFriendsRuntime::default();
+        runtime.set_baseline(
+            FriendRosterBaseline {
+                current_user_id: "usr_self".into(),
+                friends_by_id: [(
+                    "usr_friend".to_string(),
+                    FriendBaselineEntry {
+                        record: FriendRecord {
+                            id: "usr_friend".into(),
+                            display_name: "Friend".into(),
+                            ..FriendRecord::default()
+                        },
+                        presence: FriendBaselinePresence {
+                            state: "offline".into(),
+                            location: "offline".into(),
+                            ..FriendBaselinePresence::default()
+                        },
+                    },
+                )]
+                .into_iter()
+                .collect(),
+                ..FriendRosterBaseline::default()
+            },
+            1,
+            0,
+        );
+
+        let delete_payload = |received_at: &str| RealtimeWsMessagePayload {
+            json: json!({
+                "type": "friend-delete",
+                "content": { "userId": "usr_stranger" }
+            }),
+            raw: "{}".into(),
+            received_at: received_at.into(),
+        };
+
+        // 未知用户：本地名册没有这一行，持久层不会删除也不会写 Unfriend 历史。
+        let RealtimeFriendApplyResult::Output(first) =
+            runtime.apply_ws_message(&delete_payload("2026-05-15T00:00:01Z"))
+        else {
+            panic!("unknown friend-delete should still produce an output");
+        };
+        assert_eq!(first.projection.removals, vec!["usr_stranger"]);
+        assert_eq!(first.persistence.friend_log_deletes.len(), 1);
+        assert!(
+            !first.projection.friend_log_changed,
+            "unknown friend-delete must not flag a friend-log history change"
+        );
+
+        // 重复删除同样不点亮红点（持久层按 0 行处理）。
+        let RealtimeFriendApplyResult::Output(second) =
+            runtime.apply_ws_message(&delete_payload("2026-05-15T00:00:02Z"))
+        else {
+            panic!("repeated unknown friend-delete should still produce an output");
+        };
+        assert!(!second.projection.friend_log_changed);
+    }
 }

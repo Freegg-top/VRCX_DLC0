@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
@@ -147,5 +147,61 @@ describe('FriendLogPage owner scope', () => {
         render(<FriendLogPage />);
 
         expect(mocks.controller).toHaveBeenCalled();
+    });
+});
+
+describe('FriendLogPage hidden rows hint', () => {
+    beforeEach(() => {
+        useMultiAccountStore.setState({ enabled: true });
+        useAccountRegistryStore.setState({
+            accounts: [],
+            order: [],
+            identitiesById: {}
+        });
+        useAccountScopeStore.setState({ focusedUserId: null });
+    });
+
+    afterEach(cleanup);
+
+    it('stays silent when nothing newer is hidden', () => {
+        mocks.controller.mockReturnValue(controllerValue());
+
+        render(<FriendLogPage />);
+
+        expect(screen.queryByTestId('friend-log-hidden-rows-hint')).toBeNull();
+    });
+
+    it('offers a one-click clear for page filters and never touches hide-unfriends', () => {
+        const controller = controllerValue();
+        controller.rows.hiddenNewRows = { total: 2, hiddenByHideUnfriends: 1 };
+        controller.filters.selectedTypes = ['Friend'];
+        mocks.controller.mockReturnValue(controller);
+
+        render(<FriendLogPage />);
+
+        const hint = screen.getByTestId('friend-log-hidden-rows-hint');
+        expect(hint.textContent).toContain('view.friend_log.hidden_new_rows');
+        fireEvent.click(
+            screen.getByRole('button', { name: 'common.actions.clear' })
+        );
+        expect(controller.filters.setSelectedTypes).toHaveBeenCalledWith([]);
+        expect(controller.filters.setTargetUser).toHaveBeenCalledWith(null);
+        expect(controller.filters.clearSearch).toHaveBeenCalled();
+        expect(controller.filters.setDateRange).toHaveBeenCalledWith('', '');
+    });
+
+    it('only mentions the preference-hidden rows when there is nothing to clear', () => {
+        const controller = controllerValue();
+        controller.rows.hiddenNewRows = { total: 1, hiddenByHideUnfriends: 1 };
+        mocks.controller.mockReturnValue(controller);
+
+        render(<FriendLogPage />);
+
+        expect(
+            screen.getByTestId('friend-log-hidden-rows-hint').textContent
+        ).toContain('view.friend_log.hidden_new_rows.unfriend');
+        expect(
+            screen.queryByRole('button', { name: 'common.actions.clear' })
+        ).toBeNull();
     });
 });

@@ -2255,6 +2255,10 @@
             },
             "empty": {
                 "no_friend_history_rows_match_the_current_filters": "沒有符合目前篩選的好友紀錄"
+            },
+            "hidden_new_rows": {
+                "title_other": "有 {count} 筆較新的記錄被目前篩選隱藏",
+                "unfriend_other": "其中 {count} 筆是刪除好友記錄，被設定中的「隱藏刪除好友事件」開關隱藏"
             }
         },
         "moderation": {

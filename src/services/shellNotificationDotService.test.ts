@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     setTrayIconNotification: vi.fn<() => Promise<void>>(),
@@ -12,7 +12,15 @@ vi.mock('@/services/shellIntegrationService', () => ({
     setTaskbarOverlayNotification: mocks.setTaskbarOverlayNotification
 }));
 
+import { useFriendLogStore } from '@/state/friendLogStore';
+import { usePreferencesStore } from '@/state/preferencesStore';
+import { useRuntimeStore } from '@/state/runtimeStore';
 import { useShellStore } from '@/state/shellStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 import {
     clearShellMenuNotifications,
@@ -21,7 +29,8 @@ import {
     setShellNotificationIconDot,
     setShellNotificationLayout,
     setShellTaskbarIconDot,
-    setShellVrcUnseenNotificationCount
+    setShellVrcUnseenNotificationCount,
+    syncShellNotificationDot
 } from './shellNotificationDotService';
 
 describe('shell notification dot sync', () => {
@@ -40,6 +49,16 @@ describe('shell notification dot sync', () => {
             trayIconNotify: false,
             taskbarIconNotify: false
         });
+        useFriendLogStore.setState({ pendingOwnerUserIds: [] });
+        usePreferencesStore.setState({ friendLogNotificationDot: true });
+        useRuntimeStore.setState((state) => ({
+            auth: { ...state.auth, currentUserId: 'usr_self' }
+        }));
+        resetOwnerScopeStores();
+    });
+
+    afterEach(() => {
+        resetOwnerScopeStores();
     });
 
     it('includes notification menu unread state only in table layout', () => {
@@ -193,5 +212,34 @@ describe('shell notification dot sync', () => {
             trayIconNotify: true,
             taskbarIconNotify: true
         });
+    });
+
+    it('follows the account-scoped friend-log pending state', () => {
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        useFriendLogStore.setState({ pendingOwnerUserIds: ['usr_other'] });
+
+        // 聚焦活跃账号：别的账号的待读不点亮托盘 / 任务栏。
+        focusOwnerScopeAccount('usr_self');
+        syncShellNotificationDot(true);
+        expect(useShellStore.getState().trayIconNotify).toBe(false);
+
+        // 聚焦有变化的账号：点亮。
+        focusOwnerScopeAccount('usr_other');
+        syncShellNotificationDot(true);
+        expect(useShellStore.getState().trayIconNotify).toBe(true);
+        expect(mocks.setTrayIconNotification).toHaveBeenLastCalledWith(true);
+
+        // 聚合：任一账号的待读都点亮。
+        focusOwnerScopeAccount(null);
+        syncShellNotificationDot(true);
+        expect(useShellStore.getState().trayIconNotify).toBe(true);
+
+        // 关闭红点开关：整体熄灭（待读不删，只是不可见）。
+        usePreferencesStore.setState({ friendLogNotificationDot: false });
+        syncShellNotificationDot(true);
+        expect(useShellStore.getState().trayIconNotify).toBe(false);
+        expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([
+            'usr_other'
+        ]);
     });
 });

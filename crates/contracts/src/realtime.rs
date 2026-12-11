@@ -119,6 +119,12 @@ impl RealtimePersistenceBatch {
 pub struct RealtimeWriteCounts {
     pub affected_count: u64,
     pub game_log_affected_count: u64,
+    /// 本次批次实际写入 `{prefix}_friend_log_history` 的行数。
+    ///
+    /// 与 `affected_count` 刻意分开：后者是「名册行有行被写入 / 更新」的口径，
+    /// 头像、档案（签名 / 横幅 / 头像框 …）更新也会让它增长，但历史表不会新增行。
+    /// 好友日志红点只能由本字段驱动。
+    pub friend_log_history_count: u64,
 }
 
 impl RealtimeWriteCounts {
@@ -129,6 +135,10 @@ impl RealtimeWriteCounts {
     pub fn add_game_log_rows(&mut self, count: u64) {
         self.affected_count = self.affected_count.saturating_add(count);
         self.game_log_affected_count = self.game_log_affected_count.saturating_add(count);
+    }
+
+    pub fn add_friend_log_history_rows(&mut self, count: u64) {
+        self.friend_log_history_count = self.friend_log_history_count.saturating_add(count);
     }
 }
 

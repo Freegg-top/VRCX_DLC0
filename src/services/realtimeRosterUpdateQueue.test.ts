@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useFriendLocationTimeStore } from '@/state/friendLocationTimeStore';
+import { useFriendLogStore } from '@/state/friendLogStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { useSecondaryFriendRosterStore } from '@/state/secondaryFriendRosterStore';
@@ -44,6 +45,8 @@ describe('realtimeRosterUpdateQueue', () => {
         useFriendLocationTimeStore.getState().reset();
         useUserFactsStore.getState().resetUserFacts();
         useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
+        useFriendLogStore.setState({ pendingOwnerUserIds: [] });
+        usePreferencesStore.setState({ friendLogNotificationDot: true });
         resetRealtimeRosterUpdates();
         seedRoster('usr_self');
     });
@@ -83,19 +86,23 @@ describe('realtimeRosterUpdateQueue', () => {
         ).toMatchObject({ displayName: 'Second' });
     });
 
-    it('lights the friend log menu dot only when its setting is on', () => {
+    it('records the friend log pending owner only when its setting is on', () => {
         useShellStore.setState({ notifiedMenus: [] });
         usePreferencesStore.setState({ friendLogNotificationDot: false });
         queueRealtimeFriendRosterUpdate(friendPatch('Renamed'), true);
-        expect(useShellStore.getState().notifiedMenus).not.toContain(
-            'friend-log'
-        );
+        expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([]);
 
         vi.advanceTimersByTime(500);
         usePreferencesStore.setState({ friendLogNotificationDot: true });
         queueRealtimeFriendRosterUpdate(friendPatch('Renamed again'), true);
         flushRealtimeRosterUpdates();
-        expect(useShellStore.getState().notifiedMenus).toContain('friend-log');
+        // 待读记在名册主人（活跃账号）名下，不再写全局 notifiedMenus。
+        expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([
+            'usr_self'
+        ]);
+        expect(useShellStore.getState().notifiedMenus).not.toContain(
+            'friend-log'
+        );
     });
 
     it('drops buffered updates when the roster owner changed', () => {

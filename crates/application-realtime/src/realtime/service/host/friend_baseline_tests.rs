@@ -960,6 +960,10 @@ fn reconcile_adds_roster_arrival_confirmed_as_friend() -> Result<()> {
     );
 
     assert!(outcome.changed);
+    assert!(
+        outcome.history_changed,
+        "confirmed roster arrival writes a Friend history row"
+    );
     assert_eq!(friend_log_current_list(&*db, "usr_self".into())?.len(), 2);
     assert_eq!(friend_log_history_count(&db, "usr_new", "Friend")?, 1);
     Ok(())
@@ -1008,6 +1012,10 @@ fn reconcile_records_display_name_change_for_existing_friend() -> Result<()> {
         &no_verdicts(),
     );
     assert!(outcome.changed);
+    assert!(
+        outcome.history_changed,
+        "a meaningful rename writes a DisplayName history row"
+    );
     assert_eq!(outcome.feed_entries.len(), 1);
     let rename = outcome.feed_entries[0].to_json();
     assert_eq!(rename["type"], "DisplayName");
@@ -1072,6 +1080,16 @@ fn reconcile_records_profile_only_change_and_keeps_the_roster_snapshot() -> Resu
 
     // 名字 / 信任 / 头像都没变，只有档案字段（横幅 / 签名）不同：
     // 仍然要重写名册行，否则非活跃账号看不到最新档案。
+    // 种子 upsert 会写一条 Friend 历史；对账前后历史行数必须不变。
+    let history_before = friend_log_history_query(
+        &db,
+        FriendLogHistoryQueryInput {
+            user_id: "usr_self".into(),
+            types: Vec::new(),
+            ..Default::default()
+        },
+    )?
+    .len();
     let friends_by_id: HashMap<String, FriendRecord> = [(
         "usr_friend".to_string(),
         FriendRecord {
@@ -1104,6 +1122,10 @@ fn reconcile_records_profile_only_change_and_keeps_the_roster_snapshot() -> Resu
         &no_verdicts(),
     );
     assert!(outcome.changed);
+    assert!(
+        !outcome.history_changed,
+        "profile-only roster rewrites must not look like friend-log history"
+    );
     assert!(outcome.feed_entries.is_empty(), "档案变化不产生动态");
 
     let current = friend_log_current_list(&*db, "usr_self".into())?;
@@ -1115,6 +1137,19 @@ fn reconcile_records_profile_only_change_and_keeps_the_roster_snapshot() -> Resu
     assert_eq!(
         profile["bannerUrl"],
         json!("https://images.example/banner.png")
+    );
+    // 档案-only 对账不写历史行，好友日志页没有任何新增。
+    assert_eq!(
+        friend_log_history_query(
+            &db,
+            FriendLogHistoryQueryInput {
+                user_id: "usr_self".into(),
+                types: Vec::new(),
+                ..Default::default()
+            },
+        )?
+        .len(),
+        history_before
     );
 
     // 同一份档案再次对账不再写库（避免每轮全量名册都刷一遍）。
@@ -1166,6 +1201,10 @@ fn init_roster_records_persist_the_profile_snapshot() -> Result<()> {
         &no_verdicts(),
     );
     assert!(outcome.changed);
+    assert!(
+        !outcome.history_changed,
+        "first-time replace seeds profiles without writing history"
+    );
 
     let current = friend_log_current_list(&*db, "usr_self".into())?;
     assert_eq!(current.len(), 1);
@@ -1222,6 +1261,10 @@ fn reconcile_records_and_projects_trust_only_change_once() -> Result<()> {
         &no_verdicts(),
     );
     assert!(outcome.changed);
+    assert!(
+        outcome.history_changed,
+        "a trust-level change writes a TrustLevel history row"
+    );
     assert_eq!(outcome.feed_entries.len(), 1);
     assert_eq!(outcome.feed_entries[0].to_json()["type"], "TrustLevel");
     assert_eq!(
@@ -1387,6 +1430,10 @@ fn init_seeds_placeholder_without_trust_and_reconcile_fills_it_silently() -> Res
         &no_verdicts(),
     );
     assert!(outcome.changed);
+    assert!(
+        !outcome.history_changed,
+        "filling a placeholder's trust silently is a roster-only change"
+    );
     assert!(outcome.feed_entries.is_empty());
     let current = friend_log_current_list(&*db, "usr_self".into())?;
     assert_eq!(current[0].trust_level, "Trusted User");
@@ -1449,6 +1496,10 @@ fn reconcile_updates_legacy_equivalent_trust_without_history_or_feed() -> Result
     );
 
     assert!(outcome.changed);
+    assert!(
+        !outcome.history_changed,
+        "legacy-equivalent trust updates rewrite the roster without history"
+    );
     assert!(outcome.feed_entries.is_empty());
     let current = friend_log_current_list(&*db, "usr_self".into())?;
     assert_eq!(current[0].trust_level, "Trusted User");
@@ -1506,6 +1557,10 @@ fn first_time_baseline_init_fills_current_roster_without_history_or_feed() -> Re
     );
 
     assert!(outcome.changed);
+    assert!(
+        !outcome.history_changed,
+        "first-time initialization rebuilds the roster without writing history"
+    );
     assert!(outcome.feed_entries.is_empty());
     assert!(friend_log_history_query(
         &db,
@@ -1606,6 +1661,10 @@ fn first_time_init_treats_friend_accepted_during_init_window_as_preexisting() ->
     );
 
     assert!(outcome.changed);
+    assert!(
+        !outcome.history_changed,
+        "friends accepted during the init window are treated as preexisting"
+    );
     assert!(outcome.feed_entries.is_empty());
     let history = friend_log_history_query(
         &db,
@@ -2297,5 +2356,433 @@ fn baseline_persists_and_refreshes_roster_avatar_urls() -> Result<()> {
         .database()
         .friend_log_current_list(&active_session.user_id)?;
     assert_eq!(current[0].avatar_url, "https://images.example/new.png");
+    Ok(())
+}
+
+#[test]
+fn reconcile_records_avatar_only_change_without_history_change() -> Result<()> {
+    let db = Arc::new(TestRealtimeStore::default());
+    db.config.set_bool("friendLogInit_usr_self", true)?;
+    write_realtime_batch(
+        &*db,
+        &OwnerId::new("usr_self"),
+        &RealtimePersistenceBatch {
+            friend_log_upserts: vec![FriendLogUpsert {
+                target_user_id: "usr_friend".into(),
+                display_name: "Friend".into(),
+                trust_level: "Known".into(),
+                friend_number: 1,
+                created_at: "2026-05-15T00:00:00Z".into(),
+                force_history: false,
+                avatar_url: "https://images.example/old.png".into(),
+                profile_json: None,
+            }],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+    // 种子 upsert 会写一条 Friend 历史；对账前后历史行数必须不变。
+    let history_count = |db: &TestRealtimeStore| -> Result<usize> {
+        Ok(friend_log_history_query(
+            db,
+            FriendLogHistoryQueryInput {
+                user_id: "usr_self".into(),
+                types: Vec::new(),
+                ..Default::default()
+            },
+        )?
+        .len())
+    };
+    let history_before = history_count(&db)?;
+
+    let friends_by_id: HashMap<String, FriendRecord> = [(
+        "usr_friend".to_string(),
+        FriendRecord {
+            id: "usr_friend".into(),
+            display_name: "Friend".into(),
+            extra: [
+                ("$trustLevel".into(), json!("Known")),
+                (
+                    "currentAvatarThumbnailImageUrl".into(),
+                    json!("https://images.example/new.png"),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+            ..FriendRecord::default()
+        },
+    )]
+    .into_iter()
+    .collect();
+
+    let outcome = reconcile_friend_roster_records(
+        db.as_ref(),
+        &db.config,
+        "usr_self",
+        &friends_by_id,
+        None,
+        false,
+        &no_verdicts(),
+    );
+    assert!(
+        outcome.changed,
+        "avatar-only change still rewrites the roster row"
+    );
+    assert!(
+        !outcome.history_changed,
+        "avatar-only change must not look like friend-log history"
+    );
+    assert!(outcome.feed_entries.is_empty(), "头像变化不产生动态");
+
+    let current = friend_log_current_list(&*db, "usr_self".into())?;
+    assert_eq!(current.len(), 1);
+    assert_eq!(current[0].avatar_url, "https://images.example/new.png");
+    assert_eq!(history_count(&db)?, history_before);
+    Ok(())
+}
+
+#[test]
+fn pending_first_time_baseline_init_does_not_report_a_history_change() -> Result<()> {
+    let (_dir, runtime, active_session) = runtime_with_active_session("pending-friend-log-init")?;
+    runtime
+        .runtime()
+        .state
+        .lock()
+        .unwrap()
+        .connection
+        .active_context = None;
+    let friends_by_id: HashMap<String, FriendBaselineEntry> = [(
+        "usr_friend".to_string(),
+        FriendBaselineEntry {
+            record: FriendRecord {
+                id: "usr_friend".into(),
+                display_name: "Friend".into(),
+                ..FriendRecord::default()
+            },
+            presence: FriendBaselinePresence {
+                state: "online".into(),
+                location: "wrld_home:1".into(),
+                ..FriendBaselinePresence::default()
+            },
+        },
+    )]
+    .into_iter()
+    .collect();
+    let watermark = runtime.runtime().capture_friend_baseline_watermark()?;
+
+    let outcome = runtime.runtime().sync_friend_snapshot_with_watermark(
+        active_session.clone(),
+        watermark,
+        friends_by_id,
+        FriendStatusVerdicts::default(),
+    )?;
+
+    assert!(outcome.result.accepted);
+    assert!(
+        !outcome.friend_log_changed,
+        "first-time roster initialization writes no history and must not notify"
+    );
+    assert!(friend_log_history_query(
+        runtime.database(),
+        FriendLogHistoryQueryInput {
+            user_id: "usr_self".into(),
+            types: Vec::new(),
+            ..Default::default()
+        }
+    )?
+    .is_empty());
+    assert!(runtime
+        .runtime()
+        .deps
+        .config
+        .get_bool("friendLogInit_usr_self", false)?);
+    Ok(())
+}
+
+#[test]
+fn friend_projection_flags_history_only_when_history_rows_were_written() -> Result<()> {
+    let (_dir, runtime, active_session) = runtime_with_active_session("friend-log-history-flag")?;
+    write_realtime_batch(
+        runtime.runtime().deps.store.as_ref(),
+        &OwnerId::new(active_session.user_id.clone()),
+        &RealtimePersistenceBatch {
+            friend_log_upserts: vec![FriendLogUpsert {
+                target_user_id: "usr_friend".into(),
+                display_name: "Friend".into(),
+                trust_level: "Visitor".into(),
+                friend_number: 1,
+                created_at: "2026-05-15T00:00:00Z".into(),
+                force_history: false,
+                avatar_url: "https://images.example/old.png".into(),
+                profile_json: None,
+            }],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+    runtime.take_events_for_test();
+    // 种子 upsert 本身写了一条 Friend 历史；后续头像-only / 改名都以它
+    // 为基准比较增量。
+    let history_count = |db: &TestRealtimeStore| -> Result<usize> {
+        Ok(friend_log_history_query(
+            db,
+            FriendLogHistoryQueryInput {
+                user_id: "usr_self".into(),
+                types: Vec::new(),
+                ..Default::default()
+            },
+        )?
+        .len())
+    };
+    let history_before = history_count(runtime.database())?;
+    assert_eq!(history_before, 1);
+
+    let upsert = |display_name: &str, avatar_url: &str| FriendLogUpsert {
+        target_user_id: "usr_friend".into(),
+        display_name: display_name.into(),
+        trust_level: "Visitor".into(),
+        friend_number: 1,
+        created_at: "2026-05-15T00:00:01Z".into(),
+        force_history: false,
+        avatar_url: avatar_url.into(),
+        profile_json: None,
+    };
+    let mut avatar_only = RealtimeFriendOutput::from_projection(
+        OwnerId::new(active_session.user_id.clone()),
+        FriendProjection::new(7, 0),
+    );
+    avatar_only
+        .persistence
+        .friend_log_upserts
+        .push(upsert("Friend", "https://images.example/new.png"));
+
+    runtime.runtime().apply_friend_output(avatar_only);
+
+    let events = runtime.take_events_for_test();
+    let projection = events
+        .iter()
+        .find(|event| event.name == "realtimeFriendProjection")
+        .expect("avatar-only update should still emit a roster projection");
+    assert_eq!(
+        projection.payload["friendLogChanged"], false,
+        "avatar-only roster upsert must not flag a friend-log history change"
+    );
+    let current = runtime
+        .database()
+        .friend_log_current_list(&active_session.user_id)?;
+    assert_eq!(current[0].avatar_url, "https://images.example/new.png");
+    assert_eq!(
+        history_count(runtime.database())?,
+        history_before,
+        "avatar-only roster upsert must not add history rows"
+    );
+
+    // 回归：有效改名会写 DisplayName 历史行，必须点亮红点。
+    let mut rename = RealtimeFriendOutput::from_projection(
+        OwnerId::new(active_session.user_id.clone()),
+        FriendProjection::new(7, 0),
+    );
+    rename
+        .persistence
+        .friend_log_upserts
+        .push(upsert("Renamed Friend", "https://images.example/new.png"));
+    runtime.runtime().apply_friend_output(rename);
+
+    let events = runtime.take_events_for_test();
+    let projection = events
+        .iter()
+        .find(|event| event.name == "realtimeFriendProjection")
+        .expect("rename should emit a roster projection");
+    assert_eq!(projection.payload["friendLogChanged"], true);
+    assert_eq!(
+        friend_log_history_query(
+            runtime.database(),
+            FriendLogHistoryQueryInput {
+                user_id: active_session.user_id.clone(),
+                target_user_id: "usr_friend".into(),
+                types: vec!["DisplayName".into()],
+                ..Default::default()
+            }
+        )?
+        .len(),
+        1
+    );
+    assert_eq!(history_count(runtime.database())?, history_before + 1);
+
+    // 回归：新增好友写 Friend 历史行，即使投影自己没置位也要点亮红点。
+    let mut added = RealtimeFriendOutput::from_projection(
+        OwnerId::new(active_session.user_id.clone()),
+        FriendProjection::new(7, 0),
+    );
+    added.persistence.friend_log_upserts.push(FriendLogUpsert {
+        target_user_id: "usr_new_friend".into(),
+        display_name: "New Friend".into(),
+        trust_level: "Visitor".into(),
+        friend_number: 0,
+        created_at: "2026-05-15T00:00:02Z".into(),
+        force_history: false,
+        avatar_url: String::new(),
+        profile_json: None,
+    });
+    runtime.runtime().apply_friend_output(added);
+
+    let events = runtime.take_events_for_test();
+    let projection = events
+        .iter()
+        .find(|event| event.name == "realtimeFriendProjection")
+        .expect("friend add should emit a roster projection");
+    assert_eq!(projection.payload["friendLogChanged"], true);
+    assert_eq!(
+        friend_log_history_query(
+            runtime.database(),
+            FriendLogHistoryQueryInput {
+                user_id: active_session.user_id,
+                target_user_id: "usr_new_friend".into(),
+                types: vec!["Friend".into()],
+                ..Default::default()
+            }
+        )?
+        .len(),
+        1
+    );
+    Ok(())
+}
+
+#[test]
+fn friend_projection_does_not_flag_history_when_persistence_fails() -> Result<()> {
+    let (_dir, runtime, active_session) =
+        runtime_with_active_session("friend-log-history-write-failed")?;
+    runtime.take_events_for_test();
+
+    // 新增好友本会写一条 Friend 历史，但批次里混入不可写条目让整批失败。
+    let mut output = RealtimeFriendOutput::from_projection(
+        OwnerId::new(active_session.user_id.clone()),
+        FriendProjection::new(7, 0),
+    );
+    output.persistence.friend_log_upserts.push(FriendLogUpsert {
+        target_user_id: "usr_new_friend".into(),
+        display_name: "New Friend".into(),
+        trust_level: "Visitor".into(),
+        friend_number: 0,
+        created_at: "2026-05-15T00:00:01Z".into(),
+        force_history: false,
+        avatar_url: String::new(),
+        profile_json: None,
+    });
+    output
+        .persistence
+        .feed_entries
+        .push(unwritable_feed_entry("2026-05-15T00:00:01Z"));
+
+    runtime.runtime().apply_friend_output(output);
+
+    let events = runtime.take_events_for_test();
+    let projection = events
+        .iter()
+        .find(|event| event.name == "realtimeFriendProjection")
+        .expect("friend projection should still be emitted after persistence failure");
+    assert_eq!(
+        projection.payload["friendLogChanged"], false,
+        "a failed persistence batch writes no history and must not notify"
+    );
+    assert!(friend_log_history_query(
+        runtime.database(),
+        FriendLogHistoryQueryInput {
+            user_id: active_session.user_id,
+            types: Vec::new(),
+            ..Default::default()
+        }
+    )?
+    .is_empty());
+    Ok(())
+}
+
+#[test]
+fn friend_projection_flags_history_for_real_delete_only() -> Result<()> {
+    let (_dir, runtime, active_session) =
+        runtime_with_active_session("friend-delete-history-flag")?;
+    runtime.sync_friend_baseline(
+        &active_session,
+        HashMap::from([(
+            "usr_friend".to_string(),
+            FriendBaselineEntry {
+                record: FriendRecord {
+                    id: "usr_friend".into(),
+                    display_name: "Friend".into(),
+                    ..FriendRecord::default()
+                },
+                presence: FriendBaselinePresence {
+                    state: "offline".into(),
+                    ..FriendBaselinePresence::default()
+                },
+            },
+        )]),
+    )?;
+    runtime.take_events_for_test();
+    let delete_payload = |user_id: &str, received_at: &str| RealtimeWsMessagePayload {
+        json: json!({
+            "type": "friend-delete",
+            "content": { "userId": user_id }
+        }),
+        raw: "{}".into(),
+        received_at: received_at.into(),
+    };
+
+    let RealtimeFriendApplyResult::Output(output) = runtime
+        .runtime()
+        .friends
+        .apply_ws_message(&delete_payload("usr_friend", "2026-05-15T00:00:01Z"))
+    else {
+        panic!("friend-delete should produce an output");
+    };
+    runtime.runtime().apply_friend_output(*output);
+
+    let events = runtime.take_events_for_test();
+    let projection = events
+        .iter()
+        .find(|event| event.name == "realtimeFriendProjection")
+        .expect("real delete should emit a roster projection");
+    assert_eq!(projection.payload["friendLogChanged"], true);
+    assert_eq!(
+        friend_log_history_query(
+            runtime.database(),
+            FriendLogHistoryQueryInput {
+                user_id: active_session.user_id.clone(),
+                target_user_id: "usr_friend".into(),
+                types: vec!["Unfriend".into()],
+                ..Default::default()
+            }
+        )?
+        .len(),
+        1
+    );
+
+    // 未知用户删除：持久层不写历史行，因此也不能通知。
+    let RealtimeFriendApplyResult::Output(output) = runtime
+        .runtime()
+        .friends
+        .apply_ws_message(&delete_payload("usr_stranger", "2026-05-15T00:00:02Z"))
+    else {
+        panic!("unknown friend-delete should still produce an output");
+    };
+    runtime.runtime().apply_friend_output(*output);
+
+    let events = runtime.take_events_for_test();
+    let projection = events
+        .iter()
+        .find(|event| event.name == "realtimeFriendProjection")
+        .expect("unknown delete should still emit a roster projection");
+    assert_eq!(
+        projection.payload["friendLogChanged"], false,
+        "unknown friend-delete writes no history and must not notify"
+    );
+    assert!(friend_log_history_query(
+        runtime.database(),
+        FriendLogHistoryQueryInput {
+            user_id: active_session.user_id,
+            types: Vec::new(),
+            ..Default::default()
+        }
+    )?
+    .iter()
+    .all(|row| row.user_id != "usr_stranger"));
     Ok(())
 }

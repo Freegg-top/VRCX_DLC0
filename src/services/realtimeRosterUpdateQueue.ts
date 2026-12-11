@@ -68,7 +68,8 @@ function applyRosterUpdates(
             .replaceSnapshot(locationTimeSnapshot);
     }
     if (friendLogChanged) {
-        signalFriendLogChanged();
+        // 归属账号 = 这条通道名册的主人（活跃账号）；红点按账号记待读。
+        signalFriendLogChanged(rosterOwnerUserId());
     }
 }
 

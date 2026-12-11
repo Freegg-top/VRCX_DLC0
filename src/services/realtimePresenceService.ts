@@ -16,6 +16,7 @@ import { useSecondaryFriendRosterStore } from '@/state/secondaryFriendRosterStor
 import { useVrcNotificationStore } from '@/state/vrcNotificationStore';
 
 import { recordCurrentUserSnapshot } from './domainIngestionService';
+import { signalFriendLogChanged } from './friendLogMutationService';
 import { handleQueuedInstancePatch } from './realtimeInstanceQueueService';
 import {
     flushRealtimeRosterUpdates,
@@ -184,9 +185,12 @@ async function shouldNotifyInstanceClosed(): Promise<boolean> {
 /**
  * 副账号通道的好友投影：只落到 secondaryFriendRosterStore。
  *
- * 刻意不碰主名册 / 好友日志 / 位置时间三处 —— 它们都是活跃账号的视图，
- * 副账号的增量混进去会把「当前账号的好友」显示成别的账号的数据。
+ * 刻意不碰主名册 / 位置时间 —— 它们都是活跃账号的视图，副账号的增量混进去会把
+ * 「当前账号的好友」显示成别的账号的数据。
  * generation 交给队列 + store 按 owner 分桶校验（副通道与主通道不同源）。
+ *
+ * 好友日志信号是**例外**：副账号的好友日志变化必须照发（带 ownerUserId），
+ * 否则聚合页 / 聚焦该账号时既不亮红点、也不自动刷新。
  */
 function handleSecondaryFriendProjection(
     ownerUserId: string,
@@ -214,6 +218,10 @@ function handleSecondaryFriendProjection(
         };
     });
     queueSecondaryFriendRosterUpdate(ownerUserId, patches, payload.generation);
+
+    if (payload.friendLogChanged) {
+        signalFriendLogChanged(ownerUserId);
+    }
 }
 
 function handleRealtimeFriendProjection(

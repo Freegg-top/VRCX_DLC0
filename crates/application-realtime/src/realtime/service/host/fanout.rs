@@ -157,19 +157,21 @@ impl RealtimeHostRuntime {
         let mut world_name_fetch_ids = self.enrich_projection_world_names(&mut live_feed);
         world_name_fetch_ids.extend(self.enrich_projection_world_names(&mut joining));
         world_name_fetch_ids.extend(self.enrich_persistence_world_names(&mut output.persistence));
-        let persisted = match self
+        let has_friend_log_writes = !output.persistence.friend_log_upserts.is_empty()
+            || !output.persistence.friend_log_deletes.is_empty();
+        let persisted_counts = match self
             .deps
             .store
             .write_realtime_batch(&output.owner_user_id, &output.persistence)
         {
-            Ok(_) => {
+            Ok(counts) => {
                 self.deps.sync.record(
                     "realtimeFriends",
                     RuntimeOperationStatus::Persisted,
                     "Realtime friend projection persisted by Rust.",
                     0,
                 );
-                true
+                Some(counts)
             }
             Err(error) => {
                 tracing::warn!("Realtime friend persistence failed: {error}");
@@ -180,9 +182,17 @@ impl RealtimeHostRuntime {
                     live_feed.clear();
                     joining.clear();
                 }
-                false
+                None
             }
         };
+        let persisted = persisted_counts.is_some();
+        if has_friend_log_writes {
+            // 好友日志红点只代表「历史表真的新增了行」：名册 upsert / 删除
+            // 可能只更新头像 / 档案（不写历史），也可能是空删除或写库失败。
+            // 以持久层回报的历史写入行数为准，而不是投影自己的猜测。
+            projection.friend_log_changed =
+                persisted_counts.is_some_and(|counts| counts.friend_log_history_count > 0);
+        }
         if persisted
             && output
                 .persistence

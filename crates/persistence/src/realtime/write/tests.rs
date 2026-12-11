@@ -1449,3 +1449,83 @@ fn backfill_duplicate_lookup_reads_a_created_at_range_through_an_index() -> Resu
     }
     Ok(())
 }
+
+#[test]
+fn friend_log_history_count_only_tracks_rows_written_to_history() -> Result<(), crate::Error> {
+    let dir = TestDir::new("realtime-friend-log-history-count");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+
+    let upsert =
+        |display_name: &str, avatar_url: &str, profile_json: Option<&str>| FriendLogUpsert {
+            target_user_id: "usr_friend".into(),
+            display_name: display_name.into(),
+            trust_level: "Known".into(),
+            friend_number: 12,
+            created_at: "2026-05-15T00:00:00Z".into(),
+            avatar_url: avatar_url.into(),
+            profile_json: profile_json.map(str::to_string),
+            force_history: false,
+        };
+    let write_upsert = |entry: FriendLogUpsert| {
+        write_realtime_batch(
+            &db,
+            &OwnerId::new("usr_self"),
+            &RealtimePersistenceBatch {
+                friend_log_upserts: vec![entry],
+                ..RealtimePersistenceBatch::default()
+            },
+        )
+    };
+    let delete = |target_user_id: &str| {
+        write_realtime_batch(
+            &db,
+            &OwnerId::new("usr_self"),
+            &RealtimePersistenceBatch {
+                friend_log_deletes: vec![FriendLogDelete {
+                    target_user_id: target_user_id.into(),
+                    created_at: "2026-05-15T00:00:01Z".into(),
+                }],
+                ..RealtimePersistenceBatch::default()
+            },
+        )
+    };
+
+    // 新增好友：写一条 Friend 历史。
+    let counts = write_upsert(upsert("Friend", "", None))?;
+    assert_eq!(counts.friend_log_history_count, 1);
+
+    // 头像-only / 档案-only：只更新名册行，不写历史。
+    let counts = write_upsert(upsert("Friend", "https://images.example/new.png", None))?;
+    assert_eq!(counts.friend_log_history_count, 0);
+    let counts = write_upsert(upsert(
+        "Friend",
+        "https://images.example/new.png",
+        Some(r#"{"status":"busy"}"#),
+    ))?;
+    assert_eq!(counts.friend_log_history_count, 0);
+
+    // 有效改名：写一条 DisplayName 历史。
+    let counts = write_upsert(upsert(
+        "Renamed Friend",
+        "https://images.example/new.png",
+        Some(r#"{"status":"busy"}"#),
+    ))?;
+    assert_eq!(counts.friend_log_history_count, 1);
+
+    // 未知 / 重复删除：0 行，不写 Unfriend 历史。
+    let counts = delete("usr_stranger")?;
+    assert_eq!(counts.friend_log_history_count, 0);
+    assert_eq!(counts.affected_count, 0);
+
+    // 正常删除：写一条 Unfriend 历史。
+    let counts = delete("usr_friend")?;
+    assert_eq!(counts.friend_log_history_count, 1);
+
+    // 历史行数与历史表实际行数一致：Friend + DisplayName + Unfriend。
+    let history_rows = db.execute(
+        "SELECT COUNT(*) FROM usrself_friend_log_history",
+        &Default::default(),
+    )?;
+    assert_eq!(history_rows[0][0], json!(3));
+    Ok(())
+}

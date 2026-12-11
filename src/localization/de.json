@@ -2136,6 +2136,12 @@
             },
             "empty": {
                 "no_friend_history_rows_match_the_current_filters": "Keine Freundschaftsverlauf-Zeilen entsprechen den aktuellen Filtern"
+            },
+            "hidden_new_rows": {
+                "title_one": "{count} neuerer Eintrag wird durch die aktuellen Filter ausgeblendet",
+                "title_other": "{count} neuere Einträge werden durch die aktuellen Filter ausgeblendet",
+                "unfriend_one": "{count} davon ist ein Eintrag zum Entfernen eines Freundes, der durch die Einstellung „Freundesentfernungen ausblenden“ ausgeblendet wird",
+                "unfriend_other": "{count} davon sind Einträge zum Entfernen von Freunden, die durch die Einstellung „Freundesentfernungen ausblenden“ ausgeblendet werden"
             }
         },
         "moderation": {

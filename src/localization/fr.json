@@ -1925,6 +1925,12 @@
             },
             "empty": {
                 "no_friend_history_rows_match_the_current_filters": "Aucune ligne d'historique d'amis ne correspond aux filtres actuels"
+            },
+            "hidden_new_rows": {
+                "title_one": "{count} entrée plus récente est masquée par les filtres actuels",
+                "title_other": "{count} entrées plus récentes sont masquées par les filtres actuels",
+                "unfriend_one": "{count} d'entre elles est une entrée de suppression d'ami masquée par l'option « Masquer les événements de suppression d'ami »",
+                "unfriend_other": "{count} d'entre elles sont des entrées de suppression d'ami masquées par l'option « Masquer les événements de suppression d'ami »"
             }
         },
         "moderation": {

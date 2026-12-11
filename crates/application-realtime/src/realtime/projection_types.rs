@@ -38,6 +38,9 @@ pub struct FriendProjection {
     pub removals: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub location_time_snapshot: Option<Vec<FriendLocationTime>>,
+    /// 好友日志历史表新增了行（驱动前端红点 / 好友日志页刷新）。
+    ///
+    /// 名册行的头像 / 档案更新不算：持久层没有写历史行时这里必须为 false。
     pub friend_log_changed: bool,
 }
 

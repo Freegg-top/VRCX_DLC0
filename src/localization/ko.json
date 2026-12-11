@@ -2066,6 +2066,10 @@
             },
             "empty": {
                 "no_friend_history_rows_match_the_current_filters": "현재 필터와 일치하는 친구 기록 항목이 없습니다."
+            },
+            "hidden_new_rows": {
+                "title_other": "최신 기록 {count}건이 현재 필터로 숨겨져 있습니다",
+                "unfriend_other": "그중 {count}건은 친구 삭제 기록으로, '친구 삭제 이벤트 숨기기' 설정에 의해 숨겨져 있습니다"
             }
         },
         "moderation": {

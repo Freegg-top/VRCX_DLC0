@@ -23,12 +23,19 @@ import {
 import { startInventoryBundleWatch } from '@/services/inventoryBundleService';
 import { markAllNotificationsSeenWithFeedback } from '@/services/notificationMarkAllSeenService';
 import { setNavbarCollapsedPreference } from '@/services/preferencesService';
-import { removeShellMenuNotify } from '@/services/shellNotificationDotService';
+import {
+    removeShellMenuNotify,
+    syncShellNotificationDot
+} from '@/services/shellNotificationDotService';
 import { toast } from '@/services/toastService';
 import { triggerToolByKey } from '@/services/toolActionService';
 import { refreshVrcNotificationsForCurrentUser } from '@/services/vrcNotificationService';
 import { DASHBOARD_NAV_KEY_PREFIX } from '@/shared/constants/dashboard';
 import { useDashboardStore } from '@/state/dashboardStore';
+import {
+    useFriendLogDotActive,
+    useFriendLogStore
+} from '@/state/friendLogStore';
 import {
     hasUnseenInventoryBundles,
     useInventoryBundleStore
@@ -78,6 +85,9 @@ type SaveAndApplyNavLayout = (
     layout: CustomNavLayout,
     hiddenKeys: string[]
 ) => Promise<NavMenuModel>;
+
+/** 好友日志导航项 key（红点由 friendLogStore 的按账号待读驱动，不走 notifiedMenus）。 */
+const FRIEND_LOG_MENU_KEY = 'friend-log';
 
 function resolveActiveIndex(menuItems: NavMenuItem[], pathname: string) {
     for (const item of menuItems) {
@@ -209,6 +219,11 @@ function useAppNavNotifications({
     );
     const hasUnseenBundles = useInventoryBundleStore(hasUnseenInventoryBundles);
     const hasUnseenVrcNotifications = vrcUnseenNotificationCount > 0;
+    // 好友日志红点按账号待读 + 当前视图范围求值（聚焦只认聚焦账号，聚合认全部）。
+    const friendLogDotActive = useFriendLogDotActive();
+    const friendLogNotificationDot = usePreferencesStore(
+        (state) => state.friendLogNotificationDot
+    );
     const notifiedKeys = useMemo(() => {
         const keys = new Set(notifiedMenus);
         if (hasUnseenVrcNotifications) {
@@ -217,8 +232,16 @@ function useAppNavNotifications({
         if (hasUnseenBundles) {
             keys.add('inventory');
         }
+        if (friendLogDotActive) {
+            keys.add('friend-log');
+        }
         return keys;
-    }, [hasUnseenBundles, hasUnseenVrcNotifications, notifiedMenus]);
+    }, [
+        friendLogDotActive,
+        hasUnseenBundles,
+        hasUnseenVrcNotifications,
+        notifiedMenus
+    ]);
 
     useEffect(() => {
         if (sessionPhase !== 'ready' || !currentUserId) {
@@ -239,8 +262,23 @@ function useAppNavNotifications({
         return startInventoryBundleWatch(currentUserId);
     }, [currentUserId, sessionPhase]);
 
+    // 关闭「显示好友日志通知红点」= 顺带清待读（旧的 removeShellMenuNotify('friend-log') 同语义）。
     useEffect(() => {
-        if (!activeIndex) {
+        if (friendLogNotificationDot) {
+            return;
+        }
+        useFriendLogStore.getState().clearAllPendingOwners();
+    }, [friendLogNotificationDot]);
+
+    // 托盘 / 任务栏红点跟着好友日志红点重算（待读变化、切换聚焦都会走到这里）。
+    useEffect(() => {
+        syncShellNotificationDot();
+    }, [friendLogDotActive]);
+
+    useEffect(() => {
+        if (!activeIndex || activeIndex === FRIEND_LOG_MENU_KEY) {
+            // 好友日志的待读由页面在「最新一次历史查询成功」后按展示范围清，
+            // 进路由就清会把没查到的账号也一起吃掉。
             return;
         }
         removeShellMenuNotify(activeIndex);

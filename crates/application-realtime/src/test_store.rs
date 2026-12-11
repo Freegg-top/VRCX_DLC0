@@ -311,11 +311,16 @@ impl crate::RealtimeStore for TestRealtimeStore {
         let mut state = self.lock()?;
         let owner_id = owner.as_str().to_string();
         let mut affected = 0u64;
+        let mut friend_log_history_count = 0u64;
         for entry in &batch.friend_log_upserts {
-            affected = affected.saturating_add(apply_friend_upsert(&mut state, &owner_id, entry));
+            let written = apply_friend_upsert(&mut state, &owner_id, entry);
+            affected = affected.saturating_add(written.affected);
+            friend_log_history_count = friend_log_history_count.saturating_add(written.history);
         }
         for entry in &batch.friend_log_deletes {
-            affected = affected.saturating_add(apply_friend_delete(&mut state, &owner_id, entry));
+            let written = apply_friend_delete(&mut state, &owner_id, entry);
+            affected = affected.saturating_add(written.affected);
+            friend_log_history_count = friend_log_history_count.saturating_add(written.history);
         }
         let feeds = state.feeds.entry(owner_id.clone()).or_default();
         for entry in &batch.feed_entries {
@@ -393,6 +398,7 @@ impl crate::RealtimeStore for TestRealtimeStore {
         Ok(RealtimeWriteCounts {
             affected_count: affected,
             game_log_affected_count: 0,
+            friend_log_history_count,
         })
     }
 
@@ -614,11 +620,16 @@ impl TestRealtimeStore {
     }
 }
 
+struct TestFriendLogWriteCounts {
+    affected: u64,
+    history: u64,
+}
+
 fn apply_friend_upsert(
     state: &mut TestRealtimeStoreState,
     owner: &str,
     entry: &FriendLogUpsert,
-) -> u64 {
+) -> TestFriendLogWriteCounts {
     let history_max = state
         .history
         .get(owner)
@@ -657,7 +668,10 @@ fn apply_friend_upsert(
         }),
         || Ok::<i64, Infallible>(next_friend_number),
     ) else {
-        return 0;
+        return TestFriendLogWriteCounts {
+            affected: 0,
+            history: 0,
+        };
     };
     let current = FriendLogCurrentOutput {
         user_id: plan.user_id.clone(),
@@ -688,20 +702,26 @@ fn apply_friend_upsert(
             },
         );
     }
-    1 + plan.history.len() as u64
+    TestFriendLogWriteCounts {
+        affected: 1 + plan.history.len() as u64,
+        history: plan.history.len() as u64,
+    }
 }
 
 fn apply_friend_delete(
     state: &mut TestRealtimeStoreState,
     owner: &str,
     entry: &FriendLogDelete,
-) -> u64 {
+) -> TestFriendLogWriteCounts {
     let rows = state.current.entry(owner.to_string()).or_default();
     let Some(index) = rows
         .iter()
         .position(|row| row.user_id == entry.target_user_id.trim())
     else {
-        return 0;
+        return TestFriendLogWriteCounts {
+            affected: 0,
+            history: 0,
+        };
     };
     let existing = rows.remove(index);
     push_history(
@@ -719,7 +739,10 @@ fn apply_friend_delete(
             friend_number: existing.friend_number,
         },
     );
-    2
+    TestFriendLogWriteCounts {
+        affected: 2,
+        history: 1,
+    }
 }
 
 fn append_input_history(

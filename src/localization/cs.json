@@ -2162,6 +2162,12 @@
             },
             "empty": {
                 "no_friend_history_rows_match_the_current_filters": "Žádné záznamy historie přátel neodpovídají aktuálním filtrům"
+            },
+            "hidden_new_rows": {
+                "title_one": "{count} novější záznam je skryt aktuálními filtry",
+                "title_other": "{count} novějších záznamů je skryto aktuálními filtry",
+                "unfriend_one": "{count} z nich je záznam o odebrání přítele skrytý nastavením „Skrýt události odebrání přátel“",
+                "unfriend_other": "{count} z nich jsou záznamy o odebrání přátel skryté nastavením „Skrýt události odebrání přátel“"
             }
         },
         "moderation": {

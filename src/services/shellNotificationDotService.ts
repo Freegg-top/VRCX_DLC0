@@ -2,22 +2,24 @@ import {
     setTaskbarOverlayNotification,
     setTrayIconNotification
 } from '@/services/shellIntegrationService';
+import { isFriendLogDotActive } from '@/state/friendLogStore';
 import { type NotificationLayout, useShellStore } from '@/state/shellStore';
 
 type ShellNotificationDotState = ReturnType<typeof useShellStore.getState>;
 
 function notificationDotActive(state: ShellNotificationDotState): boolean {
     const hasUnreadVrcNotifications = state.vrcUnseenNotificationCount > 0;
+    // 好友日志红点按账号待读 + 当前视图范围求值（聚焦 / 聚合 / 单账号），
+    // notifiedMenus 里的 'friend-log' 只保留给直接调 notifyShellMenu 的旧路径。
+    const hasFriendLogDot =
+        state.notifiedMenus.includes('friend-log') || isFriendLogDotActive();
     if (state.notificationLayout === 'notification-center') {
-        return Boolean(
-            hasUnreadVrcNotifications ||
-            state.notifiedMenus.includes('friend-log')
-        );
+        return Boolean(hasUnreadVrcNotifications || hasFriendLogDot);
     }
     return Boolean(
         hasUnreadVrcNotifications ||
         state.notifiedMenus.includes('notification') ||
-        state.notifiedMenus.includes('friend-log')
+        hasFriendLogDot
     );
 }
 

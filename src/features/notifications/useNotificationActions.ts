@@ -409,16 +409,18 @@ export function useNotificationActions({
                     return;
                 }
                 await runExclusive(notification, async () => {
+                    // 身份红线：以该通知所属账号的身份接受好友请求。
+                    const ownerUserId = requireOwnerUserIdOf(notification);
                     const acceptResult = await acceptFriendRequestNotification({
                         notification,
-                        // 身份红线：以该通知所属账号的身份接受好友请求。
-                        ownerUserId: requireOwnerUserIdOf(notification)
+                        ownerUserId
                     });
                     await reload();
                     if (acceptResult.status === 'not-found') {
                         return;
                     }
-                    signalFriendLogChanged();
+                    // 好友日志变化写进的是「该通知所属账号」的日志，红点待读按它记。
+                    signalFriendLogChanged(ownerUserId);
                     if (acceptResult.outcome.status === 'remoteOkLocalFailed') {
                         toast.add({
                             type: 'warning',

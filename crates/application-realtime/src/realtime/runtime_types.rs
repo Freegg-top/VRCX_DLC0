@@ -85,6 +85,10 @@ pub struct FriendBaselineCausalWatermark {
 pub struct FriendBaselineSyncOutcome {
     pub result: FriendBaselineResult,
     pub snapshot: Option<RealtimeFriendSnapshot>,
+    /// 只代表历史表（`{prefix}_friend_log_history`）新增了行。
+    ///
+    /// 名册变更（首次初始化、头像 / 档案-only 更新）不算；那些走
+    /// `snapshot` / 名册增量更新，不应点亮好友日志红点。
     pub friend_log_changed: bool,
 }
 

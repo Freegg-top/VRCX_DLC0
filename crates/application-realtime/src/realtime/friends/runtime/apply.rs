@@ -292,7 +292,11 @@ fn apply_delete(
                 &now.iso,
             ));
     }
-    output.projection.friend_log_changed = true;
+    if removed.is_some() {
+        // 只有本地名册里真有这个人（持久层才会删到行并写 Unfriend 历史）
+        // 才算好友日志变更；重复 / 未知用户的删除不点亮红点。
+        output.projection.friend_log_changed = true;
+    }
     output.projection.location_time_snapshot = state.instance_dwell.forget_friend(&user_id);
     Some(())
 }
@@ -430,5 +434,9 @@ fn record_profile_identity_change(
         ));
     }
     output.persistence.friend_log_upserts.push(upsert);
-    output.projection.friend_log_changed = true;
+    // 只有会写历史行的变化（有效改名 / 有效信任等级变化）才点亮好友日志；
+    // 头像-only、档案-only 只更新名册快照，不产生历史行，也就不能有红点。
+    if (name_changed && !previous_name.is_empty()) || trust_changed {
+        output.projection.friend_log_changed = true;
+    }
 }

@@ -99,9 +99,9 @@ export const StatusBarFooter = forwardRef<HTMLElement, StatusBarFooterProps>(
                 <div className="flex min-h-6 flex-col gap-1 overflow-hidden @2xl/statusbar:flex-row @2xl/statusbar:items-center @2xl/statusbar:justify-between">
                     <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
                         {connections}
+                        {visibility.dlcx ? <DlcxSegment /> : null}
                         {visibility.vrchat ? <VrchatSegment /> : null}
                         {visibility.steamvr ? <SteamVrSegment /> : null}
-                        {visibility.dlcx ? <DlcxSegment /> : null}
                         {visibility.instanceQueue ? (
                             <InstanceQueueSegment />
                         ) : null}

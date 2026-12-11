@@ -37,6 +37,7 @@ describe('realtimePresenceService projection boundary', () => {
         const { useSecondaryFriendRosterStore } =
             await import('@/state/secondaryFriendRosterStore');
         const { useShellStore } = await import('@/state/shellStore');
+        const { useFriendLogStore } = await import('@/state/friendLogStore');
         const { resetVrcNotificationState } =
             await import('./vrcNotificationService');
 
@@ -58,6 +59,7 @@ describe('realtimePresenceService projection boundary', () => {
         });
         useFeedLiveStore.getState().resetFeedLive();
         useShellStore.getState().clearAllNotifications();
+        useFriendLogStore.setState({ pendingOwnerUserIds: [] });
         resetVrcNotificationState();
 
         const { resetRealtimeRosterUpdates } =
@@ -95,7 +97,7 @@ describe('realtimePresenceService projection boundary', () => {
         const { useFriendRosterStore } =
             await import('@/state/friendRosterStore');
         const { useRuntimeStore } = await import('@/state/runtimeStore');
-        const { useShellStore } = await import('@/state/shellStore');
+        const { useFriendLogStore } = await import('@/state/friendLogStore');
         const { handleRealtimeFriendProjection } =
             await import('./realtimePresenceService');
 
@@ -127,7 +129,10 @@ describe('realtimePresenceService projection boundary', () => {
             activeFriends: [],
             offlineFriends: ['usr_friend']
         });
-        expect(useShellStore.getState().notifiedMenus).toContain('friend-log');
+        // 待读按归属账号记（主通道 = 活跃账号），不再写全局 notifiedMenus。
+        expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([
+            'usr_self'
+        ]);
     });
 
     it('replaces the location-time snapshot only when the projection includes it', async () => {
@@ -286,7 +291,7 @@ describe('realtimePresenceService projection boundary', () => {
         expect(useFeedLiveStore.getState().entries).toHaveLength(2);
     });
 
-    it('routes a secondary account friend projection to the secondary roster', async () => {
+    it('routes a secondary account friend projection to the secondary roster and signals its own owner', async () => {
         const { useFriendRosterStore } =
             await import('@/state/friendRosterStore');
         const { useSecondaryFriendRosterStore } =
@@ -311,7 +316,7 @@ describe('realtimePresenceService projection boundary', () => {
             friendLogChanged: true
         });
 
-        // 副账号通道：只落到副名册，主名册 / 好友日志 / 位置时间都不动。
+        // 副账号通道：只落到副名册，主名册 / 位置时间都不动。
         expect(
             useSecondaryFriendRosterStore.getState().rostersByOwner.usr_other
                 ?.rowsById.usr_friend
@@ -320,7 +325,37 @@ describe('realtimePresenceService projection boundary', () => {
             presence: { kind: 'online', location: 'wrld_9:1' }
         });
         expect(useFriendRosterStore.getState().friendsById).toEqual({});
+        // 好友日志信号照发，但归属是副账号自己：聚合页 / 聚焦它时该亮、该刷新，
+        // 活跃账号的待读不被污染。
+        expect(useFriendLogStore.getState().revision).toBe(logRevision + 1);
+        expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([
+            'usr_other'
+        ]);
+    });
+
+    it('keeps a secondary account projection without a friend-log change silent', async () => {
+        const { useFriendLogStore } = await import('@/state/friendLogStore');
+        const { handleRealtimeFriendProjection } =
+            await import('./realtimePresenceService');
+
+        const logRevision = useFriendLogStore.getState().revision;
+        handleRealtimeFriendProjection({
+            generation: 5,
+            baselineRevision: 1,
+            ownerUserId: 'usr_other',
+            patches: [
+                {
+                    userId: 'usr_friend',
+                    presence: { rev: 1, view: onlinePresence('wrld_9:1') },
+                    record: { id: 'usr_friend', displayName: 'Friend' }
+                }
+            ],
+            removals: [],
+            friendLogChanged: false
+        });
+
         expect(useFriendLogStore.getState().revision).toBe(logRevision);
+        expect(useFriendLogStore.getState().pendingOwnerUserIds).toEqual([]);
     });
 
     it('keeps the active account friend projection on the existing path', async () => {

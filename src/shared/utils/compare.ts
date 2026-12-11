@@ -118,23 +118,33 @@ function compareByStatus(a: ComparableRecord, b: ComparableRecord): number {
     return sortStatus(a.status ?? '', b.status ?? '');
 }
 
-function onlineSince(record: ComparableRecord) {
+/** 在线起点；`null` = 未知（基线名册刷新的在场视图、聚合态合成行都是 null）。 */
+function onlineSinceMs(record: ComparableRecord): number | null {
     const presence = presenceOf(record);
     const since =
         presence?.kind === 'online' || presence?.kind === 'pendingOffline'
             ? presence.onlineSinceMs
             : null;
-    return since ?? 0;
+    return since ?? null;
 }
 
 function compareByLastActive(a: ComparableRecord, b: ComparableRecord): number {
     if (isOnlineRecord(a) && isOnlineRecord(b)) {
-        const aSince = onlineSince(a);
-        const bSince = onlineSince(b);
-        if (aSince && bSince && aSince === bSince) {
-            return compareByActivityField(a, b, 'last_login');
+        const aSince = onlineSinceMs(a);
+        const bSince = onlineSinceMs(b);
+        if (aSince !== null && bSince !== null) {
+            return aSince === bSince
+                ? compareByActivityField(a, b, 'last_login')
+                : compareActivityValues(aSince, bSince);
         }
-        return compareActivityValues(aSince, bSince);
+        if (aSince !== bSince) {
+            // 一边有在线起点、一边未知：有起点的一侧在前。
+            return aSince !== null ? -1 : 1;
+        }
+        // 两边都未知 = 旧版「冷启动时全员同一个 $online_for」的情形 → 比 last_login。
+        // （旧实现把未知折叠成 0，`aSince && bSince` 判假后永远走不到这个兜底，
+        //   在线行上「最后活跃」因此恒等于 0 —— 选了排序方式也等于没选。）
+        return compareByActivityField(a, b, 'last_login');
     }
 
     return compareByActivityField(a, b, 'last_activity');

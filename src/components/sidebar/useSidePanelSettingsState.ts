@@ -49,6 +49,46 @@ function moveArrayItem<T>(values: T[], index: number, delta: number): T[] {
     return next;
 }
 
+const SORT_PREFERENCE_KEYS: SidePanelSortPreferenceKey[] = [
+    'sidebarSortMethod1',
+    'sidebarSortMethod2',
+    'sidebarSortMethod3'
+];
+
+/**
+ * 旧版 `handleSaveSidebarSortOrder`：次要 / 第三排序方式与前面的重复就清空，
+ * 主排序为空时级联清空后面的 —— 否则清掉主排序后，残留的次要排序会悄悄顶上来
+ * 当主排序用（菜单上看着是「无」，列表却还按次要排序）。
+ */
+function normalizeSortMethods(
+    prefs: SidePanelPreferences
+): SidePanelPreferences {
+    const primary: SidePanelSortMethod = prefs.sidebarSortMethod1 || '';
+    let secondary: SidePanelSortMethod = prefs.sidebarSortMethod2 || '';
+    let tertiary: SidePanelSortMethod = prefs.sidebarSortMethod3 || '';
+    if (secondary === primary) {
+        secondary = '';
+    }
+    if (tertiary === primary) {
+        tertiary = '';
+    }
+    if (tertiary === secondary) {
+        tertiary = '';
+    }
+    if (!primary) {
+        secondary = '';
+    }
+    if (!secondary) {
+        tertiary = '';
+    }
+    return {
+        ...prefs,
+        sidebarSortMethod1: primary,
+        sidebarSortMethod2: secondary,
+        sidebarSortMethod3: tertiary
+    };
+}
+
 export function useSidePanelSettingsState({
     allFavoriteGroupKeys,
     orderedFavoriteGroupItems,
@@ -87,11 +127,23 @@ export function useSidePanelSettingsState({
         key: SidePanelSortPreferenceKey,
         value: SidePanelSortMethod
     ) {
-        setPrefs((current) => ({
-            ...current,
+        const nextPrefs = normalizeSortMethods({
+            ...prefs,
             [key]: value || ''
-        }));
-        configRepository.setString(key, value || '');
+        });
+        setPrefs(nextPrefs);
+        // 级联 / 去重可能连带改了别的键：变化的键都要落盘，并广播给同样读这几个
+        // 配置键的消费方（好友页 useFriendsLocationsPreferences、另一个侧栏窗口）。
+        for (const sortKey of SORT_PREFERENCE_KEYS) {
+            const nextValue = nextPrefs[sortKey] || '';
+            if (nextValue === (prefs[sortKey] || '')) {
+                continue;
+            }
+            void configRepository
+                .setString(sortKey, nextValue)
+                .then(() => publishPreferenceChanged(sortKey, nextValue))
+                .catch(() => {});
+        }
     }
 
     function updateArrayPreference(

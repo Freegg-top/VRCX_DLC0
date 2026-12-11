@@ -2334,6 +2334,12 @@
             },
             "empty": {
                 "no_friend_history_rows_match_the_current_filters": "No friend history entries match the current filters"
+            },
+            "hidden_new_rows": {
+                "title_one": "{count} newer entry is hidden by the current filters",
+                "title_other": "{count} newer entries are hidden by the current filters",
+                "unfriend_one": "{count} of them is a friend-removal entry hidden by the \"Hide Unfriend Events\" setting",
+                "unfriend_other": "{count} of them are friend-removal entries hidden by the \"Hide Unfriend Events\" setting"
             }
         },
         "moderation": {

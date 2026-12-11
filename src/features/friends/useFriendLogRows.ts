@@ -19,6 +19,20 @@ import {
 import { useFriendLogResolvedNames } from './useFriendLogResolvedNames';
 
 const FRIEND_HISTORY_PAGE_SIZE = 80;
+/** 「被筛选挡住的新行」探测取最新多少行（不带任何筛选条件）。 */
+const HIDDEN_ROWS_PROBE_LIMIT = 20;
+
+/**
+ * 「较新的行被当前筛选挡住」的统计（页面据此给不打扰的提示）。
+ *
+ * - `total`：比当前展示的最新行更新、却被筛选挡住的行数；
+ * - `hiddenByHideUnfriends`：其中「清掉页面筛选后仍被『隐藏删除好友』挡住」的条数
+ *   （页面只提示、不替用户改这个偏好）。
+ */
+export type FriendLogHiddenRows = {
+    total: number;
+    hiddenByHideUnfriends: number;
+};
 
 function cursorFor(row: FriendLogRow): FriendLogHistoryCursor {
     return { createdAt: row.created_at, rowId: row.rowId };
@@ -32,6 +46,78 @@ function cursorFor(row: FriendLogRow): FriendLogHistoryCursor {
  */
 function rowIdentityOf(row: FriendLogRow, ownerUserId: string): string {
     return getFriendLogRowKey(row, ownerUserId);
+}
+
+/**
+ * 探测「较新的行被当前筛选挡住」。
+ *
+ * 信号只说「某账号的好友日志变了」，不带行信息；页面要判断「点开却看不到新行」，
+ * 只能拿一份**不带任何筛选**的最新行与本次查询结果比对：
+ * 比当前展示的最新行更新、且不在结果里的行 = 被筛选挡住。
+ *
+ * 纯读探测：失败就静默不给提示，**绝不**改用户的筛选偏好（尤其 hideUnfriends）。
+ */
+function probeHiddenNewRows({
+    currentUserId,
+    deletedRowKeys,
+    hideUnfriends,
+    isStale,
+    ownerScope,
+    retained,
+    setHiddenNewRows
+}: {
+    currentUserId: string;
+    deletedRowKeys: ReadonlySet<string>;
+    hideUnfriends: boolean;
+    isStale: () => boolean;
+    ownerScope: string[] | null;
+    retained: FriendLogRow[];
+    setHiddenNewRows: (value: FriendLogHiddenRows | null) => void;
+}): void {
+    friendLogHistoryRepository
+        .getFriendLogHistory(currentUserId, {
+            ownerUserIds: ownerScope,
+            limit: HIDDEN_ROWS_PROBE_LIMIT
+        })
+        .then((probeRows) => {
+            if (isStale()) {
+                return;
+            }
+            const visibleKeys = new Set(
+                retained.map((row) => rowIdentityOf(row, currentUserId))
+            );
+            let newestVisibleAt = Number.NEGATIVE_INFINITY;
+            for (const row of retained) {
+                const timestamp = Date.parse(row.created_at);
+                if (Number.isFinite(timestamp) && timestamp > newestVisibleAt) {
+                    newestVisibleAt = timestamp;
+                }
+            }
+            const hiddenRows = probeRows.filter((row) => {
+                const key = rowIdentityOf(row, currentUserId);
+                if (visibleKeys.has(key) || deletedRowKeys.has(key)) {
+                    return false;
+                }
+                if (newestVisibleAt === Number.NEGATIVE_INFINITY) {
+                    return true;
+                }
+                const timestamp = Date.parse(row.created_at);
+                return (
+                    !Number.isFinite(timestamp) || timestamp > newestVisibleAt
+                );
+            });
+            const hiddenByHideUnfriends = hiddenRows.filter(
+                (row) => row.type === 'Unfriend' && hideUnfriends
+            ).length;
+            setHiddenNewRows(
+                hiddenRows.length
+                    ? { total: hiddenRows.length, hiddenByHideUnfriends }
+                    : null
+            );
+        })
+        .catch(() => {
+            // 探测失败不打扰：不给提示，也不动筛选。
+        });
 }
 
 export function useFriendLogRows({
@@ -79,6 +165,8 @@ export function useFriendLogRows({
     const [hasUnloadedLatest, setHasUnloadedLatest] = useState(false);
     const [reloadToken, setReloadToken] = useState(0);
     const [liveRefreshToken, setLiveRefreshToken] = useState(0);
+    const [hiddenNewRows, setHiddenNewRows] =
+        useState<FriendLogHiddenRows | null>(null);
     const requestRef = useRef(0);
     const loadingOlderRef = useRef(false);
     const cursorRef = useRef<FriendLogHistoryCursor | null>(null);
@@ -171,6 +259,8 @@ export function useFriendLogRows({
         setLoadOlderFailed(false);
         setHasMore(false);
         setDetail('');
+        // 上一轮探测的提示只对上一轮的筛选/范围成立。
+        setHiddenNewRows(null);
         if (!currentUserId) {
             setLoadStatus('idle');
             return;
@@ -180,6 +270,15 @@ export function useFriendLogRows({
             FRIEND_HISTORY_PAGE_SIZE,
             rowsRef.current.length
         );
+        // 本次查询实际展示的账号范围：聚焦 / 聚合 = ownerScope，单账号 = 活跃账号。
+        const acknowledgedOwnerIds = ownerScope?.length
+            ? ownerScope
+            : [currentUserId];
+        // 请求发起时的信号水位：查询期间又来了变化时，这份结果就不是「最新」，
+        // 待读留给下一轮查询清（否则刚到、还没显示的行会被当成已读）。
+        const revisionAtStart = useFriendLogStore.getState().revision;
+        const windowBefore = windowBeforeRef.current;
+        const isLatestWindow = searchMode || !windowBefore;
         friendLogHistoryRepository
             .getFriendLogHistory(currentUserId, {
                 ...queryOptions,
@@ -205,6 +304,31 @@ export function useFriendLogRows({
                     : null;
                 setHasMore(!searchMode && nextRows.length >= limit);
                 setLoadStatus('ready');
+
+                // 查询成功后才清待读，且只清本次实际展示范围内的账号；
+                // 查询失败（catch）不清，红点保留。
+                const cleared =
+                    useFriendLogStore.getState().revision === revisionAtStart
+                        ? useFriendLogStore
+                              .getState()
+                              .clearPendingOwners(acknowledgedOwnerIds)
+                        : [];
+                if (!cleared.length) {
+                    return;
+                }
+                if (!isLatestWindow) {
+                    // 用户在看更早的窗口：最新行本来就不在展示范围内，不算「被筛选挡住」。
+                    return;
+                }
+                probeHiddenNewRows({
+                    currentUserId,
+                    deletedRowKeys: deletedRowKeysRef.current,
+                    hideUnfriends,
+                    isStale: () => requestRef.current !== requestId,
+                    ownerScope,
+                    retained,
+                    setHiddenNewRows
+                });
             })
             .catch(() => {
                 if (requestRef.current !== requestId) return;
@@ -215,6 +339,7 @@ export function useFriendLogRows({
         };
     }, [
         currentUserId,
+        hideUnfriends,
         normalQueryKey,
         ownerScope,
         queryKey,
@@ -327,6 +452,7 @@ export function useFriendLogRows({
         activeUserId,
         currentUserId,
         detail,
+        hiddenNewRows,
         hideUnfriends,
         loadStatus,
         orderedRows,

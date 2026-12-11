@@ -141,6 +141,28 @@ describe('compareByLastActive', () => {
         expect(compareByLastActive(unknown, earlier)).toBeGreaterThan(0);
         expect(compareByLastActive(unknown, onlineSince(null))).toBe(0);
     });
+
+    it('falls back to last_login when both online-since values are unknown', () => {
+        const onlineUnknown = (last_login: string) => ({
+            $presence: { ...onlinePresence(), onlineSinceMs: null },
+            last_login
+        });
+        const recent = onlineUnknown('2024-01-02T00:00:00Z');
+        const older = onlineUnknown('2024-01-01T00:00:00Z');
+        expect(compareByLastActive(recent, older)).toBeLessThan(0);
+        expect(compareByLastActive(older, recent)).toBeGreaterThan(0);
+    });
+
+    it('falls back to last_login when both online-since values are equal', () => {
+        const onlineAt = (last_login: string) => ({
+            $presence: { ...onlinePresence(), onlineSinceMs: 1_000 },
+            last_login
+        });
+        const recent = onlineAt('2024-01-02T00:00:00Z');
+        const older = onlineAt('2024-01-01T00:00:00Z');
+        expect(compareByLastActive(recent, older)).toBeLessThan(0);
+        expect(compareByLastActive(older, recent)).toBeGreaterThan(0);
+    });
 });
 
 describe('compareByLocationAt', () => {

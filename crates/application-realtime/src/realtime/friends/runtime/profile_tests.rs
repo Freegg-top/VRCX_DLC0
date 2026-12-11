@@ -500,7 +500,8 @@ mod tests {
             json!("https://images.example/banner.png")
         );
         assert_eq!(first_profile["ageVerified"], json!(true));
-        assert!(first.projection.friend_log_changed);
+        // 档案-only 只刷新名册快照，不写历史行：不能点亮好友日志红点。
+        assert!(!first.projection.friend_log_changed);
 
         // 第二次事件只换横幅：局部补丁合并后仍保留上一份档案的其余字段。
         let RealtimeFriendApplyResult::Output(second) =
@@ -522,6 +523,8 @@ mod tests {
             panic!("banner-only update should still produce an output");
         };
         assert_eq!(second.persistence.friend_log_upserts.len(), 1);
+        // 横幅-only 同样不写历史行。
+        assert!(!second.projection.friend_log_changed);
         let second_profile: serde_json::Value = serde_json::from_str(
             second.persistence.friend_log_upserts[0]
                 .profile_json
@@ -562,6 +565,65 @@ mod tests {
             third.profile_refetch_user_ids,
             vec!["usr_friend".to_string()]
         );
+    }
+
+    #[test]
+    fn avatar_only_changes_upsert_the_roster_without_history_or_red_dot() {
+        let runtime = runtime_with_online_status("active");
+
+        let RealtimeFriendApplyResult::Output(first) =
+            runtime.apply_ws_message(&RealtimeWsMessagePayload {
+                json: json!({
+                    "type": "friend-update",
+                    "content": {
+                        "userId": "usr_friend",
+                        "user": {
+                            "id": "usr_friend",
+                            "displayName": "Friend",
+                            "currentAvatarThumbnailImageUrl": "https://images.example/avatar-1.png"
+                        }
+                    }
+                }),
+                raw: "{}".into(),
+                received_at: "2026-05-15T00:00:01Z".into(),
+            })
+        else {
+            panic!("avatar update should still produce an output");
+        };
+        // 名字 / 信任 / 档案都没变，本次 upsert 只能由头像变化触发。
+        assert_eq!(first.persistence.friend_log_upserts.len(), 1);
+        assert_eq!(
+            first.persistence.friend_log_upserts[0].avatar_url,
+            "https://images.example/avatar-1.png"
+        );
+        // 头像-only 不写历史行，不能点亮好友日志红点。
+        assert!(!first.projection.friend_log_changed);
+
+        // 第二次换头像同样只刷新名册。
+        let RealtimeFriendApplyResult::Output(second) =
+            runtime.apply_ws_message(&RealtimeWsMessagePayload {
+                json: json!({
+                    "type": "friend-update",
+                    "content": {
+                        "userId": "usr_friend",
+                        "user": {
+                            "id": "usr_friend",
+                            "currentAvatarThumbnailImageUrl": "https://images.example/avatar-2.png"
+                        }
+                    }
+                }),
+                raw: "{}".into(),
+                received_at: "2026-05-15T00:00:02Z".into(),
+            })
+        else {
+            panic!("second avatar update should still produce an output");
+        };
+        assert_eq!(second.persistence.friend_log_upserts.len(), 1);
+        assert_eq!(
+            second.persistence.friend_log_upserts[0].avatar_url,
+            "https://images.example/avatar-2.png"
+        );
+        assert!(!second.projection.friend_log_changed);
     }
 
     #[test]

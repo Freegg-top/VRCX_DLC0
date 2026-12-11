@@ -45,6 +45,26 @@ function FriendLogPageBody({ embedded }: { embedded: boolean }) {
         rows.searchMode ||
         filters.selectedTypes.length > 0 ||
         Boolean(filters.targetUser);
+    const hiddenNewRows = rows.hiddenNewRows ?? null;
+    const hasPageFilters =
+        filters.selectedTypes.length > 0 ||
+        Boolean(filters.targetUser) ||
+        Boolean(filters.searchQuery) ||
+        Boolean(filters.dateFrom) ||
+        Boolean(filters.dateTo);
+    // 「清除筛选」只会让被页面筛选挡住的行露出来；仅被「隐藏删除好友」偏好挡住的行
+    // 只提示、不替用户改偏好。
+    const hiddenByPageFilters = hiddenNewRows
+        ? hiddenNewRows.total - hiddenNewRows.hiddenByHideUnfriends
+        : 0;
+    const canClearFilters = hasPageFilters && hiddenByPageFilters > 0;
+
+    function clearFilters() {
+        filters.setSelectedTypes([]);
+        filters.setTargetUser(null);
+        filters.clearSearch();
+        filters.setDateRange('', '');
+    }
 
     return (
         <PageScaffold embedded={embedded}>
@@ -73,6 +93,37 @@ function FriendLogPageBody({ embedded }: { embedded: boolean }) {
                 onRefresh={filters.refreshFriendLog}
                 table={table}
             />
+
+            {hiddenNewRows ? (
+                <div
+                    className="text-content-tertiary flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-1 text-xs"
+                    data-testid="friend-log-hidden-rows-hint"
+                >
+                    <span>
+                        {t('view.friend_log.hidden_new_rows.title', {
+                            count: hiddenNewRows.total
+                        })}
+                    </span>
+                    {hiddenNewRows.hiddenByHideUnfriends > 0 ? (
+                        <span>
+                            {t('view.friend_log.hidden_new_rows.unfriend', {
+                                count: hiddenNewRows.hiddenByHideUnfriends
+                            })}
+                        </span>
+                    ) : null}
+                    {canClearFilters ? (
+                        <Button
+                            type="button"
+                            variant="link"
+                            size="sm"
+                            className="h-auto px-0 text-xs"
+                            onClick={clearFilters}
+                        >
+                            {t('common.actions.clear')}
+                        </Button>
+                    ) : null}
+                </div>
+            ) : null}
 
             <PageBody>
                 {isLoading ? (
@@ -140,12 +191,7 @@ function FriendLogPageBody({ embedded }: { embedded: boolean }) {
                             <Button
                                 type="button"
                                 variant="link"
-                                onClick={() => {
-                                    filters.setSelectedTypes([]);
-                                    filters.setTargetUser(null);
-                                    filters.clearSearch();
-                                    filters.setDateRange('', '');
-                                }}
+                                onClick={clearFilters}
                             >
                                 {t('common.actions.clear')}
                             </Button>

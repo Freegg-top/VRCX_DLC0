@@ -321,7 +321,13 @@ pub(crate) fn apply_friend_roster_baseline_sync_outcome(
 
 #[derive(Default)]
 pub(crate) struct FriendRosterReconcileOutcome {
+    /// 名册（`{prefix}_friend_log_current`）有行被写入 / 更新：驱动名册刷新、
+    /// friend number 同步等既有行为。头像 / 档案-only 变化也属于这一类。
     pub(crate) changed: bool,
+    /// 历史表（`{prefix}_friend_log_history`）真的新增了行：只有它驱动
+    /// 好友日志红点与好友日志页刷新。首次初始化 / 头像-only / 档案-only
+    /// 都只是名册变更，不会置位。
+    pub(crate) history_changed: bool,
     pub(crate) feed_entries: Vec<FeedLiveEntry>,
 }
 
@@ -398,6 +404,8 @@ fn init_friend_roster_records(
             }
             FriendRosterReconcileOutcome {
                 changed: true,
+                // 首次初始化用 replace 重建名册，不写任何历史行：只是名册变更。
+                history_changed: false,
                 feed_entries: Vec::new(),
             }
         }
@@ -554,6 +562,7 @@ pub(crate) fn reconcile_friend_roster_records(
         return match store.write_realtime_batch(&OwnerId::new(user_id), &batch) {
             Ok(counts) => FriendRosterReconcileOutcome {
                 changed: counts.affected_count > 0,
+                history_changed: counts.friend_log_history_count > 0,
                 feed_entries,
             },
             Err(error) => {
@@ -568,6 +577,7 @@ pub(crate) fn reconcile_friend_roster_records(
     match store.write_realtime_batch(&OwnerId::new(user_id), &batch) {
         Ok(counts) => FriendRosterReconcileOutcome {
             changed: counts.affected_count > 0,
+            history_changed: counts.friend_log_history_count > 0,
             feed_entries: batch.feed_entries,
         },
         Err(error) => {

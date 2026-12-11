@@ -246,7 +246,8 @@ impl RealtimeHostRuntime {
                 let roster_order =
                     roster_order_from_friend_records(&pending_snapshot.friends_by_id);
                 let FriendRosterReconcileOutcome {
-                    changed: friend_log_changed,
+                    changed: friend_log_roster_changed,
+                    history_changed: friend_log_history_changed,
                     feed_entries,
                 } = reconcile_friend_roster_records(
                     self.deps.store.as_ref(),
@@ -268,7 +269,7 @@ impl RealtimeHostRuntime {
                         }
                     }
                 }
-                if let Some(numbers) = friend_log_changed
+                if let Some(numbers) = friend_log_roster_changed
                     .then(|| self.persisted_friend_numbers(&pending_snapshot.current_user_id))
                     .flatten()
                 {
@@ -284,7 +285,7 @@ impl RealtimeHostRuntime {
                         friend_count,
                     },
                     pending_snapshot,
-                    friend_log_changed,
+                    friend_log_history_changed,
                 ));
             };
             if active.session != requested_session
@@ -404,8 +405,9 @@ impl RealtimeHostRuntime {
         );
         drop(canonical_snapshot);
         let FriendRosterReconcileOutcome {
-            changed: friend_log_changed,
+            history_changed: friend_log_history_changed,
             feed_entries,
+            ..
         } = reconcile_outcome;
         self.apply_reconciled_friend_feed_entries_owned(
             &owner,
@@ -444,7 +446,7 @@ impl RealtimeHostRuntime {
 
         Ok(match final_snapshot {
             Some(snapshot) => {
-                FriendBaselineSyncOutcome::accepted(result, snapshot, friend_log_changed)
+                FriendBaselineSyncOutcome::accepted(result, snapshot, friend_log_history_changed)
             }
             None => FriendBaselineSyncOutcome::rejected(result),
         })

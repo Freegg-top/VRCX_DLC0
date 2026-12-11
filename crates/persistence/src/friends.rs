@@ -477,6 +477,15 @@ pub(crate) struct WrittenFriendLogCurrent {
     pub(crate) affected: u64,
 }
 
+/// 一次实时好友日志写库的行数口径。
+///
+/// `affected` 沿用历史行为（名册行 upsert/update + 历史行的总影响行数），
+/// `history` 只统计真正插入 `{prefix}_friend_log_history` 的行数。
+pub(crate) struct FriendLogWriteCounts {
+    pub(crate) affected: u64,
+    pub(crate) history: u64,
+}
+
 pub(crate) fn write_friend_log_current(
     tx: &mut DatabaseWriteTransaction<'_>,
     user_prefix: &str,
@@ -547,7 +556,7 @@ pub(crate) fn upsert_friend_log_current(
     tx: &mut DatabaseWriteTransaction<'_>,
     user_prefix: &str,
     entry: &FriendLogUpsert,
-) -> Result<u64, Error> {
+) -> Result<FriendLogWriteCounts, Error> {
     let Some(WrittenFriendLogCurrent {
         plan, mut affected, ..
     }) = write_friend_log_current(
@@ -564,35 +573,44 @@ pub(crate) fn upsert_friend_log_current(
         },
     )?
     else {
-        return Ok(0);
+        return Ok(FriendLogWriteCounts {
+            affected: 0,
+            history: 0,
+        });
     };
-    for history in &plan.history {
-        affected = affected.saturating_add(add_friend_log_history(
+    let mut history: u64 = 0;
+    for planned in &plan.history {
+        let written = add_friend_log_history(
             tx,
             user_prefix,
             &FriendLogHistoryEntry {
                 created_at: &entry.created_at,
-                entry_type: history.entry_type,
+                entry_type: planned.entry_type,
                 user_id: &plan.user_id,
                 display_name: &plan.display_name,
-                previous_display_name: &history.previous_display_name,
+                previous_display_name: &planned.previous_display_name,
                 trust_level: &plan.trust_level,
-                previous_trust_level: &history.previous_trust_level,
+                previous_trust_level: &planned.previous_trust_level,
                 friend_number: plan.friend_number,
             },
-        )?);
+        )?;
+        affected = affected.saturating_add(written);
+        history = history.saturating_add(written);
     }
-    Ok(affected)
+    Ok(FriendLogWriteCounts { affected, history })
 }
 
 pub(crate) fn delete_friend_log_current(
     tx: &mut DatabaseWriteTransaction<'_>,
     user_prefix: &str,
     entry: &FriendLogDelete,
-) -> Result<u64, Error> {
+) -> Result<FriendLogWriteCounts, Error> {
     let target_user_id = normalize_text(&entry.target_user_id);
     if target_user_id.is_empty() {
-        return Ok(0);
+        return Ok(FriendLogWriteCounts {
+            affected: 0,
+            history: 0,
+        });
     }
     let existing_rows = tx.execute(
         &format!(
@@ -604,15 +622,19 @@ pub(crate) fn delete_friend_log_current(
         .first()
         .map(|row| existing_friend_log_row(row))
     else {
-        return Ok(0);
+        return Ok(FriendLogWriteCounts {
+            affected: 0,
+            history: 0,
+        });
     };
     let deleted = tx.execute_non_query(
         &format!("DELETE FROM {user_prefix}_friend_log_current WHERE user_id = @user_id"),
         &ParamsBuilder::new().set("user_id", target_user_id).build(),
     )?;
     let mut affected = affected_count(deleted);
+    let mut history: u64 = 0;
     if deleted > 0 {
-        affected = affected.saturating_add(add_friend_log_history(
+        let written = add_friend_log_history(
             tx,
             user_prefix,
             &FriendLogHistoryEntry {
@@ -625,9 +647,11 @@ pub(crate) fn delete_friend_log_current(
                 previous_trust_level: "",
                 friend_number: existing.friend_number,
             },
-        )?);
+        )?;
+        affected = affected.saturating_add(written);
+        history = history.saturating_add(written);
     }
-    Ok(affected)
+    Ok(FriendLogWriteCounts { affected, history })
 }
 
 fn add_friend_log_history(

@@ -2136,6 +2136,12 @@
             },
             "empty": {
                 "no_friend_history_rows_match_the_current_filters": "Nenhum registro de histórico de amigos corresponde aos filtros atuais"
+            },
+            "hidden_new_rows": {
+                "title_one": "{count} entrada mais recente está oculta pelos filtros atuais",
+                "title_other": "{count} entradas mais recentes estão ocultas pelos filtros atuais",
+                "unfriend_one": "{count} delas é uma entrada de remoção de amigo oculta pela opção «Ocultar eventos de remoção de amigos»",
+                "unfriend_other": "{count} delas são entradas de remoção de amigo ocultas pela opção «Ocultar eventos de remoção de amigos»"
             }
         },
         "moderation": {

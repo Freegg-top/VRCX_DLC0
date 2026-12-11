@@ -2126,6 +2126,10 @@
             },
             "empty": {
                 "no_friend_history_rows_match_the_current_filters": "現在のフィルターに一致するフレンドログはありません"
+            },
+            "hidden_new_rows": {
+                "title_other": "新しい記録 {count} 件が現在のフィルターで非表示になっています",
+                "unfriend_other": "そのうち {count} 件はフレンド削除の記録で、「フレンド削除イベントを非表示」設定により非表示になっています"
             }
         },
         "moderation": {
