@@ -1010,9 +1010,20 @@ async fn presence_snapshot_tracks_own_events_and_clears_on_stop() {
         .expect("enable switch");
 
     assert!(harness.runtime.start_account(OWNER));
+    // 等待条件必须覆盖内容：只等「快照存在」时，高负载下可能先拿到连接建立时
+    // 建的空快照（location 为空），下面的断言就会偶发失败（全量并行跑时出现过）。
     wait_until(
-        || harness.runtime.presence_snapshot(OWNER).is_some(),
-        "connected presence snapshot",
+        || {
+            harness
+                .runtime
+                .presence_snapshot(OWNER)
+                .is_some_and(|presence| {
+                    presence.state == "online"
+                        && presence.location == "wrld_1:1"
+                        && presence.world_id == "wrld_1"
+                })
+        },
+        "connected presence snapshot with own location",
     )
     .await;
 
