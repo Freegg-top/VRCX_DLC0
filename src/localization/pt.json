@@ -3165,6 +3165,20 @@
                 },
                 "module_on": "Ligado",
                 "module_off": "Desativado"
+            },
+            "marketplace": {
+                "vrchat_store": "VRChat Store",
+                "vrchat_store_description": "Browse the official VRChat store and buy items with your VRC Credits.",
+                "search_placeholder": "Search store",
+                "credits": "{credits}V",
+                "refresh_tooltip": "Refresh store",
+                "days_left": "{days}d left",
+                "buy": "Buy",
+                "purchase_confirm": "Purchase {name} for {price} VRC Credits? VRC Credits are purchased with real money and this purchase cannot be reversed.",
+                "purchase_success": "Purchase successful",
+                "purchase_failed": "Purchase failed",
+                "failed_to_load": "Couldn't load the store",
+                "empty": "Nothing for sale here"
             }
         },
         "profile": {
@@ -3764,6 +3778,10 @@
                         "tts_enabled_preview": "Texto para voz de notificações ativado",
                         "tts_voice_preview": "Voz de texto para voz selecionada",
                         "tts_test_failed": "Não foi possível reproduzir o texto para voz"
+                    },
+                    "inventory_notifications": {
+                        "free_store_item_notifications": "Free Store Items",
+                        "free_store_item_notifications_description": "Notify when a new free item is available in the store."
                     }
                 }
             },
@@ -7410,6 +7428,15 @@
                 "background_opacity": "Profile background opacity",
                 "background_opacity_description": "1 shows the profile background fully, 0 hides it behind the card."
             }
+        },
+        "free_store_item_dialog": {
+            "header": "Free Store Items",
+            "description": "These free items are available in the VRChat store.",
+            "dont_show_again": "Don't show this again",
+            "close": "Close",
+            "claim": "Claim All",
+            "claim_success": "Claimed {count} free item(s)",
+            "claim_failed": "Couldn't claim the free items"
         }
     },
     "confirm": {

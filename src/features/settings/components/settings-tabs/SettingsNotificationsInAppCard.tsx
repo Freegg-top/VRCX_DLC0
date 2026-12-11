@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { SettingsCard } from '@/components/layout/SettingsCard';
+import { useConfigBoolPreference } from '@/lib/useConfigPreference';
 import type { NotificationLayout } from '@/state/shellStore';
 import {
     Select,
@@ -40,6 +41,10 @@ export function SettingsNotificationsInAppCard({
     onFriendLogNotificationDotChange
 }: SettingsNotificationsInAppCardProps) {
     const { t } = useTranslation();
+    // 机器级偏好：不进 preferencesStore，直接读写配置键并广播
+    // `vrcx:preference-changed`（免费商店物品提示侧靠该广播感知翻转）。
+    const [freeStoreItemNotifications, setFreeStoreItemNotifications] =
+        useConfigBoolPreference('VRCX_freeStoreItemNotifications', true);
     const notificationLayoutItems = notificationLayoutOptions.map(
         ([value, labelKey]) => ({
             value,
@@ -144,6 +149,21 @@ export function SettingsNotificationsInAppCard({
                 <Switch
                     checked={prefs.friendLogNotificationDot}
                     onCheckedChange={onFriendLogNotificationDotChange}
+                />
+            </Field>
+
+            <Field
+                settingId="notifications.in-app.free-store-items"
+                label={t(
+                    'view.settings.notifications.notifications.inventory_notifications.free_store_item_notifications'
+                )}
+                description={t(
+                    'view.settings.notifications.notifications.inventory_notifications.free_store_item_notifications_description'
+                )}
+            >
+                <Switch
+                    checked={freeStoreItemNotifications}
+                    onCheckedChange={setFreeStoreItemNotifications}
                 />
             </Field>
         </SettingsCard>

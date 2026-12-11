@@ -41,6 +41,7 @@ type ToolDialogHostKey =
     | 'editInviteMessagesOpen'
     | 'moderationReportsOpen'
     | 'purchaseHistoryOpen'
+    | 'vrchatStoreOpen'
     | 'llmEndpointsOpen'
     | 'profileBackupOpen'
     | 'offlineRecordOpen';
@@ -73,6 +74,7 @@ const toolDialogHostMap: Record<ToolDialogKey, ToolDialogHostKey> = {
     'edit-invite-messages': 'editInviteMessagesOpen',
     'moderation-reports': 'moderationReportsOpen',
     'purchase-history': 'purchaseHistoryOpen',
+    'vrchat-store': 'vrchatStoreOpen',
     'llm-endpoints': 'llmEndpointsOpen',
     'profile-backup': 'profileBackupOpen',
     'offline-record': 'offlineRecordOpen'

@@ -18,6 +18,8 @@ import { VrcNotificationCenterHost } from '@/features/notifications/VrcNotificat
 import { PrivacyLockDialogHost } from '@/features/privacy-lock/PrivacyLockDialogHost';
 import { PrivacyLockOverlay } from '@/features/privacy-lock/PrivacyLockOverlay';
 import { CommunityThemeUpdateToastHost } from '@/features/themes/CommunityThemeUpdateToastHost';
+import { FreeStoreItemNoticeHost } from '@/features/vrchat-store/free-store/FreeStoreItemNoticeHost';
+import { VrchatStoreDialogHost } from '@/features/vrchat-store/VrchatStoreDialogHost';
 
 export function GlobalHosts() {
     return (
@@ -42,6 +44,9 @@ export function GlobalHosts() {
             <AnnualRecapHost />
             <PrivacyLockDialogHost />
             <PrivacyLockOverlay />
+            {/* 商城 / 免费物品提示：对话框本体在 features 里（components 禁止 import features）。 */}
+            <VrchatStoreDialogHost />
+            <FreeStoreItemNoticeHost />
         </>
     );
 }

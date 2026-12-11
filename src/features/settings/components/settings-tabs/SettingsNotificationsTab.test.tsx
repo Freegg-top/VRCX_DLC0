@@ -1,8 +1,27 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    waitFor
+} from '@testing-library/react';
 import type { ComponentProps, PropsWithChildren, ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const configMocks = vi.hoisted(() => ({
+    getBool: vi.fn(),
+    setBool: vi.fn()
+}));
+
+// 应用内卡片里的机器级偏好开关（免费商店物品提示）走 configRepository。
+vi.mock('@/repositories/configRepository', () => ({
+    default: {
+        getBool: configMocks.getBool,
+        setBool: configMocks.setBool
+    }
+}));
 
 vi.mock('@/ui/shadcn/select', () => {
     type SelectProps = PropsWithChildren<{
@@ -210,6 +229,13 @@ const activityWindowFiltersLabel =
 describe('SettingsNotificationsTab', () => {
     afterEach(cleanup);
 
+    beforeEach(() => {
+        configMocks.getBool.mockReset();
+        configMocks.setBool.mockReset();
+        configMocks.getBool.mockResolvedValue(true);
+        configMocks.setBool.mockResolvedValue(null);
+    });
+
     it('sends a test notification from its settings field', () => {
         const props = createProps();
         render(<SettingsNotificationsTab {...props} />);
@@ -386,6 +412,38 @@ describe('SettingsNotificationsTab', () => {
         );
         expect(screen.getByPlaceholderText(previewPlaceholder)).toBeTruthy();
         expect(screen.getByRole('button', { name: playLabel })).toBeTruthy();
+    });
+
+    it('defaults the free store item toggle to enabled and writes the config key back', async () => {
+        const props = createProps();
+        render(<SettingsNotificationsTab {...props} />);
+
+        const freeStoreLabel =
+            'view.settings.notifications.notifications.inventory_notifications.free_store_item_notifications';
+        const field = document.querySelector(
+            `[data-field-label="${freeStoreLabel}"]`
+        );
+        expect(field).not.toBeNull();
+        expect(field?.getAttribute('data-field-disabled')).toBe('false');
+
+        await waitFor(() =>
+            expect(configMocks.getBool).toHaveBeenCalledWith(
+                'VRCX_freeStoreItemNotifications',
+                true
+            )
+        );
+
+        const toggle = field?.querySelector(
+            'input[type="checkbox"]'
+        ) as HTMLInputElement;
+        expect(toggle).toBeInstanceOf(HTMLInputElement);
+        expect(toggle.checked).toBe(true);
+
+        fireEvent.click(toggle);
+        expect(configMocks.setBool).toHaveBeenCalledWith(
+            'VRCX_freeStoreItemNotifications',
+            false
+        );
     });
 });
 

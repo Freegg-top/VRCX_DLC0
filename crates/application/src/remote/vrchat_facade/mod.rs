@@ -9,9 +9,10 @@ mod search;
 mod tools;
 mod users;
 
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 
-use vrcx_0_application_core::{Result, RuntimeAuthScope};
+use vrcx_0_application_core::{ConfigStore, Result, RuntimeAuthScope};
 use vrcx_0_application_realtime::RealtimeHostRuntime;
 use vrcx_0_contracts::vrchat_api::{VrchatRequest, VrchatResponse, VrchatScope};
 use vrcx_0_core::OwnerId;
@@ -32,6 +33,13 @@ pub struct VrchatRemoteFacade {
     realtime: Arc<RealtimeHostRuntime>,
     auth_scope: RuntimeAuthScope,
     acting: Arc<dyn ActingAccountClient>,
+    /// 配置存储（免费商店失败列表等旧版配置键）；宿主未装配时相关命令明确报错。
+    config: Option<Arc<dyn ConfigStore>>,
+    /// 免费商店物品的会话内去重（旧版 `shownFreeListingIds`）：键 = 账号 id。
+    ///
+    /// 旧版是进程内 Set，重启后会重新提示；这里保持同样的口径，
+    /// 但按账号分桶以适配多账号（同进程内不同账号互不影响）。
+    shown_free_listing_ids: Arc<Mutex<HashMap<String, HashSet<String>>>>,
 }
 
 impl VrchatRemoteFacade {
@@ -52,7 +60,15 @@ impl VrchatRemoteFacade {
             realtime,
             auth_scope,
             acting,
+            config: None,
+            shown_free_listing_ids: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    /// 装配配置存储端口（免费商店检查 / 失败列表持久化）。
+    pub fn with_config_store(mut self, config: Arc<dyn ConfigStore>) -> Self {
+        self.config = Some(config);
+        self
     }
 
     async fn execute(
@@ -87,7 +103,9 @@ impl VrchatRemoteFacade {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use vrcx_0_application_core::{RemoteMutationGate, RuntimeAuthScope};
+    use vrcx_0_application_core::{
+        ConfigStore, MemoryConfigStore, RemoteMutationGate, RuntimeAuthScope,
+    };
     use vrcx_0_application_realtime::test_support::{runtime_with_active_session, TestDir};
     use vrcx_0_contracts::vrchat_api::{VrchatRequest, VrchatScope};
     use vrcx_0_contracts::VrchatResponse;
@@ -122,6 +140,50 @@ mod tests {
                     data: "{}".into(),
                 })
             })
+        }
+    }
+
+    struct StubApiPort {
+        requests: Mutex<Vec<VrchatRequest>>,
+        handler: Box<dyn Fn(&VrchatRequest) -> VrchatResponse + Send + Sync>,
+    }
+
+    impl VrchatApiPort for StubApiPort {
+        fn execute(
+            &self,
+            _command: String,
+            _detail: String,
+            input: VrchatRequest,
+            _scope: VrchatScope,
+        ) -> VrchatApiFuture<'_> {
+            self.requests.lock().unwrap().push(input.clone());
+            let response = (self.handler)(&input);
+            Box::pin(async move { Ok(response) })
+        }
+    }
+
+    struct StubActing {
+        requests: Mutex<Vec<(String, VrchatRequest)>>,
+        handler: Box<dyn Fn(&VrchatRequest) -> VrchatResponse + Send + Sync>,
+    }
+
+    impl ActingAccountClient for StubActing {
+        fn send<'a>(
+            &'a self,
+            acting_user_id: &'a OwnerId,
+            request: VrchatRequest,
+            _scope: VrchatScope,
+        ) -> ActingAccountFuture<'a> {
+            self.requests
+                .lock()
+                .unwrap()
+                .push((acting_user_id.as_str().to_string(), request.clone()));
+            let response = (self.handler)(&request);
+            Box::pin(async move { Ok(response) })
+        }
+
+        fn endpoint(&self, _acting_user_id: &OwnerId) -> vrcx_0_application_core::Result<String> {
+            Ok("https://api.example.test/api/1".into())
         }
     }
 
@@ -317,6 +379,293 @@ mod tests {
         }
     }
 
+    fn fixture_with_stub(
+        name: &str,
+        handler: impl Fn(&VrchatRequest) -> VrchatResponse + Send + Sync + 'static,
+        config: Arc<MemoryConfigStore>,
+    ) -> (TestDir, VrchatRemoteFacade, Arc<StubApiPort>) {
+        let (dir, runtime, _) = runtime_with_active_session(name).expect("realtime test runtime");
+        let auth_scope = RuntimeAuthScope::new();
+        auth_scope.set("usr_main", "https://api.vrchat.cloud/api/1");
+        let port = Arc::new(StubApiPort {
+            requests: Mutex::new(Vec::new()),
+            handler: Box::new(handler),
+        });
+        let acting = Arc::new(FakeActing {
+            requests: Mutex::new(Vec::new()),
+        });
+        let api = VrchatApiRuntime::new(
+            auth_scope.clone(),
+            Arc::new(RemoteMutationGate::default()),
+            port.clone(),
+        );
+        let facade = VrchatRemoteFacade::new(
+            api,
+            Arc::new(PassthroughMediaUpload),
+            Arc::new(EmptyPrintFavorites),
+            Arc::new(EmptyProfileBio),
+            Arc::clone(runtime.runtime()),
+            auth_scope,
+            acting,
+        )
+        .with_config_store(config);
+        (dir, facade, port)
+    }
+
+    fn fixture_with_acting_stub(
+        name: &str,
+        handler: impl Fn(&VrchatRequest) -> VrchatResponse + Send + Sync + 'static,
+        config: Arc<MemoryConfigStore>,
+    ) -> (
+        TestDir,
+        VrchatRemoteFacade,
+        Arc<RecordingApiPort>,
+        Arc<StubActing>,
+    ) {
+        let (dir, runtime, _) = runtime_with_active_session(name).expect("realtime test runtime");
+        let auth_scope = RuntimeAuthScope::new();
+        auth_scope.set("usr_main", "https://api.vrchat.cloud/api/1");
+        let port = Arc::new(RecordingApiPort::default());
+        let acting = Arc::new(StubActing {
+            requests: Mutex::new(Vec::new()),
+            handler: Box::new(handler),
+        });
+        let api = VrchatApiRuntime::new(
+            auth_scope.clone(),
+            Arc::new(RemoteMutationGate::default()),
+            port.clone(),
+        );
+        let facade = VrchatRemoteFacade::new(
+            api,
+            Arc::new(PassthroughMediaUpload),
+            Arc::new(EmptyPrintFavorites),
+            Arc::new(EmptyProfileBio),
+            Arc::clone(runtime.runtime()),
+            auth_scope,
+            acting.clone(),
+        )
+        .with_config_store(config);
+        (dir, facade, port, acting)
+    }
+
+    #[tokio::test]
+    async fn free_store_check_fetches_shelves_purchases_and_persisted_failures() {
+        let config = Arc::new(MemoryConfigStore::default());
+        config
+            .set_json(
+                "VRCX_failedFreeListingIds_usr_main",
+                &serde_json::json!(["prod_failed"]),
+            )
+            .unwrap();
+        let handler = |request: &VrchatRequest| -> VrchatResponse {
+            let path = request.path.as_deref().unwrap_or_default();
+            let data = match path {
+                "economy/store/shelves" => serde_json::json!([{
+                    "id": "shl_1",
+                    "listings": [
+                        {
+                            "id": "prod_free",
+                            "active": true,
+                            "priceTokens": 0,
+                            "vrcPlusDiscountPrice": null,
+                            "productIds": []
+                        },
+                        {
+                            "id": "prod_owned",
+                            "active": true,
+                            "priceTokens": 0,
+                            "productIds": []
+                        },
+                        {
+                            "id": "prod_failed",
+                            "active": true,
+                            "priceTokens": 0,
+                            "productIds": []
+                        },
+                        {
+                            "id": "prod_paid",
+                            "active": true,
+                            "priceTokens": 10,
+                            "productIds": []
+                        }
+                    ]
+                }])
+                .to_string(),
+                "economy/purchases" => serde_json::json!([{
+                    "purchaseActive": true,
+                    "buyerId": "usr_main",
+                    "listingId": "prod_owned",
+                    "products": []
+                }])
+                .to_string(),
+                _ if path.starts_with("profile/") => serde_json::json!({
+                    "id": "usr_main",
+                    "tags": ["system_supporter"]
+                })
+                .to_string(),
+                _ => "{}".to_string(),
+            };
+            VrchatResponse { status: 200, data }
+        };
+        let (_dir, facade, port) =
+            fixture_with_stub("facade-free-store-check", handler, Arc::clone(&config));
+
+        let first = facade.free_store_listings_check(None).await.unwrap();
+        assert_eq!(first.owner_user_id.as_str(), "usr_main");
+        assert!(first.vrc_plus);
+        assert_eq!(first.listings.len(), 1);
+        assert_eq!(
+            first.listings[0].get("id").and_then(|id| id.as_str()),
+            Some("prod_free")
+        );
+
+        // 3 个货架请求 + 1 页 purchases + 1 次 VRC+ profile。
+        let requests = port.requests.lock().unwrap();
+        assert_eq!(requests.len(), 5);
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|request| request.path.as_deref() == Some("economy/store/shelves"))
+                .count(),
+            3
+        );
+        assert!(requests.iter().any(|request| {
+            request.path.as_deref() == Some("economy/purchases")
+                && request
+                    .query_params
+                    .as_ref()
+                    .and_then(|params| params.get("buyerId"))
+                    == Some(&serde_json::json!("usr_main"))
+        }));
+        drop(requests);
+
+        // 失败列表按旧版配置键持久化（去重 + 忽略空 id）。
+        let added = facade
+            .add_free_store_listing_failures(
+                vec!["prod_free".into(), "prod_extra".into(), " ".into()],
+                None,
+            )
+            .unwrap();
+        assert_eq!(added, 2);
+        assert_eq!(
+            config
+                .get_json("VRCX_failedFreeListingIds_usr_main", serde_json::json!([]))
+                .unwrap(),
+            serde_json::json!(["prod_failed", "prod_free", "prod_extra"])
+        );
+
+        // 会话内去重：同一进程里第二次检查不会重复返回。
+        let second = facade.free_store_listings_check(None).await.unwrap();
+        assert!(second.listings.is_empty());
+    }
+
+    #[tokio::test]
+    async fn free_store_check_with_acting_identity_uses_the_isolated_client_and_owner_keys() {
+        let config = Arc::new(MemoryConfigStore::default());
+        config
+            .set_json(
+                "VRCX_failedFreeListingIds_usr_other",
+                &serde_json::json!(["prod_blocked"]),
+            )
+            .unwrap();
+        let handler = |request: &VrchatRequest| -> VrchatResponse {
+            let path = request.path.as_deref().unwrap_or_default();
+            let data = match path {
+                "economy/store/shelves" => serde_json::json!([{
+                    "id": "shl_other",
+                    "listings": [
+                        {
+                            "id": "prod_free_other",
+                            "active": true,
+                            "priceTokens": 0,
+                            "vrcPlusDiscountPrice": null,
+                            "productIds": []
+                        },
+                        {
+                            "id": "prod_blocked",
+                            "active": true,
+                            "priceTokens": 0,
+                            "productIds": []
+                        },
+                        {
+                            "id": "prod_owned_other",
+                            "active": true,
+                            "priceTokens": 0,
+                            "productIds": []
+                        }
+                    ]
+                }])
+                .to_string(),
+                "economy/purchases" => serde_json::json!([{
+                    "purchaseActive": true,
+                    "buyerId": "usr_other",
+                    "listingId": "prod_owned_other",
+                    "products": []
+                }])
+                .to_string(),
+                _ if path.starts_with("profile/") => serde_json::json!({
+                    "id": "usr_other",
+                    "tags": []
+                })
+                .to_string(),
+                _ => "{}".to_string(),
+            };
+            VrchatResponse { status: 200, data }
+        };
+        let (_dir, facade, port, acting) = fixture_with_acting_stub(
+            "facade-free-store-check-acting",
+            handler,
+            Arc::clone(&config),
+        );
+        let owner = OwnerId::new("usr_other");
+
+        let output = facade
+            .free_store_listings_check(Some(&owner))
+            .await
+            .unwrap();
+        assert_eq!(output.owner_user_id.as_str(), "usr_other");
+        assert!(!output.vrc_plus);
+        assert_eq!(output.listings.len(), 1);
+        assert_eq!(
+            output.listings[0].get("id").and_then(|id| id.as_str()),
+            Some("prod_free_other")
+        );
+
+        // 主会话零请求；全部走副账号隔离客户端，且 buyerId 锁定为副账号。
+        assert!(port.requests.lock().unwrap().is_empty());
+        let requests = acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 5);
+        assert!(requests
+            .iter()
+            .all(|(acting_id, _)| acting_id == "usr_other"));
+        assert!(requests.iter().any(|(_, request)| {
+            request.path.as_deref() == Some("economy/purchases")
+                && request
+                    .query_params
+                    .as_ref()
+                    .and_then(|params| params.get("buyerId"))
+                    == Some(&serde_json::json!("usr_other"))
+        }));
+        drop(requests);
+
+        // 失败列表写到副账号自己的旧版配置键。
+        facade
+            .add_free_store_listing_failures(vec!["prod_free_other".into()], Some(&owner))
+            .unwrap();
+        assert_eq!(
+            config
+                .get_json("VRCX_failedFreeListingIds_usr_other", serde_json::json!([]))
+                .unwrap(),
+            serde_json::json!(["prod_blocked", "prod_free_other"])
+        );
+        assert_eq!(
+            config
+                .get_json("VRCX_failedFreeListingIds_usr_main", serde_json::json!([]))
+                .unwrap(),
+            serde_json::json!([])
+        );
+    }
+
     #[tokio::test]
     async fn calendar_discover_with_acting_identity_uses_the_isolated_client() {
         let fixture = fixture("facade-calendar-discover-acting");
@@ -367,6 +716,89 @@ mod tests {
         let requests = fixture.acting.requests.lock().unwrap();
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].0, "usr_other");
+    }
+
+    #[tokio::test]
+    async fn store_shelves_with_acting_identity_uses_the_isolated_client() {
+        let fixture = fixture("facade-store-shelves-acting");
+        let owner = OwnerId::new("usr_other");
+        fixture
+            .facade
+            .store_shelves("esto_1".into(), Some(&owner))
+            .await
+            .unwrap();
+        // 缺省身份仍然走主会话（零回归）。
+        fixture
+            .facade
+            .store_shelves("esto_1".into(), None)
+            .await
+            .unwrap();
+
+        assert_eq!(fixture.port.requests.lock().unwrap().len(), 1);
+        let requests = fixture.acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+        assert_eq!(requests[0].1.path.as_deref(), Some("economy/store/shelves"));
+    }
+
+    #[tokio::test]
+    async fn purchase_listing_with_acting_identity_uses_the_isolated_client() {
+        let fixture = fixture("facade-purchase-listing-acting");
+        let owner = OwnerId::new("usr_other");
+        fixture
+            .facade
+            .purchase_listing("prod_1".into(), 0, 1, Some(&owner))
+            .await
+            .unwrap();
+        fixture
+            .facade
+            .purchase_listing("prod_1".into(), 0, 1, None)
+            .await
+            .unwrap();
+
+        assert_eq!(fixture.port.requests.lock().unwrap().len(), 1);
+        let requests = fixture.acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+        assert_eq!(
+            requests[0].1.path.as_deref(),
+            Some("economy/purchase/listing")
+        );
+        assert_eq!(requests[0].1.method.as_deref(), Some("POST"));
+    }
+
+    #[tokio::test]
+    async fn acting_purchases_and_balance_lock_the_owner_identity() {
+        let fixture = fixture("facade-store-account-data-acting");
+        let owner = OwnerId::new("usr_other");
+
+        fixture
+            .facade
+            .economy_purchases("usr_main".into(), 50, 0, Some(&owner))
+            .await
+            .unwrap();
+        fixture
+            .facade
+            .economy_balance("usr_main".into(), Some(&owner))
+            .await
+            .unwrap();
+
+        assert!(fixture.port.requests.lock().unwrap().is_empty());
+        let requests = fixture.acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].0, "usr_other");
+        assert_eq!(
+            requests[0]
+                .1
+                .query_params
+                .as_ref()
+                .and_then(|params| params.get("buyerId")),
+            Some(&serde_json::json!("usr_other"))
+        );
+        assert_eq!(
+            requests[1].1.path.as_deref(),
+            Some("user/usr%5Fother/economy/balance")
+        );
     }
 
     #[tokio::test]

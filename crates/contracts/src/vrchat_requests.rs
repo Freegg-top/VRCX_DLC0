@@ -1,5 +1,6 @@
 use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
 use vrcx_0_core::friends::UserStatus;
+use vrcx_0_core::json::RawJson;
 use vrcx_0_core::OwnerId;
 
 fn deserialize_optional_nonnegative_i32<'de, D>(
@@ -1219,6 +1220,26 @@ pub struct CurrentUserUpdateRequest {
     pub has_discord_friends_opt_out: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_filters: Option<Vec<ContentFilter>>,
+}
+
+/// 免费商店物品检查结果（`app__vrchat_economy_free_store_listings_check`）。
+///
+/// `listings` 是本次**新发现**的免费 listing 原始对象（字段名与 VRChat
+/// 响应一致，前端可直接取 `id` / `displayName` / `subtitle` /
+/// `imageId` / `imageUrl` 等），已按旧版口径排除：
+/// - 非 active / 非免费（含 VRC+ 折扣价判定）；
+/// - 已拥有（listingId 命中，或 listing 的全部 productIds 均已拥有）；
+/// - 本会话已提示过（后端进程内去重）；
+/// - 曾领取失败（`VRCX_failedFreeListingIds_<owner>` 持久化去重）；
+/// - 属于另一个免费 bundle listing 的子项。
+///
+/// `ownerUserId` / `vrcPlus` 用于前端把对话框归到正确账号并解释折扣价。
+#[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FreeStoreListingsCheckOutput {
+    pub owner_user_id: OwnerId,
+    pub vrc_plus: bool,
+    pub listings: Vec<RawJson>,
 }
 
 #[cfg(test)]

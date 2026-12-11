@@ -32,6 +32,7 @@ export type ToolDialogKey =
     | 'edit-invite-messages'
     | 'moderation-reports'
     | 'purchase-history'
+    | 'vrchat-store'
     | 'llm-endpoints'
     | 'profile-backup'
     | 'offline-record';
@@ -339,6 +340,16 @@ const toolDefinitions: ToolDefinition[] = [
         navEligible: true,
         requiredCapability: 'gameProcessMonitor',
         action: { type: 'route', routeName: 'chatbox' }
+    },
+    {
+        key: 'vrchat-store',
+        category: 'vrchat',
+        iconKey: 'store',
+        navIcon: 'lucide:Boxes',
+        titleKey: 'view.tools.marketplace.vrchat_store',
+        descriptionKey: 'view.tools.marketplace.vrchat_store_description',
+        navEligible: true,
+        action: { type: 'dialog', dialogKey: 'vrchat-store' }
     },
     {
         key: 'app-launcher',

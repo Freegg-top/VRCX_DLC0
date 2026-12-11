@@ -185,7 +185,10 @@ pub(crate) fn build_remote_runtimes(
         Arc::clone(runtime.realtime_runtime()),
         context.auth_scope().clone(),
         Arc::clone(&acting),
-    );
+    )
+    // 免费商店检查 / 失败列表：走旧版配置键，只使用 application-core 的
+    // ConfigStore 端口（桌面宿主不直连 persistence）。
+    .with_config_store(context.config_store());
     let vrchat_config = VrchatConfigRuntime::new(
         vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT.into(),
         Arc::new(vrcx_0_outbound_adapters::VrchatConfigAdapter::new(

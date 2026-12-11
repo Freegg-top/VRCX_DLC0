@@ -50,6 +50,7 @@ export const TELEMETRY_TOOL_KEYS = [
     'info-push',
     'emoji-slots',
     'sticker-slots',
+    'vrchat-store',
     'my-groups',
     'offline-record',
     'discord-names',

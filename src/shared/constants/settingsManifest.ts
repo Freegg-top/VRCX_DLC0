@@ -636,6 +636,16 @@ defineCard(
             labelKey:
                 'view.settings.appearance.friend_log.show_notification_dot',
             prefKey: 'friendLogNotificationDot'
+        },
+        {
+            // 免费商店物品提示走 useConfigBoolPreference（配置键
+            // VRCX_freeStoreItemNotifications，默认 true），不进 preferencesStore，
+            // 所以不登记 prefKey（与 media.stickers.show-vrc-stickers 同口径）。
+            key: 'free-store-items',
+            labelKey:
+                'view.settings.notifications.notifications.inventory_notifications.free_store_item_notifications',
+            descriptionKey:
+                'view.settings.notifications.notifications.inventory_notifications.free_store_item_notifications_description'
         }
     ]
 );

@@ -3325,6 +3325,20 @@
                 },
                 "module_on": "已开启",
                 "module_off": "已关闭"
+            },
+            "marketplace": {
+                "vrchat_store": "VRChat 商店",
+                "vrchat_store_description": "浏览 VRChat 官方商店并用 VRC 点数购买物品。",
+                "search_placeholder": "搜索商店",
+                "credits": "{credits}V",
+                "refresh_tooltip": "刷新商店",
+                "days_left": "还剩 {days} 天",
+                "buy": "购买",
+                "purchase_confirm": "确认以 {price} VRC 点数购买「{name}」吗？VRC 点数需用真实货币购买，购买后无法退款。",
+                "purchase_success": "购买成功",
+                "purchase_failed": "购买失败",
+                "failed_to_load": "无法加载商店",
+                "empty": "这里没有在售商品"
             }
         },
         "profile": {
@@ -3924,6 +3938,10 @@
                         "tts_enabled_preview": "通知文字转语音已开启",
                         "tts_voice_preview": "已选择通知 TTS 语音",
                         "tts_test_failed": "无法播放文字转语音"
+                    },
+                    "inventory_notifications": {
+                        "free_store_item_notifications": "免费商店物品",
+                        "free_store_item_notifications_description": "当商店中有新的免费物品时进行通知。"
                     }
                 }
             },
@@ -7619,6 +7637,15 @@
                 "background_opacity": "资料背景透明度",
                 "background_opacity_description": "1 = 背景完全透出，0 = 完全被卡片遮住。"
             }
+        },
+        "free_store_item_dialog": {
+            "header": "免费商店物品",
+            "description": "这些物品可以在 VRChat 商店免费领取。",
+            "dont_show_again": "不再提示",
+            "close": "关闭",
+            "claim": "领取全部",
+            "claim_success": "已领取 {count} 个免费物品",
+            "claim_failed": "无法领取免费物品"
         }
     },
     "confirm": {

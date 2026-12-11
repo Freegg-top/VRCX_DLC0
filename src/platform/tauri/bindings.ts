@@ -2468,25 +2468,78 @@ export const commands = {
             'app__vrchat_economy_licensed_avatars_get',
             { input, actingUserId }
         ),
-    appVrchatEconomyPurchasesGet: (input: VrchatEconomyPurchasesInput) =>
+    appVrchatEconomyPurchasesGet: (
+        input: VrchatEconomyPurchasesInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_economy_purchases_get',
-            { input }
+            { input, actingUserId }
         ),
     appVrchatEconomyTransactionsGet: (input: VrchatEconomyTransactionsInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_economy_transactions_get',
             { input }
         ),
-    appVrchatEconomyBalanceGet: (input: VrchatEconomyUserInput) =>
+    appVrchatEconomyBalanceGet: (
+        input: VrchatEconomyUserInput,
+        actingUserId: OwnerId | null
+    ) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_economy_balance_get',
-            { input }
+            { input, actingUserId }
         ),
     appVrchatEconomyStoreGet: (input: VrchatEconomyStoreInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_economy_store_get',
             { input }
+        ),
+    /**
+     *  商城货架（`GET economy/store/shelves`，旧版 VRChatStore 页逐店铺调用）。
+     *
+     *  `acting_user_id` 为 Some(其他已保存账号) 时以该账号隔离客户端执行。
+     */
+    appVrchatEconomyStoreShelvesGet: (
+        input: VrchatEconomyStoreShelvesInput,
+        actingUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<HttpApiExecuteResponse>(
+            'app__vrchat_economy_store_shelves_get',
+            { input, actingUserId }
+        ),
+    /**
+     *  购买 listing（`POST economy/purchase/listing`，写操作）。
+     *
+     *  `totalPrice` 传前端展示价（VRC+ 折扣后），免费领取传 0；
+     *  `acting_user_id` 为 Some(其他账号) 时以该账号隔离客户端执行。
+     */
+    appVrchatEconomyPurchaseListingPost: (
+        input: VrchatEconomyPurchaseListingInput,
+        actingUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<HttpApiExecuteResponse>(
+            'app__vrchat_economy_purchase_listing_post',
+            { input, actingUserId }
+        ),
+    /**
+     *  免费商店物品检查（旧版 `checkFreeStoreItems` 的后端口径）。
+     *
+     *  返回本次新发现、尚未拥有且未提示过的免费 listing；失败列表读取
+     *  `VRCX_failedFreeListingIds_<owner>`，会话内去重由后端进程保存。
+     */
+    appVrchatEconomyFreeStoreListingsCheck: (actingUserId: OwnerId | null) =>
+        __TAURI_INVOKE<FreeStoreListingsCheckOutput>(
+            'app__vrchat_economy_free_store_listings_check',
+            { actingUserId }
+        ),
+    /**  追加免费商店领取失败的 listing id（旧版 `addFailedFreeListingIds`）。 */
+    appVrchatEconomyFreeStoreListingFailuresAdd: (
+        input: VrchatEconomyFreeListingFailuresInput,
+        actingUserId: OwnerId | null
+    ) =>
+        __TAURI_INVOKE<number>(
+            'app__vrchat_economy_free_store_listing_failures_add',
+            { input, actingUserId }
         ),
     appVrchatToolsGroupCalendarEventGet: (
         input: VrchatToolsCalendarEventInput
@@ -6239,6 +6292,26 @@ export type FileMetadataOutput = {
     avatarName: string | null;
 };
 
+/**
+ *  免费商店物品检查结果（`app__vrchat_economy_free_store_listings_check`）。
+ *
+ *  `listings` 是本次**新发现**的免费 listing 原始对象（字段名与 VRChat
+ *  响应一致，前端可直接取 `id` / `displayName` / `subtitle` /
+ *  `imageId` / `imageUrl` 等），已按旧版口径排除：
+ *  - 非 active / 非免费（含 VRC+ 折扣价判定）；
+ *  - 已拥有（listingId 命中，或 listing 的全部 productIds 均已拥有）；
+ *  - 本会话已提示过（后端进程内去重）；
+ *  - 曾领取失败（`VRCX_failedFreeListingIds_<owner>` 持久化去重）；
+ *  - 属于另一个免费 bundle listing 的子项。
+ *
+ *  `ownerUserId` / `vrcPlus` 用于前端把对话框归到正确账号并解释折扣价。
+ */
+export type FreeStoreListingsCheckOutput = {
+    ownerUserId: OwnerId;
+    vrcPlus: boolean;
+    listings: RawJson[];
+};
+
 /**  好友的模型页：懒探测后的单条删除状态。 */
 export type FriendAvatarDeletedStatus = {
     /**  探测键：avatarId（avtr_…）或 fileId（file_…），取决于当时可用的信号。 */
@@ -9955,9 +10028,23 @@ export type VrchatCurrentUserUpdateInput = {
     actingUserId?: OwnerId | null;
 };
 
+/**  免费商店领取失败列表追加（旧版 `addFailedFreeListingIds`）。 */
+export type VrchatEconomyFreeListingFailuresInput = {
+    listingIds?: string[];
+};
+
 export type VrchatEconomyPageInput = {
     n: number;
     offset?: number;
+};
+
+/**  `POST economy/purchase/listing`：旧版请求体 `{ listingId, totalPrice, quantity }`。 */
+export type VrchatEconomyPurchaseListingInput = {
+    listingId: string;
+    /**  展示价（VRC+ 折扣后的价格）；免费领取传 0。 */
+    totalPrice: number;
+    /**  旧版固定 1；缺省即 1，0 / 负数会被拒绝。 */
+    quantity?: number;
 };
 
 export type VrchatEconomyPurchasesInput = {
@@ -9967,6 +10054,11 @@ export type VrchatEconomyPurchasesInput = {
 };
 
 export type VrchatEconomyStoreInput = {
+    storeId: string;
+};
+
+/**  `GET economy/store/shelves`：旧版商城页逐店铺拉取货架。 */
+export type VrchatEconomyStoreShelvesInput = {
     storeId: string;
 };
 

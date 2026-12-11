@@ -104,11 +104,15 @@ async function getPurchases({
             collectPages(PURCHASE_PAGE_SIZE, async (offset) =>
                 records<EconomyPurchaseRecord>(
                     unwrapVrchatResponse<unknown>(
-                        await commands.appVrchatEconomyPurchasesGet({
-                            buyerId: userId,
-                            n: PURCHASE_PAGE_SIZE,
-                            offset
-                        }),
+                        await commands.appVrchatEconomyPurchasesGet(
+                            {
+                                buyerId: userId,
+                                n: PURCHASE_PAGE_SIZE,
+                                offset
+                            },
+                            // 聚焦非活跃账号时以该账号读购买记录；null = 主会话。
+                            resolveActingUserId() ?? null
+                        ),
                         'economy/purchases'
                     ).json
                 )
@@ -186,7 +190,11 @@ export function economyBalanceQueryOptions(userId: string) {
         queryKey: queryKeys.economyBalance(userId, DEFAULT_VRCHAT_API_ENDPOINT),
         queryFn: async (): Promise<number | null> => {
             const json = unwrapVrchatResponse<unknown>(
-                await commands.appVrchatEconomyBalanceGet({ userId }),
+                await commands.appVrchatEconomyBalanceGet(
+                    { userId },
+                    // 聚焦非活跃账号时以该账号读余额；null = 主会话。
+                    resolveActingUserId() ?? null
+                ),
                 `user/${encodeURIComponent(userId)}/economy/balance`
             ).json;
             const balance = isRecord(json) ? Number(json.balance) : NaN;

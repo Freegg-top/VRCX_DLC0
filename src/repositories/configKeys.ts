@@ -201,6 +201,9 @@ export const ConfigKeys = defineConfigKeys({
     notificationIconDot: { type: 'bool', default: true },
     taskbarIconDot: { type: 'bool', default: true },
     showPostUpdateChangelogToast: { type: 'bool', default: true },
+    // 旧版 VRCX_freeStoreItemNotifications：免费商店物品提示（登录后 60 秒首查、之后每 3 小时）。
+    // 关闭时不调用检查命令；由 false 变 true 时立即检查。
+    freeStoreItemNotifications: { type: 'bool', default: true },
     xsNotifications: { type: 'bool', default: false },
     ovrtHudNotifications: { type: 'bool', default: false },
     ovrtWristNotifications: { type: 'bool', default: false },

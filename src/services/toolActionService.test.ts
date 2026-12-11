@@ -27,6 +27,8 @@ vi.mock('@/services/telemetry/telemetryToolUsage', () => ({
     recordToolOpen
 }));
 
+import { useRuntimeStore } from '@/state/runtimeStore';
+
 import { triggerToolByKey } from './toolActionService';
 
 describe('tool action telemetry', () => {
@@ -44,6 +46,19 @@ describe('tool action telemetry', () => {
         expect(recordToolOpen).toHaveBeenCalledWith('inventory');
         expect(recordRecentToolOpen).toHaveBeenCalledWith('inventory');
         expect(navigate).toHaveBeenCalledWith('/tools/inventory');
+    });
+
+    it('opens the VRChat store dialog host', async () => {
+        await triggerToolByKey('vrchat-store', {
+            navigate,
+            t: (key) => key
+        });
+
+        expect(recordToolOpen).toHaveBeenCalledWith('vrchat-store');
+        expect(useRuntimeStore.getState().systemHosts.vrchatStoreOpen).toBe(
+            true
+        );
+        expect(navigate).not.toHaveBeenCalled();
     });
 
     it('does not record unknown or unavailable tools', async () => {
