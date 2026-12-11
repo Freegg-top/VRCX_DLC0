@@ -3672,8 +3672,8 @@
                     "show_notification_dot": "Zobrazit oznamovací tečku záznamu přátel"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "Zobrazit odznak společných přátel",
-                    "show_mutual_friends_badge_description": "Zobrazuje, kolik společných přátel a skupin máte s hráči v aktuální instanci. Požadavky jsou omezeny rychlostí a ukládány do mezipaměti."
+                    "show_mutual_friends_badge": "Zobrazit odznak společných skupin",
+                    "show_mutual_friends_badge_description": "Zobrazuje, kolik společných skupin máte s hráči v aktuální instanci. Požadavky jsou omezeny rychlostí a ukládány do mezipaměti."
                 }
             },
             "notifications": {
@@ -4371,7 +4371,6 @@
                 "hide": "Skrýt"
             },
             "mutual_badges": {
-                "mutual_friends": "{count} společných přátel",
                 "mutual_groups": "{count} společných skupin"
             }
         },

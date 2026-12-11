@@ -29,14 +29,14 @@ function runAttempt(): void {
         return;
     }
     const id = ++attemptId;
-    useAnnualRecapStore.getState().startLoading();
+    useAnnualRecapStore.getState().startLoading(owner);
     buildAnnualRecap(owner, Date.now(), false).then(
         (data) => {
             if (id !== attemptId) {
                 return;
             }
             failures = 0;
-            useAnnualRecapStore.getState().finishLoading(data);
+            useAnnualRecapStore.getState().finishLoading(owner, data);
             if (!data) {
                 schedule(ANNUAL_RECAP_EMPTY_RECHECK_MS);
             }
@@ -105,7 +105,7 @@ export async function regenerateAnnualRecap(): Promise<boolean> {
         }
         failures = 0;
         releaseRecapAssets();
-        useAnnualRecapStore.getState().finishLoading(data);
+        useAnnualRecapStore.getState().finishLoading(owner, data);
         return true;
     } catch (error) {
         if (id !== attemptId) {

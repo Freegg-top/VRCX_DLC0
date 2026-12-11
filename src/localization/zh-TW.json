@@ -3803,8 +3803,8 @@
                     "show_notification_dot": "顯示好友紀錄通知紅點"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "顯示共同好友徽章",
-                    "show_mutual_friends_badge_description": "在目前房間的玩家列表中顯示與你的共同好友和共同群組數量。查詢已限速並快取。"
+                    "show_mutual_friends_badge": "顯示共同群組徽章",
+                    "show_mutual_friends_badge_description": "在目前房間的玩家列表中顯示與你的共同群組數量。查詢已限速並快取。"
                 }
             },
             "notifications": {
@@ -4502,7 +4502,6 @@
                 "hide": "隱藏"
             },
             "mutual_badges": {
-                "mutual_friends": "{count} 位共同好友",
                 "mutual_groups": "{count} 個共同群組"
             }
         },

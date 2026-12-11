@@ -7,13 +7,20 @@ type AnnualRecapStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
 type AnnualRecapStoreState = {
     status: AnnualRecapStatus;
     data: AnnualRecapView | null;
+    /**
+     * 这份数据属于哪个账号（预热 / 重新生成时盖章）。
+     *
+     * 与 `data` 同生共死：切换聚焦时 `reset()` 一起清空，
+     * 界面上的「这是谁的回顾」只认这个章，不现算聚焦态。
+     */
+    ownerUserId: string;
     assetsReady: boolean;
     notified: boolean;
     promptOpen: boolean;
     overlayOpen: boolean;
     regenerating: boolean;
-    startLoading(): void;
-    finishLoading(data: AnnualRecapView | null): void;
+    startLoading(ownerUserId: string): void;
+    finishLoading(ownerUserId: string, data: AnnualRecapView | null): void;
     failLoading(): void;
     reset(): void;
     setAssetsReady(ready: boolean): void;
@@ -27,18 +34,23 @@ export const useAnnualRecapStore = create<AnnualRecapStoreState>(
     (set, get) => ({
         status: 'idle',
         data: null,
+        ownerUserId: '',
         assetsReady: false,
         notified: false,
         promptOpen: false,
         overlayOpen: false,
         regenerating: false,
-        startLoading() {
-            set({ status: get().data ? 'ready' : 'loading' });
+        startLoading(ownerUserId) {
+            set({
+                status: get().data ? 'ready' : 'loading',
+                ownerUserId
+            });
         },
-        finishLoading(data) {
+        finishLoading(ownerUserId, data) {
             set({
                 status: data ? 'ready' : 'empty',
                 data,
+                ownerUserId,
                 assetsReady: false,
                 notified: data?.notified ?? false
             });
@@ -50,6 +62,7 @@ export const useAnnualRecapStore = create<AnnualRecapStoreState>(
             set({
                 status: 'idle',
                 data: null,
+                ownerUserId: '',
                 assetsReady: false,
                 notified: false,
                 promptOpen: false,

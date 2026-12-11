@@ -12,7 +12,6 @@ import {
     StarIcon,
     TimerOffIcon,
     UserIcon,
-    UsersIcon,
     VolumeXIcon,
     type LucideIcon
 } from 'lucide-react';
@@ -265,29 +264,6 @@ export function playerListIconWeight(row: PlayerListRow): number {
     return value;
 }
 
-function MutualFriendsBadge({ row }: { row: AppRow<PlayerListRow> }) {
-    const { t } = useTranslation();
-    const badge = row.original.mutualBadges;
-    if (!badge || badge.friends <= 0) {
-        return null;
-    }
-    return (
-        <PlayerFlag
-            Icon={UsersIcon}
-            label={t('view.player_list.mutual_badges.mutual_friends', {
-                count: badge.friends
-            })}
-            className="text-muted-foreground"
-            iconClassName="size-3.5"
-            suffix={
-                <span className="font-mono text-[10px] leading-none tabular-nums">
-                    {badge.friends}
-                </span>
-            }
-        />
-    );
-}
-
 function MutualGroupsBadge({ row }: { row: AppRow<PlayerListRow> }) {
     const { t } = useTranslation();
     const badge = row.original.mutualBadges;
@@ -397,7 +373,6 @@ function PlayerIconCell({ row }: { row: AppRow<PlayerListRow> }) {
                     filled
                 />
             ) : null}
-            {!row.original.isFriend ? <MutualFriendsBadge row={row} /> : null}
             {!row.original.isFriend ? <MutualGroupsBadge row={row} /> : null}
             {row.original.ageVerified ? (
                 <PlayerFlag

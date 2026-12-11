@@ -117,6 +117,45 @@ describe('annual recap warm-up', () => {
         expect(useAnnualRecapStore.getState().data?.year).toBe(2026);
     });
 
+    it('stamps the owner on the loaded data', async () => {
+        build.mockResolvedValue(recap(2026));
+        startAnnualRecapWarmup('usr_a');
+        expect(useAnnualRecapStore.getState().ownerUserId).toBe('');
+
+        await vi.advanceTimersByTimeAsync(ANNUAL_RECAP_START_DELAY_MS);
+        expect(useAnnualRecapStore.getState().ownerUserId).toBe('usr_a');
+    });
+
+    it('drops the loaded recap as soon as the owner changes', async () => {
+        build.mockResolvedValue(recap(2026));
+        startAnnualRecapWarmup('usr_a');
+        await vi.advanceTimersByTimeAsync(ANNUAL_RECAP_START_DELAY_MS);
+        useAnnualRecapStore.getState().setOverlayOpen(true);
+        useAnnualRecapStore.getState().setPromptOpen(true);
+
+        startAnnualRecapWarmup('usr_b');
+
+        // 同步作废：不留一帧上一个账号的回顾。
+        expect(useAnnualRecapStore.getState().data).toBeNull();
+        expect(useAnnualRecapStore.getState().ownerUserId).toBe('');
+        expect(useAnnualRecapStore.getState().status).toBe('idle');
+        expect(useAnnualRecapStore.getState().overlayOpen).toBe(false);
+        expect(useAnnualRecapStore.getState().promptOpen).toBe(false);
+    });
+
+    it('stops without warming up when there is no owner', async () => {
+        build.mockResolvedValue(recap(2026));
+        startAnnualRecapWarmup('usr_a');
+        await vi.advanceTimersByTimeAsync(ANNUAL_RECAP_START_DELAY_MS);
+
+        startAnnualRecapWarmup('');
+        build.mockClear();
+        await vi.advanceTimersByTimeAsync(ANNUAL_RECAP_START_DELAY_MS);
+
+        expect(build).not.toHaveBeenCalled();
+        expect(useAnnualRecapStore.getState().data).toBeNull();
+    });
+
     it('checks again later when there is no data yet', async () => {
         build.mockResolvedValueOnce(null).mockResolvedValueOnce(recap(2026));
         startAnnualRecapWarmup('usr_a');

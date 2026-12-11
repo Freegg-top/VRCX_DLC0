@@ -3671,8 +3671,8 @@
                     "show_notification_dot": "Показывать индикатор уведомлений журнала друзей"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "Показывать значок общих друзей",
-                    "show_mutual_friends_badge_description": "Показывает, сколько общих друзей и групп у вас с игроками текущего инстанса. Запросы ограничены по частоте и кэшируются."
+                    "show_mutual_friends_badge": "Показывать значок общих групп",
+                    "show_mutual_friends_badge_description": "Показывает, сколько общих групп у вас с игроками текущего инстанса. Запросы ограничены по частоте и кэшируются."
                 }
             },
             "notifications": {
@@ -4370,7 +4370,6 @@
                 "hide": "Скрыть"
             },
             "mutual_badges": {
-                "mutual_friends": "{count} общих друзей",
                 "mutual_groups": "{count} общих групп"
             }
         },

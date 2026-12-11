@@ -15,8 +15,7 @@ import { useNavigate } from 'react-router';
 import { commands } from '@/platform/tauri/bindings';
 import {
     convertFileUrlToImageUrl,
-    openExternalLink,
-    userImage
+    openExternalLink
 } from '@/services/entityMediaService';
 import { openFileSelectorDialog } from '@/services/shellIntegrationService';
 import { readFileAsBase64 } from '@/shared/utils/imageUpload';
@@ -24,6 +23,7 @@ import { useRuntimeStore } from '@/state/runtimeStore';
 
 import { formatRecapCount, formatRecapTenths } from './annualRecapFormat';
 import { ANNUAL_RECAP_NS } from './annualRecapI18n';
+import { useAnnualRecapOwnerProfile } from './annualRecapOwner';
 import { delay } from './AnnualRecapPageKit';
 import type { RecapPageProps } from './AnnualRecapPages';
 import { useRecapPhotoUrls } from './annualRecapPhotos';
@@ -184,16 +184,15 @@ export function RecapSummaryPage({
     const canvasRefs = useRef<
         Partial<Record<ShareCardTemplate, HTMLCanvasElement>>
     >({});
-    const snapshot = useRuntimeStore((state) => state.auth.currentUserSnapshot);
     const screenshotsReadable = useRuntimeStore(
         (state) => state.hostCapabilities.screenshotCache?.available === true
     );
-    const avatarUrl =
-        userImage(snapshot, AVATAR_RESOLUTION) ||
-        convertFileUrlToImageUrl(
-            snapshot?.userIcon || snapshot?.currentAvatarThumbnailImageUrl,
-            AVATAR_RESOLUTION
-        );
+    // 分享卡上的头像必须是**这份回顾**的账号（聚焦账号优先），不是会话账号。
+    const owner = useAnnualRecapOwnerProfile();
+    const avatarUrl = convertFileUrlToImageUrl(
+        owner.avatarUrl,
+        AVATAR_RESOLUTION
+    );
     const candidates = useMemo(() => photoCandidates(data), [data]);
     const [template, setTemplate] = useState<ShareCardTemplate>('avatar');
     const [selectedPath, setSelectedPath] = useState(candidates[0] ?? '');

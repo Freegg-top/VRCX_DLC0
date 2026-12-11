@@ -3572,8 +3572,8 @@
                     "show_notification_dot": "친구 기록 알림 점 표시"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "공통 친구 배지 표시",
-                    "show_mutual_friends_badge_description": "현재 인스턴스의 플레이어와 공유하는 공통 친구 수와 공통 그룹 수를 표시합니다. 요청은 속도 제한되며 캐시됩니다."
+                    "show_mutual_friends_badge": "공통 그룹 배지 표시",
+                    "show_mutual_friends_badge_description": "현재 인스턴스의 플레이어와 공유하는 공통 그룹 수를 표시합니다. 요청은 속도 제한되며 캐시됩니다."
                 }
             },
             "notifications": {
@@ -4271,7 +4271,6 @@
                 "hide": "숨기기"
             },
             "mutual_badges": {
-                "mutual_friends": "공통 친구 {count}명",
                 "mutual_groups": "공통 그룹 {count}개"
             }
         },

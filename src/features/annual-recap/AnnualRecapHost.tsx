@@ -1,10 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountAvatar } from '@/components/accounts/AccountAvatar';
 import { commands } from '@/platform/tauri/bindings';
 import { maximizeWindow } from '@/platform/tauri/webview';
 import { toast } from '@/services/toastService';
-import { useRuntimeStore } from '@/state/runtimeStore';
 import { Button } from '@/ui/shadcn/button';
 import {
     Dialog,
@@ -17,6 +17,10 @@ import {
 
 import { formatRecapFullDate } from './annualRecapFormat';
 import { ANNUAL_RECAP_NS } from './annualRecapI18n';
+import {
+    useAnnualRecapOwnerProfile,
+    useAnnualRecapOwnerUserId
+} from './annualRecapOwner';
 import { isWindowSmallForRecap } from './annualRecapStage';
 import { useAnnualRecapStore } from './annualRecapStore';
 import {
@@ -62,6 +66,35 @@ function LazyAnnualRecapOverlay() {
     ) : null;
 }
 
+function RecapOwnerRow() {
+    const { t } = useTranslation(ANNUAL_RECAP_NS);
+    const profile = useAnnualRecapOwnerProfile();
+    if (!profile.userId) {
+        return null;
+    }
+    return (
+        <div
+            className="flex items-center gap-2 text-sm"
+            data-recap-owner={profile.userId}
+        >
+            {/* 不传 showMark：头像与名字都在，回顾里不出现多账号的盾牌角标。 */}
+            {profile.account ? (
+                <AccountAvatar
+                    account={profile.account}
+                    identity={profile.identity}
+                    size={20}
+                />
+            ) : null}
+            <span className="text-muted-foreground shrink-0">
+                {t('owner.label')}
+            </span>
+            <span className="min-w-0 truncate font-medium">
+                {profile.displayName}
+            </span>
+        </div>
+    );
+}
+
 function AnnualRecapPrompt() {
     const { t } = useTranslation(ANNUAL_RECAP_NS);
     const open = useAnnualRecapStore((state) => state.promptOpen);
@@ -73,6 +106,7 @@ function AnnualRecapPrompt() {
     const regenerating = useAnnualRecapStore((state) => state.regenerating);
     const setPromptOpen = useAnnualRecapStore((state) => state.setPromptOpen);
     const setOverlayOpen = useAnnualRecapStore((state) => state.setOverlayOpen);
+    const { displayName } = useAnnualRecapOwnerProfile();
     const [small, setSmall] = useState(false);
 
     useEffect(() => {
@@ -136,7 +170,12 @@ function AnnualRecapPrompt() {
                 <DialogHeader>
                     <DialogTitle>
                         {ready
-                            ? t('prompt.title', { year })
+                            ? displayName
+                                ? t('prompt.title_for', {
+                                      name: displayName,
+                                      year
+                                  })
+                                : t('prompt.title', { year })
                             : t('title_bar_label')}
                     </DialogTitle>
                     <DialogDescription>
@@ -149,6 +188,7 @@ function AnnualRecapPrompt() {
                                 : t('prompt.loading')}
                     </DialogDescription>
                 </DialogHeader>
+                <RecapOwnerRow />
                 {ready && small ? (
                     <p className="text-muted-foreground text-sm">
                         {t('prompt.window_hint')}
@@ -216,8 +256,11 @@ function AnnualRecapPrompt() {
     );
 }
 
-function useReadyToast(ownerUserId: string) {
+function useReadyToast() {
     const { t } = useTranslation(ANNUAL_RECAP_NS);
+    // 账号取自数据上的章：提示说的是「这份数据」的账号，绝不会是别的账号。
+    const ownerUserId = useAnnualRecapStore((state) => state.ownerUserId);
+    const { displayName } = useAnnualRecapOwnerProfile();
     const year = useAnnualRecapStore((state) =>
         state.status === 'ready' &&
         state.assetsReady &&
@@ -235,7 +278,9 @@ function useReadyToast(ownerUserId: string) {
         toast.add({
             id: READY_TOAST_ID,
             type: 'info',
-            title: t('prompt.title', { year }),
+            title: displayName
+                ? t('prompt.title_for', { name: displayName, year })
+                : t('prompt.title', { year }),
             description: t('prompt.footnote'),
             timeout: 0,
             position: 'bottom-right',
@@ -270,16 +315,17 @@ function useReadyToast(ownerUserId: string) {
             shown.replaced = true;
             toast.close(READY_TOAST_ID);
         };
-    }, [ownerUserId, t, year]);
+    }, [displayName, ownerUserId, t, year]);
 }
 
 export function AnnualRecapHost() {
-    const ownerUserId = useRuntimeStore((state) => state.auth.currentUserId);
+    // 聚焦账号优先，否则会话账号；聚合态为空串（不预热、不提示）。
+    const ownerUserId = useAnnualRecapOwnerUserId();
 
     useEffect(() => {
-        startAnnualRecapWarmup(ownerUserId ?? '');
+        startAnnualRecapWarmup(ownerUserId);
     }, [ownerUserId]);
-    useReadyToast(ownerUserId ?? '');
+    useReadyToast();
 
     return (
         <>

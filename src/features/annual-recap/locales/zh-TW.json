@@ -1,7 +1,11 @@
 {
     "title_bar_label": "年度回顧",
+    "owner": {
+        "label": "帳號"
+    },
     "prompt": {
         "title": "{year} 年度回顧已準備好",
+        "title_for": "{name} 的 {year} 年度回顧已準備好",
         "meta": "大約 2 分鐘",
         "loading": "正在整理你的這一年。第一次要先整理截圖，可能需要幾分鐘，準備好後會通知你。",
         "empty": "今年還沒有任何紀錄。",

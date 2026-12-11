@@ -3645,8 +3645,8 @@
                     "show_notification_dot": "Benachrichtigungspunkt für Freundesverlauf anzeigen"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "Abzeichen für gemeinsame Freunde anzeigen",
-                    "show_mutual_friends_badge_description": "Zeigt an, wie viele gemeinsame Freunde und Gruppen du mit den Spielern der aktuellen Instanz teilst. Anfragen sind ratenlimitiert und werden zwischengespeichert."
+                    "show_mutual_friends_badge": "Abzeichen für gemeinsame Gruppen anzeigen",
+                    "show_mutual_friends_badge_description": "Zeigt an, wie viele gemeinsame Gruppen du mit den Spielern der aktuellen Instanz teilst. Anfragen sind ratenlimitiert und werden zwischengespeichert."
                 }
             },
             "notifications": {
@@ -4344,7 +4344,6 @@
                 "hide": "Ausblenden"
             },
             "mutual_badges": {
-                "mutual_friends": "{count} gemeinsame Freunde",
                 "mutual_groups": "{count} gemeinsame Gruppen"
             }
         },

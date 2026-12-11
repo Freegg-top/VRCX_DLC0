@@ -3632,8 +3632,8 @@
                     "show_notification_dot": "フレンドログの通知ドットを表示"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "共通フレンドのバッジを表示",
-                    "show_mutual_friends_badge_description": "現在のインスタンスのプレイヤーと共有する共通フレンド数と共通グループ数を表示します。リクエストはレート制限されキャッシュされます。"
+                    "show_mutual_friends_badge": "共通グループのバッジを表示",
+                    "show_mutual_friends_badge_description": "現在のインスタンスのプレイヤーと共有する共通グループ数を表示します。リクエストはレート制限されキャッシュされます。"
                 }
             },
             "notifications": {
@@ -4331,7 +4331,6 @@
                 "hide": "非表示"
             },
             "mutual_badges": {
-                "mutual_friends": "共通のフレンド {count} 人",
                 "mutual_groups": "共通のグループ {count} 個"
             }
         },

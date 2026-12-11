@@ -3100,8 +3100,8 @@
                     "show_notification_dot": "Afficher le point de notification de l'historique des amis"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "Afficher le badge d'amis en commun",
-                    "show_mutual_friends_badge_description": "Affiche le nombre d'amis et de groupes en commun avec les joueurs de l'instance actuelle. Les requêtes sont limitées et mises en cache."
+                    "show_mutual_friends_badge": "Afficher le badge de groupes en commun",
+                    "show_mutual_friends_badge_description": "Affiche le nombre de groupes en commun avec les joueurs de l'instance actuelle. Les requêtes sont limitées et mises en cache."
                 }
             },
             "notifications": {
@@ -3788,7 +3788,6 @@
                 "hide": "Masquer"
             },
             "mutual_badges": {
-                "mutual_friends": "{count} amis en commun",
                 "mutual_groups": "{count} groupes en commun"
             }
         },

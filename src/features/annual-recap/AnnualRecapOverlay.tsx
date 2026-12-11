@@ -11,8 +11,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { AccountAvatar } from '@/components/accounts/AccountAvatar';
 import type { AnnualRecapView } from '@/platform/tauri/bindings';
-import { useRuntimeStore } from '@/state/runtimeStore';
 import { Dialog, DialogPortal } from '@/ui/shadcn/dialog';
 
 import './annualRecap.css';
@@ -30,6 +30,7 @@ import {
     recapMusicCue,
     useRecapMusicTracks
 } from './AnnualRecapMusic';
+import { useAnnualRecapOwnerProfile } from './annualRecapOwner';
 import { RecapPausedContext } from './AnnualRecapPageKit';
 import {
     RecapBridgePeoplePage,
@@ -135,9 +136,11 @@ function useStageScale() {
 }
 
 function useWindowAway(): boolean {
-    const [away, setAway] = useState(
-        () => document.hidden || !document.hasFocus()
-    );
+    // 开场只看「窗口是否被隐藏」，不看焦点：回顾总是用户刚在应用里点开的，
+    // 正常情况下窗口有焦点；万一没有（焦点被别的窗口抢走 / 自动化驱动），
+    // 也不能以暂停态开场 —— 暂停会把入场动画冻在 opacity 0 上，舞台是空白的。
+    // 开场之后的失焦 / 隐藏照常暂停，不会背着用户把页面放完。
+    const [away, setAway] = useState(() => document.hidden);
     useEffect(() => {
         const update = () => {
             setAway(document.hidden || !document.hasFocus());
@@ -180,6 +183,38 @@ function RecapShapes({ shape }: { shape: RecapShape }) {
     );
 }
 
+/**
+ * 「这是谁的回顾」角标。
+ *
+ * 回顾的内容全是数字与图片，看不出是谁的；角标常驻舞台内的左上角
+ * （进度条下方），与右上角的暂停 / 静音按钮对称，不压任何一页的内容。
+ *
+ * 只带账号头像与显示名：不传 `showMark`，回顾里不出现多账号那套
+ * 「缩写 + 盾牌」的辨别角标。
+ */
+function RecapOwnerBadge() {
+    const { t } = useTranslation(ANNUAL_RECAP_NS);
+    const profile = useAnnualRecapOwnerProfile();
+    if (!profile.userId) {
+        return null;
+    }
+    return (
+        <div className="ar-owner" data-recap-owner={profile.userId}>
+            {profile.account ? (
+                <AccountAvatar
+                    account={profile.account}
+                    identity={profile.identity}
+                    size={20}
+                />
+            ) : null}
+            <span className="ar-owner-name">
+                <span className="sr-only">{t('owner.label')}</span>
+                {profile.displayName}
+            </span>
+        </div>
+    );
+}
+
 function RecapOverlayContent({
     data,
     onClose
@@ -201,9 +236,8 @@ function RecapOverlayContent({
         minMs: PRELOAD_MIN_MS,
         maxMs: PRELOAD_MAX_MS
     });
-    const displayName = useRuntimeStore(
-        (state) => state.auth.currentUserDisplayName
-    );
+    // 问候语与分享卡上的名字都必须是**这份数据**的账号（聚焦账号优先）。
+    const { displayName } = useAnnualRecapOwnerProfile();
     const [reducedMotion] = useState(prefersReducedMotion);
     const [index, setIndex] = useState(0);
     const [visit, setVisit] = useState(0);
@@ -224,7 +258,13 @@ function RecapOverlayContent({
     const page = pages[index];
     const duration = recapPageDurationMs(page, data);
     const waiting = index === 0 && !ready;
-    const paused = userPaused || away;
+    // 两档暂停：
+    // - `paused`（只有用户显式暂停）冻结当前页的入场动画与时间线；
+    // - `holding`（用户暂停 **或** 窗口失焦）只停自动翻页与音乐 —— 失焦时
+    //   当前页把入场演完再停，回来时看到的是完整的一页，而不是冻在
+    //   opacity 0 上的空白舞台。
+    const paused = userPaused;
+    const holding = userPaused || away;
     const lastIndex = pages.length - 1;
 
     const goTo = useCallback(
@@ -329,6 +369,7 @@ function RecapOverlayContent({
             className="ar-root"
             lang={i18n.resolvedLanguage}
             data-paused={paused || undefined}
+            data-hold={holding || undefined}
             data-waiting={waiting || undefined}
             style={
                 {
@@ -345,7 +386,7 @@ function RecapOverlayContent({
                 <RecapMusic
                     cue={recapMusicCue(pages, index, counting)}
                     tracks={musicTracks}
-                    playing={!paused}
+                    playing={!holding}
                     muted={muted}
                 />
             ) : null}
@@ -380,6 +421,9 @@ function RecapOverlayContent({
                             </div>
                         );
                     })}
+                    {/* 尾页不挂角标：三张分享卡上已经写着账号名与头像，
+                        角标会压住第一张卡的左上角。 */}
+                    {page === 'summary' ? null : <RecapOwnerBadge />}
                     <div
                         className="ar-progress"
                         hidden={page === 'intro'}
@@ -459,7 +503,7 @@ function RecapOverlayContent({
                                 ) : (
                                     <svg
                                         className="ar-music-eq size-5"
-                                        data-still={paused || undefined}
+                                        data-still={holding || undefined}
                                         viewBox="0 0 24 24"
                                         aria-hidden="true"
                                     >

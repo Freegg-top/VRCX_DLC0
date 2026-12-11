@@ -3645,8 +3645,8 @@
                     "show_notification_dot": "Mostrar ponto de notificação do Log de Amigos"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "Mostrar distintivo de amigos em comum",
-                    "show_mutual_friends_badge_description": "Mostra quantos amigos e grupos em comum você compartilha com os jogadores da instância atual. As consultas são limitadas e armazenadas em cache."
+                    "show_mutual_friends_badge": "Mostrar distintivo de grupos em comum",
+                    "show_mutual_friends_badge_description": "Mostra quantos grupos em comum você compartilha com os jogadores da instância atual. As consultas são limitadas e armazenadas em cache."
                 }
             },
             "notifications": {
@@ -4344,7 +4344,6 @@
                 "hide": "Ocultar"
             },
             "mutual_badges": {
-                "mutual_friends": "{count} amigos em comum",
                 "mutual_groups": "{count} grupos em comum"
             }
         },

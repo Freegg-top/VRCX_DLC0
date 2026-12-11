@@ -61,8 +61,8 @@ describe('usePlayerListColumns rank', () => {
     });
 });
 
-describe('mutual badges in the icon column', () => {
-    it('renders mutual friend and mutual group badges for non-friends with counts', () => {
+describe('mutual group badge in the icon column', () => {
+    it('renders only the mutual group badge for non-friends with counts', () => {
         renderIconCell({
             mutualBadges: { friends: 7, groups: 3, optedOut: false }
         });
@@ -70,27 +70,18 @@ describe('mutual badges in the icon column', () => {
         // 角标 tooltip 通过 aria-label 暴露（测试环境 t 返回键名），数字直接渲染
         expect(
             screen.getByLabelText(
-                'view.player_list.mutual_badges.mutual_friends'
-            )
-        ).toBeTruthy();
-        expect(
-            screen.getByLabelText(
                 'view.player_list.mutual_badges.mutual_groups'
             )
         ).toBeTruthy();
-        expect(screen.getByText('7')).toBeTruthy();
         expect(screen.getByText('3')).toBeTruthy();
+        // 共同好友角标已移除：好友数不渲染
+        expect(screen.queryByText('7')).toBeNull();
     });
 
-    it('hides zero-count badges and shows nothing without badge data', () => {
+    it('hides the zero-count badge and shows nothing without badge data', () => {
         renderIconCell({
             mutualBadges: { friends: 0, groups: 0, optedOut: false }
         });
-        expect(
-            screen.queryByLabelText(
-                'view.player_list.mutual_badges.mutual_friends'
-            )
-        ).toBeNull();
         expect(
             screen.queryByLabelText(
                 'view.player_list.mutual_badges.mutual_groups'
@@ -101,7 +92,7 @@ describe('mutual badges in the icon column', () => {
         renderIconCell({});
         expect(
             screen.queryByLabelText(
-                'view.player_list.mutual_badges.mutual_friends'
+                'view.player_list.mutual_badges.mutual_groups'
             )
         ).toBeNull();
     });

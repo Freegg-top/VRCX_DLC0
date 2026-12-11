@@ -3883,8 +3883,8 @@
                     "show_notification_dot": "Show Friend History Notification Dot"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "Show mutual friends badge",
-                    "show_mutual_friends_badge_description": "Show how many mutual friends and mutual groups you share with players in the current instance. Requests are rate-limited and cached."
+                    "show_mutual_friends_badge": "Show mutual groups badge",
+                    "show_mutual_friends_badge_description": "Show how many mutual groups you share with players in the current instance. Requests are rate-limited and cached."
                 }
             },
             "notifications": {
@@ -4584,7 +4584,6 @@
                 "hide": "Hide"
             },
             "mutual_badges": {
-                "mutual_friends": "{count} mutual friends",
                 "mutual_groups": "{count} mutual groups"
             }
         },

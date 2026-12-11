@@ -1,7 +1,11 @@
 {
     "title_bar_label": "Year in review",
+    "owner": {
+        "label": "Account"
+    },
     "prompt": {
         "title": "Your {year} in review is ready",
+        "title_for": "{name}'s {year} in review is ready",
         "meta": "Takes about two minutes",
         "loading": "Getting your year ready. The first time also sorts your screenshots, so it can take a few minutes. We'll let you know when it's ready.",
         "empty": "Nothing has been recorded this year yet.",
