@@ -378,7 +378,7 @@ mod tests {
     fn reads_image_files_as_base64_but_refuses_other_files() {
         let dir = temp_dir("file-base64");
         let image = dir.join("VRChat_photo.PNG");
-        let database = dir.join("VRCX-0.sqlite3");
+        let database = dir.join("VRCX_DLC0.sqlite3");
         std::fs::write(&image, b"png").unwrap();
         std::fs::write(&database, b"secret").unwrap();
 

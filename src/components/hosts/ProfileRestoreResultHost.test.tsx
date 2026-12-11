@@ -21,7 +21,7 @@ vi.mock('react-i18next', () => ({
             ({
                 'common.actions.close': 'Close',
                 'profile_backup.restore_failed_rolled_back':
-                    'VRCX-0 returned to the data from before the restore.',
+                    'VRCX_DLC0 returned to the data from before the restore.',
                 'profile_backup.restore_failed_title':
                     'The backup could not be restored',
                 'profile_backup.restore_failure.db_open_failed':
@@ -285,7 +285,7 @@ describe('ProfileRestoreResultHost', () => {
         ).toBeTruthy();
         expect(
             screen.getByText(
-                'VRCX-0 returned to the data from before the restore.'
+                'VRCX_DLC0 returned to the data from before the restore.'
             )
         ).toBeTruthy();
         expect(

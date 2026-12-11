@@ -155,7 +155,7 @@ pub(super) fn write_pax_archive(path: &Path, database: &[u8], manifest: &[u8]) {
     let encoder = zstd::stream::write::Encoder::new(File::create(path).unwrap(), 5).unwrap();
     let mut builder = Builder::new(encoder);
     builder
-        .append_pax_extensions([("path", b"../VRCX-0.sqlite3".as_slice())])
+        .append_pax_extensions([("path", b"../VRCX_DLC0.sqlite3".as_slice())])
         .unwrap();
     append_tar_entry(
         &mut builder,

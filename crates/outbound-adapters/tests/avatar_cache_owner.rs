@@ -50,7 +50,7 @@ fn public_avatar(name: &str) -> Value {
 #[test]
 fn favorite_avatar_snapshots_refresh_the_avatar_cache_owner() {
     let dir = TestDir::new("avatar-cache-owner-snapshot");
-    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap());
+    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap());
     let avatar_cache = AvatarCache::new(LocalAvatarCacheAdapter::new(
         Arc::clone(&db),
         Arc::new(WebClient::new(NoopWebClientPort)),

@@ -297,7 +297,7 @@ mod tests {
     #[test]
     fn list_returns_bios_and_links_for_the_owner() {
         let dir = TestDir::new("list");
-        let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap();
+        let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap();
         profile_bio_upsert(
             &db,
             &owner(),
@@ -330,7 +330,7 @@ mod tests {
     #[test]
     fn upsert_mark_checked_and_get_round_trip_per_owner() {
         let dir = TestDir::new("round-trip");
-        let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap();
+        let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap();
 
         assert_eq!(profile_bio_get(&db, &owner(), "usr_friend").unwrap(), None);
         profile_bio_upsert(
@@ -364,7 +364,7 @@ mod tests {
     #[test]
     fn next_stale_friend_prefers_never_checked_then_oldest_and_skips_fresh_rows() {
         let dir = TestDir::new("next-stale");
-        let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap();
+        let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap();
         add_friend(&db, "usr_fresh", 1);
         add_friend(&db, "usr_old", 2);
         add_friend(&db, "usr_new", 3);

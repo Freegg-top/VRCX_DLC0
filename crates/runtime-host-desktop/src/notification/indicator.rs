@@ -255,7 +255,7 @@ mod tests {
 
     fn fixture(name: &str) -> Fixture {
         let dir = TestDir::new(name);
-        let db = Arc::new(DatabaseService::new(&dir.0.join("VRCX-0.sqlite3")).unwrap());
+        let db = Arc::new(DatabaseService::new(&dir.0.join("VRCX_DLC0.sqlite3")).unwrap());
         let auth_scope = RuntimeAuthScope::new();
         let host = RuntimeHost::new();
         let indicator_slot = Arc::new(Mutex::new(None));

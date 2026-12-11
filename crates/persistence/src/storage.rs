@@ -171,8 +171,8 @@ mod tests {
     #[test]
     fn starts_clean_in_a_restored_profile_without_a_config_file() -> Result<(), Error> {
         let dir = TestDir::new("storage-restored-profile");
-        std::fs::write(dir.path.join("VRCX-0.sqlite3"), b"restored database")?;
-        let config_path = dir.path.join("VRCX-0.json");
+        std::fs::write(dir.path.join("VRCX_DLC0.sqlite3"), b"restored database")?;
+        let config_path = dir.path.join("VRCX_DLC0.json");
 
         let storage = StorageService::new(&config_path)?;
         assert_eq!(storage.get("VRCX_ProfileBackupAutoEnabled"), None);
@@ -193,7 +193,7 @@ mod tests {
     #[test]
     fn loads_and_flushes_daily_app_settings() -> Result<(), Error> {
         let dir = TestDir::new("storage-daily");
-        let config_path = dir.path.join("VRCX-0.json");
+        let config_path = dir.path.join("VRCX_DLC0.json");
         std::fs::write(
             &config_path,
             r#"{"VRCX_CloseToTray":"true","VRCX_ProxyServer":""}"#,
@@ -227,7 +227,7 @@ mod tests {
     #[test]
     fn keeps_a_corrupt_config_file_aside_instead_of_overwriting_it() -> Result<(), Error> {
         let dir = TestDir::new("storage-corrupt");
-        let config_path = dir.path.join("VRCX-0.json");
+        let config_path = dir.path.join("VRCX_DLC0.json");
         let truncated = br#"{"VRCX_CloseToTray":"true","VRCX_Prox"#;
         std::fs::write(&config_path, truncated)?;
 
@@ -238,7 +238,7 @@ mod tests {
         drop(storage);
 
         assert_eq!(
-            std::fs::read(dir.path.join("VRCX-0.json.corrupt"))?,
+            std::fs::read(dir.path.join("VRCX_DLC0.json.corrupt"))?,
             truncated
         );
         let reloaded = StorageService::new(&config_path)?;
@@ -252,7 +252,7 @@ mod tests {
     #[test]
     fn saving_replaces_the_file_without_leaving_a_temporary_copy() -> Result<(), Error> {
         let dir = TestDir::new("storage-atomic");
-        let config_path = dir.path.join("VRCX-0.json");
+        let config_path = dir.path.join("VRCX_DLC0.json");
         std::fs::write(&config_path, r#"{"VRCX_CloseToTray":"true"}"#)?;
 
         let storage = StorageService::new(&config_path)?;
@@ -263,7 +263,7 @@ mod tests {
         let names = std::fs::read_dir(&dir.path)?
             .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
             .collect::<Result<Vec<_>, _>>()?;
-        assert_eq!(names, vec!["VRCX-0.json".to_string()]);
+        assert_eq!(names, vec!["VRCX_DLC0.json".to_string()]);
         let saved: HashMap<String, String> =
             serde_json::from_str(&std::fs::read_to_string(&config_path)?)?;
         assert_eq!(

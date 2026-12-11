@@ -33,7 +33,7 @@ impl Drop for TestDir {
 
 fn test_db(name: &str) -> DatabaseService {
     let dir = TestDir::new(name);
-    DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap()
+    DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap()
 }
 
 /// 与旧版 feed_gps 落库一致的 ISO-8601 时间戳（相对现在偏移 N 天）。

@@ -75,7 +75,7 @@ fn leave_time_at(db: &DatabaseService, created_at: &str) -> i64 {
 
 fn cleanup_test_db(name: &str) -> Result<(TestDir, DatabaseService), Error> {
     let dir = TestDir::new(name);
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     Ok((dir, db))
 }
 
@@ -300,7 +300,7 @@ fn avatar_auto_cleanup_rolls_back_delete_when_completion_flag_fails() -> Result<
 #[test]
 fn repair_zero_copresence_durations_pairs_leave_with_join() -> Result<(), Error> {
     let dir = TestDir::new("gamelog-repair-durations");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     ensure_game_log_tables(&db)?;
 
     // Alice: real 40-minute session whose leave was written as time=0.
@@ -363,7 +363,7 @@ fn repair_zero_copresence_durations_pairs_leave_with_join() -> Result<(), Error>
 #[test]
 fn empty_leave_location_repair_restores_the_instance_the_session_started_in() -> Result<(), Error> {
     let dir = TestDir::new("gamelog-repair-empty-leave-location");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     ensure_game_log_tables(&db)?;
     for (created_at, location) in [
         ("2026-08-13T10:00:00.000Z", "wrld_a:1~friends(usr_x)"),
@@ -430,7 +430,7 @@ fn empty_leave_location_repair_restores_the_instance_the_session_started_in() ->
 fn empty_leave_location_repair_skips_a_previous_location_stay_that_ended_before_the_join(
 ) -> Result<(), Error> {
     let dir = TestDir::new("gamelog-repair-empty-leave-location-stale");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     ensure_game_log_tables(&db)?;
     for (created_at, location, time) in [
         ("2026-08-10T20:00:00.000Z", "wrld_old:1", 60 * 60 * 1000),
@@ -485,7 +485,7 @@ fn empty_leave_location_repair_skips_a_previous_location_stay_that_ended_before_
 fn empty_leave_location_repair_skips_when_the_matching_join_recorded_another_instance(
 ) -> Result<(), Error> {
     let dir = TestDir::new("gamelog-repair-empty-leave-location-join-conflict");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     ensure_game_log_tables(&db)?;
     db.execute_non_query(
         "INSERT INTO gamelog_location (created_at, location, world_id, world_name, time, group_name)
@@ -545,7 +545,7 @@ fn empty_leave_location_repair_skips_when_the_matching_join_recorded_another_ins
 #[test]
 fn copresence_repair_uses_the_latest_matching_join_in_the_same_instance() -> Result<(), Error> {
     let dir = TestDir::new("gamelog-repair-latest-matching-join");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     ensure_game_log_tables(&db)?;
 
     for (created_at, location, user_id) in [
@@ -584,7 +584,7 @@ fn copresence_repair_uses_the_latest_matching_join_in_the_same_instance() -> Res
 fn copresence_repair_uses_latest_display_name_match_for_legacy_rows_without_user_id(
 ) -> Result<(), Error> {
     let dir = TestDir::new("gamelog-repair-legacy-name");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     ensure_game_log_tables(&db)?;
 
     insert_join_leave(
@@ -637,7 +637,7 @@ fn copresence_repair_uses_latest_display_name_match_for_legacy_rows_without_user
 #[test]
 fn copresence_repair_preserves_recorded_and_rejects_implausible_history() -> Result<(), Error> {
     let dir = TestDir::new("gamelog-repair-history-guards");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     ensure_game_log_tables(&db)?;
 
     for (created_at, event_type, user_id, time) in [
@@ -682,7 +682,7 @@ fn copresence_repair_preserves_recorded_and_rejects_implausible_history() -> Res
 #[test]
 fn fix_broken_game_log_display_names_skips_unique_key_collisions() -> Result<(), Error> {
     let dir = TestDir::new("gamelog-display-name-collision");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     ensure_game_log_tables(&db)?;
 
     insert_join_leave(
@@ -720,7 +720,7 @@ fn fix_broken_game_log_display_names_skips_unique_key_collisions() -> Result<(),
 #[test]
 fn vacuum_is_skipped_when_there_is_nothing_meaningful_to_reclaim() -> Result<(), Error> {
     let dir = TestDir::new("vacuum-skip");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     assert!(!database_vacuum_if_fragmented(&db)?);
     Ok(())
@@ -729,7 +729,7 @@ fn vacuum_is_skipped_when_there_is_nothing_meaningful_to_reclaim() -> Result<(),
 #[test]
 fn vacuum_runs_once_a_large_delete_leaves_the_file_fragmented() -> Result<(), Error> {
     let dir = TestDir::new("vacuum-run");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     db.execute_non_query(
         "CREATE TABLE bulk (id INTEGER PRIMARY KEY, blob TEXT)",
@@ -770,7 +770,7 @@ fn concurrent_reads_survive_a_vacuum_instead_of_failing_busy() -> Result<(), Err
     use std::sync::Arc;
 
     let dir = TestDir::new("vacuum-concurrent-read");
-    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?);
+    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?);
 
     db.execute_non_query(
         "CREATE TABLE bulk (id INTEGER PRIMARY KEY, blob TEXT)",
@@ -851,7 +851,7 @@ fn import_upstream_print_favorites_merges_rows_into_config_and_drops_table() -> 
 #[test]
 fn repair_expired_notifications_seen_marks_every_user_table() -> Result<(), Error> {
     let dir = TestDir::new("notification-expired-seen-repair");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     for prefix in ["usra", "usrb"] {
         ensure_realtime_tables(&db, prefix)?;
         db.execute_non_query(

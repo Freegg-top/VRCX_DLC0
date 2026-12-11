@@ -45,7 +45,7 @@ pub fn feed_logger_desktop(settings: Option<&str>) -> FeedLoggerDesktop {
         NEXT_TEST_DIR.fetch_add(1, Ordering::Relaxed)
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    let db = Arc::new(DatabaseService::new(&dir.join("VRCX-0.sqlite3")).unwrap());
+    let db = Arc::new(DatabaseService::new(&dir.join("VRCX_DLC0.sqlite3")).unwrap());
     let storage = Arc::new(StorageService::new(&dir.join("storage.json")).unwrap());
     let config: Arc<dyn ConfigStore> = Arc::new(LocalConfigStore::new(Arc::clone(&db), storage));
     if let Some(settings) = settings {

@@ -752,9 +752,9 @@ impl Snapshot {
                     .current_dir
             });
         let scratch = ScratchDir::new(kind);
-        let database = scratch.0.join("app-data").join("VRCX-0.sqlite3");
+        let database = scratch.0.join("app-data").join("VRCX_DLC0.sqlite3");
         std::fs::create_dir_all(database.parent().unwrap()).unwrap();
-        snapshot_database(&source_dir.join("VRCX-0.sqlite3"), &database);
+        snapshot_database(&source_dir.join("VRCX_DLC0.sqlite3"), &database);
         let screenshot_cache = source_dir.join("metadataCache.db");
         if screenshot_cache.is_file() {
             snapshot_database(

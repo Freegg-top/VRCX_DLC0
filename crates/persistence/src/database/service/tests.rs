@@ -27,7 +27,7 @@ impl Drop for TestDir {
 #[test]
 fn executes_daily_named_parameter_reads_and_writes() -> Result<(), Error> {
     let dir = TestDir::new("sqlite-daily");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let empty = HashMap::new();
 
     db.execute_non_query(
@@ -73,7 +73,7 @@ fn executes_daily_named_parameter_reads_and_writes() -> Result<(), Error> {
 #[test]
 fn interruptible_read_stops_work_and_releases_its_reader() -> Result<(), Error> {
     let dir = TestDir::new("sqlite-interruptible-read");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let empty = HashMap::new();
 
     let interrupted = db.execute_interruptible(
@@ -100,7 +100,7 @@ fn interruptible_read_stops_work_and_releases_its_reader() -> Result<(), Error> 
 #[test]
 fn interruptible_read_can_cancel_while_all_readers_are_busy() -> Result<(), Error> {
     let dir = TestDir::new("sqlite-interruptible-reader-wait");
-    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?);
+    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?);
     let (ready_tx, ready_rx) = std::sync::mpsc::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel();
     let held_db = Arc::clone(&db);
@@ -146,7 +146,7 @@ fn interruptible_read_can_cancel_while_all_readers_are_busy() -> Result<(), Erro
 #[test]
 fn read_uses_an_idle_reader_while_another_reader_is_busy() -> Result<(), Error> {
     let dir = TestDir::new("sqlite-idle-reader");
-    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?);
+    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?);
     let (ready_tx, ready_rx) = std::sync::mpsc::channel();
     let (release_tx, release_rx) = std::sync::mpsc::channel();
     let held_db = Arc::clone(&db);
@@ -187,7 +187,7 @@ fn read_uses_an_idle_reader_while_another_reader_is_busy() -> Result<(), Error> 
 #[test]
 fn blocked_read_takes_whichever_reader_frees_first() -> Result<(), Error> {
     let dir = TestDir::new("sqlite-any-free-reader");
-    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?);
+    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?);
     let (ready_tx, ready_rx) = std::sync::mpsc::channel();
     let (keep_tx, keep_rx) = std::sync::mpsc::channel::<usize>();
     let (release_tx, release_rx) = std::sync::mpsc::channel();
@@ -280,7 +280,7 @@ fn configured_reader_sorts_in_memory_while_the_writer_keeps_spilling_to_disk() -
 #[test]
 fn rolls_back_writer_transaction_when_any_statement_fails() -> Result<(), Error> {
     let dir = TestDir::new("sqlite-transaction-rollback");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let empty = HashMap::new();
 
     db.execute_non_query(
@@ -310,7 +310,7 @@ fn rolls_back_writer_transaction_when_any_statement_fails() -> Result<(), Error>
 fn profile_backup_vacuum_into_snapshots_content_and_replaces_existing_destination(
 ) -> Result<(), Error> {
     let dir = TestDir::new("profile-backup-vacuum");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let snapshot_path = dir.path.join("snapshot.sqlite3");
     let db = DatabaseService::new(&db_path)?;
     let empty = HashMap::new();
@@ -338,7 +338,7 @@ fn profile_backup_vacuum_into_snapshots_content_and_replaces_existing_destinatio
 #[test]
 fn profile_backup_vacuum_into_rejects_upgrade_mode() -> Result<(), Error> {
     let dir = TestDir::new("profile-backup-upgrade-mode");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let db = DatabaseService::new(&db_path)?;
     let empty = HashMap::new();
     db.execute_non_query(
@@ -361,7 +361,7 @@ fn profile_backup_vacuum_into_rejects_upgrade_mode() -> Result<(), Error> {
 #[test]
 fn data_dir_migration_freeze_closes_and_abort_reopens_main_database() -> Result<(), Error> {
     let dir = TestDir::new("data-dir-migration-freeze");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let db = DatabaseService::new(&db_path)?;
     let empty = HashMap::new();
     db.execute_non_query("CREATE TABLE migration_items (value TEXT NOT NULL)", &empty)?;
@@ -394,7 +394,7 @@ fn data_dir_migration_freeze_closes_and_abort_reopens_main_database() -> Result<
 #[test]
 fn data_dir_migration_freeze_rejects_upgrade_without_changing_mode() -> Result<(), Error> {
     let dir = TestDir::new("data-dir-migration-upgrade-mode");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let empty = HashMap::new();
     db.execute_non_query(
         "CREATE TABLE configs (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
@@ -420,7 +420,7 @@ fn data_dir_migration_freeze_rejects_upgrade_without_changing_mode() -> Result<(
 #[test]
 fn upgrade_backup_continues_when_source_checkpoint_is_busy() -> Result<(), Error> {
     let dir = TestDir::new("database-upgrade-busy-source-checkpoint");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let db = DatabaseService::new(&db_path)?;
     let empty = HashMap::new();
     db.execute_non_query("CREATE TABLE migration_items (value TEXT NOT NULL)", &empty)?;
@@ -478,7 +478,7 @@ fn upgrade_backup_continues_when_source_checkpoint_is_busy() -> Result<(), Error
 #[test]
 fn passive_checkpoint_reports_partial_progress_and_truncate_reports_busy() -> Result<(), Error> {
     let dir = TestDir::new("wal-checkpoint-modes");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let db = DatabaseService::new(&db_path)?;
     let empty = HashMap::new();
     db.execute_non_query(
@@ -542,7 +542,7 @@ fn passive_checkpoint_reports_partial_progress_and_truncate_reports_busy() -> Re
 fn failed_upgraded_database_reopen_restores_original_and_preserves_work_copy() -> Result<(), Error>
 {
     let dir = TestDir::new("database-upgrade-reopen-rollback");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let db = DatabaseService::new(&db_path)?;
     let empty = HashMap::new();
     db.execute_non_query(
@@ -600,7 +600,7 @@ fn failed_upgraded_database_reopen_restores_original_and_preserves_work_copy() -
 }
 
 fn interrupt_upgrade_between_replacement_renames(dir: &TestDir) -> Result<PathBuf, Error> {
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let empty = HashMap::new();
     {
         let db = DatabaseService::new(&db_path)?;
@@ -692,7 +692,7 @@ fn interrupted_upgrade_replacement_restores_original_without_the_work_copy() -> 
 #[test]
 fn unreadable_upgrade_status_keeps_the_existing_main_database() -> Result<(), Error> {
     let dir = TestDir::new("database-upgrade-unreadable-status");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let upgrade_dir = dir.path.join("db-upgrade");
     let empty = HashMap::new();
     for (path, value) in [
@@ -719,7 +719,7 @@ fn unreadable_upgrade_status_keeps_the_existing_main_database() -> Result<(), Er
 #[test]
 fn discarding_failed_upgrade_preserves_main_database_and_allows_retry() -> Result<(), Error> {
     let dir = TestDir::new("database-upgrade-discard-failed");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let empty = HashMap::new();
     db.execute_non_query("CREATE TABLE recovery_items (value TEXT NOT NULL)", &empty)?;
     db.execute_non_query(
@@ -751,7 +751,7 @@ fn discarding_failed_upgrade_preserves_main_database_and_allows_retry() -> Resul
 fn set_upgrade_context_persists_the_in_flight_operation_for_diagnosing_a_crash() -> Result<(), Error>
 {
     let dir = TestDir::new("database-upgrade-stage-crash");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     db.begin_upgrade(17, 18)?;
 
     db.set_upgrade_context(
@@ -779,7 +779,7 @@ fn set_upgrade_context_persists_the_in_flight_operation_for_diagnosing_a_crash()
 fn get_failed_upgrade_reports_no_stage_when_the_process_died_before_the_first_stage(
 ) -> Result<(), Error> {
     let dir = TestDir::new("database-upgrade-stage-missing");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     db.begin_upgrade(17, 18)?;
 
     let blocked = db.get_failed_upgrade()?.expect("unfinished upgrade status");
@@ -797,7 +797,7 @@ fn get_failed_upgrade_reports_no_stage_when_the_process_died_before_the_first_st
 #[test]
 fn set_upgrade_context_fails_when_no_upgrade_is_running() -> Result<(), Error> {
     let dir = TestDir::new("database-upgrade-stage-no-session");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     assert!(db
         .set_upgrade_context("preflight", "database_upgrade_preflight")
@@ -808,7 +808,7 @@ fn set_upgrade_context_fails_when_no_upgrade_is_running() -> Result<(), Error> {
 #[test]
 fn fresh_database_archives_the_main_database_and_failed_work_copy() -> Result<(), Error> {
     let dir = TestDir::new("database-upgrade-fresh-start");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let db = DatabaseService::new(&db_path)?;
     let empty = HashMap::new();
     db.execute_non_query("CREATE TABLE recovery_items (value TEXT NOT NULL)", &empty)?;
@@ -823,7 +823,7 @@ fn fresh_database_archives_the_main_database_and_failed_work_copy() -> Result<()
 
     assert!(db.is_main_mode());
     assert!(db_path.is_file());
-    assert!(recovery_dir.join("VRCX-0.sqlite3").is_file());
+    assert!(recovery_dir.join("VRCX_DLC0.sqlite3").is_file());
     assert!(recovery_dir.join("db-upgrade").is_dir());
     assert!(db.get_failed_upgrade()?.is_none());
     let tables = db.execute(
@@ -832,7 +832,7 @@ fn fresh_database_archives_the_main_database_and_failed_work_copy() -> Result<()
     )?;
     assert!(tables.is_empty());
     let archived = Connection::open_with_flags(
-        recovery_dir.join("VRCX-0.sqlite3"),
+        recovery_dir.join("VRCX_DLC0.sqlite3"),
         OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
     .map_err(|error| Error::Database(error.to_string()))?;
@@ -846,7 +846,7 @@ fn fresh_database_archives_the_main_database_and_failed_work_copy() -> Result<()
 #[test]
 fn fresh_database_open_failure_restores_the_original_database() -> Result<(), Error> {
     let dir = TestDir::new("database-upgrade-fresh-start-rollback");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let db = DatabaseService::new(&db_path)?;
     let empty = HashMap::new();
     db.execute_non_query("CREATE TABLE recovery_items (value TEXT NOT NULL)", &empty)?;
@@ -884,7 +884,7 @@ fn fresh_database_open_failure_restores_the_original_database() -> Result<(), Er
 #[test]
 fn fresh_database_can_recover_while_the_database_service_is_closed() -> Result<(), Error> {
     let dir = TestDir::new("database-upgrade-fresh-start-closed");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let db = DatabaseService::new(&db_path)?;
     let empty = HashMap::new();
     db.execute_non_query("CREATE TABLE recovery_items (value TEXT NOT NULL)", &empty)?;
@@ -897,7 +897,7 @@ fn fresh_database_can_recover_while_the_database_service_is_closed() -> Result<(
     let recovery_dir = db.archive_main_database_and_create_fresh_database()?;
 
     assert!(db.is_main_mode());
-    assert!(recovery_dir.join("VRCX-0.sqlite3").is_file());
+    assert!(recovery_dir.join("VRCX_DLC0.sqlite3").is_file());
     assert!(db
         .execute(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'recovery_items'",
@@ -910,7 +910,7 @@ fn fresh_database_can_recover_while_the_database_service_is_closed() -> Result<(
 #[test]
 fn failed_status_write_keeps_active_journal_for_recovery() -> Result<(), Error> {
     let dir = TestDir::new("database-upgrade-failed-status-write");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let empty = HashMap::new();
     db.execute_non_query(
         "CREATE TABLE configs (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
@@ -952,7 +952,7 @@ fn failed_status_write_keeps_active_journal_for_recovery() -> Result<(), Error> 
 #[test]
 fn status_reader_recovers_a_synced_temporary_journal() -> Result<(), Error> {
     let dir = TestDir::new("database-upgrade-temporary-status");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     db.begin_upgrade_with_progress(
         17,
         18,
@@ -990,7 +990,7 @@ fn count_schema_runs(db: &DatabaseService, key: &str, runs: &mut i64) -> Result<
 #[test]
 fn schema_bootstrap_runs_once_per_key() -> Result<(), Error> {
     let dir = TestDir::new("schema-once");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let mut runs = 0;
     let mut other_runs = 0;
 
@@ -1006,7 +1006,7 @@ fn schema_bootstrap_runs_once_per_key() -> Result<(), Error> {
 #[test]
 fn schema_bootstrap_does_not_cache_a_failed_run() -> Result<(), Error> {
     let dir = TestDir::new("schema-once-failure");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     assert!(db
         .ensure_schema_once("alpha", || Err(Error::Database("bootstrap failed".into())))
@@ -1021,7 +1021,7 @@ fn schema_bootstrap_does_not_cache_a_failed_run() -> Result<(), Error> {
 #[test]
 fn schema_bootstrap_retries_until_stable() -> Result<(), Error> {
     let dir = TestDir::new("schema-until-stable");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let mut runs = 0;
 
     db.ensure_schema_until_stable("alpha", || {
@@ -1044,7 +1044,7 @@ fn schema_bootstrap_retries_until_stable() -> Result<(), Error> {
 #[test]
 fn schema_bootstrap_memo_does_not_survive_a_new_connection_generation() -> Result<(), Error> {
     let dir = TestDir::new("schema-once-generation");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let mut runs = 0;
 
     count_schema_runs(&db, "alpha", &mut runs)?;
@@ -1059,7 +1059,7 @@ fn schema_bootstrap_memo_does_not_survive_a_new_connection_generation() -> Resul
 #[test]
 fn schema_bootstrap_memo_is_isolated_between_main_and_upgrade_copies() -> Result<(), Error> {
     let dir = TestDir::new("schema-once-upgrade");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let mut runs = 0;
 
     count_schema_runs(&db, "alpha", &mut runs)?;
@@ -1075,7 +1075,7 @@ fn schema_bootstrap_memo_is_isolated_between_main_and_upgrade_copies() -> Result
 #[test]
 fn schema_bootstrap_is_unavailable_while_the_database_is_closed() -> Result<(), Error> {
     let dir = TestDir::new("schema-once-closed");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     db.freeze_for_migration()?;
 
     let mut runs = 0;

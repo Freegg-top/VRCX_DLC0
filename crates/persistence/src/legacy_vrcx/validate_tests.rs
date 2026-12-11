@@ -67,8 +67,8 @@ fn accepts_version_at_import_ceiling() {
 #[test]
 fn existing_vrcx0_target_skips_auto_migration_without_version_gate() {
     let dir = TestDir::new("legacy-target-present");
-    let target_db = dir.path.join("VRCX-0.sqlite3");
-    let target_config = dir.path.join("VRCX-0.json");
+    let target_db = dir.path.join("VRCX_DLC0.sqlite3");
+    let target_config = dir.path.join("VRCX_DLC0.json");
     std::fs::write(&target_db, b"already-created").unwrap();
 
     let discovery = discover_legacy_vrcx_migration(&target_db, &target_config);

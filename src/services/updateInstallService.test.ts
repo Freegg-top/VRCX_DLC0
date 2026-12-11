@@ -76,8 +76,8 @@ function tauriRelease() {
         canonicalVersion: '2.7.0',
         displayVersion: '2.7.0',
         tagName: 'v2.7.0',
-        displayName: 'VRCX-0 2.7.0',
-        title: 'VRCX-0 2.7.0',
+        displayName: 'VRCX_DLC0 2.7.0',
+        title: 'VRCX_DLC0 2.7.0',
         currentVersion: '2.6.0',
         latestVersion: '2.7.0',
         publishedAt: '2026-06-22T00:00:00Z',
@@ -113,10 +113,10 @@ describe('openOrInstallLatestAvailableUpdate', () => {
                 displayVersion: '2.7.0',
                 channel: 'stable',
                 tagName: 'v2.7.0',
-                displayName: 'VRCX-0 2.7.0',
+                displayName: 'VRCX_DLC0 2.7.0',
                 publishedAt: '',
                 body: '',
-                title: 'VRCX-0 2.7.0',
+                title: 'VRCX_DLC0 2.7.0',
                 currentVersion: '2.6.0',
                 latestVersion: '2.7.0'
             }
@@ -143,10 +143,10 @@ describe('openOrInstallLatestAvailableUpdate', () => {
                 displayVersion: '2.7.0',
                 channel: 'stable',
                 tagName: 'v2.7.0',
-                displayName: 'VRCX-0 2.7.0',
+                displayName: 'VRCX_DLC0 2.7.0',
                 publishedAt: '',
                 body: '',
-                title: 'VRCX-0 2.7.0',
+                title: 'VRCX_DLC0 2.7.0',
                 currentVersion: '2.6.0',
                 latestVersion: '2.7.0'
             }
@@ -201,7 +201,7 @@ describe('openOrInstallLatestAvailableUpdate', () => {
             canonicalVersion: '2.7.0',
             displayVersion: '2.7.0',
             tagName: 'v2.7.0',
-            displayName: 'VRCX-0 2.7.0',
+            displayName: 'VRCX_DLC0 2.7.0',
             publishedAt: '2026-06-22T00:00:00Z',
             body: ''
         });

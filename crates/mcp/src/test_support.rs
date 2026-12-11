@@ -611,7 +611,7 @@ fn test_runtime_with_database_and_event_bus(
     auth_scope_user_id: &str,
 ) -> Result<TestRuntimeWithDatabaseAndEventBus, Box<dyn std::error::Error>> {
     let dir = TestDir::new(name);
-    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?);
+    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?);
     ensure_game_log_tables(db.as_ref())?;
     let storage = Arc::new(StorageService::new(&dir.path.join("storage.json"))?);
     let web = Arc::new(WebClient::new(

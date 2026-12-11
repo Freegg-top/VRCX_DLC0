@@ -101,8 +101,8 @@ fn switched_data_dir_migration_finishes_before_profile_startup() -> Result<()> {
     let target = dir.path.join("target");
     std::fs::create_dir_all(&source)?;
     std::fs::create_dir_all(&target)?;
-    drop(DatabaseService::new(&source.join("VRCX-0.sqlite3"))?);
-    drop(DatabaseService::new(&target.join("VRCX-0.sqlite3"))?);
+    drop(DatabaseService::new(&source.join("VRCX_DLC0.sqlite3"))?);
+    drop(DatabaseService::new(&target.join("VRCX_DLC0.sqlite3"))?);
     write_pending_data_dir_migration(&source, &switched_journal(&source, &target))?;
 
     let builder = RuntimeHostStateBuilder::new(RuntimeHostOptions {
@@ -131,8 +131,8 @@ fn migrated_database_open_failure_rolls_back_to_source() -> Result<()> {
     let source = dir.path.join("source");
     let target = dir.path.join("target");
     std::fs::create_dir_all(&source)?;
-    std::fs::create_dir_all(target.join("VRCX-0.sqlite3"))?;
-    drop(DatabaseService::new(&source.join("VRCX-0.sqlite3"))?);
+    std::fs::create_dir_all(target.join("VRCX_DLC0.sqlite3"))?;
+    drop(DatabaseService::new(&source.join("VRCX_DLC0.sqlite3"))?);
     write_pending_data_dir_migration(&source, &switched_journal(&source, &target))?;
 
     let builder = RuntimeHostStateBuilder::new(RuntimeHostOptions {
@@ -163,7 +163,7 @@ fn interrupted_copy_is_cleaned_before_profile_startup() -> Result<()> {
     let staging = target.join(".migrate-staging");
     std::fs::create_dir_all(&source)?;
     std::fs::create_dir_all(&staging)?;
-    std::fs::write(staging.join("VRCX-0.sqlite3"), b"partial")?;
+    std::fs::write(staging.join("VRCX_DLC0.sqlite3"), b"partial")?;
     write_pending_data_dir_migration(
         &source,
         &PendingDataDirMigration::copying(

@@ -49,7 +49,7 @@ fn contains_bytes(path: &std::path::Path, needle: &[u8]) -> bool {
 #[test]
 fn auth_credentials_encrypt_migrate_decrypt_and_clear_damaged_fields() {
     let dir = TestDir::new("auth-credential-secrets");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let db = Arc::new(DatabaseService::new(&db_path).unwrap());
     let config = ConfigRepository::new(Arc::clone(&db));
     let storage = Arc::new(

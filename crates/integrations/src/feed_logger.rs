@@ -23,7 +23,7 @@ pub enum FeedLoggerClientError {
     Transport(String),
     #[error("logger rejected the password or the request")]
     Unauthorized,
-    #[error("logger requires a newer VRCX-0")]
+    #[error("logger requires a newer VRCX_DLC0")]
     ClientTooOld,
     #[error("{0}")]
     Rejected(String),

@@ -38,7 +38,7 @@ fn test_web(
     vrcx_0_outbound_adapters::LocalNotificationWebhookTransport,
 ) {
     let dir = TestDir::new(name);
-    let db = Arc::new(DatabaseService::new(&dir.0.join("VRCX-0.sqlite3")).unwrap());
+    let db = Arc::new(DatabaseService::new(&dir.0.join("VRCX_DLC0.sqlite3")).unwrap());
     let storage = StorageService::new(&dir.0.join("storage.json")).unwrap();
     let web = Arc::new(vrcx_0_application_core::WebClient::new(
         vrcx_0_outbound_adapters::LocalWebClientAdapter::new(

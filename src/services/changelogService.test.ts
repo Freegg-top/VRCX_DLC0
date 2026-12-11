@@ -27,7 +27,7 @@ function stableRelease(version: string, body = ''): NormalizedRelease {
         displayVersion: version,
         htmlUrl: `https://example.test/v${version}`,
         tagName: `v${version}`,
-        displayName: `VRCX-0 ${version}`,
+        displayName: `VRCX_DLC0 ${version}`,
         publishedAt: '2026-10-26T00:00:00Z',
         body,
         updaterType: 'manual'
@@ -164,7 +164,7 @@ This release focuses on the changelog page.
                 displayVersion: '2.8.0-beta.1',
                 htmlUrl: 'https://example.test/v2.8.0-beta.1',
                 tagName: 'v2.8.0-beta.1',
-                displayName: 'VRCX-0 2.8.0-beta.1',
+                displayName: 'VRCX_DLC0 2.8.0-beta.1',
                 publishedAt: '2026-09-04T00:00:00Z',
                 body,
                 updaterType: 'manual'

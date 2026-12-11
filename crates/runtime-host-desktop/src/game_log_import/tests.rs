@@ -50,7 +50,7 @@ impl Drop for TestDir {
 
 fn fixture(name: &str) -> (TestDir, Arc<DatabaseService>, Arc<LocalConfigStore>, String) {
     let dir = TestDir::new(name);
-    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap());
+    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap());
     let storage = Arc::new(StorageService::new(&dir.path.join("storage.json")).unwrap());
     let config = Arc::new(LocalConfigStore::new(Arc::clone(&db), storage));
     let log = dir.path.join("output_log_vrcx-replay.txt");

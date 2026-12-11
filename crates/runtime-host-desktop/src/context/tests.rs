@@ -41,7 +41,7 @@ fn test_services(
     DesktopRuntimeServices,
 ) {
     let dir = TestDir::new(name);
-    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap());
+    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap());
     let storage = Arc::new(StorageService::new(&dir.path.join("storage.json")).unwrap());
     let web = Arc::new(WebClient::new(
         vrcx_0_outbound_adapters::LocalWebClientAdapter::new(

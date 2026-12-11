@@ -151,7 +151,7 @@ mod tests {
             std::process::id()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        DatabaseService::new(&dir.join("VRCX-0.sqlite3")).unwrap()
+        DatabaseService::new(&dir.join("VRCX_DLC0.sqlite3")).unwrap()
     }
 
     #[test]

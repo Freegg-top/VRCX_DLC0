@@ -26,7 +26,7 @@ fn test_db(name: &str) -> TestDatabase {
         NEXT_TEST_ID.fetch_add(1, Ordering::Relaxed)
     ));
     std::fs::create_dir_all(&path).unwrap();
-    let db = DatabaseService::new(&path.join("VRCX-0.sqlite3")).unwrap();
+    let db = DatabaseService::new(&path.join("VRCX_DLC0.sqlite3")).unwrap();
     TestDatabase {
         _dir: TestDir { path },
         db,

@@ -46,7 +46,7 @@ fn meta(friend_id: &str, opted_out: bool) -> MutualGraphMetaInput {
 #[test]
 fn full_snapshot_commit_removes_opted_out_nodes_that_are_no_longer_friends() {
     let dir = TestDir::new("remove-stale-opt-out");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap();
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap();
     let user_id = "usr_self".to_string();
 
     mutual_graph_snapshot_commit(
@@ -94,7 +94,7 @@ fn full_snapshot_commit_removes_opted_out_nodes_that_are_no_longer_friends() {
 #[test]
 fn friend_refresh_replaces_links_and_opt_out_preserves_the_last_snapshot() {
     let dir = TestDir::new("friend-refresh");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap();
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap();
     let user_id = "usr_self".to_string();
 
     mutual_graph_friend_refresh_commit(

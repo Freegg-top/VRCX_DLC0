@@ -44,7 +44,8 @@ describe('tauri errors', () => {
         const normalized = normalizePlatformError(
             {
                 code: 'feed_logger',
-                message: 'VRCX-0 is not connected to the feed logger right now',
+                message:
+                    'VRCX_DLC0 is not connected to the feed logger right now',
                 feedLoggerCode: 'notPresent'
             } satisfies AppErrorPayload,
             'Tauri command failed: app__feed_logger_sync'

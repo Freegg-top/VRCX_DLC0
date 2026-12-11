@@ -14,8 +14,8 @@ use super::types::{
     DATA_DIR_MIGRATION_STAGING_DIRECTORY,
 };
 
-const PROFILE_DATABASE_FILE: &str = "VRCX-0.sqlite3";
-const PROFILE_CONFIG_FILE: &str = "VRCX-0.json";
+const PROFILE_DATABASE_FILE: &str = "VRCX_DLC0.sqlite3";
+const PROFILE_CONFIG_FILE: &str = "VRCX_DLC0.json";
 const METADATA_CACHE_FILE: &str = "metadataCache.db";
 const SCREENSHOT_THUMBS_DIRECTORY: &str = "ScreenshotThumbs";
 const PURE_CACHE_ENTRIES: [&str; 5] = [
@@ -31,8 +31,8 @@ const CLEANUP_FILES: [&str; 7] = [
     "error-log.txt",
     "runtime.lock",
     "last_profile_restore_result.json",
-    "VRCX-0.sqlite3-wal",
-    "VRCX-0.sqlite3-shm",
+    "VRCX_DLC0.sqlite3-wal",
+    "VRCX_DLC0.sqlite3-shm",
 ];
 const CLEANUP_DIRECTORIES: [&str; 8] = [
     "ImageCache",
@@ -358,8 +358,8 @@ fn move_existing_profile_to_replaced_directory(target_dir: &Path) -> Result<Opti
     let mut entries = Vec::new();
     for name in [
         PROFILE_DATABASE_FILE,
-        "VRCX-0.sqlite3-wal",
-        "VRCX-0.sqlite3-shm",
+        "VRCX_DLC0.sqlite3-wal",
+        "VRCX_DLC0.sqlite3-shm",
         PROFILE_CONFIG_FILE,
         METADATA_CACHE_FILE,
         "metadataCache.db-wal",

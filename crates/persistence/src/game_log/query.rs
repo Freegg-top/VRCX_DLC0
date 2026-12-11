@@ -865,7 +865,7 @@ mod tests {
     #[test]
     fn join_leave_range_orders_rows_by_created_at_then_id() -> Result<(), Error> {
         let dir = TestDir::new("gamelog-join-leave-range-order");
-        let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+        let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
         ensure_game_log_tables(&db)?;
         for (id, created_at, display_name) in [
             (7, "2026-05-14T01:00:02.000Z", "d"),
@@ -907,7 +907,7 @@ mod tests {
         };
 
         let dir = TestDir::new("gamelog-session-multi-owner");
-        let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+        let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
         let location = |created_at: &str, location: &str| GameLogLocationEntry {
             created_at: created_at.into(),
             location: location.into(),

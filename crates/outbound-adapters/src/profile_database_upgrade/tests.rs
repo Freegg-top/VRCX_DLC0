@@ -20,7 +20,7 @@ impl TestDir {
     }
 
     fn database(&self) -> DatabaseService {
-        DatabaseService::new(&self.path.join("VRCX-0.sqlite3")).unwrap()
+        DatabaseService::new(&self.path.join("VRCX_DLC0.sqlite3")).unwrap()
     }
 }
 

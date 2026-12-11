@@ -68,7 +68,7 @@ fn insert_avatar_history(
 fn clearing_one_accounts_history_preserves_other_accounts_history_and_global_cache(
 ) -> Result<(), Error> {
     let dir = TestDir::new("history-owner-isolation");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let avatar_id = "avtr_shared";
 
     avatar_cache_upsert(&db, avatar_entry(avatar_id))?;
@@ -93,7 +93,7 @@ fn clearing_one_accounts_history_preserves_other_accounts_history_and_global_cac
 #[test]
 fn cache_upsert_applies_the_shared_entity_id_invariant_to_avatars() -> Result<(), Error> {
     let dir = TestDir::new("normalized-cache-id");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     avatar_cache_upsert(&db, avatar_entry("  avtr_spaced  "))?;
 
@@ -106,7 +106,7 @@ fn cache_upsert_applies_the_shared_entity_id_invariant_to_avatars() -> Result<()
 #[test]
 fn cache_lookup_by_file_id_returns_only_the_matching_avatar() -> Result<(), Error> {
     let dir = TestDir::new("cache-file-id-lookup");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let mut first = avatar_entry("avtr_first");
     first.image_url = json!("https://api.vrchat.cloud/api/1/file/file_first/1/file");
     let mut second = avatar_entry("avtr_second");
@@ -126,7 +126,7 @@ fn cache_lookup_by_file_id_returns_only_the_matching_avatar() -> Result<(), Erro
 #[test]
 fn avatar_cache_preserves_unknown_release_status() -> Result<(), Error> {
     let dir = TestDir::new("unknown-release-status");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let mut entry = avatar_entry("avtr_future");
     entry.release_status = json!("future");
 
@@ -148,7 +148,7 @@ fn avatar_cache_preserves_unknown_release_status() -> Result<(), Error> {
 #[test]
 fn cache_upsert_many_writes_the_whole_batch() -> Result<(), Error> {
     let dir = TestDir::new("avatar-upsert-many");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     let entries = (0..300)
         .map(|index| avatar_entry(&format!("avtr_{index}")))
@@ -165,7 +165,7 @@ fn cache_upsert_many_writes_the_whole_batch() -> Result<(), Error> {
 #[test]
 fn cache_upsert_many_skips_malformed_entries_without_losing_the_batch() -> Result<(), Error> {
     let dir = TestDir::new("avatar-upsert-many-invalid");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     let mut invalid = avatar_entry("avtr_placeholder");
     invalid.id = json!("   ");
@@ -182,7 +182,7 @@ fn cache_upsert_many_skips_malformed_entries_without_losing_the_batch() -> Resul
 #[test]
 fn cache_upsert_many_overwrites_an_existing_snapshot() -> Result<(), Error> {
     let dir = TestDir::new("avatar-upsert-many-overwrite");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     avatar_cache_upsert(&db, avatar_entry("avtr_a"))?;
     let mut updated = avatar_entry("avtr_a");
@@ -252,7 +252,7 @@ fn insert_feed_avatar(
 #[test]
 fn friend_avatar_usage_aggregates_by_friend_and_avatar() -> Result<(), Error> {
     let dir = TestDir::new("friend-avatar-usage");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     // 同一好友同一模型的多次换装应合并成一行，保留首末时间与次数。
     insert_feed_avatar(
@@ -352,7 +352,7 @@ fn friend_avatar_usage_aggregates_by_friend_and_avatar() -> Result<(), Error> {
 #[test]
 fn friend_avatar_usage_ignores_legacy_thumbnail_rows_without_image_urls() -> Result<(), Error> {
     let dir = TestDir::new("friend-avatar-usage-empty-thumbnails");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     // 旧版本数据可能没有 thumbnail 列内容（迁移自 VRCX 的行只填了 image 列）。
     let user_prefix = normalize_user_table_prefix("usr_me")?;
     ensure_realtime_tables(&db, &user_prefix)?;
@@ -375,7 +375,7 @@ fn friend_avatar_usage_ignores_legacy_thumbnail_rows_without_image_urls() -> Res
 #[test]
 fn friend_avatar_deleted_status_roundtrips_through_the_config_table() -> Result<(), Error> {
     let dir = TestDir::new("friend-avatar-deleted-status");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     let status = FriendAvatarDeletedStatus {
         probe_key: "avtr_deleted".into(),
@@ -415,7 +415,7 @@ fn friend_avatar_deleted_status_roundtrips_through_the_config_table() -> Result<
 fn wear_segments_are_clipped_to_the_visit_and_merge_consecutive_repeats_in_order(
 ) -> Result<(), Error> {
     let dir = TestDir::new("wear-segments");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     avatar_cache_upsert(&db, avatar_entry("avtr_a"))?;
 
     insert_wear_log(
@@ -505,7 +505,7 @@ fn wear_segments_are_clipped_to_the_visit_and_merge_consecutive_repeats_in_order
 #[test]
 fn friend_avatar_usage_merges_across_accounts() -> Result<(), Error> {
     let dir = TestDir::new("friend-avatar-usage-multi-owner");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     insert_feed_avatar(
         &db,

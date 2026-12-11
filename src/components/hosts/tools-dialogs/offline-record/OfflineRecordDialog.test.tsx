@@ -228,7 +228,7 @@ describe('first-time setup', () => {
             reason: 'offline_record.health.unauthorized'
         },
         {
-            problem: 'is a beta build while this VRCX-0 is stable',
+            problem: 'is a beta build while this VRCX_DLC0 is stable',
             probe: { state: 'betaRecorder' },
             reason: 'offline_record.health.beta_recorder'
         },
@@ -341,7 +341,8 @@ describe('leaving the recorder', () => {
         vi.mocked(commands.appFeedLoggerSync).mockRejectedValue(
             new PlatformCommandError({
                 code: 'feed_logger',
-                message: 'VRCX-0 is not connected to the feed logger right now',
+                message:
+                    'VRCX_DLC0 is not connected to the feed logger right now',
                 feedLoggerCode: 'notPresent'
             })
         );
@@ -499,7 +500,7 @@ describe('logging the recorder in to VRChat', () => {
         );
     });
 
-    it('offers only one-click login when VRCX-0 already saved the VRChat password', async () => {
+    it('offers only one-click login when VRCX_DLC0 already saved the VRChat password', async () => {
         recorderReports(
             connectedRecorder({
                 session: { state: 'noCredentials' },
@@ -530,7 +531,7 @@ describe('logging the recorder in to VRChat', () => {
         expect(commands.appFeedLoggerPushCredentials).not.toHaveBeenCalled();
     });
 
-    it('offers no one-click login when VRCX-0 has no saved VRChat password', async () => {
+    it('offers no one-click login when VRCX_DLC0 has no saved VRChat password', async () => {
         recorderReports(
             connectedRecorder({
                 session: { state: 'noCredentials' },
@@ -550,7 +551,7 @@ describe('logging the recorder in to VRChat', () => {
 });
 
 describe('recorder status', () => {
-    it('shows the display name, account ID and recorder version when the recorder follows the current VRCX-0 account', async () => {
+    it('shows the display name, account ID and recorder version when the recorder follows the current VRCX_DLC0 account', async () => {
         recorderReports(connectedRecorder({ loggerVersion: '2.32.0' }));
         openDialog();
 

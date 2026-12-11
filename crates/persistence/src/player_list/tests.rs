@@ -41,7 +41,7 @@ impl Drop for TestDir {
 
 fn test_db(name: &str) -> Result<TestDatabase, Error> {
     let dir = TestDir::new(name);
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     Ok(TestDatabase { _dir: dir, db })
 }
 

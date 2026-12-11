@@ -128,7 +128,7 @@ impl SessionContext {
         let instance = entry
             .create_instance(
                 &xr::ApplicationInfo {
-                    application_name: "VRCX-0",
+                    application_name: "VRCX_DLC0",
                     ..Default::default()
                 },
                 &extensions,

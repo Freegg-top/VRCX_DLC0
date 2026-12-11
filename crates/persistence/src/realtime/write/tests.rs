@@ -131,7 +131,7 @@ fn rejects_empty_or_injection_user_table_prefix() {
 #[test]
 fn writes_friend_log_and_feed_rows() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-persistence");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let counts = write_realtime_batch(
         &db,
         &OwnerId::new("usr_self"),
@@ -190,7 +190,7 @@ fn writes_friend_log_and_feed_rows() -> Result<(), crate::Error> {
 fn friend_log_upsert_writes_avatar_and_blank_avatar_does_not_clear_it() -> Result<(), crate::Error>
 {
     let dir = TestDir::new("friend-log-avatar");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let write = |avatar_url: &str| {
         write_realtime_batch(
             &db,
@@ -239,7 +239,7 @@ fn friend_log_upsert_writes_avatar_and_blank_avatar_does_not_clear_it() -> Resul
 #[test]
 fn friend_log_upsert_writes_profile_json_and_blank_does_not_clear_it() -> Result<(), crate::Error> {
     let dir = TestDir::new("friend-log-profile");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let write = |profile_json: Option<&str>| {
         write_realtime_batch(
             &db,
@@ -301,7 +301,7 @@ fn friend_log_upsert_writes_profile_json_and_blank_does_not_clear_it() -> Result
 #[test]
 fn writes_bio_feed_rows() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-feed-bio");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let counts = write_realtime_batch(
         &db,
         &OwnerId::new("usr_self"),
@@ -338,7 +338,7 @@ fn writes_bio_feed_rows() -> Result<(), crate::Error> {
 #[test]
 fn writes_bio_feed_rows_into_upstream_v18_layout() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-feed-bio-upstream-v18");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     db.execute_non_query(
         "CREATE TABLE usrself_feed_bio (id INTEGER PRIMARY KEY, created_at TEXT, user_id TEXT, display_name TEXT, bio TEXT, previous_bio TEXT, bio_links TEXT DEFAULT '[]', previous_bio_links TEXT DEFAULT '[]')",
         &Default::default(),
@@ -375,7 +375,7 @@ fn writes_bio_feed_rows_into_upstream_v18_layout() -> Result<(), crate::Error> {
 fn writes_remote_location_intervals_and_allows_same_location_after_closed_interval(
 ) -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-remote-location-interval");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let first_location = GameLogLocationEntry {
         created_at: "2026-05-15T00:00:00Z".into(),
         location: "wrld_remote:456".into(),
@@ -436,7 +436,7 @@ fn writes_remote_location_intervals_and_allows_same_location_after_closed_interv
 fn friend_and_unfriend_feed_markers_are_skipped_not_persisted_as_feed_rows(
 ) -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-friend-unfriend-feed-marker");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     write_realtime_batch(
         &db,
@@ -490,7 +490,7 @@ fn friend_and_unfriend_feed_markers_are_skipped_not_persisted_as_feed_rows(
 #[test]
 fn force_history_false_skips_friend_history_on_update() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-force-history-false");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     let upsert = |name: &str| RealtimePersistenceBatch {
         friend_log_upserts: vec![FriendLogUpsert {
@@ -520,7 +520,7 @@ fn force_history_false_skips_friend_history_on_update() -> Result<(), crate::Err
 #[test]
 fn display_name_change_on_update_writes_display_name_history() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-display-name-change");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     let upsert = |name: &str, trust: &str| RealtimePersistenceBatch {
         friend_log_upserts: vec![FriendLogUpsert {
@@ -563,7 +563,7 @@ fn display_name_change_on_update_writes_display_name_history() -> Result<(), cra
 #[test]
 fn trust_change_on_update_writes_trust_history() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-trust-change");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let upsert = |name: &str, trust: &str, created_at: &str| RealtimePersistenceBatch {
         friend_log_upserts: vec![FriendLogUpsert {
             target_user_id: "usr_friend".into(),
@@ -604,7 +604,7 @@ fn trust_change_on_update_writes_trust_history() -> Result<(), crate::Error> {
 #[test]
 fn simultaneous_name_and_trust_change_writes_both_histories() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-name-trust-change");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let batch = |name: &str, trust: &str, created_at: &str| RealtimePersistenceBatch {
         friend_log_upserts: vec![FriendLogUpsert {
             target_user_id: "usr_friend".into(),
@@ -644,7 +644,7 @@ fn simultaneous_name_and_trust_change_writes_both_histories() -> Result<(), crat
 #[test]
 fn empty_same_and_legacy_equivalent_trust_values_skip_history() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-trust-skip");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let batch = |trust: &str| RealtimePersistenceBatch {
         friend_log_upserts: vec![FriendLogUpsert {
             target_user_id: "usr_friend".into(),
@@ -680,7 +680,7 @@ fn empty_same_and_legacy_equivalent_trust_values_skip_history() -> Result<(), cr
 #[test]
 fn failed_trust_batch_rolls_back_current_and_history() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-trust-rollback");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     write_realtime_batch(
         &db,
         &OwnerId::new("usr_self"),
@@ -735,7 +735,7 @@ fn failed_trust_batch_rolls_back_current_and_history() -> Result<(), crate::Erro
 #[test]
 fn unchanged_or_unknown_display_name_skips_display_name_history() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-display-name-skip");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     let upsert = |name: &str| RealtimePersistenceBatch {
         friend_log_upserts: vec![FriendLogUpsert {
@@ -774,7 +774,7 @@ fn unchanged_or_unknown_display_name_skips_display_name_history() -> Result<(), 
 #[test]
 fn blank_display_name_persists_unknown_not_user_id() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-unknown-display-name");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     write_realtime_batch(
         &db,
@@ -805,7 +805,7 @@ fn blank_display_name_persists_unknown_not_user_id() -> Result<(), crate::Error>
 #[test]
 fn rejects_trust_feed_without_matching_friend_log_upsert() {
     let dir = TestDir::new("realtime-unpaired-trust-feed");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap();
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap();
 
     let error = write_realtime_batch(
         &db,
@@ -823,7 +823,7 @@ fn rejects_trust_feed_without_matching_friend_log_upsert() {
 #[test]
 fn rejects_display_name_feed_without_matching_friend_log_upsert() {
     let dir = TestDir::new("realtime-unpaired-display-name-feed");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap();
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap();
 
     let error = write_realtime_batch(
         &db,
@@ -848,7 +848,7 @@ fn rejects_display_name_feed_without_matching_friend_log_upsert() {
 #[test]
 fn rolls_back_friend_log_rows_when_later_feed_entry_fails() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-rollback-feed");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     let error = write_realtime_batch(
         &db,
@@ -887,7 +887,7 @@ fn rolls_back_friend_log_rows_when_later_feed_entry_fails() -> Result<(), crate:
 #[test]
 fn realtime_schema_adds_v1_seen_column_and_backfills_expired_rows() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-notification-v1-seen-upgrade");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     db.execute_non_query(
         "CREATE TABLE usrself_notifications (id TEXT PRIMARY KEY, created_at TEXT, type TEXT, sender_user_id TEXT, sender_username TEXT, receiver_user_id TEXT, message TEXT, world_id TEXT, world_name TEXT, image_url TEXT, invite_message TEXT, request_message TEXT, response_message TEXT, expired INTEGER)",
         &Default::default(),
@@ -926,7 +926,7 @@ fn realtime_schema_adds_v1_seen_column_and_backfills_expired_rows() -> Result<()
 #[test]
 fn expiring_a_v1_notification_marks_it_seen() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-notification-v1-expire-seen");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let owner = OwnerId::new("usr_self");
     write_realtime_batch(
         &db,
@@ -965,7 +965,7 @@ fn expiring_a_v1_notification_marks_it_seen() -> Result<(), crate::Error> {
 #[test]
 fn writes_notification_v1_and_v2_schema_columns() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-notification-columns");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     write_realtime_batch(
         &db,
@@ -1074,7 +1074,7 @@ fn writes_notification_v1_and_v2_schema_columns() -> Result<(), crate::Error> {
 fn notification_v2_update_falls_back_to_upsert_with_received_timestamp() -> Result<(), crate::Error>
 {
     let dir = TestDir::new("realtime-notification-update-fallback");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     write_realtime_batch(
         &db,
@@ -1121,7 +1121,7 @@ fn notification_v2_update_falls_back_to_upsert_with_received_timestamp() -> Resu
 #[test]
 fn notification_v2_realtime_upsert_does_not_make_seen_rows_unseen() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-notification-seen-monotonic");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let notification = |seen| {
         json!({
             "id": "notif_seen",
@@ -1153,7 +1153,7 @@ fn notification_v2_realtime_upsert_does_not_make_seen_rows_unseen() -> Result<()
 #[test]
 fn rejects_notifications_missing_required_fields() {
     let dir = TestDir::new("realtime-invalid-notification");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap();
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap();
 
     let v1_error = write_realtime_batch(
         &db,
@@ -1222,7 +1222,7 @@ fn write_self_profile_observations(
 #[test]
 fn self_profile_observations_log_only_values_that_differ_from_the_latest_row() {
     let dir = TestDir::new("self-profile-changes");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap();
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap();
 
     for (observed_at, bio) in [
         ("2026-05-15T00:00:00Z", "old bio"),
@@ -1268,7 +1268,7 @@ fn self_profile_observations_log_only_values_that_differ_from_the_latest_row() {
 fn checkpointed_avatar_wear_extends_one_log_row_and_adds_only_the_new_time(
 ) -> Result<(), crate::Error> {
     let dir = TestDir::new("avatar-wear-checkpoint");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let started_at_ms = 1_790_863_200_000;
     for (time_spent, ended_after_ms) in [(60_000, 60_000), (30_000, 90_000)] {
         write_realtime_batch(
@@ -1307,7 +1307,7 @@ fn checkpointed_avatar_wear_extends_one_log_row_and_adds_only_the_new_time(
 fn backfill_skips_entries_that_have_no_feed_row_instead_of_failing_the_sync(
 ) -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-feed-backfill-entry-kinds");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     let inserted = insert_backfilled_feed(
         &db,
@@ -1330,7 +1330,7 @@ fn backfill_skips_entries_that_have_no_feed_row_instead_of_failing_the_sync(
 fn backfill_only_treats_rows_from_before_the_current_sync_as_duplicates() -> Result<(), crate::Error>
 {
     let dir = TestDir::new("realtime-feed-backfill-same-sync");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let owner = OwnerId::new("usr_self");
     let mut this_sync = BackfillWrites::default();
 
@@ -1364,7 +1364,7 @@ fn backfill_only_treats_rows_from_before_the_current_sync_as_duplicates() -> Res
 fn backfill_matches_duplicates_across_time_formats_only_inside_the_window(
 ) -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-feed-backfill-window");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let owner = OwnerId::new("usr_self");
 
     let recorded = insert_backfilled_feed(
@@ -1405,7 +1405,7 @@ fn backfill_matches_duplicates_across_time_formats_only_inside_the_window(
 fn backfill_duplicate_lookup_reads_a_created_at_range_through_an_index() -> Result<(), crate::Error>
 {
     let dir = TestDir::new("realtime-feed-backfill-plan");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     ensure_realtime_tables(&db, "usrself")?;
 
     for (table, same_change) in [
@@ -1453,7 +1453,7 @@ fn backfill_duplicate_lookup_reads_a_created_at_range_through_an_index() -> Resu
 #[test]
 fn friend_log_history_count_only_tracks_rows_written_to_history() -> Result<(), crate::Error> {
     let dir = TestDir::new("realtime-friend-log-history-count");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     let upsert =
         |display_name: &str, avatar_url: &str, profile_json: Option<&str>| FriendLogUpsert {

@@ -617,7 +617,7 @@ mod tests {
             std::process::id()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let db = Arc::new(DatabaseService::new(&dir.join("VRCX-0.sqlite3")).unwrap());
+        let db = Arc::new(DatabaseService::new(&dir.join("VRCX_DLC0.sqlite3")).unwrap());
         let store = LocalWarmSyncStore::new(Arc::clone(&db));
         store
             .write_friend_roster(
@@ -790,7 +790,7 @@ mod tests {
             std::process::id()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let db = Arc::new(DatabaseService::new(&dir.join("VRCX-0.sqlite3")).unwrap());
+        let db = Arc::new(DatabaseService::new(&dir.join("VRCX_DLC0.sqlite3")).unwrap());
         let store = LocalWarmSyncStore::new(Arc::clone(&db));
         let upsert = |avatar_url: &str| WarmSyncFriendUpsert {
             user_id: "usr_friend".into(),
@@ -846,7 +846,7 @@ mod tests {
             std::process::id()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let db = Arc::new(DatabaseService::new(&dir.join("VRCX-0.sqlite3")).unwrap());
+        let db = Arc::new(DatabaseService::new(&dir.join("VRCX_DLC0.sqlite3")).unwrap());
         let store = LocalWarmSyncStore::new(Arc::clone(&db));
         let upsert = |profile_json: Option<&str>| WarmSyncFriendUpsert {
             user_id: "usr_friend".into(),
@@ -907,7 +907,7 @@ fn presence_state_writes_reach_the_roster_read_model_as_active() {
         std::process::id()
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    let db = Arc::new(DatabaseService::new(&dir.join("VRCX-0.sqlite3")).unwrap());
+    let db = Arc::new(DatabaseService::new(&dir.join("VRCX_DLC0.sqlite3")).unwrap());
     let store = LocalWarmSyncStore::new(Arc::clone(&db));
     store
         .write_friend_roster(

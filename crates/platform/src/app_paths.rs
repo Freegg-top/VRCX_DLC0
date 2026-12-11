@@ -4,12 +4,24 @@ use std::path::{Path, PathBuf};
 
 use crate::error::Error;
 
-const APP_DIR_NAME: &str = "VRCX-0";
-const DATA_DIR_POINTER_FILE: &str = "VRCX-0.data-dir.json";
+const APP_DIR_NAME: &str = "VRCX_DLC0";
+const DATA_DIR_POINTER_FILE: &str = "VRCX_DLC0.data-dir.json";
 const DATA_DIR_ARG: &str = "--data-dir";
-const PROFILE_DB_FILE: &str = "VRCX-0.sqlite3";
-const PROFILE_CONFIG_FILE: &str = "VRCX-0.json";
-const WRITE_PROBE_FILE: &str = ".vrcx-0-write-test";
+const PROFILE_DB_FILE: &str = "VRCX_DLC0.sqlite3";
+const PROFILE_CONFIG_FILE: &str = "VRCX_DLC0.json";
+const WRITE_PROBE_FILE: &str = ".vrcx-dlc0-write-test";
+
+// 改名前的名字：只用于启动时的一次性迁移（见 `migrate_legacy_default_app_data_dir`
+// 与 `migrate_legacy_profile_files`），迁移完成后不再读取。
+const LEGACY_APP_DIR_NAME: &str = "VRCX-0";
+const LEGACY_DATA_DIR_POINTER_FILE: &str = "VRCX-0.data-dir.json";
+const LEGACY_PROFILE_DB_FILE: &str = "VRCX-0.sqlite3";
+const LEGACY_PROFILE_CONFIG_FILE: &str = "VRCX-0.json";
+
+// Tauri 按 bundle identifier 落两个目录（`%APPDATA%\<id>` 窗口状态、
+// `%LOCALAPPDATA%\<id>` WebView 配置与本地数据），改 identifier 后要一起搬。
+const TAURI_IDENTIFIER: &str = "com.vrcx-dlc0.app";
+const LEGACY_TAURI_IDENTIFIER: &str = "com.vrcx-0.app";
 
 #[derive(Clone)]
 pub struct AppPaths {
@@ -97,7 +109,134 @@ pub fn default_app_data_dir() -> Result<PathBuf, Error> {
 }
 
 pub fn resolve_app_data_dir() -> Result<AppDataDirResolution, Error> {
-    resolve_app_data_dir_from_args(default_app_data_dir()?, std::env::args_os().skip(1))
+    // 改名前的数据目录 / 文件名必须在这里先接上：解析与校验都按新名字找，
+    // 不迁移的话旧库会被当成「没有 profile」而开成新档。
+    migrate_legacy_default_app_data_dir();
+    let resolution =
+        resolve_app_data_dir_from_args(default_app_data_dir()?, std::env::args_os().skip(1))?;
+    // 自定义数据目录（--data-dir 或指针文件）里的旧文件名同样要换。
+    migrate_legacy_profile_files(&resolution.current_dir);
+    Ok(resolution)
+}
+
+/// 一次性迁移：`%APPDATA%\VRCX-0` → `%APPDATA%\VRCX_DLC0`。
+///
+/// 只在「新目录不存在且旧目录存在」时整目录改名；两边都在时**都不动**（宁可让用户
+/// 手工处理，也不覆盖任何一边）。任何失败只记日志，绝不删除数据。
+pub fn migrate_legacy_default_app_data_dir() {
+    let Some(config_dir) = dirs::config_dir() else {
+        return;
+    };
+    let legacy_dir = config_dir.join(LEGACY_APP_DIR_NAME);
+    let current_dir = config_dir.join(APP_DIR_NAME);
+    if legacy_dir.is_dir() && !current_dir.exists() {
+        match std::fs::rename(&legacy_dir, &current_dir) {
+            Ok(()) => tracing::info!(
+                from = %legacy_dir.display(),
+                to = %current_dir.display(),
+                "migrated the legacy data directory to the renamed location"
+            ),
+            Err(error) => tracing::warn!(
+                error = %error,
+                from = %legacy_dir.display(),
+                to = %current_dir.display(),
+                "failed to migrate the legacy data directory; leaving it untouched"
+            ),
+        }
+    } else if legacy_dir.is_dir() && current_dir.is_dir() {
+        tracing::warn!(
+            legacy = %legacy_dir.display(),
+            current = %current_dir.display(),
+            "both the legacy and the renamed data directory exist; leaving both untouched"
+        );
+    }
+    migrate_legacy_profile_files(&current_dir);
+}
+
+/// 把目录里的旧 profile 文件名换成新名（库 + WAL/SHM + 配置 + 指针文件）。
+///
+/// 库与它的 WAL/SHM 必须一起搬：任何一步失败就整体回滚，保证旧状态完整
+/// （回滚后应用会按新名字开成新档，但旧数据一个字节都不少）。
+pub fn migrate_legacy_profile_files(dir: &Path) {
+    if !dir.is_dir() {
+        return;
+    }
+
+    let mut renamed: Vec<(PathBuf, PathBuf)> = Vec::new();
+    for suffix in ["", "-wal", "-shm"] {
+        let from = dir.join(format!("{LEGACY_PROFILE_DB_FILE}{suffix}"));
+        let to = dir.join(format!("{PROFILE_DB_FILE}{suffix}"));
+        if !from.exists() || to.exists() {
+            continue;
+        }
+        if let Err(error) = std::fs::rename(&from, &to) {
+            tracing::error!(
+                error = %error,
+                from = %from.display(),
+                to = %to.display(),
+                "failed to migrate the legacy profile database; rolling back"
+            );
+            for (legacy, current) in renamed.iter().rev() {
+                let _ = std::fs::rename(current, legacy);
+            }
+            return;
+        }
+        renamed.push((from, to));
+    }
+
+    for (legacy, current) in [
+        (LEGACY_PROFILE_CONFIG_FILE, PROFILE_CONFIG_FILE),
+        (LEGACY_DATA_DIR_POINTER_FILE, DATA_DIR_POINTER_FILE),
+    ] {
+        let from = dir.join(legacy);
+        let to = dir.join(current);
+        if !from.exists() || to.exists() {
+            continue;
+        }
+        if let Err(error) = std::fs::rename(&from, &to) {
+            tracing::warn!(
+                error = %error,
+                from = %from.display(),
+                to = %to.display(),
+                "failed to migrate a legacy profile file; leaving it untouched"
+            );
+        }
+    }
+}
+
+/// 一次性迁移 Tauri identifier 目录：`com.vrcx-0.app` → `com.vrcx-dlc0.app`。
+///
+/// 必须在 Tauri 建窗口 / WebView 之前调用（此时没有进程占用这些目录）。同样只在
+/// 「新目录不存在且旧目录存在」时整目录改名，两边都在时都不动；失败只记日志。
+pub fn migrate_legacy_tauri_identifier_dirs() {
+    for base in [dirs::config_dir(), dirs::data_local_dir()]
+        .into_iter()
+        .flatten()
+    {
+        let legacy_dir = base.join(LEGACY_TAURI_IDENTIFIER);
+        let current_dir = base.join(TAURI_IDENTIFIER);
+        if legacy_dir.is_dir() && !current_dir.exists() {
+            match std::fs::rename(&legacy_dir, &current_dir) {
+                Ok(()) => tracing::info!(
+                    from = %legacy_dir.display(),
+                    to = %current_dir.display(),
+                    "migrated the legacy Tauri identifier directory"
+                ),
+                Err(error) => tracing::warn!(
+                    error = %error,
+                    from = %legacy_dir.display(),
+                    to = %current_dir.display(),
+                    "failed to migrate the legacy Tauri identifier directory; leaving it untouched"
+                ),
+            }
+        } else if legacy_dir.is_dir() && current_dir.is_dir() {
+            tracing::warn!(
+                legacy = %legacy_dir.display(),
+                current = %current_dir.display(),
+                "both the legacy and the renamed Tauri identifier directory exist; leaving both untouched"
+            );
+        }
+    }
 }
 
 fn resolve_app_data_dir_from_args(
@@ -363,7 +502,7 @@ fn validate_app_data_dir_for_mode(
     } else if !has_database || !has_config {
         (
             Some(AppDataDirWarningKind::MissingProfileFiles),
-            Some("Data directory does not contain a complete VRCX-0 profile.".to_string()),
+            Some("Data directory does not contain a complete VRCX_DLC0 profile.".to_string()),
         )
     } else {
         (None, None)
@@ -397,7 +536,7 @@ fn directory_is_empty(path: &Path) -> Result<bool, Error> {
 
 fn ensure_directory_writable(path: &Path) -> Result<(), Error> {
     let probe = path.join(format!("{}-{}", WRITE_PROBE_FILE, std::process::id()));
-    std::fs::write(&probe, b"vrcx-0")?;
+    std::fs::write(&probe, b"vrcx-dlc0")?;
     match std::fs::remove_file(&probe) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -599,5 +738,64 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.path);
         }
+    }
+
+    #[test]
+    fn legacy_profile_files_are_renamed_with_their_wal_and_shm() {
+        let dir = TestDir::new("legacy-profile-rename");
+        let legacy_names = vec![
+            LEGACY_PROFILE_DB_FILE.to_string(),
+            format!("{LEGACY_PROFILE_DB_FILE}-wal"),
+            format!("{LEGACY_PROFILE_DB_FILE}-shm"),
+            LEGACY_PROFILE_CONFIG_FILE.to_string(),
+            LEGACY_DATA_DIR_POINTER_FILE.to_string(),
+        ];
+        for name in &legacy_names {
+            std::fs::write(dir.path.join(name), b"legacy").unwrap();
+        }
+
+        migrate_legacy_profile_files(&dir.path);
+
+        let current_names = vec![
+            PROFILE_DB_FILE.to_string(),
+            format!("{PROFILE_DB_FILE}-wal"),
+            format!("{PROFILE_DB_FILE}-shm"),
+            PROFILE_CONFIG_FILE.to_string(),
+            DATA_DIR_POINTER_FILE.to_string(),
+        ];
+        for name in &current_names {
+            assert!(dir.path.join(name).is_file(), "{name} should exist");
+        }
+        for name in &legacy_names {
+            assert!(!dir.path.join(name).exists(), "{name} should be gone");
+        }
+    }
+
+    #[test]
+    fn legacy_profile_migration_never_overwrites_existing_new_files() {
+        let dir = TestDir::new("legacy-profile-no-overwrite");
+        std::fs::write(dir.path.join(LEGACY_PROFILE_DB_FILE), b"legacy").unwrap();
+        std::fs::write(dir.path.join(PROFILE_DB_FILE), b"current").unwrap();
+
+        migrate_legacy_profile_files(&dir.path);
+
+        assert_eq!(
+            std::fs::read(dir.path.join(PROFILE_DB_FILE)).unwrap(),
+            b"current"
+        );
+        assert!(dir.path.join(LEGACY_PROFILE_DB_FILE).is_file());
+    }
+
+    #[test]
+    fn legacy_profile_migration_is_a_no_op_without_legacy_files() {
+        let dir = TestDir::new("legacy-profile-noop");
+        std::fs::write(dir.path.join(PROFILE_DB_FILE), b"current").unwrap();
+
+        migrate_legacy_profile_files(&dir.path);
+
+        assert_eq!(
+            std::fs::read(dir.path.join(PROFILE_DB_FILE)).unwrap(),
+            b"current"
+        );
     }
 }

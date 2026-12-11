@@ -354,7 +354,7 @@ mod tests {
 
         fn archive_main_database_and_create_fresh_database(&self) -> Result<PathBuf, Error> {
             std::fs::create_dir_all(&self.recovery_dir)?;
-            std::fs::write(self.recovery_dir.join("VRCX-0.sqlite3"), [])?;
+            std::fs::write(self.recovery_dir.join("VRCX_DLC0.sqlite3"), [])?;
             Ok(self.recovery_dir.clone())
         }
 
@@ -516,7 +516,7 @@ mod tests {
 
         let recovery_dir = runtime.start_fresh_database().unwrap();
 
-        assert!(recovery_dir.join("VRCX-0.sqlite3").is_file());
+        assert!(recovery_dir.join("VRCX_DLC0.sqlite3").is_file());
         assert_eq!(
             runtime.preflight().unwrap().status,
             DatabaseUpgradePreflightStatus::UpgradeRequired

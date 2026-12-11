@@ -8,7 +8,7 @@ pub use vrcx_0_contracts::{
 };
 
 pub const BACKUP_STAGING_DIRECTORY: &str = ".backup-staging";
-pub const DATABASE_FILE_NAME: &str = "VRCX-0.sqlite3";
+pub const DATABASE_FILE_NAME: &str = "VRCX_DLC0.sqlite3";
 pub const MANIFEST_FILE_NAME: &str = "manifest.json";
 pub(crate) const MAX_PROFILE_DATABASE_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 pub const RESTORE_JOURNAL_FILE_NAME: &str = "pending_profile_restore.json";

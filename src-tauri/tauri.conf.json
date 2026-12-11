@@ -1,8 +1,9 @@
 {
     "$schema": "https://schema.tauri.app/config/2",
     "productName": "VRCX_DLC0",
+    "mainBinaryName": "VRCX_DLC0",
     "version": "2.36.0",
-    "identifier": "com.vrcx-0.app",
+    "identifier": "com.vrcx-dlc0.app",
     "build": {
         "frontendDist": "../dist"
     },
@@ -78,7 +79,7 @@
     "plugins": {
         "deep-link": {
             "desktop": {
-                "schemes": ["vrcx-0"]
+                "schemes": ["vrcx-dlc0", "vrcx-0"]
             }
         },
         "updater": {

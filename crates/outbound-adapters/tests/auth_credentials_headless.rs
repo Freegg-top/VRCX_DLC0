@@ -35,7 +35,7 @@ fn raw_saved_credentials(config: &ConfigRepository) -> Value {
 #[test]
 fn headless_plaintext_passwords_preserve_literal_encrypted_prefixes() {
     let dir = TestDir::new("auth-credential-headless");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let db = Arc::new(DatabaseService::new(&db_path).unwrap());
     let config = ConfigRepository::new(Arc::clone(&db));
     let storage = Arc::new(

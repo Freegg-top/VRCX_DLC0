@@ -43,7 +43,7 @@ struct Services {
 
 fn services(name: &str) -> Services {
     let dir = TestDir::new(name);
-    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap());
+    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap());
     let web = Arc::new(WebClient::new(NoopWebClientPort));
     let world_cache = Arc::new(WorldCache::new(
         vrcx_0_outbound_adapters::LocalWorldCacheAdapter::new(

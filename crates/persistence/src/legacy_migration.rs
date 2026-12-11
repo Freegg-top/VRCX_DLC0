@@ -13,8 +13,8 @@ pub use vrcx_0_contracts::{LegacyMigrationPaths, LegacyMigrationProgress};
 const PENDING_MIGRATION_FILE: &str = "pending_vrcx_migration";
 const STAGED_FLAG_CONTENTS: &[u8] = b"staged-v1";
 const STAGING_DIRECTORY: &str = "legacy-migration-staging";
-const STAGED_DATABASE_FILE: &str = "VRCX-0.sqlite3";
-const STAGED_CONFIG_FILE: &str = "VRCX-0.json";
+const STAGED_DATABASE_FILE: &str = "VRCX_DLC0.sqlite3";
+const STAGED_CONFIG_FILE: &str = "VRCX_DLC0.json";
 
 pub fn cleanup_legacy_updater_files(app_data: &Path) {
     for file_name in ["update.exe", "VRCX-0_Setup.exe", "tempDownload"] {

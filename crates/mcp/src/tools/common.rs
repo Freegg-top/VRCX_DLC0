@@ -615,7 +615,7 @@ pub(super) fn map_application_query_error(error: vrcx_0_application_core::Error)
         vrcx_0_application_core::Error::PersistenceInvalidData(message) => message,
         other => {
             tracing::warn!("MCP persistence query failed: {other}");
-            "internal data error while reading local VRCX-0 data".into()
+            "internal data error while reading local VRCX_DLC0 data".into()
         }
     }
 }
@@ -634,7 +634,7 @@ pub(super) fn application_query_result<T: Serialize>(
         Err(vrcx_0_application_core::Error::PersistenceInvalidData(message)) => Err(message),
         Err(error) => {
             tracing::warn!("MCP social query failed: {error}");
-            Err("internal data error while reading local VRCX-0 data".into())
+            Err("internal data error while reading local VRCX_DLC0 data".into())
         }
     }
 }

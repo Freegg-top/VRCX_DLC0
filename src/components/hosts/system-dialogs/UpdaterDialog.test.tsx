@@ -278,7 +278,7 @@ describe('UpdaterDialog', () => {
 
     it('blocks installation during a matching background download and enables it when ready', async () => {
         const release = {
-            displayName: 'VRCX-0 2.7.0',
+            displayName: 'VRCX_DLC0 2.7.0',
             tagName: 'v2.7.0',
             htmlUrl: 'https://example.test/releases/v2.7.0',
             publishedAt: '2026-07-18T00:00:00Z',
@@ -339,7 +339,7 @@ describe('UpdaterDialog', () => {
 
     it('keeps offering the update the background check found when the recheck fails', async () => {
         const release = {
-            displayName: 'VRCX-0 2.7.0',
+            displayName: 'VRCX_DLC0 2.7.0',
             tagName: 'v2.7.0',
             htmlUrl: 'https://example.test/releases/v2.7.0',
             publishedAt: '2026-07-18T00:00:00Z',
@@ -368,7 +368,7 @@ describe('UpdaterDialog', () => {
                 ...release,
                 currentVersion: '2.6.0',
                 latestVersion: '2.7.0',
-                title: 'VRCX-0 2.7.0'
+                title: 'VRCX_DLC0 2.7.0'
             }
         });
 

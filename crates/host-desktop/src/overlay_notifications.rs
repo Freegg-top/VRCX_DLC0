@@ -208,7 +208,7 @@ fn xs_notification_payload(
         "title": title,
         "content": content,
         "height": height,
-        "sourceApp": "VRCX-0",
+        "sourceApp": "VRCX_DLC0",
         "timeout": timeout,
         "volume": 0.0,
         "audioPath": "",
@@ -389,8 +389,9 @@ mod tests {
 
     #[test]
     fn xs_payload_without_image_uses_builtin_default_icon() {
-        let payload = xs_notification_payload("VRCX-0", "Friend joined a world", 3, 1.0, None);
+        let payload = xs_notification_payload("VRCX_DLC0", "Friend joined a world", 3, 1.0, None);
 
+        assert_eq!(payload["sourceApp"], "VRCX_DLC0");
         assert_eq!(payload["useBase64Icon"], false);
         assert_eq!(payload["icon"], "default");
 
@@ -405,7 +406,7 @@ mod tests {
     #[test]
     fn xs_image_path_payload_uses_path_icon() {
         let payload = xs_notification_payload(
-            "VRCX-0",
+            "VRCX_DLC0",
             "Friend joined a world",
             3,
             1.0,

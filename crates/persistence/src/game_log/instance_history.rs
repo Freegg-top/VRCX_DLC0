@@ -216,7 +216,7 @@ mod tests {
     #[test]
     fn previous_instance_events_merge_across_owners_in_id_order() -> Result<(), Error> {
         let dir = TestDir::new("multi-owner");
-        let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+        let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
         write_batch(
             &db,
             &OwnerId::new("usr_a"),

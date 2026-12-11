@@ -154,7 +154,7 @@ fn telemetry_accumulator_structures_interrupted_database_upgrades() {
         "2026-07-01T01:02:03.004000000+00:00",
     ] {
         let message = format!(
-            "2026-08-10T04:07:00Z ERROR vrcx_0::commands::database: database upgrade failure [status=interrupted stage=legacySchemaMigration operation=database_maintenance_run:fixNegativeGPS sqliteCategory=none from=17 to=18 appVersion=2.17.0]: Upgrade stopped during 'legacySchemaMigration' (started {started_at}); work database C:\\Users\\example\\VRCX-0.sqlite3"
+            "2026-08-10T04:07:00Z ERROR vrcx_0::commands::database: database upgrade failure [status=interrupted stage=legacySchemaMigration operation=database_maintenance_run:fixNegativeGPS sqliteCategory=none from=17 to=18 appVersion=2.17.0]: Upgrade stopped during 'legacySchemaMigration' (started {started_at}); work database C:\\Users\\example\\VRCX_DLC0.sqlite3"
         );
         acc.record_rust_error("rust:tracing", "2.23.0", &message, &message);
     }

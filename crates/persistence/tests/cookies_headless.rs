@@ -34,7 +34,7 @@ impl Drop for TestDir {
 #[test]
 fn headless_plaintext_cookie_write_invalidates_completed_cleanup() {
     let dir = TestDir::new("cookies-headless");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let db = DatabaseService::new(&db_path).unwrap();
     init_secrets(Some([19; 32]), false);
     config::set_bool(&db, CLEANUP_COMPLETED_CONFIG_KEY, true).unwrap();

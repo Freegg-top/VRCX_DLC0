@@ -35,7 +35,7 @@ pub(super) struct TestDatabase {
 
 pub(super) fn test_db(name: &str) -> Result<TestDatabase, crate::Error> {
     let dir = TestDir::new(name);
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     ensure_game_log_tables(&db)?;
     Ok(TestDatabase { _dir: dir, db })
 }

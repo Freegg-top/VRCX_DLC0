@@ -60,7 +60,7 @@ fn read_raw_cookie(db_path: &Path) -> String {
 #[test]
 fn saved_cookies_keep_other_machine_sessions_until_a_full_clear() {
     let dir = TestDir::new("cookies-machine-slots");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let windows_cookie = sealed_on_other_machine("windows-cookie");
     let windows_slot = windows_cookie.strip_prefix("enc1:").unwrap().to_string();
     let connection = Connection::open(&db_path).unwrap();

@@ -310,7 +310,7 @@ pub fn setup_app_with_data_dir(
     let cache_dir = app
         .path()
         .app_cache_dir()
-        .unwrap_or_else(|_| std::env::temp_dir().join("VRCX-0"));
+        .unwrap_or_else(|_| std::env::temp_dir().join("VRCX_DLC0"));
     app.manage(vrcx_0_runtime_host_desktop::RecapAudioRuntime::new(
         cache_dir.join("recap-audio"),
     ));

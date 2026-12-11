@@ -66,7 +66,7 @@ fn insert_current_friends(db: &DatabaseService, user_prefix: &str, count: usize)
 #[test]
 fn scale_estimate_reports_no_rows_until_the_database_is_analyzed() -> Result<(), Error> {
     let dir = TestDir::new("scale-unanalyzed");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     ensure_game_log_tables(&db)?;
     ensure_realtime_tables(&db, "usrtest")?;
     insert_gps_rows(&db, "usrtest", 3);
@@ -83,7 +83,7 @@ fn scale_estimate_reports_no_rows_until_the_database_is_analyzed() -> Result<(),
 #[test]
 fn scale_estimate_reports_no_friend_count_without_account_tables() -> Result<(), Error> {
     let dir = TestDir::new("scale-no-account");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     ensure_game_log_tables(&db)?;
 
     let estimate = database_scale_estimate(&db)?;
@@ -95,7 +95,7 @@ fn scale_estimate_reports_no_friend_count_without_account_tables() -> Result<(),
 #[test]
 fn scale_estimate_sums_feed_tables_of_the_largest_account() -> Result<(), Error> {
     let dir = TestDir::new("scale-analyzed");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     ensure_game_log_tables(&db)?;
     ensure_realtime_tables(&db, "usrsmall")?;
     ensure_realtime_tables(&db, "usrlarge")?;

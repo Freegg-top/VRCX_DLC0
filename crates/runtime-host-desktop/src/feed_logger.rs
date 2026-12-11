@@ -49,13 +49,13 @@ pub enum FeedLoggerError {
     NotSignedIn,
     #[error("feed logger sync is already running")]
     SyncInProgress,
-    #[error("VRCX-0 is not connected to the feed logger right now")]
+    #[error("VRCX_DLC0 is not connected to the feed logger right now")]
     NotPresent,
     #[error("no saved VRChat password for the current account")]
     NoSavedCredentials,
     #[error("feed logger needs to be updated")]
     LoggerTooOld,
-    #[error("a stable VRCX-0 only works with a stable feed logger")]
+    #[error("a stable VRCX_DLC0 only works with a stable feed logger")]
     BetaRecorder,
     #[error("disconnect the feed logger before turning off automatic backups")]
     BackupRequired,

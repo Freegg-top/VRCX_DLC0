@@ -154,7 +154,7 @@ mod tests {
     #[test]
     fn get_reads_through_the_persisted_cache_and_rejects_non_file_ids() {
         let dir = TestDir::new("read-through");
-        let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap());
+        let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap());
         let storage =
             vrcx_0_persistence::storage::StorageService::new(&dir.path.join("storage.json"))
                 .unwrap();

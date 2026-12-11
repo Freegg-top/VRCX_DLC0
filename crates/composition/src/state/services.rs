@@ -197,7 +197,7 @@ mod tests {
         let dir = TestDir::new("database-maintenance-cache");
         let cache_dir = dir.path.join("tauri-cache");
         let adapter = RuntimeDatabaseMaintenanceAdapter {
-            db: Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap()),
+            db: Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap()),
             cache_dir: Some(cache_dir.clone()),
         };
 

@@ -340,7 +340,7 @@ fn live_row_replaces_the_same_persisted_feed_entry() {
 fn latest_query_keeps_the_persisted_cursor_when_live_rows_fill_the_result(
 ) -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-latest-persisted-cursor");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     write_realtime_batch(
         &db,
         &OwnerId::new("usr_self"),
@@ -388,7 +388,7 @@ fn latest_query_keeps_the_persisted_cursor_when_live_rows_fill_the_result(
 #[test]
 fn location_hidden_users_drop_only_their_gps_rows() -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-location-hidden-users");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     write_realtime_batch(
         &db,
         &OwnerId::new("usr_self"),
@@ -453,7 +453,7 @@ fn location_hidden_users_drop_only_their_gps_rows() -> Result<(), crate::Error> 
 #[test]
 fn lookup_feed_pagination_uses_the_same_date_order_as_its_cursor() -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-lookup-rowid");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
 
     write_realtime_batch(
         &db,
@@ -535,7 +535,7 @@ fn lookup_feed_pagination_uses_the_same_date_order_as_its_cursor() -> Result<(),
 #[test]
 fn world_id_search_honors_the_date_window() -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-search-world-date-window");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     write_realtime_batch(
         &db,
         &OwnerId::new("usr_self"),
@@ -588,7 +588,7 @@ fn world_id_search_honors_the_date_window() -> Result<(), crate::Error> {
 #[test]
 fn private_avatar_search_applies_dates_to_every_match_branch() -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-search-private-avatar-date-window");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_feed_avatar_row(
         &db,
         "usr_self",
@@ -640,7 +640,7 @@ fn private_avatar_search_applies_dates_to_every_match_branch() -> Result<(), cra
 #[test]
 fn date_window_preserves_millisecond_boundaries() -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-millisecond-date-window");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     write_realtime_batch(
         &db,
         &OwnerId::new("usr_self"),
@@ -716,7 +716,7 @@ fn date_window_preserves_millisecond_boundaries() -> Result<(), crate::Error> {
 #[test]
 fn search_matches_previous_values_and_escapes_like_wildcards() -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-search-previous-literal");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     for row in [
         (
             "2026-05-20T00:00:00.000Z",
@@ -811,7 +811,7 @@ fn cursor_after(row: &FeedRowOutput) -> FeedCursorInput {
 fn cursor_pagination_walks_same_timestamp_rows_across_tables_in_full_page_order(
 ) -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-cursor-ties");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     let tie = "2026-05-15T00:10:00Z";
     seed_feed_bio_row(
         &db,
@@ -872,7 +872,7 @@ fn cursor_pagination_walks_same_timestamp_rows_across_tables_in_full_page_order(
 fn deep_cursor_page_costs_the_same_as_the_first_page_on_the_baseline_fixture(
 ) -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-baseline");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_feed_gps_rows(&db, "usr_self", 500_000)?;
     let deep_row = db.execute(
         "SELECT created_at FROM usrself_feed_gps WHERE id = 1000",
@@ -921,7 +921,7 @@ fn group_change_entry(
 #[test]
 fn group_change_rows_persist_and_read_back_across_query_modes() -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-group-change");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     write_realtime_batch(
         &db,
         &OwnerId::new("usr_self"),
@@ -1039,7 +1039,7 @@ fn mutual_friend_entry(
 #[test]
 fn mutual_friend_rows_persist_and_read_back_across_query_modes() -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-mutual-friend");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     write_realtime_batch(
         &db,
         &OwnerId::new("usr_self"),
@@ -1188,7 +1188,7 @@ fn live_mutual_friend_entries_convert_into_unified_rows() {
 #[test]
 fn owner_scoped_latest_query_unions_accounts_and_tags_each_row() -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-owner-merge-latest");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     write_realtime_batch(
         &db,
         &OwnerId::new("usr_self"),
@@ -1259,7 +1259,7 @@ fn owner_scoped_latest_query_unions_accounts_and_tags_each_row() -> Result<(), c
 #[test]
 fn owner_scoped_rows_query_sorts_across_accounts() -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-owner-merge-rows");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     for (owner_user_id, created_at, user_id) in [
         ("usr_self", "2026-05-15T00:00:03Z", "usr_newest_self"),
         ("usr_other", "2026-05-15T00:00:01Z", "usr_oldest_other"),
@@ -1310,7 +1310,7 @@ fn owner_scoped_rows_query_sorts_across_accounts() -> Result<(), crate::Error> {
 #[test]
 fn single_account_rows_still_carry_no_owner_tag() -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-single-owner-tag");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     write_realtime_batch(
         &db,
         &OwnerId::new("usr_self"),
@@ -1463,7 +1463,7 @@ fn merged_owner_scope() -> Option<Vec<OwnerId>> {
 fn owner_merged_cursor_pages_colliding_row_ids_without_gaps_or_repeats() -> Result<(), crate::Error>
 {
     let dir = TestDir::new("feed-owner-merge-cursor");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     // A 的 gps 表 row id：1=05Z, 2=03Z, 3=03Z, 4=01Z；status 表 row id 1=03Z。
     write_realtime_batch(
         &db,
@@ -1598,7 +1598,7 @@ fn owner_merged_cursor_pages_colliding_row_ids_without_gaps_or_repeats() -> Resu
 #[test]
 fn single_account_page_keeps_real_row_ids_and_no_owner_tags() -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-single-page");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     write_realtime_batch(
         &db,
         &OwnerId::new("usr_acct_a"),
@@ -1678,7 +1678,7 @@ fn merged_columns_only_replace_the_row_id_and_append_source_row_id() {
 #[test]
 fn owner_scoped_latest_query_reports_whether_older_rows_exist() -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-owner-merge-has-more");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     write_realtime_batch(
         &db,
         &OwnerId::new("usr_acct_a"),

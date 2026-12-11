@@ -18,7 +18,7 @@ use crate::runtime::McpRuntime;
 const DATA_CAVEATS_URI: &str = "vrcx-0://data-caveats";
 
 const SERVER_INSTRUCTIONS: &str = "\
-VRCX-0 (the Tauri/React rewrite — always say \"VRCX-0\", never \"VRCX\", in user-facing replies) exposes the signed-in user's VRChat social facts from local, observer-centered history and the live session. \
+VRCX_DLC0 (the Tauri/React rewrite — always say \"VRCX_DLC0\", never \"VRCX\", in user-facing replies) exposes the signed-in user's VRChat social facts from local, observer-centered history and the live session. \
 Tools return aggregated facts centered on the signed-in user (\"me\"); you interpret them.
 
 Ground rules:
@@ -161,8 +161,8 @@ impl ServerHandler for VrcxMcpServer {
         _context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<ListResourcesResult, RmcpError>> + MaybeSendFuture + '_ {
         let resource = Resource::new(DATA_CAVEATS_URI, "data_caveats")
-            .with_title("VRCX-0 Data Caveats")
-            .with_description("Observer-centered data caveats for all VRCX-0 MCP tools.")
+            .with_title("VRCX_DLC0 Data Caveats")
+            .with_description("Observer-centered data caveats for all VRCX_DLC0 MCP tools.")
             .with_mime_type("text/plain");
         future::ready(Ok(ListResourcesResult::with_all_items(vec![resource])))
     }
@@ -174,7 +174,7 @@ impl ServerHandler for VrcxMcpServer {
     ) -> impl Future<Output = Result<ReadResourceResponse, RmcpError>> + MaybeSendFuture + '_ {
         if request.uri != DATA_CAVEATS_URI {
             return future::ready(Err(RmcpError::invalid_params(
-                "Unknown VRCX-0 MCP resource",
+                "Unknown VRCX_DLC0 MCP resource",
                 None,
             )));
         }
@@ -189,8 +189,8 @@ impl ServerHandler for VrcxMcpServer {
 
 fn data_caveats_resource() -> String {
     [
-        "VRCX-0 data is observer-centered and not a global VRChat record.",
-        "Missing rows mean this VRCX-0 profile did not observe the event, not that the event did not happen.",
+        "VRCX_DLC0 data is observer-centered and not a global VRChat record.",
+        "Missing rows mean this VRCX_DLC0 profile did not observe the event, not that the event did not happen.",
         "Co-presence minutes are useful for relative sorting; join/leave pairing can undercount absolute duration.",
         "Private instances that the owner cannot see may only appear as private and cannot be separated by instance.",
     ]
@@ -204,7 +204,7 @@ mod instructions_tests {
     #[test]
     fn server_instructions_keep_core_boundaries_and_relative_time_windows() {
         for phrase in [
-            "VRCX-0",
+            "VRCX_DLC0",
             "not observed",
             "private instances",
             "caveats",

@@ -69,6 +69,13 @@ fn edit_png_in_place(
     }
 }
 
+/// Application stamps that mark a screenshot as written by this app.
+///
+/// `VRCX` is the very old stamp, `VRCX-0` the previous name and `VRCX_DLC0` the current
+/// one. Screenshots taken before the rename must keep being recognised, so every stamp
+/// stays readable even though only `VRCX_DLC0` is written now.
+const OWN_APPLICATION_STAMPS: [&str; 3] = ["VRCX", "VRCX-0", "VRCX_DLC0"];
+
 pub fn has_vrcx_metadata(path: &str) -> bool {
     let mut pf = match png::PngFile::open_read(path) {
         Ok(p) => p,
@@ -85,7 +92,9 @@ pub fn has_vrcx_metadata(path: &str) -> bool {
                 && serde_json::from_str::<ScreenshotMetadata>(&s)
                     .ok()
                     .and_then(|metadata| metadata.application)
-                    .is_some_and(|application| application == "VRCX" || application == "VRCX-0")
+                    .is_some_and(|application| {
+                        OWN_APPLICATION_STAMPS.contains(&application.as_str())
+                    })
         })
 }
 
@@ -246,7 +255,7 @@ mod tests {
     fn get_screenshot_metadata_merges_vrcx_players_and_instance_over_vrchat_xmp() {
         let xmp = r#"<x:xmpmeta><rdf:Description><CreatorTool>VRChat</CreatorTool><Author>Maple</Author><AuthorID>usr_author</AuthorID><DateTime>2026-06-21T22:00:00Z</DateTime><WorldID>wrld_xmp</WorldID><WorldDisplayName>XMP World</WorldDisplayName><rdf:li>Original note</rdf:li></rdf:Description></x:xmpmeta>"#;
         let vrcx = serde_json::json!({
-            "application": "VRCX-0",
+            "application": "VRCX_DLC0",
             "version": 1,
             "author": { "id": "usr_vrcx", "displayName": "VRCX Author" },
             "world": {
@@ -347,7 +356,7 @@ mod tests {
         let bytes = png_with_pre_idat_text_chunks(&[]);
         let path = write_png("round-trip", &bytes);
         let path_str = path.to_str().unwrap().to_string();
-        let vrcx = r#"{"application":"VRCX-0","version":1}"#;
+        let vrcx = r#"{"application":"VRCX_DLC0","version":1}"#;
 
         assert!(write_vrcx_metadata(vrcx, &path_str));
         assert_eq!(read_text_metadata(&path_str), vec![vrcx.to_string()]);
@@ -356,6 +365,62 @@ mod tests {
         fs::remove_file(path).ok();
 
         assert_eq!(after, bytes);
+    }
+
+    fn png_with_application_stamp(name: &str, application: &str) -> (PathBuf, String) {
+        // `has_vrcx_metadata` only accepts a payload that also parses as
+        // `ScreenshotMetadata`, so keep author/world/players present.
+        let description = serde_json::json!({
+            "application": application,
+            "version": 1,
+            "author": { "id": "usr_author" },
+            "world": { "id": "wrld_world", "instanceId": "wrld_world:123" },
+            "players": [],
+        })
+        .to_string();
+        let bytes =
+            png_with_pre_idat_text_chunks(&[generate_text_chunk("Description", &description)]);
+        let path = write_png(name, &bytes);
+        let path_str = path.to_str().unwrap().to_string();
+        (path, path_str)
+    }
+
+    #[test]
+    fn has_vrcx_metadata_accepts_current_and_historical_application_stamps() {
+        for (name, application) in [
+            ("stamp-vrcx", "VRCX"),
+            ("stamp-vrcx-0", "VRCX-0"),
+            ("stamp-vrcx-dlc0", "VRCX_DLC0"),
+        ] {
+            let (path, path_str) = png_with_application_stamp(name, application);
+            let detected = has_vrcx_metadata(&path_str);
+            fs::remove_file(path).ok();
+
+            assert!(
+                detected,
+                "screenshots stamped {application} must be recognised"
+            );
+        }
+    }
+
+    #[test]
+    fn has_vrcx_metadata_ignores_foreign_application_stamps() {
+        let path = write_png("stamp-foreign", &png_with_pre_idat_text_chunks(&[]));
+        let path_str = path.to_str().unwrap().to_string();
+        assert!(!has_vrcx_metadata(&path_str));
+        fs::remove_file(path).ok();
+
+        for (name, application) in [
+            ("stamp-vrchat", "VRChat"),
+            ("stamp-vrcx-dlc0-lower", "vrcx_dlc0"),
+            ("stamp-vrcx-dlc", "VRCX_DLC"),
+        ] {
+            let (path, path_str) = png_with_application_stamp(name, application);
+            let detected = has_vrcx_metadata(&path_str);
+            fs::remove_file(path).ok();
+
+            assert!(!detected, "stamp {application} must not count as ours");
+        }
     }
 
     #[test]

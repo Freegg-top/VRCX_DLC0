@@ -482,7 +482,7 @@ impl VrcxMcpServer {
             recent_changes,
             favorite_groups: self.friend_favorite_groups(&user_id)?,
             caveats: vec![
-                "Friend profile combines local VRCX-0 observations and current realtime memory; missing fields mean unobserved or not loaded.".into(),
+                "Friend profile combines local VRCX_DLC0 observations and current realtime memory; missing fields mean unobserved or not loaded.".into(),
                 "When realtime friend memory is unavailable, current uses the latest observed local profile fields where possible.".into(),
                 "Moderation status is read-only here; MCP does not execute block or mute actions.".into(),
                 "encounter covers all history (first/last time you saw them join an instance you were in); sharedWorlds and copresence follow timeWindow.".into(),

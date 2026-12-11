@@ -72,7 +72,7 @@ fn screenshot_library_scan_emits_started_and_terminal_status_events() -> Result<
 
     let favorites = ScreenshotFavorites::new(
         std::sync::Arc::new(LocalScreenshotFavoriteStore::new(std::sync::Arc::new(
-            vrcx_0_persistence::DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?,
+            vrcx_0_persistence::DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?,
         ))),
         std::sync::Arc::new(LocalScreenshotLibraryAdapter::new(
             cache.clone(),

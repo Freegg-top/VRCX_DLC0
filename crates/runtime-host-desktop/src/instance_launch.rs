@@ -201,7 +201,7 @@ mod tests {
     }
 
     fn database(dir: &TestDir) -> DatabaseService {
-        DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap()
+        DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap()
     }
 
     #[test]

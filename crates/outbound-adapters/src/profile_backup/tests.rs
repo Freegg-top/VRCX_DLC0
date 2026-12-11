@@ -63,7 +63,7 @@ fn test_runtime(dir: &TestDir) -> LocalProfileBackupPort {
     ConfigRepository::new(Arc::clone(&db))
         .set_string(DATABASE_VERSION_KEY, "18")
         .unwrap();
-    let storage = Arc::new(StorageService::new(&app_data.join("VRCX-0.json")).unwrap());
+    let storage = Arc::new(StorageService::new(&app_data.join("VRCX_DLC0.json")).unwrap());
     LocalProfileBackupPort::new(LocalProfileBackupDeps {
         app_data: app_data.clone(),
         control_dir: app_data,

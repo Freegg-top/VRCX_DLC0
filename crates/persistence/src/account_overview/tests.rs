@@ -120,7 +120,7 @@ fn seed_account_two(db: &DatabaseService, owner_user_id: &str) -> Result<(), Err
 #[test]
 fn overview_counts_are_per_account_and_keep_empty_accounts_visible() -> Result<(), Error> {
     let dir = TestDir::new("account-overview");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
     seed_account_two(&db, "usr_account_two")?;
 
@@ -167,7 +167,7 @@ fn overview_counts_are_per_account_and_keep_empty_accounts_visible() -> Result<(
 #[test]
 fn overview_get_is_scoped_to_the_requested_account() -> Result<(), Error> {
     let dir = TestDir::new("account-overview-scope");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
 
     let second = account_overview_get(&db, "usr_account_two")?;
@@ -180,7 +180,7 @@ fn overview_get_is_scoped_to_the_requested_account() -> Result<(), Error> {
 #[test]
 fn roster_rows_carry_the_stored_avatar_urls() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-avatars");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
 
     let rows = account_friend_roster_rows(&db, "usr_account_one")?;
@@ -208,7 +208,7 @@ fn roster_rows_carry_the_stored_avatar_urls() -> Result<(), Error> {
 #[test]
 fn roster_rows_carry_the_stored_trust_level() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-trust");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
     let prefix = normalize_user_table_prefix("usr_account_one")?;
     // 温备 / 主通道 upsert 写入的信任等级（词表与 VRChat 档案一致）。
@@ -246,7 +246,7 @@ fn roster_rows_carry_the_stored_trust_level() -> Result<(), Error> {
 #[test]
 fn legacy_roster_tables_without_trust_level_get_the_column_and_read_empty() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-legacy-trust");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     // 更早的库 / 外部工具建的同伴表：friend_log_current 只有最少的几列，
     // 连 trust_level 都没有。读路径必须先幂等补列，不能整条名册报错。
     let prefix = normalize_user_table_prefix("usr_legacy_trust")?;
@@ -294,7 +294,7 @@ fn legacy_roster_tables_without_trust_level_get_the_column_and_read_empty() -> R
 #[test]
 fn roster_rows_carry_the_last_known_presence_from_feed_tables() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-presence");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
     let prefix = normalize_user_table_prefix("usr_account_one")?;
     // friend_a：最后一条在线动态 + 更新的位置动态。
@@ -358,7 +358,7 @@ fn roster_rows_carry_the_last_known_presence_from_feed_tables() -> Result<(), Er
 #[test]
 fn roster_rows_prefer_the_presence_snapshot_and_expose_the_active_bucket() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-presence-snapshot");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
     let prefix = normalize_user_table_prefix("usr_account_one")?;
     // 旧快照：friend_a / friend_b 都停在 Online 事件上（连接期间没变过）。
@@ -426,7 +426,7 @@ fn roster_rows_prefer_the_presence_snapshot_and_expose_the_active_bucket() -> Re
 #[test]
 fn roster_rows_keep_a_newer_feed_event_over_an_older_snapshot() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-snapshot-vs-event");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
     let prefix = normalize_user_table_prefix("usr_account_one")?;
     crate::realtime::friend_presence_state_upsert(
@@ -472,7 +472,7 @@ fn roster_rows_keep_a_newer_feed_event_over_an_older_snapshot() -> Result<(), Er
 #[test]
 fn roster_rows_without_presence_history_keep_the_fields_empty() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-no-presence");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
 
     let rows = account_friend_roster_rows(&db, "usr_account_one")?;
@@ -490,7 +490,7 @@ fn roster_rows_without_presence_history_keep_the_fields_empty() -> Result<(), Er
 #[test]
 fn roster_rows_expose_the_current_online_since_only_while_online() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-online-since");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
     let prefix = normalize_user_table_prefix("usr_account_one")?;
     // friend_a：上次离线后重新上线，最近一条事件就是 Online —— 它的时间就是
@@ -557,7 +557,7 @@ fn roster_rows_expose_the_current_online_since_only_while_online() -> Result<(),
 #[test]
 fn roster_rows_do_not_reuse_a_previous_session_as_online_since() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-online-since-stale");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
     let prefix = normalize_user_table_prefix("usr_account_one")?;
     // friend_a：旧库最后一条事件是上一次会话的下线（Offline）；连接时的全量
@@ -602,7 +602,7 @@ fn roster_rows_do_not_reuse_a_previous_session_as_online_since() -> Result<(), E
 #[test]
 fn online_since_map_only_covers_roster_friends_whose_latest_event_is_online() -> Result<(), Error> {
     let dir = TestDir::new("account-online-since-map");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
     let prefix = normalize_user_table_prefix("usr_account_one")?;
     for (user_id, created_at, entry_type) in [
@@ -636,7 +636,7 @@ fn online_since_map_only_covers_roster_friends_whose_latest_event_is_online() ->
 #[test]
 fn legacy_roster_tables_gain_an_empty_avatar_column() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-legacy");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     // 模拟升级前的库：friend_log_current 没有 avatar_url 列。
     let prefix = normalize_user_table_prefix("usr_legacy")?;
     db.execute_non_query(
@@ -673,7 +673,7 @@ fn legacy_roster_tables_gain_an_empty_avatar_column() -> Result<(), Error> {
 #[test]
 fn legacy_roster_tables_gain_a_nullable_profile_json_column_idempotently() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-legacy-profile");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     // 升级前的库：friend_log_current 既没有头像也没有档案列。
     let prefix = normalize_user_table_prefix("usr_legacy_profile")?;
     db.execute_non_query(
@@ -724,7 +724,7 @@ fn legacy_roster_tables_gain_a_nullable_profile_json_column_idempotently() -> Re
 #[test]
 fn roster_rows_flatten_the_profile_json_snapshot() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-profile");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
     let prefix = normalize_user_table_prefix("usr_account_one")?;
     // 一份完整档案：字符串字段 + 布尔字段 + 徽章数组。
@@ -805,7 +805,7 @@ fn roster_rows_flatten_the_profile_json_snapshot() -> Result<(), Error> {
 #[test]
 fn presence_states_replay_the_latest_event_and_the_newest_location() -> Result<(), Error> {
     let dir = TestDir::new("account-presence-states");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
     let prefix = normalize_user_table_prefix("usr_account_one")?;
     // friend_a：先在线（旧位置），随后换实例（GPS 更新），仍是在线状态。
@@ -873,7 +873,7 @@ fn presence_states_replay_the_latest_event_and_the_newest_location() -> Result<(
 #[test]
 fn presence_states_prefer_the_online_event_location_when_gps_is_older() -> Result<(), Error> {
     let dir = TestDir::new("account-presence-states-stale-gps");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
     let prefix = normalize_user_table_prefix("usr_account_one")?;
     // 旧的 GPS 行（上一次在线会话遗留）不能压过更晚的 Online 事件位置。
@@ -902,7 +902,7 @@ fn presence_states_prefer_the_online_event_location_when_gps_is_older() -> Resul
 #[test]
 fn presence_states_are_empty_for_friends_without_history() -> Result<(), Error> {
     let dir = TestDir::new("account-presence-states-empty");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
 
     let states = account_friend_presence_states(&db, "usr_account_one")?;
@@ -928,7 +928,7 @@ fn presence_states_are_empty_for_friends_without_history() -> Result<(), Error> 
 fn roster_rows_take_the_newer_of_snapshot_and_gps_locations_for_online_friends() -> Result<(), Error>
 {
     let dir = TestDir::new("account-roster-snapshot-location");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     seed_account_one(&db, "usr_account_one")?;
     // 旧的 GPS 行（离线前最后一次位置）不能压过连接刷新写下的新位置。
     crate::realtime::friend_presence_state_upsert(

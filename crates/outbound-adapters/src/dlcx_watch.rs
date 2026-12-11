@@ -4,7 +4,7 @@ use reqwest::header::{ACCEPT, CACHE_CONTROL};
 use vrcx_0_application::dlcx_watch::{DlcxWatchConnection, DlcxWatchTransport};
 use vrcx_0_application_core::{Error, Result};
 
-const USER_AGENT: &str = "VRCX-0";
+const USER_AGENT: &str = "VRCX_DLC0";
 
 /// DLCX watch 的 reqwest 出口。
 ///

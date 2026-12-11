@@ -13,7 +13,7 @@ use super::types::{
 };
 use crate::{Error, Result};
 
-const PROFILE_DATABASE_FILE: &str = "VRCX-0.sqlite3";
+const PROFILE_DATABASE_FILE: &str = "VRCX_DLC0.sqlite3";
 
 pub fn inspect_data_dir_migration_target(target_dir: &Path) -> Result<DataDirMigrationTargetState> {
     if !target_dir.is_dir() {

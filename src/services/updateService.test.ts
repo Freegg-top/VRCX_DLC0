@@ -17,7 +17,7 @@ function release({ publishedAt }: { publishedAt: string }) {
         tag_name: 'v2.7.0',
         assets: Array<unknown>(),
         html_url: 'https://github.com/Map1en/VRCX-0/releases/tag/v2.7.0',
-        name: 'VRCX-0 2.7.0',
+        name: 'VRCX_DLC0 2.7.0',
         prerelease: false,
         published_at: publishedAt,
         body: ''

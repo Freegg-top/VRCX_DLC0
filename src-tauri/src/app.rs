@@ -247,6 +247,10 @@ pub fn run() {
         return;
     };
 
+    // 改 identifier 后 Tauri 的两个目录（窗口状态 / WebView 配置）要搬过来；
+    // 必须早于建窗口与 WebView，此刻也没有别的进程占用它们。
+    vrcx_0_platform::app_paths::migrate_legacy_tauri_identifier_dirs();
+
     let app_data_dir = match vrcx_0_platform::app_paths::resolve_app_data_dir() {
         Ok(resolution) => {
             bootstrap::init_error_logging(Some(resolution.current_dir.clone()));

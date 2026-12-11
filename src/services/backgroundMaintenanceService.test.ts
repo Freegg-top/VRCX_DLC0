@@ -59,7 +59,7 @@ type ReleaseSnapshotFixture = {
 };
 
 const TAURI_RELEASE_SNAPSHOT: ReleaseSnapshotFixture = {
-    displayName: 'VRCX-0 2.7.0',
+    displayName: 'VRCX_DLC0 2.7.0',
     tagName: 'v2.7.0',
     htmlUrl: 'https://example.test/release',
     publishedAt: '2026-06-18T00:00:00Z',

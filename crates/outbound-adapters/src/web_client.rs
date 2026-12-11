@@ -541,7 +541,7 @@ mod tests {
     #[test]
     fn isolated_client_has_its_own_jar_and_never_overwrites_the_main_cookies() {
         let dir = TestDir::new("isolated-auth-client");
-        let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap());
+        let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap());
         let storage =
             vrcx_0_persistence::storage::StorageService::new(&dir.path.join("storage.json"))
                 .unwrap();

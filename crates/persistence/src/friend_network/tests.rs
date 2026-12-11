@@ -30,7 +30,7 @@ impl Drop for TestDir {
 
 fn test_db(name: &str) -> DatabaseService {
     let dir = TestDir::new(name);
-    DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap()
+    DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap()
 }
 
 fn owner_row_id(db: &DatabaseService, owner: &OwnerId) -> i64 {

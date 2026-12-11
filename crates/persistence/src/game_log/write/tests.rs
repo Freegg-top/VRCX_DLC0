@@ -50,7 +50,7 @@ struct TestDatabase {
 
 fn test_db(name: &str) -> Result<TestDatabase, Error> {
     let dir = TestDir::new(name);
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     ensure_game_log_tables(&db)?;
     Ok(TestDatabase { _dir: dir, db })
 }
@@ -520,7 +520,7 @@ fn machine_cursor_uses_latest_row_from_any_owner() -> Result<(), Error> {
 #[test]
 fn batch_write_rolls_back_when_one_core_insert_fails() -> Result<(), Error> {
     let dir = TestDir::new("store-gamelog-batch-rollback");
-    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     db.execute_non_query(
         "CREATE TABLE gamelog_join_leave (id INTEGER PRIMARY KEY, broken TEXT)",
         &Default::default(),

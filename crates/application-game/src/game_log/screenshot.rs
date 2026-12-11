@@ -175,7 +175,7 @@ fn build_metadata(
     world_id: &str,
 ) -> serde_json::Value {
     serde_json::json!({
-        "application": "VRCX-0",
+        "application": "VRCX_DLC0",
         "version": 1,
         "author": {
             "id": &author.user_id,

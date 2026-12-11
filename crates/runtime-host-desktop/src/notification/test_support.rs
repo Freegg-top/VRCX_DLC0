@@ -34,7 +34,7 @@ pub(crate) fn test_config(name: &str) -> (TestDir, Arc<dyn ConfigStore>) {
 
 pub(crate) fn test_local_config(name: &str) -> (TestDir, Arc<LocalConfigStore>) {
     let dir = TestDir::new(name);
-    let db = Arc::new(DatabaseService::new(&dir.0.join("VRCX-0.sqlite3")).unwrap());
+    let db = Arc::new(DatabaseService::new(&dir.0.join("VRCX_DLC0.sqlite3")).unwrap());
     let storage = Arc::new(StorageService::new(&dir.0.join("storage.json")).unwrap());
     (dir, Arc::new(LocalConfigStore::new(db, storage)))
 }

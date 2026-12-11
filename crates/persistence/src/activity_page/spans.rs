@@ -392,7 +392,7 @@ mod tests {
             std::process::id()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let db = DatabaseService::new(&dir.join("VRCX-0.sqlite3")).unwrap();
+        let db = DatabaseService::new(&dir.join("VRCX_DLC0.sqlite3")).unwrap();
         ensure_game_log_tables(&db).unwrap();
         db
     }

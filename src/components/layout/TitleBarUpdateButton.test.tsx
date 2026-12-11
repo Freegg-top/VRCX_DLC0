@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     latestUpdaterRelease: {
-        title: 'VRCX-0 2.7.0',
+        title: 'VRCX_DLC0 2.7.0',
         currentVersion: 'Preview 20260621-1530',
         latestVersion: 'v2.7.0-latest',
         canonicalVersion: '2.7.0',
@@ -118,7 +118,7 @@ describe('TitleBarUpdateButton', () => {
         );
 
         expect(html).toContain('Update');
-        expect(html).toContain('VRCX-0 2.7.0');
+        expect(html).toContain('VRCX_DLC0 2.7.0');
         expect(html).toContain('Preview 20260621-1530');
         expect(html).toContain('v2.7.0-latest');
     });

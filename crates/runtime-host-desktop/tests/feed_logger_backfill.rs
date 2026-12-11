@@ -298,7 +298,7 @@ impl Desktop {
     ) -> Self {
         let dir = TestDir::new(name);
         Self {
-            db: DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap(),
+            db: DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap(),
             world_cache: WorldCache::new(worlds),
             file_cache: FileCache::new(files),
             _dir: dir,
@@ -307,7 +307,7 @@ impl Desktop {
 
     fn with_world_api(name: &str, api: impl WebClientPort + 'static) -> Self {
         let dir = TestDir::new(name);
-        let database = dir.path.join("VRCX-0.sqlite3");
+        let database = dir.path.join("VRCX_DLC0.sqlite3");
         let world_cache_db = Arc::new(DatabaseService::new(&database).unwrap());
         Self {
             db: DatabaseService::new(&database).unwrap(),

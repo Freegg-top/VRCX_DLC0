@@ -98,7 +98,7 @@ fn open_profile_lock_file_with_retry(
             }
             Err(std::fs::TryLockError::WouldBlock) => {
                 return Err(vrcx_0_application_core::Error::Custom(format!(
-                    "VRCX-0 profile is already in use: {}",
+                    "VRCX_DLC0 profile is already in use: {}",
                     path.display()
                 ))
                 .into());

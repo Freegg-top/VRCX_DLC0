@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn upsert_then_get_round_trips_and_derives_the_avatar_name() {
         let dir = TestDir::new("round-trip");
-        let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap();
+        let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap();
         let file = FileMetadataOutput::new(
             "file_1234abcd-0000-1111-2222-abcdefabcdef".into(),
             "Avatar - Rurune - Image - 2022․3․22f1_1_standalonewindows_Release".into(),
@@ -105,7 +105,7 @@ mod tests {
     #[test]
     fn rejects_empty_ids() {
         let dir = TestDir::new("empty-id");
-        let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap();
+        let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap();
         assert!(file_cache_get(&db, " ").unwrap().is_none());
         assert!(file_cache_upsert(&db, &FileMetadataOutput::default()).is_err());
     }

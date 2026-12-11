@@ -27,7 +27,7 @@ slint::slint! {
     export struct Field { label: string, value: string, hint: string, secret: bool }
 
     export component LoggerWindow inherits Window {
-        title: "VRCX-0 Self-hosted Recorder";
+        title: "VRCX_DLC0 Self-hosted Recorder";
         preferred-width: 560px;
         preferred-height: 620px;
         in property <string> address;
@@ -57,7 +57,7 @@ slint::slint! {
                 }
                 if root.address != "": HorizontalLayout {
                     spacing: 16px;
-                    Text { text: "Address for VRCX-0"; width: 150px; vertical-alignment: center; }
+                    Text { text: "Address for VRCX_DLC0"; width: 150px; vertical-alignment: center; }
                     LineEdit { text: root.address; read-only: true; }
                 }
                 for error in root.errors: Text { text: error; color: #d13438; wrap: word-wrap; }
@@ -78,7 +78,7 @@ slint::slint! {
                     }
                 }
                 if root.password-changed: Text {
-                    text: "Changing the password discards records VRCX-0 has not backfilled yet. Reconnect VRCX-0 with the new password afterwards.";
+                    text: "Changing the password discards records VRCX_DLC0 has not backfilled yet. Reconnect VRCX_DLC0 with the new password afterwards.";
                     color: #c87800;
                     wrap: word-wrap;
                 }
@@ -89,7 +89,7 @@ slint::slint! {
                     Button { text: "Discard changes"; enabled: root.changed; clicked => { root.discard(); } }
                 }
                 Text {
-                    text: "Your VRChat account is set in VRCX-0 under Tools → Self-hosted Recorder.\nRecording stops when this window is closed.";
+                    text: "Your VRChat account is set in VRCX_DLC0 under Tools → Self-hosted Recorder.\nRecording stops when this window is closed.";
                     color: Palette.foreground.transparentize(40%);
                     wrap: word-wrap;
                 }
@@ -98,7 +98,7 @@ slint::slint! {
     }
 }
 
-const APP_DIR: &str = "VRCX-0 Logger";
+const APP_DIR: &str = "VRCX_DLC0 Logger";
 const SETTINGS_FILE: &str = "logger.env";
 const TRAY_ICON_PNG: &[u8] = include_bytes!("../../../src-tauri/icons/32x32.png");
 const WINDOWS_DOWNLOAD_URL: &str =
@@ -298,18 +298,18 @@ fn status_rows(status: &StatusResponse) -> Vec<Row> {
         row(
             "VRChat",
             match &status.session {
-                SessionState::NoCredentials => "Not signed in. Sign in from VRCX-0.".into(),
+                SessionState::NoCredentials => "Not signed in. Sign in from VRCX_DLC0.".into(),
                 SessionState::LoggingIn => "Signing in…".into(),
                 SessionState::Recording => "Recording".into(),
                 SessionState::Reconnecting => "Reconnecting…".into(),
                 SessionState::AwaitingTwoFactor { .. } => {
-                    "Enter the two-factor code in VRCX-0".into()
+                    "Enter the two-factor code in VRCX_DLC0".into()
                 }
                 SessionState::LoginFailed { reason } => format!("Sign-in failed: {reason}"),
             },
         ),
         row(
-            "VRCX-0",
+            "VRCX_DLC0",
             if status.desktop_present {
                 "Connected"
             } else {
@@ -471,7 +471,7 @@ fn tray_icon(window: slint::Weak<LoggerWindow>) -> Option<TrayIcon> {
     let icon = Icon::from_rgba(rgba, frame.width, frame.height).ok()?;
     TrayIconBuilder::new()
         .with_icon(icon)
-        .with_tooltip("VRCX-0 Self-hosted Recorder")
+        .with_tooltip("VRCX_DLC0 Self-hosted Recorder")
         .build()
         .ok()
 }

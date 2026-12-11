@@ -52,7 +52,7 @@ fn contains_bytes(path: &Path, needle: &[u8]) -> bool {
 #[test]
 fn secrets_at_rest_cookie_migration_roundtrips_and_rejects_damage() {
     let dir = TestDir::new("secrets-at-rest-cookie");
-    let db_path = dir.path.join("VRCX-0.sqlite3");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
     let connection = Connection::open(&db_path).unwrap();
     connection
         .execute_batch(

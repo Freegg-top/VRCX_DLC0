@@ -43,7 +43,7 @@ function updateRelease(
     overrides: Partial<UpdateLoopRelease> = {}
 ): UpdateLoopRelease {
     return {
-        displayName: 'VRCX-0 2.7.0',
+        displayName: 'VRCX_DLC0 2.7.0',
         tagName: 'v2.7.0',
         htmlUrl: 'https://github.com/Map1en/VRCX-0/releases/tag/v2.7.0',
         publishedAt: '2026-08-20T00:00:00.000Z',
@@ -56,7 +56,7 @@ function updateRelease(
         updaterType: 'manual',
         currentVersion: '2.6.0',
         latestVersion: 'v2.7.0',
-        title: 'VRCX-0 2.7.0',
+        title: 'VRCX_DLC0 2.7.0',
         ...overrides
     };
 }

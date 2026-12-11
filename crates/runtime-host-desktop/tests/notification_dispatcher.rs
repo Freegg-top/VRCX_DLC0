@@ -453,6 +453,6 @@ struct TestDatabase {
 
 fn test_db(name: &str) -> TestDatabase {
     let dir = TestDir::new(name);
-    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap());
+    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap());
     TestDatabase { _dir: dir, db }
 }

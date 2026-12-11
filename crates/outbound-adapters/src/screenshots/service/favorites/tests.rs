@@ -41,7 +41,7 @@ impl Library {
         let root = dir.path.join("photos");
         std::fs::create_dir_all(root.join("2026-05")).unwrap();
         std::fs::create_dir_all(root.join("sorted")).unwrap();
-        let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap());
+        let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap());
         let cache = MetadataCacheDb::new(&dir.path.join("metadataCache.db")).unwrap();
         let favorites = ScreenshotFavorites::new(
             Arc::new(LocalScreenshotFavoriteStore::new(Arc::clone(&db))),

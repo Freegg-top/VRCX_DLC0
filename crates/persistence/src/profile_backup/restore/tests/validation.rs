@@ -107,7 +107,7 @@ fn profile_backup_restore_hardening_rejects_invalid_entry_sets() {
         (
             "traversal",
             vec![
-                ("../VRCX-0.sqlite3".into(), db_bytes.clone()),
+                ("../VRCX_DLC0.sqlite3".into(), db_bytes.clone()),
                 (MANIFEST_FILE_NAME.into(), manifest.clone()),
             ],
             ProfileRestoreFailureCode::InvalidEntries,

@@ -22,8 +22,9 @@ pub struct LegacyMigrationPaths {
 impl LegacyMigrationPaths {
     pub fn from_app_data(app_data: PathBuf) -> Self {
         Self {
-            db_file: app_data.join("VRCX-0.sqlite3"),
-            config_file: app_data.join("VRCX-0.json"),
+            // 与 `platform::app_paths` 的新名字保持一致（改名后旧名由启动迁移接上）。
+            db_file: app_data.join("VRCX_DLC0.sqlite3"),
+            config_file: app_data.join("VRCX_DLC0.json"),
             app_data,
         }
     }

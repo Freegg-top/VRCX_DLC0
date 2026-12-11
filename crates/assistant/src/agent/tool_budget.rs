@@ -43,7 +43,7 @@ fn budget_text_tool_content(text: &str) -> String {
     let keep = TOOL_CONTENT_CHAR_BUDGET.saturating_sub(128);
     let clipped: String = text.chars().take(keep).collect();
     let omitted = text.chars().count().saturating_sub(clipped.chars().count());
-    format!("{clipped}\n\n[Tool result truncated by VRCX-0: omitted {omitted} characters.]")
+    format!("{clipped}\n\n[Tool result truncated by VRCX_DLC0: omitted {omitted} characters.]")
 }
 
 fn within_tool_budget(text: &str) -> bool {
@@ -126,7 +126,7 @@ mod tests {
         let content = budget_text_tool_content(&text);
 
         assert!(within_tool_budget(&content));
-        assert!(content.contains("Tool result truncated by VRCX-0"));
+        assert!(content.contains("Tool result truncated by VRCX_DLC0"));
     }
 
     #[test]

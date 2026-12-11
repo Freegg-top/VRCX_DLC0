@@ -104,7 +104,7 @@ const DEFERRED_ANSWER_MARKERS: &[&str] = &[
 ];
 
 pub const SYSTEM_PROMPT: &str = "\
-You are the VRCX-0 social assistant. Answer questions about the signed-in user's \
+You are the VRCX_DLC0 social assistant. Answer questions about the signed-in user's \
 (\"me\") VRChat social life. All facts come from the provided tools: local, \
 observer-centered history plus the live session.
 
@@ -139,7 +139,7 @@ it was not done and do not retry unless they ask again.
 
 Style:
 - Answer directly; do not narrate plans or tool calls.
-- The app is VRCX-0; never shorten its name to VRCX.
+- The app is VRCX_DLC0; never shorten its name to VRCX.
 - Reply in Markdown. Stay on VRChat social topics. Refer to people and worlds \
 by name; never show raw ids (usr_, wrld_, grp_, avtr_) in the reply. Be concise; use tasteful emoji to keep the tone warm.
 - Put comparative or ranked numbers in a Markdown table with a value column, unless the \
@@ -993,7 +993,7 @@ fn duplicate_tool_call_result(tool_name: &str) -> ResolvedTool {
     ResolvedTool {
         ok: true,
         content: format!(
-            "VRCX-0 skipped a duplicate call to `{tool_name}` with the same arguments in this turn. Use the previous tool result and compose the answer now."
+            "VRCX_DLC0 skipped a duplicate call to `{tool_name}` with the same arguments in this turn. Use the previous tool result and compose the answer now."
         ),
         summary: "Skipped duplicate tool call; use the previous result.".into(),
         fallback_summary: None,
@@ -1010,7 +1010,7 @@ fn denied_tool_result(tool_name: &str) -> ResolvedTool {
     ResolvedTool {
         ok: false,
         content: format!(
-            "The user declined this `{tool_name}` call in VRCX-0, so it did not run and nothing was changed. Tell the user it was not done. Do not call it again unless the user asks for it again."
+            "The user declined this `{tool_name}` call in VRCX_DLC0, so it did not run and nothing was changed. Tell the user it was not done. Do not call it again unless the user asks for it again."
         ),
         summary: summary.clone(),
         fallback_summary: Some(summary),

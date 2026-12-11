@@ -44,7 +44,7 @@ fn test_services(
     vrcx_0_outbound_adapters::LocalWorldCollectionAdapter,
 ) {
     let dir = TestDir::new(name);
-    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX-0.sqlite3")).unwrap());
+    let db = Arc::new(DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3")).unwrap());
     let adapter = vrcx_0_outbound_adapters::LocalWorldCollectionAdapter::new(Arc::clone(&db));
     (dir, db, adapter)
 }
