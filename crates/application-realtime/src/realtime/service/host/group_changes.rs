@@ -112,6 +112,7 @@ mod tests {
             runtime.database(),
             NotificationListQueryInput {
                 user_id: session.user_id.clone(),
+                owner_user_ids: None,
                 search: String::new(),
                 filters: Vec::new(),
                 per_table_limit: 10,

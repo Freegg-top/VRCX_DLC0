@@ -178,25 +178,44 @@ export function notificationListCursorOf(
         : null;
 }
 
-async function queryNotifications({
+/** `app__notification_list_query` 的一页结果（条目 + 游标 + 真实 has_more）。 */
+export type NotificationListPage = {
+    items: NotificationListRow[];
+    nextCursor: NotificationListCursor | null;
+    hasMore: boolean;
+};
+
+const EMPTY_NOTIFICATION_PAGE: NotificationListPage = {
+    items: [],
+    nextCursor: null,
+    hasMore: false
+};
+
+async function queryNotificationsPage({
     userId,
+    ownerUserIds = [],
     search = '',
     filters = [],
     cursor = null,
     limit
 }: NotificationUserOptions & {
+    /** 合流范围：非空时一次查询合并这些账号的分表，行上带 `ownerUserId`。 */
+    ownerUserIds?: readonly string[];
     search?: string;
     filters?: string[];
     cursor?: NotificationListCursor | null;
     limit?: number;
-} = {}): Promise<NotificationListRow[]> {
+} = {}): Promise<NotificationListPage> {
     const normalizedUserId = normalizeUserId(userId);
     if (!normalizedUserId) {
-        return [];
+        return EMPTY_NOTIFICATION_PAGE;
     }
 
     const normalizedSearch = String(search || '').trim();
     const normalizedFilters = normalizeNotificationFilters(filters);
+    const normalizedOwnerUserIds = ownerUserIds
+        .map((value) => normalizeUserId(value))
+        .filter(Boolean);
     const isSearchOrFiltered =
         Boolean(normalizedSearch) || normalizedFilters.length > 0;
     const resolvedLimit =
@@ -214,10 +233,29 @@ async function queryNotifications({
         perTableLimit: isSearchOrFiltered ? resolvedLimit : resolvedLimit * 2,
         limit: resolvedLimit,
         includeUnseen: !isSearchOrFiltered && !cursor,
-        cursor
+        cursor,
+        // 单账号不传该字段（请求体与历史逐字节一致）；合流才带账号列表。
+        ...(normalizedOwnerUserIds.length
+            ? { ownerUserIds: normalizedOwnerUserIds }
+            : {})
     } satisfies NotificationListQueryInput;
-    const rows = await commands.appNotificationListQuery(query);
-    return rows.map(normalizeNotificationListRow);
+    const page = await commands.appNotificationListQuery(query);
+    return {
+        items: (page?.items ?? []).map(normalizeNotificationListRow),
+        nextCursor: page?.nextCursor ?? null,
+        hasMore: page?.hasMore === true
+    };
+}
+
+async function queryNotifications(
+    options: NotificationUserOptions & {
+        search?: string;
+        filters?: string[];
+        cursor?: NotificationListCursor | null;
+        limit?: number;
+    } = {}
+): Promise<NotificationListRow[]> {
+    return (await queryNotificationsPage(options)).items;
 }
 
 async function expireNotificationV2({
@@ -366,6 +404,7 @@ async function sendBoop({
 const notificationPersistenceRepository = Object.freeze({
     expireNotificationV2,
     queryNotifications,
+    queryNotificationsPage,
     deleteNotification,
     expireNotification,
     sendRequestInvite,

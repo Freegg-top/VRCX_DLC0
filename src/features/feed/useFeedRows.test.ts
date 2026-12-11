@@ -80,6 +80,7 @@ vi.mock('@/state/friendLogStore', () => ({
 
 import { gpsFeedEntry } from '@/components/feed/feedLiveTestEntries';
 import type { FeedFilterType, FeedRow } from '@/components/feed/feedTypes';
+import type { FeedCursor } from '@/repositories/feedPersistenceRepository';
 import type { AccountRecord } from '@/shared/accounts/identity';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
@@ -87,6 +88,7 @@ import { useFeedLiveStore } from '@/state/feedLiveStore';
 import { useMultiAccountStore } from '@/state/multiAccountStore';
 
 import { createDeferred, flush, pushLiveEntry } from './feedLiveMergeTestUtils';
+import { FEED_PAGE_SIZE } from './feedPaging';
 import { useFeedRows } from './useFeedRows';
 
 type FeedRowsProps = {
@@ -115,6 +117,32 @@ function renderFeedRows() {
     });
 }
 
+/** `app__feed_rows_query` 的一页结果（后端现在返回 rows + cursor + hasMore）。 */
+function feedPage(
+    rows: FeedRow[],
+    overrides: { cursor?: FeedCursor | null; hasMore?: boolean } = {}
+) {
+    const last = rows.at(-1);
+    const cursor =
+        overrides.cursor !== undefined
+            ? overrides.cursor
+            : last &&
+                typeof last.rowId === 'number' &&
+                typeof last.sourceRank === 'number' &&
+                last.created_at
+              ? {
+                    createdAt: last.created_at,
+                    sourceRank: last.sourceRank,
+                    rowId: last.rowId
+                }
+              : null;
+    return {
+        rows,
+        cursor,
+        hasMore: overrides.hasMore ?? rows.length >= FEED_PAGE_SIZE
+    };
+}
+
 describe('useFeedRows', () => {
     beforeEach(() => {
         vi.useFakeTimers();
@@ -130,7 +158,7 @@ describe('useFeedRows', () => {
         mocks.getFriendLogCurrent.mockResolvedValue([]);
         mocks.getAllUserStats.mockResolvedValue([]);
         mocks.queryFeedLatest.mockResolvedValue({ rows: [], maxSequence: 0 });
-        mocks.queryFeedPage.mockResolvedValue([]);
+        mocks.queryFeedPage.mockResolvedValue(feedPage([]));
         mocks.queryFeed.mockResolvedValue([]);
     });
 
@@ -240,7 +268,7 @@ describe('useFeedRows', () => {
             type: 'GPS',
             userId: `usr_older_${index}`
         }));
-        mocks.queryFeedPage.mockResolvedValue(olderRows);
+        mocks.queryFeedPage.mockResolvedValue(feedPage(olderRows));
         const { result } = renderFeedRows();
         await flush();
 
@@ -340,7 +368,7 @@ describe('useFeedRows', () => {
                 maxSequence: 0,
                 persistedHasMore: false
             });
-        mocks.queryFeedPage.mockResolvedValue(olderRows);
+        mocks.queryFeedPage.mockResolvedValue(feedPage(olderRows));
         const { result } = renderFeedRows();
         await flush();
 
@@ -629,42 +657,130 @@ describe('useFeedRows', () => {
             }));
         }
 
-        it('queries every account separately and merges by recency', async () => {
-            seedAccounts('usr_self', 'usr_other');
-            mocks.queryFeedPage.mockImplementation(
-                ({ ownerUserIds }: { ownerUserIds?: string[] }) => {
-                    const ownerUserId = ownerUserIds?.[0] ?? '';
-                    return Promise.resolve([
-                        {
-                            rowId: 1,
-                            sourceRank: 60,
-                            type: 'GPS',
-                            created_at:
-                                ownerUserId === 'usr_self'
-                                    ? '2026-05-15T00:02:00.000Z'
-                                    : '2026-05-15T00:03:00.000Z',
-                            userId: `usr_friend_${ownerUserId}`,
-                            ownerUserId
-                        }
-                    ]);
-                }
+        /**
+         * 模拟后端的跨账号合流查询：账号位次按 user id 降序，`row_id` 是全局编码 id
+         * （高位 = 位次、低位 = 真实 id），游标原样回传即不漏不重。
+         */
+        function createMergedFeedBackend({
+            rowsByOwner,
+            pageSize
+        }: {
+            rowsByOwner: Record<string, FeedRow[]>;
+            pageSize: number;
+        }) {
+            const owners = Object.keys(rowsByOwner).sort((left, right) =>
+                right.localeCompare(left)
             );
+            const ownerCount = owners.length;
+            const encodeRowId = (ownerUserId: string, sourceRowId: number) =>
+                (ownerCount - 1 - owners.indexOf(ownerUserId)) * 2 ** 32 +
+                sourceRowId;
+            const allRows = owners.flatMap((ownerUserId) =>
+                rowsByOwner[ownerUserId].map((row) => ({
+                    ...row,
+                    ownerUserId,
+                    sourceRowId: row.rowId as number,
+                    rowId: encodeRowId(ownerUserId, row.rowId as number)
+                }))
+            );
+            allRows.sort((left, right) => {
+                const timeDiff =
+                    Date.parse(right.created_at ?? '') -
+                    Date.parse(left.created_at ?? '');
+                if (timeDiff !== 0) {
+                    return timeDiff;
+                }
+                const rankDiff =
+                    (right.sourceRank ?? 0) - (left.sourceRank ?? 0);
+                if (rankDiff !== 0) {
+                    return rankDiff;
+                }
+                const ownerDiff = (right.ownerUserId ?? '').localeCompare(
+                    left.ownerUserId ?? ''
+                );
+                if (ownerDiff !== 0) {
+                    return ownerDiff;
+                }
+                return (right.sourceRowId ?? 0) - (left.sourceRowId ?? 0);
+            });
+            const page = (cursor: FeedCursor | null | undefined) => {
+                const start = cursor
+                    ? allRows.findIndex((row) => row.rowId === cursor.rowId) + 1
+                    : 0;
+                const rows = allRows.slice(start, start + pageSize);
+                const last = rows.at(-1);
+                return {
+                    rows,
+                    cursor: last
+                        ? {
+                              createdAt: last.created_at ?? '',
+                              sourceRank: last.sourceRank ?? 0,
+                              rowId: last.rowId as number
+                          }
+                        : null,
+                    hasMore: start + pageSize < allRows.length
+                };
+            };
+            return {
+                allRows,
+                latest: () => {
+                    const result = page(null);
+                    return {
+                        rows: result.rows,
+                        maxSequence: 0,
+                        persistedCursor: result.cursor,
+                        persistedHasMore: result.hasMore
+                    };
+                },
+                older: (cursor: FeedCursor | null) => page(cursor)
+            };
+        }
+
+        it('issues one merged query for every account', async () => {
+            seedAccounts('usr_self', 'usr_other');
+            mocks.queryFeedLatest.mockResolvedValue({
+                rows: [
+                    {
+                        rowId: 1,
+                        sourceRank: 60,
+                        type: 'GPS',
+                        created_at: '2026-05-15T00:02:00.000Z',
+                        userId: 'usr_friend_self',
+                        ownerUserId: 'usr_self'
+                    },
+                    {
+                        rowId: 2,
+                        sourceRank: 60,
+                        type: 'GPS',
+                        created_at: '2026-05-15T00:03:00.000Z',
+                        userId: 'usr_friend_other',
+                        ownerUserId: 'usr_other'
+                    }
+                ],
+                maxSequence: 0,
+                persistedCursor: null,
+                persistedHasMore: false
+            });
 
             const { result } = renderFeedRows();
             await flush();
 
-            expect(mocks.queryFeedLatest).not.toHaveBeenCalled();
-            expect(mocks.queryFeedPage).toHaveBeenCalledTimes(2);
-            expect(
-                mocks.queryFeedPage.mock.calls.map(
-                    ([options]) => options.ownerUserIds
-                )
-            ).toEqual([['usr_self'], ['usr_other']]);
+            // 合流态只发一次查询（账号列表整包传给后端），不再逐账号各查一次。
+            expect(mocks.queryFeedLatest).toHaveBeenCalledTimes(1);
+            expect(mocks.queryFeedLatest).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    userId: 'usr_self',
+                    ownerUserIds: ['usr_self', 'usr_other'],
+                    maxRows: FEED_PAGE_SIZE
+                })
+            );
+            expect(mocks.queryFeedPage).not.toHaveBeenCalled();
             expect(result.current.rows.map((row) => row.ownerUserId)).toEqual([
                 'usr_other',
                 'usr_self'
             ]);
             expect(result.current.loadStatus).toBe('ready');
+            expect(result.current.hasMore).toBe(false);
         });
 
         it('keeps the single-account query when only one account is registered', async () => {
@@ -761,25 +877,33 @@ describe('useFeedRows', () => {
         it('queries only the focused account', async () => {
             seedAccounts('usr_self', 'usr_other');
             useAccountScopeStore.getState().setFocusedUserId('usr_other');
-            mocks.queryFeedPage.mockResolvedValue([
-                {
-                    rowId: 1,
-                    sourceRank: 60,
-                    type: 'GPS',
-                    created_at: '2026-05-15T00:00:00.000Z',
-                    userId: 'usr_friend',
-                    ownerUserId: 'usr_other'
-                }
-            ]);
+            mocks.queryFeedLatest.mockResolvedValue({
+                rows: [
+                    {
+                        rowId: 1,
+                        sourceRank: 60,
+                        type: 'GPS',
+                        created_at: '2026-05-15T00:00:00.000Z',
+                        userId: 'usr_friend',
+                        ownerUserId: 'usr_other'
+                    }
+                ],
+                maxSequence: 0,
+                persistedCursor: null,
+                persistedHasMore: false
+            });
 
             const { result } = renderFeedRows();
             await flush();
 
-            expect(mocks.queryFeedPage).toHaveBeenCalledTimes(1);
-            expect(mocks.queryFeedPage).toHaveBeenCalledWith(
-                expect.objectContaining({ ownerUserIds: ['usr_other'] })
+            expect(mocks.queryFeedLatest).toHaveBeenCalledTimes(1);
+            expect(mocks.queryFeedLatest).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    userId: 'usr_self',
+                    ownerUserIds: ['usr_other']
+                })
             );
-            expect(mocks.queryFeedLatest).not.toHaveBeenCalled();
+            expect(mocks.queryFeedPage).not.toHaveBeenCalled();
             expect(result.current.rows).toHaveLength(1);
         });
 
@@ -787,25 +911,25 @@ describe('useFeedRows', () => {
         // （warmSyncRevision 前进），合流 feed 要自动重新查询。
         it('re-queries the merged feed when a warm sync lands new data', async () => {
             seedAccounts('usr_self', 'usr_other');
-            mocks.queryFeedPage.mockImplementation(
-                ({ ownerUserIds }: { ownerUserIds?: string[] }) => {
-                    const ownerUserId = ownerUserIds?.[0] ?? '';
-                    return Promise.resolve([
-                        {
-                            rowId: 1,
-                            sourceRank: 60,
-                            type: 'GPS',
-                            created_at: '2026-05-15T00:02:00.000Z',
-                            userId: `usr_friend_${ownerUserId}`,
-                            ownerUserId
-                        }
-                    ]);
-                }
-            );
+            mocks.queryFeedLatest.mockResolvedValue({
+                rows: [
+                    {
+                        rowId: 1,
+                        sourceRank: 60,
+                        type: 'GPS',
+                        created_at: '2026-05-15T00:02:00.000Z',
+                        userId: 'usr_friend_self',
+                        ownerUserId: 'usr_self'
+                    }
+                ],
+                maxSequence: 0,
+                persistedCursor: null,
+                persistedHasMore: false
+            });
 
             const { result } = renderFeedRows();
             await flush();
-            expect(mocks.queryFeedPage).toHaveBeenCalledTimes(2);
+            expect(mocks.queryFeedLatest).toHaveBeenCalledTimes(1);
             expect(result.current.loadStatus).toBe('ready');
 
             // 温备数据版本前进（refreshAccountSyncStates 检测到 lastSyncedAt
@@ -815,96 +939,164 @@ describe('useFeedRows', () => {
             });
             await flush();
 
-            expect(mocks.queryFeedPage).toHaveBeenCalledTimes(4);
+            expect(mocks.queryFeedLatest).toHaveBeenCalledTimes(2);
             expect(result.current.loadStatus).toBe('ready');
         });
 
-        it('pages older rows with an independent cursor per account', async () => {
+        it('pages older rows with the backend global cursor and stops on hasMore=false', async () => {
             seedAccounts('usr_self', 'usr_other');
-            const selfRows = ownedRows(
-                'usr_self',
-                80,
-                100,
-                '2026-05-15T02:00:00.000Z'
-            );
-            const otherRows = ownedRows(
-                'usr_other',
-                5,
-                500,
-                '2026-05-15T01:00:00.000Z'
-            );
+            const backend = createMergedFeedBackend({
+                rowsByOwner: {
+                    usr_self: ownedRows(
+                        'usr_self',
+                        3,
+                        1,
+                        '2026-05-15T02:00:00.000Z'
+                    ),
+                    usr_other: ownedRows(
+                        'usr_other',
+                        3,
+                        1,
+                        '2026-05-15T01:00:00.000Z'
+                    )
+                },
+                pageSize: 2
+            });
+            const latestPages: ReturnType<typeof backend.latest>[] = [];
+            const olderPages: ReturnType<typeof backend.older>[] = [];
+            mocks.queryFeedLatest.mockImplementation(() => {
+                const page = backend.latest();
+                latestPages.push(page);
+                return Promise.resolve(page);
+            });
             mocks.queryFeedPage.mockImplementation(
-                ({
-                    ownerUserIds,
-                    cursor
-                }: {
-                    ownerUserIds?: string[];
-                    cursor?: { rowId: number } | null;
-                }) => {
-                    const ownerUserId = ownerUserIds?.[0] ?? '';
-                    if (!cursor) {
-                        return Promise.resolve(
-                            ownerUserId === 'usr_self' ? selfRows : otherRows
-                        );
-                    }
-                    return Promise.resolve(
-                        ownedRows(
-                            ownerUserId,
-                            1,
-                            cursor.rowId + 1000,
-                            '2026-05-14T00:00:00.000Z'
-                        )
-                    );
+                ({ cursor }: { cursor: FeedCursor | null }) => {
+                    const page = backend.older(cursor);
+                    olderPages.push(page);
+                    return Promise.resolve(page);
                 }
             );
 
             const { result } = renderFeedRows();
             await flush();
 
-            expect(result.current.rows).toHaveLength(85);
-            // hasMore = 各账号 OR：只有 usr_self 还有更早数据。
+            // 首页游标由 app__feed_latest_query 的 persistedCursor 播种。
+            expect(result.current.rows).toHaveLength(2);
             expect(result.current.hasMore).toBe(true);
 
             act(() => result.current.loadOlder());
             await flush();
 
-            const olderCalls = mocks.queryFeedPage.mock.calls.slice(2);
-            expect(olderCalls).toHaveLength(1);
-            expect(olderCalls[0]?.[0]).toMatchObject({
-                ownerUserIds: ['usr_self'],
-                cursor: {
-                    createdAt: selfRows[79].created_at,
-                    sourceRank: 60,
-                    rowId: selfRows[79].rowId
-                }
-            });
-            expect(result.current.rows).toHaveLength(86);
-            // 归并后仍然按时间倒序：更早的行落在尾部。
-            expect(result.current.rows.at(-1)?.created_at).toBe(
-                '2026-05-14T00:00:00.000Z'
+            // 一次跨账号查询，账号列表不变，游标原样回传（同一个对象）。
+            expect(mocks.queryFeedPage).toHaveBeenCalledTimes(1);
+            expect(mocks.queryFeedPage).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    userId: 'usr_self',
+                    ownerUserIds: ['usr_self', 'usr_other'],
+                    maxEntries: FEED_PAGE_SIZE,
+                    cursor: latestPages[0]?.persistedCursor
+                })
             );
+            expect(mocks.queryFeedPage.mock.calls[0]?.[0].cursor).toBe(
+                latestPages[0]?.persistedCursor
+            );
+            expect(result.current.rows).toHaveLength(4);
+
+            act(() => result.current.loadOlder());
+            await flush();
+            expect(mocks.queryFeedPage).toHaveBeenCalledTimes(2);
+            expect(mocks.queryFeedPage.mock.calls[1]?.[0].cursor).toBe(
+                olderPages[0]?.cursor
+            );
+            expect(result.current.rows).toHaveLength(6);
+
+            // 后端 has_more=false：停止翻页，不再发查询。
             expect(result.current.hasMore).toBe(false);
+            act(() => result.current.loadOlder());
+            await flush();
+            expect(mocks.queryFeedPage).toHaveBeenCalledTimes(2);
         });
 
-        it('re-derives per-account cursors from the retained window', async () => {
+        it('pages merged rows without dropping or duplicating colliding row ids', async () => {
             seedAccounts('usr_self', 'usr_other');
-            const selfRows = ownedRows(
-                'usr_self',
-                80,
-                100,
-                '2026-05-15T02:00:00.000Z'
-            );
-            const otherRows = ownedRows(
-                'usr_other',
-                80,
-                500,
-                '2026-05-15T01:00:00.000Z'
+            // 两个账号各自的表都有 row id 1..3（跨账号必然撞号）。
+            const backend = createMergedFeedBackend({
+                rowsByOwner: {
+                    usr_self: ownedRows(
+                        'usr_self',
+                        3,
+                        1,
+                        '2026-05-15T02:00:00.000Z'
+                    ),
+                    usr_other: ownedRows(
+                        'usr_other',
+                        3,
+                        1,
+                        '2026-05-15T01:00:00.000Z'
+                    )
+                },
+                pageSize: 2
+            });
+            mocks.queryFeedLatest.mockImplementation(() =>
+                Promise.resolve(backend.latest())
             );
             mocks.queryFeedPage.mockImplementation(
-                ({ ownerUserIds }: { ownerUserIds?: string[] }) =>
-                    Promise.resolve(
-                        ownerUserIds?.[0] === 'usr_self' ? selfRows : otherRows
+                ({ cursor }: { cursor: FeedCursor | null }) =>
+                    Promise.resolve(backend.older(cursor))
+            );
+
+            const { result } = renderFeedRows();
+            await flush();
+
+            for (let index = 0; index < 5; index += 1) {
+                act(() => result.current.loadOlder());
+                await flush();
+            }
+
+            const rowKeys = result.current.rows.map(
+                (row) => `${row.ownerUserId}:${row.sourceRowId}`
+            );
+            expect(rowKeys).toHaveLength(6);
+            expect(new Set(rowKeys).size).toBe(6);
+            expect([...rowKeys].sort()).toEqual(
+                backend.allRows
+                    .map((row) => `${row.ownerUserId}:${row.sourceRowId}`)
+                    .sort()
+            );
+            // 归并后仍按时间倒序。
+            const timestamps = result.current.rows.map((row) =>
+                Date.parse(row.created_at ?? '')
+            );
+            expect(timestamps).toEqual(
+                [...timestamps].sort((left, right) => right - left)
+            );
+        });
+
+        it('re-derives the global cursor from the retained window', async () => {
+            seedAccounts('usr_self', 'usr_other');
+            const backend = createMergedFeedBackend({
+                rowsByOwner: {
+                    usr_self: ownedRows(
+                        'usr_self',
+                        80,
+                        100,
+                        '2026-05-15T02:00:00.000Z'
+                    ),
+                    usr_other: ownedRows(
+                        'usr_other',
+                        80,
+                        500,
+                        '2026-05-15T01:00:00.000Z'
                     )
+                },
+                pageSize: 160
+            });
+            mocks.queryFeedLatest.mockImplementation(() =>
+                Promise.resolve(backend.latest())
+            );
+            mocks.queryFeedPage.mockImplementation(
+                ({ cursor }: { cursor: FeedCursor | null }) =>
+                    Promise.resolve(backend.older(cursor))
             );
 
             const { result } = renderFeedRows();
@@ -912,66 +1104,117 @@ describe('useFeedRows', () => {
 
             // 160 行超过窗口（测试里 mock 成 100），只保留最新的一段。
             expect(result.current.rows).toHaveLength(100);
-            const retained = result.current.rows;
-            const oldestRetainedByOwner = (ownerUserId: string) =>
-                [...retained]
-                    .reverse()
-                    .find((row) => row.ownerUserId === ownerUserId);
+            const oldestRetained = result.current.rows.at(-1);
 
             act(() => result.current.loadOlder());
             await flush();
 
-            const olderCalls = mocks.queryFeedPage.mock.calls.slice(2);
-            expect(olderCalls).toHaveLength(2);
-            for (const [options] of olderCalls) {
-                const ownerUserId = options.ownerUserIds[0] as string;
-                const oldest = oldestRetainedByOwner(ownerUserId);
-                expect(options.cursor).toEqual({
-                    createdAt: oldest?.created_at,
+            // 裁剪后游标按保留集尾部重算（全局编码 id），账号列表保持不变。
+            expect(mocks.queryFeedPage).toHaveBeenCalledTimes(1);
+            expect(mocks.queryFeedPage.mock.calls[0]?.[0]).toMatchObject({
+                ownerUserIds: ['usr_self', 'usr_other'],
+                cursor: {
+                    createdAt: oldestRetained?.created_at,
                     sourceRank: 60,
-                    rowId: oldest?.rowId
-                });
-            }
+                    rowId: oldestRetained?.rowId
+                }
+            });
         });
 
-        it('keeps the healthy account when one account query fails', async () => {
+        it('resets the aggregate cursor when the account set changes', async () => {
             seedAccounts('usr_self', 'usr_other');
-            mocks.queryFeedPage.mockImplementation(
+            const backend = createMergedFeedBackend({
+                rowsByOwner: {
+                    usr_self: ownedRows(
+                        'usr_self',
+                        3,
+                        1,
+                        '2026-05-15T02:00:00.000Z'
+                    ),
+                    usr_other: ownedRows(
+                        'usr_other',
+                        3,
+                        1,
+                        '2026-05-15T01:00:00.000Z'
+                    ),
+                    usr_third: ownedRows(
+                        'usr_third',
+                        3,
+                        1,
+                        '2026-05-15T00:30:00.000Z'
+                    )
+                },
+                pageSize: 2
+            });
+            const latestByScope = new Map<
+                string,
+                ReturnType<typeof backend.latest>
+            >();
+            mocks.queryFeedLatest.mockImplementation(
                 ({ ownerUserIds }: { ownerUserIds?: string[] }) => {
-                    if (ownerUserIds?.[0] === 'usr_other') {
-                        return Promise.reject(new Error('boom'));
-                    }
-                    return Promise.resolve([
-                        {
-                            rowId: 1,
-                            sourceRank: 60,
-                            type: 'GPS',
-                            created_at: '2026-05-15T00:00:00.000Z',
-                            userId: 'usr_friend',
-                            ownerUserId: 'usr_self'
-                        }
-                    ]);
+                    const ownerKey = (ownerUserIds ?? []).join(',');
+                    const result = backend.latest();
+                    latestByScope.set(ownerKey, result);
+                    return Promise.resolve(result);
                 }
+            );
+            mocks.queryFeedPage.mockImplementation(
+                ({
+                    ownerUserIds,
+                    cursor
+                }: {
+                    ownerUserIds?: string[];
+                    cursor: FeedCursor | null;
+                }) =>
+                    Promise.resolve(
+                        backend.older(
+                            (ownerUserIds ?? []).length > 2 ? null : cursor
+                        )
+                    )
             );
 
             const { result } = renderFeedRows();
             await flush();
+            act(() => result.current.loadOlder());
+            await flush();
+            const firstCursor = mocks.queryFeedPage.mock.calls[0]?.[0].cursor;
 
-            expect(result.current.loadStatus).toBe('ready');
-            expect(result.current.rows.map((row) => row.ownerUserId)).toEqual([
-                'usr_self'
-            ]);
+            // 账号集合变化（新增账号）：主查询重跑并重新播种首页游标。
+            act(() => {
+                seedAccounts('usr_self', 'usr_other', 'usr_third');
+            });
+            await flush();
+
+            expect(mocks.queryFeedLatest).toHaveBeenCalledTimes(2);
+            expect(
+                mocks.queryFeedLatest.mock.calls[1]?.[0].ownerUserIds
+            ).toEqual(['usr_self', 'usr_other', 'usr_third']);
+
+            act(() => result.current.loadOlder());
+            await flush();
+
+            const secondCursor = mocks.queryFeedPage.mock.calls[1]?.[0].cursor;
+            expect(mocks.queryFeedPage.mock.calls[1]?.[0].ownerUserIds).toEqual(
+                ['usr_self', 'usr_other', 'usr_third']
+            );
+            // 旧游标（两个账号的编码位次）不再使用。
+            expect(secondCursor).not.toBe(firstCursor);
+            expect(secondCursor).toBe(
+                latestByScope.get('usr_self,usr_other,usr_third')
+                    ?.persistedCursor
+            );
         });
 
-        it('reports an error only when every account query fails', async () => {
+        it('reports an error when the merged query fails', async () => {
             seedAccounts('usr_self', 'usr_other');
-            mocks.queryFeedPage.mockRejectedValue(new Error('boom'));
+            mocks.queryFeedLatest.mockRejectedValue(new Error('boom'));
 
             const { result } = renderFeedRows();
             await flush();
 
             expect(result.current.loadStatus).toBe('error');
             expect(result.current.rows).toEqual([]);
+            expect(mocks.queryFeedPage).not.toHaveBeenCalled();
         });
     });
 });

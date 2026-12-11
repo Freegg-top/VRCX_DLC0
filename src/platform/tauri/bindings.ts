@@ -986,7 +986,7 @@ export const commands = {
     appFeedSearchQuery: (query: FeedSearchQueryInput) =>
         __TAURI_INVOKE<FeedRowOutput[]>('app__feed_search_query', { query }),
     appFeedRowsQuery: (query: FeedRowsQueryInput) =>
-        __TAURI_INVOKE<FeedRowOutput[]>('app__feed_rows_query', { query }),
+        __TAURI_INVOKE<FeedRowsPageOutput>('app__feed_rows_query', { query }),
     appGameLogEntriesAdd: (kind: GameLogWriteKind, entries: JsonValue[]) =>
         __TAURI_INVOKE<null>('app__game_log_entries_add', { kind, entries }),
     appGameLogImportSelectFiles: () =>
@@ -1438,7 +1438,7 @@ export const commands = {
             ownerUserId
         }),
     appNotificationListQuery: (query: NotificationListQueryInput) =>
-        __TAURI_INVOKE<NotificationListItemOutput[]>(
+        __TAURI_INVOKE<NotificationListPageOutput>(
             'app__notification_list_query',
             { query }
         ),
@@ -5792,6 +5792,19 @@ export type FavoritesChangedPayload = {
     requiresRefresh: boolean;
 };
 
+/**
+ *  Feed 翻页游标（`created_at DESC, source_rank DESC, row_id DESC` 的同一组键）。
+ *
+ *  - 单账号查询（`owner_user_ids` 为 `None`/空）：`row_id` 就是该账号表的真实
+ *    row id，语义与历史实现逐字节一致。
+ *  - 合流查询（`owner_user_ids` 为 `Some(非空)`）：`row_id` 是**全局编码 id**
+ *    `(owner_count - 1 - owner_rank) * 2^32 + source_row_id`，位次按账号 user id
+ *    **降序**（与 SQL 的 `owner_user_id DESC` 对齐），因此
+ *    `created_at DESC, source_rank DESC, owner_user_id DESC, row_id DESC`
+ *    等价于编码 id 降序；游标跨账号唯一且稳定，前端沿用
+ *    `{createdAt, sourceRank, rowId}` 三元组即可不漏不重。
+ *    真实行列在 `FeedRowOutput.source_row_id` 上（单账号为 `None`）。
+ */
 export type FeedCursorInput = {
     createdAt: string;
     sourceRank: number;
@@ -5813,6 +5826,9 @@ export type FeedLatestQueryInput = {
     /**
      *  多账号合流查询：`None` 或空列表保持单账号语义；`Some(非空)` 时合并列表内
      *  各账号的持久化动态，并让实时匹配门只放行这些账号（`None` = 仅当前账号）。
+     *
+     *  合流模式返回的 `persisted_cursor` / `persisted_has_more` 同样是跨账号的
+     *  全局游标（编码同一套全局 row id），可直接交给 `app__feed_rows_query` 翻页。
      */
     ownerUserIds?: OwnerId[] | null;
     filters?: FeedFilter[];
@@ -6144,11 +6160,32 @@ export type FeedRowOutput = {
     previousCurrentAvatarThumbnailImageUrl?: string | null;
     previousCurrentAvatarTags?: string[] | null;
     ownerUserId?: string | null;
+    /**
+     *  合流查询专用：该行在自己账号表里的真实 row id。
+     *
+     *  合流行的 `row_id` 是跨账号的全局编码 id（见 [`FeedCursorInput`]），
+     *  需要真实 id 时读这里。单账号查询恒为 `None`，旧输出不变。
+     */
+    sourceRowId?: number | null;
     /**  群组变化（type = "GroupChange"）专用：`"joined"` / `"left"`。 */
     changeType?: string | null;
     /**  共同好友事件（type = "MutualFriend"）专用：刚与关注玩家成为好友的我的好友。 */
     friendId?: string | null;
     friendDisplayName?: string | null;
+};
+
+/**
+ *  `app__feed_rows_query` 的一页结果。
+ *
+ *  合流查询（`owner_user_ids` 非空）只需要一次请求：`cursor` 是跨账号的全局
+ *  游标，`has_more` 由后端多取一行探测（不靠「本页是否装满」猜）。
+ */
+export type FeedRowsPageOutput = {
+    rows: FeedRowOutput[];
+    /**  本页最后一行的游标；没有行时为 `None`。 */
+    cursor: FeedCursorInput | null;
+    /**  是否还有更早的行（同一查询条件下）。 */
+    hasMore: boolean;
 };
 
 export type FeedRowsQueryInput = {
@@ -6157,7 +6194,10 @@ export type FeedRowsQueryInput = {
      *  多账号合流查询：`None` 或空列表保持单账号（`user_id` 自己的表）语义；
      *  `Some(非空)` 时对列表内每个账号的独立表做 UNION，再按时间倒序合并。
      *  合流行的 `owner_user_id` 会带上各行的账号归属（单账号模式仍为 `None`）。
-     *  合流模式不承担跨账号翻页：前端过渡方案为每个账号各自维护游标、分别走单账号查询。
+     *
+     *  合流模式承担跨账号翻页：`cursor` 用 [`FeedCursorInput`] 的全局编码
+     *  `row_id`，翻页时把上一页返回的 `cursor` 原样传回即可（同一份账号列表
+     *  必须保持一致，位次按账号 user id 排序，与传入顺序无关）。
      */
     ownerUserIds?: OwnerId[] | null;
     mode: FeedQueryMode;
@@ -8224,9 +8264,18 @@ export type NotificationInviteResponseInput = {
     actingUserId?: OwnerId | null;
 };
 
+/**
+ *  通知列表的翻页游标（`created_at DESC, owner_rank ASC, id DESC` 的同一组键）。
+ *
+ *  - 单账号查询：`owner_user_id` 为空串，比较退化为 `(created_at, id)`
+ *    （与历史行为一致，旧前端不带该字段也能工作）。
+ *  - 合流查询：`owner_user_id` 是最后一行所属账号（账号位次由它反解），
+ *    保证同一时间戳上不同账号的行不会被跳过或重复。
+ */
 export type NotificationListCursor = {
     createdAt: string;
     id: string;
+    ownerUserId?: string;
 };
 
 export type NotificationListItemOutput = {
@@ -8252,10 +8301,35 @@ export type NotificationListItemOutput = {
     location?: string;
     expired: boolean;
     groupKey?: string | null;
+    /**  合流查询专用：这行属于哪个账号；单账号查询为空串（旧输出不变）。 */
+    ownerUserId?: string;
+};
+
+/**
+ *  `app__notification_list_query` 的一页结果。
+ *
+ *  合流查询只需要一次请求：`next_cursor` 是跨账号的全局游标，`has_more`
+ *  由后端多取一条探测（不靠「本页是否装满」猜）。
+ */
+export type NotificationListPageOutput = {
+    items: NotificationListItemOutput[];
+    /**  本页最后一条的游标；没有条目时为 `None`。 */
+    nextCursor: NotificationListCursor | null;
+    /**  是否还有更早的通知（同一查询条件下）。 */
+    hasMore: boolean;
 };
 
 export type NotificationListQueryInput = {
     userId: string;
+    /**
+     *  多账号合流查询：`None` 或空列表保持单账号语义（`user_id` 自己的表）；
+     *  `Some(非空)` 时按列表内每个账号各自的 `{prefix}_notifications*` 表查询，
+     *  合并后统一排序、统一游标，行上带 `owner_user_id`。
+     *
+     *  合流模式的 `cursor` 用本结构返回的 `next_cursor` 原样回传；账号位次按
+     *  user id 升序固定，与传入顺序无关，因此翻页不漏不重。
+     */
+    ownerUserIds?: OwnerId[] | null;
     search?: string;
     filters?: string[];
     perTableLimit?: number;

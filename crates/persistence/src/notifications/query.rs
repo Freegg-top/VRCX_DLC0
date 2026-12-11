@@ -1,9 +1,11 @@
+use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 use vrcx_0_core::notification_group::{notification_group_key, NotificationGroupFacts};
 use vrcx_0_core::text::contains_lowercase_query_case_insensitive;
+use vrcx_0_core::OwnerId;
 
 use crate::common::{
     add_list_params, normalize_text, now_iso, parse_json_value, strict_row_i64, strict_row_string,
@@ -70,10 +72,24 @@ fn notification_filter_params(
     }
 }
 
+/// 单条 SQL 查询里的游标**粗筛**口径。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NotificationCursorBound {
+    /// 单账号：沿用历史实现（`created_at <= cursor`，字符串比较）。
+    /// 同一账号表的 created_at 由同一套写入路径产生，格式一致，语义与旧实现逐字节一致。
+    Legacy,
+    /// 合流：用 `julianday` 换算成时间比较。游标来自全局排序的最后一行（可能属于
+    /// 另一个账号），不同写入口径下 `…03Z` 与 `…03.000Z` 字符串大小不同但毫秒相同，
+    /// 直接用字符串比较会把同毫秒的行挡在 SQL 之外（漏行）。`julianday` 只做粗筛，
+    /// 精确比较仍在调用方按 `(created_at, 账号位次, id)` 完成。
+    Milliseconds,
+}
+
 fn with_cursor_clause(
     where_sql: String,
     params: &mut DbParams,
     cursor: Option<&NotificationListCursor>,
+    bound: NotificationCursorBound,
 ) -> String {
     let Some(cursor) = cursor else {
         return where_sql;
@@ -82,7 +98,12 @@ fn with_cursor_clause(
         "@cursor_created_at".into(),
         Value::String(cursor.created_at.clone()),
     );
-    let clause = "created_at <= @cursor_created_at";
+    let clause = match bound {
+        NotificationCursorBound::Legacy => "created_at <= @cursor_created_at",
+        NotificationCursorBound::Milliseconds => {
+            "julianday(created_at) <= julianday(@cursor_created_at)"
+        }
+    };
     if where_sql.is_empty() {
         format!(" WHERE {clause}")
     } else {
@@ -205,6 +226,8 @@ fn notification_v1_list_item(row: NotificationV1RowOutput) -> NotificationListIt
         location: row.location,
         expired: row.expired == 1,
         group_key: None,
+        // 合流模式由调用方按账号回填；单账号查询保持空串（旧输出不变）。
+        owner_user_id: String::new(),
     })
 }
 
@@ -248,6 +271,8 @@ fn notification_v2_list_item(
         location: String::new(),
         expired,
         group_key: None,
+        // 合流模式由调用方按账号回填；单账号查询保持空串（旧输出不变）。
+        owner_user_id: String::new(),
     })
 }
 
@@ -367,28 +392,37 @@ pub fn notification_has_unseen_action_required(
         .map(|value| value.unwrap_or(false))
 }
 
-fn query_notification_list(
+/// 归一化合流账号列表：去空白、去空值、去重，并按 user id 升序固定位次。
+///
+/// 位次与传入顺序无关，翻页时只要账号集合不变，游标里的 `owner_user_id`
+/// 就能稳定反解成同一位次。
+fn notification_owner_scope(owner_user_ids: Option<&[OwnerId]>) -> Vec<String> {
+    let mut owners: Vec<String> = owner_user_ids
+        .into_iter()
+        .flatten()
+        .map(|owner_user_id| normalize_text(owner_user_id.as_str()))
+        .filter(|owner_user_id| !owner_user_id.is_empty())
+        .collect();
+    owners.sort_unstable();
+    owners.dedup();
+    owners
+}
+
+/// 单个账号的候选通知：三张表各自查询后按 id 去重、按搜索/过滤筛掉，再按
+/// `(created_at, id)` 倒序。游标只在这里做**粗筛**（口径见
+/// [`NotificationCursorBound`]），精确比较交给调用方（合流模式要带上账号位次）。
+fn notification_owner_candidates(
     db: &DatabaseService,
-    query: NotificationListQueryInput,
+    prefix: &str,
+    filters: &[String],
+    search: &str,
+    cursor: Option<&NotificationListCursor>,
+    bound: NotificationCursorBound,
+    per_table_limit: i64,
+    include_unseen: bool,
+    now: DateTime<Utc>,
 ) -> Result<Vec<NotificationListItemOutput>, Error> {
-    let user_id = normalize_text(query.user_id);
-    if user_id.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    let user_prefix = normalize_user_table_prefix(&user_id)?;
-    ensure_realtime_tables(db, &user_prefix)?;
-    let per_table_limit = if query.per_table_limit > 0 {
-        query.per_table_limit
-    } else {
-        500
-    };
-    let final_limit = if query.limit > 0 { query.limit } else { 500 };
-    let cursor = query.cursor.as_ref();
-    let include_unseen = query.include_unseen && cursor.is_none();
-    let search = normalize_text(query.search);
-    let now = Utc::now();
-
+    let include_unseen = include_unseen && cursor.is_none();
     let v1_search_columns = [
         "type",
         "sender_username",
@@ -412,17 +446,14 @@ fn query_notification_list(
         "details",
     ];
     let (v1_where_sql, mut v1_params) =
-        notification_filter_params(&query.filters, &search, &v1_search_columns);
-    let v1_where_sql = with_cursor_clause(v1_where_sql, &mut v1_params, cursor);
+        notification_filter_params(filters, search, &v1_search_columns);
+    let v1_where_sql = with_cursor_clause(v1_where_sql, &mut v1_params, cursor, bound);
     let (v2_where_sql, mut v2_params) =
-        notification_filter_params(&query.filters, &search, &v2_search_columns);
-    let v2_where_sql = with_cursor_clause(v2_where_sql, &mut v2_params, cursor);
-    let (app_where_sql, mut app_params) = notification_filter_params(
-        &query.filters,
-        &search,
-        &["type", "subject_id", "subject_name"],
-    );
-    let app_where_sql = with_cursor_clause(app_where_sql, &mut app_params, cursor);
+        notification_filter_params(filters, search, &v2_search_columns);
+    let v2_where_sql = with_cursor_clause(v2_where_sql, &mut v2_params, cursor, bound);
+    let (app_where_sql, mut app_params) =
+        notification_filter_params(filters, search, &["type", "subject_id", "subject_name"]);
+    let app_where_sql = with_cursor_clause(app_where_sql, &mut app_params, cursor, bound);
     v1_params.insert("@limit".into(), Value::from(per_table_limit));
     v2_params.insert("@limit".into(), Value::from(per_table_limit));
     app_params.insert("@limit".into(), Value::from(per_table_limit));
@@ -430,7 +461,7 @@ fn query_notification_list(
     let v1_rows = db
         .execute(
             &notification_select_sql(
-                &format!("{user_prefix}_notifications"),
+                &format!("{prefix}_notifications"),
                 NOTIFICATION_V1_COLUMNS,
                 &v1_where_sql,
                 true,
@@ -443,7 +474,7 @@ fn query_notification_list(
     let v2_rows = db
         .execute(
             &notification_select_sql(
-                &format!("{user_prefix}_notifications_v2"),
+                &format!("{prefix}_notifications_v2"),
                 NOTIFICATION_V2_COLUMNS,
                 &v2_where_sql,
                 true,
@@ -455,7 +486,7 @@ fn query_notification_list(
         .collect::<Result<Vec<_>, _>>()?;
     let unseen_v2_rows = if include_unseen {
         db.execute(
-            &notification_unseen_v2_select_sql(&format!("{user_prefix}_notifications_v2")),
+            &notification_unseen_v2_select_sql(&format!("{prefix}_notifications_v2")),
             &ParamsBuilder::new().set("now", now_iso()).build(),
         )?
         .into_iter()
@@ -464,11 +495,10 @@ fn query_notification_list(
     } else {
         Vec::new()
     };
-
     let app_rows = db
         .execute(
             &notification_select_sql(
-                &format!("{user_prefix}_app_notification_log"),
+                &format!("{prefix}_app_notification_log"),
                 APP_NOTIFICATION_COLUMNS,
                 &app_where_sql,
                 true,
@@ -495,24 +525,197 @@ fn query_notification_list(
 
     let mut notifications = deduped
         .into_values()
-        .filter(|notification| notification_matches_filters(notification, &query.filters))
-        .filter(|notification| notification_matches_search(notification, &search))
-        .filter(|notification| notification_is_before_cursor(notification, cursor))
+        .filter(|notification| notification_matches_filters(notification, filters))
+        .filter(|notification| notification_matches_search(notification, search))
         .collect::<Vec<_>>();
-    notifications.sort_by(|left, right| {
+    notifications.sort_by(notification_newest_first);
+    Ok(notifications)
+}
+
+fn notification_newest_first(
+    left: &NotificationListItemOutput,
+    right: &NotificationListItemOutput,
+) -> Ordering {
+    notification_date_millis(&right.created_at)
+        .cmp(&notification_date_millis(&left.created_at))
+        .then_with(|| right.id.cmp(&left.id))
+}
+
+/// 合流行是否排在全局游标之后（`created_at DESC, owner_rank ASC, id DESC`）。
+///
+/// `cursor_rank` 为 `None`（游标没带 owner，或那个账号已不在当前范围）时
+/// 退化成单账号口径 `(created_at, id)`，与历史行为一致。
+fn notification_is_after_owner_cursor(
+    notification: &NotificationListItemOutput,
+    owner_rank: usize,
+    cursor: &NotificationListCursor,
+    cursor_rank: Option<usize>,
+) -> bool {
+    let row_millis = notification_date_millis(&notification.created_at);
+    let cursor_millis = notification_date_millis(&cursor.created_at);
+    match row_millis.cmp(&cursor_millis) {
+        Ordering::Less => true,
+        Ordering::Greater => false,
+        Ordering::Equal => match cursor_rank {
+            None => notification.id.as_str() < cursor.id.as_str(),
+            Some(cursor_rank) => match owner_rank.cmp(&cursor_rank) {
+                // 位次在游标之后：同一时间戳的行整批都属于下一页。
+                Ordering::Greater => true,
+                // 位次在游标之前：同一时间戳的行已在上一页返回。
+                Ordering::Less => false,
+                Ordering::Equal => notification.id.as_str() < cursor.id.as_str(),
+            },
+        },
+    }
+}
+
+fn query_notification_list_page(
+    db: &DatabaseService,
+    query: NotificationListQueryInput,
+) -> Result<NotificationListPageOutput, Error> {
+    let user_id = normalize_text(&query.user_id);
+    let owners = notification_owner_scope(query.owner_user_ids.as_deref());
+    let merged = !owners.is_empty();
+    if !merged && user_id.is_empty() {
+        return Ok(NotificationListPageOutput {
+            items: Vec::new(),
+            next_cursor: None,
+            has_more: false,
+        });
+    }
+
+    // 显式跨 owner 聚合：合流模式按 saved account 列表逐个访问各自的
+    // `{prefix}_notifications*` 表（每张表只属于一个账号，行上没有 owner_id
+    // 需要过滤）；单账号模式仍然只碰 `user_id` 自己的表。
+    let targets: Vec<(Option<usize>, String, String)> = if merged {
+        owners
+            .iter()
+            .enumerate()
+            .map(|(rank, owner)| {
+                Ok((
+                    Some(rank),
+                    owner.clone(),
+                    normalize_user_table_prefix(owner)?,
+                ))
+            })
+            .collect::<Result<Vec<_>, Error>>()?
+    } else {
+        vec![(None, String::new(), normalize_user_table_prefix(&user_id)?)]
+    };
+    for (_, _, prefix) in &targets {
+        ensure_realtime_tables(db, prefix)?;
+    }
+
+    let per_table_limit = if query.per_table_limit > 0 {
+        query.per_table_limit
+    } else {
+        500
+    };
+    let final_limit = if query.limit > 0 { query.limit } else { 500 };
+    // 合流模式：每个账号/每张表都至少能贡献整页 + 1 条候选，否则全局截断会
+    // 误判（「某个账号占满整页」时别的账号的行本该入选）。单账号模式保持
+    // `per_table_limit` 的原义（它同时是这一页可见行数的窗口上限）。
+    let owner_table_limit = if merged {
+        per_table_limit.max(final_limit.saturating_add(1))
+    } else {
+        per_table_limit
+    };
+    let cursor = query.cursor.as_ref();
+    let search = normalize_text(&query.search);
+    let now = Utc::now();
+    let cursor_rank = cursor
+        .map(|cursor| {
+            let owner = normalize_text(&cursor.owner_user_id);
+            owners.iter().position(|value| value == &owner)
+        })
+        .unwrap_or(None);
+
+    let mut rows = Vec::new();
+    for (rank, owner, prefix) in &targets {
+        let bound = if merged {
+            NotificationCursorBound::Milliseconds
+        } else {
+            NotificationCursorBound::Legacy
+        };
+        let mut owner_rows = notification_owner_candidates(
+            db,
+            prefix,
+            &query.filters,
+            &search,
+            cursor,
+            bound,
+            owner_table_limit,
+            query.include_unseen,
+            now,
+        )?;
+        if let Some(rank) = rank {
+            for row in &mut owner_rows {
+                row.owner_user_id = owner.clone();
+            }
+            if let Some(cursor) = cursor {
+                owner_rows.retain(|row| {
+                    notification_is_after_owner_cursor(row, *rank, cursor, cursor_rank)
+                });
+            }
+        } else if let Some(cursor) = cursor {
+            owner_rows.retain(|row| notification_is_before_cursor(row, Some(cursor)));
+        }
+        rows.extend(owner_rows);
+    }
+
+    // 全局序：`created_at DESC, 账号位次 ASC, id DESC`；单账号模式没有账号位次，
+    // 排序退化回 `(created_at, id)`，与历史实现一致。
+    let rank_by_owner: HashMap<&str, usize> = owners
+        .iter()
+        .enumerate()
+        .map(|(rank, owner)| (owner.as_str(), rank))
+        .collect();
+    rows.sort_by(|left, right| {
         notification_date_millis(&right.created_at)
             .cmp(&notification_date_millis(&left.created_at))
+            .then_with(|| {
+                notification_row_rank(&rank_by_owner, left)
+                    .cmp(&notification_row_rank(&rank_by_owner, right))
+            })
             .then_with(|| right.id.cmp(&left.id))
     });
-    notifications.truncate(final_limit as usize);
-    Ok(notifications)
+    let has_more = rows.len() > final_limit as usize;
+    rows.truncate(final_limit as usize);
+    let next_cursor = rows.last().map(|row| NotificationListCursor {
+        created_at: row.created_at.clone(),
+        id: row.id.clone(),
+        owner_user_id: row.owner_user_id.clone(),
+    });
+    Ok(NotificationListPageOutput {
+        items: rows,
+        next_cursor,
+        has_more,
+    })
+}
+
+/// 行的账号位次；单账号模式（没有 owner 标记）恒为 0。
+fn notification_row_rank(
+    rank_by_owner: &HashMap<&str, usize>,
+    notification: &NotificationListItemOutput,
+) -> usize {
+    rank_by_owner
+        .get(notification.owner_user_id.as_str())
+        .copied()
+        .unwrap_or(0)
+}
+
+pub fn notification_list_page_query(
+    db: &DatabaseService,
+    query: NotificationListQueryInput,
+) -> Result<NotificationListPageOutput, Error> {
+    query_notification_list_page(db, query)
 }
 
 pub fn notification_list_query(
     db: &DatabaseService,
     query: NotificationListQueryInput,
 ) -> Result<Vec<NotificationListItemOutput>, Error> {
-    query_notification_list(db, query)
+    query_notification_list_page(db, query).map(|page| page.items)
 }
 
 fn app_notification_from_row(row: &[Value]) -> Result<AppNotification, Error> {

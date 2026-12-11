@@ -5689,7 +5689,6 @@
                 "focus_view_disabled": "聚焦视图已禁用",
                 "author_tags": "作者标签",
                 "content_tags": "内容标签",
-                "raw_content_tags": "原始内容标签",
                 "default_content_settings": "默认内容设置",
                 "manage_domains_allowed_for_this_world_s_video_player": "管理此世界视频播放器允许的域名",
                 "allowed_domain": "允许的域名",

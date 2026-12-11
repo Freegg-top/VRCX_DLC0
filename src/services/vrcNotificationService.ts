@@ -71,15 +71,18 @@ type NotificationOperationScope = {
  * 通知查询的账号范围。
  *
  * 三态（聚焦 / 聚合 / 单账号）与 feed / ownerDataScope / 玩家管理**同源**
- * （accountScopePolicy），这里只负责物化成「每个账号各查一次」的 owner 列表：
+ * （accountScopePolicy），这里只负责物化成 owner 列表：
  *
  * - `single`：只看活跃账号（多账号 UI 不可见）；
  * - `focused`：只看聚焦账号 —— 聚焦的就是活跃账号时也只看它；
- * - `aggregate`：每个账号各查一次再客户端归并。
+ * - `aggregate`：一次跨账号合流查询（`ownerUserIds` 全部账号），行上带归属。
  */
 export type NotificationAccountScope = {
     mode: AccountScopeMode;
-    /** 要查询的账号（每个账号各发一次 `queryNotifications`）。 */
+    /**
+     * 要查询的账号：聚合态作为 `ownerUserIds` 整包传给一次合流查询；
+     * 聚焦 / 单账号态只查 `ownerUserIds[0]`（不带 `ownerUserIds` 字段）。
+     */
     ownerUserIds: string[];
 };
 
@@ -131,8 +134,8 @@ function isCurrentNotificationScope(
  * 三态判定走 accountScopePolicy（与 feed / ownerDataScope / 玩家管理同源）；
  * 通知自己的细节只有一条：聚合态里当前活跃账号始终参与（它的实时推送要有归属）。
  *
- * 每个账号各发一次查询（`queryNotifications` 支持显式 userId），
- * 再在客户端按时间归并（跨账号没有统一游标）。
+ * 聚合态把全部账号作为 `ownerUserIds` 交给一次合流查询（跨账号统一排序、
+ * 统一游标）；聚焦 / 单账号态保持历史行为（只传 `userId`）。
  * 多账号 UI 不可见（总开关关 / 单账号）时一律按单账号处理，行为与今天一致。
  */
 export function resolveNotificationAccountScope(
@@ -282,35 +285,77 @@ async function runMarkReadBatch(
 }
 
 type NotificationQueryRows = Awaited<
-    ReturnType<typeof notificationPersistenceRepository.queryNotifications>
->;
+    ReturnType<typeof notificationPersistenceRepository.queryNotificationsPage>
+>['items'];
 
-type OwnerPage = {
-    ownerUserId: string;
-    rows: NotificationQueryRows;
-    failed: boolean;
-    error: unknown;
-};
+/**
+ * 聚合态的跨账号翻页游标（后端 `nextCursor` 原样保存、原样回传）。
+ *
+ * `aggregateCursorOwnerKey` 记录这份游标对应的账号集合：全局游标按账号位次编码，
+ * 账号集合一变（增删账号）游标即失效，必须重置。
+ */
+let aggregateOlderCursor: NotificationListCursor | null = null;
+let aggregateCursorOwnerKey = '';
 
-async function queryOwnerPage(
-    ownerUserId: string,
-    limit: number,
-    cursor: NotificationListCursor | null
-): Promise<OwnerPage> {
-    try {
-        return {
-            ownerUserId,
-            rows: await notificationPersistenceRepository.queryNotifications({
-                userId: ownerUserId,
-                limit,
-                ...(cursor ? { cursor } : {})
-            }),
-            failed: false,
-            error: null
-        };
-    } catch (error) {
-        return { ownerUserId, rows: [], failed: true, error };
+function notificationOwnerKey(ownerUserIds: readonly string[]): string {
+    // 后端按 user id 排序定位次：集合相同即等价，与传入顺序无关。
+    return [...ownerUserIds].sort().join(',');
+}
+
+function resetAggregateCursor(): void {
+    aggregateOlderCursor = null;
+    aggregateCursorOwnerKey = '';
+}
+
+/**
+ * 按行上的 `ownerUserId` 把一页合流结果分桶（聚合态）。
+ *
+ * 范围内每个账号都建桶（没有行的账号也要清空旧行）；归属解析不出的行丢弃 ——
+ * 存进错误的账号桶会让已读 / 忽略这类写操作以错误账号执行。
+ */
+function bucketRowsByOwner(
+    rows: NotificationQueryRows,
+    ownerUserIds: readonly string[]
+): Map<string, NotificationQueryRows> {
+    const rowsByOwner = new Map<string, NotificationQueryRows>(
+        ownerUserIds.map((ownerUserId) => [ownerUserId, []])
+    );
+    for (const row of rows) {
+        const ownerUserId = normalizeUserId(row?.ownerUserId);
+        if (!ownerUserId) {
+            console.warn(
+                '[vrc-notification] merged row without an owner account was skipped:',
+                row?.id
+            );
+            continue;
+        }
+        const bucket = rowsByOwner.get(ownerUserId);
+        if (bucket) {
+            bucket.push(row);
+        } else {
+            rowsByOwner.set(ownerUserId, [row]);
+        }
     }
+    return rowsByOwner;
+}
+
+function applyLoadedRowsForOwner(
+    ownerUserId: string,
+    rows: NotificationQueryRows,
+    olderCursor: NotificationListCursor | null,
+    limit: number,
+    rowsRevision: number
+): void {
+    let nextRows = markRowsSeen(rows, pendingReadIds);
+    if (notificationRowsRevision !== rowsRevision) {
+        nextRows = mergeLoadedNotificationRows(
+            nextRows,
+            useVrcNotificationStore.getState().rowsByOwner[ownerUserId] ?? []
+        );
+    }
+    useVrcNotificationStore
+        .getState()
+        .setLoadedRowsForOwner(ownerUserId, nextRows, olderCursor, limit);
 }
 
 export async function loadVrcNotificationsForCurrentUser({
@@ -336,49 +381,48 @@ export async function loadVrcNotificationsForCurrentUser({
         ? NOTIFICATION_LIST_LOAD_LIMIT
         : Math.max(NOTIFICATION_LIST_LOAD_LIMIT, store.loadedLimit);
     const ownerUserIds = accountScope.ownerUserIds;
+    const isAggregate = accountScope.mode === 'aggregate';
     try {
-        const pages = await Promise.all(
-            ownerUserIds.map((ownerUserId) =>
-                queryOwnerPage(ownerUserId, limit, null)
-            )
-        );
-        const loadedRows = pages.flatMap((page) => page.rows);
+        // 聚合态：一次跨账号合流查询（行带 ownerUserId、统一游标）；
+        // 聚焦 / 单账号态：只传 userId，行为与今天一致。
+        const page =
+            await notificationPersistenceRepository.queryNotificationsPage(
+                isAggregate
+                    ? { userId: scope.currentUserId, ownerUserIds, limit }
+                    : { userId: ownerUserIds[0] ?? '', limit }
+            );
+        const loadedRows = page.items;
         if (!isCurrentNotificationScope(scope)) {
             return loadedRows;
         }
-        const allFailed =
-            pages.length > 0 && pages.every((page) => page.failed);
-        if (allFailed) {
-            throw pages[0].error;
-        }
-        for (const page of pages) {
-            if (page.failed) {
-                // 单个账号失败不影响其它账号的展示（与 feed 合流一致）。
-                console.warn(
-                    `Failed to query notifications for ${page.ownerUserId}:`,
-                    page.error
-                );
-                continue;
-            }
-            let rows = markRowsSeen(page.rows, pendingReadIds);
-            if (notificationRowsRevision !== rowsRevision) {
-                rows = mergeLoadedNotificationRows(
+        if (isAggregate) {
+            // 全局游标原样保存（带 ownerUserId）：翻页时原样回传。
+            const olderCursor = page.hasMore ? page.nextCursor : null;
+            for (const [ownerUserId, rows] of bucketRowsByOwner(
+                loadedRows,
+                ownerUserIds
+            )) {
+                applyLoadedRowsForOwner(
+                    ownerUserId,
                     rows,
-                    useVrcNotificationStore.getState().rowsByOwner[
-                        page.ownerUserId
-                    ] ?? []
+                    olderCursor,
+                    limit,
+                    rowsRevision
                 );
             }
-            useVrcNotificationStore
-                .getState()
-                .setLoadedRowsForOwner(
-                    page.ownerUserId,
-                    rows,
-                    page.rows.length >= limit
-                        ? notificationListCursorOf(page.rows.at(-1))
-                        : null,
-                    limit
-                );
+            aggregateOlderCursor = olderCursor;
+            aggregateCursorOwnerKey = notificationOwnerKey(ownerUserIds);
+        } else {
+            applyLoadedRowsForOwner(
+                ownerUserIds[0] ?? '',
+                loadedRows,
+                loadedRows.length >= limit
+                    ? notificationListCursorOf(loadedRows.at(-1))
+                    : null,
+                limit,
+                rowsRevision
+            );
+            resetAggregateCursor();
         }
         notificationRowsRevision += 1;
         syncShellUnseenCount(
@@ -419,57 +463,121 @@ export function loadOlderVrcNotificationsForCurrentUser(): Promise<void> {
     if (!scope) {
         return Promise.resolve();
     }
-    const state = useVrcNotificationStore.getState();
     const accountScope = resolveNotificationAccountScope(scope.currentUserId);
-    const ownerUserIds = accountScope.ownerUserIds.filter(
-        (ownerUserId) => state.olderCursorByOwner[ownerUserId] != null
-    );
-    if (!ownerUserIds.length) {
+
+    if (accountScope.mode === 'aggregate') {
+        const ownerUserIds = accountScope.ownerUserIds;
+        const ownerKey = notificationOwnerKey(ownerUserIds);
+        const cursor = aggregateOlderCursor;
+        if (!cursor) {
+            return Promise.resolve();
+        }
+        if (aggregateCursorOwnerKey !== ownerKey) {
+            // 账号集合变了：全局游标里的账号位次失效，重置后从顶部重查。
+            resetAggregateCursor();
+            olderNotificationsRequest = loadVrcNotificationsForCurrentUser({
+                fromTop: true
+            })
+                .then(() => undefined)
+                .finally(() => {
+                    olderNotificationsRequest = null;
+                });
+            return olderNotificationsRequest;
+        }
+        olderNotificationsRequest = (async () => {
+            try {
+                const page =
+                    await notificationPersistenceRepository.queryNotificationsPage(
+                        {
+                            userId: scope.currentUserId,
+                            ownerUserIds,
+                            limit: NOTIFICATION_OLDER_PAGE_SIZE,
+                            // 游标原样回传（含 ownerUserId），不自己重算。
+                            cursor
+                        }
+                    );
+                if (!isCurrentNotificationScope(scope)) {
+                    return;
+                }
+                const latestScope = resolveNotificationAccountScope(
+                    scope.currentUserId
+                );
+                if (
+                    aggregateOlderCursor !== cursor ||
+                    latestScope.mode !== 'aggregate' ||
+                    notificationOwnerKey(latestScope.ownerUserIds) !== ownerKey
+                ) {
+                    // 游标 / 账号集合在查询期间被换掉（重新加载 / 切账号）：丢弃这一页。
+                    return;
+                }
+                const olderCursor = page.hasMore ? page.nextCursor : null;
+                for (const [ownerUserId, rows] of bucketRowsByOwner(
+                    page.items,
+                    ownerUserIds
+                )) {
+                    useVrcNotificationStore
+                        .getState()
+                        .appendOlderRowsForOwner(
+                            ownerUserId,
+                            markRowsSeen(rows, pendingReadIds),
+                            olderCursor
+                        );
+                }
+                aggregateOlderCursor = olderCursor;
+                syncRowsChanged();
+            } catch (error) {
+                // 更早一页失败不打断列表（与旧实现「失败账号跳过」一致）。
+                console.warn(
+                    '[vrc-notification] failed to load older notifications:',
+                    error
+                );
+            } finally {
+                olderNotificationsRequest = null;
+            }
+        })();
+        return olderNotificationsRequest;
+    }
+
+    const state = useVrcNotificationStore.getState();
+    const ownerUserId = accountScope.ownerUserIds[0] ?? '';
+    const cursor = state.olderCursorByOwner[ownerUserId] ?? null;
+    if (!ownerUserId || !cursor) {
         return Promise.resolve();
     }
-    const cursors = new Map(
-        ownerUserIds.map((ownerUserId) => [
-            ownerUserId,
-            state.olderCursorByOwner[ownerUserId] ?? null
-        ])
-    );
     olderNotificationsRequest = (async () => {
         try {
-            const pages = await Promise.all(
-                ownerUserIds.map((ownerUserId) =>
-                    queryOwnerPage(
-                        ownerUserId,
-                        NOTIFICATION_OLDER_PAGE_SIZE,
-                        cursors.get(ownerUserId) ?? null
-                    )
-                )
-            );
+            const page =
+                await notificationPersistenceRepository.queryNotificationsPage({
+                    userId: ownerUserId,
+                    limit: NOTIFICATION_OLDER_PAGE_SIZE,
+                    cursor
+                });
             if (!isCurrentNotificationScope(scope)) {
                 return;
             }
-            for (const page of pages) {
-                if (page.failed) {
-                    continue;
-                }
-                const currentCursor =
-                    useVrcNotificationStore.getState().olderCursorByOwner[
-                        page.ownerUserId
-                    ];
-                if (currentCursor !== cursors.get(page.ownerUserId)) {
-                    // 游标在查询期间被换掉（重新加载 / 切账号）：丢弃这一页。
-                    continue;
-                }
-                useVrcNotificationStore
-                    .getState()
-                    .appendOlderRowsForOwner(
-                        page.ownerUserId,
-                        markRowsSeen(page.rows, pendingReadIds),
-                        page.rows.length >= NOTIFICATION_OLDER_PAGE_SIZE
-                            ? notificationListCursorOf(page.rows.at(-1))
-                            : null
-                    );
+            const currentCursor =
+                useVrcNotificationStore.getState().olderCursorByOwner[
+                    ownerUserId
+                ];
+            if (currentCursor !== cursor) {
+                // 游标在查询期间被换掉（重新加载 / 切账号）：丢弃这一页。
+                return;
             }
+            useVrcNotificationStore
+                .getState()
+                .appendOlderRowsForOwner(
+                    ownerUserId,
+                    markRowsSeen(page.items, pendingReadIds),
+                    page.items.length >= NOTIFICATION_OLDER_PAGE_SIZE
+                        ? notificationListCursorOf(page.items.at(-1))
+                        : null
+                );
             syncRowsChanged();
+        } catch (error) {
+            console.warn(
+                '[vrc-notification] failed to load older notifications:',
+                error
+            );
         } finally {
             olderNotificationsRequest = null;
         }
@@ -852,6 +960,7 @@ export async function markAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> 
 export function resetVrcNotificationState(): void {
     notificationScopeGeneration += 1;
     notificationRowsRevision += 1;
+    resetAggregateCursor();
     useVrcNotificationStore.getState().reset();
     syncShellUnseenCount(0);
 }

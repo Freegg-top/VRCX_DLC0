@@ -3,9 +3,10 @@ use std::path::PathBuf;
 use vrcx_0_contracts::feed_live::FeedLiveEntry;
 
 use super::{
-    feed_latest_query, feed_rows_query, feed_rows_query_interruptible, merge_feed_rows_with_live,
-    FeedCursorInput, FeedFilter, FeedLatestQueryInput, FeedLiveEntryInput, FeedLiveQueryParts,
-    FeedQueryMode, FeedReadModelOutput, FeedRowOutput, FeedRowsQueryInput,
+    feed_latest_query, feed_rows_page_query, feed_rows_query, feed_rows_query_interruptible,
+    merge_feed_rows_with_live, FeedCursorInput, FeedFilter, FeedLatestQueryInput,
+    FeedLiveEntryInput, FeedLiveQueryParts, FeedQueryMode, FeedReadModelOutput, FeedRowOutput,
+    FeedRowsQueryInput,
 };
 use crate::database::DatabaseService;
 use crate::feed::test_support::{seed_feed_avatar_row, seed_feed_bio_row, seed_feed_gps_rows};
@@ -1240,8 +1241,17 @@ fn owner_scoped_latest_query_unions_accounts_and_tags_each_row() -> Result<(), c
     assert_eq!(output.rows[0].owner_user_id.as_deref(), Some("usr_other"));
     assert_eq!(output.rows[1].user_id.as_deref(), Some("usr_self_friend"));
     assert_eq!(output.rows[1].owner_user_id.as_deref(), Some("usr_self"));
-    // 合流查询不返回跨账号游标：翻页由前端按账号各自持游标、走单账号查询。
-    assert!(output.persisted_cursor.is_none());
+    // 合流查询现在返回跨账号游标：row_id 是全局编码 id，可直接交给
+    // `app__feed_rows_query` 翻页（真实 id 在 source_row_id 上）。
+    let cursor = output
+        .persisted_cursor
+        .expect("merged latest query returns the global cursor");
+    assert_eq!(cursor.source_rank, super::FEED_GPS_SOURCE_RANK);
+    // 账号位次按 user id 降序：usr_self > usr_other，所以 usr_self 是位次 0。
+    assert_eq!(
+        cursor.row_id,
+        super::feed_global_row_id(0, 2, output.rows[1].source_row_id.unwrap())
+    );
     assert!(!output.persisted_has_more);
     Ok(())
 }
@@ -1402,4 +1412,327 @@ fn owner_scoped_keys_keep_same_event_from_two_accounts_distinct() {
         .map(|row| row.owner_user_id.as_deref().unwrap_or_default())
         .collect::<Vec<_>>();
     assert_eq!(owners, vec!["usr_self", "usr_other"]);
+}
+
+fn merged_identity(row: &FeedRowOutput) -> (String, String, Option<i64>) {
+    (
+        row.user_id.clone().unwrap_or_default(),
+        row.owner_user_id.clone().unwrap_or_default(),
+        row.source_row_id,
+    )
+}
+
+fn merged_gps_entry(created_at: &str, user_id: &str) -> FeedLiveEntry {
+    gps_world_entry(created_at, user_id, user_id, "wrld_1:instance", "World")
+}
+
+fn merged_page_query(
+    cursor: Option<FeedCursorInput>,
+    max_entries: i64,
+    owner_user_ids: Option<Vec<OwnerId>>,
+) -> FeedRowsQueryInput {
+    FeedRowsQueryInput {
+        user_id: "usr_acct_a".into(),
+        owner_user_ids,
+        mode: FeedQueryMode::Lookup,
+        search: String::new(),
+        filters: vec![FeedFilter::Gps, FeedFilter::Status],
+        vip_list: Vec::new(),
+        scoped_user_ids: Vec::new(),
+        excluded_user_ids: Vec::new(),
+        location_hidden_user_ids: Vec::new(),
+        max_entries,
+        date_from: String::new(),
+        date_to: String::new(),
+        cursor,
+    }
+}
+
+fn merged_owner_scope() -> Option<Vec<OwnerId>> {
+    Some(vec![OwnerId::new("usr_acct_a"), OwnerId::new("usr_acct_b")])
+}
+
+/// 两个账号的 row id 各自从 1 开始（跨账号必然撞号），并且在 03Z 上同时存在
+/// 三种最容易漏行/重复的边界：
+/// - 同类别（GPS rank 60）跨账号并列；
+/// - 同账号同类别连续多行（真实 id 2 / 3）；
+/// - 同时间戳不同类别（GPS 60 → Status 40）。
+///
+/// 每页 2 行的游标翻页结果必须与「一次取全」的行序列完全相同。
+#[test]
+fn owner_merged_cursor_pages_colliding_row_ids_without_gaps_or_repeats() -> Result<(), crate::Error>
+{
+    let dir = TestDir::new("feed-owner-merge-cursor");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    // A 的 gps 表 row id：1=05Z, 2=03Z, 3=03Z, 4=01Z；status 表 row id 1=03Z。
+    write_realtime_batch(
+        &db,
+        &OwnerId::new("usr_acct_a"),
+        &RealtimePersistenceBatch {
+            feed_entries: vec![
+                merged_gps_entry("2026-06-01T00:00:05Z", "usr_a_05"),
+                merged_gps_entry("2026-06-01T00:00:03Z", "usr_a_03_first"),
+                merged_gps_entry("2026-06-01T00:00:03Z", "usr_a_03_second"),
+                merged_gps_entry("2026-06-01T00:00:01Z", "usr_a_01"),
+                status_entry("2026-06-01T00:00:03Z", "usr_a_status", "A Status", "active"),
+            ],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+    // B 的 gps 表 row id：1=04Z, 2=03Z, 3=02Z —— 与 A 的 1/2/3 撞号。
+    write_realtime_batch(
+        &db,
+        &OwnerId::new("usr_acct_b"),
+        &RealtimePersistenceBatch {
+            feed_entries: vec![
+                merged_gps_entry("2026-06-01T00:00:04Z", "usr_b_04"),
+                merged_gps_entry("2026-06-01T00:00:03Z", "usr_b_03"),
+                merged_gps_entry("2026-06-01T00:00:02Z", "usr_b_02"),
+            ],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+
+    let all = feed_rows_page_query(&db, merged_page_query(None, 100, merged_owner_scope()))?;
+    assert!(!all.has_more);
+    let expected: Vec<(String, String, Option<i64>)> = vec![
+        ("usr_a_05".into(), "usr_acct_a".into(), Some(1)),
+        ("usr_b_04".into(), "usr_acct_b".into(), Some(1)),
+        ("usr_b_03".into(), "usr_acct_b".into(), Some(2)),
+        ("usr_a_03_second".into(), "usr_acct_a".into(), Some(3)),
+        ("usr_a_03_first".into(), "usr_acct_a".into(), Some(2)),
+        ("usr_a_status".into(), "usr_acct_a".into(), Some(1)),
+        ("usr_b_02".into(), "usr_acct_b".into(), Some(3)),
+        ("usr_a_01".into(), "usr_acct_a".into(), Some(4)),
+    ];
+    assert_eq!(
+        all.rows.iter().map(merged_identity).collect::<Vec<_>>(),
+        expected
+    );
+
+    // 撞号的真实 row id 必须编码成（按全局序）互不相同的排序键：同一个账号
+    // 的不同类别表可以有相同的真实 id（如 GPS id1 / Status id1），但它们
+    // 的 source_rank 不同，所以 (created_at, source_rank, 编码 id) 仍然唯一。
+    let mut sort_keys = std::collections::BTreeSet::new();
+    for row in &all.rows {
+        let encoded = row.row_id.unwrap();
+        assert!(
+            sort_keys.insert((
+                row.created_at.clone().unwrap_or_default(),
+                row.source_rank.unwrap_or_default(),
+                encoded
+            )),
+            "duplicate merged feed sort key: {encoded}"
+        );
+        let owner_rank = usize::from(row.owner_user_id.as_deref() == Some("usr_acct_a"));
+        assert_eq!(
+            encoded,
+            super::feed_global_row_id(owner_rank, 2, row.source_row_id.unwrap())
+        );
+        assert_eq!(
+            super::feed_global_row_id_decode(encoded, 2),
+            (owner_rank, row.source_row_id.unwrap())
+        );
+    }
+    // 不同账号的同号行必须落到不同高位区间（B 是 user id 更大的账号，位次 0）。
+    let b_row = all
+        .rows
+        .iter()
+        .find(|row| row.user_id.as_deref() == Some("usr_b_03"))
+        .expect("usr_b_03 row");
+    let a_row = all
+        .rows
+        .iter()
+        .find(|row| row.user_id.as_deref() == Some("usr_a_03_first"))
+        .expect("usr_a_03_first row");
+    assert_eq!(a_row.source_row_id, b_row.source_row_id);
+    assert_ne!(a_row.row_id, b_row.row_id);
+    assert_eq!(b_row.row_id.unwrap() / (1_i64 << 32), 1);
+    assert_eq!(a_row.row_id.unwrap() / (1_i64 << 32), 0);
+
+    let mut paged = Vec::new();
+    let mut cursor = None;
+    let mut pages = 0;
+    loop {
+        let page = feed_rows_page_query(
+            &db,
+            merged_page_query(cursor.clone(), 2, merged_owner_scope()),
+        )?;
+        pages += 1;
+        assert!(pages <= 10, "cursor paging did not terminate");
+        paged.extend(page.rows.iter().map(merged_identity));
+        if !page.has_more {
+            assert_eq!(page.rows.len(), 2, "last page should end with two rows");
+            break;
+        }
+        assert_eq!(page.rows.len(), 2);
+        cursor = Some(
+            page.cursor
+                .clone()
+                .expect("a non-final page must return the global cursor"),
+        );
+    }
+    assert_eq!(pages, 4);
+    assert_eq!(paged, expected);
+
+    // 越界游标（最后一行的全局游标）再查一次必须为空且没有更早的行。
+    let tail = feed_rows_page_query(
+        &db,
+        merged_page_query(
+            Some(FeedCursorInput {
+                created_at: "2026-06-01T00:00:01Z".into(),
+                source_rank: super::FEED_GPS_SOURCE_RANK,
+                row_id: all.rows.last().unwrap().row_id.unwrap(),
+            }),
+            2,
+            merged_owner_scope(),
+        ),
+    )?;
+    assert!(tail.rows.is_empty());
+    assert!(!tail.has_more);
+    Ok(())
+}
+
+/// 单账号分页零回归：真实 row id、无 owner 标记、无 source_row_id，
+/// 且分页结果与旧 API（`feed_rows_query`）逐行一致。
+#[test]
+fn single_account_page_keeps_real_row_ids_and_no_owner_tags() -> Result<(), crate::Error> {
+    let dir = TestDir::new("feed-single-page");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    write_realtime_batch(
+        &db,
+        &OwnerId::new("usr_acct_a"),
+        &RealtimePersistenceBatch {
+            feed_entries: vec![
+                merged_gps_entry("2026-06-02T00:00:01Z", "usr_one"),
+                merged_gps_entry("2026-06-02T00:00:02Z", "usr_two"),
+                merged_gps_entry("2026-06-02T00:00:03Z", "usr_three"),
+            ],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+
+    let page = feed_rows_page_query(&db, merged_page_query(None, 2, None))?;
+    assert_eq!(page.rows.len(), 2);
+    assert!(page.has_more);
+    assert_eq!(page.rows[0].row_id, Some(3));
+    assert_eq!(page.rows[1].row_id, Some(2));
+    for row in &page.rows {
+        assert_eq!(row.owner_user_id, None);
+        assert_eq!(row.source_row_id, None);
+    }
+    let cursor = page.cursor.expect("single-account page keeps its cursor");
+    assert_eq!(cursor.row_id, 2);
+    assert_eq!(cursor.source_rank, super::FEED_GPS_SOURCE_RANK);
+
+    let legacy = feed_rows_query(&db, merged_page_query(None, 2, None))?;
+    assert_eq!(legacy.len(), page.rows.len());
+    for (legacy_row, page_row) in legacy.iter().zip(page.rows.iter()) {
+        assert_eq!(legacy_row.row_id, page_row.row_id);
+        assert_eq!(legacy_row.source_rank, page_row.source_rank);
+        assert_eq!(legacy_row.created_at, page_row.created_at);
+        assert_eq!(legacy_row.user_id, page_row.user_id);
+        assert_eq!(legacy_row.r#type, page_row.r#type);
+        assert_eq!(legacy_row.owner_user_id, page_row.owner_user_id);
+        assert_eq!(legacy_row.source_row_id, page_row.source_row_id);
+    }
+    Ok(())
+}
+
+#[test]
+fn merged_row_ids_sort_like_owner_rank_ascending_then_row_id_descending() {
+    let owners = 2;
+    let mut ids = vec![
+        super::feed_global_row_id(1, owners, 5),
+        super::feed_global_row_id(1, owners, 9),
+        super::feed_global_row_id(0, owners, 5),
+        super::feed_global_row_id(0, owners, 9),
+    ];
+    ids.sort_unstable_by(|left, right| right.cmp(left));
+    let decoded = ids
+        .iter()
+        .map(|id| super::feed_global_row_id_decode(*id, owners))
+        .collect::<Vec<_>>();
+    assert_eq!(decoded, vec![(0, 9), (0, 5), (1, 9), (1, 5)]);
+
+    // 全局 id 必须落在 JS 安全整数范围内。
+    let largest = super::feed_global_row_id(0, 64, 100_000_000);
+    assert!(largest > 0 && largest < (1_i64 << 53));
+}
+
+#[test]
+fn merged_columns_only_replace_the_row_id_and_append_source_row_id() {
+    let base = super::feed_base_columns();
+    let merged = super::feed_merged_columns();
+    let base_rest = base
+        .strip_prefix("id, ")
+        .expect("base columns start with the row id");
+    assert!(merged.starts_with("id + owner_id_base AS id, "));
+    assert!(merged.ends_with(", id AS source_row_id"));
+    // 其余列顺序保持不变，行映射器的位置索引才能复用。
+    assert!(merged.contains(base_rest));
+}
+
+/// 合流首页的 `persisted_has_more` 必须是真实语义（后端多取一行探测），
+/// 否则前端在「首页刚好装满」时会误以为没有更早数据而不翻页。
+#[test]
+fn owner_scoped_latest_query_reports_whether_older_rows_exist() -> Result<(), crate::Error> {
+    let dir = TestDir::new("feed-owner-merge-has-more");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    write_realtime_batch(
+        &db,
+        &OwnerId::new("usr_acct_a"),
+        &RealtimePersistenceBatch {
+            feed_entries: vec![
+                merged_gps_entry("2026-06-03T00:00:04Z", "usr_a_newest"),
+                merged_gps_entry("2026-06-03T00:00:02Z", "usr_a_older"),
+            ],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+    write_realtime_batch(
+        &db,
+        &OwnerId::new("usr_acct_b"),
+        &RealtimePersistenceBatch {
+            feed_entries: vec![
+                merged_gps_entry("2026-06-03T00:00:03Z", "usr_b_newest"),
+                merged_gps_entry("2026-06-03T00:00:01Z", "usr_b_older"),
+            ],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+
+    let output = feed_latest_query(
+        &db,
+        FeedLatestQueryInput {
+            user_id: "usr_acct_a".into(),
+            owner_user_ids: merged_owner_scope(),
+            filters: vec![FeedFilter::Gps],
+            favorite_user_ids: Vec::new(),
+            scoped_user_ids: Vec::new(),
+            excluded_user_ids: Vec::new(),
+            location_hidden_user_ids: Vec::new(),
+            favorites_only: false,
+            max_rows: 2,
+        },
+        Vec::new(),
+        0,
+        true,
+    )?;
+
+    assert_eq!(output.rows.len(), 2);
+    assert!(output.persisted_has_more);
+    assert_eq!(
+        output
+            .rows
+            .iter()
+            .map(|row| row.user_id.clone().unwrap_or_default())
+            .collect::<Vec<_>>(),
+        vec!["usr_a_newest".to_string(), "usr_b_newest".to_string()]
+    );
+    let cursor = output
+        .persisted_cursor
+        .expect("merged latest query keeps its global cursor");
+    assert_eq!(cursor.row_id, output.rows[1].row_id.unwrap());
+    Ok(())
 }

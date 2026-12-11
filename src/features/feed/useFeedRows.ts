@@ -41,8 +41,7 @@ import { useSessionStore } from '@/state/sessionStore';
 import {
     fillSingleScopeRowOwners,
     mergeFeedRowsByRecency,
-    resolveFeedAccountScope,
-    resolveFeedRowOwnerId
+    resolveFeedAccountScope
 } from './feedAccountScope';
 import { subscribeFeedLiveMerge } from './feedLiveMergeScheduler';
 import {
@@ -60,13 +59,6 @@ type UseFeedRowsOptions = {
     favoritesOnly: boolean;
     scopedUserIds: readonly string[];
     preferencesReady: boolean;
-};
-
-/** 单个账号的一页结果（合流态每账号各自查询）。 */
-type OwnerPage = {
-    ownerUserId: string;
-    rows: FeedRow[];
-    failed: boolean;
 };
 
 /** 单账号态的稳定空范围（避免每次渲染新建数组触发依赖抖动）。 */
@@ -128,9 +120,12 @@ export function useFeedRows({
     const [latestReloadToken, setLatestReloadToken] = useState(0);
     const [loadingOlder, setLoadingOlder] = useState(false);
     const cursorRef = useRef<FeedCursor | null>(null);
-    // 合流态：每个账号各自持游标与「还有更早」标记（Rust 合流查询不提供跨账号游标）。
-    const ownerCursorsRef = useRef<Map<string, FeedCursor | null>>(new Map());
-    const ownerHasMoreRef = useRef<Map<string, boolean>>(new Map());
+    // 合流态：一次跨账号查询只有一个全局游标（`{createdAt, sourceRank, rowId}`，
+    // 其中 rowId 是后端编码的跨账号 id），翻页时原样回传；`ownerKey` 记录这份游标
+    // 对应的账号集合，账号集合一变游标即失效（必须重置后重查首页）。
+    const aggregateCursorRef = useRef<FeedCursor | null>(null);
+    const aggregateHasMoreRef = useRef(false);
+    const aggregateOwnerKeyRef = useRef('');
     const requestIdRef = useRef(0);
     const lastLiveFeedSequenceRef = useRef(0);
     const rowsRef = useRef(rows);
@@ -258,17 +253,10 @@ export function useFeedRows({
         [feedPersistenceDisabled, updateHasUnloadedLatest]
     );
 
-    const hasAnyOwnerMore = useCallback(
-        () =>
-            Array.from(ownerHasMoreRef.current.values()).some(
-                (ownerHasMore) => ownerHasMore
-            ),
-        []
-    );
-
     /**
      * 合流态提交：先按时间归并排序，再走同一套窗口裁剪；
-     * 裁剪发生时游标按保留集重算，避免指向已被裁掉的行。
+     * 裁剪发生时全局游标按保留集尾部重算（编码 id 与归并序同构），
+     * 避免游标指向已被裁掉的行。
      */
     const commitScopedRowsToWindow = useCallback(
         (nextRows: FeedRow[], edge: 'latest' | 'oldest') => {
@@ -278,33 +266,21 @@ export function useFeedRows({
                 if (edge === 'oldest') {
                     updateHasUnloadedLatest(true);
                 }
-                for (const ownerUserId of ownerCursorsRef.current.keys()) {
-                    const cursor = resolveLastFeedCursor(
-                        retainedRows.filter(
-                            (row) =>
-                                resolveFeedRowOwnerId(row, currentUserId) ===
-                                ownerUserId
-                        )
-                    );
-                    ownerCursorsRef.current.set(ownerUserId, cursor);
-                    if (cursor === null) {
-                        ownerHasMoreRef.current.set(ownerUserId, false);
-                    }
-                }
+                const cursor = resolveLastFeedCursor(retainedRows);
+                aggregateCursorRef.current = cursor;
+                // 被裁掉的行还能从保留集尾部再翻回来：只要还有游标就允许继续翻页。
+                aggregateHasMoreRef.current = cursor !== null;
             }
             setHasMore(
-                !feedPersistenceDisabled && !searchMode && hasAnyOwnerMore()
+                !feedPersistenceDisabled &&
+                    !searchMode &&
+                    aggregateHasMoreRef.current &&
+                    aggregateCursorRef.current !== null
             );
             rowsRef.current = retainedRows;
             setRows(retainedRows);
         },
-        [
-            currentUserId,
-            feedPersistenceDisabled,
-            hasAnyOwnerMore,
-            searchMode,
-            updateHasUnloadedLatest
-        ]
+        [feedPersistenceDisabled, searchMode, updateHasUnloadedLatest]
     );
 
     const commitRows = useCallback(
@@ -321,8 +297,9 @@ export function useFeedRows({
     useEffect(() => {
         rowsRef.current = [];
         cursorRef.current = null;
-        ownerCursorsRef.current = new Map();
-        ownerHasMoreRef.current = new Map();
+        aggregateCursorRef.current = null;
+        aggregateHasMoreRef.current = false;
+        aggregateOwnerKeyRef.current = '';
         viewingLatestRef.current = true;
         setRows([]);
         setHasMore(false);
@@ -510,77 +487,6 @@ export function useFeedRows({
         });
     }, [rows]);
 
-    /** 单账号的一页查询（合流态每个账号各发一次，owner 归属由 Rust 带回）。 */
-    const queryOwnerPage = useCallback(
-        async (
-            ownerUserId: string,
-            cursor: FeedCursor | null
-        ): Promise<FeedRow[]> => {
-            const userId = currentUserId ?? '';
-            if (!userId) {
-                return [];
-            }
-            return feedRepository.queryFeedPage({
-                userId,
-                ownerUserIds: [ownerUserId],
-                search: deferredSearchQuery,
-                filters: activeFilters,
-                excludedFavoriteUserIds: hiddenExcludedUserIds,
-                locationHiddenUserIds: hiddenUserIds,
-                favoriteUserIds,
-                scopedUserIds,
-                dateFrom: toIsoRangeStart(dateFrom),
-                dateTo: toIsoRangeEnd(dateTo),
-                favoritesOnly,
-                // 搜索态沿用现有 searchLimit（不传 maxEntries）。
-                ...(searchMode ? {} : { maxEntries: FEED_PAGE_SIZE }),
-                cursor
-            });
-        },
-        [
-            activeFilters,
-            currentUserId,
-            dateFrom,
-            dateTo,
-            deferredSearchQuery,
-            favoriteUserIds,
-            favoritesOnly,
-            hiddenExcludedUserIds,
-            hiddenUserIds,
-            scopedUserIds,
-            searchMode
-        ]
-    );
-
-    const queryOwnerPages = useCallback(
-        async (
-            ownerUserIds: readonly string[],
-            cursors: ReadonlyMap<string, FeedCursor | null>
-        ): Promise<OwnerPage[]> =>
-            Promise.all(
-                ownerUserIds.map(async (ownerUserId): Promise<OwnerPage> => {
-                    try {
-                        return {
-                            ownerUserId,
-                            rows: await queryOwnerPage(
-                                ownerUserId,
-                                cursors.get(ownerUserId) ?? null
-                            ),
-                            failed: false
-                        };
-                    } catch (error) {
-                        // 单个账号失败不影响其它账号的展示。
-                        console.warn(
-                            `[feed] aggregate feed query missed rows for account ${ownerUserId}:`,
-                            error
-                        );
-                        return { ownerUserId, rows: [], failed: true };
-                    }
-                })
-            ),
-        [queryOwnerPage]
-    );
-
     useEffect(() => {
         if (!preferencesReady) {
             return;
@@ -604,8 +510,9 @@ export function useFeedRows({
         const requestId = requestIdRef.current + 1;
         requestIdRef.current = requestId;
         cursorRef.current = null;
-        ownerCursorsRef.current = new Map();
-        ownerHasMoreRef.current = new Map();
+        aggregateCursorRef.current = null;
+        aggregateHasMoreRef.current = false;
+        aggregateOwnerKeyRef.current = '';
         setHasMore(false);
         setLoadingOlder(false);
         if (!searchMode) {
@@ -616,41 +523,64 @@ export function useFeedRows({
             useFeedLiveStore.getState().version;
         setLoadStatus('running');
         if (scope.kind === 'multi') {
+            // 合流态：一次跨账号查询（ownerUserIds 整页期间保持不变），
+            // 首页游标由后端的 persistedCursor / persistedHasMore 播种。
             const ownerUserIds = scope.ownerUserIds;
+            const ownerKey = scopeOwnerKey;
             void (async () => {
-                // 关闭持久化时只展示实时行，与单账号路径保持一致。
-                const pages = feedPersistenceDisabled
-                    ? []
-                    : await queryOwnerPages(ownerUserIds, new Map());
+                let persistedRows: FeedRow[] = [];
+                let seededCursor: FeedCursor | null = null;
+                let seededHasMore = false;
+                if (!feedPersistenceDisabled) {
+                    if (searchMode) {
+                        // 搜索态一页到底：不播种游标，也不翻页。
+                        persistedRows = await feedRepository.queryFeed({
+                            userId: currentUserId,
+                            ownerUserIds,
+                            search: deferredSearchQuery,
+                            filters: activeFilters,
+                            excludedFavoriteUserIds: hiddenExcludedUserIds,
+                            locationHiddenUserIds: hiddenUserIds,
+                            favoriteUserIds,
+                            scopedUserIds,
+                            dateFrom: toIsoRangeStart(dateFrom),
+                            dateTo: toIsoRangeEnd(dateTo),
+                            favoritesOnly
+                        });
+                    } else {
+                        const result = await feedRepository.queryFeedLatest({
+                            userId: currentUserId,
+                            ownerUserIds,
+                            filters: activeFilters,
+                            excludedFavoriteUserIds: hiddenExcludedUserIds,
+                            locationHiddenUserIds: hiddenUserIds,
+                            favoriteUserIds,
+                            scopedUserIds,
+                            favoritesOnly,
+                            maxRows: FEED_PAGE_SIZE
+                        });
+                        persistedRows = result.rows;
+                        seededCursor = result.persistedCursor ?? null;
+                        seededHasMore =
+                            result.persistedHasMore === true &&
+                            seededCursor !== null;
+                    }
+                }
                 if (requestIdRef.current !== requestId) {
                     return;
                 }
-                if (pages.length > 0 && pages.every((page) => page.failed)) {
-                    setRows([]);
-                    setLoadStatus('error');
-                    return;
-                }
-                const persistedRows: FeedRow[] = [];
-                for (const page of pages) {
-                    persistedRows.push(...page.rows);
-                    const cursor = searchMode
-                        ? null
-                        : resolveLastFeedCursor(page.rows);
-                    ownerCursorsRef.current.set(page.ownerUserId, cursor);
-                    ownerHasMoreRef.current.set(
-                        page.ownerUserId,
-                        !searchMode &&
-                            !feedPersistenceDisabled &&
-                            cursor !== null &&
-                            page.rows.length >= FEED_PAGE_SIZE
-                    );
-                }
+                // 只有仍是当前请求才播种游标：过期响应不得覆盖新范围的游标。
+                aggregateCursorRef.current = seededCursor;
+                aggregateHasMoreRef.current = seededHasMore;
+                aggregateOwnerKeyRef.current = feedPersistenceDisabled
+                    ? ''
+                    : ownerKey;
                 const buildMergeOptions = createMergeOptionsBuilder({
                     excludedUserIds: hiddenExcludedUserIds,
                     locationHiddenUserIds: hiddenUserIds,
                     favoriteUserIds
                 });
-                // 合流态没有 Rust 的实时水位：缓冲里的实时增量全部参与归并
+                // 合流态各通道 sequence 空间独立：缓冲里的实时增量全部参与归并
                 // （同账号重复行由 contentKey 去重），再由客户端统一排序。
                 const mergedResult = await mergeFeedRowsWithLiveEntries({
                     buildMergeOptions,
@@ -800,8 +730,8 @@ export function useFeedRows({
         isFavoritesLoaded,
         latestReloadToken,
         preferencesReady,
-        queryOwnerPages,
         scope,
+        scopeOwnerKey,
         searchMode,
         scopedUserIds,
         updateHasUnloadedLatest,
@@ -882,6 +812,7 @@ export function useFeedRows({
 
     const loadOlder = useCallback(() => {
         const cursor = cursorRef.current;
+        const aggregateCursor = aggregateCursorRef.current;
         if (
             searchMode ||
             loadingOlder ||
@@ -894,49 +825,48 @@ export function useFeedRows({
             return;
         }
         const requestId = requestIdRef.current;
-        setLoadingOlder(true);
         if (scope.kind === 'multi') {
-            // 加载更早：对所有还有更早数据的账号各取一页，再整体归并。
-            const ownerUserIds = scope.ownerUserIds.filter(
-                (ownerUserId) =>
-                    ownerHasMoreRef.current.get(ownerUserId) === true &&
-                    ownerCursorsRef.current.get(ownerUserId) != null
-            );
-            void queryOwnerPages(ownerUserIds, ownerCursorsRef.current)
-                .then((pages) => {
+            // 账号集合变了（增删账号）：全局游标里的账号位次失效，必须重置。
+            // 主查询 effect 也会随范围变化重跑并重新播种首页游标。
+            if (
+                !aggregateCursor ||
+                aggregateOwnerKeyRef.current !== scopeOwnerKey
+            ) {
+                aggregateCursorRef.current = null;
+                aggregateHasMoreRef.current = false;
+                setHasMore(false);
+                return;
+            }
+            setLoadingOlder(true);
+            // 加载更早：一次跨账号查询，游标原样回传（同一份账号列表）。
+            feedRepository
+                .queryFeedPage({
+                    userId: currentUserId,
+                    ownerUserIds: scope.ownerUserIds,
+                    filters: activeFilters,
+                    excludedFavoriteUserIds: hiddenExcludedUserIds,
+                    locationHiddenUserIds: hiddenUserIds,
+                    favoriteUserIds,
+                    favoritesOnly,
+                    maxEntries: FEED_PAGE_SIZE,
+                    cursor: aggregateCursor
+                })
+                .then((page) => {
                     if (requestIdRef.current !== requestId) {
                         return;
                     }
-                    const olderRows: FeedRow[] = [];
-                    for (const page of pages) {
-                        olderRows.push(...page.rows);
-                        if (page.failed) {
-                            ownerHasMoreRef.current.set(
-                                page.ownerUserId,
-                                false
-                            );
-                            continue;
-                        }
-                        const nextOwnerCursor = resolveLastFeedCursor(
-                            page.rows
-                        );
-                        ownerCursorsRef.current.set(
-                            page.ownerUserId,
-                            nextOwnerCursor
-                        );
-                        ownerHasMoreRef.current.set(
-                            page.ownerUserId,
-                            nextOwnerCursor !== null &&
-                                page.rows.length >= FEED_PAGE_SIZE
-                        );
-                    }
+                    // 游标 / hasMore 直接用后端给的：has_more=false 即停止翻页。
+                    aggregateCursorRef.current = page.cursor;
+                    aggregateHasMoreRef.current =
+                        page.hasMore && page.cursor !== null;
                     commitScopedRowsToWindow(
-                        appendUniqueFeedRows(rowsRef.current, olderRows),
+                        appendUniqueFeedRows(rowsRef.current, page.rows),
                         'oldest'
                     );
                 })
                 .catch((error: unknown) => {
                     if (requestIdRef.current === requestId) {
+                        aggregateHasMoreRef.current = false;
                         setHasMore(false);
                     }
                     console.error(error);
@@ -948,6 +878,7 @@ export function useFeedRows({
                 });
             return;
         }
+        setLoadingOlder(true);
         feedRepository
             .queryFeedPage({
                 userId: currentUserId,
@@ -959,10 +890,11 @@ export function useFeedRows({
                 maxEntries: FEED_PAGE_SIZE,
                 cursor
             })
-            .then((pageRows) => {
+            .then((page) => {
                 if (requestIdRef.current !== requestId) {
                     return;
                 }
+                const pageRows = page.rows;
                 const nextCursor = resolveLastFeedCursor(pageRows);
                 cursorRef.current = nextCursor;
                 setHasMore(
@@ -997,8 +929,8 @@ export function useFeedRows({
         hiddenUserIds,
         loadingOlder,
         loadStatus,
-        queryOwnerPages,
         scope,
+        scopeOwnerKey,
         searchMode
     ]);
 

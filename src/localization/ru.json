@@ -5567,7 +5567,6 @@
                 "focus_view_disabled": "Фокусировка вида отключена",
                 "author_tags": "Метки автора",
                 "content_tags": "Метки содержания",
-                "raw_content_tags": "Исходные теги контента",
                 "default_content_settings": "Параметры контента",
                 "manage_domains_allowed_for_this_world_s_video_player": "Управление доменами, разрешёнными для видеоплеера в этом мире",
                 "allowed_domain": "Разрешенный домен",

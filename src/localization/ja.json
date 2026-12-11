@@ -5518,7 +5518,6 @@
                 "focus_view_disabled": "フォーカスビューは無効です",
                 "author_tags": "作者タグ",
                 "content_tags": "コンテンツタグ",
-                "raw_content_tags": "未加工のコンテンツタグ",
                 "default_content_settings": "既定のコンテンツ設定",
                 "manage_domains_allowed_for_this_world_s_video_player": "このワールドの動画プレイヤーで許可するドメインを管理します",
                 "allowed_domain": "許可ドメイン",

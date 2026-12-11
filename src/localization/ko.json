@@ -5458,7 +5458,6 @@
                 "focus_view_disabled": "포커스 뷰 비활성화됨",
                 "author_tags": "작성자 태그",
                 "content_tags": "콘텐츠 태그",
-                "raw_content_tags": "원시 콘텐츠 태그",
                 "default_content_settings": "기본 콘텐츠 설정",
                 "manage_domains_allowed_for_this_world_s_video_player": "이 월드의 동영상 플레이어에 허용된 도메인을 관리하세요",
                 "allowed_domain": "허용된 도메인",

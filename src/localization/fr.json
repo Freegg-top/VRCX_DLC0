@@ -4943,7 +4943,6 @@
                 "focus_view_disabled": "Vue focale désactivée",
                 "author_tags": "Tags de l'auteur",
                 "content_tags": "Tags de contenu",
-                "raw_content_tags": "Tags de contenu bruts",
                 "default_content_settings": "Paramètres de contenu par défaut",
                 "manage_domains_allowed_for_this_world_s_video_player": "Gérer les domaines autorisés pour le lecteur vidéo de ce monde",
                 "allowed_domain": "Domaine autorisé",

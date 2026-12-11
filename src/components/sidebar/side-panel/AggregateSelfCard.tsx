@@ -4,7 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { accountSlotCssVar } from '@/components/accounts/AccountSigil';
 import { AggregateAvatar } from '@/components/accounts/AggregateAvatar';
 import { openAggregateIdentityPanel } from '@/components/accounts/aggregateIdentityPanelStore';
-import { AggregateStream } from '@/components/accounts/AggregateStream';
+import {
+    AggregateStream,
+    useAggregateReducedMotion
+} from '@/components/accounts/AggregateStream';
 import { aggregateStreamSeedFromIds } from '@/components/accounts/aggregateStreamFrame';
 import { useDecorationHover } from '@/components/ProfileDecorations';
 import { cn } from '@/lib/utils';
@@ -13,16 +16,53 @@ import type {
     AccountRecord
 } from '@/shared/accounts/identity';
 
+/**
+ * 装饰色浓度（槽位色压到半透明的百分比）。
+ *
+ * 两个值都不是「看着调」的：harness 里按最坏情况（光斑中心 + 铭牌最浓处
+ * 同时压在文字下）逐槽位算过对比度，18% / 24% 时亮暗两套主题、悬停与否
+ * 标题与副行都 ≥ 4.5:1（副行色见 globals.css 的聚合卡副行规则）。
+ */
+const BACKDROP_BLOB_STRENGTH = 18;
+const NAMEPLATE_STRENGTH = 24;
+
 /** 铭牌底色：槽位色压到半透明，铺在卡片右侧底层时不抢文字。 */
 function nameplateStops(slots: readonly number[]): string {
     const hues = slots.length > 0 ? slots : [1];
     return hues
         .map(
             (slot) =>
-                `color-mix(in oklab, ${accountSlotCssVar(slot)} 42%, transparent)`
+                `color-mix(in oklab, ${accountSlotCssVar(slot)} ${NAMEPLATE_STRENGTH}%, transparent)`
         )
         .join(', ');
 }
+
+/**
+ * 背景光斑的几何（卡片自身的百分比）。
+ *
+ * 三块椭圆错开铺满整张卡，各自用参与合流的账号色；尺寸远超卡高，
+ * `closest-side` 的径向渐变只在卡片可视区里露出最亮的那一段 ——
+ * 看上去是几团缓慢游走的色光，而不是一条硬边渐变。
+ */
+const BACKDROP_BLOBS = [
+    { left: -12, top: -80, width: 66, height: 250, duration: 15000, delay: 0 },
+    {
+        left: 30,
+        top: -98,
+        width: 74,
+        height: 270,
+        duration: 19000,
+        delay: -6000
+    },
+    {
+        left: 60,
+        top: -54,
+        width: 62,
+        height: 230,
+        duration: 23000,
+        delay: -11000
+    }
+] as const;
 
 export type AggregateSelfCardProps = {
     /** 参与合流的在线账号（≥2）。 */
@@ -36,9 +76,13 @@ export type AggregateSelfCardProps = {
 /**
  * 合流态聚合卡：与聚焦态自账号卡同构的单张卡（头像 + 标题行 + 副行）。
  *
+ * 盒模型与聚焦卡**逐层同构**（外层 / 卡片 / 头像按钮 / 文本列 / 标题行 /
+ * 副行的类名与尺寸完全一致），因此切换聚焦 ↔ 聚合时下方好友列表不会上下跳。
+ *
  * 全部内容都是「聚合」视觉，不露任何真实身份：
- * - 头像：N 个账号色叠成的合流花结 + N 色熔成的锥形渐变环（头像框）；
- * - 标题：变动字符流（真实 ID 的占位，每 120ms 换 1/4 字符）；
+ * - 头像：N 个账号色叠成的合流花结 + N 色熔成的锥形渐变环（头像框），带克制的循环动效；
+ * - 标题：变动字符流（真实 ID 的占位，高光带连续扫过整串）；
+ * - 背景：N 个账号色熔成的低对比光斑，缓慢漂移；
  * - 铭牌：N 个账号色熔成的横向渐变带（与 ProfileNameplate 同款蒙版）；
  * - 副行：在线账号数 + 未读合计（真实数据，可加总）。
  *
@@ -53,6 +97,7 @@ export function AggregateSelfCard({
 }: AggregateSelfCardProps) {
     const { t } = useTranslation();
     const decorationHover = useDecorationHover();
+    const reducedMotion = useAggregateReducedMotion();
 
     const slots = accounts.map(
         (account) => identitiesById[account.userId]?.slot ?? 1
@@ -72,6 +117,7 @@ export function AggregateSelfCard({
             ? `${onlineLine} · ${t('accounts.summary.unread', { count: unreadTotal })}`
             : onlineLine;
     const openLabel = t('accounts.aggregate.card.open');
+    const blobSlots = slots.length > 0 ? slots : [1];
 
     return (
         <div
@@ -83,8 +129,36 @@ export function AggregateSelfCard({
                 aria-label={t('accounts.aggregate.label')}
                 data-self-aggregate=""
                 data-self-aggregate-count={accounts.length}
-                className="relative isolate mr-1.5 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5"
+                className="relative isolate mr-1.5 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5 select-none"
             >
+                {/* 背景：账号色光斑缓慢漂移（绝对定位，不参与布局） */}
+                <span
+                    aria-hidden="true"
+                    data-aggregate-backdrop=""
+                    className="aggregate-backdrop pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit]"
+                >
+                    {BACKDROP_BLOBS.map((blob, index) => (
+                        <span
+                            key={index}
+                            className={cn(
+                                'absolute rounded-full',
+                                !reducedMotion &&
+                                    'aggregate-backdrop-blob-drift'
+                            )}
+                            style={{
+                                left: `${blob.left}%`,
+                                top: `${blob.top}%`,
+                                width: `${blob.width}%`,
+                                height: `${blob.height}%`,
+                                backgroundImage: `radial-gradient(closest-side, color-mix(in oklab, ${accountSlotCssVar(
+                                    blobSlots[index % blobSlots.length]
+                                )} ${BACKDROP_BLOB_STRENGTH}%, transparent), transparent)`,
+                                animationDuration: `${blob.duration}ms`,
+                                animationDelay: `${blob.delay}ms`
+                            }}
+                        />
+                    ))}
+                </span>
                 {showNameplate ? (
                     <span
                         aria-hidden="true"
@@ -117,18 +191,20 @@ export function AggregateSelfCard({
                     />
                 </button>
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <button
-                        type="button"
-                        data-self-aggregate-title=""
-                        aria-label={openLabel}
-                        className="focus-visible:ring-ring text-content-tertiary flex min-w-0 cursor-pointer items-center gap-0.5 rounded-md text-left outline-none focus-visible:ring-2"
-                        onClick={openAggregateIdentityPanel}
-                    >
-                        <span className="text-content-primary min-w-0 truncate text-sm leading-5 font-medium">
-                            <AggregateStream seed={seed} length={12} />
-                        </span>
-                        <ChevronRightIcon className="size-3.5 shrink-0" />
-                    </button>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                        <button
+                            type="button"
+                            data-self-aggregate-title=""
+                            aria-label={openLabel}
+                            className="focus-visible:ring-ring text-content-tertiary flex min-w-0 cursor-pointer items-center gap-0.5 rounded-md text-left outline-none focus-visible:ring-2"
+                            onClick={openAggregateIdentityPanel}
+                        >
+                            <span className="min-w-0 truncate text-sm leading-5 font-medium">
+                                <AggregateStream seed={seed} length={12} />
+                            </span>
+                            <ChevronRightIcon className="size-3.5 shrink-0" />
+                        </button>
+                    </div>
                     <div className="text-content-secondary flex h-4 min-w-0 items-center text-xs leading-4">
                         <span className="min-w-0 truncate">{subline}</span>
                     </div>

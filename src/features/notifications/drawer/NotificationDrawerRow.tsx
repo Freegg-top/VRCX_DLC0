@@ -8,6 +8,7 @@ import { memo, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { DeferredDropdownMenu } from '@/components/DeferredDropdownMenu';
+import { useStatusNowMs } from '@/components/layout/status-bar/statusBarTicker';
 import { useMinuteNowMs } from '@/lib/useMinuteNowMs';
 import { cn } from '@/lib/utils';
 import type { NotificationRow } from '@/repositories/notificationPersistenceRepository';
@@ -79,20 +80,16 @@ function useExpiryCountdown(
     expiresAt: string | null | undefined,
     enabled: boolean
 ) {
+    const active = Boolean(enabled && expiresAt);
+    // 倒计时走共享的每秒 ticker：抽屉里多行 queueReady 只占一个定时器，
+    // 不再每行各自 setInterval。
+    const nowMs = useStatusNowMs(active);
     const [remainingMs, setRemainingMs] = useState<number | null>(() =>
-        enabled ? computeRemaining(expiresAt) : null
+        active ? computeRemaining(expiresAt) : null
     );
     useEffect(() => {
-        if (!enabled || !expiresAt) {
-            setRemainingMs(null);
-            return;
-        }
-        setRemainingMs(computeRemaining(expiresAt));
-        const id = window.setInterval(() => {
-            setRemainingMs(computeRemaining(expiresAt));
-        }, 1000);
-        return () => window.clearInterval(id);
-    }, [enabled, expiresAt]);
+        setRemainingMs(active ? computeRemaining(expiresAt) : null);
+    }, [active, expiresAt, nowMs]);
     return remainingMs;
 }
 

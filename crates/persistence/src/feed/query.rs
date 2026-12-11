@@ -16,9 +16,19 @@ use super::types::*;
 /// 单账号模式只有一个 scope，且 `owner_column` 为 `NULL`（保持既有输出不带
 /// owner 的语义）；多账号合流模式每个账号一个 scope，`owner_column` 是绑定到
 /// 该账号 user id 的 SQL 参数，用于把账号归属一路带到 `FeedRowOutput`。
+///
+/// 合流模式还带 `owner_rank` / `owner_count`：账号按 user id **降序**排位次
+/// （与最终排序的 `owner_user_id DESC` 同向），把「位次 + 真实 row id」编码成
+/// 全局 row id，游标因此跨账号唯一。
 struct FeedOwnerScope {
     prefix: String,
     owner_column: String,
+    /// 合流位次（0 = user id 最大的账号）；单账号模式为 `None`。
+    owner_rank: Option<usize>,
+    /// 本次查询的账号总数；单账号模式为 1。
+    owner_count: usize,
+    /// 合流模式编码全局 id 用的高位基址参数；单账号模式为空串。
+    owner_base_column: String,
 }
 
 fn feed_owner_scopes(
@@ -46,28 +56,89 @@ fn feed_owner_scopes(
         return Ok(vec![FeedOwnerScope {
             prefix,
             owner_column: "NULL".into(),
+            owner_rank: None,
+            owner_count: 1,
+            owner_base_column: String::new(),
         }]);
     }
 
-    let mut scopes = Vec::with_capacity(owners.len());
-    for (index, owner_user_id) in owners.iter().enumerate() {
+    // 位次必须与输入顺序无关：按 user id 降序排列，和最终排序里的
+    // `owner_user_id DESC` 同向，编码后的全局 id 才能直接用 `id DESC` 比较。
+    owners.sort_unstable_by(|left, right| right.cmp(left));
+    let owner_count = owners.len();
+    let mut scopes = Vec::with_capacity(owner_count);
+    for (rank, owner_user_id) in owners.iter().enumerate() {
         let prefix = normalize_user_table_prefix(owner_user_id)?;
         ensure_realtime_tables(db, &prefix)?;
-        let owner_column = format!("@feed_owner_{index}");
+        let owner_column = format!("@feed_owner_{rank}");
         params.insert(owner_column.clone(), Value::String(owner_user_id.clone()));
+        let owner_base_column = format!("@feed_owner_base_{rank}");
+        params.insert(
+            owner_base_column.clone(),
+            Value::from(feed_owner_id_base(rank, owner_count)),
+        );
         scopes.push(FeedOwnerScope {
             prefix,
             owner_column,
+            owner_rank: Some(rank),
+            owner_count,
+            owner_base_column,
         });
     }
     Ok(scopes)
 }
 
-fn query_feed_rows(
+/// 合流模式的全局 id 步长（与好友日志聚合一致）：每个账号占一个 2^32 区间。
+///
+/// Feed 单表 row id 是 SQLite 自增 id，2^32 区间足够；账号数 × 2^32 仍远小于
+/// JS 安全整数上限（2^53），前端可以直接把编码 id 当 number 用。
+const FEED_OWNER_ID_STRIDE: i64 = 1 << 32;
+
+/// 合流模式的全局 row id：高位 = 账号位次（user id 降序），低位 = 真实 row id。
+///
+/// 降序全局 id ≡ `owner_user_id DESC, id DESC`，与 SQL 的最终排序完全一致，
+/// 因此「游标 row_id 降序比较」就等于「全局逻辑序比较」。
+fn feed_global_row_id(owner_rank: usize, owner_count: usize, source_row_id: i64) -> i64 {
+    (owner_count as i64 - 1 - owner_rank as i64) * FEED_OWNER_ID_STRIDE + source_row_id
+}
+
+/// 编码全局 id 的高位基址（即 owner_rank 对应的那一段区间起点）。
+fn feed_owner_id_base(owner_rank: usize, owner_count: usize) -> i64 {
+    feed_global_row_id(owner_rank, owner_count, 0)
+}
+
+/// 反解游标的全局 row id → (账号位次, 真实 row id)。
+fn feed_global_row_id_decode(global_row_id: i64, owner_count: usize) -> (usize, i64) {
+    let owner_count = owner_count.max(1) as i64;
+    let reversed_rank = global_row_id.div_euclid(FEED_OWNER_ID_STRIDE);
+    let rank = (owner_count - 1 - reversed_rank).clamp(0, owner_count - 1) as usize;
+    (rank, global_row_id.rem_euclid(FEED_OWNER_ID_STRIDE))
+}
+
+/// 合流游标解出来的两项：类别位次 + 所属账号位次。
+///
+/// 时间和真实 row id 分别由 SQL 参数 `@cursor_created_at` /
+/// `@cursor_source_row_id` 承载（分支条件里直接引用参数）。
+#[derive(Clone, Debug)]
+struct FeedMergedCursor {
+    source_rank: i64,
+    owner_rank: usize,
+}
+
+/// 单个 SELECT 分支使用的游标形态。
+#[derive(Clone, Copy)]
+enum FeedCursorSpec<'a> {
+    /// 单账号：`row_id` 是真实 row id，已绑定 `@cursor_row_id`。
+    Single { source_rank: i64 },
+    /// 合流：`row_id` 是全局编码 id，按本分支的账号位次换算成自己的条件。
+    Merged(&'a FeedMergedCursor),
+}
+
+fn query_feed_rows_page(
     db: &DatabaseService,
     query: &FeedRowsQueryInput,
     should_interrupt: Option<Box<dyn Fn() -> bool + Send + Sync>>,
-) -> Result<Vec<FeedRowOutput>, Error> {
+) -> Result<FeedRowsPageOutput, Error> {
     let user_id = normalize_text(&query.user_id);
     let user_prefix = normalize_user_table_prefix(&user_id)?;
     ensure_realtime_tables(db, &user_prefix)?;
@@ -78,22 +149,52 @@ fn query_feed_rows(
     } else {
         500
     };
-    params.insert("@limit".into(), Value::from(max_entries));
-    params.insert("@per_table".into(), Value::from(max_entries));
+    // 多取一行探测 `has_more`：不靠「本页是否装满」猜。单账号模式只是多取，
+    // 返回给调用方的行仍截断到 max_entries，行内容与历史实现逐字节一致。
+    let page_limit = max_entries.saturating_add(1);
+    params.insert("@limit".into(), Value::from(page_limit));
+    params.insert("@per_table".into(), Value::from(page_limit));
     let owner_scopes =
         feed_owner_scopes(db, query.owner_user_ids.as_deref(), &user_id, &mut params)?;
+    let merged = owner_scopes
+        .first()
+        .is_some_and(|scope| scope.owner_rank.is_some());
+    let owner_count = owner_scopes
+        .first()
+        .map(|scope| scope.owner_count)
+        .unwrap_or(1);
     let cursor = query
         .cursor
         .as_ref()
         .filter(|cursor| !cursor.created_at.trim().is_empty() && cursor.row_id > 0);
-    let cursor_source_rank = cursor.map(|cursor| cursor.source_rank);
-    if let Some(cursor) = cursor {
+    let merged_cursor = if let Some(cursor) = cursor {
         params.insert(
             "@cursor_created_at".into(),
             Value::String(cursor.created_at.clone()),
         );
-        params.insert("@cursor_row_id".into(), Value::from(cursor.row_id));
-    }
+        if merged {
+            let (owner_rank, source_row_id) = feed_global_row_id_decode(cursor.row_id, owner_count);
+            params.insert("@cursor_source_row_id".into(), Value::from(source_row_id));
+            Some(FeedMergedCursor {
+                source_rank: cursor.source_rank,
+                owner_rank,
+            })
+        } else {
+            params.insert("@cursor_row_id".into(), Value::from(cursor.row_id));
+            None
+        }
+    } else {
+        None
+    };
+    // 单账号游标带真实 row id（已绑定 `@cursor_row_id`）；合流游标带解码后的
+    // 位次与真实 row id，由每个分支各自换算成自己的条件。
+    let cursor_spec = match (cursor, merged_cursor.as_ref()) {
+        (Some(_), Some(merged_cursor)) => Some(FeedCursorSpec::Merged(merged_cursor)),
+        (Some(cursor), None) => Some(FeedCursorSpec::Single {
+            source_rank: cursor.source_rank,
+        }),
+        (None, _) => None,
+    };
 
     let vip_placeholders = add_list_params(&mut params, &query.vip_list, "vip");
     let vip_query = if vip_placeholders.is_empty() {
@@ -192,7 +293,7 @@ fn query_feed_rows(
                     where_sql: &format!(
                         "(location LIKE @instance_like ESCAPE '\\' OR previous_location LIKE @instance_like ESCAPE '\\') {date_query} {gps_user_scope_query}"
                     ),
-                    cursor_source_rank,
+                    cursor: cursor_spec,
                     order_sql: &recent_order_sql,
                     created_at_expression,
                     cursor_created_at_expression,
@@ -215,7 +316,7 @@ fn query_feed_rows(
                     where_sql: &format!(
                         "location LIKE @instance_like ESCAPE '\\' {type_filter} {date_query} {user_scope_query}"
                     ),
-                    cursor_source_rank,
+                    cursor: cursor_spec,
                     order_sql: &recent_order_sql,
                     created_at_expression,
                     cursor_created_at_expression,
@@ -233,7 +334,7 @@ fn query_feed_rows(
                         where_sql: &format!(
                         "group_id LIKE @instance_like ESCAPE '\\' {date_query} {user_scope_query}"
                     ),
-                        cursor_source_rank,
+                        cursor: cursor_spec,
                         order_sql: &recent_order_sql,
                         created_at_expression,
                         cursor_created_at_expression,
@@ -251,7 +352,7 @@ fn query_feed_rows(
                         where_sql: &format!(
                         "friend_id LIKE @instance_like ESCAPE '\\' {date_query} {user_scope_query}"
                     ),
-                        cursor_source_rank,
+                        cursor: cursor_spec,
                         order_sql: &recent_order_sql,
                         created_at_expression,
                         cursor_created_at_expression,
@@ -268,7 +369,7 @@ fn query_feed_rows(
                     FeedSelectOptions {
                         source_rank: FEED_GPS_SOURCE_RANK,
                         where_sql: &format!("1=1 {date_query} {gps_user_scope_query}"),
-                        cursor_source_rank,
+                        cursor: cursor_spec,
                         order_sql: &recent_order_sql,
                         created_at_expression,
                         cursor_created_at_expression,
@@ -284,7 +385,7 @@ fn query_feed_rows(
                     FeedSelectOptions {
                         source_rank: FEED_STATUS_SOURCE_RANK,
                         where_sql: &format!("1=1 {date_query} {user_scope_query}"),
-                        cursor_source_rank,
+                        cursor: cursor_spec,
                         order_sql: &recent_order_sql,
                         created_at_expression,
                         cursor_created_at_expression,
@@ -300,7 +401,7 @@ fn query_feed_rows(
                     FeedSelectOptions {
                         source_rank: FEED_BIO_SOURCE_RANK,
                         where_sql: &format!("1=1 {date_query} {user_scope_query}"),
-                        cursor_source_rank,
+                        cursor: cursor_spec,
                         order_sql: &recent_order_sql,
                         created_at_expression,
                         cursor_created_at_expression,
@@ -316,7 +417,7 @@ fn query_feed_rows(
                     FeedSelectOptions {
                         source_rank: FEED_AVATAR_SOURCE_RANK,
                         where_sql: &format!("1=1 {date_query} {user_scope_query}"),
-                        cursor_source_rank,
+                        cursor: cursor_spec,
                         order_sql: &recent_order_sql,
                         created_at_expression,
                         cursor_created_at_expression,
@@ -337,7 +438,7 @@ fn query_feed_rows(
                     FeedSelectOptions {
                         source_rank: FEED_ONLINE_OFFLINE_SOURCE_RANK,
                         where_sql: &format!("1=1 {type_filter} {date_query} {user_scope_query}"),
-                        cursor_source_rank,
+                        cursor: cursor_spec,
                         order_sql: &recent_order_sql,
                         created_at_expression,
                         cursor_created_at_expression,
@@ -353,7 +454,7 @@ fn query_feed_rows(
                     FeedSelectOptions {
                         source_rank: FEED_GROUP_SOURCE_RANK,
                         where_sql: &format!("1=1 {date_query} {user_scope_query}"),
-                        cursor_source_rank,
+                        cursor: cursor_spec,
                         order_sql: &recent_order_sql,
                         created_at_expression,
                         cursor_created_at_expression,
@@ -369,7 +470,7 @@ fn query_feed_rows(
                     FeedSelectOptions {
                         source_rank: FEED_MUTUAL_SOURCE_RANK,
                         where_sql: &format!("1=1 {date_query} {user_scope_query}"),
-                        cursor_source_rank,
+                        cursor: cursor_spec,
                         order_sql: &recent_order_sql,
                         created_at_expression,
                         cursor_created_at_expression,
@@ -392,7 +493,7 @@ fn query_feed_rows(
                     where_sql: &format!(
                         "(display_name LIKE @search_like ESCAPE '\\' OR location LIKE @search_like ESCAPE '\\' OR world_name LIKE @search_like ESCAPE '\\' OR previous_location LIKE @search_like ESCAPE '\\' OR group_name LIKE @search_like ESCAPE '\\') {date_query} {gps_user_scope_query}"
                     ),
-                    cursor_source_rank,
+                    cursor: cursor_spec,
                     order_sql: &recent_order_sql,
                     created_at_expression,
                     cursor_created_at_expression,
@@ -410,7 +511,7 @@ fn query_feed_rows(
                     where_sql: &format!(
                         "(display_name LIKE @search_like ESCAPE '\\' OR status LIKE @search_like ESCAPE '\\' OR status_description LIKE @search_like ESCAPE '\\' OR previous_status LIKE @search_like ESCAPE '\\' OR previous_status_description LIKE @search_like ESCAPE '\\') {date_query} {user_scope_query}"
                     ),
-                    cursor_source_rank,
+                    cursor: cursor_spec,
                     order_sql: &recent_order_sql,
                     created_at_expression,
                     cursor_created_at_expression,
@@ -428,7 +529,7 @@ fn query_feed_rows(
                     where_sql: &format!(
                         "(display_name LIKE @search_like ESCAPE '\\' OR bio LIKE @search_like ESCAPE '\\' OR previous_bio LIKE @search_like ESCAPE '\\') {date_query} {user_scope_query}"
                     ),
-                    cursor_source_rank,
+                    cursor: cursor_spec,
                     order_sql: &recent_order_sql,
                     created_at_expression,
                     cursor_created_at_expression,
@@ -451,7 +552,7 @@ fn query_feed_rows(
                     where_sql: &format!(
                         "((display_name LIKE @search_like ESCAPE '\\' OR avatar_name LIKE @search_like ESCAPE '\\') {avatar_query}) {date_query} {user_scope_query}"
                     ),
-                    cursor_source_rank,
+                    cursor: cursor_spec,
                     order_sql: &recent_order_sql,
                     created_at_expression,
                     cursor_created_at_expression,
@@ -475,7 +576,7 @@ fn query_feed_rows(
                         where_sql: &format!(
                             "{where_sql} {type_filter} {date_query} {user_scope_query}"
                         ),
-                        cursor_source_rank,
+                        cursor: cursor_spec,
                         order_sql: &recent_order_sql,
                         created_at_expression,
                         cursor_created_at_expression,
@@ -493,7 +594,7 @@ fn query_feed_rows(
                     where_sql: &format!(
                         "(display_name LIKE @search_like ESCAPE '\\' OR group_name LIKE @search_like ESCAPE '\\') {date_query} {user_scope_query}"
                     ),
-                    cursor_source_rank,
+                    cursor: cursor_spec,
                     order_sql: &recent_order_sql,
                     created_at_expression,
                     cursor_created_at_expression,
@@ -511,7 +612,7 @@ fn query_feed_rows(
                     where_sql: &format!(
                         "(display_name LIKE @search_like ESCAPE '\\' OR friend_display_name LIKE @search_like ESCAPE '\\' OR friend_id LIKE @search_like ESCAPE '\\') {date_query} {user_scope_query}"
                     ),
-                    cursor_source_rank,
+                    cursor: cursor_spec,
                     order_sql: &recent_order_sql,
                     created_at_expression,
                     cursor_created_at_expression,
@@ -522,32 +623,68 @@ fn query_feed_rows(
     }
 
     if selects.is_empty() {
-        return Ok(Vec::new());
+        return Ok(FeedRowsPageOutput {
+            rows: Vec::new(),
+            cursor: None,
+            has_more: false,
+        });
     }
 
     // owner_user_id 作为最终排序的稳定兜底：合流时不同账号的行 id 会重复，
     // 单账号模式下该列为 NULL，排序结果与之前完全一致。
+    //
+    // 合流模式把每个分支的 id 加上高位基址（账号位次），输出成全局编码 id；
+    // 真实 row id 以 `source_row_id` 列带回。排序键仍是
+    // `created_at DESC, source_rank DESC, owner_user_id DESC, 真实 id DESC`，
+    // 与单账号模式同构，也和编码 id 的降序完全一致。
+    let (columns, order_sql) = if merged {
+        (
+            feed_merged_columns(),
+            "created_at_sort DESC, source_rank DESC, owner_user_id DESC, source_row_id DESC",
+        )
+    } else {
+        (
+            feed_base_columns().to_string(),
+            "created_at_sort DESC, source_rank DESC, owner_user_id DESC, id DESC",
+        )
+    };
     let sql = format!(
-        "SELECT {} FROM ({}) ORDER BY created_at_sort DESC, source_rank DESC, owner_user_id DESC, id DESC LIMIT @limit",
-        feed_base_columns(),
+        "SELECT {columns} FROM ({}) ORDER BY {order_sql} LIMIT @limit",
         selects.join(" UNION ALL ")
     );
-    match should_interrupt {
+    let mut rows = match should_interrupt {
         Some(callback) => db.execute_interruptible(&sql, &params, callback),
         None => db.execute(&sql, &params),
-    }
-    .map(|rows| {
-        rows.iter()
-            .map(|row| feed_row_from_unified_row(row))
-            .collect()
+    }?
+    .iter()
+    .map(|row| feed_row_from_unified_row(row))
+    .collect::<Vec<_>>();
+
+    // `page_limit` 多取的那一行只用于判断 has_more，不返回给调用方。
+    let has_more = rows.len() > max_entries as usize;
+    rows.truncate(max_entries as usize);
+    let cursor = rows.last().and_then(feed_cursor_from_row);
+    Ok(FeedRowsPageOutput {
+        rows,
+        cursor,
+        has_more,
     })
 }
 
+/// `app__feed_rows_query`：一页结果（行 + 全局游标 + 真实 has_more）。
+pub fn feed_rows_page_query(
+    db: &DatabaseService,
+    query: FeedRowsQueryInput,
+) -> Result<FeedRowsPageOutput, Error> {
+    query_feed_rows_page(db, &query, None)
+}
+
+/// 兼容旧调用方（MCP 工具等）：只取行，语义与历史实现一致。
 pub fn feed_rows_query(
     db: &DatabaseService,
     query: FeedRowsQueryInput,
 ) -> Result<Vec<FeedRowOutput>, Error> {
-    query_feed_rows(db, &query, None)
+    query_feed_rows_page(db, &query, None).map(|page| page.rows)
 }
 
 pub fn feed_rows_query_interruptible<F>(
@@ -558,7 +695,7 @@ pub fn feed_rows_query_interruptible<F>(
 where
     F: Fn() -> bool + Send + Sync + 'static,
 {
-    query_feed_rows(db, &query, Some(Box::new(should_interrupt)))
+    query_feed_rows_page(db, &query, Some(Box::new(should_interrupt))).map(|page| page.rows)
 }
 
 pub fn feed_latest_query(
@@ -581,8 +718,8 @@ pub fn feed_latest_query(
             .iter()
             .any(|owner_user_id| !owner_user_id.as_str().trim().is_empty())
     });
-    let rows = if include_persisted_rows {
-        query_feed_rows(
+    let page = if include_persisted_rows {
+        query_feed_rows_page(
             db,
             &FeedRowsQueryInput {
                 user_id: query.user_id.clone(),
@@ -606,19 +743,23 @@ pub fn feed_latest_query(
             None,
         )?
     } else {
-        Vec::new()
+        FeedRowsPageOutput {
+            rows: Vec::new(),
+            cursor: None,
+            has_more: false,
+        }
     };
-    // 合流行的 row id 来自各自账号的表，无法组成跨账号游标；前端过渡方案按
-    // 每个账号独立持游标，因此这里不返回合并游标（由单账号查询负责翻页）。
-    let persisted_cursor = if has_owner_scope {
-        None
+    let rows = page.rows;
+    // 合流行的游标是跨账号的全局编码 id（见 `FeedCursorInput`），首页与
+    // `app__feed_rows_query` 共用同一套游标：前端拿到就能往后翻。
+    // 单账号模式沿用历史语义（`row_id` = 真实 id、has_more = 本页是否装满），
+    // 逐字节零回归。
+    let persisted_cursor = page.cursor;
+    let persisted_has_more = if has_owner_scope {
+        include_persisted_rows && page.has_more
     } else {
-        rows.last().and_then(feed_cursor_from_row)
+        include_persisted_rows && query.max_rows > 0 && rows.len() >= query.max_rows as usize
     };
-    let persisted_has_more = !has_owner_scope
-        && include_persisted_rows
-        && query.max_rows > 0
-        && rows.len() >= query.max_rows as usize;
     let context = FeedLiveQueryParts {
         current_user_id: &query.user_id,
         owner_user_ids: query.owner_user_ids.as_deref(),
@@ -656,7 +797,7 @@ pub fn feed_search_query(
         });
     }
     let rows = if include_persisted_rows {
-        query_feed_rows(
+        query_feed_rows_page(
             db,
             &FeedRowsQueryInput {
                 user_id: query.user_id.clone(),
@@ -679,6 +820,7 @@ pub fn feed_search_query(
             },
             None,
         )?
+        .rows
     } else {
         Vec::new()
     };
@@ -720,7 +862,7 @@ const FEED_MUTUAL_PROJECTION: &str = "id, 44 AS source_rank, created_at, user_id
 struct FeedSelectOptions<'a> {
     source_rank: i64,
     where_sql: &'a str,
-    cursor_source_rank: Option<i64>,
+    cursor: Option<FeedCursorSpec<'a>>,
     order_sql: &'a str,
     created_at_expression: &'a str,
     cursor_created_at_expression: &'a str,
@@ -735,7 +877,8 @@ fn push_feed_select(
 ) {
     let cursor_sql = feed_cursor_condition(
         options.source_rank,
-        options.cursor_source_rank,
+        scope.owner_rank,
+        options.cursor,
         options.created_at_expression,
         options.cursor_created_at_expression,
     );
@@ -745,30 +888,89 @@ fn push_feed_select(
     let user_prefix = &scope.prefix;
     let owner_column = &scope.owner_column;
     // owner_user_id 列：单账号模式为 NULL（与旧输出一致），合流模式为账号参数。
+    //
+    // 合流模式额外带两列：
+    // - `owner_id_base`：该账号的全局 id 高位基址（账号位次编码）；
+    // - `source_row_id`：真实 row id（全局 id 由外层 `id + owner_id_base` 拼出）。
+    // 单账号模式不追加这两列，SQL 与历史实现逐字节一致。
+    let merged_columns = match scope.owner_rank {
+        Some(_) => format!(
+            ", {owner_base_column} AS owner_id_base, id AS source_row_id",
+            owner_base_column = scope.owner_base_column
+        ),
+        None => String::new(),
+    };
     selects.push(format!(
-        "SELECT * FROM (SELECT {projection}, {owner_column} AS owner_user_id, {created_at_expression} AS created_at_sort FROM {user_prefix}_{table_suffix} WHERE {where_sql} {cursor_sql} ORDER BY {order_sql} LIMIT @per_table)"
+        "SELECT * FROM (SELECT {projection}, {owner_column} AS owner_user_id, {created_at_expression} AS created_at_sort{merged_columns} FROM {user_prefix}_{table_suffix} WHERE {where_sql} {cursor_sql} ORDER BY {order_sql} LIMIT @per_table)"
     ));
 }
 
+/// 单个分支的游标条件（游标键：`created_at DESC, source_rank DESC, 账号位次 ASC, 真实 id DESC`）。
 fn feed_cursor_condition(
     source_rank: i64,
-    cursor_source_rank: Option<i64>,
+    owner_rank: Option<usize>,
+    cursor: Option<FeedCursorSpec<'_>>,
     created_at_expression: &str,
     cursor_created_at_expression: &str,
 ) -> String {
-    let Some(cursor_source_rank) = cursor_source_rank else {
+    let Some(cursor) = cursor else {
         return String::new();
     };
-    match source_rank.cmp(&cursor_source_rank) {
-        Ordering::Less => {
-            format!("AND {created_at_expression} <= {cursor_created_at_expression}")
-        }
-        Ordering::Equal => format!(
-            "AND ({created_at_expression}, id) < ({cursor_created_at_expression}, @cursor_row_id)"
+    match cursor {
+        FeedCursorSpec::Merged(cursor) => feed_merged_cursor_condition(
+            source_rank,
+            owner_rank.unwrap_or_default(),
+            cursor,
+            created_at_expression,
+            cursor_created_at_expression,
         ),
-        Ordering::Greater => {
-            format!("AND {created_at_expression} < {cursor_created_at_expression}")
-        }
+        FeedCursorSpec::Single {
+            source_rank: cursor_source_rank,
+        } => match source_rank.cmp(&cursor_source_rank) {
+            Ordering::Less => {
+                format!("AND {created_at_expression} <= {cursor_created_at_expression}")
+            }
+            Ordering::Equal => format!(
+                "AND ({created_at_expression}, id) < ({cursor_created_at_expression}, @cursor_row_id)"
+            ),
+            Ordering::Greater => {
+                format!("AND {created_at_expression} < {cursor_created_at_expression}")
+            }
+        },
+    }
+}
+
+/// 合流分支的游标条件：把全局游标换算成「本分支还有哪些行排在游标之后」。
+///
+/// 全局序是 `created_at DESC, source_rank DESC, 账号位次 ASC, 真实 id DESC`：
+/// - 类别位次比游标高（`source_rank > cursor.source_rank`）→ 该时间戳的行已排
+///   在游标之前，只能取更早的时间戳；
+/// - 类别位次比游标低 → 同一时间戳的行都还在后面，可以取 `<=`；
+/// - 类别位次相同 → 再按账号位次细分：位次在游标之前（更早被返回）只取更早
+///   时间戳，位次在游标之后取 `<=`，位次相同才用真实 id 做元组比较。
+fn feed_merged_cursor_condition(
+    source_rank: i64,
+    owner_rank: usize,
+    cursor: &FeedMergedCursor,
+    created_at_expression: &str,
+    cursor_created_at_expression: &str,
+) -> String {
+    let strict = format!("AND {created_at_expression} < {cursor_created_at_expression}");
+    let inclusive = format!("AND {created_at_expression} <= {cursor_created_at_expression}");
+    match source_rank.cmp(&cursor.source_rank) {
+        Ordering::Greater => strict,
+        Ordering::Less => inclusive,
+        Ordering::Equal => match owner_rank.cmp(&cursor.owner_rank) {
+            // 本账号在该时间戳的行已排进上一页。
+            Ordering::Less => strict,
+            // 本账号在该时间戳的行整批都还在下一页。
+            Ordering::Greater => inclusive,
+            // 同一账号同一时间戳：用真实 id 元组比较（游标走的是解码后的
+            // 真实 row id，不是全局编码 id）。
+            Ordering::Equal => format!(
+                "AND ({created_at_expression}, id) < ({cursor_created_at_expression}, @cursor_source_row_id)"
+            ),
+        },
     }
 }
 
@@ -829,6 +1031,8 @@ fn feed_row_from_unified_row(row: &[Value]) -> FeedRowOutput {
         previous_current_avatar_tags: None,
         // 单账号模式恒为 NULL；合流模式来自各账号分支的 owner 参数。
         owner_user_id: row_opt_string(row, 26),
+        // 合流模式额外带回真实 row id（第 28 列）；单账号模式没有这一列。
+        source_row_id: row_opt_i64(row, 27),
         change_type: row_opt_string(row, 23),
         friend_id: row_opt_string(row, 24),
         friend_display_name: row_opt_string(row, 25),
@@ -884,6 +1088,18 @@ fn feed_filter_flags(filters: &[FeedFilter], include_profile: bool) -> FeedFilte
 
 fn feed_base_columns() -> &'static str {
     "id, source_rank, created_at, user_id, display_name, type, location, world_name, previous_location, time, group_name, status, status_description, previous_status, previous_status_description, bio, previous_bio, owner_id, avatar_name, current_avatar_image_url, current_avatar_thumbnail_image_url, previous_current_avatar_image_url, previous_current_avatar_thumbnail_image_url, change_type, friend_id, friend_display_name, owner_user_id"
+}
+
+/// 合流模式的输出列：第 0 列 `id` 换成全局编码 id，末尾追加真实 `source_row_id`。
+///
+/// 其余列顺序与 [`feed_base_columns`] 完全一致，因此行映射器可以按同一套位置
+/// 索引读值（`source_row_id` 固定是最后一列）。
+fn feed_merged_columns() -> String {
+    let base = feed_base_columns();
+    let rest = base
+        .strip_prefix("id, ")
+        .expect("feed base columns start with the row id");
+    format!("id + owner_id_base AS id, {rest}, id AS source_row_id")
 }
 
 fn literal_like_pattern(value: &str) -> String {

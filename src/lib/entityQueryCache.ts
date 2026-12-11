@@ -147,8 +147,15 @@ export const entityQueryPolicies = Object.freeze({
         refetchOnWindowFocus: false
     }),
     userAvatarLookup: Object.freeze({
+        // gcTime 必须 ≥ staleTime：条目一旦被 GC，staleTime 声明的新鲜期就作废。
+        // 这里取与 staleTime 相等的 30 分钟（满足约束的最小值），而不是本文件
+        // 常见的 4× 惯例，避免把档案条目的驻留时间无谓拉长。
+        // 内存上界：条目只在档案查询真正发过请求（各调用方都有 enabled 门）时创建，
+        // 并在最后一个观察者卸载 30 分钟后回收，因此缓存最多持有「滚动 30 分钟内
+        // 拉过完整档案的去重用户数」条 —— 由实际浏览量（房间玩家、对话框行、
+        // 通知发送者、关注列表）决定，量级为数百条，每条是一份归一后的档案记录。
         staleTime: 30 * MINUTE_MS,
-        gcTime: 5 * MINUTE_MS,
+        gcTime: 30 * MINUTE_MS,
         retry: 0,
         refetchOnWindowFocus: false
     }),

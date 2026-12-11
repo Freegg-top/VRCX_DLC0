@@ -1,5 +1,9 @@
 import type { FeedReadModelResult } from '@/domain/feed/readModel';
-import type { FeedFilter, FeedRowOutput } from '@/platform/tauri/bindings';
+import type {
+    FeedFilter,
+    FeedRowOutput,
+    FeedRowsPageOutput
+} from '@/platform/tauri/bindings';
 
 import configRepository from './configRepository';
 import feedPersistenceRepository from './feedPersistenceRepository';
@@ -53,6 +57,12 @@ interface FeedLatestQueryOptions {
     locationHiddenUserIds?: string[];
     favoritesOnly?: boolean;
     maxRows?: number;
+    /**
+     * 合流范围：非空时一次查询合并这些账号的持久化动态，行上带 owner 归属，
+     * 返回的 `persistedCursor` / `persistedHasMore` 是跨账号的全局游标，
+     * 可直接交给 `queryFeedPage` 继续翻页。空/缺省保持单账号语义。
+     */
+    ownerUserIds?: readonly string[];
 }
 
 interface FeedReadyState {
@@ -101,7 +111,7 @@ class FeedRepository {
         };
     }
 
-    async queryFeed({
+    async #queryFeedPage({
         userId,
         search = '',
         filters = [],
@@ -115,7 +125,7 @@ class FeedRepository {
         cursor = null,
         favoritesOnly = false,
         ownerUserIds = []
-    }: FeedQueryOptions): Promise<FeedRowOutput[]> {
+    }: FeedQueryOptions): Promise<FeedRowsPageOutput> {
         const { normalizedUserId, maxTableSize, searchLimit } =
             await this.#ensureReady(userId);
         const normalizedFilters = normalizeFilterList(filters);
@@ -128,7 +138,8 @@ class FeedRepository {
         const normalizedOwnerUserIds = normalizeUserIdList(ownerUserIds);
 
         if (normalizedSearch || dateFrom || dateTo) {
-            return feedPersistenceRepository.searchFeedDatabase(
+            // 搜索态没有翻页游标：一页到底（has_more 恒为 false）。
+            const rows = await feedPersistenceRepository.searchFeedDatabase(
                 normalizedSearch,
                 normalizedFilters,
                 normalizedFavorites,
@@ -142,6 +153,7 @@ class FeedRepository {
                 normalizeUserIdList(locationHiddenUserIds),
                 normalizedOwnerUserIds
             );
+            return { rows, cursor: null, hasMore: false };
         }
 
         return feedPersistenceRepository.lookupFeedDatabase(
@@ -158,8 +170,20 @@ class FeedRepository {
         );
     }
 
-    async queryFeedPage(options: FeedQueryOptions): Promise<FeedRowOutput[]> {
-        return this.queryFeed(options);
+    async queryFeed(options: FeedQueryOptions): Promise<FeedRowOutput[]> {
+        return (await this.#queryFeedPage(options)).rows;
+    }
+
+    /**
+     * 翻页查询：返回后端的一页结果（行 + 游标 + 真实 has_more）。
+     *
+     * 合流态（`ownerUserIds` 非空）一次请求跨账号翻页：`cursor` 原样回传上一页
+     * 返回的游标即可不漏不重；单账号态保持历史语义（调用方读 `.rows`）。
+     */
+    async queryFeedPage(
+        options: FeedQueryOptions
+    ): Promise<FeedRowsPageOutput> {
+        return this.#queryFeedPage(options);
     }
 
     async queryFeedLatest({
@@ -170,7 +194,8 @@ class FeedRepository {
         excludedFavoriteUserIds = [],
         locationHiddenUserIds = [],
         favoritesOnly = false,
-        maxRows
+        maxRows,
+        ownerUserIds = []
     }: FeedLatestQueryOptions): Promise<FeedReadModelResult<FeedRowOutput>> {
         const { normalizedUserId, maxTableSize } =
             await this.#ensureReady(userId);
@@ -189,7 +214,8 @@ class FeedRepository {
             excludedUserIds: normalizedExcludedFavorites,
             locationHiddenUserIds: normalizeUserIdList(locationHiddenUserIds),
             favoritesOnly,
-            maxRows: maxRows ?? maxTableSize
+            maxRows: maxRows ?? maxTableSize,
+            ownerUserIds: normalizeUserIdList(ownerUserIds)
         });
     }
 }

@@ -405,6 +405,7 @@ fn query_boop_rows_for(
         db,
         vrcx_0_persistence::notifications::NotificationListQueryInput {
             user_id: owner_user_id.to_string(),
+            owner_user_ids: None,
             search: String::new(),
             filters: vec!["boop".into()],
             per_table_limit: BOOP_DISMISS_QUERY_LIMIT,

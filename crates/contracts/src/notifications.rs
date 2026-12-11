@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use vrcx_0_core::notification_group::{notification_group_key, NotificationGroupFacts};
+use vrcx_0_core::OwnerId;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -69,6 +70,14 @@ pub struct NotificationRowsOutput {
 #[serde(rename_all = "camelCase")]
 pub struct NotificationListQueryInput {
     pub user_id: String,
+    /// 多账号合流查询：`None` 或空列表保持单账号语义（`user_id` 自己的表）；
+    /// `Some(非空)` 时按列表内每个账号各自的 `{prefix}_notifications*` 表查询，
+    /// 合并后统一排序、统一游标，行上带 `owner_user_id`。
+    ///
+    /// 合流模式的 `cursor` 用本结构返回的 `next_cursor` 原样回传；账号位次按
+    /// user id 升序固定，与传入顺序无关，因此翻页不漏不重。
+    #[serde(default)]
+    pub owner_user_ids: Option<Vec<OwnerId>>,
     #[serde(default)]
     pub search: String,
     #[serde(default)]
@@ -83,11 +92,19 @@ pub struct NotificationListQueryInput {
     pub cursor: Option<NotificationListCursor>,
 }
 
-#[derive(Clone, Debug, Deserialize, specta::Type)]
+/// 通知列表的翻页游标（`created_at DESC, owner_rank ASC, id DESC` 的同一组键）。
+///
+/// - 单账号查询：`owner_user_id` 为空串，比较退化为 `(created_at, id)`
+///   （与历史行为一致，旧前端不带该字段也能工作）。
+/// - 合流查询：`owner_user_id` 是最后一行所属账号（账号位次由它反解），
+///   保证同一时间戳上不同账号的行不会被跳过或重复。
+#[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct NotificationListCursor {
     pub created_at: String,
     pub id: String,
+    #[serde(default)]
+    pub owner_user_id: String,
 }
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -121,6 +138,23 @@ pub struct NotificationListItemOutput {
     pub expired: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub group_key: Option<String>,
+    /// 合流查询专用：这行属于哪个账号；单账号查询为空串（旧输出不变）。
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub owner_user_id: String,
+}
+
+/// `app__notification_list_query` 的一页结果。
+///
+/// 合流查询只需要一次请求：`next_cursor` 是跨账号的全局游标，`has_more`
+/// 由后端多取一条探测（不靠「本页是否装满」猜）。
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationListPageOutput {
+    pub items: Vec<NotificationListItemOutput>,
+    /// 本页最后一条的游标；没有条目时为 `None`。
+    pub next_cursor: Option<NotificationListCursor>,
+    /// 是否还有更早的通知（同一查询条件下）。
+    pub has_more: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -172,6 +206,7 @@ impl AppNotification {
             location: String::new(),
             expired: false,
             group_key,
+            owner_user_id: String::new(),
         }
     }
 }

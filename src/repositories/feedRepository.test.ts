@@ -40,7 +40,11 @@ describe('feedRepository', () => {
             userId: 'usr_feed_limit',
             userPrefix: 'usrfeedlimit'
         });
-        mocks.lookupFeedDatabase.mockResolvedValue([]);
+        mocks.lookupFeedDatabase.mockResolvedValue({
+            rows: [],
+            cursor: null,
+            hasMore: false
+        });
         mocks.queryFeedLatest.mockResolvedValue({
             rows: [],
             maxSequence: 0
@@ -162,6 +166,70 @@ describe('feedRepository', () => {
             false,
             [],
             ['usr_other']
+        );
+    });
+
+    it('returns the backend page from queryFeedPage and keeps queryFeed row-only', async () => {
+        const page = {
+            rows: [
+                {
+                    rowId: 7,
+                    sourceRank: 60,
+                    created_at: '2026-05-15T00:00:00.000Z'
+                }
+            ],
+            cursor: {
+                createdAt: '2026-05-15T00:00:00.000Z',
+                sourceRank: 60,
+                rowId: 7
+            },
+            hasMore: true
+        };
+        mocks.lookupFeedDatabase.mockResolvedValue(page);
+        const cursor = {
+            createdAt: '2026-05-15T01:00:00.000Z',
+            sourceRank: 60,
+            rowId: 4294967303
+        };
+
+        await expect(
+            feedRepository.queryFeedPage({
+                userId: 'usr_feed_limit',
+                ownerUserIds: ['usr_self', 'usr_other'],
+                maxEntries: 80,
+                cursor
+            })
+        ).resolves.toEqual(page);
+        expect(mocks.lookupFeedDatabase).toHaveBeenCalledWith(
+            'usr_feed_limit',
+            [],
+            [],
+            80,
+            cursor,
+            [],
+            [],
+            [],
+            ['usr_self', 'usr_other']
+        );
+
+        await expect(
+            feedRepository.queryFeed({ userId: 'usr_feed_limit' })
+        ).resolves.toEqual(page.rows);
+    });
+
+    it('forwards the account scope to the latest snapshot query', async () => {
+        await feedRepository.queryFeedLatest({
+            userId: 'usr_feed_limit',
+            ownerUserIds: ['usr_self', 'usr_other'],
+            maxRows: 80
+        });
+
+        expect(mocks.queryFeedLatest).toHaveBeenCalledWith(
+            expect.objectContaining({
+                userId: 'usr_feed_limit',
+                ownerUserIds: ['usr_self', 'usr_other'],
+                maxRows: 80
+            })
         );
     });
 });

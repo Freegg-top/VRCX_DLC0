@@ -5,7 +5,7 @@ use vrcx_0_contracts::activity_view::{
     ActivityOverlapViewBuildInput, ActivityOverlapViewOutput, ActivityViewBuildInput,
     ActivityViewOutput,
 };
-use vrcx_0_contracts::feed::{FeedRowOutput, FeedRowsQueryInput};
+use vrcx_0_contracts::feed::{FeedRowOutput, FeedRowsPageOutput, FeedRowsQueryInput};
 
 use super::LocalDataStore;
 use crate::Result;
@@ -50,6 +50,17 @@ impl LocalDataStore {
 
     pub fn feed_rows_query(&self, query: FeedRowsQueryInput) -> Result<Vec<FeedRowOutput>> {
         Ok(vrcx_0_persistence::feed::feed_rows_query(
+            self.db.as_ref(),
+            query,
+        )?)
+    }
+
+    /// Feed 分页查询：行 + 跨账号全局游标 + 真实 has_more。
+    ///
+    /// 合流模式（`owner_user_ids` 非空）一次请求即可完成跨账号翻页；游标是
+    /// 全局编码 row id，前端原样回传即可不漏不重。
+    pub fn feed_rows_page_query(&self, query: FeedRowsQueryInput) -> Result<FeedRowsPageOutput> {
+        Ok(vrcx_0_persistence::feed::feed_rows_page_query(
             self.db.as_ref(),
             query,
         )?)

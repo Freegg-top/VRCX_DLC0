@@ -7,7 +7,7 @@ use crate::error::AppError;
 use crate::state::AppState;
 
 use serde_json::Value;
-use vrcx_0_contracts::notifications::{NotificationListItemOutput, NotificationListQueryInput};
+use vrcx_0_contracts::notifications::{NotificationListPageOutput, NotificationListQueryInput};
 
 #[tauri::command(async)]
 #[specta::specta]
@@ -62,10 +62,10 @@ pub fn app__notification_expire(
 pub async fn app__notification_list_query(
     state: State<'_, AppState>,
     query: NotificationListQueryInput,
-) -> Result<Vec<NotificationListItemOutput>, AppError> {
+) -> Result<NotificationListPageOutput, AppError> {
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("notification list query", move || {
-        local_data.notification_list_query(query)
+        local_data.notification_list_page_query(query)
     })
     .await
 }

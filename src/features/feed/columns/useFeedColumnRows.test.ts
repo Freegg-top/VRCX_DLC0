@@ -86,7 +86,11 @@ describe('feed column rows', () => {
         mocks.preferences.feedPersistenceDisabled = false;
         useFeedLiveStore.getState().resetFeedLive();
         mocks.queryFeedLatest.mockResolvedValue({ rows: [], maxSequence: 0 });
-        mocks.queryFeedPage.mockResolvedValue([]);
+        mocks.queryFeedPage.mockResolvedValue({
+            rows: [],
+            cursor: null,
+            hasMore: false
+        });
     });
 
     afterEach(() => {

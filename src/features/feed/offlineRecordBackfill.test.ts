@@ -24,7 +24,9 @@ vi.mock('@/repositories/feedRepository', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/repositories/feedRepository')>()),
     default: {
         queryFeedLatest: mocks.queryFeedLatest,
-        queryFeedPage: vi.fn().mockResolvedValue([]),
+        queryFeedPage: vi
+            .fn()
+            .mockResolvedValue({ rows: [], cursor: null, hasMore: false }),
         queryFeed: vi.fn().mockResolvedValue([])
     }
 }));

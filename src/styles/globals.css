@@ -1551,6 +1551,47 @@
     );
 }
 
+/* 头像动效（克制、循环首尾相接）：
+   整朵花结缓慢公转 26s/圈、单圆错峰呼吸 1.0 → 1.06（4.8s）、外环色带
+   缓慢旋转 20s/圈 —— 呼吸峰值外沿 8.4 + 10.6 × 1.06 = 19.64 < 20，不出圆盘。
+   动画类只在未开启「减少动效」时由组件挂上（见 AggregateAvatar）。 */
+.aggregate-avatar-orbit {
+    animation: aggregate-avatar-orbit 26s linear infinite;
+}
+
+.aggregate-avatar-disc {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: aggregate-avatar-breathe 4.8s ease-in-out infinite;
+}
+
+.aggregate-avatar-ring-spin {
+    animation: aggregate-avatar-ring-spin 20s linear infinite;
+}
+
+@keyframes aggregate-avatar-orbit {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes aggregate-avatar-breathe {
+    0%,
+    100% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.06);
+    }
+}
+
+@keyframes aggregate-avatar-ring-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 /* 聚合铭牌：与 ProfileNameplate 同款右置渐隐蒙版，底色换成 N 个账号色的
    横向熔流 —— 聚焦卡铺的是账号自己的铭牌，聚合卡铺的是「合流」本身。 */
 .aggregate-nameplate {
@@ -1572,16 +1613,88 @@
     );
 }
 
-/* 变动字符流：每 tick 刷新的字符短暂提亮，扫过整串后回落 ——
-   读起来是「身份被遮蔽」的扫描波，而不是一团乱码。
-   prefers-reduced-motion 时不换字（组件层停表），这里也关掉过渡。 */
-.aggregate-stream-char {
-    transition: opacity 220ms var(--ease-out-ui);
+/* 聚合卡背景光斑：账号色径向渐变 + translate/scale 往返漂移。
+   每块光斑的时长与相位由内联 style 给（15 / 19 / 23s，负延迟错峰），
+   叠起来是不规则的缓慢游走，而不是齐步走。 */
+.aggregate-backdrop-blob-drift {
+    animation: aggregate-backdrop-drift 15s ease-in-out infinite alternate;
+    will-change: transform;
 }
 
+@keyframes aggregate-backdrop-drift {
+    0% {
+        transform: translate3d(-16%, -8%, 0) scale(0.92);
+    }
+
+    100% {
+        transform: translate3d(18%, 10%, 0) scale(1.16);
+    }
+}
+
+/* 变动字符流的「思考中」高光带：一条连续扫过整串的高光。
+   背景图宽 140%（= 串宽 + 带宽），高光居中；背景位置从 175% 走到 -175%
+   恰好位移一个图宽 —— 首尾状态逐像素一致，循环既没有空档也没有跳帧。
+   字符本身透明，颜色全部来自这张渐变（background-clip: text）；
+   换字时机由 AggregateStream 按同一条动画时钟推算，藏在高光带下面。 */
+.aggregate-stream-shimmer {
+    --aggregate-stream-base: color-mix(
+        in oklab,
+        var(--content-primary) 50%,
+        transparent
+    );
+    --aggregate-stream-peak: var(--content-primary);
+}
+
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+    .aggregate-stream-shimmer {
+        background-image: linear-gradient(
+            90deg,
+            var(--aggregate-stream-base) 0%,
+            var(--aggregate-stream-base) 35.7%,
+            var(--aggregate-stream-peak) 50%,
+            var(--aggregate-stream-base) 64.3%,
+            var(--aggregate-stream-base) 100%
+        );
+        background-size: 140% 100%;
+        background-repeat: repeat;
+        background-position: 175% 0;
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        animation: aggregate-stream-sweep linear infinite;
+    }
+}
+
+@keyframes aggregate-stream-sweep {
+    from {
+        background-position: 175% 0;
+    }
+
+    to {
+        background-position: -175% 0;
+    }
+}
+
+/* 聚合卡副行压在账号色光斑上：比通用副行色深一档（80% 主色）。
+   盒模型不变（只改颜色），亮 / 暗两套主题、悬停与否都 ≥ 4.5:1
+   （按最坏情况逐槽位实测，见 AggregateSelfCard 的装饰色浓度说明）。 */
+[data-self-aggregate] .text-content-secondary {
+    color: color-mix(
+        in oklab,
+        var(--content-primary) 80%,
+        var(--surface-canvas)
+    );
+}
+
+/* 动效兜底：组件在「减少动效」下本来就不挂动画类，这里再关一次
+   （系统偏好中途变化 / 第三方主题覆盖时仍然静止）。 */
 @media (prefers-reduced-motion: reduce) {
-    .aggregate-stream-char {
-        transition: none;
+    .aggregate-avatar-orbit,
+    .aggregate-avatar-disc,
+    .aggregate-avatar-ring-spin,
+    .aggregate-backdrop-blob-drift,
+    .aggregate-stream-shimmer {
+        animation: none;
     }
 }
 

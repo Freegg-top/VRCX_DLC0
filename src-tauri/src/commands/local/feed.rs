@@ -5,8 +5,8 @@ use crate::state::AppState;
 use tauri::State;
 
 use vrcx_0_contracts::feed::{
-    FeedLatestQueryInput, FeedReadModelOutput, FeedRowOutput, FeedRowsQueryInput,
-    FeedSearchQueryInput,
+    FeedLatestQueryInput, FeedReadModelOutput, FeedRowOutput, FeedRowsPageOutput,
+    FeedRowsQueryInput, FeedSearchQueryInput,
 };
 
 #[tauri::command(async)]
@@ -68,9 +68,9 @@ pub async fn app__feed_search_query(
 pub async fn app__feed_rows_query(
     state: State<'_, AppState>,
     query: FeedRowsQueryInput,
-) -> Result<Vec<FeedRowOutput>, AppError> {
+) -> Result<FeedRowsPageOutput, AppError> {
     let local_data = state.runtime_host().local_data().clone();
-    tauri::async_runtime::spawn_blocking(move || local_data.feed_rows_query(query))
+    tauri::async_runtime::spawn_blocking(move || local_data.feed_rows_page_query(query))
         .await
         .map_err(|error| AppError::Custom(format!("feed rows query task: {error}")))?
         .map_err(AppError::from)

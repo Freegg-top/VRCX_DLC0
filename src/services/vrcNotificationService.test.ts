@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { NotificationRow } from '@/repositories/notificationPersistenceRepository';
+import type {
+    NotificationListCursor,
+    NotificationRow
+} from '@/repositories/notificationPersistenceRepository';
 import i18n from '@/services/i18nService';
 
 type Deferred<T> = {
@@ -19,8 +22,28 @@ function createDeferred<T>(): Deferred<T> {
     return { promise, resolve, reject };
 }
 
+/**
+ * `app__notification_list_query` 的一页结果（items + nextCursor + hasMore）。
+ *
+ * 单账号用例只关心行，默认 `nextCursor: null` / `hasMore: false`（单账号路径仍按
+ * 「本页是否装满」推导游标）；聚合用例显式传 `nextCursor` / `hasMore`。
+ */
+function notificationPage(
+    items: NotificationRow[],
+    overrides: {
+        nextCursor?: NotificationListCursor | null;
+        hasMore?: boolean;
+    } = {}
+) {
+    return {
+        items,
+        nextCursor: overrides.nextCursor ?? null,
+        hasMore: overrides.hasMore ?? false
+    };
+}
+
 const notificationRepositoryMock = vi.hoisted(() => ({
-    queryNotifications: vi.fn(),
+    queryNotificationsPage: vi.fn(),
     seenNotificationV2: vi.fn(async () => undefined)
 }));
 
@@ -92,7 +115,7 @@ import {
 
 describe('vrcNotificationStore', () => {
     beforeEach(() => {
-        notificationRepositoryMock.queryNotifications.mockReset();
+        notificationRepositoryMock.queryNotificationsPage.mockReset();
         notificationRepositoryMock.seenNotificationV2.mockReset();
         notificationRepositoryMock.seenNotificationV2.mockResolvedValue(
             undefined
@@ -136,14 +159,16 @@ describe('vrcNotificationStore', () => {
     });
 
     async function loadRowsAtCap() {
-        notificationRepositoryMock.queryNotifications.mockResolvedValue(
-            Array.from({ length: 2000 }, (_, index) => ({
-                id: `notif_${index}`,
-                type: 'inviteResponse',
-                version: 2,
-                seen: true,
-                created_at: new Date(1700000000000 + index).toISOString()
-            }))
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage(
+                Array.from({ length: 2000 }, (_, index) => ({
+                    id: `notif_${index}`,
+                    type: 'inviteResponse',
+                    version: 2,
+                    seen: true,
+                    created_at: new Date(1700000000000 + index).toISOString()
+                }))
+            )
         );
         await loadVrcNotificationsForCurrentUser();
         expect(useVrcNotificationStore.getState().rows).toHaveLength(2000);
@@ -197,8 +222,8 @@ describe('vrcNotificationStore', () => {
 
     it('reloads as deep as the reader scrolled and restarts from the top on entry', async () => {
         const firstPage = pagedRows('notif', 0, 500);
-        notificationRepositoryMock.queryNotifications.mockResolvedValueOnce(
-            firstPage
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValueOnce(
+            notificationPage(firstPage)
         );
         await loadVrcNotificationsForCurrentUser();
         expect(useVrcNotificationStore.getState().olderCursor).toEqual({
@@ -206,12 +231,12 @@ describe('vrcNotificationStore', () => {
             id: 'notif_499'
         });
 
-        notificationRepositoryMock.queryNotifications.mockResolvedValueOnce(
-            pagedRows('notif', 500, 100)
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValueOnce(
+            notificationPage(pagedRows('notif', 500, 100))
         );
         await loadOlderVrcNotificationsForCurrentUser();
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).toHaveBeenLastCalledWith({
             userId: 'usr_me',
             cursor: { createdAt: firstPage[499].createdAt, id: 'notif_499' },
@@ -219,35 +244,35 @@ describe('vrcNotificationStore', () => {
         });
         expect(useVrcNotificationStore.getState().rows).toHaveLength(600);
 
-        notificationRepositoryMock.queryNotifications.mockResolvedValueOnce(
-            pagedRows('notif', 0, 600)
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValueOnce(
+            notificationPage(pagedRows('notif', 0, 600))
         );
         await loadVrcNotificationsForCurrentUser();
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).toHaveBeenLastCalledWith({ userId: 'usr_me', limit: 600 });
 
-        notificationRepositoryMock.queryNotifications.mockResolvedValueOnce(
-            pagedRows('notif', 0, 500)
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValueOnce(
+            notificationPage(pagedRows('notif', 0, 500))
         );
         await loadVrcNotificationsForCurrentUser({ fromTop: true });
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).toHaveBeenLastCalledWith({ userId: 'usr_me', limit: 500 });
         expect(useVrcNotificationStore.getState().rows).toHaveLength(500);
     });
 
     it('keeps unchanged row objects when a reload returns the same data', async () => {
-        notificationRepositoryMock.queryNotifications.mockResolvedValueOnce(
-            pagedRows('notif', 0, 2)
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValueOnce(
+            notificationPage(pagedRows('notif', 0, 2))
         );
         await loadVrcNotificationsForCurrentUser();
         const [first, second] = useVrcNotificationStore.getState().rows;
 
         const reloaded = pagedRows('notif', 0, 2);
         reloaded[1] = { ...reloaded[1], seen: false };
-        notificationRepositoryMock.queryNotifications.mockResolvedValueOnce(
-            reloaded
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValueOnce(
+            notificationPage(reloaded)
         );
         await loadVrcNotificationsForCurrentUser();
 
@@ -265,7 +290,9 @@ describe('vrcNotificationStore', () => {
             seen: true,
             created_at: new Date(1700000000000 + index).toISOString()
         }));
-        notificationRepositoryMock.queryNotifications.mockResolvedValue(loaded);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage(loaded)
+        );
 
         await loadVrcNotificationsForCurrentUser();
         expect(useVrcNotificationStore.getState().rows).toHaveLength(2400);
@@ -285,17 +312,19 @@ describe('vrcNotificationStore', () => {
 
     it('ignores a previous account load that finishes after the new account', async () => {
         const previousLoad = createDeferred<NotificationRow[]>();
-        notificationRepositoryMock.queryNotifications
-            .mockReturnValueOnce(previousLoad.promise)
-            .mockResolvedValueOnce([
-                {
-                    id: 'notif_current_account',
-                    type: 'inviteResponse',
-                    version: 2,
-                    seen: false,
-                    created_at: '2026-08-16T01:00:00.000Z'
-                }
-            ]);
+        notificationRepositoryMock.queryNotificationsPage
+            .mockReturnValueOnce(previousLoad.promise.then(notificationPage))
+            .mockResolvedValueOnce(
+                notificationPage([
+                    {
+                        id: 'notif_current_account',
+                        type: 'inviteResponse',
+                        version: 2,
+                        seen: false,
+                        created_at: '2026-08-16T01:00:00.000Z'
+                    }
+                ])
+            );
 
         const previousLoadPromise = loadVrcNotificationsForCurrentUser();
         resetVrcNotificationState();
@@ -322,17 +351,17 @@ describe('vrcNotificationStore', () => {
             loadStatus: 'ready'
         });
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).toHaveBeenCalledWith({ userId: 'usr_me', limit: 500 });
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).toHaveBeenCalledWith({ userId: 'usr_other', limit: 500 });
     });
 
     it('preserves a realtime notification received while persisted rows load', async () => {
         const persistedRows = createDeferred<NotificationRow[]>();
-        notificationRepositoryMock.queryNotifications.mockReturnValueOnce(
-            persistedRows.promise
+        notificationRepositoryMock.queryNotificationsPage.mockReturnValueOnce(
+            persistedRows.promise.then(notificationPage)
         );
         const load = loadVrcNotificationsForCurrentUser();
         upsertVrcNotification({
@@ -380,8 +409,8 @@ describe('vrcNotificationStore', () => {
 
     it('preserves a realtime notification when the concurrent persisted load fails', async () => {
         const persistedRows = createDeferred<NotificationRow[]>();
-        notificationRepositoryMock.queryNotifications.mockReturnValueOnce(
-            persistedRows.promise
+        notificationRepositoryMock.queryNotificationsPage.mockReturnValueOnce(
+            persistedRows.promise.then(notificationPage)
         );
         const load = loadVrcNotificationsForCurrentUser();
         upsertVrcNotification({
@@ -436,7 +465,7 @@ describe('vrcNotificationStore', () => {
             detail: ''
         });
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).not.toHaveBeenCalled();
     });
 
@@ -467,7 +496,7 @@ describe('vrcNotificationStore', () => {
             ]
         });
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).not.toHaveBeenCalled();
     });
 
@@ -500,7 +529,7 @@ describe('vrcNotificationStore', () => {
             seen: true
         });
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).not.toHaveBeenCalled();
     });
 
@@ -588,7 +617,7 @@ describe('vrcNotificationStore', () => {
         expect(state.unseenCount).toBe(0);
         expect(selectMarkAllSeenRowState(state, boop.id)).toBe('failed');
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).not.toHaveBeenCalled();
     });
 
@@ -689,21 +718,23 @@ describe('vrcNotificationStore', () => {
     });
 
     it('syncs remote notifications before loading persisted rows', async () => {
-        notificationRepositoryMock.queryNotifications.mockResolvedValue([
-            {
-                id: 'notif_offline',
-                type: 'invite',
-                version: 1,
-                seen: false,
-                created_at: new Date().toISOString()
-            }
-        ]);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([
+                {
+                    id: 'notif_offline',
+                    type: 'invite',
+                    version: 1,
+                    seen: false,
+                    created_at: new Date().toISOString()
+                }
+            ])
+        );
 
         await refreshVrcNotificationsForCurrentUser();
 
         expect(commandMocks.sync).toHaveBeenCalledTimes(1);
         expect(commandMocks.sync.mock.invocationCallOrder[0]).toBeLessThan(
-            notificationRepositoryMock.queryNotifications.mock
+            notificationRepositoryMock.queryNotificationsPage.mock
                 .invocationCallOrder[0]
         );
         expect(useVrcNotificationStore.getState().rows[0]?.id).toBe(
@@ -713,15 +744,17 @@ describe('vrcNotificationStore', () => {
 
     it('keeps local rows available when remote sync fails', async () => {
         commandMocks.sync.mockRejectedValue(new Error('Network unavailable'));
-        notificationRepositoryMock.queryNotifications.mockResolvedValue([
-            {
-                id: 'notif_local',
-                type: 'invite',
-                version: 1,
-                seen: false,
-                created_at: new Date().toISOString()
-            }
-        ]);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([
+                {
+                    id: 'notif_local',
+                    type: 'invite',
+                    version: 1,
+                    seen: false,
+                    created_at: new Date().toISOString()
+                }
+            ])
+        );
 
         await expect(refreshVrcNotificationsForCurrentUser()).rejects.toThrow(
             'Network unavailable'
@@ -787,7 +820,9 @@ describe('vrcNotificationStore', () => {
         };
         upsertVrcNotification(announcement);
         upsertVrcNotification(plain);
-        notificationRepositoryMock.queryNotifications.mockResolvedValue([]);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([])
+        );
 
         await markAllVrcNotificationsSeen();
 
@@ -1039,9 +1074,9 @@ describe('vrcNotificationStore', () => {
             created_at: new Date().toISOString()
         };
         commandMocks.markSeenBatch.mockRejectedValue(new Error('IPC failed'));
-        notificationRepositoryMock.queryNotifications.mockResolvedValue([
-            notification
-        ]);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([notification])
+        );
         upsertVrcNotification(notification);
 
         await expect(markAllVrcNotificationsSeen()).rejects.toThrow(
@@ -1049,7 +1084,7 @@ describe('vrcNotificationStore', () => {
         );
 
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).toHaveBeenCalled();
         expect(useVrcNotificationStore.getState().rows[0]).toMatchObject({
             id: notification.id,
@@ -1090,7 +1125,9 @@ describe('vrcNotificationStore', () => {
         upsertVrcNotification(first);
         upsertVrcNotification(second);
         upsertVrcNotification(plain);
-        notificationRepositoryMock.queryNotifications.mockResolvedValue([]);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([])
+        );
         const dismissCalls: Deferred<void>[] = [];
         notificationActionMocks.sendNotificationButtonResponse.mockImplementation(
             () => {
@@ -1167,7 +1204,9 @@ describe('vrcNotificationStore', () => {
         upsertVrcNotification(recentSeen);
         upsertVrcNotification(oldSeen);
         upsertVrcNotification(recentWithoutDismiss);
-        notificationRepositoryMock.queryNotifications.mockResolvedValue([]);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([])
+        );
         expect(useVrcNotificationStore.getState().unseenCount).toBe(0);
         expect(selectCanMarkAllSeen(useVrcNotificationStore.getState())).toBe(
             true
@@ -1201,9 +1240,9 @@ describe('vrcNotificationStore', () => {
             created_at: new Date().toISOString()
         };
         upsertVrcNotification(recentSeen);
-        notificationRepositoryMock.queryNotifications.mockResolvedValue([
-            recentSeen
-        ]);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([recentSeen])
+        );
         notificationActionMocks.sendNotificationButtonResponse.mockRejectedValue(
             new Error('Too many requests')
         );
@@ -1231,9 +1270,9 @@ describe('vrcNotificationStore', () => {
             created_at: new Date().toISOString()
         };
         upsertVrcNotification(announcement);
-        notificationRepositoryMock.queryNotifications.mockResolvedValue([
-            { ...announcement, seen: true }
-        ]);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([{ ...announcement, seen: true }])
+        );
         const dismissal = createDeferred<void>();
         notificationActionMocks.sendNotificationButtonResponse.mockReturnValue(
             dismissal.promise
@@ -1267,8 +1306,8 @@ describe('vrcNotificationStore', () => {
 
     it('drops a same-account load that finishes after a direct reset', async () => {
         const staleLoad = createDeferred<NotificationRow[]>();
-        notificationRepositoryMock.queryNotifications.mockReturnValueOnce(
-            staleLoad.promise
+        notificationRepositoryMock.queryNotificationsPage.mockReturnValueOnce(
+            staleLoad.promise.then(notificationPage)
         );
 
         const load = loadVrcNotificationsForCurrentUser();
@@ -1296,8 +1335,8 @@ describe('vrcNotificationStore', () => {
 
     it('drops a same-account load failure that lands after a direct reset', async () => {
         const staleLoad = createDeferred<NotificationRow[]>();
-        notificationRepositoryMock.queryNotifications.mockReturnValueOnce(
-            staleLoad.promise
+        notificationRepositoryMock.queryNotificationsPage.mockReturnValueOnce(
+            staleLoad.promise.then(notificationPage)
         );
 
         const load = loadVrcNotificationsForCurrentUser();
@@ -1331,7 +1370,7 @@ describe('vrcNotificationStore', () => {
         });
         expect(useShellStore.getState().vrcUnseenNotificationCount).toBe(0);
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).not.toHaveBeenCalled();
     });
 
@@ -1346,7 +1385,9 @@ describe('vrcNotificationStore', () => {
     });
 
     it('refreshes from VRChat when the center opens but not when it closes', async () => {
-        notificationRepositoryMock.queryNotifications.mockResolvedValue([]);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([])
+        );
 
         setVrcNotificationCenterOpen(false);
         expect(useVrcNotificationStore.getState().isCenterOpen).toBe(false);
@@ -1362,13 +1403,15 @@ describe('vrcNotificationStore', () => {
         );
         expect(commandMocks.sync).toHaveBeenCalledOnce();
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).toHaveBeenCalledWith({ userId: 'usr_me', limit: 500 });
     });
 
     it('swallows a refresh failure triggered by opening the center', async () => {
         commandMocks.sync.mockRejectedValue(new Error('sync failed'));
-        notificationRepositoryMock.queryNotifications.mockResolvedValue([]);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([])
+        );
 
         setVrcNotificationCenterOpen(true);
 
@@ -1531,9 +1574,9 @@ describe('vrcNotificationStore', () => {
         upsertVrcNotification(unseen);
         const batch = createDeferred<unknown>();
         commandMocks.markSeenBatch.mockReturnValueOnce(batch.promise);
-        notificationRepositoryMock.queryNotifications.mockResolvedValue([
-            unseen
-        ]);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([unseen])
+        );
 
         const reading = markVrcNotificationRead(unseen);
         await loadVrcNotificationsForCurrentUser();
@@ -1600,7 +1643,7 @@ describe('vrcNotificationStore', () => {
             notificationActionMocks.sendNotificationButtonResponse
         ).toHaveBeenCalledOnce();
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).not.toHaveBeenCalled();
         expect(useVrcNotificationStore.getState()).toMatchObject({
             rows: [],
@@ -1638,8 +1681,18 @@ describe('多账号通知范围（per-owner）', () => {
         };
     }
 
+    /** 合流行：带账号归属（后端 `owner_user_id`）。 */
+    function ownedRow(
+        id: string,
+        createdAt: string,
+        ownerUserId: string,
+        seen = false
+    ) {
+        return { ...row(id, createdAt, seen), ownerUserId };
+    }
+
     beforeEach(() => {
-        notificationRepositoryMock.queryNotifications.mockReset();
+        notificationRepositoryMock.queryNotificationsPage.mockReset();
         notificationRepositoryMock.seenNotificationV2.mockReset();
         notificationRepositoryMock.seenNotificationV2.mockResolvedValue(
             undefined
@@ -1679,24 +1732,40 @@ describe('多账号通知范围（per-owner）', () => {
         resetVrcNotificationState();
     });
 
-    it('queries every account and merges them by recency in the merged view', async () => {
+    it('issues one merged query and stores rows by their owner', async () => {
         seedAccounts(['usr_me', 'usr_other']);
-        notificationRepositoryMock.queryNotifications.mockImplementation(
-            async ({ userId }: { userId: string }) =>
-                userId === 'usr_me'
-                    ? [row('notif_me', '2026-08-16T01:00:00.000Z')]
-                    : [
-                          row('notif_other', '2026-08-16T03:00:00.000Z'),
-                          row('notif_other_old', '2026-08-16T00:30:00.000Z')
-                      ]
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage(
+                [
+                    ownedRow(
+                        'notif_other',
+                        '2026-08-16T03:00:00.000Z',
+                        'usr_other'
+                    ),
+                    ownedRow('notif_me', '2026-08-16T01:00:00.000Z', 'usr_me'),
+                    ownedRow(
+                        'notif_other_old',
+                        '2026-08-16T00:30:00.000Z',
+                        'usr_other'
+                    )
+                ],
+                { hasMore: false }
+            )
         );
 
         await loadVrcNotificationsForCurrentUser();
 
-        // 每个账号各发一次查询（合流没有跨账号游标）。
+        // 聚合态只发一次跨账号查询（账号列表整包传入）。
         expect(
-            notificationRepositoryMock.queryNotifications
-        ).toHaveBeenCalledTimes(2);
+            notificationRepositoryMock.queryNotificationsPage
+        ).toHaveBeenCalledTimes(1);
+        expect(
+            notificationRepositoryMock.queryNotificationsPage
+        ).toHaveBeenCalledWith({
+            userId: 'usr_me',
+            ownerUserIds: ['usr_me', 'usr_other'],
+            limit: 500
+        });
         const state = useVrcNotificationStore.getState();
         // 视图按时间归并；各账号的行各自留在自己的桶里。
         expect(state.rows.map((entry) => entry.id)).toEqual([
@@ -1714,26 +1783,178 @@ describe('多账号通知范围（per-owner）', () => {
         expect(state.unseenByOwner).toEqual({ usr_me: 1, usr_other: 2 });
     });
 
+    it('pages older notifications with the merged cursor kept verbatim', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        const nextCursor = {
+            createdAt: '2026-08-16T00:30:00.000Z',
+            id: 'notif_other_old',
+            ownerUserId: 'usr_other'
+        };
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValueOnce(
+            notificationPage(
+                [
+                    ownedRow(
+                        'notif_other',
+                        '2026-08-16T03:00:00.000Z',
+                        'usr_other'
+                    ),
+                    ownedRow(
+                        'notif_other_old',
+                        '2026-08-16T00:30:00.000Z',
+                        'usr_other'
+                    )
+                ],
+                { nextCursor, hasMore: true }
+            )
+        );
+
+        await loadVrcNotificationsForCurrentUser();
+        expect(useVrcNotificationStore.getState().olderCursor).toEqual(
+            nextCursor
+        );
+
+        const olderCursor = {
+            createdAt: '2026-08-15T00:00:00.000Z',
+            id: 'notif_me_old',
+            ownerUserId: 'usr_me'
+        };
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValueOnce(
+            notificationPage(
+                [
+                    ownedRow(
+                        'notif_me_old',
+                        '2026-08-15T00:00:00.000Z',
+                        'usr_me'
+                    ),
+                    // 归属解析不出的行不得落进任何账号桶（否则写操作会以错误账号执行）。
+                    row('notif_orphan', '2026-08-14T00:00:00.000Z')
+                ],
+                { nextCursor: olderCursor, hasMore: false }
+            )
+        );
+
+        await loadOlderVrcNotificationsForCurrentUser();
+
+        expect(
+            notificationRepositoryMock.queryNotificationsPage
+        ).toHaveBeenCalledTimes(2);
+        const olderCall =
+            notificationRepositoryMock.queryNotificationsPage.mock
+                .calls[1]?.[0];
+        expect(olderCall).toMatchObject({
+            userId: 'usr_me',
+            ownerUserIds: ['usr_me', 'usr_other'],
+            limit: 100
+        });
+        // 游标原样回传（同一个对象，含 ownerUserId）。
+        expect(olderCall?.cursor).toBe(nextCursor);
+
+        const state = useVrcNotificationStore.getState();
+        expect(state.rowsByOwner.usr_me?.map((entry) => entry.id)).toEqual([
+            'notif_me_old'
+        ]);
+        expect(state.rowsByOwner.usr_other?.map((entry) => entry.id)).toEqual([
+            'notif_other',
+            'notif_other_old'
+        ]);
+        expect(state.rows.some((entry) => entry.id === 'notif_orphan')).toBe(
+            false
+        );
+
+        // 后端 has_more=false：停止翻页，不再发查询。
+        await loadOlderVrcNotificationsForCurrentUser();
+        expect(
+            notificationRepositoryMock.queryNotificationsPage
+        ).toHaveBeenCalledTimes(2);
+    });
+
+    it('resets the merged cursor when the account set changes', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        const staleCursor = {
+            createdAt: '2026-08-16T00:30:00.000Z',
+            id: 'notif_other_old',
+            ownerUserId: 'usr_other'
+        };
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValueOnce(
+            notificationPage(
+                [
+                    ownedRow(
+                        'notif_other_old',
+                        '2026-08-16T00:30:00.000Z',
+                        'usr_other'
+                    )
+                ],
+                { nextCursor: staleCursor, hasMore: true }
+            )
+        );
+        await loadVrcNotificationsForCurrentUser();
+
+        // 账号集合变化（新增账号）：旧游标的账号位次失效。
+        seedAccounts(['usr_me', 'usr_other', 'usr_third']);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([
+                ownedRow('notif_third', '2026-08-16T04:00:00.000Z', 'usr_third')
+            ])
+        );
+
+        await loadOlderVrcNotificationsForCurrentUser();
+
+        const reloadCall =
+            notificationRepositoryMock.queryNotificationsPage.mock
+                .calls[1]?.[0];
+        expect(reloadCall).toMatchObject({
+            userId: 'usr_me',
+            ownerUserIds: ['usr_me', 'usr_other', 'usr_third'],
+            limit: 500
+        });
+        // 从顶部重查，绝不带着旧游标翻页。
+        expect(reloadCall).not.toHaveProperty('cursor');
+        expect(
+            useVrcNotificationStore.getState().rows.map((entry) => entry.id)
+        ).toEqual(['notif_third']);
+    });
+
     it('queries only the focused account and scopes the red dot to it', async () => {
         seedAccounts(['usr_me', 'usr_other']);
-        notificationRepositoryMock.queryNotifications.mockImplementation(
-            async ({ userId }: { userId: string }) =>
-                userId === 'usr_other'
-                    ? [row('notif_other', '2026-08-16T03:00:00.000Z')]
-                    : [row('notif_me', '2026-08-16T01:00:00.000Z')]
+        notificationRepositoryMock.queryNotificationsPage.mockImplementation(
+            async ({
+                userId,
+                ownerUserIds
+            }: {
+                userId: string;
+                ownerUserIds?: string[];
+            }) =>
+                ownerUserIds
+                    ? notificationPage([
+                          ownedRow(
+                              'notif_other',
+                              '2026-08-16T03:00:00.000Z',
+                              'usr_other'
+                          ),
+                          ownedRow(
+                              'notif_me',
+                              '2026-08-16T01:00:00.000Z',
+                              'usr_me'
+                          )
+                      ])
+                    : notificationPage(
+                          userId === 'usr_other'
+                              ? [row('notif_other', '2026-08-16T03:00:00.000Z')]
+                              : [row('notif_me', '2026-08-16T01:00:00.000Z')]
+                      )
         );
         // 先在合流态把两个账号都读进来。
         await loadVrcNotificationsForCurrentUser();
 
         useAccountScopeStore.getState().setFocusedUserId('usr_other');
-        notificationRepositoryMock.queryNotifications.mockClear();
+        notificationRepositoryMock.queryNotificationsPage.mockClear();
         await loadVrcNotificationsForCurrentUser();
 
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).toHaveBeenCalledTimes(1);
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).toHaveBeenCalledWith({ userId: 'usr_other', limit: 500 });
         const state = useVrcNotificationStore.getState();
         expect(state.rows.map((entry) => entry.id)).toEqual(['notif_other']);
@@ -1761,22 +1982,24 @@ describe('多账号通知范围（per-owner）', () => {
 
     it('keeps a single-account view when the focused account is the active one', async () => {
         seedAccounts(['usr_me', 'usr_other']);
-        notificationRepositoryMock.queryNotifications.mockImplementation(
+        notificationRepositoryMock.queryNotificationsPage.mockImplementation(
             async ({ userId }: { userId: string }) =>
-                userId === 'usr_me'
-                    ? [row('notif_me', '2026-08-16T01:00:00.000Z')]
-                    : [row('notif_other', '2026-08-16T03:00:00.000Z')]
+                notificationPage(
+                    userId === 'usr_me'
+                        ? [row('notif_me', '2026-08-16T01:00:00.000Z')]
+                        : [row('notif_other', '2026-08-16T03:00:00.000Z')]
+                )
         );
 
         useAccountScopeStore.getState().setFocusedUserId('usr_me');
         await loadVrcNotificationsForCurrentUser();
 
-        // 只查聚焦账号；另一账号的通知不得混进视图（否则按副账号行执行的动作必然 stale）。
+        // 只查聚焦账号（不带 ownerUserIds）；另一账号的通知不得混进视图。
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).toHaveBeenCalledTimes(1);
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).toHaveBeenCalledWith({ userId: 'usr_me', limit: 500 });
         const state = useVrcNotificationStore.getState();
         expect(state.viewScope).toEqual({
@@ -1804,14 +2027,14 @@ describe('多账号通知范围（per-owner）', () => {
     });
 
     it('keeps the single-account path untouched', async () => {
-        notificationRepositoryMock.queryNotifications.mockResolvedValue([
-            row('notif_me', '2026-08-16T01:00:00.000Z')
-        ]);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([row('notif_me', '2026-08-16T01:00:00.000Z')])
+        );
 
         await loadVrcNotificationsForCurrentUser();
 
         expect(
-            notificationRepositoryMock.queryNotifications
+            notificationRepositoryMock.queryNotificationsPage
         ).toHaveBeenCalledTimes(1);
         const state = useVrcNotificationStore.getState();
         expect(state.rows.map((entry) => entry.id)).toEqual(['notif_me']);
@@ -1913,7 +2136,9 @@ describe('多账号通知范围（per-owner）', () => {
             row('notif_other_2', '2026-08-16T02:00:00.000Z'),
             'usr_other'
         );
-        notificationRepositoryMock.queryNotifications.mockResolvedValue([]);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([])
+        );
 
         await markAllVrcNotificationsSeen();
 
@@ -1952,7 +2177,9 @@ describe('多账号通知范围（per-owner）', () => {
             row('notif_other', '2026-08-16T03:00:00.000Z'),
             'usr_other'
         );
-        notificationRepositoryMock.queryNotifications.mockResolvedValue([]);
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([])
+        );
         commandMocks.markSeenBatch.mockImplementation(
             async ({
                 items,

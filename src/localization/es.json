@@ -5537,7 +5537,6 @@
                 "focus_view_disabled": "Vista de enfoque desactivada",
                 "author_tags": "Etiquetas del autor",
                 "content_tags": "Etiquetas de contenido",
-                "raw_content_tags": "Etiquetas de contenido sin procesar",
                 "default_content_settings": "Ajustes de contenido predeterminados",
                 "manage_domains_allowed_for_this_world_s_video_player": "Gestionar los dominios permitidos para el reproductor de vídeo de este mundo",
                 "allowed_domain": "Dominio permitido",

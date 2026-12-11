@@ -1,5 +1,7 @@
 use serde_json::Value;
-use vrcx_0_contracts::notifications::{NotificationListItemOutput, NotificationListQueryInput};
+use vrcx_0_contracts::notifications::{
+    NotificationListItemOutput, NotificationListPageOutput, NotificationListQueryInput,
+};
 
 use super::LocalDataStore;
 use crate::Result;
@@ -37,6 +39,22 @@ impl LocalDataStore {
             self.db.as_ref(),
             query,
         )?)
+    }
+
+    /// 通知列表分页查询：条目 + 跨账号全局游标 + 真实 has_more。
+    ///
+    /// 合流模式（`owner_user_ids` 非空）一次请求覆盖所有账号；游标带
+    /// `owner_user_id`，前端原样回传即可不漏不重。
+    pub fn notification_list_page_query(
+        &self,
+        query: NotificationListQueryInput,
+    ) -> Result<NotificationListPageOutput> {
+        Ok(
+            vrcx_0_persistence::notifications::notification_list_page_query(
+                self.db.as_ref(),
+                query,
+            )?,
+        )
     }
 
     pub fn notification_update_expired(

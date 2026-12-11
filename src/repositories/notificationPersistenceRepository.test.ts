@@ -20,18 +20,26 @@ describe('notificationPersistenceRepository', () => {
             async (key: string, fallback: number) =>
                 key === 'maxTableSize_v2' ? 250 : fallback
         );
-        commandMocks.appNotificationListQuery.mockResolvedValue([]);
+        commandMocks.appNotificationListQuery.mockResolvedValue({
+            items: [],
+            nextCursor: null,
+            hasMore: false
+        });
     });
 
     it('loads a fixed default page that ignores the table limit setting', async () => {
-        commandMocks.appNotificationListQuery.mockResolvedValueOnce([
-            {
-                id: 'notification_1',
-                details: null,
-                data: 'invalid',
-                responses: [{ type: 'accept' }, null, 'invalid']
-            }
-        ]);
+        commandMocks.appNotificationListQuery.mockResolvedValueOnce({
+            items: [
+                {
+                    id: 'notification_1',
+                    details: null,
+                    data: 'invalid',
+                    responses: [{ type: 'accept' }, null, 'invalid']
+                }
+            ],
+            nextCursor: null,
+            hasMore: false
+        });
 
         await expect(
             notificationPersistenceRepository.queryNotifications({
@@ -105,7 +113,76 @@ describe('notificationPersistenceRepository', () => {
                 userId: ' '
             })
         ).resolves.toEqual([]);
+        await expect(
+            notificationPersistenceRepository.queryNotificationsPage({
+                userId: ' '
+            })
+        ).resolves.toEqual({ items: [], nextCursor: null, hasMore: false });
         expect(configMocks.getInt).not.toHaveBeenCalled();
         expect(commandMocks.appNotificationListQuery).not.toHaveBeenCalled();
+    });
+
+    it('returns the backend page with the cursor kept verbatim', async () => {
+        const nextCursor = {
+            createdAt: '2026-09-01T00:00:00Z',
+            id: 'not_1',
+            ownerUserId: 'usr_other'
+        };
+        commandMocks.appNotificationListQuery.mockResolvedValueOnce({
+            items: [
+                {
+                    id: 'notification_1',
+                    details: null,
+                    data: null,
+                    responses: null,
+                    ownerUserId: 'usr_other'
+                }
+            ],
+            nextCursor,
+            hasMore: true
+        });
+
+        await expect(
+            notificationPersistenceRepository.queryNotificationsPage({
+                userId: 'usr_1',
+                ownerUserIds: [' usr_1 ', 'usr_other', ''],
+                limit: 100
+            })
+        ).resolves.toEqual({
+            items: [
+                {
+                    id: 'notification_1',
+                    details: {},
+                    data: {},
+                    responses: [],
+                    ownerUserId: 'usr_other'
+                }
+            ],
+            // 游标原样带回（含 ownerUserId），翻页时原样回传。
+            nextCursor,
+            hasMore: true
+        });
+        expect(commandMocks.appNotificationListQuery).toHaveBeenCalledWith({
+            userId: 'usr_1',
+            search: '',
+            filters: [],
+            perTableLimit: 200,
+            limit: 100,
+            includeUnseen: true,
+            cursor: null,
+            ownerUserIds: ['usr_1', 'usr_other']
+        });
+    });
+
+    it('omits the account scope for a single-account query', async () => {
+        await notificationPersistenceRepository.queryNotificationsPage({
+            userId: 'usr_1',
+            ownerUserIds: [],
+            limit: 500
+        });
+
+        expect(
+            commandMocks.appNotificationListQuery.mock.calls[0]?.[0]
+        ).not.toHaveProperty('ownerUserIds');
     });
 });

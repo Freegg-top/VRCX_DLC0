@@ -183,7 +183,6 @@ type WorldDialogTabbedViewProps = {
         onRefresh: () => void;
         onHome: () => void;
         onEditDetails: () => void;
-        onChangeTags: () => void;
         onChangeAllowedDomains: () => void;
         onChangeImage: () => void;
         onNewInstance: () => void;

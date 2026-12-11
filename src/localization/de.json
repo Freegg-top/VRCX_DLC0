@@ -5533,7 +5533,6 @@
                 "focus_view_disabled": "Fokusansicht deaktiviert",
                 "author_tags": "Autoren-Tags",
                 "content_tags": "Inhalts-Tags",
-                "raw_content_tags": "Rohe Inhalts-Tags",
                 "default_content_settings": "Standard-Inhaltseinstellungen",
                 "manage_domains_allowed_for_this_world_s_video_player": "Für den Videoplayer dieser Welt erlaubte Domains verwalten",
                 "allowed_domain": "Erlaubte Domain",

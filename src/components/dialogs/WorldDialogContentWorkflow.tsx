@@ -27,8 +27,7 @@ import { WorldDialogTabbedView } from './world-dialog/WorldDialogTabbedView';
 import { WorldNewInstanceDialog } from './world-dialog/WorldNewInstanceDialog';
 import {
     WorldAllowedDomainsDialog,
-    WorldDetailsDialog,
-    WorldTagsDialog
+    WorldDetailsDialog
 } from './WorldOwnerEditDialogs';
 
 export interface WorldDialogWorkflowProps {
@@ -42,7 +41,6 @@ export interface WorldDialogWorkflowProps {
 
 type NewInstanceDialogProps = ComponentProps<typeof WorldNewInstanceDialog>;
 type WorldDetailsDialogProps = ComponentProps<typeof WorldDetailsDialog>;
-type WorldTagsDialogProps = ComponentProps<typeof WorldTagsDialog>;
 type WorldAllowedDomainsDialogProps = ComponentProps<
     typeof WorldAllowedDomainsDialog
 >;
@@ -387,9 +385,6 @@ export function WorldDialogContentWorkflow({
                         worldActions.deleteWorldCache();
                     },
                     onEditDetails: () => setOwnerEditor('details'),
-                    onChangeTags: () => {
-                        ownerActions.changeWorldTags();
-                    },
                     onChangeAllowedDomains: () => {
                         ownerActions.changeWorldAllowedDomains();
                     },
@@ -509,21 +504,6 @@ export function WorldDialogContentWorkflow({
                     draft: Parameters<WorldDetailsDialogProps['onSave']>[0]
                 ) => {
                     ownerActions.saveWorldDetails(draft);
-                }}
-            />
-            <WorldTagsDialog
-                open={ownerEditor === 'tags'}
-                onOpenChange={(open: boolean) => {
-                    if (!open) {
-                        setOwnerEditor('');
-                    }
-                }}
-                world={world}
-                saving={actionStatus === 'save-world'}
-                onSave={(
-                    update: Parameters<WorldTagsDialogProps['onSave']>[0]
-                ) => {
-                    ownerActions.saveWorldTags(update);
                 }}
             />
             <WorldAllowedDomainsDialog

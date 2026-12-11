@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+    act,
+    cleanup,
+    fireEvent,
+    render,
+    screen
+} from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { NotificationRow } from '@/repositories/notificationPersistenceRepository';
@@ -22,10 +28,11 @@ vi.mock('../notificationCenterUtils', async (importOriginal) => {
 afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+    vi.useRealTimers();
 });
 
-function renderNotification(notification: NotificationRow, isUnseen = true) {
-    const handlers: NotificationDrawerHandlers = {
+function createHandlers(): NotificationDrawerHandlers {
+    return {
         onAcceptFriendRequest: vi.fn(),
         onAcceptRequestInvite: vi.fn(),
         onDeleteNotification: vi.fn(),
@@ -35,6 +42,10 @@ function renderNotification(notification: NotificationRow, isUnseen = true) {
         onSendInviteResponseWithMessage: vi.fn(),
         onSendNotificationResponse: vi.fn()
     };
+}
+
+function renderNotification(notification: NotificationRow, isUnseen = true) {
+    const handlers = createHandlers();
     render(
         <NotificationDrawerRow
             notification={notification}
@@ -45,6 +56,18 @@ function renderNotification(notification: NotificationRow, isUnseen = true) {
         />
     );
     return handlers;
+}
+
+function createQueueReadyNotification(
+    index: number,
+    expiresAt: string
+): NotificationRow {
+    return {
+        id: `not_queue_${index}`,
+        type: 'group.queueReady',
+        expiresAt,
+        seen: false
+    };
 }
 
 describe('NotificationDrawerRow', () => {
@@ -235,4 +258,76 @@ describe('NotificationDrawerRow', () => {
             );
         }
     );
+
+    it('shares one ticker interval across countdown rows and clears it on unmount', () => {
+        const setIntervalSpy = vi.spyOn(window, 'setInterval');
+        const clearIntervalSpy = vi.spyOn(window, 'clearInterval');
+        const handlers = createHandlers();
+        const expiresAt = new Date(Date.now() + 65_000).toISOString();
+        const notifications = [1, 2, 3].map((index) =>
+            createQueueReadyNotification(index, expiresAt)
+        );
+
+        const view = render(
+            <>
+                {notifications.map((notification) => (
+                    <NotificationDrawerRow
+                        key={notification.id}
+                        notification={notification}
+                        isUnseen={false}
+                        canInviteFromCurrentLocation={false}
+                        currentUserId="usr_me"
+                        handlers={handlers}
+                    />
+                ))}
+            </>
+        );
+
+        const oneSecondIntervals = setIntervalSpy.mock.calls
+            .map(([, delay], index) => ({ delay, index }))
+            .filter(({ delay }) => delay === 1000);
+        expect(oneSecondIntervals).toHaveLength(1);
+        const tickerId =
+            setIntervalSpy.mock.results[oneSecondIntervals[0].index].value;
+
+        view.unmount();
+        expect(clearIntervalSpy).toHaveBeenCalledWith(tickerId);
+
+        setIntervalSpy.mockClear();
+        clearIntervalSpy.mockClear();
+        render(
+            <NotificationDrawerRow
+                notification={createQueueReadyNotification(9, expiresAt)}
+                isUnseen={false}
+                canInviteFromCurrentLocation={false}
+                currentUserId="usr_me"
+                handlers={handlers}
+            />
+        );
+        expect(
+            setIntervalSpy.mock.calls.filter(([, delay]) => delay === 1000)
+        ).toHaveLength(1);
+    });
+
+    it('keeps ticking the shared countdown once per second', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+        renderNotification(
+            createQueueReadyNotification(
+                1,
+                new Date(Date.now() + 65_000).toISOString()
+            ),
+            false
+        );
+
+        expect(screen.getByText('1:05')).toBeTruthy();
+        act(() => {
+            vi.advanceTimersByTime(1000);
+        });
+        expect(screen.getByText('1:04')).toBeTruthy();
+        act(() => {
+            vi.advanceTimersByTime(1000);
+        });
+        expect(screen.getByText('1:03')).toBeTruthy();
+    });
 });

@@ -6,8 +6,9 @@ use super::types::AppNotification;
 use super::{
     notification_add_v1, notification_add_v2, notification_delete,
     notification_friend_requests_sync, notification_has_unseen_action_required,
-    notification_list_query, notification_mark_read_bulk, NotificationListCursor,
-    NotificationListItemOutput, NotificationListQueryInput, NotificationRead,
+    notification_list_page_query, notification_list_query, notification_mark_read_bulk,
+    NotificationListCursor, NotificationListItemOutput, NotificationListQueryInput,
+    NotificationRead,
 };
 use crate::{DatabaseService, Error};
 
@@ -115,6 +116,7 @@ fn query(
         db,
         NotificationListQueryInput {
             user_id: user_id.into(),
+            owner_user_ids: None,
             search: String::new(),
             filters: Vec::new(),
             per_table_limit,
@@ -146,6 +148,7 @@ fn cursor_pages_continue_after_the_last_row_without_overlap() -> Result<(), Erro
             &db,
             NotificationListQueryInput {
                 user_id: user_id.into(),
+                owner_user_ids: None,
                 search: String::new(),
                 filters: Vec::new(),
                 per_table_limit: 2,
@@ -161,12 +164,14 @@ fn cursor_pages_continue_after_the_last_row_without_overlap() -> Result<(), Erro
     let next = |id: &str| {
         Some(NotificationListCursor {
             created_at: "2026-09-03T00:00:00Z".into(),
+            owner_user_id: String::new(),
             id: id.into(),
         })
     };
     assert_eq!(
         page(Some(NotificationListCursor {
             created_at: "2026-09-04T00:00:00Z".into(),
+            owner_user_id: String::new(),
             id: "v2_b".into(),
         }))?,
         ["v2_d", "v1_c"]
@@ -402,6 +407,7 @@ fn app_notifications_list_with_their_message_key_and_can_be_deleted() -> Result<
         &db,
         NotificationListQueryInput {
             user_id: user_id.into(),
+            owner_user_ids: None,
             search: "club".into(),
             filters: vec!["groupChange".into()],
             per_table_limit: 10,
@@ -500,5 +506,136 @@ fn notification_list_attaches_group_keys_only_to_groupable_rows() -> Result<(), 
         group_key("notif_announcement"),
         Some(Some("group.announcement:grp_club".to_string()))
     );
+    Ok(())
+}
+
+fn merged_owner_scope() -> Option<Vec<crate::ownership::OwnerId>> {
+    Some(vec![
+        crate::ownership::OwnerId::new("usr_alpha"),
+        crate::ownership::OwnerId::new("usr_beta"),
+    ])
+}
+
+fn merged_owner_query(
+    user_id: &str,
+    cursor: Option<NotificationListCursor>,
+    limit: i64,
+) -> NotificationListQueryInput {
+    NotificationListQueryInput {
+        user_id: user_id.into(),
+        owner_user_ids: merged_owner_scope(),
+        search: String::new(),
+        filters: Vec::new(),
+        per_table_limit: 10,
+        limit,
+        include_unseen: false,
+        cursor,
+    }
+}
+
+fn merged_identity(row: &NotificationListItemOutput) -> (String, String) {
+    (row.owner_user_id.clone(), row.id.clone())
+}
+
+/// 两个账号上有同一 id 的通知（群公告会发给同一群的所有账号），并且
+/// 「同一时间戳 + 同一 id + 不同账号」正好落在页边界上：游标不带账号位次
+/// 就会漏行。逐页翻（每页 1 条 / 2 条）必须与一次取全的顺序完全一致。
+#[test]
+fn merged_notification_cursor_pages_shared_ids_across_accounts_without_gaps() -> Result<(), Error> {
+    let (_dir, db) = test_db("merge-cursor")?;
+    for (owner, id, created_at) in [
+        // alpha 用毫秒格式，beta 用秒格式：两者毫秒相同，但字符串比较里
+        // `…03Z` > `…03.000Z`。游标来自 alpha 的行，如果 SQL 粗筛用字符串
+        // 比较，beta 同一毫秒的行会被挡在 SQL 之外（漏行）。
+        ("usr_alpha", "notif_shared", "2026-09-10T00:00:03.000Z"),
+        ("usr_alpha", "alpha_a", "2026-09-10T00:00:02Z"),
+        ("usr_alpha", "alpha_b", "2026-09-10T00:00:01Z"),
+        ("usr_beta", "notif_shared", "2026-09-10T00:00:03Z"),
+        ("usr_beta", "beta_a", "2026-09-10T00:00:02Z"),
+        ("usr_beta", "beta_b", "2026-09-10T00:00:00Z"),
+    ] {
+        add_v2(&db, owner, id, created_at, true, "2099-01-01T00:00:00Z")?;
+    }
+
+    let all = notification_list_page_query(&db, merged_owner_query("usr_alpha", None, 100))?;
+    assert!(!all.has_more);
+    let expected: Vec<(String, String)> = vec![
+        ("usr_alpha".into(), "notif_shared".into()),
+        ("usr_beta".into(), "notif_shared".into()),
+        ("usr_alpha".into(), "alpha_a".into()),
+        ("usr_beta".into(), "beta_a".into()),
+        ("usr_alpha".into(), "alpha_b".into()),
+        ("usr_beta".into(), "beta_b".into()),
+    ];
+    assert_eq!(
+        all.items.iter().map(merged_identity).collect::<Vec<_>>(),
+        expected
+    );
+
+    // 每页 1 条：页边界落在「同时间戳、同 id、不同账号」上。
+    let mut paged = Vec::new();
+    let mut cursor = None;
+    let mut pages = 0;
+    loop {
+        let page = notification_list_page_query(&db, merged_owner_query("usr_alpha", cursor, 1))?;
+        pages += 1;
+        assert!(pages <= 10, "notification cursor paging did not terminate");
+        paged.extend(page.items.iter().map(merged_identity));
+        if !page.has_more {
+            break;
+        }
+        let next = page
+            .next_cursor
+            .expect("a non-final page must return the global cursor");
+        assert_eq!(next.owner_user_id, page.items.last().unwrap().owner_user_id);
+        cursor = Some(next);
+    }
+    assert_eq!(pages, 6);
+    assert_eq!(paged, expected);
+
+    // 每页 2 条：存在「同时间戳、不同账号」的并列页边界。
+    let mut paged = Vec::new();
+    let mut cursor = None;
+    let mut pages = 0;
+    loop {
+        let page = notification_list_page_query(&db, merged_owner_query("usr_alpha", cursor, 2))?;
+        pages += 1;
+        assert!(pages <= 10, "notification cursor paging did not terminate");
+        paged.extend(page.items.iter().map(merged_identity));
+        if !page.has_more {
+            break;
+        }
+        cursor = page.next_cursor;
+    }
+    assert_eq!(pages, 3);
+    assert_eq!(paged, expected);
+
+    // 单账号路径零回归：不写 owner 标记，游标不带账号，语义与旧实现一致。
+    let single = notification_list_page_query(
+        &db,
+        NotificationListQueryInput {
+            user_id: "usr_alpha".into(),
+            owner_user_ids: None,
+            search: String::new(),
+            filters: Vec::new(),
+            per_table_limit: 10,
+            limit: 2,
+            include_unseen: false,
+            cursor: None,
+        },
+    )?;
+    assert_eq!(
+        single
+            .items
+            .iter()
+            .map(|row| row.id.as_str())
+            .collect::<Vec<_>>(),
+        ["notif_shared", "alpha_a"]
+    );
+    assert!(single.items.iter().all(|row| row.owner_user_id.is_empty()));
+    assert!(single.has_more);
+    let next = single.next_cursor.expect("single-account page cursor");
+    assert_eq!(next.id, "alpha_a");
+    assert!(next.owner_user_id.is_empty());
     Ok(())
 }

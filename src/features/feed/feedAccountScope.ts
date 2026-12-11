@@ -9,9 +9,10 @@ import type { AccountRecord } from '@/shared/accounts/identity';
 /**
  * Feed 的账号归属与合流范围。
  *
- * Rust 侧的合流查询（`owner_user_ids`）不提供跨账号游标，
- * 因此前端的过渡方案是：每个账号各自发一次单账号查询、各自持游标，
- * 再在客户端按时间归并。本文件只放纯函数，IO 在 useFeedRows / repository。
+ * 合流态（`owner_user_ids` 非空）由后端一次查询完成跨账号合并：行上带
+ * `owner_user_id`，翻页用后端返回的全局游标（编码 id，账号位次按 user id
+ * 排序），前端只负责按时间重排与窗口裁剪。本文件只放纯函数，IO 在
+ * useFeedRows / repository。
  */
 
 /**
@@ -31,7 +32,8 @@ export function resolveFeedRowOwnerId(
  * Feed 查询的账号范围。
  *
  * - `single`：现有单账号查询（账号数 <2，或聚焦的就是当前账号）——零改动。
- * - `multi`：每账号独立请求 + 客户端归并（聚焦其它账号，或合流且账号数 ≥2）。
+ * - `multi`：一次跨账号合流查询（聚焦其它账号，或合流且账号数 ≥2），
+ *   `ownerUserIds` 在整页翻页期间必须保持不变。
  */
 export type FeedAccountScope =
     | { kind: 'single' }
@@ -49,7 +51,8 @@ export function accountHasFeedData(account: AccountRecord): boolean {
  * 通知 / 玩家管理同源；这里只保留 Feed 自己的差异化细节：
  *
  * - 聚焦态只查聚焦账号（聚焦的就是当前账号时复用现有单账号查询，零改动）；
- * - 聚合态只对「有数据」的账号发请求（当前活跃账号始终参与，保证实时行有归属）。
+ * - 聚合态只把「有数据」的账号放进 `ownerUserIds`（当前活跃账号始终参与，
+ *   保证实时行有归属）。
  */
 export function resolveFeedAccountScope({
     accounts,
@@ -134,8 +137,11 @@ function resolveRowId(row: FeedRow): number {
 }
 
 /**
- * 归并比较器：created_at DESC，同一时间按 rowId DESC（跨账号 rowId 各自独立，
- * 仅用于稳定排序），再按归属账号兜底保证确定性。
+ * 归并比较器：created_at DESC，同一时间按 rowId DESC，再按归属账号兜底保证确定性。
+ *
+ * 合流行的 `rowId` 是后端编码的跨账号全局 id（高位账号位次、低位真实 id），
+ * 降序与后端的 `source_rank DESC → owner_user_id DESC → 真实 id DESC` 同构；
+ * 单账号行仍是真实 row id，行为与历史一致。
  */
 export function compareFeedRowsByRecency(
     left: FeedRow,

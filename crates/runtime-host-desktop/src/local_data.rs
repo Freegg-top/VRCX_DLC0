@@ -36,8 +36,8 @@ use vrcx_0_contracts::browse_history::{
 };
 use vrcx_0_contracts::database_maintenance::{MaintenanceTableSizesOutput, UserTableContextOutput};
 use vrcx_0_contracts::feed::{
-    FeedLatestQueryInput, FeedReadModelOutput, FeedRowOutput, FeedRowsQueryInput,
-    FeedSearchQueryInput, WorldFriendVisitsOutput, WorldRecentFriendCountRow,
+    FeedLatestQueryInput, FeedReadModelOutput, FeedRowOutput, FeedRowsPageOutput,
+    FeedRowsQueryInput, FeedSearchQueryInput, WorldFriendVisitsOutput, WorldRecentFriendCountRow,
 };
 use vrcx_0_contracts::friend_groups::{FriendGroupSnapshotOutput, FriendGroupSnapshotSaveInput};
 use vrcx_0_contracts::friend_log::{
@@ -59,7 +59,9 @@ use vrcx_0_contracts::memos::{
     AvatarMemoOutput, MemoSaveResult, UserMemoOutput, UserNoteOutput, WorldMemoOutput,
 };
 use vrcx_0_contracts::mutual_graph::MutualGraphSnapshotOutput;
-use vrcx_0_contracts::notifications::{NotificationListItemOutput, NotificationListQueryInput};
+use vrcx_0_contracts::notifications::{
+    NotificationListItemOutput, NotificationListPageOutput, NotificationListQueryInput,
+};
 use vrcx_0_contracts::player_list::InstanceActivityRowOutput;
 use vrcx_0_contracts::profile_bio::ProfileBioOutput;
 use vrcx_0_contracts::social_aggregates::{FriendWorldsOutput, FriendWorldsSort};
@@ -681,6 +683,11 @@ impl LocalDataRuntime {
         self.store.feed_rows_query(query)
     }
 
+    /// Feed 分页查询（合流模式一次请求覆盖所有账号，游标跨账号唯一）。
+    pub fn feed_rows_page_query(&self, query: FeedRowsQueryInput) -> Result<FeedRowsPageOutput> {
+        self.store.feed_rows_page_query(query)
+    }
+
     pub fn friend_log_current_list(&self, user_id: String) -> Result<Vec<FriendLogCurrentOutput>> {
         self.store.friend_log_current_list(user_id)
     }
@@ -1167,6 +1174,14 @@ impl LocalDataRuntime {
         query: NotificationListQueryInput,
     ) -> Result<Vec<NotificationListItemOutput>> {
         self.store.notification_list_query(query)
+    }
+
+    /// 通知列表分页查询（合流模式一次请求覆盖所有账号，游标跨账号唯一）。
+    pub fn notification_list_page_query(
+        &self,
+        query: NotificationListQueryInput,
+    ) -> Result<NotificationListPageOutput> {
+        self.store.notification_list_page_query(query)
     }
 
     pub fn notification_update_expired(

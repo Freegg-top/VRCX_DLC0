@@ -7,6 +7,7 @@ import {
     queryKeys
 } from '@/lib/entityQueryCache';
 import { queryClient } from '@/lib/queryClient';
+import { MINUTE_MS } from '@/shared/constants/time';
 
 describe('entityQueryCache', () => {
     afterEach(async () => {
@@ -52,7 +53,21 @@ describe('entityQueryCache', () => {
         ).toEqual(['world', 'wrld_123', 'persistData', 'usr_123']);
     });
 
-    it('retains observed user profiles and releases them five minutes after the last observer leaves', async () => {
+    it('keeps every entity policy cached at least as long as it stays fresh', () => {
+        for (const [name, policy] of Object.entries(entityQueryPolicies)) {
+            expect(policy.gcTime, name).toBeGreaterThanOrEqual(
+                policy.staleTime
+            );
+        }
+        expect(entityQueryPolicies.userAvatarLookup.staleTime).toBe(
+            30 * MINUTE_MS
+        );
+        expect(entityQueryPolicies.userAvatarLookup.gcTime).toBe(
+            30 * MINUTE_MS
+        );
+    });
+
+    it('retains observed user profiles and releases them once the policy gcTime elapses', async () => {
         vi.useFakeTimers();
         const key = queryKeys.user('usr_observed');
         const observer = new QueryObserver(queryClient, {
@@ -62,10 +77,10 @@ describe('entityQueryCache', () => {
         });
         const unsubscribe = observer.subscribe(() => {});
         await observer.refetch();
-        await vi.advanceTimersByTimeAsync(10 * 60_000);
+        await vi.advanceTimersByTimeAsync(60 * 60_000);
         expect(queryClient.getQueryData(key)).toEqual({ id: 'usr_observed' });
         unsubscribe();
-        await vi.advanceTimersByTimeAsync(5 * 60_000 - 1);
+        await vi.advanceTimersByTimeAsync(30 * 60_000 - 1);
         expect(queryClient.getQueryData(key)).toBeDefined();
         await vi.advanceTimersByTimeAsync(1);
         expect(queryClient.getQueryData(key)).toBeUndefined();

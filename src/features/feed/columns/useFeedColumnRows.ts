@@ -303,10 +303,11 @@ export function useFeedColumnRows(column: FeedColumnConfig) {
                 maxEntries: FEED_PAGE_SIZE,
                 cursor
             })
-            .then((pageRows) => {
+            .then((page) => {
                 if (requestIdRef.current !== requestId) {
                     return;
                 }
+                const pageRows = page.rows;
                 cursorRef.current = resolveLastFeedCursor(pageRows);
                 setHasMore(pageRows.length >= FEED_PAGE_SIZE);
                 setRows((currentRows) => {

@@ -102,7 +102,11 @@ export function usePlayerListProfileData({
                 queryKey: queryKeys.user(userId, currentUserEndpoint),
                 refetchOnWindowFocus: false,
                 retry: 1,
-                staleTime: 0
+                // 与其它 queryKeys.user 档案查询（群组行、实例历史、世界对话框、
+                // 关注列表、通知头像）取同一份 staleTime：切 tab / 路由往返重挂载时
+                // 直接复用缓存，不再对房间内 N 个玩家重发完整档案请求，
+                // 新鲜度语义也与其它档案查询保持一致。
+                staleTime: entityQueryPolicies.userAvatarLookup.staleTime
             };
         }),
         combine: combineProfiles

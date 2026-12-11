@@ -27,6 +27,17 @@ pub enum FeedFilter {
     MutualFriend,
 }
 
+/// Feed 翻页游标（`created_at DESC, source_rank DESC, row_id DESC` 的同一组键）。
+///
+/// - 单账号查询（`owner_user_ids` 为 `None`/空）：`row_id` 就是该账号表的真实
+///   row id，语义与历史实现逐字节一致。
+/// - 合流查询（`owner_user_ids` 为 `Some(非空)`）：`row_id` 是**全局编码 id**
+///   `(owner_count - 1 - owner_rank) * 2^32 + source_row_id`，位次按账号 user id
+///   **降序**（与 SQL 的 `owner_user_id DESC` 对齐），因此
+///   `created_at DESC, source_rank DESC, owner_user_id DESC, row_id DESC`
+///   等价于编码 id 降序；游标跨账号唯一且稳定，前端沿用
+///   `{createdAt, sourceRank, rowId}` 三元组即可不漏不重。
+///   真实行列在 `FeedRowOutput.source_row_id` 上（单账号为 `None`）。
 #[derive(Clone, Debug, Deserialize, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedCursorInput {
@@ -42,7 +53,10 @@ pub struct FeedRowsQueryInput {
     /// 多账号合流查询：`None` 或空列表保持单账号（`user_id` 自己的表）语义；
     /// `Some(非空)` 时对列表内每个账号的独立表做 UNION，再按时间倒序合并。
     /// 合流行的 `owner_user_id` 会带上各行的账号归属（单账号模式仍为 `None`）。
-    /// 合流模式不承担跨账号翻页：前端过渡方案为每个账号各自维护游标、分别走单账号查询。
+    ///
+    /// 合流模式承担跨账号翻页：`cursor` 用 [`FeedCursorInput`] 的全局编码
+    /// `row_id`，翻页时把上一页返回的 `cursor` 原样传回即可（同一份账号列表
+    /// 必须保持一致，位次按账号 user id 排序，与传入顺序无关）。
     #[serde(default)]
     pub owner_user_ids: Option<Vec<OwnerId>>,
     pub mode: FeedQueryMode,
@@ -73,6 +87,9 @@ pub struct FeedLatestQueryInput {
     pub user_id: String,
     /// 多账号合流查询：`None` 或空列表保持单账号语义；`Some(非空)` 时合并列表内
     /// 各账号的持久化动态，并让实时匹配门只放行这些账号（`None` = 仅当前账号）。
+    ///
+    /// 合流模式返回的 `persisted_cursor` / `persisted_has_more` 同样是跨账号的
+    /// 全局游标（编码同一套全局 row id），可直接交给 `app__feed_rows_query` 翻页。
     #[serde(default)]
     pub owner_user_ids: Option<Vec<OwnerId>>,
     #[serde(default)]
@@ -135,6 +152,20 @@ pub struct FeedReadModelOutput {
     pub persisted_has_more: bool,
 }
 
+/// `app__feed_rows_query` 的一页结果。
+///
+/// 合流查询（`owner_user_ids` 非空）只需要一次请求：`cursor` 是跨账号的全局
+/// 游标，`has_more` 由后端多取一行探测（不靠「本页是否装满」猜）。
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedRowsPageOutput {
+    pub rows: Vec<FeedRowOutput>,
+    /// 本页最后一行的游标；没有行时为 `None`。
+    pub cursor: Option<FeedCursorInput>,
+    /// 是否还有更早的行（同一查询条件下）。
+    pub has_more: bool,
+}
+
 #[derive(Clone, Debug, Default, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FeedRowOutput {
@@ -195,6 +226,12 @@ pub struct FeedRowOutput {
     pub previous_current_avatar_tags: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub owner_user_id: Option<String>,
+    /// 合流查询专用：该行在自己账号表里的真实 row id。
+    ///
+    /// 合流行的 `row_id` 是跨账号的全局编码 id（见 [`FeedCursorInput`]），
+    /// 需要真实 id 时读这里。单账号查询恒为 `None`，旧输出不变。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_row_id: Option<i64>,
     /// 群组变化（type = "GroupChange"）专用：`"joined"` / `"left"`。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub change_type: Option<String>,

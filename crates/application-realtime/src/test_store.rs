@@ -840,5 +840,7 @@ fn notification_from_value(value: &Value, version: i64) -> NotificationListItemO
         location: value_string(value, &["location"]),
         expired: value_bool(value, &["expired"]),
         group_key: None,
+        // 测试存储不做跨账号合流：行归属由查询方（单账号）自行决定。
+        owner_user_id: String::new(),
     }
 }
