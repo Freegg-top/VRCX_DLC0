@@ -154,25 +154,47 @@ pub fn annual_recap_view_build(
     let owner = &input.owner_user_id;
     let cached = recap_store.read_cached_recap(owner, year)?;
     let notified = cached.as_ref().is_some_and(|cached| cached.view.notified);
-    let cached = cached.filter(|cached| annual_recap_reuses_snapshot(&input, year, cached));
+    let reuses_snapshot = cached
+        .as_ref()
+        .is_some_and(|cached| annual_recap_reuses_snapshot(&input, year, cached));
     let view = match cached {
-        Some(cached) => Some(cached.view),
-        None => {
+        Some(cached) if reuses_snapshot => Some(cached.view),
+        cached => {
+            // 重新生成是一次「刷新」，不是「清空」：新鲜构建拿不到数据时回退到已有快照，
+            // 否则用户点一次「重新生成」就会从有数据变成空，下一次不带 regenerate 才又有数据。
+            let snapshot = cached.filter(|cached| {
+                input.regenerate && annual_recap_payload_is_current(year, cached.payload_version)
+            });
             let view = build_fresh(page_store, recap_store, &input, year, from_ms, year_end_ms)?
                 .map(|mut view| {
                     view.pages = pages::recap_pages(&view);
                     view
                 });
-            if let (Some(view), Some(payload_version)) = (&view, payload_version(year)) {
-                recap_store.write_cached_recap(
-                    owner,
-                    &CachedAnnualRecap {
-                        view: view.clone(),
-                        payload_version,
-                    },
-                )?;
+            match view {
+                Some(view) => {
+                    if let Some(payload_version) = payload_version(year) {
+                        recap_store.write_cached_recap(
+                            owner,
+                            &CachedAnnualRecap {
+                                view: view.clone(),
+                                payload_version,
+                            },
+                        )?;
+                    }
+                    Some(view)
+                }
+                None => match snapshot {
+                    Some(snapshot) => {
+                        tracing::warn!(
+                            target: "vrcx_0_application_activity::annual_recap",
+                            year,
+                            "regenerated annual recap found no activity; keeping the cached snapshot"
+                        );
+                        Some(snapshot.view)
+                    }
+                    None => None,
+                },
             }
-            view
         }
     };
     let Some(mut view) = view else {

@@ -1,14 +1,20 @@
 use super::model::*;
+use std::cell::Cell;
 use std::collections::{BTreeSet, HashSet};
 
 use super::*;
-use vrcx_0_contracts::activity_page::{ActivityLocationSpan, ActivityPageAccessSlice};
+use vrcx_0_contracts::activity_page::{
+    ActivityLocationSpan, ActivityPageAccessSlice, ActivityPageView, CachedActivityPage,
+};
 use vrcx_0_contracts::annual_recap::{
     AnnualRecapComeback, AnnualRecapCompanionDay, AnnualRecapDiscovery, AnnualRecapFirstVisit,
     AnnualRecapFriendBurst, AnnualRecapGathering, AnnualRecapGroupVisit, AnnualRecapPage,
     AnnualRecapPerson, AnnualRecapPhotoMonths, AnnualRecapPlace, AnnualRecapQuarterKind,
     AnnualRecapQuarters, AnnualRecapReunion, AnnualRecapRooms, AnnualRecapStay,
     AnnualRecapVideoPlay, AnnualRecapVideos, AnnualRecapWorldDay,
+};
+use vrcx_0_contracts::social_aggregates::{
+    CopresenceSummaryInput, CopresenceSummaryOutput, FadingFriendsInput, FadingFriendsOutput,
 };
 
 const HOUR: i64 = 3_600_000;
@@ -1308,4 +1314,242 @@ fn photos_missing_on_this_machine_take_the_photo_chapter_with_them() {
     let pages = pages::recap_pages(&view);
     assert!(!pages.contains(&AnnualRecapPage::BridgePhotos));
     assert!(!pages.contains(&AnnualRecapPage::Reel));
+}
+
+/// 库里一条活动记录都没有：任何新鲜构建都会在这里返回空。
+struct EmptyPageStore;
+
+impl ActivityPageStore for EmptyPageStore {
+    fn with_build_lock<T>(
+        &self,
+        _owner: &OwnerId,
+        operation: impl FnOnce() -> Result<T>,
+    ) -> Result<T> {
+        operation()
+    }
+
+    fn source_cursor(&self, _owner: &OwnerId) -> Result<String> {
+        Ok(String::new())
+    }
+
+    fn read_cached_page(
+        &self,
+        _owner: &OwnerId,
+        _range_days: i64,
+    ) -> Result<Option<CachedActivityPage>> {
+        Ok(None)
+    }
+
+    fn write_cached_page(
+        &self,
+        _owner: &OwnerId,
+        _range_days: i64,
+        _payload_version: i64,
+        _view: &ActivityPageView,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn read_instance_spans(
+        &self,
+        _owner: &OwnerId,
+        _from_ms: Option<i64>,
+        _to_ms: i64,
+    ) -> Result<Vec<ActivityLocationSpan>> {
+        Ok(Vec::new())
+    }
+
+    fn first_source_created_at(&self, _owner: &OwnerId) -> Result<String> {
+        Ok(String::new())
+    }
+
+    fn world_ids_before(&self, _owner: &OwnerId, _before_ms: i64) -> Result<BTreeSet<String>> {
+        Ok(BTreeSet::new())
+    }
+
+    fn encountered_user_ids(
+        &self,
+        _owner: &OwnerId,
+        _from_ms: Option<i64>,
+        _to_ms: Option<i64>,
+    ) -> Result<BTreeSet<String>> {
+        Ok(BTreeSet::new())
+    }
+
+    fn copresence_summary(
+        &self,
+        _input: CopresenceSummaryInput,
+    ) -> Result<CopresenceSummaryOutput> {
+        unreachable!("an empty span list never reaches the page build")
+    }
+
+    fn fading_friends(&self, _input: FadingFriendsInput) -> Result<FadingFriendsOutput> {
+        unreachable!("an empty span list never reaches the page build")
+    }
+}
+
+struct SnapshotOnlyStore {
+    cached: Option<CachedAnnualRecap>,
+    wrote: Cell<bool>,
+}
+
+impl AnnualRecapStore for SnapshotOnlyStore {
+    fn read_cached_recap(&self, _owner: &OwnerId, _year: i32) -> Result<Option<CachedAnnualRecap>> {
+        Ok(self.cached.clone())
+    }
+
+    fn write_cached_recap(&self, _owner: &OwnerId, _recap: &CachedAnnualRecap) -> Result<()> {
+        self.wrote.set(true);
+        Ok(())
+    }
+
+    fn screenshot_windows(
+        &self,
+        _windows: &[(i64, i64)],
+        _limit_per_window: i64,
+    ) -> Result<Vec<AnnualRecapScreenshotWindow>> {
+        unreachable!("an empty span list never reaches the recap build")
+    }
+
+    fn friend_adds(
+        &self,
+        _owner: &OwnerId,
+        _from_ms: i64,
+        _to_ms: i64,
+    ) -> Result<Vec<AnnualRecapFriendAdd>> {
+        unreachable!("an empty span list never reaches the recap build")
+    }
+
+    fn presence(
+        &self,
+        _owner: &OwnerId,
+        _from_ms: i64,
+        _to_ms: i64,
+    ) -> Result<Vec<AnnualRecapPresence>> {
+        unreachable!("an empty span list never reaches the recap build")
+    }
+
+    fn video_plays(
+        &self,
+        _owner: &OwnerId,
+        _from_ms: i64,
+        _to_ms: i64,
+    ) -> Result<Vec<AnnualRecapVideoPlay>> {
+        unreachable!("an empty span list never reaches the recap build")
+    }
+
+    fn group_visits(
+        &self,
+        _owner: &OwnerId,
+        _from_ms: i64,
+        _to_ms: i64,
+    ) -> Result<Vec<AnnualRecapGroupVisit>> {
+        unreachable!("an empty span list never reaches the recap build")
+    }
+
+    fn top_photo_world(&self, _from_ms: i64, _to_ms: i64) -> Result<Option<AnnualRecapPhotoWorld>> {
+        unreachable!("an empty span list never reaches the recap build")
+    }
+
+    fn first_photo(&self, _from_ms: i64, _to_ms: i64) -> Result<Option<AnnualRecapPhoto>> {
+        unreachable!("an empty span list never reaches the recap build")
+    }
+
+    fn first_meeting(
+        &self,
+        _owner: &OwnerId,
+        _user_id: &str,
+    ) -> Result<Option<AnnualRecapFirstMet>> {
+        unreachable!("an empty span list never reaches the recap build")
+    }
+
+    fn presence_log_start(&self, _owner: &OwnerId) -> Result<Option<i64>> {
+        unreachable!("an empty span list never reaches the recap build")
+    }
+
+    fn friend_log(
+        &self,
+        _owner: &OwnerId,
+        _from_ms: i64,
+        _to_ms: i64,
+    ) -> Result<AnnualRecapFriendLog> {
+        unreachable!("an empty span list never reaches the recap build")
+    }
+
+    fn home_world_id(&self) -> Option<String> {
+        None
+    }
+
+    fn former_friend_ids(&self, _owner: &OwnerId) -> Result<HashSet<String>> {
+        Ok(HashSet::new())
+    }
+
+    fn favorite_photos(&self, _from_ms: i64, _to_ms: i64) -> Result<Vec<AnnualRecapPhoto>> {
+        Ok(Vec::new())
+    }
+
+    fn photo_readable(&self, _path: &str) -> bool {
+        false
+    }
+}
+
+fn recap_input(regenerate: bool) -> AnnualRecapInput {
+    AnnualRecapInput {
+        owner_user_id: OwnerId::new("usr_me"),
+        utc_offset_minutes: JST / MINUTE_MS,
+        now_ms: local_month_start_ms(2026, 11, JST).unwrap() + HOUR,
+        regenerate,
+    }
+}
+
+#[test]
+fn regenerating_keeps_the_snapshot_when_no_activity_is_found() {
+    let store = SnapshotOnlyStore {
+        cached: Some(CachedAnnualRecap {
+            view: AnnualRecapView {
+                total_minutes: 42,
+                ..Default::default()
+            },
+            payload_version: payload_version(2026).unwrap(),
+        }),
+        wrote: Cell::new(false),
+    };
+
+    let view = annual_recap_view_build(&EmptyPageStore, &store, recap_input(true))
+        .unwrap()
+        .expect("regenerating must not empty a recap that already has data");
+
+    assert_eq!(view.total_minutes, 42);
+    assert!(!store.wrote.get());
+}
+
+#[test]
+fn regenerating_drops_a_stale_snapshot_when_no_activity_is_found() {
+    let store = SnapshotOnlyStore {
+        cached: Some(CachedAnnualRecap {
+            view: AnnualRecapView::default(),
+            payload_version: payload_version(2026).unwrap() - 1,
+        }),
+        wrote: Cell::new(false),
+    };
+
+    assert!(
+        annual_recap_view_build(&EmptyPageStore, &store, recap_input(true))
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn regenerating_without_a_snapshot_stays_empty() {
+    let store = SnapshotOnlyStore {
+        cached: None,
+        wrote: Cell::new(false),
+    };
+
+    assert!(
+        annual_recap_view_build(&EmptyPageStore, &store, recap_input(true))
+            .unwrap()
+            .is_none()
+    );
 }
