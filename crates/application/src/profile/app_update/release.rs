@@ -36,9 +36,15 @@ fn has_supported_beta_prerelease(version: &Version) -> bool {
     (1..=MAX_BETA_VERSION).contains(&number)
 }
 
+/// 我们自己的发行标签带 `-dlc0` 后缀（避免与上游同名标签冲突）。semver 会把这个后缀当成
+/// 预发布标识，而这里只认 `beta.N` 形式的预发布、其余一律判为「无法识别」——那样我们的
+/// 发行版永远检查不到更新。解析前先去掉它。
+const DLC0_TAG_SUFFIX: &str = "-dlc0";
+
 pub(super) fn parse_release_version(version: &str) -> Option<ParsedReleaseVersion> {
     let trimmed = version.trim();
     let trimmed = trimmed.strip_prefix('v').unwrap_or(trimmed);
+    let trimmed = trimmed.strip_suffix(DLC0_TAG_SUFFIX).unwrap_or(trimmed);
     let version = Version::parse(trimmed).ok()?;
     if version.major == 0
         || version.major > u64::from(MAX_MAJOR_VERSION)

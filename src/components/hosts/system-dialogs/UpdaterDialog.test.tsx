@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
     previewStableReleaseCheck: vi.fn(),
     getPreviewStableReleaseUpdateMode: vi.fn(),
     appAppUpdateCheckRun: vi.fn(),
-    appAppUpdateReleaseGet: vi.fn(),
     toNormalizedReleaseFromSnapshot: vi.fn(),
     confirmInstall: vi.fn(),
     restartApplication: vi.fn(),
@@ -34,8 +33,7 @@ vi.mock('@/shared/buildLabel', () => ({
 
 vi.mock('@/platform/tauri/bindings', () => ({
     commands: {
-        appAppUpdateCheckRun: mocks.appAppUpdateCheckRun,
-        appAppUpdateReleaseGet: mocks.appAppUpdateReleaseGet
+        appAppUpdateCheckRun: mocks.appAppUpdateCheckRun
     }
 }));
 
@@ -99,49 +97,6 @@ vi.mock('@/ui/shadcn/field', async () => {
     };
 });
 
-vi.mock('@/ui/shadcn/select', async () => {
-    const React = await import('react');
-
-    return {
-        Select: ({
-            children,
-            value,
-            disabled,
-            onValueChange
-        }: React.PropsWithChildren<{
-            value: string;
-            disabled?: boolean;
-            onValueChange: (value: string) => void;
-        }>) =>
-            React.createElement(
-                'div',
-                null,
-                React.createElement(
-                    'button',
-                    {
-                        type: 'button',
-                        disabled,
-                        onClick: () =>
-                            onValueChange(
-                                value === 'stable' ? 'beta' : 'stable'
-                            )
-                    },
-                    `select:${value}`
-                ),
-                children
-            ),
-        SelectContent: ({ children }: React.PropsWithChildren) =>
-            React.createElement('div', null, children),
-        SelectGroup: ({ children }: React.PropsWithChildren) =>
-            React.createElement('div', null, children),
-        SelectItem: ({ children }: React.PropsWithChildren) =>
-            React.createElement('div', null, children),
-        SelectTrigger: ({ children }: React.PropsWithChildren) =>
-            React.createElement('div', null, children),
-        SelectValue: () => null
-    };
-});
-
 import { useRuntimeStore } from '@/state/runtimeStore';
 
 import { UpdaterDialog } from './UpdaterDialog';
@@ -175,7 +130,6 @@ describe('UpdaterDialog', () => {
             release: null,
             shouldNotify: false
         });
-        mocks.appAppUpdateReleaseGet.mockResolvedValue(null);
         mocks.toNormalizedReleaseFromSnapshot.mockReturnValue(null);
     });
 
@@ -414,130 +368,40 @@ describe('UpdaterDialog', () => {
         expect(mocks.appAppUpdateCheckRun).not.toHaveBeenCalled();
     });
 
-    it.each([
-        ['2.6.0', 'stable', '2.7.0-beta.1', 'beta'],
-        ['2.7.0-beta.1', 'beta', '2.6.0', 'stable']
-    ])(
-        'installs %s to the selected channel in-app',
-        async (current, channel, target, targetChannel) => {
-            vi.stubGlobal('VERSION', current);
-            const release = {
-                canonicalVersion: target,
-                displayVersion: target,
-                channel: targetChannel,
-                updaterType: 'tauri'
-            };
-            mocks.appAppUpdateReleaseGet.mockResolvedValue(release);
-            mocks.toNormalizedReleaseFromSnapshot.mockImplementation(
-                (value: unknown) => value
-            );
-            const installation = Promise.withResolvers<void>();
-            mocks.confirmInstall.mockReturnValue(installation.promise);
+    it('never offers a release channel selector', async () => {
+        mocks.toNormalizedReleaseFromSnapshot.mockReturnValue({
+            canonicalVersion: '2.7.0',
+            displayVersion: '2.7.0',
+            updaterType: 'tauri'
+        });
+        mocks.appAppUpdateCheckRun.mockResolvedValue({
+            hasAvailableUpdate: true,
+            error: null,
+            release: {}
+        });
 
-            const onOpenChange = vi.fn();
-            const { rerender } = render(
-                <UpdaterDialog open onOpenChange={onOpenChange} />
-            );
-            await act(async () =>
-                screen
-                    .getByRole('button', { name: `select:${channel}` })
-                    .click()
-            );
-            const button = await screen.findByRole<HTMLButtonElement>(
-                'button',
-                {
-                    name: 'dialog.system.action.install_and_restart'
-                }
-            );
-            await waitFor(() => expect(button.disabled).toBe(false));
-            await act(async () => button.click());
-            expect(mocks.confirmInstall).toHaveBeenCalledExactlyOnceWith(
-                target
-            );
-            expect(
-                screen.getByRole<HTMLButtonElement>('button', {
-                    name: `select:${targetChannel}`
-                }).disabled
-            ).toBe(true);
-            act(() =>
-                useRuntimeStore.getState().setUpdateLoopState({
-                    autoDownloadState: 'downloading',
-                    downloadedVersion: target,
-                    downloadProgress: 42
-                })
-            );
-            expect(screen.getByText('42%')).toBeTruthy();
-            expect(button.disabled).toBe(true);
-            rerender(
-                <UpdaterDialog open={false} onOpenChange={onOpenChange} />
-            );
-            rerender(<UpdaterDialog open onOpenChange={onOpenChange} />);
-            await screen.findByText(`${current} -> ${target}`);
-            expect(
-                screen.getByRole<HTMLButtonElement>('button', {
-                    name: `select:${targetChannel}`
-                }).disabled
-            ).toBe(true);
-            expect(screen.getByText('42%')).toBeTruthy();
-            await act(async () => installation.resolve());
-            expect(mocks.restartApplication).toHaveBeenCalledOnce();
-        }
-    );
+        render(<UpdaterDialog open onOpenChange={vi.fn()} />);
 
-    it('suggests a backup only when switching from beta to stable', async () => {
-        vi.stubGlobal('VERSION', '2.7.0-beta.1');
-        mocks.appAppUpdateReleaseGet.mockResolvedValue(null);
-        mocks.toNormalizedReleaseFromSnapshot.mockReturnValue(null);
-        const onOpenChange = vi.fn();
-        render(<UpdaterDialog open onOpenChange={onOpenChange} />);
-
+        expect(
+            await screen.findByText('dialog.system.action.install_and_restart')
+        ).toBeTruthy();
+        expect(
+            screen.queryByText('dialog.vrcx_updater.channel.label')
+        ).toBeNull();
+        expect(
+            screen.queryByText('dialog.vrcx_updater.channel.description')
+        ).toBeNull();
+        expect(
+            screen.queryByText('dialog.vrcx_updater.channel.stable')
+        ).toBeNull();
+        expect(
+            screen.queryByText('dialog.vrcx_updater.channel.beta')
+        ).toBeNull();
         expect(
             screen.queryByText('dialog.vrcx_updater.channel.stable_backup_hint')
         ).toBeNull();
-
-        await act(async () =>
-            screen.getByRole('button', { name: 'select:beta' }).click()
-        );
         expect(
-            screen.getByText('dialog.vrcx_updater.channel.stable_backup_hint')
-        ).toBeTruthy();
-
-        await act(async () =>
-            screen
-                .getByRole('button', {
-                    name: 'dialog.vrcx_updater.channel.open_backup_tool'
-                })
-                .click()
-        );
-        expect(onOpenChange).toHaveBeenCalledWith(false);
-        expect(useRuntimeStore.getState().systemHosts.profileBackupOpen).toBe(
-            true
-        );
-    });
-
-    it('keeps the release page action for a channel without in-app installation', async () => {
-        const betaRelease = {
-            canonicalVersion: '2.7.0-beta.1',
-            displayVersion: '2.7.0-beta.1',
-            channel: 'beta',
-            updaterType: 'manual'
-        };
-        mocks.appAppUpdateReleaseGet.mockResolvedValue(betaRelease);
-        mocks.toNormalizedReleaseFromSnapshot.mockImplementation(
-            (release: unknown) => release
-        );
-
-        render(<UpdaterDialog open onOpenChange={vi.fn()} />);
-        await screen.findByText('select:stable');
-        screen.getByRole('button', { name: 'select:stable' }).click();
-
-        expect(
-            await screen.findByText('dialog.vrcx_updater.channel.download_beta')
-        ).toBeTruthy();
-        expect(mocks.appAppUpdateReleaseGet).toHaveBeenCalledWith('beta');
-        expect(screen.getByText('2.6.0 -> 2.7.0-beta.1')).toBeTruthy();
-        expect(
-            screen.queryByText('dialog.system.action.install_and_restart')
+            screen.queryByText('dialog.vrcx_updater.channel.open_backup_tool')
         ).toBeNull();
     });
 });

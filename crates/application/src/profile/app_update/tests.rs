@@ -788,3 +788,17 @@ async fn background_download_does_not_replace_an_installing_flight() {
     assert_eq!(status.phase, AppUpdateDownloadPhase::Installing);
     assert_eq!(context.port.download_count.load(AtomicOrdering::Relaxed), 0);
 }
+
+#[test]
+fn parses_our_dlc0_release_tags_as_stable_releases() {
+    let parsed = parse_release_version("v2.37.2-dlc0").expect("our release tag parses");
+    assert_eq!(parsed.channel, AppUpdateChannel::Stable);
+    assert_eq!(parsed.canonical_version, "2.37.2");
+
+    // 上游的 beta 仍然按 beta 认，其他预发布后缀仍然不认。
+    assert_eq!(
+        parse_release_version("v2.37.0-beta.1").map(|parsed| parsed.channel),
+        Some(AppUpdateChannel::Beta)
+    );
+    assert!(parse_release_version("v2.37.2-rc.1").is_none());
+}
