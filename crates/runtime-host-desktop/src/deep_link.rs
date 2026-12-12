@@ -46,9 +46,15 @@ impl PendingDeepLinks {
     }
 }
 
+/// 系统里注册了两个协议（`tauri.conf.json` 的 `deep-link.schemes`）：`vrcx-dlc0` 是我们自己的，
+/// `vrcx-0` 留给上游中继页发出来的老链接。两个都要认，否则新协议的链接能把应用叫起来却什么都不做。
+fn is_supported_scheme(scheme: &str) -> bool {
+    matches!(scheme, "vrcx-dlc0" | "vrcx-0")
+}
+
 pub fn parse_deep_link(value: &str) -> Option<DeepLinkAction> {
     let url = url::Url::parse(value.trim()).ok()?;
-    if url.scheme() != "vrcx-0" || url.fragment().is_some() {
+    if !is_supported_scheme(url.scheme()) || url.fragment().is_some() {
         return None;
     }
     if url.host_str() == Some("instance") && url.path() == "/open" {
@@ -249,6 +255,25 @@ mod tests {
             Some(DeepLinkAction::OpenAvatar {
                 avatar_id: "avtr_12345678-1234-1234-1234-1234567890ab".to_string(),
             })
+        );
+    }
+
+    #[test]
+    fn parses_links_from_both_registered_schemes() {
+        let world_id = "wrld_12345678-1234-1234-1234-1234567890ab";
+
+        for scheme in ["vrcx-0", "vrcx-dlc0"] {
+            assert_eq!(
+                parse_deep_link(&format!("{scheme}://world/open?id={world_id}")),
+                Some(DeepLinkAction::OpenWorld {
+                    world_id: world_id.to_string(),
+                }),
+                "{scheme}"
+            );
+        }
+        assert_eq!(
+            parse_deep_link(&format!("vrcx://world/open?id={world_id}")),
+            None
         );
     }
 
