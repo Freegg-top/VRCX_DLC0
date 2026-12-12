@@ -7,7 +7,7 @@
         "finish": "Get Started"
     },
     "welcome": {
-        "title": "Welcome to VRCX DLCX",
+        "title": "Welcome to VRCX_DLC0",
         "description": "The VRCX you know, plus multiple accounts, cloud observation and a set of handy pages.",
         "badge": "DLCX",
         "detail": "This guide takes about two minutes: first the VRCX basics, then everything DLCX adds. Skip it any time — you can replay it later under Settings → DLCX → Onboarding Guide."
@@ -115,6 +115,28 @@
         "mutual_description": "A graph of who shares mutual friends with whom.",
         "friend_worlds_title": "Friends' Worlds",
         "friend_worlds_description": "Which worlds each friend played, for how long and how often."
+    },
+    "legacy_import": {
+        "title": "Bring over your old VRCX data",
+        "description": "We found data from an older VRCX (VRCX_DLC) on this PC. Importing is optional — do it now, or come back to it later.",
+        "source_title": "Old data found",
+        "source_description": "The import reads from {path}.",
+        "import_button": "Import old data",
+        "importing_button": "Preparing import…",
+        "later_button": "Maybe later",
+        "ready_banner": "The old VRCX is not running, so you can import right away.",
+        "running_banner": "The old VRCX is still running — close it before importing.",
+        "recheck_button": "Check again",
+        "running_alert_title": "Close the old VRCX first",
+        "running_alert_description": "The old VRCX is still running. Quit it (including any background process), then come back and press Import old data. Importing while it runs can fail or copy half-written data.",
+        "running_alert_confirm": "Got it",
+        "point_coexist_title": "Both versions can stay installed",
+        "point_coexist_description": "Importing never overwrites or deletes the old version: the old VRCX and VRCX_DLC0 keep separate data folders, so they can live side by side.",
+        "point_copy_title": "The import is a copy",
+        "point_copy_description": "Your old data stays exactly as it is in %APPDATA%\\VRCX — the import only copies it into VRCX_DLC0, so you can always go back.",
+        "point_order_title": "Import first, uninstall the old version later",
+        "point_order_description": "Uninstalling the old version deletes its data folder %APPDATA%\\VRCX, which is exactly what the import reads from. Keep it until the import is done and you are happy with the result.",
+        "note": "You can also import later: the Migrate VRCX Data button on the login page, or Settings → Advanced → Import & recovery → Import from VRCX."
     },
     "background": {
         "title": "Keep VRCX running",

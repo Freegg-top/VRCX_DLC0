@@ -8,8 +8,32 @@ const configMocks = vi.hoisted(() => ({
     setBool: vi.fn<(key: string, value: boolean) => Promise<null>>()
 }));
 
+const commandMocks = vi.hoisted(() => ({
+    appGetLegacyVrcxMigrationStatus:
+        vi.fn<() => Promise<{ detected: boolean; available: boolean }>>(),
+    appIsLegacyVrcxRunning: vi.fn<() => Promise<boolean>>()
+}));
+
 vi.mock('@/repositories/configRepository', () => ({
     default: { getBool: configMocks.getBool, setBool: configMocks.setBool }
+}));
+
+// 向导对话框挂载时会查一次旧版数据 (没有旧数据 → 不加「从旧版导入数据」这一步)。
+vi.mock('@/platform/tauri/bindings', () => ({ commands: commandMocks }));
+
+vi.mock('@/services/legacyVrcxMigrationService', () => ({
+    promptLegacyVrcxForceMigration: vi.fn()
+}));
+
+vi.mock('@/services/toastService', () => ({ toast: { add: vi.fn() } }));
+
+vi.mock('@/state/modalStore', () => ({
+    useModalStore: <T,>(
+        selector: (state: {
+            alert: () => Promise<unknown>;
+            confirm: () => Promise<unknown>;
+        }) => T
+    ) => selector({ alert: vi.fn(), confirm: vi.fn() })
 }));
 
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -63,6 +87,12 @@ describe('OnboardingHost first-run auto open', () => {
         vi.useFakeTimers();
         configMocks.getBool.mockReset().mockResolvedValue(false);
         configMocks.setBool.mockReset().mockResolvedValue(null);
+        commandMocks.appGetLegacyVrcxMigrationStatus
+            .mockReset()
+            .mockResolvedValue({ detected: false, available: false });
+        commandMocks.appIsLegacyVrcxRunning
+            .mockReset()
+            .mockResolvedValue(false);
         resetOnboardingStoreForTests();
         setMainUiReady(false);
     });

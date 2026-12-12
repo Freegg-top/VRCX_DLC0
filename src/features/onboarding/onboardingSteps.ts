@@ -6,6 +6,10 @@
 //
 // 所有文案都走 dlcxOnboarding 命名空间 (onboardingI18n.ts), key 只在这里定义一次,
 // 由 onboardingSteps.test.ts 校验三份 locale 全部命中。
+//
+// 另有一张条件步骤「从旧版导入数据」(LEGACY_IMPORT_STEP): 只有后端报
+// detected && available (本机有可导入的旧版 VRCX 数据) 时才由 buildOnboardingSteps
+// 插到最后一步之前; 没有旧数据的人看到的仍是原来的 11 步。
 
 import {
     AlertTriangleIcon,
@@ -71,7 +75,9 @@ export type OnboardingBlock =
       }
     | { kind: 'note'; tone: 'info' | 'warning'; key: string }
     | { kind: 'illustration'; variant: OnboardingIllustrationVariant }
-    | { kind: 'done'; titleKey: string; detailKey: string };
+    | { kind: 'done'; titleKey: string; detailKey: string }
+    /** 交互卡: 检测结果 + 导入按钮 + 「以后再说」(由 OnboardingDialog 直接渲染)。 */
+    | { kind: 'legacyImport' };
 
 export type OnboardingStep = {
     id: string;
@@ -379,10 +385,63 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
     }
 ];
 
-/** 进度点 / 计数器 / 翻页都用这一份长度。 */
+/** 进度点 / 计数器 / 翻页都用这一份长度 (不含可选的旧版导入步骤)。 */
 export const ONBOARDING_STEP_COUNT = ONBOARDING_STEPS.length;
 
 /** 步骤 id → 下标 (测试与深链用)。 */
 export function getOnboardingStepIndex(id: string): number {
     return ONBOARDING_STEPS.findIndex((step) => step.id === id);
+}
+
+/** 条件步骤「从旧版导入数据」的 id。 */
+export const LEGACY_IMPORT_STEP_ID = 'legacyImport';
+
+/**
+ * 「从旧版导入数据」: 只在检测到可导入的旧版 VRCX 数据时出现。
+ *
+ * 三件必须说清的事各占一条编号说明: 两版可并存 / 导入是拷贝 / 先导入再卸载旧版。
+ */
+export const LEGACY_IMPORT_STEP: OnboardingStep = {
+    id: LEGACY_IMPORT_STEP_ID,
+    titleKey: 'legacy_import.title',
+    descriptionKey: 'legacy_import.description',
+    blocks: [
+        { kind: 'legacyImport' },
+        {
+            kind: 'steps',
+            items: [
+                {
+                    titleKey: 'legacy_import.point_coexist_title',
+                    descriptionKey: 'legacy_import.point_coexist_description'
+                },
+                {
+                    titleKey: 'legacy_import.point_copy_title',
+                    descriptionKey: 'legacy_import.point_copy_description'
+                },
+                {
+                    titleKey: 'legacy_import.point_order_title',
+                    descriptionKey: 'legacy_import.point_order_description'
+                }
+            ]
+        },
+        { kind: 'note', tone: 'info', key: 'legacy_import.note' }
+    ]
+};
+
+/**
+ * 实际渲染用的步骤表: 有旧数据时把导入步骤插到最后一步 (收尾的「开始使用」) 之前,
+ * 没有旧数据就是原来的 11 步 —— 不给所有人多一步。
+ */
+export function buildOnboardingSteps(
+    includeLegacyImport: boolean
+): readonly OnboardingStep[] {
+    if (!includeLegacyImport) {
+        return ONBOARDING_STEPS;
+    }
+    const lastIndex = ONBOARDING_STEPS.length - 1;
+    return [
+        ...ONBOARDING_STEPS.slice(0, lastIndex),
+        LEGACY_IMPORT_STEP,
+        ONBOARDING_STEPS[lastIndex]
+    ];
 }

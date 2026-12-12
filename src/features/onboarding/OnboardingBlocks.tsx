@@ -261,6 +261,9 @@ export function OnboardingBlockView({ block }: { block: OnboardingBlock }) {
             return <NoteBlock tone={block.tone} noteKey={block.key} />;
         case 'illustration':
             return <OnboardingIllustration variant={block.variant} />;
+        case 'legacyImport':
+            // 交互卡 (要导入按钮与「以后再说」的回调) 由 OnboardingDialog 直接渲染。
+            return null;
         case 'done':
             return (
                 <DoneBlock

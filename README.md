@@ -116,6 +116,10 @@ Grab the file for your platform from the [latest release](https://github.com/Fre
 On macOS, if the first launch is blocked, open **System Settings → Privacy &
 Security** and click **Open Anyway**.
 
+Coming from the old VRCX_DLC? Install VRCX_DLC0 side by side, import your data and only
+then uninstall the old version — uninstalling first deletes the folder the import reads
+from. See [guides/upgrade-from-vrcx-dlc.md](guides/upgrade-from-vrcx-dlc.md).
+
 ### Linux
 
 Hardware acceleration for the app interface is off by default. Turn it on under

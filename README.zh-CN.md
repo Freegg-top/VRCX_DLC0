@@ -90,6 +90,8 @@ VRCX 的其他功能，VRCX-0 也基本都有。
 
 macOS 首次启动如被系统拦截，请前往 **系统设置 → 隐私与安全性**，点击 **仍要打开**。
 
+从老版 VRCX_DLC 升级？请先并存安装 VRCX_DLC0 → 导入旧版数据 → 确认无误后再卸载老版；先卸载会删掉导入要读的数据目录。详见 [升级说明](guides/upgrade-from-vrcx-dlc.md)（英文）。
+
 ### Linux
 
 软件界面的硬件加速默认关闭，可在 **设置 → 系统 → 硬件加速（实验性）** 中开启；若界面显示异常，VRCX-0 会自动关闭硬件加速。NVIDIA 显卡在 X11 或 Hyprland 下通常无法使用。自行设置 `WEBKIT_DISABLE_DMABUF_RENDERER` 时不显示此选项。

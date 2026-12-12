@@ -3,11 +3,15 @@
 //
 // 开关状态在 onboardingStore (设置页「重播向导」与首次自动弹出共用),
 // 每次打开都从第一步开始, 打开即记「已看过」(onboarding_dlcx_guide_seen)。
+//
+// 步骤表按「本机有没有可导入的旧版 VRCX 数据」决定: 有就多一张「从旧版导入数据」
+// (useLegacyVrcxImport), 没有就是原来的 11 步。
 
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from 'lucide-react';
 import {
     useCallback,
     useEffect,
+    useMemo,
     useRef,
     useState,
     type KeyboardEvent
@@ -27,23 +31,30 @@ import {
 
 import { OnboardingBlockView } from './OnboardingBlocks';
 import { ONBOARDING_NS } from './onboardingI18n';
+import { OnboardingLegacyImportCard } from './OnboardingLegacyImportCard';
 import { markOnboardingGuideSeen } from './onboardingSeen';
-import { ONBOARDING_STEPS } from './onboardingSteps';
+import { buildOnboardingSteps } from './onboardingSteps';
 import { useOnboardingStore } from './onboardingStore';
+import { useLegacyVrcxImport } from './useLegacyVrcxImport';
 
-const TOTAL_STEPS = ONBOARDING_STEPS.length;
 const TEXT_ENTRY_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
 export function OnboardingDialog() {
     const { t } = useTranslation(ONBOARDING_NS);
     const open = useOnboardingStore((state) => state.open);
     const closeGuide = useOnboardingStore((state) => state.closeGuide);
+    const legacy = useLegacyVrcxImport();
+    const steps = useMemo(
+        () => buildOnboardingSteps(legacy.importable),
+        [legacy.importable]
+    );
+    const totalSteps = steps.length;
     const [stepIndex, setStepIndex] = useState(0);
     const contentRef = useRef<HTMLDivElement | null>(null);
 
-    const step = ONBOARDING_STEPS[stepIndex] ?? ONBOARDING_STEPS[0];
+    const step = steps[stepIndex] ?? steps[0];
     const isFirst = stepIndex === 0;
-    const isLast = stepIndex === TOTAL_STEPS - 1;
+    const isLast = stepIndex === totalSteps - 1;
 
     const rememberSeen = useCallback(() => {
         void markOnboardingGuideSeen().catch((error: unknown) => {
@@ -77,12 +88,12 @@ export function OnboardingDialog() {
     }, [closeGuide, rememberSeen]);
 
     const goNext = useCallback(() => {
-        if (stepIndex >= TOTAL_STEPS - 1) {
+        if (stepIndex >= totalSteps - 1) {
             close();
             return;
         }
-        setStepIndex((current) => Math.min(current + 1, TOTAL_STEPS - 1));
-    }, [close, stepIndex]);
+        setStepIndex((current) => Math.min(current + 1, totalSteps - 1));
+    }, [close, stepIndex, totalSteps]);
 
     const goBack = useCallback(() => {
         setStepIndex((current) => Math.max(current - 1, 0));
@@ -132,7 +143,7 @@ export function OnboardingDialog() {
                             aria-hidden="true"
                             className="flex items-center gap-1.5"
                         >
-                            {ONBOARDING_STEPS.map((item, index) => (
+                            {steps.map((item, index) => (
                                 <span
                                     key={item.id}
                                     aria-current={
@@ -148,13 +159,13 @@ export function OnboardingDialog() {
                             ))}
                         </div>
                         <span className="text-muted-foreground text-xs tabular-nums">
-                            {stepIndex + 1} / {TOTAL_STEPS}
+                            {stepIndex + 1} / {totalSteps}
                         </span>
                     </div>
                     <p className="sr-only" aria-live="polite">
                         {t('progress', {
                             current: stepIndex + 1,
-                            total: TOTAL_STEPS
+                            total: totalSteps
                         })}
                     </p>
                     <DialogTitle className="text-xl">
@@ -166,12 +177,20 @@ export function OnboardingDialog() {
                 </DialogHeader>
 
                 <div className="flex min-h-56 flex-col gap-3">
-                    {step.blocks.map((block, index) => (
-                        <OnboardingBlockView
-                            key={`${step.id}-${index}`}
-                            block={block}
-                        />
-                    ))}
+                    {step.blocks.map((block, index) =>
+                        block.kind === 'legacyImport' ? (
+                            <OnboardingLegacyImportCard
+                                key={`${step.id}-${index}`}
+                                legacy={legacy}
+                                onLater={goNext}
+                            />
+                        ) : (
+                            <OnboardingBlockView
+                                key={`${step.id}-${index}`}
+                                block={block}
+                            />
+                        )
+                    )}
                 </div>
 
                 <DialogFooter className="flex-row flex-wrap items-center justify-between gap-2 sm:justify-between">

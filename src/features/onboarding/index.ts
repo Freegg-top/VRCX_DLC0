@@ -8,8 +8,11 @@ export {
     markOnboardingGuideSeen
 } from './onboardingSeen';
 export {
+    LEGACY_IMPORT_STEP,
+    LEGACY_IMPORT_STEP_ID,
     ONBOARDING_STEPS,
     ONBOARDING_STEP_COUNT,
+    buildOnboardingSteps,
     getOnboardingStepIndex,
     type OnboardingStep
 } from './onboardingSteps';

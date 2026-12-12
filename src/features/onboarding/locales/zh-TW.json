@@ -7,7 +7,7 @@
         "finish": "開始使用"
     },
     "welcome": {
-        "title": "歡迎使用 VRCX DLCX",
+        "title": "歡迎使用 VRCX_DLC0",
         "description": "在熟悉的 VRCX 上，多了多帳號、雲端觀測和一批常用頁面。",
         "badge": "DLCX",
         "detail": "這個嚮導花兩分鐘帶你過一遍：先認識 VRCX 本身，再看 DLCX 新加的功能。隨時可以略過，之後在「設定 → DLCX 監察 → 新手嚮導」裡還能重看。"
@@ -115,6 +115,28 @@
         "mutual_description": "用圖譜看誰和誰有共同好友。",
         "friend_worlds_title": "好友的世界",
         "friend_worlds_description": "每個好友玩過哪些世界、玩了多久、玩了幾次。"
+    },
+    "legacy_import": {
+        "title": "把舊版 VRCX 的資料搬過來",
+        "description": "在這台電腦上發現了舊版 VRCX（VRCX_DLC）的資料。匯入是可選的：現在匯入，或者以後再說，都由你決定。",
+        "source_title": "已找到舊版資料",
+        "source_description": "匯入會從這裡讀取：{path}",
+        "import_button": "匯入舊版資料",
+        "importing_button": "正在準備匯入…",
+        "later_button": "以後再說",
+        "ready_banner": "舊版 VRCX 沒有在執行，可以直接匯入。",
+        "running_banner": "舊版 VRCX 還在執行，請先把它關掉再匯入。",
+        "recheck_button": "重新檢測",
+        "running_alert_title": "請先關閉舊版 VRCX",
+        "running_alert_description": "舊版 VRCX 還在執行。請先退出它（包括背景處理程序），再回到這裡點「匯入舊版資料」。它開著的時候匯入，可能失敗，或者讀到寫了一半的資料。",
+        "running_alert_confirm": "知道了",
+        "point_coexist_title": "兩版可以並存",
+        "point_coexist_description": "匯入不會覆寫、也不會刪除舊版：舊版 VRCX 和 VRCX_DLC0 各用各的資料目錄，可以同時裝著。",
+        "point_copy_title": "匯入是拷貝，不是搬家",
+        "point_copy_description": "舊資料原樣留在 %APPDATA%\\VRCX 裡，匯入只是把它複製一份到 VRCX_DLC0；不滿意隨時可以退回舊版。",
+        "point_order_title": "先匯入，確認沒問題再解除安裝舊版",
+        "point_order_description": "解除安裝舊版會刪掉它的資料目錄 %APPDATA%\\VRCX —— 那正是匯入要讀的來源。等匯入完成、用著滿意了，再去解除安裝舊版。",
+        "note": "以後想匯入也可以：登入頁的「遷移 VRCX 資料」按鈕，或「設定 → 進階 → 匯入與還原 → 從 VRCX 匯入」。"
     },
     "background": {
         "title": "保持 VRCX 在背景執行",

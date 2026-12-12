@@ -4,14 +4,32 @@ import en from './locales/en.json';
 import zhCN from './locales/zh-CN.json';
 import zhTW from './locales/zh-TW.json';
 import {
+    LEGACY_IMPORT_STEP,
+    LEGACY_IMPORT_STEP_ID,
     ONBOARDING_STEPS,
     ONBOARDING_STEP_COUNT,
+    buildOnboardingSteps,
     getOnboardingStepIndex,
     type OnboardingBlock,
     type OnboardingStep
 } from './onboardingSteps';
 
 const LOCALES: Record<string, Record<string, unknown>> = { en, zhCN, zhTW };
+
+/** OnboardingLegacyImportCard / useLegacyVrcxImport 用到、但不在步骤数据里的 key。 */
+const LEGACY_IMPORT_CARD_KEYS = [
+    'legacy_import.source_title',
+    'legacy_import.source_description',
+    'legacy_import.import_button',
+    'legacy_import.importing_button',
+    'legacy_import.later_button',
+    'legacy_import.ready_banner',
+    'legacy_import.running_banner',
+    'legacy_import.recheck_button',
+    'legacy_import.running_alert_title',
+    'legacy_import.running_alert_description',
+    'legacy_import.running_alert_confirm'
+];
 
 function collectKeys(step: OnboardingStep): string[] {
     const keys = [step.titleKey, step.descriptionKey];
@@ -43,6 +61,7 @@ function collectKeys(step: OnboardingStep): string[] {
                 keys.push(block.titleKey, block.detailKey);
                 break;
             case 'illustration':
+            case 'legacyImport':
                 break;
         }
     }
@@ -155,5 +174,69 @@ describe('onboarding step data', () => {
                 'pageList'
             ])
         );
+    });
+});
+
+describe('conditional legacy import step', () => {
+    it('keeps the plain guide untouched when there is no legacy data', () => {
+        const steps = buildOnboardingSteps(false);
+        expect(steps).toBe(ONBOARDING_STEPS);
+        expect(steps).toHaveLength(ONBOARDING_STEP_COUNT);
+        expect(steps.some((step) => step.id === LEGACY_IMPORT_STEP_ID)).toBe(
+            false
+        );
+    });
+
+    it('adds exactly one step right before the closing step', () => {
+        const steps = buildOnboardingSteps(true);
+        const ids = steps.map((step) => step.id);
+        expect(steps).toHaveLength(ONBOARDING_STEP_COUNT + 1);
+        expect(ids).toEqual([
+            ...ONBOARDING_STEPS.slice(0, -1).map((step) => step.id),
+            LEGACY_IMPORT_STEP_ID,
+            ONBOARDING_STEPS[ONBOARDING_STEPS.length - 1].id
+        ]);
+        expect(new Set(ids).size).toBe(ids.length);
+        // 收尾仍是带「完成」块的最后一步。
+        expect(hasBlock(steps[steps.length - 1].blocks, 'done')).toBe(true);
+        expect(LEGACY_IMPORT_STEP.id).toBe(LEGACY_IMPORT_STEP_ID);
+    });
+
+    it('explains coexistence, copying and the uninstall order', () => {
+        const pointKeys = collectKeys(LEGACY_IMPORT_STEP).filter((key) =>
+            key.includes('.point_')
+        );
+        expect(pointKeys).toEqual([
+            'legacy_import.point_coexist_title',
+            'legacy_import.point_coexist_description',
+            'legacy_import.point_copy_title',
+            'legacy_import.point_copy_description',
+            'legacy_import.point_order_title',
+            'legacy_import.point_order_description'
+        ]);
+        expect(hasBlock(LEGACY_IMPORT_STEP.blocks, 'legacyImport')).toBe(true);
+    });
+
+    it('resolves every legacy import key in every shipped locale', () => {
+        for (const [language, messages] of Object.entries(LOCALES)) {
+            for (const key of [
+                ...collectKeys(LEGACY_IMPORT_STEP),
+                ...LEGACY_IMPORT_CARD_KEYS
+            ]) {
+                const value = lookup(messages, key);
+                expect(value, `${language} is missing ${key}`).toBeTypeOf(
+                    'string'
+                );
+                expect(value?.trim().length).toBeGreaterThan(0);
+            }
+        }
+    });
+
+    it('names the legacy data folder in the uninstall warning', () => {
+        for (const messages of Object.values(LOCALES)) {
+            expect(
+                lookup(messages, 'legacy_import.point_order_description')
+            ).toContain('%APPDATA%\\VRCX');
+        }
     });
 });

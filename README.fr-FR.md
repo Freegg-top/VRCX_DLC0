@@ -48,6 +48,10 @@ votre plateforme :
 
 L'installation est unique — VRCX-0 se mettra à jour automatiquement.
 
+Vous venez de l'ancien VRCX_DLC ? Installez VRCX_DLC0 à côté, importez vos données, puis
+désinstallez l'ancienne version — dans cet ordre : la désinstaller d'abord supprime le
+dossier dont l'import a besoin. Voir [le guide de migration (en anglais)](guides/upgrade-from-vrcx-dlc.md).
+
 ## L'important
 
 - **Des années de données ne le ralentiront pas** — Les données qui
