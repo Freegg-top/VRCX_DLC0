@@ -129,6 +129,9 @@ function AnnualRecapPrompt() {
     const year = data?.year ?? '';
     const regenerate = () => {
         const recapYear = year;
+        // 多账号下 toast 必须带账号名：否则「谁的回顾更新了」说不清。
+        // 名字取自**这份数据**的章（与就绪提示 / 对话框标题同源），不是现算的聚焦态。
+        const recapName = displayName;
         setPromptOpen(false);
         releaseRecapAssets();
         regenerateAnnualRecap().then(
@@ -138,7 +141,12 @@ function AnnualRecapPrompt() {
                 }
                 toast.add({
                     type: 'success',
-                    title: t('prompt.regenerate_done', { year: recapYear }),
+                    title: recapName
+                        ? t('prompt.regenerate_done_for', {
+                              name: recapName,
+                              year: recapYear
+                          })
+                        : t('prompt.regenerate_done', { year: recapYear }),
                     position: 'bottom-right',
                     actionProps: {
                         children: t('open'),
@@ -150,7 +158,12 @@ function AnnualRecapPrompt() {
                 console.warn('Annual recap regeneration failed:', error);
                 toast.add({
                     type: 'error',
-                    title: t('prompt.regenerate_failed', { year: recapYear })
+                    title: recapName
+                        ? t('prompt.regenerate_failed_for', {
+                              name: recapName,
+                              year: recapYear
+                          })
+                        : t('prompt.regenerate_failed', { year: recapYear })
                 });
             }
         );

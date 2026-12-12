@@ -20,7 +20,9 @@
         "regenerate": "Regenerate",
         "regenerating": "Regenerating…",
         "regenerate_done": "Your {year} in review has been updated",
-        "regenerate_failed": "Your {year} in review couldn't be regenerated. Try again later."
+        "regenerate_done_for": "{name}'s {year} in review has been updated",
+        "regenerate_failed": "Your {year} in review couldn't be regenerated. Try again later.",
+        "regenerate_failed_for": "{name}'s {year} in review couldn't be regenerated. Try again later."
     },
     "nav": {
         "keys": "← → to move · P to pause · Esc to close",

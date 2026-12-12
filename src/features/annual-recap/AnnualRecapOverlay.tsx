@@ -17,6 +17,7 @@ import { Dialog, DialogPortal } from '@/ui/shadcn/dialog';
 
 import './annualRecap.css';
 import { RecapCalendarPage } from './AnnualRecapCalendarPage';
+import { recapEntranceAnimations } from './annualRecapEntrance';
 import { ANNUAL_RECAP_NS } from './annualRecapI18n';
 import { useImagesSettled } from './annualRecapImages';
 import {
@@ -62,7 +63,7 @@ import {
 import { STAGE_WIDTH, stageScaleFor } from './annualRecapStage';
 import { useAnnualRecapStore } from './annualRecapStore';
 import { RecapSummaryPage } from './AnnualRecapSummaryPage';
-import { recapPageDurationMs } from './annualRecapTiming';
+import { recapPageDurationMs, recapPageSettleMs } from './annualRecapTiming';
 import { releaseRecapAssets } from './annualRecapWarmup';
 import { useRecapAssets } from './useRecapAssets';
 
@@ -70,6 +71,8 @@ const PAGE_EXIT_MS = 220;
 const PREV_ZONE = 0.3;
 const PRELOAD_MIN_MS = 1500;
 const PRELOAD_MAX_MS = 10_000;
+/** 入场动画迟迟不落地时的兜底宽限：超了也照样冻结，不能让暂停永远不生效。 */
+const ENTRANCE_FALLBACK_MS = 1000;
 const EMPTY_THUMBNAILS: ReadonlyMap<string, string> = new Map();
 
 const PAGE_COMPONENTS: Record<
@@ -186,8 +189,8 @@ function RecapShapes({ shape }: { shape: RecapShape }) {
 /**
  * 「这是谁的回顾」角标。
  *
- * 回顾的内容全是数字与图片，看不出是谁的；角标常驻舞台内的左上角
- * （进度条下方），与右上角的暂停 / 静音按钮对称，不压任何一页的内容。
+ * 回顾的内容全是数字与图片，看不出是谁的；角标常驻右上角的工具行
+ * （暂停 / 静音按钮左侧），各页都空着，尾页也不压分享卡。
  *
  * 只带账号头像与显示名：不传 `showMark`，回顾里不出现多账号那套
  * 「缩写 + 盾牌」的辨别角标。
@@ -253,19 +256,73 @@ function RecapOverlayContent({
     const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
         undefined
     );
+    const slotRef = useRef<HTMLDivElement | null>(null);
     const { ref, scale } = useStageScale();
 
     const page = pages[index];
     const duration = recapPageDurationMs(page, data);
     const waiting = index === 0 && !ready;
-    // 两档暂停：
-    // - `paused`（只有用户显式暂停）冻结当前页的入场动画与时间线；
-    // - `holding`（用户暂停 **或** 窗口失焦）只停自动翻页与音乐 —— 失焦时
-    //   当前页把入场演完再停，回来时看到的是完整的一页，而不是冻在
-    //   opacity 0 上的空白舞台。
-    const paused = userPaused;
+    // 三档：
+    // - `holding`（用户暂停 **或** 窗口失焦）只停自动翻页与音乐，立刻生效；
+    // - `frozen`（用户暂停 **且** 当前页入场已演完）冻结当前页的入场动画与
+    //   时间线。入场没演完就冻结会把舞台停在 opacity 0 上（一片空白），所以
+    //   显式暂停要等入场落地 —— 暂停语义不变：演完之后翻页 / 自动播放照旧停。
+    const [enteredVisit, setEnteredVisit] = useState<number | null>(null);
+    const entered = enteredVisit === visit;
+    const frozen = userPaused && entered;
     const holding = userPaused || away;
     const lastIndex = pages.length - 1;
+
+    // 当前页的入场（CSS 揭示 + 时间线）演完才允许冻结。
+    useEffect(() => {
+        let active = true;
+        let pending = 0;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let safety: ReturnType<typeof setTimeout> | undefined;
+        const settle = () => {
+            pending -= 1;
+            if (active && pending === 0) {
+                setEnteredVisit(visit);
+            }
+        };
+        const timelineMs = reducedMotion ? 0 : recapPageSettleMs(page, data);
+        const entrance = recapEntranceAnimations(slotRef.current);
+        pending = (timelineMs > 0 ? 1 : 0) + (entrance.length > 0 ? 1 : 0);
+        if (pending === 0) {
+            setEnteredVisit(visit);
+            return () => {
+                active = false;
+            };
+        }
+        if (timelineMs > 0) {
+            timer = globalThis.setTimeout(settle, timelineMs);
+        }
+        if (entrance.length > 0) {
+            // 等动画真正落地：pending（下一帧才起跑）的动画按剩余时长掐表会冻
+            // 在起跑之前。兜底超时防的是「finished 迟迟不 resolve」，不能让暂停
+            // 永远不生效。
+            const fallbackMs =
+                entrance.reduce(
+                    (longest, item) => Math.max(longest, item.remainingMs),
+                    0
+                ) + ENTRANCE_FALLBACK_MS;
+            void Promise.race([
+                Promise.all(
+                    entrance.map(({ animation }) =>
+                        animation.finished.catch(() => undefined)
+                    )
+                ),
+                new Promise((resolve) => {
+                    safety = globalThis.setTimeout(resolve, fallbackMs);
+                })
+            ]).then(settle);
+        }
+        return () => {
+            active = false;
+            globalThis.clearTimeout(timer);
+            globalThis.clearTimeout(safety);
+        };
+    }, [data, page, reducedMotion, visit]);
 
     const goTo = useCallback(
         (next: number) => {
@@ -368,7 +425,7 @@ function RecapOverlayContent({
         <div
             className="ar-root"
             lang={i18n.resolvedLanguage}
-            data-paused={paused || undefined}
+            data-paused={frozen || undefined}
             data-hold={holding || undefined}
             data-waiting={waiting || undefined}
             style={
@@ -405,6 +462,7 @@ function RecapOverlayContent({
                         return (
                             <div
                                 key={slot.visit}
+                                ref={slot.exiting ? undefined : slotRef}
                                 className={
                                     slot.exiting
                                         ? 'ar-page ar-page-exit'
@@ -415,15 +473,12 @@ function RecapOverlayContent({
                                 <RecapShapes
                                     shape={RECAP_THEMES[slot.page].shape}
                                 />
-                                <RecapPausedContext.Provider value={paused}>
+                                <RecapPausedContext.Provider value={frozen}>
                                     <Page {...props} />
                                 </RecapPausedContext.Provider>
                             </div>
                         );
                     })}
-                    {/* 尾页不挂角标：三张分享卡上已经写着账号名与头像，
-                        角标会压住第一张卡的左上角。 */}
-                    {page === 'summary' ? null : <RecapOwnerBadge />}
                     <div
                         className="ar-progress"
                         hidden={page === 'intro'}
@@ -470,17 +525,20 @@ function RecapOverlayContent({
                         <span className="ar-waiting">{t('nav.preparing')}</span>
                     ) : null}
                     <div className="ar-tools">
+                        <RecapOwnerBadge />
                         <button
                             type="button"
                             className="ar-icon-button"
-                            aria-label={paused ? t('nav.play') : t('nav.pause')}
+                            aria-label={
+                                userPaused ? t('nav.play') : t('nav.pause')
+                            }
                             aria-pressed={userPaused}
                             disabled={duration === null || waiting}
                             onClick={() => {
                                 setUserPaused((value) => !value);
                             }}
                         >
-                            {paused && duration !== null ? (
+                            {userPaused && duration !== null ? (
                                 <PlayIcon className="size-5" />
                             ) : (
                                 <PauseIcon className="size-5" />

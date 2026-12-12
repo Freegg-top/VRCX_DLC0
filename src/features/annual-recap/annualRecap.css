@@ -199,6 +199,7 @@
     right: 28px;
     z-index: 10;
     display: flex;
+    align-items: center;
     gap: 10px;
 }
 
@@ -243,14 +244,11 @@
     right: 18px;
 }
 
-/* 「这是谁的回顾」角标：舞台内左上角，与右上角的暂停 / 静音按钮对称。 */
+/* 「这是谁的回顾」角标：右上角工具行的第一项（暂停 / 静音左侧），各页常显。
+   名字再长也只占工具行左边的余量，尾页的分享卡在工具行下方，不被压住。 */
 .ar-owner {
-    position: absolute;
-    top: 36px;
-    left: 28px;
-    z-index: 10;
     display: flex;
-    max-width: 460px;
+    max-width: 280px;
     align-items: center;
     gap: 8px;
     padding: 5px 14px 5px 7px;
@@ -2122,10 +2120,12 @@
     position: absolute;
     inset: 0;
     display: grid;
-    grid-template-columns: repeat(2, 528px);
-    grid-template-rows: repeat(2, 297px);
+    grid-template-columns: repeat(2, 500px);
+    grid-template-rows: repeat(2, 281.25px);
     place-content: center;
     gap: 22px 28px;
+    /* 让出顶部工具行（账号角标 + 暂停 / 静音，36..80px），分享卡不被压角。 */
+    padding: 88px 0 40px;
     cursor: default;
 }
 

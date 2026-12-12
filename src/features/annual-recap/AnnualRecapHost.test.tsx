@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AnnualRecapView } from '@/platform/tauri/bindings';
+import { toast } from '@/services/toastService';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import {
     focusOwnerScopeAccount,
@@ -143,5 +144,83 @@ describe('AnnualRecapHost owner wiring', () => {
         build.mockClear();
         await runStartDelay();
         expect(build).not.toHaveBeenCalled();
+    });
+});
+
+describe('AnnualRecapHost regenerate toasts', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        build.mockReset();
+        build.mockResolvedValue(recap(2026));
+        vi.mocked(toast.add).mockClear();
+        resetOwnerScopeStores();
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_session',
+            currentUserDisplayName: 'Session',
+            currentUserSnapshot: null
+        });
+        stopAnnualRecapWarmup();
+    });
+
+    afterEach(() => {
+        cleanup();
+        stopAnnualRecapWarmup();
+        resetOwnerScopeStores();
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: null,
+            currentUserDisplayName: '',
+            currentUserSnapshot: null
+        });
+        vi.useRealTimers();
+    });
+
+    async function openPromptAndRegenerate(prepare?: () => void) {
+        seedOwnerScopeAccounts(['usr_session', 'usr_a']);
+        focusOwnerScopeAccount('usr_a');
+        render(<AnnualRecapHost />);
+        await runStartDelay();
+        await act(async () => {
+            useAnnualRecapStore.getState().setAssetsReady(true);
+            useAnnualRecapStore.getState().setPromptOpen(true);
+        });
+        const button = screen.getByText('prompt.regenerate');
+        prepare?.();
+        await act(async () => {
+            button.click();
+            await vi.advanceTimersByTimeAsync(0);
+        });
+    }
+
+    it('names the account when the recap is regenerated', async () => {
+        await openPromptAndRegenerate();
+
+        expect(build).toHaveBeenLastCalledWith(
+            'usr_a',
+            expect.any(Number),
+            true
+        );
+        expect(toast.add).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: 'success',
+                title: 'prompt.regenerate_done_for'
+            })
+        );
+    });
+
+    it('names the account when the regeneration fails', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {
+            /* 预期内的失败日志 */
+        });
+        await openPromptAndRegenerate(() => {
+            build.mockRejectedValue(new Error('nope'));
+        });
+
+        expect(toast.add).toHaveBeenCalledWith(
+            expect.objectContaining({
+                type: 'error',
+                title: 'prompt.regenerate_failed_for'
+            })
+        );
+        warn.mockRestore();
     });
 });

@@ -20,7 +20,9 @@
         "regenerate": "作り直す",
         "regenerating": "作り直しています…",
         "regenerate_done": "{year}年のまとめを更新しました",
-        "regenerate_failed": "{year}年のまとめを作り直せませんでした。しばらくしてからもう一度お試しください。"
+        "regenerate_done_for": "{name} の{year}年のまとめを更新しました",
+        "regenerate_failed": "{year}年のまとめを作り直せませんでした。しばらくしてからもう一度お試しください。",
+        "regenerate_failed_for": "{name} の{year}年のまとめを作り直せませんでした。しばらくしてからもう一度お試しください。"
     },
     "nav": {
         "keys": "← → でページ送り・P で一時停止・Esc で閉じる",

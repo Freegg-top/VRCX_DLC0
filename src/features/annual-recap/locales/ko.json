@@ -20,7 +20,9 @@
         "regenerate": "다시 만들기",
         "regenerating": "다시 만드는 중…",
         "regenerate_done": "{year}년 결산을 업데이트했습니다",
-        "regenerate_failed": "{year}년 결산을 다시 만들지 못했습니다. 잠시 후 다시 시도해 주세요."
+        "regenerate_done_for": "{name}의 {year}년 결산을 업데이트했습니다",
+        "regenerate_failed": "{year}년 결산을 다시 만들지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        "regenerate_failed_for": "{name}의 {year}년 결산을 다시 만들지 못했습니다. 잠시 후 다시 시도해 주세요."
     },
     "nav": {
         "keys": "← → 페이지 넘기기 · P 일시정지 · Esc 닫기",

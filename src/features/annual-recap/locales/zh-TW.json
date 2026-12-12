@@ -20,7 +20,9 @@
         "regenerate": "重新產生",
         "regenerating": "正在重新產生…",
         "regenerate_done": "{year} 年度回顧已更新",
-        "regenerate_failed": "{year} 年度回顧沒能重新產生，請稍後再試。"
+        "regenerate_done_for": "{name} 的 {year} 年度回顧已更新",
+        "regenerate_failed": "{year} 年度回顧沒能重新產生，請稍後再試。",
+        "regenerate_failed_for": "{name} 的 {year} 年度回顧沒能重新產生，請稍後再試。"
     },
     "nav": {
         "keys": "← → 翻頁・P 暫停・Esc 關閉",

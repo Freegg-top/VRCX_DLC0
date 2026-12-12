@@ -232,5 +232,28 @@ export function recapPageDurationMs(
     ) {
         return BRIDGE_MS;
     }
-    return settleMs(page, data) + RECAP_HOLD_MS;
+    return recapPageSettleMs(page, data) + RECAP_HOLD_MS;
+}
+
+/**
+ * 一页的入场要演多久（时间线口径：最后一个揭示点落地的时间）。
+ *
+ * 与「暂停」配套：显式暂停时页面入场没演完就先别冻结，否则舞台会停在
+ * opacity 0 上。开场页 / 尾页 / 过渡页没有时间线（0），它们的入场全在
+ * CSS 里，由 `annualRecapEntrance` 按实际动画量出来。
+ */
+export function recapPageSettleMs(
+    page: RecapPageKey,
+    data: AnnualRecapView
+): number {
+    if (
+        page === 'intro' ||
+        page === 'summary' ||
+        page === 'bridgeTravel' ||
+        page === 'bridgePeople' ||
+        page === 'bridgePhotos'
+    ) {
+        return 0;
+    }
+    return settleMs(page, data);
 }

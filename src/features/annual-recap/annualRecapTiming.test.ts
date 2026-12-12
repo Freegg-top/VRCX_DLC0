@@ -5,6 +5,7 @@ import type { AnnualRecapView } from '@/platform/tauri/bindings';
 import {
     RECAP_HOLD_MS,
     recapPageDurationMs,
+    recapPageSettleMs,
     reelMarks
 } from './annualRecapTiming';
 
@@ -43,5 +44,18 @@ describe('annual recap timing', () => {
         const many = recapPageDurationMs('worldDay', withWorlds(15)) ?? 0;
         expect(few).toBeGreaterThan(RECAP_HOLD_MS + 2000);
         expect(many).toBeGreaterThan(few);
+    });
+
+    it('settles a page before the hold starts', () => {
+        const data = {
+            moments: { worldDay: { startMs: 0, count: 5, worlds: [] } }
+        } as unknown as AnnualRecapView;
+
+        expect(recapPageSettleMs('intro', data)).toBe(0);
+        expect(recapPageSettleMs('summary', data)).toBe(0);
+        expect(recapPageSettleMs('bridgeTravel', data)).toBe(0);
+        expect(recapPageDurationMs('worldDay', data)).toBe(
+            recapPageSettleMs('worldDay', data) + RECAP_HOLD_MS
+        );
     });
 });
