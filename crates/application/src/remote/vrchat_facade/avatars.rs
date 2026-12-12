@@ -1,6 +1,6 @@
 use vrcx_0_application_core::Result;
 use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::avatars::{
     avatar_gallery_get_input, avatar_list_by_user_get_input, avatar_styles_get_input,
@@ -21,7 +21,7 @@ pub struct AvatarListByUserQuery {
 impl VrchatRemoteFacade {
     pub async fn avatar_gallery(&self, avatar_id: String) -> Result<VrchatResponse> {
         let (avatar_id, request) =
-            avatar_gallery_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), avatar_id)?;
+            avatar_gallery_get_input(default_vrchat_api_endpoint(), avatar_id)?;
         self.execute(
             "app__vrchat_avatar_gallery_get",
             format!("Getting avatar gallery for {avatar_id}."),
@@ -38,7 +38,7 @@ impl VrchatRemoteFacade {
         query: AvatarListByUserQuery,
     ) -> Result<VrchatResponse> {
         let (display_user, request) = avatar_list_by_user_get_input(AvatarListByUserGetInput {
-            endpoint: VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            endpoint: default_vrchat_api_endpoint(),
             user_id,
             user,
             n: query.n,
@@ -60,7 +60,7 @@ impl VrchatRemoteFacade {
         self.execute_as(
             "app__vrchat_avatar_styles_get",
             "Getting avatar styles.",
-            avatar_styles_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into()),
+            avatar_styles_get_input(default_vrchat_api_endpoint()),
             VrchatScope::Vrchat,
             acting_user_id,
         )

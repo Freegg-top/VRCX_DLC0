@@ -5,7 +5,7 @@ use vrcx_0_contracts::vrchat_requests::{
     ProfileThemeUpdateRequest,
 };
 use vrcx_0_core::time::now_iso;
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::friends::friend_status_get_input;
 use vrcx_0_vrchat_protocol::http_api::{api_input, encode_path_segment, require_text};
@@ -24,7 +24,7 @@ const PROFILE_THEME_NAME_MAX_CHARS: usize = 12;
 impl VrchatRemoteFacade {
     pub async fn user_profile(&self, user_id: String, as_self: bool) -> Result<VrchatResponse> {
         let (user_id, request) =
-            profile_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), user_id, as_self)?;
+            profile_get_input(default_vrchat_api_endpoint(), user_id, as_self)?;
         let response = self
             .execute(
                 "app__vrchat_user_profile_get",
@@ -62,8 +62,7 @@ impl VrchatRemoteFacade {
             owner_user_id,
             "VrchatUserProfileSelfGet requires an authenticated user.",
         )?;
-        let (user_id, request) =
-            profile_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), user_id, true)?;
+        let (user_id, request) = profile_get_input(default_vrchat_api_endpoint(), user_id, true)?;
         let response = self
             .execute_as(
                 "app__vrchat_user_profile_self_get",
@@ -95,8 +94,7 @@ impl VrchatRemoteFacade {
             owner_user_id,
             "VrchatProfileThemesGet requires an authenticated user.",
         )?;
-        let request =
-            profile_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), user_id.clone(), true)?.1;
+        let request = profile_get_input(default_vrchat_api_endpoint(), user_id.clone(), true)?.1;
         let response = self
             .execute_as(
                 "app__vrchat_profile_themes_get",
@@ -121,7 +119,7 @@ impl VrchatRemoteFacade {
         let name = normalize_profile_theme_name(&request.name)?;
         let body = profile_theme_create_body(&name, &request)?;
         let request = api_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "POST",
             "profile/theme",
             Some(body),
@@ -150,7 +148,7 @@ impl VrchatRemoteFacade {
         let params = normalize_profile_theme_update(input.params)?;
         let body = serde_json::to_value(params).map_err(Error::from)?;
         let request = api_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "PUT",
             format!("profile/theme/{}", encode_path_segment(&theme_id)),
             Some(body),
@@ -173,7 +171,7 @@ impl VrchatRemoteFacade {
     ) -> Result<VrchatResponse> {
         let theme_id = require_text(theme_id, "VrchatProfileThemeDelete requires themeId.")?;
         let request = api_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "DELETE",
             format!("profile/theme/{}", encode_path_segment(&theme_id)),
             None,
@@ -192,7 +190,7 @@ impl VrchatRemoteFacade {
         self.execute(
             "app__vrchat_current_user_account_standing_get",
             "Getting current user account standing.",
-            account_standing_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into()),
+            account_standing_get_input(default_vrchat_api_endpoint()),
             VrchatScope::Vrchat,
         )
         .await
@@ -200,7 +198,7 @@ impl VrchatRemoteFacade {
 
     pub async fn user_represented_group(&self, user_id: String) -> Result<VrchatResponse> {
         let (user_id, request) =
-            user_represented_group_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), user_id)?;
+            user_represented_group_get_input(default_vrchat_api_endpoint(), user_id)?;
         self.execute(
             "app__vrchat_user_represented_group_get",
             format!("Getting represented group for user {user_id}."),
@@ -211,8 +209,7 @@ impl VrchatRemoteFacade {
     }
 
     pub async fn friend_status(&self, user_id: String) -> Result<VrchatResponse> {
-        let (user_id, request) =
-            friend_status_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), user_id)?;
+        let (user_id, request) = friend_status_get_input(default_vrchat_api_endpoint(), user_id)?;
         self.execute(
             "app__vrchat_friend_status_get",
             format!("Getting friend status for {user_id}."),

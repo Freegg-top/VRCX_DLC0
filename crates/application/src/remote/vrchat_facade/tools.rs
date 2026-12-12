@@ -1,6 +1,6 @@
 use vrcx_0_application_core::Result;
 use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::tools::{
     discover_calendars_get_input, following_calendars_get_input, group_calendar_event_get_input,
@@ -17,7 +17,7 @@ use super::VrchatRemoteFacade;
 impl VrchatRemoteFacade {
     pub async fn group_calendar(&self, group_id: String) -> Result<VrchatResponse> {
         let (group_id, request) =
-            group_calendar_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), group_id)?;
+            group_calendar_get_input(default_vrchat_api_endpoint(), group_id)?;
         self.execute(
             "app__vrchat_tools_group_calendar_get",
             format!("Getting group calendar {group_id}."),
@@ -31,7 +31,7 @@ impl VrchatRemoteFacade {
         self.execute(
             "app__vrchat_tools_following_calendars_get",
             "Getting followed group calendars.",
-            following_calendars_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), params),
+            following_calendars_get_input(default_vrchat_api_endpoint(), params),
             VrchatScope::Vrchat,
         )
         .await
@@ -49,7 +49,7 @@ impl VrchatRemoteFacade {
         self.execute_as(
             "app__vrchat_tools_calendar_discover_get",
             "Discovering calendar events.",
-            discover_calendars_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), params),
+            discover_calendars_get_input(default_vrchat_api_endpoint(), params),
             VrchatScope::Vrchat,
             acting_user_id,
         )
@@ -64,7 +64,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (event_id, request) = group_event_follow_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             group_id,
             event_id,
             is_following,
@@ -86,7 +86,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (group_id, request) =
-            group_event_create_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), group_id, event)?;
+            group_event_create_input(default_vrchat_api_endpoint(), group_id, event)?;
         self.execute_as(
             "app__vrchat_tools_group_event_create",
             format!("Creating an event for group {group_id}."),
@@ -104,12 +104,8 @@ impl VrchatRemoteFacade {
         event: GroupCalendarEventMutation,
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
-        let (event_id, request) = group_event_update_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
-            group_id,
-            event_id,
-            event,
-        )?;
+        let (event_id, request) =
+            group_event_update_input(default_vrchat_api_endpoint(), group_id, event_id, event)?;
         self.execute_as(
             "app__vrchat_tools_group_event_update",
             format!("Updating group event {event_id}."),
@@ -127,7 +123,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (event_id, request) =
-            group_event_delete_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), group_id, event_id)?;
+            group_event_delete_input(default_vrchat_api_endpoint(), group_id, event_id)?;
         self.execute_as(
             "app__vrchat_tools_group_event_delete",
             format!("Deleting group event {event_id}."),
@@ -144,7 +140,7 @@ impl VrchatRemoteFacade {
         event_id: String,
     ) -> Result<VrchatResponse> {
         let (event_id, request) =
-            group_calendar_event_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), group_id, event_id)?;
+            group_calendar_event_get_input(default_vrchat_api_endpoint(), group_id, event_id)?;
         self.execute(
             "app__vrchat_tools_group_calendar_event_get",
             format!("Getting group event {event_id}."),
@@ -160,7 +156,7 @@ impl VrchatRemoteFacade {
         event_id: String,
     ) -> Result<VrchatResponse> {
         let (event_id, request) =
-            group_calendar_ics_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), group_id, event_id)?;
+            group_calendar_ics_get_input(default_vrchat_api_endpoint(), group_id, event_id)?;
         self.execute(
             "app__vrchat_tools_group_calendar_ics_get",
             format!("Getting calendar ICS for event {event_id}."),
@@ -176,7 +172,7 @@ impl VrchatRemoteFacade {
         note: String,
     ) -> Result<VrchatResponse> {
         let (target_user_id, request) =
-            user_note_save_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), target_user_id, note)?;
+            user_note_save_input(default_vrchat_api_endpoint(), target_user_id, note)?;
         self.execute(
             "app__vrchat_tools_user_note_save",
             format!("Saving note for user {target_user_id}."),
@@ -194,7 +190,7 @@ impl VrchatRemoteFacade {
         description: String,
     ) -> Result<VrchatResponse> {
         let (user_id, request) = user_report_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             user_id,
             category,
             reason,
@@ -217,7 +213,7 @@ impl VrchatRemoteFacade {
         report_type: Option<ModerationReportType>,
     ) -> Result<VrchatResponse> {
         let (current_user_id, request) = moderation_reports_get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             current_user_id,
             100,
             offset,
@@ -239,7 +235,7 @@ impl VrchatRemoteFacade {
         message_type: InviteMessageType,
     ) -> Result<VrchatResponse> {
         let (current_user_id, request) = invite_messages_get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             current_user_id,
             message_type,
         )?;
@@ -260,7 +256,7 @@ impl VrchatRemoteFacade {
         message: String,
     ) -> Result<VrchatResponse> {
         let (slot, request) = invite_message_edit_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             current_user_id,
             message_type,
             slot,
@@ -287,7 +283,7 @@ impl VrchatRemoteFacade {
         self.execute_as(
             "app__vrchat_info_push_get",
             "Getting official info push entries.",
-            info_push_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), params),
+            info_push_get_input(default_vrchat_api_endpoint(), params),
             VrchatScope::Vrchat,
             acting_user_id,
         )
@@ -302,7 +298,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (entry_id, request) =
-            info_push_content_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), entry_id, params)?;
+            info_push_content_get_input(default_vrchat_api_endpoint(), entry_id, params)?;
         self.execute_as(
             "app__vrchat_info_push_content_get",
             format!("Getting content for info push {entry_id}."),

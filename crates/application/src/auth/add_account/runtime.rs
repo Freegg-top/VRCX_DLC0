@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 use tokio::sync::{Mutex as AsyncMutex, Notify, OwnedMutexGuard};
 use tokio::time::Instant;
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 use vrcx_0_vrchat_protocol::auth::device_login::VrchatDeviceAuthorization;
 
 use crate::auth::login_session::{
@@ -23,8 +23,11 @@ use super::types::{
     AddAccountVerifyInput, AddedAccount,
 };
 
-/// 添加账号始终使用 VRChat 官方默认端点；账号凭据会记录该端点，供后续切换/温备使用。
-const ADD_ACCOUNT_ENDPOINT: &str = VRCHAT_API_DEFAULT_ENDPOINT;
+/// 添加账号始终使用 VRChat 官方默认端点（调试版可被演示环境变量覆盖）；
+/// 账号凭据会记录该端点，供后续切换/温备使用。
+fn add_account_endpoint() -> String {
+    default_vrchat_api_endpoint()
+}
 
 /// 登录成功后凭据的落盘策略（与主登录链的 LoginAttemptPolicy 语义一致，
 /// 但不修改 `lastUserLoggedIn`，因此不会影响当前活跃账号）。
@@ -152,13 +155,10 @@ impl AddAccountSession {
                     "username": username,
                     "password": password,
                 });
-                let state = start_gui_basic_login(
-                    self.api.as_ref(),
-                    ADD_ACCOUNT_ENDPOINT,
-                    username,
-                    password,
-                )
-                .await;
+                let endpoint = add_account_endpoint();
+                let state =
+                    start_gui_basic_login(self.api.as_ref(), endpoint.as_str(), username, password)
+                        .await;
                 (
                     state,
                     AddAccountPolicy::Password {
@@ -169,7 +169,8 @@ impl AddAccountSession {
             }
             AddAccountStartInput::DeviceCode => {
                 let policy = AddAccountPolicy::Device;
-                match start_device_login(self.api.as_ref(), ADD_ACCOUNT_ENDPOINT).await {
+                let endpoint = add_account_endpoint();
+                match start_device_login(self.api.as_ref(), endpoint.as_str()).await {
                     Ok(authorization) => {
                         return self.install_device_approval(&operation, authorization);
                     }
@@ -190,9 +191,10 @@ impl AddAccountSession {
             Ok(guard) => guard,
             Err(state) => return state,
         };
+        let endpoint = add_account_endpoint();
         let state = respond_to_challenge(
             self.api.as_ref(),
-            ADD_ACCOUNT_ENDPOINT,
+            endpoint.as_str(),
             challenge.methods,
             challenge.mode,
             input.method,
@@ -221,9 +223,10 @@ impl AddAccountSession {
             Ok(guard) => guard,
             Err(state) => return state,
         };
+        let endpoint = add_account_endpoint();
         let state = match outcome {
             DeviceApprovalOutcome::Approved => {
-                complete_device_login(self.api.as_ref(), ADD_ACCOUNT_ENDPOINT).await
+                complete_device_login(self.api.as_ref(), endpoint.as_str()).await
             }
             DeviceApprovalOutcome::Expired => LoginSessionState::Failed {
                 reason: "The QR code expired before the login was approved.".into(),
@@ -515,7 +518,7 @@ impl AddAccountSession {
         }
         self.api
             .execute(LoginRemoteOperation::DeviceStatus {
-                endpoint: ADD_ACCOUNT_ENDPOINT.to_string(),
+                endpoint: add_account_endpoint(),
                 device_code: device_code.to_string(),
             })
             .await

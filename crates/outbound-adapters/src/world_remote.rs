@@ -42,7 +42,7 @@ impl WorldRemotePort for VrchatWorldRemote {
         Box::pin(async move {
             let endpoint = match scope {
                 WorldRemoteScope::Public => {
-                    vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT.into()
+                    vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint()
                 }
                 WorldRemoteScope::Authenticated { endpoint, .. } => endpoint,
             };

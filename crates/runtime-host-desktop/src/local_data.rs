@@ -76,7 +76,7 @@ use vrcx_0_contracts::{
 };
 use vrcx_0_core::files::extract_file_id;
 use vrcx_0_core::json::RawJson;
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 use vrcx_0_core::OwnerId;
 use vrcx_0_outbound_adapters::LocalDataStore;
 use vrcx_0_persistence::DatabaseService;
@@ -153,8 +153,9 @@ impl LocalDataRuntime {
 
     pub async fn avatar_get(&self, input: AvatarGetInput) -> Result<Option<RawJson>> {
         let auth_scope = self.auth_scope.snapshot();
+        let fallback_endpoint = default_vrchat_api_endpoint();
         let endpoint = if auth_scope.endpoint.is_empty() {
-            VRCHAT_API_DEFAULT_ENDPOINT
+            fallback_endpoint.as_str()
         } else {
             auth_scope.endpoint.as_str()
         };
@@ -175,8 +176,9 @@ impl LocalDataRuntime {
         avatar_ids: Vec<String>,
     ) -> HashMap<String, RawJson> {
         let auth_scope = self.auth_scope.snapshot();
+        let fallback_endpoint = default_vrchat_api_endpoint();
         let endpoint = if auth_scope.endpoint.is_empty() {
-            VRCHAT_API_DEFAULT_ENDPOINT
+            fallback_endpoint.as_str()
         } else {
             auth_scope.endpoint.as_str()
         };
@@ -190,8 +192,9 @@ impl LocalDataRuntime {
 
     pub fn avatar_find_by_image_url(&self, image_url: String) -> Result<Option<RawJson>> {
         let auth_scope = self.auth_scope.snapshot();
+        let fallback_endpoint = default_vrchat_api_endpoint();
         let endpoint = if auth_scope.endpoint.is_empty() {
-            VRCHAT_API_DEFAULT_ENDPOINT
+            fallback_endpoint.as_str()
         } else {
             auth_scope.endpoint.as_str()
         };
@@ -202,8 +205,9 @@ impl LocalDataRuntime {
 
     pub async fn world_get(&self, input: WorldGetInput) -> Result<VrchatResponse> {
         let auth_scope = self.auth_scope.snapshot();
+        let fallback_endpoint = default_vrchat_api_endpoint();
         let endpoint = if auth_scope.endpoint.is_empty() {
-            VRCHAT_API_DEFAULT_ENDPOINT
+            fallback_endpoint.as_str()
         } else {
             auth_scope.endpoint.as_str()
         };
@@ -650,8 +654,9 @@ impl LocalDataRuntime {
     ) -> Result<LocalWorldDetailsRefreshOutput> {
         let store = vrcx_0_outbound_adapters::LocalFavoriteStore::new(Arc::clone(&self.db));
         let auth_scope = self.auth_scope.snapshot();
+        let fallback_endpoint = default_vrchat_api_endpoint();
         let endpoint = if auth_scope.endpoint.is_empty() {
-            VRCHAT_API_DEFAULT_ENDPOINT
+            fallback_endpoint.as_str()
         } else {
             auth_scope.endpoint.as_str()
         };

@@ -64,18 +64,37 @@ impl Error {
     }
 }
 
-use vrcx_0_core::vrchat_endpoints::normalize_vrchat_websocket_endpoint;
+use vrcx_0_core::vrchat_endpoints::{
+    demo_websocket_endpoint_override_host, normalize_vrchat_websocket_endpoint,
+};
 
 pub fn validated_websocket_domain(value: &str) -> Result<String, Error> {
     let domain = normalize_vrchat_websocket_endpoint(value);
     let url = Url::parse(&domain)
         .map_err(|error| Error::Other(format!("bad websocket domain: {error}")))?;
+    // 仅调试版演示覆盖：环境变量指定的实时通道地址放行 ws:// 与 wss://。
+    if is_demo_websocket_endpoint_override(url.host_str()) {
+        if matches!(url.scheme(), "ws" | "wss") {
+            return Ok(domain);
+        }
+        return Err(Error::Other(
+            "VRChat realtime websocket must use ws:// or wss://.".into(),
+        ));
+    }
     if url.scheme() != "wss" || url.host_str() != Some(VRCHAT_WEBSOCKET_HOST) {
         return Err(Error::Other(
             "VRChat realtime websocket must be wss://pipeline.vrchat.cloud.".into(),
         ));
     }
     Ok(domain)
+}
+
+/// 仅调试版演示覆盖：`VRCX_DLC0_VRCHAT_WEBSOCKET_ENDPOINT` 指定的主机放行。
+fn is_demo_websocket_endpoint_override(host: Option<&str>) -> bool {
+    match demo_websocket_endpoint_override_host() {
+        Some(override_host) => host.is_some_and(|host| host.eq_ignore_ascii_case(&override_host)),
+        None => false,
+    }
 }
 
 pub fn build_transport_url(websocket: &str, token: &str) -> Result<String, Error> {

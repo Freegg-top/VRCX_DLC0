@@ -1,7 +1,7 @@
 use super::service::{GroupBuiltRequest, GroupRemoteRequest};
 use vrcx_0_application_core::Result;
 use vrcx_0_contracts::vrchat_api::VrchatRequest;
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::groups::{
     current_user_group_instances_get_input, delete_input, gallery_create_input,
@@ -85,7 +85,7 @@ impl GroupRemoteRequest {
         match self {
             GroupRemoteRequest::GetGroup(input) => {
                 let (group_id, request) = profile_get_input(
-                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                    default_vrchat_api_endpoint(),
                     input.group_id,
                     input.include_roles,
                 )?;
@@ -93,12 +93,12 @@ impl GroupRemoteRequest {
             }
             GroupRemoteRequest::GetUserGroups(input) => {
                 let (user_id, request) =
-                    user_groups_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), input.user_id)?;
+                    user_groups_get_input(default_vrchat_api_endpoint(), input.user_id)?;
                 Ok(built1(user_id, request))
             }
             GroupRemoteRequest::GetMembershipList(input) => {
                 let (user_id, request) = user_groups_by_membership_get_input(
-                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                    default_vrchat_api_endpoint(),
                     input.user_id,
                     input.status.as_str(),
                 )?;
@@ -117,7 +117,7 @@ impl GroupRemoteRequest {
             GroupRemoteRequest::GetMember(input) => {
                 let (group_id, user_id, request) =
                     vrcx_0_vrchat_protocol::groups::member_get_input(
-                        VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                        default_vrchat_api_endpoint(),
                         input.group_id,
                         input.user_id,
                     )?;
@@ -216,7 +216,7 @@ impl GroupRemoteRequest {
             }
             GroupRemoteRequest::GetUserInstances(input) => {
                 let (user_id, request) = current_user_group_instances_get_input(
-                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                    default_vrchat_api_endpoint(),
                     input.user_id,
                 )?;
                 Ok(built1(user_id, request))
@@ -249,7 +249,7 @@ impl GroupRemoteRequest {
             }
             GroupRemoteRequest::Leave(input) => {
                 let (group_id, request) =
-                    leave_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), input.group_id)?;
+                    leave_input(default_vrchat_api_endpoint(), input.group_id)?;
                 Ok(built1(group_id, request))
             }
             GroupRemoteRequest::CancelRequest(input) => {
@@ -263,18 +263,15 @@ impl GroupRemoteRequest {
             }
             GroupRemoteRequest::Kick(input) => {
                 let (group_id, user_id, request) = member_kick_input(
-                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                    default_vrchat_api_endpoint(),
                     input.group_id,
                     input.user_id,
                 )?;
                 Ok(built2(group_id, user_id, request))
             }
             GroupRemoteRequest::Ban(input) => {
-                let (group_id, user_id, request) = member_ban_input(
-                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
-                    input.group_id,
-                    input.user_id,
-                )?;
+                let (group_id, user_id, request) =
+                    member_ban_input(default_vrchat_api_endpoint(), input.group_id, input.user_id)?;
                 Ok(built2(group_id, user_id, request))
             }
             GroupRemoteRequest::Unban(input) => {
@@ -313,7 +310,7 @@ impl GroupRemoteRequest {
             }
             GroupRemoteRequest::SetMemberProps(input) => {
                 let (group_id, user_id, request) = member_props_set_input(
-                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                    default_vrchat_api_endpoint(),
                     input.group_id,
                     input.user_id,
                     input.params,
@@ -366,7 +363,7 @@ impl GroupRemoteRequest {
             GroupRemoteRequest::CheckTransfer(input) => {
                 let transfer_target_id = input.transfer_target_id.trim().to_string();
                 let (group_id, request) = transfer_check_input(
-                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                    default_vrchat_api_endpoint(),
                     input.group_id,
                     input.transfer_target_id,
                 )?;
@@ -375,7 +372,7 @@ impl GroupRemoteRequest {
             GroupRemoteRequest::Transfer(input) => {
                 let transfer_target_id = input.transfer_target_id.trim().to_string();
                 let (group_id, request) = transfer_input(
-                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                    default_vrchat_api_endpoint(),
                     input.group_id,
                     input.transfer_target_id,
                 )?;
@@ -383,7 +380,7 @@ impl GroupRemoteRequest {
             }
             GroupRemoteRequest::CancelTransfer(input) => {
                 let (group_id, request) =
-                    transfer_cancel_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), input.group_id)?;
+                    transfer_cancel_input(default_vrchat_api_endpoint(), input.group_id)?;
                 Ok(built1(group_id, request))
             }
         }

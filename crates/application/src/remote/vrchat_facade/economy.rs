@@ -6,7 +6,7 @@ use vrcx_0_application_core::{ConfigStore, Error, Result, RuntimeAuthScopeSnapsh
 use vrcx_0_contracts::vrchat_api::{VrchatJsonResponse, VrchatResponse, VrchatScope};
 use vrcx_0_contracts::vrchat_requests::FreeStoreListingsCheckOutput;
 use vrcx_0_core::json::{scalar_text_array, JsonExt, RawJson};
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::economy::{
     balance_get_input, licensed_avatars_get_input, purchase_listing_input, purchases_get_input,
@@ -39,7 +39,7 @@ impl VrchatRemoteFacade {
         self.execute_as(
             "app__vrchat_economy_licensed_avatars_get",
             "Getting licensed avatars.",
-            licensed_avatars_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), n, offset),
+            licensed_avatars_get_input(default_vrchat_api_endpoint(), n, offset),
             VrchatScope::Vrchat,
             acting_user_id,
         )
@@ -56,7 +56,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (store_id, request) = store_shelves_get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             store_id,
             STORE_SHELVES_PUBLIC_FETCH.to_string(),
             true,
@@ -82,7 +82,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (listing_id, request) = purchase_listing_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             listing_id,
             total_price,
             quantity,
@@ -114,7 +114,7 @@ impl VrchatRemoteFacade {
                 None => buyer_id,
             };
         let (buyer_id, request) =
-            purchases_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), buyer_id, n, offset)?;
+            purchases_get_input(default_vrchat_api_endpoint(), buyer_id, n, offset)?;
         self.execute_as(
             "app__vrchat_economy_purchases_get",
             format!("Getting purchases for {buyer_id}."),
@@ -126,8 +126,7 @@ impl VrchatRemoteFacade {
     }
 
     pub async fn economy_transactions(&self, user_id: String, n: i32) -> Result<VrchatResponse> {
-        let (user_id, request) =
-            transactions_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), user_id, n)?;
+        let (user_id, request) = transactions_get_input(default_vrchat_api_endpoint(), user_id, n)?;
         self.execute(
             "app__vrchat_economy_transactions_get",
             format!("Getting credit transactions for {user_id}."),
@@ -150,7 +149,7 @@ impl VrchatRemoteFacade {
                 Some(owner) => owner.as_str().trim().to_string(),
                 None => user_id,
             };
-        let (user_id, request) = balance_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), user_id)?;
+        let (user_id, request) = balance_get_input(default_vrchat_api_endpoint(), user_id)?;
         self.execute_as(
             "app__vrchat_economy_balance_get",
             format!("Getting credit balance for {user_id}."),
@@ -162,7 +161,7 @@ impl VrchatRemoteFacade {
     }
 
     pub async fn economy_store(&self, store_id: String) -> Result<VrchatResponse> {
-        let (store_id, request) = store_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), store_id)?;
+        let (store_id, request) = store_get_input(default_vrchat_api_endpoint(), store_id)?;
         self.execute(
             "app__vrchat_economy_store_get",
             format!("Getting store {store_id}."),
@@ -307,7 +306,7 @@ impl VrchatRemoteFacade {
         }
 
         let (_, request) = profile_get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             owner.as_str().to_string(),
             true,
         )?;
@@ -339,7 +338,7 @@ impl VrchatRemoteFacade {
                 FREE_STORE_GATE.ensure_matches(&self.auth_scope, expected_scope)?;
             }
             let (store_id, request) = store_shelves_get_input(
-                VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                default_vrchat_api_endpoint(),
                 store_id.to_string(),
                 STORE_SHELVES_PUBLIC_FETCH.to_string(),
                 true,
@@ -379,7 +378,7 @@ impl VrchatRemoteFacade {
                     FREE_STORE_GATE.ensure_matches(&self.auth_scope, expected_scope)?;
                 }
                 let (_, request) = purchases_get_input(
-                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                    default_vrchat_api_endpoint(),
                     owner.as_str().to_string(),
                     FREE_STORE_PURCHASE_PAGE_SIZE,
                     offset,

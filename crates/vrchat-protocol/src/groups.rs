@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use serde_json::Value;
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 
 use crate::http_api::{
     api_input, encode_path_segment, get_input, normalize_text, object_body, query_input,
@@ -106,7 +106,7 @@ pub fn group_paged_get_input(
     Ok((
         group_id.clone(),
         get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             group_path(&group_id, suffix),
             HashMap::from([
                 ("n".to_string(), serde_json::json!(n)),
@@ -125,7 +125,7 @@ pub fn group_get_no_params_input(
     Ok((
         group_id.clone(),
         get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             group_path(&group_id, suffix),
             HashMap::new(),
         ),
@@ -176,7 +176,7 @@ pub fn members_get_input(
     Ok((
         group_id.clone(),
         get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             group_path(&group_id, "members"),
             params,
         ),
@@ -193,7 +193,7 @@ pub fn members_search_input(
     Ok((
         group_id.clone(),
         get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             group_path(&group_id, "members/search"),
             HashMap::from([
                 ("n".to_string(), serde_json::json!(n)),
@@ -216,7 +216,7 @@ pub fn gallery_get_input(
         group_id.clone(),
         gallery_id.clone(),
         get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             group_path(&group_id, &gallery_path(&gallery_id, "")),
             HashMap::from([
                 ("n".to_string(), serde_json::json!(n)),
@@ -249,7 +249,7 @@ pub fn gallery_create_input(
     Ok((
         group_id.clone(),
         api_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "POST",
             group_path(&group_id, "galleries"),
             Some(gallery_body(gallery)?),
@@ -268,7 +268,7 @@ pub fn gallery_edit_input(
         group_id.clone(),
         gallery_id.clone(),
         api_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "PUT",
             group_path(&group_id, &gallery_path(&gallery_id, "")),
             Some(gallery_body(gallery)?),
@@ -286,7 +286,7 @@ pub fn gallery_delete_input(
         group_id.clone(),
         gallery_id.clone(),
         api_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "DELETE",
             group_path(&group_id, &gallery_path(&gallery_id, "")),
             None,
@@ -306,7 +306,7 @@ pub fn gallery_image_add_input(
         group_id.clone(),
         gallery_id.clone(),
         api_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "POST",
             group_path(&group_id, &gallery_path(&gallery_id, "images")),
             Some(serde_json::json!({ "fileId": file_id })),
@@ -331,7 +331,7 @@ pub fn gallery_image_delete_input(
         gallery_id.clone(),
         image_id,
         api_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "DELETE",
             group_path(&group_id, &gallery_path(&gallery_id, &images)),
             None,
@@ -371,7 +371,7 @@ pub fn join_requests_get_input(
     Ok((
         group_id.clone(),
         get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             group_path(&group_id, "requests"),
             HashMap::from([
                 ("n".to_string(), serde_json::json!(n)),
@@ -415,7 +415,7 @@ pub fn logs_get_input(
     Ok((
         group_id.clone(),
         get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             group_path(&group_id, "auditLogs"),
             params,
         ),
@@ -446,7 +446,7 @@ pub fn profile_update_input(
     Ok((
         group_id.clone(),
         api_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "PUT",
             group_path(&group_id, ""),
             Some(serde_json::json!(params)),
@@ -459,7 +459,7 @@ pub fn delete_input(group_id: String) -> Result<(String, VrchatRequest), HttpApi
     Ok((
         group_id.clone(),
         query_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "DELETE",
             group_path(&group_id, ""),
             HashMap::from([("hardDelete".to_string(), Value::Bool(false))]),
@@ -476,7 +476,7 @@ pub fn post_create_input(
     Ok((
         group_id.clone(),
         api_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "POST",
             group_path(&group_id, "posts"),
             Some(serde_json::json!(params)),
@@ -496,7 +496,7 @@ pub fn post_edit_input(
         group_id.clone(),
         post_id.clone(),
         api_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "PUT",
             group_path(
                 &group_id,
@@ -517,7 +517,7 @@ pub fn post_delete_input(
         group_id.clone(),
         post_id.clone(),
         api_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "DELETE",
             group_path(
                 &group_id,
@@ -550,7 +550,7 @@ fn simple_group_action_input(
 
 pub fn join_input(group_id: String) -> Result<(String, VrchatRequest), HttpApiError> {
     simple_group_action_input(
-        VRCHAT_API_DEFAULT_ENDPOINT.into(),
+        default_vrchat_api_endpoint(),
         group_id,
         "VrchatGroupJoin requires groupId.",
         "POST",
@@ -575,7 +575,7 @@ pub fn leave_input(
 
 pub fn request_cancel_input(group_id: String) -> Result<(String, VrchatRequest), HttpApiError> {
     simple_group_action_input(
-        VRCHAT_API_DEFAULT_ENDPOINT.into(),
+        default_vrchat_api_endpoint(),
         group_id,
         "VrchatGroupRequestCancel requires groupId.",
         "DELETE",
@@ -586,7 +586,7 @@ pub fn request_cancel_input(group_id: String) -> Result<(String, VrchatRequest),
 
 pub fn group_block_input(group_id: String) -> Result<(String, VrchatRequest), HttpApiError> {
     simple_group_action_input(
-        VRCHAT_API_DEFAULT_ENDPOINT.into(),
+        default_vrchat_api_endpoint(),
         group_id,
         "VrchatGroupBlock requires groupId.",
         "POST",
@@ -722,7 +722,7 @@ pub fn invite_send_input(
     user_id: String,
 ) -> Result<(String, String, VrchatRequest), HttpApiError> {
     group_user_action_input(GroupUserActionInput {
-        endpoint: VRCHAT_API_DEFAULT_ENDPOINT.into(),
+        endpoint: default_vrchat_api_endpoint(),
         group_id,
         user_id,
         group_message: "VrchatGroupInviteSend requires groupId.",
@@ -772,7 +772,7 @@ pub fn member_unban_input(
     user_id: String,
 ) -> Result<(String, String, VrchatRequest), HttpApiError> {
     group_user_action_input(GroupUserActionInput {
-        endpoint: VRCHAT_API_DEFAULT_ENDPOINT.into(),
+        endpoint: default_vrchat_api_endpoint(),
         group_id,
         user_id,
         group_message: "VrchatGroupMemberUnban requires groupId.",
@@ -788,7 +788,7 @@ pub fn invite_delete_input(
     user_id: String,
 ) -> Result<(String, String, VrchatRequest), HttpApiError> {
     group_user_action_input(GroupUserActionInput {
-        endpoint: VRCHAT_API_DEFAULT_ENDPOINT.into(),
+        endpoint: default_vrchat_api_endpoint(),
         group_id,
         user_id,
         group_message: "VrchatGroupInviteDelete requires groupId.",
@@ -804,7 +804,7 @@ pub fn unblock_input(
     user_id: String,
 ) -> Result<(String, String, VrchatRequest), HttpApiError> {
     group_user_action_input(GroupUserActionInput {
-        endpoint: VRCHAT_API_DEFAULT_ENDPOINT.into(),
+        endpoint: default_vrchat_api_endpoint(),
         group_id,
         user_id,
         group_message: "VrchatGroupUnblock requires groupId.",
@@ -821,7 +821,7 @@ pub fn role_create_input(
 ) -> Result<(String, VrchatRequest), HttpApiError> {
     let role = request::validated_role(role, true)?;
     simple_group_action_input(
-        VRCHAT_API_DEFAULT_ENDPOINT.into(),
+        default_vrchat_api_endpoint(),
         group_id,
         "VrchatGroupRoleCreate requires groupId.",
         "POST",
@@ -837,7 +837,7 @@ pub fn role_update_input(
 ) -> Result<(String, String, VrchatRequest), HttpApiError> {
     let role = request::validated_role(role, false)?;
     group_user_action_input(GroupUserActionInput {
-        endpoint: VRCHAT_API_DEFAULT_ENDPOINT.into(),
+        endpoint: default_vrchat_api_endpoint(),
         group_id,
         user_id: role_id,
         group_message: "VrchatGroupRoleUpdate requires groupId.",
@@ -855,7 +855,7 @@ pub fn role_delete_input(
     role_id: String,
 ) -> Result<(String, String, VrchatRequest), HttpApiError> {
     group_user_action_input(GroupUserActionInput {
-        endpoint: VRCHAT_API_DEFAULT_ENDPOINT.into(),
+        endpoint: default_vrchat_api_endpoint(),
         group_id,
         user_id: role_id,
         group_message: "VrchatGroupRoleDelete requires groupId.",
@@ -871,7 +871,7 @@ pub fn invite_decline_input(
     user_id: String,
 ) -> Result<(String, String, VrchatRequest), HttpApiError> {
     group_user_action_input(GroupUserActionInput {
-        endpoint: VRCHAT_API_DEFAULT_ENDPOINT.into(),
+        endpoint: default_vrchat_api_endpoint(),
         group_id,
         user_id,
         group_message: "VrchatGroupInviteDecline requires groupId.",
@@ -898,7 +898,7 @@ pub fn join_request_respond_input(
         group_id.clone(),
         user_id.clone(),
         api_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "PUT",
             group_path(
                 &group_id,
@@ -917,7 +917,7 @@ pub fn representation_set_input(
     Ok((
         group_id.clone(),
         api_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "PUT",
             group_path(&group_id, "representation"),
             Some(serde_json::json!({ "isRepresenting": is_representing })),
@@ -991,7 +991,7 @@ pub fn member_role_add_input(
     role_id: String,
 ) -> Result<(String, String, String, VrchatRequest), HttpApiError> {
     member_role_action_input(GroupMemberRoleActionInput {
-        endpoint: VRCHAT_API_DEFAULT_ENDPOINT.into(),
+        endpoint: default_vrchat_api_endpoint(),
         group_id,
         user_id,
         role_id,
@@ -1008,7 +1008,7 @@ pub fn member_role_remove_input(
     role_id: String,
 ) -> Result<(String, String, String, VrchatRequest), HttpApiError> {
     member_role_action_input(GroupMemberRoleActionInput {
-        endpoint: VRCHAT_API_DEFAULT_ENDPOINT.into(),
+        endpoint: default_vrchat_api_endpoint(),
         group_id,
         user_id,
         role_id,

@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use tokio::sync::{Mutex as AsyncMutex, Notify, OwnedMutexGuard};
 use tokio::time::Instant;
 use vrcx_0_application_core::RuntimeRealtimeTransportEpoch;
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 use vrcx_0_core::TwoFactorMethod;
 use vrcx_0_vrchat_protocol::auth::device_login::VrchatDeviceAuthorization;
 
@@ -310,7 +310,7 @@ impl LoginSessionRuntime {
             Err(error) => return Err(error),
         };
         let auto_user_id = input.user_id.clone();
-        let endpoint = VRCHAT_API_DEFAULT_ENDPOINT.to_string();
+        let endpoint = default_vrchat_api_endpoint();
         let result = drive_auto_login(
             api.as_ref(),
             config,
@@ -502,7 +502,7 @@ impl LoginSessionRuntime {
                 password,
                 save_credentials,
             } => {
-                let endpoint = VRCHAT_API_DEFAULT_ENDPOINT.to_string();
+                let endpoint = default_vrchat_api_endpoint();
                 clear_auth_cookies_and_save(cookies);
                 let login_params = json!({
                     "username": username,
@@ -520,7 +520,7 @@ impl LoginSessionRuntime {
                 )
             }
             LoginSessionStartInput::SavedCredential { user_id } => {
-                let endpoint = VRCHAT_API_DEFAULT_ENDPOINT.to_string();
+                let endpoint = default_vrchat_api_endpoint();
                 let state = start_saved_credential_login(
                     api.as_ref(),
                     config,
@@ -536,7 +536,7 @@ impl LoginSessionRuntime {
                 )
             }
             LoginSessionStartInput::Device => {
-                let endpoint = VRCHAT_API_DEFAULT_ENDPOINT.to_string();
+                let endpoint = default_vrchat_api_endpoint();
                 clear_auth_cookies_and_save(cookies);
                 match start_device_login(api.as_ref(), &endpoint).await {
                     Ok(authorization) => {

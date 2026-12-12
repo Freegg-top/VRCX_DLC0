@@ -5,7 +5,7 @@ use vrcx_0_core::text::first_non_empty_owned;
 use vrcx_0_core::{
     location::{is_concrete_instance, parse_location, GroupAccessType, ParsedLocation},
     presence::PresenceKind,
-    vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT,
+    vrchat_endpoints::default_vrchat_api_endpoint,
 };
 
 use vrcx_0_application_core::{Error, Result};
@@ -115,7 +115,7 @@ fn normalize_join_target(input: InstanceLaunchInput) -> Option<JoinTarget> {
     let provided_token =
         first_non_empty_owned([input.short_name.as_str(), parsed.short_name.as_str()]);
     Some(JoinTarget {
-        endpoint: VRCHAT_API_DEFAULT_ENDPOINT.to_string(),
+        endpoint: default_vrchat_api_endpoint(),
         location: format!("{}:{}", parsed.world_id, parsed.instance_id),
         world_id: parsed.world_id.clone(),
         instance_id: parsed.instance_id.clone(),

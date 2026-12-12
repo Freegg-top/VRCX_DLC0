@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use crate::auth::AuthCredentialStore;
 use serde::{Deserialize, Serialize};
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 
 use crate::auth::{
     saved_snapshot, AuthSessionCookies, SavedAuthAutoLoginStatus, SavedAuthSnapshot,
@@ -141,7 +141,8 @@ pub(super) async fn drive_auto_login(
         Ok(())
     })?;
 
-    let cookie_state = start_cookie_restore(api, VRCHAT_API_DEFAULT_ENDPOINT, &user_id).await;
+    let endpoint = default_vrchat_api_endpoint();
+    let cookie_state = start_cookie_restore(api, &endpoint, &user_id).await;
     operation.ensure_current()?;
 
     let is_missing_credentials = matches!(
@@ -180,7 +181,7 @@ pub(super) async fn drive_auto_login(
         api,
         config,
         cookies,
-        VRCHAT_API_DEFAULT_ENDPOINT.to_string(),
+        default_vrchat_api_endpoint(),
         user_id.clone(),
     )
     .await;

@@ -1,6 +1,6 @@
 use vrcx_0_application_core::Result;
 use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::favorites::{favorite_groups_get_input, favorite_worlds_get_input};
 
@@ -22,7 +22,7 @@ impl VrchatRemoteFacade {
             "app__vrchat_favorite_worlds_get",
             format!("Getting favorite worlds offset {offset}."),
             favorite_worlds_get_input(
-                VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                default_vrchat_api_endpoint(),
                 n,
                 offset,
                 owner_id,
@@ -46,7 +46,7 @@ impl VrchatRemoteFacade {
         self.execute_as(
             "app__vrchat_favorite_groups_get",
             format!("Getting favorite groups offset {offset}."),
-            favorite_groups_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), n, offset, owner_id),
+            favorite_groups_get_input(default_vrchat_api_endpoint(), n, offset, owner_id),
             VrchatScope::Vrchat,
             acting_user_id,
         )

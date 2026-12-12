@@ -13,7 +13,7 @@ impl DesktopRuntimeHostState {
         self.runtime
             .realtime_runtime()
             .get_users_via_cache(
-                vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint(),
                 user_ids,
             )
             .await
@@ -37,7 +37,7 @@ impl DesktopRuntimeHostState {
             .runtime
             .realtime_runtime()
             .get_user_via_cache(
-                vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint(),
                 user_id,
                 force,
                 dialog,

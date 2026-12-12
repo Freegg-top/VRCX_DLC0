@@ -190,7 +190,7 @@ pub(crate) fn build_remote_runtimes(
     // ConfigStore 端口（桌面宿主不直连 persistence）。
     .with_config_store(context.config_store());
     let vrchat_config = VrchatConfigRuntime::new(
-        vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT.into(),
+        vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint(),
         Arc::new(vrcx_0_outbound_adapters::VrchatConfigAdapter::new(
             Arc::clone(runtime.web_client()),
             vrchat_api,

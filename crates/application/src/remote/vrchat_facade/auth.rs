@@ -1,6 +1,6 @@
 use vrcx_0_application_core::Result;
 use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 use vrcx_0_vrchat_protocol::auth::{
     current_user_get_input, file_analysis_get_input, visits_get_input,
 };
@@ -12,7 +12,7 @@ impl VrchatRemoteFacade {
         self.execute(
             "app__vrchat_auth_current_user_get",
             "Getting current VRChat user.",
-            current_user_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into()),
+            current_user_get_input(default_vrchat_api_endpoint()),
             VrchatScope::Vrchat,
         )
         .await
@@ -22,7 +22,7 @@ impl VrchatRemoteFacade {
         self.execute(
             "app__vrchat_auth_visits_get",
             "Getting online visits.",
-            visits_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into()),
+            visits_get_input(default_vrchat_api_endpoint()),
             VrchatScope::Vrchat,
         )
         .await
@@ -34,12 +34,8 @@ impl VrchatRemoteFacade {
         version: i64,
         variant: String,
     ) -> Result<VrchatResponse> {
-        let (file_id, request) = file_analysis_get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
-            file_id,
-            version,
-            variant,
-        )?;
+        let (file_id, request) =
+            file_analysis_get_input(default_vrchat_api_endpoint(), file_id, version, variant)?;
         self.execute(
             "app__vrchat_auth_file_analysis_get",
             format!("Getting file analysis for {file_id}."),

@@ -8,7 +8,9 @@ use reqwest::header::{HeaderName, HeaderValue, CONTENT_TYPE, REFERER, USER_AGENT
 use reqwest::multipart::{Form, Part};
 use reqwest::redirect::Policy;
 use reqwest::{Client, Method, Proxy};
-use vrcx_0_core::vrchat_endpoints::{VRCHAT_CLOUD_ROOT_HOST, VRCHAT_SITE_HOST};
+use vrcx_0_core::vrchat_endpoints::{
+    demo_endpoint_override_host, VRCHAT_CLOUD_ROOT_HOST, VRCHAT_SITE_HOST,
+};
 use vrcx_0_core::{image_sniff::sniff_image_mime, proxy::with_remote_dns};
 
 pub type Result<T> = std::result::Result<T, WebClientError>;
@@ -173,6 +175,8 @@ fn is_vrchat_cookie_domain(domain: &str) -> bool {
         .to_ascii_lowercase();
     is_domain_or_subdomain(&domain, VRCHAT_SITE_HOST)
         || is_domain_or_subdomain(&domain, VRCHAT_CLOUD_ROOT_HOST)
+        // 仅调试版演示覆盖：环境变量指定的主机可保存 / 恢复 cookie（release 恒为 None）。
+        || demo_endpoint_override_host().is_some_and(|host| host == domain)
 }
 
 fn is_domain_or_subdomain(domain: &str, root: &str) -> bool {

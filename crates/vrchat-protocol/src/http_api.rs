@@ -10,8 +10,8 @@ use vrcx_0_contracts::vrchat_api::{VrchatRequest, VrchatRequestBody, VrchatScope
 pub use vrcx_0_core::text::normalize_text;
 pub use vrcx_0_core::vrchat_endpoints::normalize_vrchat_api_endpoint;
 use vrcx_0_core::vrchat_endpoints::{
-    VRCHAT_API_DEFAULT_ENDPOINT, VRCHAT_API_HOST, VRCHAT_FILES_HOST, VRCHAT_FILES_S3_HOST,
-    VRCHAT_FILES_S3_HOST_PREFIX,
+    demo_endpoint_override_host, VRCHAT_API_DEFAULT_ENDPOINT, VRCHAT_API_HOST, VRCHAT_FILES_HOST,
+    VRCHAT_FILES_S3_HOST, VRCHAT_FILES_S3_HOST_PREFIX,
 };
 
 use vrcx_0_contracts::{WebExecuteRequest, WebUploadMode};
@@ -200,15 +200,24 @@ pub fn build_web_execute_request(
 fn validated_vrchat_api_endpoint(endpoint: Option<&str>) -> Result<String, HttpApiError> {
     let endpoint = normalize_vrchat_api_endpoint(endpoint);
     let url = parse_http_url(&endpoint)?;
-    if url.scheme() != "https"
-        || url.host_str() != Some(VRCHAT_API_HOST)
-        || url.path().trim_end_matches('/') != "/api/1"
+    if !is_demo_endpoint_override(url.host_str())
+        && (url.scheme() != "https"
+            || url.host_str() != Some(VRCHAT_API_HOST)
+            || url.path().trim_end_matches('/') != "/api/1")
     {
         return Err(HttpApiError::Custom(format!(
             "VRChat API endpoint must be {VRCHAT_API_DEFAULT_ENDPOINT}."
         )));
     }
     Ok(endpoint)
+}
+
+/// 仅调试版演示覆盖：环境变量指定的主机放行（release 与未设环境变量时恒为 false）。
+fn is_demo_endpoint_override(host: Option<&str>) -> bool {
+    match demo_endpoint_override_host() {
+        Some(override_host) => host.is_some_and(|host| host.eq_ignore_ascii_case(&override_host)),
+        None => false,
+    }
 }
 
 fn value_as_query_strings(value: &Value, skip_empty_string: bool) -> Vec<String> {
@@ -255,6 +264,9 @@ fn parse_http_url(url: &str) -> Result<Url, HttpApiError> {
 }
 
 fn is_allowed_vrchat_media_upload_url(url: &Url) -> bool {
+    if is_demo_endpoint_override(url.host_str()) {
+        return matches!(url.scheme(), "https" | "http");
+    }
     if url.scheme() != "https" {
         return false;
     }

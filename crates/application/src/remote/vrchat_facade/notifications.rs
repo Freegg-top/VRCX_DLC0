@@ -1,6 +1,6 @@
 use vrcx_0_application_core::Result;
 use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::notifications::{
     boop_send_input, request_invite_photo_input, request_invite_send_input, RequestInviteRequest,
@@ -18,11 +18,8 @@ impl VrchatRemoteFacade {
         params: RequestInviteRequest,
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
-        let (receiver_user_id, request) = request_invite_send_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
-            receiver_user_id,
-            params,
-        )?;
+        let (receiver_user_id, request) =
+            request_invite_send_input(default_vrchat_api_endpoint(), receiver_user_id, params)?;
         self.execute_as(
             "app__vrchat_request_invite_send",
             format!("Sending invite request to {receiver_user_id}."),
@@ -42,7 +39,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (receiver_user_id, request) = request_invite_photo_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             receiver_user_id,
             params,
             image_data,
@@ -66,7 +63,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (user_id, request) = boop_send_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             user_id,
             emoji_id,
             inventory_item_id,

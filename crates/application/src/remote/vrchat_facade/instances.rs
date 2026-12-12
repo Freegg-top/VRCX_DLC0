@@ -2,7 +2,7 @@ use serde_json::Value;
 use vrcx_0_application_core::{RequestPacer, Result};
 use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
 use vrcx_0_core::json::RawJson;
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::instances::{
     active_instances_get_input, discover_instances_get_input, instance_announce_input,
@@ -27,7 +27,7 @@ impl VrchatRemoteFacade {
         instance_id: String,
     ) -> Result<VrchatResponse> {
         let (world_id, instance_id, request) =
-            instance_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), world_id, instance_id)?;
+            instance_get_input(default_vrchat_api_endpoint(), world_id, instance_id)?;
         self.execute(
             "app__vrchat_instance_get",
             format!("Getting instance {world_id}:{instance_id}."),
@@ -44,7 +44,7 @@ impl VrchatRemoteFacade {
         short_name: String,
     ) -> Result<VrchatResponse> {
         let (world_id, instance_id, request) = instance_short_name_get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             world_id,
             instance_id,
             short_name,
@@ -62,7 +62,7 @@ impl VrchatRemoteFacade {
         self.execute(
             "app__vrchat_instance_create",
             "Creating instance.",
-            instance_create_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), params)?,
+            instance_create_input(default_vrchat_api_endpoint(), params)?,
             VrchatScope::Vrchat,
         )
         .await
@@ -73,13 +73,13 @@ impl VrchatRemoteFacade {
             self.execute(
                 "app__vrchat_instance_create_options_get",
                 "Getting instance categories.",
-                instance_categories_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into()),
+                instance_categories_get_input(default_vrchat_api_endpoint()),
                 VrchatScope::Vrchat,
             ),
             self.execute(
                 "app__vrchat_instance_create_options_get",
                 "Getting instance vibes.",
-                instance_vibes_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into()),
+                instance_vibes_get_input(default_vrchat_api_endpoint()),
                 VrchatScope::Vrchat,
             ),
         )?;
@@ -97,7 +97,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (world_id, instance_id, request) = instance_self_invite_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             world_id,
             instance_id,
             short_name,
@@ -118,7 +118,7 @@ impl VrchatRemoteFacade {
         hard_close: bool,
     ) -> Result<VrchatResponse> {
         let (location, request) =
-            instance_close_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), location, hard_close)?;
+            instance_close_input(default_vrchat_api_endpoint(), location, hard_close)?;
         self.execute(
             "app__vrchat_instance_close",
             format!("Closing instance {location}."),
@@ -139,7 +139,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (location, request) =
-            instance_announce_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), location, params)?;
+            instance_announce_input(default_vrchat_api_endpoint(), location, params)?;
         self.execute_as(
             "app__vrchat_instance_announce",
             format!("Sending an announcement to instance {location}."),
@@ -156,7 +156,7 @@ impl VrchatRemoteFacade {
         calendar_entry_id: Option<String>,
     ) -> Result<VrchatResponse> {
         let (location, request) = instance_calendar_link_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             location,
             calendar_entry_id,
         )?;
@@ -174,11 +174,8 @@ impl VrchatRemoteFacade {
         location: String,
         display_name: Option<String>,
     ) -> Result<VrchatResponse> {
-        let (location, request) = instance_display_name_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
-            location,
-            display_name,
-        )?;
+        let (location, request) =
+            instance_display_name_input(default_vrchat_api_endpoint(), location, display_name)?;
         self.execute(
             "app__vrchat_instance_display_name_set",
             format!("Renaming instance {location}."),
@@ -192,7 +189,7 @@ impl VrchatRemoteFacade {
         self.execute(
             "app__vrchat_instance_count_get",
             "Getting the active instance count.",
-            instance_count_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into()),
+            instance_count_get_input(default_vrchat_api_endpoint()),
             VrchatScope::Vrchat,
         )
         .await
@@ -205,7 +202,7 @@ impl VrchatRemoteFacade {
                 "app__vrchat_instances_active_get",
                 format!("Getting active instances from offset {offset}."),
                 active_instances_get_input(
-                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                    default_vrchat_api_endpoint(),
                     INSTANCE_LIST_PAGE_SIZE,
                     offset,
                 ),
@@ -227,7 +224,7 @@ impl VrchatRemoteFacade {
                 "app__vrchat_instances_discover_get",
                 "Discovering instances.",
                 discover_instances_get_input(
-                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                    default_vrchat_api_endpoint(),
                     INSTANCE_LIST_PAGE_SIZE,
                 ),
                 VrchatScope::Vrchat,

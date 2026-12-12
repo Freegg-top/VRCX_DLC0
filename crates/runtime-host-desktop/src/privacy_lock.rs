@@ -19,7 +19,7 @@ use vrcx_0_contracts::vrchat_api::VrchatRequest;
 use vrcx_0_contracts::vrchat_api::{vrchat_response, VrchatResponse, VrchatScope};
 use vrcx_0_contracts::RuntimeEventPayload;
 use vrcx_0_core::json::JsonExt;
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 use vrcx_0_vrchat_client::web_client::WebClient as VrchatWebClient;
 use vrcx_0_vrchat_protocol::auth::device_login::interpret_device_code_response;
 use vrcx_0_vrchat_protocol::auth::login::{interpret_login_config_response, VrchatLoginStep};
@@ -290,7 +290,7 @@ impl PrivacyLockRuntime {
             || {
                 let client = Arc::clone(&client);
                 let input = device_status_input(
-                    VRCHAT_API_DEFAULT_ENDPOINT.into(),
+                    default_vrchat_api_endpoint(),
                     verification.device_code.clone(),
                 );
                 async move { execute(&client, input).await }
@@ -300,7 +300,7 @@ impl PrivacyLockRuntime {
         match outcome {
             DeviceApprovalOutcome::Approved => {
                 let approved_user_id = approved_user_id(&client).await;
-                let _ = execute(&client, logout_input(VRCHAT_API_DEFAULT_ENDPOINT.into())).await;
+                let _ = execute(&client, logout_input(default_vrchat_api_endpoint())).await;
                 match approved_user_id {
                     Ok(user_id) => self.clear_after_device_verification(&user_id),
                     Err(reason) => Ok(PrivacyLockOutcome::DeviceFailed { reason }),
@@ -402,22 +402,18 @@ async fn request_device_authorization(
     vrcx_0_vrchat_protocol::auth::device_login::VrchatDeviceAuthorization,
     String,
 > {
-    let config = execute(client, config_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into())).await?;
+    let config = execute(client, config_get_input(default_vrchat_api_endpoint())).await?;
     if let Some(VrchatLoginStep::Failed { reason, .. }) = interpret_login_config_response(&config) {
         return Err(reason);
     }
-    let response = execute(
-        client,
-        device_code_input(VRCHAT_API_DEFAULT_ENDPOINT.into()),
-    )
-    .await?;
+    let response = execute(client, device_code_input(default_vrchat_api_endpoint())).await?;
     interpret_device_code_response(&response)
 }
 
 async fn approved_user_id(client: &VrchatWebClient) -> std::result::Result<String, String> {
     let response = execute(
         client,
-        current_user_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into()),
+        current_user_get_input(default_vrchat_api_endpoint()),
     )
     .await?;
     if response.status != 200 {

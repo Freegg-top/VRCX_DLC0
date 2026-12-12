@@ -7,7 +7,8 @@ use bytes::Bytes;
 use reqwest::Client;
 use vrcx_0_core::proxy::with_remote_dns;
 use vrcx_0_core::vrchat_endpoints::{
-    VRCHAT_API_HOST, VRCHAT_ASSETS_HOST, VRCHAT_FILES_HOST, VRCHAT_LEGACY_CLOUDFRONT_HOST,
+    demo_endpoint_override_host, VRCHAT_API_HOST, VRCHAT_ASSETS_HOST, VRCHAT_FILES_HOST,
+    VRCHAT_LEGACY_CLOUDFRONT_HOST,
 };
 
 pub type Result<T> = std::result::Result<T, ImageFetchError>;
@@ -61,6 +62,10 @@ impl ImageFetcher {
         hosts.insert(VRCHAT_FILES_HOST.into());
         hosts.insert(VRCHAT_LEGACY_CLOUDFRONT_HOST.into());
         hosts.insert(VRCHAT_ASSETS_HOST.into());
+        // 仅调试版演示覆盖：放行环境变量指定的主机（release 恒为 None）。
+        if let Some(host) = demo_endpoint_override_host() {
+            hosts.insert(host);
+        }
 
         Ok(Self {
             client,

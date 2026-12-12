@@ -1,6 +1,6 @@
 use vrcx_0_application_core::Result;
 use vrcx_0_contracts::vrchat_api::{VrchatRequest, VrchatResponse, VrchatScope};
-use vrcx_0_core::vrchat_endpoints::VRCHAT_API_DEFAULT_ENDPOINT;
+use vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint;
 use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::media::{
     asset_upload_input, avatar_gallery_image_upload_input, cosmetics_index_get_input,
@@ -30,7 +30,7 @@ impl VrchatRemoteFacade {
         self.execute_as(
             "app__vrchat_media_files_get",
             "Getting media files.",
-            files_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), params),
+            files_get_input(default_vrchat_api_endpoint(), params),
             VrchatScope::VrchatMedia,
             acting_user_id,
         )
@@ -43,7 +43,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let detail = format!("Deleting media file {file_id}.");
-        let request = file_delete_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), file_id)?;
+        let request = file_delete_input(default_vrchat_api_endpoint(), file_id)?;
         self.execute_as(
             "app__vrchat_media_file_delete",
             detail,
@@ -60,8 +60,7 @@ impl VrchatRemoteFacade {
         file_ids: Vec<String>,
     ) -> Result<VrchatResponse> {
         let detail = format!("Reordering avatar gallery {avatar_id}.");
-        let request =
-            gallery_file_order_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), avatar_id, file_ids)?;
+        let request = gallery_file_order_input(default_vrchat_api_endpoint(), avatar_id, file_ids)?;
         self.execute(
             "app__vrchat_media_avatar_gallery_order_set",
             detail,
@@ -76,12 +75,8 @@ impl VrchatRemoteFacade {
         image_data: String,
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
-        let request = tagged_image_upload_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
-            image_data,
-            "gallery",
-            false,
-        )?;
+        let request =
+            tagged_image_upload_input(default_vrchat_api_endpoint(), image_data, "gallery", false)?;
         self.execute_media_upload_as(
             "app__vrchat_media_gallery_image_upload",
             "Uploading gallery image.",
@@ -97,7 +92,7 @@ impl VrchatRemoteFacade {
         avatar_id: String,
     ) -> Result<VrchatResponse> {
         let request = avatar_gallery_image_upload_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             image_data,
             avatar_id,
         )?;
@@ -114,12 +109,8 @@ impl VrchatRemoteFacade {
         image_data: String,
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
-        let request = tagged_image_upload_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
-            image_data,
-            "icon",
-            true,
-        )?;
+        let request =
+            tagged_image_upload_input(default_vrchat_api_endpoint(), image_data, "icon", true)?;
         self.execute_media_upload_as(
             "app__vrchat_media_vrc_plus_icon_upload",
             "Uploading VRC+ icon.",
@@ -136,7 +127,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let request = image_upload_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             "file/image",
             image_data,
             params,
@@ -156,7 +147,7 @@ impl VrchatRemoteFacade {
         image_data: String,
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
-        let request = sticker_upload_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), image_data)?;
+        let request = sticker_upload_input(default_vrchat_api_endpoint(), image_data)?;
         self.execute_media_upload_as(
             "app__vrchat_media_sticker_upload",
             "Uploading sticker.",
@@ -174,7 +165,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let request = print_upload_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             image_data,
             crop_white_border,
             params,
@@ -194,7 +185,7 @@ impl VrchatRemoteFacade {
     ) -> Result<VrchatResponse> {
         // 动作身份在请求体里（`assetKind` 内部标签枚举）：缺省 / 同活跃账号 → 主会话。
         let acting_user_id = input.acting_user_id().cloned();
-        let (asset_kind, request) = asset_upload_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), input)?;
+        let (asset_kind, request) = asset_upload_input(default_vrchat_api_endpoint(), input)?;
         self.execute_media_upload_as(
             "app__vrchat_media_asset_upload",
             format!("Uploading media asset {asset_kind}."),
@@ -211,7 +202,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let detail = format!("Getting prints for user {user_id}.");
-        let request = prints_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), user_id, n)?;
+        let request = prints_get_input(default_vrchat_api_endpoint(), user_id, n)?;
         self.execute_as(
             "app__vrchat_media_prints_get",
             detail,
@@ -228,7 +219,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let detail = format!("Getting print {print_id}.");
-        let request = print_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), print_id)?;
+        let request = print_get_input(default_vrchat_api_endpoint(), print_id)?;
         self.execute_as(
             "app__vrchat_media_print_get",
             detail,
@@ -248,7 +239,7 @@ impl VrchatRemoteFacade {
         let owner = self.owner_user_id(acting_user_id);
         ensure_print_deletable(self.prints.as_ref(), &owner, &print_id)?;
         let detail = format!("Deleting print {print_id}.");
-        let request = print_delete_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), print_id)?;
+        let request = print_delete_input(default_vrchat_api_endpoint(), print_id)?;
         self.execute_as(
             "app__vrchat_media_print_delete",
             detail,
@@ -286,7 +277,7 @@ impl VrchatRemoteFacade {
         self.execute_as(
             "app__vrchat_media_inventory_items_get",
             "Getting inventory items.",
-            inventory_items_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), params),
+            inventory_items_get_input(default_vrchat_api_endpoint(), params),
             VrchatScope::VrchatMedia,
             acting_user_id,
         )
@@ -299,10 +290,8 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let detail = format!("Getting inventory template {inventory_template_id}.");
-        let request = inventory_template_get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
-            inventory_template_id,
-        )?;
+        let request =
+            inventory_template_get_input(default_vrchat_api_endpoint(), inventory_template_id)?;
         self.execute_as(
             "app__vrchat_media_inventory_template_get",
             detail,
@@ -321,7 +310,7 @@ impl VrchatRemoteFacade {
         self.execute_as(
             "app__vrchat_media_cosmetics_index_get",
             format!("Getting {} cosmetics.", item_type.as_str()),
-            cosmetics_index_get_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), item_type),
+            cosmetics_index_get_input(default_vrchat_api_endpoint(), item_type),
             VrchatScope::VrchatMedia,
             acting_user_id,
         )
@@ -335,11 +324,8 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let detail = format!("Equipping profile decoration {inventory_id}.");
-        let request = inventory_item_equip_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
-            inventory_id,
-            equip_slot,
-        )?;
+        let request =
+            inventory_item_equip_input(default_vrchat_api_endpoint(), inventory_id, equip_slot)?;
         self.execute_as(
             "app__vrchat_media_profile_decoration_equip",
             detail,
@@ -359,7 +345,7 @@ impl VrchatRemoteFacade {
             "Unequipping profile decoration slot {}.",
             equip_slot.as_str()
         );
-        let request = inventory_slot_unequip_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), equip_slot)?;
+        let request = inventory_slot_unequip_input(default_vrchat_api_endpoint(), equip_slot)?;
         self.execute_as(
             "app__vrchat_media_profile_decoration_unequip",
             detail,
@@ -377,11 +363,8 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let detail = format!("Getting inventory item {inventory_id}.");
-        let request = user_inventory_item_get_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
-            user_id,
-            inventory_id,
-        )?;
+        let request =
+            user_inventory_item_get_input(default_vrchat_api_endpoint(), user_id, inventory_id)?;
         self.execute_as(
             "app__vrchat_media_user_inventory_item_get",
             detail,
@@ -400,7 +383,7 @@ impl VrchatRemoteFacade {
     ) -> Result<VrchatResponse> {
         let detail = format!("Updating inventory item {inventory_id}.");
         let request = inventory_item_update_input(
-            VRCHAT_API_DEFAULT_ENDPOINT.into(),
+            default_vrchat_api_endpoint(),
             inventory_id,
             InventoryItemUpdateRequest {
                 is_archived: params.is_archived,
@@ -422,8 +405,7 @@ impl VrchatRemoteFacade {
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let detail = format!("Consuming inventory bundle {inventory_id}.");
-        let request =
-            inventory_bundle_consume_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), inventory_id)?;
+        let request = inventory_bundle_consume_input(default_vrchat_api_endpoint(), inventory_id)?;
         self.execute_as(
             "app__vrchat_media_inventory_bundle_consume",
             detail,
@@ -439,7 +421,7 @@ impl VrchatRemoteFacade {
         code: String,
         acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
-        let request = reward_redeem_input(VRCHAT_API_DEFAULT_ENDPOINT.into(), code)?;
+        let request = reward_redeem_input(default_vrchat_api_endpoint(), code)?;
         self.execute_as(
             "app__vrchat_media_reward_redeem",
             "Redeeming reward.",

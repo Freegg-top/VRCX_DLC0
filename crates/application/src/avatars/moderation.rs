@@ -6,7 +6,7 @@ use std::time::Duration;
 use moka::future::Cache;
 use vrcx_0_application_core::{RuntimeAuthScope, RuntimeAuthScopeSnapshot};
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
-use vrcx_0_core::vrchat_endpoints::{normalize_vrchat_api_endpoint, VRCHAT_API_DEFAULT_ENDPOINT};
+use vrcx_0_core::vrchat_endpoints::{default_vrchat_api_endpoint, normalize_vrchat_api_endpoint};
 
 use crate::scope_gate::ScopeGate;
 use vrcx_0_application_core::{Error, Result};
@@ -103,10 +103,8 @@ pub async fn get_avatar_moderations(
     let detail = detail.into();
     let scope = deps.auth_scope.snapshot();
     if !scope.active || scope.current_user_id.trim().is_empty() {
-        return deps
-            .remote
-            .moderations(VRCHAT_API_DEFAULT_ENDPOINT, command, &detail)
-            .await;
+        let endpoint = default_vrchat_api_endpoint();
+        return deps.remote.moderations(&endpoint, command, &detail).await;
     }
     let key = runtime.cache_key(&scope);
     let request_endpoint = scope.endpoint.clone();
