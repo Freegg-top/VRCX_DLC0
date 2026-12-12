@@ -18,7 +18,7 @@ const DLLS = [
     'msvcp140_codecvt_ids.dll'
 ];
 
-const systemRoot = process.env.SystemRoot || 'C:\Windows';
+const systemRoot = process.env.SystemRoot || 'C:\\Windows';
 const source = path.join(systemRoot, 'System32');
 const target = path.join(
     import.meta.dirname,

@@ -21,8 +21,7 @@ vi.mock('react-easy-crop/react-easy-crop.css', () => ({}));
 vi.mock('react-easy-crop', async () => {
     const R = await import('react');
     return {
-        default: (props: { image?: string }) =>
-            R.createElement('div', { 'data-testid': 'easy-crop' })
+        default: () => R.createElement('div', { 'data-testid': 'easy-crop' })
     };
 });
 

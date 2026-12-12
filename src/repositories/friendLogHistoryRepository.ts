@@ -3,7 +3,6 @@ import {
     commands,
     type FriendLogHistoryCursor,
     type FriendLogHistoryEntryInput,
-    type FriendLogHistoryQueryInput,
     type FriendLogHistoryRowOutput
 } from '@/platform/tauri/bindings';
 import { callWithOwnerScope } from '@/shared/accounts/ownerDataScope';

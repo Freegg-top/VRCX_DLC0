@@ -415,7 +415,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     gameLogDisabled: false,
     feedPersistenceDisabled: false,
     avatarAutoCleanup: 'Off',
-    anonymousUsageTelemetry: true,
+    anonymousUsageTelemetry: false,
     udonExceptionLogging: false,
     logResourceLoad: false,
     autoLoginDelayEnabled: false,

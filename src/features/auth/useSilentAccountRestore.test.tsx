@@ -153,7 +153,7 @@ describe('useSilentAccountRestore（启动静默恢复）', () => {
         // 用户把所有账号设为离线：currentUserId 清空、会话投影置空，
         // 但投影 revision 走过非零——这是常态而非掉线，静默恢复不应补登录
         //（否则轮换链会取消它并弹出英文取消提示）。
-        useRuntimeStore.setState((state) => ({
+        useRuntimeStore.setState(() => ({
             authenticatedSession: {
                 revision: 3,
                 session: null

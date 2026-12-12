@@ -368,7 +368,7 @@ export async function loadPreferenceSnapshot() {
         configRepository.getBool('gameLogDisabled', false),
         configRepository.getBool('feedPersistenceDisabled', false),
         configRepository.getString('avatarAutoCleanup', 'Off'),
-        configRepository.getBool('anonymousUsageTelemetry', true),
+        configRepository.getBool('anonymousUsageTelemetry', false),
         configRepository.getBool('udonExceptionLogging', false),
         configRepository.getBool('logResourceLoad', false),
         configRepository.getBool('autoLoginDelayEnabled', false),

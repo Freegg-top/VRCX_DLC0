@@ -161,7 +161,7 @@ export const ConfigKeys = defineConfigKeys({
     gameLogDisabled: { type: 'bool', default: false },
     feedPersistenceDisabled: { type: 'bool', default: false },
     avatarAutoCleanup: { type: 'string', default: 'Off' },
-    anonymousUsageTelemetry: { type: 'bool', default: true },
+    anonymousUsageTelemetry: { type: 'bool', default: false },
     userGeneratedContentPath: { type: 'string', default: '' },
     logResourceLoad: { type: 'bool', default: false },
     udonExceptionLogging: { type: 'bool', default: false },
