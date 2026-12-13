@@ -118,11 +118,13 @@ const appRoutes: RouteObject[] = [
 ];
 
 function AppRoutes() {
-    const { pathname } = useLocation();
+    const { pathname, search } = useLocation();
     const routes = useRoutes(appRoutes);
     return (
         <RouteErrorBoundary
-            resetKey={pathname}
+            // search 也算进 resetKey：同一路由内只改查询参数（例如 /feed 的
+            // feedView / 用户范围）时同样要让崩溃态复位，否则只能整窗重载。
+            resetKey={pathname + search}
             fallback={<RouteErrorFallback />}
         >
             {routes}

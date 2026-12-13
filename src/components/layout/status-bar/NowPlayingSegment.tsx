@@ -30,9 +30,7 @@ export function NowPlayingSegment() {
     return (
         <StatusSegment
             visible={Boolean(url)}
-            icon={
-                <StateIcon className="text-content-tertiary size-3 shrink-0" />
-            }
+            icon={<StateIcon className="text-foreground size-3 shrink-0" />}
             label={t('status_bar.now_playing')}
             value={name || url}
             tooltip={

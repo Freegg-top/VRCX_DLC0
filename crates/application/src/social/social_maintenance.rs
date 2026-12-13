@@ -5,6 +5,16 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
+/// 后台维护循环的进程级暂停闸门（移动端前后台切换用）。
+///
+/// 移动壳在窗口失焦 / `Activity.onPause` 时置位，回前台复位；循环每轮检查一次，
+/// 暂停期间只睡眠、不执行任何刷新动作。桌面宿主从不调用这里，标志恒为 `false`，
+/// 维护循环与改动前完全一致。
+///
+/// 恢复后不会额外补动作：所有 `next_*` 排期时间在暂停期间保持不动，回到前台时
+/// 它们已经过期，下一轮 `plan()` 自然把整批刷新跑一遍——这就是「回前台补一次」。
+static BACKGROUND_SUSPENDED: AtomicBool = AtomicBool::new(false);
+
 use futures_util::future::BoxFuture;
 use vrcx_0_application_core::{
     RuntimeBackgroundJobs, RuntimeOperationStatus, TaskSpawnOutcome, TaskSupervisor,
@@ -22,6 +32,10 @@ pub const BACKGROUND_PRINT_CLEANUP_JOB: &str = "printAutoCleanup";
 pub const BACKGROUND_PROFILE_BIO_SCAN_JOB: &str = "backgroundProfileBioScan";
 pub const BACKGROUND_WATCHED_USER_REFRESH_JOB: &str = "backgroundWatchedUserRefresh";
 pub const BACKGROUND_WATCHED_MUTUAL_REFRESH_JOB: &str = "backgroundWatchedMutualRefresh";
+/// 好友 mutual（共同好友）周期同步（MutualFriendshipStart/End/MutualOptOut）。
+pub const BACKGROUND_FRIEND_MUTUAL_SYNC_JOB: &str = "backgroundFriendMutualSync";
+/// 好友 + 关注玩家的群组变更轮询（专用端点 `users/{id}/groups`）。
+pub const BACKGROUND_GROUP_CHANGE_REFRESH_JOB: &str = "backgroundGroupChangeRefresh";
 /// 多账号温备同步（非活跃账号好友名册 + 通知）。
 pub const BACKGROUND_WARM_ACCOUNT_SYNC_JOB: &str = "backgroundWarmAccountSync";
 /// 多账号第二实时通道生命周期对账（非活跃账号的独立 WS 开关）。
@@ -38,6 +52,23 @@ pub const BACKGROUND_WATCHED_USER_CADENCE_SECONDS: u64 = 90;
 /// 关注玩家共同好友比对周期：mutual 端点是 429 重灾区，低频访问
 /// （原版 30min 最旧优先、限速 1 人/秒；关注列表通常 <20 人）。
 pub const BACKGROUND_WATCHED_MUTUAL_CADENCE_SECONDS: u64 = 15 * 60;
+/// 好友 mutual 同步的**兜底**周期（只在配置缺失时作为任务面板展示用；
+/// 实际节奏由 `mutualSyncIntervalMinutes` 配置驱动，0 = 关闭，默认 5 分钟）。
+pub const BACKGROUND_FRIEND_MUTUAL_SYNC_CADENCE_SECONDS: u64 = 5 * 60;
+/// 群组变更轮询周期（桌面与 `vrcx_0_application_realtime::GROUP_CHANGE_CADENCE_SECONDS`
+/// 同值；这里独立声明，避免 application 反向依赖 application-realtime）。
+///
+/// 安卓默认 15 分钟：这一轮是 1 人/秒串行扫全部好友，好友一多一轮本身就要几分钟，
+/// 5 分钟周期等于「一轮接一轮不喘气」——手机上持续 1 请求/秒太费电也容易撞限流。
+/// 15 分钟让两轮之间有空闲；桌面保持 5 分钟不变（原版行为）。
+pub const BACKGROUND_GROUP_CHANGE_CADENCE_SECONDS: u64 = if cfg!(target_os = "android") {
+    15 * 60
+} else {
+    5 * 60
+};
+/// 登录后先让主会话稳定下来，再开始第一轮群组变更轮询（对齐原版
+/// `nextGroupChangePoll = 300`：避免登录瞬间 1 人/秒扫全好友）。
+const BACKGROUND_GROUP_CHANGE_INITIAL_DELAY_SECONDS: u64 = 5 * 60;
 /// 温备同步周期：非活跃账号的数据按分钟~小时级保持新鲜；15 分钟起步。
 pub const BACKGROUND_WARM_ACCOUNT_SYNC_CADENCE_SECONDS: u64 = 15 * 60;
 /// 第二实时通道对账周期：登录后拉起已开启的通道、停掉已关闭/已变活跃的通道。
@@ -73,8 +104,23 @@ pub trait SocialMaintenanceActions: Send + Sync {
     /// 轮询关注的非好友玩家档案，把变化写进动态流。
     fn refresh_watched_users(&self) -> BoxFuture<'_, ()>;
 
+    /// 好友 + 关注玩家的群组变更轮询（专用端点 `users/{id}/groups`，
+    /// 1 人/秒、429 熔断、24h 同键去重）。实现侧必须自行 spawn，
+    /// 不能在维护循环里同步跑完（好友多时一轮要几十秒）。
+    fn refresh_group_changes(&self) -> BoxFuture<'_, ()>;
+
     /// 低频比对关注玩家与我的好友名册，把新成为的共同好友写进动态流。
     fn refresh_watched_user_mutuals(&self) -> BoxFuture<'_, ()>;
+
+    /// 好友 mutual 同步间隔（`mutualSyncIntervalMinutes`）：`None` = 关闭。
+    ///
+    /// 策略在宿主侧决定（读配置），维护循环只按返回的间隔排期，因此运行期
+    /// 改配置在下一轮 plan 就生效，不需要重启。
+    fn mutual_sync_interval(&self) -> Option<Duration>;
+
+    /// 按「最旧优先」抓一批我的好友的 mutual 列表，把成为/解除/关闭展示
+    /// 写进动态流（VRCX_DLC 原版 mutualSyncCoordinator 语义）。
+    fn refresh_friend_mutuals(&self, interval: Duration) -> BoxFuture<'_, ()>;
 
     /// 温备同步：非活跃账号的好友名册 + 通知（隔离客户端，不碰主会话）。
     fn refresh_warm_accounts(&self) -> BoxFuture<'_, ()>;
@@ -97,7 +143,9 @@ struct SocialMaintenanceTickPlan {
     refresh_social_baseline: bool,
     refresh_moderation: bool,
     refresh_watched_users: bool,
+    refresh_group_changes: bool,
     refresh_watched_user_mutuals: bool,
+    refresh_friend_mutuals: bool,
     refresh_warm_accounts: bool,
     reconcile_account_realtime: bool,
     schedule_print_cleanup: bool,
@@ -114,7 +162,11 @@ struct SocialMaintenanceSchedule {
     next_social: Instant,
     next_moderation: Instant,
     next_watched_users: Instant,
+    next_group_changes: Instant,
     next_watched_user_mutuals: Instant,
+    next_friend_mutuals: Instant,
+    /// 好友 mutual 同步间隔；`None` = 关闭（配置 `mutualSyncIntervalMinutes` = 0）。
+    mutual_sync_interval: Option<Duration>,
     next_warm_accounts: Instant,
     next_account_realtime: Instant,
     next_print_cleanup: Instant,
@@ -137,7 +189,11 @@ impl SocialMaintenanceSchedule {
             next_social: now + Duration::from_secs(BACKGROUND_SOCIAL_BASELINE_CADENCE_SECONDS),
             next_moderation: now,
             next_watched_users: now,
+            next_group_changes: now
+                + Duration::from_secs(BACKGROUND_GROUP_CHANGE_INITIAL_DELAY_SECONDS),
             next_watched_user_mutuals: now,
+            next_friend_mutuals: now,
+            mutual_sync_interval: None,
             next_warm_accounts: now
                 + Duration::from_secs(BACKGROUND_WARM_ACCOUNT_SYNC_INITIAL_DELAY_SECONDS),
             next_account_realtime: now,
@@ -163,7 +219,10 @@ impl SocialMaintenanceSchedule {
                 now + Duration::from_secs(BACKGROUND_SOCIAL_BASELINE_CADENCE_SECONDS);
             self.next_moderation = now;
             self.next_watched_users = now;
+            self.next_group_changes =
+                now + Duration::from_secs(BACKGROUND_GROUP_CHANGE_INITIAL_DELAY_SECONDS);
             self.next_watched_user_mutuals = now;
+            self.next_friend_mutuals = now;
             self.next_warm_accounts =
                 now + Duration::from_secs(BACKGROUND_WARM_ACCOUNT_SYNC_INITIAL_DELAY_SECONDS);
             self.next_account_realtime = now;
@@ -207,11 +266,34 @@ impl SocialMaintenanceSchedule {
             self.next_watched_users =
                 now + Duration::from_secs(BACKGROUND_WATCHED_USER_CADENCE_SECONDS);
         }
+        let refresh_group_changes = now >= self.next_group_changes;
+        if refresh_group_changes {
+            self.next_group_changes =
+                now + Duration::from_secs(BACKGROUND_GROUP_CHANGE_CADENCE_SECONDS);
+        }
         let refresh_watched_user_mutuals = now >= self.next_watched_user_mutuals;
         if refresh_watched_user_mutuals {
             self.next_watched_user_mutuals =
                 now + Duration::from_secs(BACKGROUND_WATCHED_MUTUAL_CADENCE_SECONDS);
         }
+        // 好友 mutual 同步：节奏由配置决定（0 = 关闭）。关闭时把下次时间钉在
+        // 「现在」，重新打开后第一轮立刻可跑。
+        let refresh_friend_mutuals = match self.mutual_sync_interval {
+            None => {
+                self.next_friend_mutuals = now;
+                false
+            }
+            Some(interval) => {
+                // 间隔被调小时不让旧排期拖长等待：下次时间最多 now + interval
+                //（用户把 30 分钟调到 5 分钟后，最长只需再等 5 分钟）。
+                self.next_friend_mutuals = self.next_friend_mutuals.min(now + interval);
+                let due = now >= self.next_friend_mutuals;
+                if due {
+                    self.next_friend_mutuals = now + interval;
+                }
+                due
+            }
+        };
         let refresh_warm_accounts = now >= self.next_warm_accounts;
         if refresh_warm_accounts {
             self.next_warm_accounts =
@@ -241,7 +323,9 @@ impl SocialMaintenanceSchedule {
             refresh_social_baseline,
             refresh_moderation,
             refresh_watched_users,
+            refresh_group_changes,
             refresh_watched_user_mutuals,
+            refresh_friend_mutuals,
             refresh_warm_accounts,
             reconcile_account_realtime,
             schedule_print_cleanup,
@@ -251,6 +335,15 @@ impl SocialMaintenanceSchedule {
 
     fn mark_favorite_groups_initialized(&mut self) {
         self.favorite_groups_initialized = true;
+    }
+
+    /// 更新好友 mutual 同步间隔（每轮 plan 前由宿主读取配置后调用）。
+    ///
+    /// 从关闭切到开启时把下次时间钉在 `Instant::now()` 之前的值不变——plan
+    /// 里 `None` 分支每次都会把 `next_friend_mutuals` 钉在当轮 now，因此重新
+    /// 打开后的第一轮立刻可跑。
+    fn set_mutual_sync_interval(&mut self, interval: Option<Duration>) {
+        self.mutual_sync_interval = interval.filter(|interval| !interval.is_zero());
     }
 }
 
@@ -273,6 +366,26 @@ impl SocialMaintenanceRuntime {
             tasks,
             running: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// 暂停 / 恢复后台维护循环（进程级，移动端前后台切换用）。
+    ///
+    /// 暂停只影响维护循环（好友 / 群组 / 温备等周期刷新），不碰主实时 WS、
+    /// 数据库写入或前端命令；恢复后过期排期会在下一轮自然补跑。
+    /// 桌面宿主从不调用，标志恒为 `false`，行为与改动前一致。
+    pub fn set_maintenance_suspended(suspended: bool) {
+        if BACKGROUND_SUSPENDED.swap(suspended, Ordering::AcqRel) != suspended {
+            tracing::info!(
+                suspended,
+                "social maintenance loop {}",
+                if suspended { "paused" } else { "resumed" }
+            );
+        }
+    }
+
+    /// 维护循环当前是否处于暂停（移动端后台）。
+    pub fn maintenance_suspended() -> bool {
+        BACKGROUND_SUSPENDED.load(Ordering::Acquire)
     }
 
     /// 启动常驻维护循环（幂等：已运行时为无操作）。
@@ -308,6 +421,11 @@ impl SocialMaintenanceRuntime {
             );
 
             while !stop_token.is_stop_requested() {
+                // 移动端退到后台：只睡眠不动作（排期时间原地不动，恢复后自然补跑）。
+                if Self::maintenance_suspended() {
+                    tokio::time::sleep(SOCIAL_MAINTENANCE_SLEEP_CHUNK).await;
+                    continue;
+                }
                 let Some(scope_key) = actions.active_scope_key() else {
                     // 没有会话（空壳启动 / 登录切换中 / 登出）：常驻等待，
                     // 不退出。旧实现在这里 break——前端登录先用
@@ -320,6 +438,8 @@ impl SocialMaintenanceRuntime {
                 };
 
                 let notification_group_ids = actions.group_instance_notification_group_ids();
+                let mutual_sync_interval = actions.mutual_sync_interval();
+                schedule.set_mutual_sync_interval(mutual_sync_interval);
                 let plan = schedule.plan(Instant::now(), scope_key, notification_group_ids.clone());
                 if plan.reset_scope_state {
                     favorite_friend_groups_by_key.clear();
@@ -352,8 +472,16 @@ impl SocialMaintenanceRuntime {
                 if plan.refresh_watched_users {
                     actions.refresh_watched_users().await;
                 }
+                if plan.refresh_group_changes {
+                    actions.refresh_group_changes().await;
+                }
                 if plan.refresh_watched_user_mutuals {
                     actions.refresh_watched_user_mutuals().await;
+                }
+                if plan.refresh_friend_mutuals {
+                    if let Some(interval) = mutual_sync_interval {
+                        actions.refresh_friend_mutuals(interval).await;
+                    }
                 }
                 if plan.refresh_warm_accounts {
                     actions.refresh_warm_accounts().await;
@@ -421,9 +549,19 @@ fn register_social_maintenance_jobs(background_jobs: &RuntimeBackgroundJobs) {
             "Background watched user refresh is scheduled.",
         ),
         (
+            BACKGROUND_GROUP_CHANGE_REFRESH_JOB,
+            BACKGROUND_GROUP_CHANGE_CADENCE_SECONDS,
+            "Background group change refresh is scheduled.",
+        ),
+        (
             BACKGROUND_WATCHED_MUTUAL_REFRESH_JOB,
             BACKGROUND_WATCHED_MUTUAL_CADENCE_SECONDS,
             "Background watched user mutual refresh is scheduled.",
+        ),
+        (
+            BACKGROUND_FRIEND_MUTUAL_SYNC_JOB,
+            BACKGROUND_FRIEND_MUTUAL_SYNC_CADENCE_SECONDS,
+            "Background friend mutual sync is scheduled.",
         ),
         (
             BACKGROUND_WARM_ACCOUNT_SYNC_JOB,
@@ -483,8 +621,16 @@ fn mark_social_maintenance_jobs_stopped(background_jobs: &RuntimeBackgroundJobs)
             "Background watched user refresh stopped.",
         ),
         (
+            BACKGROUND_GROUP_CHANGE_REFRESH_JOB,
+            "Background group change refresh stopped.",
+        ),
+        (
             BACKGROUND_WATCHED_MUTUAL_REFRESH_JOB,
             "Background watched user mutual refresh stopped.",
+        ),
+        (
+            BACKGROUND_FRIEND_MUTUAL_SYNC_JOB,
+            "Background friend mutual sync stopped.",
         ),
         (
             BACKGROUND_WARM_ACCOUNT_SYNC_JOB,
@@ -625,6 +771,58 @@ mod tests {
     }
 
     #[test]
+    fn group_change_refresh_waits_for_the_initial_delay_then_keeps_its_own_cadence() {
+        let now = Instant::now();
+        let mut schedule = SocialMaintenanceSchedule::new(now, "scope-a".into(), Vec::new());
+        // 登录后先等 5 分钟再跑第一轮（对齐原版 nextGroupChangePoll = 300）。
+        assert!(
+            !schedule
+                .plan(now, "scope-a".into(), Vec::new())
+                .refresh_group_changes
+        );
+        assert!(
+            !schedule
+                .plan(
+                    now + Duration::from_secs(BACKGROUND_GROUP_CHANGE_INITIAL_DELAY_SECONDS - 1),
+                    "scope-a".into(),
+                    Vec::new()
+                )
+                .refresh_group_changes
+        );
+        assert!(
+            schedule
+                .plan(
+                    now + Duration::from_secs(BACKGROUND_GROUP_CHANGE_INITIAL_DELAY_SECONDS),
+                    "scope-a".into(),
+                    Vec::new()
+                )
+                .refresh_group_changes
+        );
+
+        // 之后每 5 分钟一轮。
+        let second_round =
+            BACKGROUND_GROUP_CHANGE_INITIAL_DELAY_SECONDS + BACKGROUND_GROUP_CHANGE_CADENCE_SECONDS;
+        assert!(
+            !schedule
+                .plan(
+                    now + Duration::from_secs(second_round - 1),
+                    "scope-a".into(),
+                    Vec::new()
+                )
+                .refresh_group_changes
+        );
+        assert!(
+            schedule
+                .plan(
+                    now + Duration::from_secs(second_round),
+                    "scope-a".into(),
+                    Vec::new()
+                )
+                .refresh_group_changes
+        );
+    }
+
+    #[test]
     fn watched_user_mutual_refresh_keeps_its_own_fifteen_minute_cadence() {
         let now = Instant::now();
         let mut schedule = SocialMaintenanceSchedule::new(now, "scope-a".into(), Vec::new());
@@ -654,6 +852,66 @@ mod tests {
                     Vec::new()
                 )
                 .refresh_watched_user_mutuals
+        );
+    }
+
+    #[test]
+    fn friend_mutual_sync_follows_the_configured_interval_and_can_be_disabled() {
+        let now = Instant::now();
+        let mut schedule = SocialMaintenanceSchedule::new(now, "scope-a".into(), Vec::new());
+        // 默认关闭（未设置间隔）：不排期。
+        assert!(
+            !schedule
+                .plan(now, "scope-a".into(), Vec::new())
+                .refresh_friend_mutuals
+        );
+
+        // 打开为 5 分钟：立刻跑一轮，然后按 5 分钟排期。
+        schedule.set_mutual_sync_interval(Some(Duration::from_secs(5 * 60)));
+        assert!(
+            schedule
+                .plan(now, "scope-a".into(), Vec::new())
+                .refresh_friend_mutuals
+        );
+        assert!(
+            !schedule
+                .plan(now + Duration::from_secs(299), "scope-a".into(), Vec::new())
+                .refresh_friend_mutuals
+        );
+        assert!(
+            schedule
+                .plan(now + Duration::from_secs(300), "scope-a".into(), Vec::new())
+                .refresh_friend_mutuals
+        );
+
+        // 改成 30 分钟：下一轮按新间隔（300s 处刚跑过，299s 内不再跑）。
+        schedule.set_mutual_sync_interval(Some(Duration::from_secs(30 * 60)));
+        assert!(
+            !schedule
+                .plan(now + Duration::from_secs(301), "scope-a".into(), Vec::new())
+                .refresh_friend_mutuals
+        );
+        // 关掉（0 = 关闭）：永远不跑。
+        schedule.set_mutual_sync_interval(None);
+        assert!(
+            !schedule
+                .plan(
+                    now + Duration::from_secs(10_000),
+                    "scope-a".into(),
+                    Vec::new()
+                )
+                .refresh_friend_mutuals
+        );
+        // 重新打开立刻跑（关闭期间把下次时间钉在「现在」）。
+        schedule.set_mutual_sync_interval(Some(Duration::from_secs(5 * 60)));
+        assert!(
+            schedule
+                .plan(
+                    now + Duration::from_secs(10_000),
+                    "scope-a".into(),
+                    Vec::new()
+                )
+                .refresh_friend_mutuals
         );
     }
 
@@ -850,7 +1108,19 @@ mod runtime_tests {
             Box::pin(async {})
         }
 
+        fn refresh_group_changes(&self) -> BoxFuture<'_, ()> {
+            Box::pin(async {})
+        }
+
         fn refresh_watched_user_mutuals(&self) -> BoxFuture<'_, ()> {
+            Box::pin(async {})
+        }
+
+        fn mutual_sync_interval(&self) -> Option<Duration> {
+            None
+        }
+
+        fn refresh_friend_mutuals(&self, _interval: Duration) -> BoxFuture<'_, ()> {
             Box::pin(async {})
         }
 
@@ -887,6 +1157,18 @@ mod runtime_tests {
             .find(|job| job.name == name)
             .map(|job| job.last_detail)
             .unwrap_or_default()
+    }
+
+    /// 移动端前后台闸门：默认不暂停，置位 / 复位可来回切换（桌面恒为不暂停）。
+    #[test]
+    fn maintenance_gate_defaults_to_running_and_round_trips() {
+        let previous = SocialMaintenanceRuntime::maintenance_suspended();
+        assert!(!previous, "desktop tests never pause the maintenance loop");
+
+        SocialMaintenanceRuntime::set_maintenance_suspended(true);
+        assert!(SocialMaintenanceRuntime::maintenance_suspended());
+        SocialMaintenanceRuntime::set_maintenance_suspended(false);
+        assert!(!SocialMaintenanceRuntime::maintenance_suspended());
     }
 
     /// 空壳启动（无会话调用 start）：循环注册任务并待命，

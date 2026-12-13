@@ -1,0 +1,106 @@
+/**
+ * 移动端样式入口。
+ *
+ * 主题变量（亮/暗 token、shadcn 语义色、状态色）全部复用桌面
+ * `src/styles/globals.css`，这里不复制任何 token。
+ * 两处构建期差异由 `vite.mobile.config.mts` 的字体策略插件完成：
+ *   1. 剥掉 `@fontsource-variable/geist` 与 `./fonts.css` 两条字体入口（手机不打包字体）；
+ *   2. 把 Tailwind 扫描源收窄到 `src/mobile` + 共享 UI/工具模块。
+ */
+@import '../../styles/globals.css';
+
+:root {
+    /*
+     * 系统字体栈：安卓 WebView 不带任何打包字体。
+     * 西文走系统 UI 字体（Roboto / system-ui），中文走系统 CJK 字体。
+     */
+    --vrcx-app-font-family:
+        system-ui, -apple-system, 'Roboto', 'Noto Sans CJK SC', 'Noto Sans SC',
+        'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+    /* 安全区（刘海 / 状态栏 / 导航条）。`viewport-fit=cover` 已由 mobile.html 打开。
+     *
+     * 安卓 WebView 的 `env(safe-area-inset-*)` 恒为 0，而 Tauri 的安卓模板开了
+     * edge-to-edge（内容会画到系统栏下面），所以真实 inset 由原生侧注入：
+     * `MainActivity` 读 WindowInsets 后往文档根节点写 `--android-safe-*`（补丁见
+     * agents-work/android-setup/patch-android-debug.mjs）。两边取较大值，
+     * iOS / 桌面浏览器预览仍然走 env()。 */
+    --mobile-safe-top: max(
+        env(safe-area-inset-top, 0px),
+        var(--android-safe-top, 0px)
+    );
+    --mobile-safe-right: max(
+        env(safe-area-inset-right, 0px),
+        var(--android-safe-right, 0px)
+    );
+    --mobile-safe-bottom: max(
+        env(safe-area-inset-bottom, 0px),
+        var(--android-safe-bottom, 0px)
+    );
+    --mobile-safe-left: max(
+        env(safe-area-inset-left, 0px),
+        var(--android-safe-left, 0px)
+    );
+
+    /* 触控目标下限：44px（Material 建议 48dp，这里取 Web 侧通用下限）。 */
+    --mobile-touch-target: 2.75rem;
+
+    /* 底部标签栏高度（不含安全区）。 */
+    --mobile-tabbar-height: 3.5rem;
+
+    /* 页面标题栏高度（不含安全区）。 */
+    --mobile-header-height: 3.25rem;
+}
+
+@layer base {
+    html,
+    body,
+    #root {
+        /*
+         * 桌面 base 层已经锁了 `overflow: hidden; overscroll-behavior: none`。
+         * 手机端沿用：页面内滚动全部交给各自的滚动容器，避免整页橡皮筋。
+         */
+        height: 100%;
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+    }
+
+    body {
+        /* 去掉安卓点击高亮与长按选词，界面元素按「应用」而非「网页」手感处理。 */
+        -webkit-tap-highlight-color: transparent;
+        -webkit-touch-callout: none;
+        user-select: none;
+    }
+
+    /* 输入框必须 ≥16px，否则 iOS/Android 聚焦时会自动放大页面。 */
+    input,
+    textarea,
+    select {
+        font-size: 1rem;
+        user-select: text;
+    }
+
+    button,
+    a,
+    [role='button'] {
+        touch-action: manipulation;
+    }
+}
+
+/* 页面级滚动容器：禁止链式滚动到外层，保留容器内的惯性滚动。 */
+.mobile-scroll {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* 可点击行的按压反馈（替代桌面 hover）。 */
+.mobile-pressable {
+    transition:
+        background-color var(--motion-fast) var(--ease-out-ui),
+        transform var(--motion-fast) var(--ease-out-ui);
+}
+
+.mobile-pressable:active {
+    background-color: var(--state-pressed-surface);
+}

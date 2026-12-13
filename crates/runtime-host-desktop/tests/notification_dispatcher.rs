@@ -23,6 +23,7 @@ use vrcx_0_runtime_host_desktop::notification::{
 #[test]
 fn vr_delivery_requires_steamvr_and_enabled_channels() {
     let preferences = NotificationDeliveryPreferences {
+        overlay_toast: NotificationDeliveryCondition::Always,
         xs_notifications: true,
         ovrt_hud_notifications: true,
         ovrt_wrist_notifications: true,
@@ -59,8 +60,10 @@ fn vr_delivery_requires_steamvr_and_enabled_channels() {
 #[test]
 fn ovr_toolkit_is_only_planned_on_windows() {
     let preferences = NotificationDeliveryPreferences {
+        overlay_toast: NotificationDeliveryCondition::Always,
         ovrt_hud_notifications: true,
         ovrt_wrist_notifications: true,
+        image_notifications: true,
         ..NotificationDeliveryPreferences::default()
     };
     let plan = decide_notification_plan(

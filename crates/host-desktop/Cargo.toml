@@ -6,13 +6,10 @@ license.workspace = true
 description = "Desktop host capabilities"
 
 [dependencies]
-arboard = "3"
 base64 = { workspace = true }
-btleplug = "0.13.5"
 chrono = { workspace = true }
 dirs = { workspace = true }
 fontdb = "0.24"
-futures-util = "0.3"
 hex = "0.4"
 image = { workspace = true }
 open = "5"
@@ -22,14 +19,27 @@ sha2.workspace = true
 specta.workspace = true
 sysinfo = "0.40"
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tracing = { workspace = true }
-trash = "5"
 url = { workspace = true }
 vrcx-0-core = { path = "../core" }
 vrchat-output-log = { path = "../vrchat-output-log" }
 vrcx-0-platform = { path = "../platform" }
 walkdir = { workspace = true }
+
+# Desktop-only backends: the clipboard, the recycle bin and BLE (btleplug's
+# Android backend expects a JNI-initialised host and is not wired up yet) are
+# not usable from the mobile shell, so the whole dependency is target-gated.
+# `clipboard`, `shell_actions::move_to_trash` and `heart_rate_ble` keep the same
+# public signatures on Android and return "not supported" instead.
+#
+# `tokio` / `futures-util` are only needed by those same desktop modules
+# (`heart_rate_ble`, `overlay_notifications`).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+arboard = "3"
+btleplug = "0.13.5"
+futures-util = "0.3"
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+trash = "5"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

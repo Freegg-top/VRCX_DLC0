@@ -255,19 +255,63 @@ impl crate::RealtimeStore for TestRealtimeStore {
             return Err(Error::Custom("invalid test owner id".into()));
         }
         let mut state = self.lock()?;
+        // 与持久层同一套号段语义：已有行保留库内序号，只有新行分配新号
+        // （MAX(current, history) + 1）。
+        let existing_numbers = state
+            .current
+            .get(user_id)
+            .into_iter()
+            .flatten()
+            .map(|row| (row.user_id.clone(), row.friend_number))
+            .collect::<HashMap<_, _>>();
+        let history_max = state
+            .history
+            .get(user_id)
+            .into_iter()
+            .flatten()
+            .map(|row| row.friend_number)
+            .max()
+            .unwrap_or(0);
+        let mut next_number = existing_numbers
+            .values()
+            .copied()
+            .max()
+            .unwrap_or(0)
+            .max(history_max)
+            + 1;
         let rows = entries
             .into_iter()
             .filter(|entry| !entry.user_id.trim().is_empty())
-            .map(|entry| FriendLogCurrentOutput {
-                user_id: entry.user_id.trim().to_string(),
-                display_name: normalized_display_name(&entry.display_name, "Unknown"),
-                trust_level: entry.trust_level.unwrap_or_else(|| "Visitor".into()),
-                friend_number: value_i64(&entry.friend_number),
-                avatar_url: entry.avatar_url.trim().to_string(),
-                profile_json: entry
-                    .profile_json
-                    .map(|value| value.trim().to_string())
-                    .filter(|value| !value.is_empty()),
+            .map(|entry| {
+                let user_id = entry.user_id.trim().to_string();
+                let friend_number = match existing_numbers
+                    .get(&user_id)
+                    .copied()
+                    .filter(|friend_number| *friend_number > 0)
+                {
+                    Some(friend_number) => friend_number,
+                    None => {
+                        let incoming = value_i64(&entry.friend_number);
+                        if incoming > 0 && !existing_numbers.contains_key(&user_id) {
+                            incoming
+                        } else {
+                            let allocated = next_number;
+                            next_number += 1;
+                            allocated
+                        }
+                    }
+                };
+                FriendLogCurrentOutput {
+                    user_id,
+                    display_name: normalized_display_name(&entry.display_name, "Unknown"),
+                    trust_level: entry.trust_level.unwrap_or_else(|| "Visitor".into()),
+                    friend_number,
+                    avatar_url: entry.avatar_url.trim().to_string(),
+                    profile_json: entry
+                        .profile_json
+                        .map(|value| value.trim().to_string())
+                        .filter(|value| !value.is_empty()),
+                }
             })
             .collect::<Vec<_>>();
         let count = rows.len() as i64;

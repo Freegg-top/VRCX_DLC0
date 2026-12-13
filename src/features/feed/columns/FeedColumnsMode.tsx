@@ -15,7 +15,13 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { ListPlusIcon } from 'lucide-react';
-import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
+import {
+    type CSSProperties,
+    type ReactNode,
+    useEffect,
+    useMemo,
+    useState
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { InstanceHistoryDialog } from '@/components/dialogs/InstanceHistoryDialog';
@@ -63,6 +69,7 @@ import { useFeedFriendActions } from '../useFeedFriendActions';
 import { useFeedPreviousInstancesDialog } from '../useFeedPreviousInstancesDialog';
 import { useFeedTimeDisplayMode } from '../useFeedTimeDisplayMode';
 import { FeedColumnPane } from './FeedColumnPane';
+import { FeedColumnsErrorBoundary } from './FeedColumnsErrorBoundary';
 import { FeedColumnsManagerDialog } from './FeedColumnsManagerDialog';
 
 type FeedColumnsModeProps = {
@@ -177,6 +184,12 @@ export function FeedColumnsMode({
         })
     );
     const orderedColumns = columns;
+    // 局部错误边界的复位键：列配置或密度一变就重新渲染分栏区，
+    // 免得用户改完配置仍然卡在崩溃态。
+    const columnsResetKey = useMemo(
+        () => JSON.stringify({ columns, density }),
+        [columns, density]
+    );
 
     useEffect(() => {
         if (!selectedColumnId && columns[0]?.id) {
@@ -258,71 +271,78 @@ export function FeedColumnsMode({
                     </ToolbarActions>
                 </PageToolbarRow>
             </PageToolbar>
-            <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
-                <DndContext
-                    sensors={sensors}
-                    collisionDetection={closestCenter}
-                    modifiers={[restrictToHorizontalAxis]}
-                    onDragEnd={handleDragEnd}
-                >
-                    <SortableContext
-                        items={orderedColumns.map((column) => column.id)}
-                        strategy={horizontalListSortingStrategy}
+            <FeedColumnsErrorBoundary
+                onSwitchToTable={() => onViewModeChange('table')}
+                resetKey={columnsResetKey}
+            >
+                <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
+                    <DndContext
+                        sensors={sensors}
+                        collisionDetection={closestCenter}
+                        modifiers={[restrictToHorizontalAxis]}
+                        onDragEnd={handleDragEnd}
                     >
-                        <div className="flex h-full min-w-max gap-1.5 pb-1">
-                            {orderedColumns.map((column) => (
-                                <SortableFeedColumn
-                                    key={column.id}
-                                    columnId={column.id}
-                                >
-                                    {({
-                                        attributes,
-                                        isDragging,
-                                        listeners,
-                                        setNodeRef,
-                                        style
-                                    }) => (
-                                        <div
-                                            ref={setNodeRef}
-                                            className={cn(
-                                                'h-full',
-                                                isDragging && 'opacity-60'
-                                            )}
-                                            style={style}
-                                        >
-                                            <FeedColumnPane
-                                                actions={friendActions}
-                                                column={column}
-                                                densityConfig={densityConfig}
-                                                dragHandleProps={{
-                                                    attributes,
-                                                    listeners
-                                                }}
-                                                loadingPreviousInstancesKey={
-                                                    previousInstancesDialog.loadingKey
-                                                }
-                                                onDelete={deleteColumn}
-                                                onEdit={(columnId) => {
-                                                    setSelectedColumnId(
-                                                        columnId
-                                                    );
-                                                    setManagerOpen(true);
-                                                }}
-                                                onOpenPreviousInstances={
-                                                    previousInstancesDialog.openPreviousInstancesForLocation
-                                                }
-                                                timeDisplayMode={
-                                                    timeDisplayMode
-                                                }
-                                            />
-                                        </div>
-                                    )}
-                                </SortableFeedColumn>
-                            ))}
-                        </div>
-                    </SortableContext>
-                </DndContext>
-            </div>
+                        <SortableContext
+                            items={orderedColumns.map((column) => column.id)}
+                            strategy={horizontalListSortingStrategy}
+                        >
+                            <div className="flex h-full min-w-max gap-1.5 pb-1">
+                                {orderedColumns.map((column) => (
+                                    <SortableFeedColumn
+                                        key={column.id}
+                                        columnId={column.id}
+                                    >
+                                        {({
+                                            attributes,
+                                            isDragging,
+                                            listeners,
+                                            setNodeRef,
+                                            style
+                                        }) => (
+                                            <div
+                                                ref={setNodeRef}
+                                                className={cn(
+                                                    'h-full',
+                                                    isDragging && 'opacity-60'
+                                                )}
+                                                style={style}
+                                            >
+                                                <FeedColumnPane
+                                                    actions={friendActions}
+                                                    column={column}
+                                                    densityConfig={
+                                                        densityConfig
+                                                    }
+                                                    dragHandleProps={{
+                                                        attributes,
+                                                        listeners
+                                                    }}
+                                                    loadingPreviousInstancesKey={
+                                                        previousInstancesDialog.loadingKey
+                                                    }
+                                                    onDelete={deleteColumn}
+                                                    onEdit={(columnId) => {
+                                                        setSelectedColumnId(
+                                                            columnId
+                                                        );
+                                                        setManagerOpen(true);
+                                                    }}
+                                                    onOpenPreviousInstances={
+                                                        previousInstancesDialog.openPreviousInstancesForLocation
+                                                    }
+                                                    timeDisplayMode={
+                                                        timeDisplayMode
+                                                    }
+                                                />
+                                            </div>
+                                        )}
+                                    </SortableFeedColumn>
+                                ))}
+                            </div>
+                        </SortableContext>
+                    </DndContext>
+                </div>
+            </FeedColumnsErrorBoundary>
             <FeedColumnsManagerDialog
                 columns={columns}
                 onColumnsChange={onColumnsChange}

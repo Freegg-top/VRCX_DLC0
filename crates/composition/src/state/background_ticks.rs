@@ -8,6 +8,8 @@ use vrcx_0_application::social::AuthenticatedRuntimeOrchestrator;
 
 mod account_realtime;
 mod current_user;
+mod friend_mutual_sync;
+mod group_changes;
 mod group_instances;
 mod maintenance;
 mod moderation;
@@ -19,6 +21,8 @@ mod watched_users;
 
 pub(super) use account_realtime::run_background_account_realtime_reconcile;
 pub(super) use current_user::run_background_current_user_refresh;
+pub(super) use friend_mutual_sync::run_background_friend_mutual_sync;
+pub(super) use group_changes::run_background_group_change_refresh;
 pub(super) use group_instances::{
     run_background_group_instance_notification_refresh, run_background_group_instance_refresh,
 };

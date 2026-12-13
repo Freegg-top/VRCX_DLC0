@@ -117,6 +117,7 @@ export function SidePanelSelfHeader() {
         showInstanceIdInLocation,
         showSidebarAvatarFrame,
         showSidebarNameplate,
+        simpleMode,
         trustColor
     } = useFriendsSidebarDisplayPreferences();
     const { statusPresets } = useFriendsSidebarPreferences();
@@ -279,6 +280,7 @@ export function SidePanelSelfHeader() {
                 identitiesById={identitiesById}
                 showAvatarFrame={showSidebarAvatarFrame}
                 showNameplate={showSidebarNameplate}
+                showBackdrop={!simpleMode}
             />
         );
     }

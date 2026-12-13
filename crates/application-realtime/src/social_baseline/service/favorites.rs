@@ -701,6 +701,24 @@ mod tests {
             ))
         }
 
+        fn profile(&self, endpoint: String, user_id: String) -> Result<(String, VrchatRequest)> {
+            Ok((
+                user_id.clone(),
+                fake_request(endpoint, &format!("profile/{user_id}")),
+            ))
+        }
+
+        fn user_groups(
+            &self,
+            endpoint: String,
+            user_id: String,
+        ) -> Result<(String, VrchatRequest)> {
+            Ok((
+                user_id.clone(),
+                fake_request(endpoint, &format!("users/{user_id}/groups")),
+            ))
+        }
+
         fn friend_status(
             &self,
             endpoint: String,

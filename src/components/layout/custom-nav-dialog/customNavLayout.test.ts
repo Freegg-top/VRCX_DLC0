@@ -11,7 +11,7 @@ import {
 } from './customNavLayout';
 
 describe('customNavLayout', () => {
-    it('clones valid entries while normalizing icons and dropping invalid data', () => {
+    it('clones valid entries, normalizes known icons, keeps unknown icon keys and drops invalid data', () => {
         expect(
             cloneLayout([
                 null,
@@ -19,6 +19,7 @@ describe('customNavLayout', () => {
                 { type: 'item', key: 42 },
                 { type: 'folder', name: 'Missing id', items: [] },
                 { type: 'item', key: 'feed', icon: 'RssIcon' },
+                { type: 'item', key: 'tools', icon: 'ri-unknown-line' },
                 {
                     type: 'folder',
                     id: 'social',
@@ -27,19 +28,26 @@ describe('customNavLayout', () => {
                     items: [
                         'friends',
                         { key: 'groups', icon: 'Users' },
+                        { key: 'worlds', icon: 'ri-unknown-line' },
                         { icon: 'Heart' }
                     ]
                 }
             ])
         ).toEqual([
             { type: 'item', key: 'feed', icon: 'lucide:Rss' },
+            // 未知图标键原样保留：打开对话框不能再把用户原来的图标写坏。
+            { type: 'item', key: 'tools', icon: 'ri-unknown-line' },
             {
                 type: 'folder',
                 id: 'social',
                 name: 'Social',
                 nameKey: null,
-                icon: 'lucide:Folder',
-                items: ['friends', { key: 'groups', icon: 'lucide:Users' }]
+                icon: 'invalid',
+                items: [
+                    'friends',
+                    { key: 'groups', icon: 'lucide:Users' },
+                    { key: 'worlds', icon: 'ri-unknown-line' }
+                ]
             }
         ]);
     });

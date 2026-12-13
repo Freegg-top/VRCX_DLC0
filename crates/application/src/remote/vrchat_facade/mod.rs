@@ -1036,4 +1036,83 @@ mod tests {
             Some("instances/wrld_1:12345~hidden(usr_main)/announce")
         );
     }
+
+    #[tokio::test]
+    async fn user_report_with_acting_identity_uses_the_isolated_client() {
+        let fixture = fixture("facade-user-report-acting");
+        let owner = OwnerId::new("usr_other");
+        fixture
+            .facade
+            .report_user(
+                "usr_target".into(),
+                "behavior".into(),
+                "harassment".into(),
+                "details".into(),
+                Some(&owner),
+            )
+            .await
+            .unwrap();
+        // 缺省身份仍然走主会话（零回归）。
+        fixture
+            .facade
+            .report_user(
+                "usr_target".into(),
+                "behavior".into(),
+                "harassment".into(),
+                "details".into(),
+                None,
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(fixture.port.requests.lock().unwrap().len(), 1);
+        let requests = fixture.acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+        assert_eq!(requests[0].1.method.as_deref(), Some("POST"));
+        assert_eq!(requests[0].1.path.as_deref(), Some("moderationReports"));
+    }
+
+    #[tokio::test]
+    async fn moderation_reports_with_acting_identity_queries_the_acting_owner() {
+        let fixture = fixture("facade-moderation-reports-acting");
+        let owner = OwnerId::new("usr_other");
+        // 动作身份下调用方传的 currentUserId 被忽略（聚焦副号 = 副号的举报记录）。
+        fixture
+            .facade
+            .moderation_reports("usr_main".into(), 0, false, None, Some(&owner))
+            .await
+            .unwrap();
+        // 缺省身份仍然用调用方传的 currentUserId + 主会话（零回归）。
+        fixture
+            .facade
+            .moderation_reports("usr_main".into(), 0, false, None, None)
+            .await
+            .unwrap();
+
+        let main_requests = fixture.port.requests.lock().unwrap();
+        assert_eq!(main_requests.len(), 1);
+        assert_eq!(
+            main_requests[0]
+                .query_params
+                .as_ref()
+                .and_then(|params| params.get("reportingUserId"))
+                .and_then(|value| value.as_str()),
+            Some("usr_main")
+        );
+
+        let requests = fixture.acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+        assert_eq!(requests[0].1.path.as_deref(), Some("moderationReports"));
+        assert_eq!(
+            requests[0]
+                .1
+                .query_params
+                .as_ref()
+                .and_then(|params| params.get("reportingUserId"))
+                .and_then(|value| value.as_str()),
+            Some("usr_other")
+        );
+    }
 }

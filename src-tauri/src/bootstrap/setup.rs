@@ -1,3 +1,9 @@
+//! 桌面壳的启动装配。
+//!
+//! 只编译桌面目标（`bootstrap/mod.rs` 里 `#[cfg(desktop)] mod setup;`）：里面用到托盘、
+//! 窗口状态、deep-link、更新器与自启动等桌面插件。与移动端共用的部分（错误日志、
+//! TLS provider、构建期元数据）在 `bootstrap::app_info`。
+
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -6,11 +12,6 @@ use vrcx_0_application_core::RuntimeOperationStatus;
 use tauri::{Emitter, Manager};
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-use tracing::Level;
-use tracing_subscriber::filter::filter_fn;
-use tracing_subscriber::layer::SubscriberExt;
-use tracing_subscriber::util::SubscriberInitExt;
-use tracing_subscriber::Layer;
 
 use crate::error::AppError;
 use crate::state::{AppState, BACKGROUND_MODE_RESUME_ROUTE_STORAGE_KEY};
@@ -22,85 +23,11 @@ use super::adapters::{
 };
 use super::autostart::{apply_autostart_window_state_if_needed, sync_autostart_from_db};
 use super::shared::app_language;
+use super::task_executor::TauriRuntimeTaskExecutor;
 use super::window::{configure_tray, configure_windows_webview_settings, create_main_window};
 
-const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(target_os = "windows")]
 const WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: &str = "--disable-back-forward-cache --disable-domain-reliability --disable-features=AutofillServerCommunication,BackgroundFetch,MediaRouter --disable-file-system --disable-notifications --disable-presentation-api --disable-remote-playback-api --disable-shared-workers --disable-speech-api --force-prefers-no-reduced-motion";
-
-fn should_capture_gui_error(level: &Level, target: &str) -> bool {
-    level == &Level::ERROR
-        && (target == "vrcx_0" || target.starts_with("vrcx_0::") || target.starts_with("vrcx_0_"))
-}
-
-pub fn init_error_logging(app_data: Option<PathBuf>) {
-    let Some(app_data) = app_data.or_else(vrcx_0_platform::error_log::default_app_data_dir) else {
-        return;
-    };
-
-    let default_panic_hook = std::panic::take_hook();
-    let panic_app_data = app_data.clone();
-    std::panic::set_hook(Box::new(move |panic_info| {
-        vrcx_0_platform::error_log::append_panic_error_log_with_version(
-            &panic_app_data,
-            panic_info,
-            APP_VERSION,
-        );
-        default_panic_hook(panic_info);
-    }));
-
-    let tracing_app_data = app_data;
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::fmt::layer().with_filter(
-                tracing_subscriber::EnvFilter::try_from_default_env()
-                    .unwrap_or_else(|_| "vrcx_0=info".into()),
-            ),
-        )
-        .with(
-            tracing_subscriber::fmt::layer()
-                .with_ansi(false)
-                .with_writer(move || {
-                    vrcx_0_platform::error_log::ErrorLogWriter::new_with_version(
-                        tracing_app_data.clone(),
-                        APP_VERSION,
-                    )
-                })
-                .with_filter(filter_fn(|metadata| {
-                    should_capture_gui_error(metadata.level(), metadata.target())
-                })),
-        )
-        .init();
-}
-
-pub fn init_tls_crypto_provider() {
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-}
-
-pub fn updater_public_key() -> String {
-    match option_env!("TAURI_UPDATER_PUBLIC_KEY") {
-        Some(value) if !value.trim().is_empty() => value.to_string(),
-        _ => "TAURI_UPDATER_PUBLIC_KEY_NOT_CONFIGURED".to_string(),
-    }
-}
-
-pub fn app_update_build_label() -> String {
-    option_env!("VRCX_0_BUILD_LABEL")
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase()
-}
-
-pub fn app_update_build_badge() -> String {
-    option_env!("VRCX_0_BUILD_BADGE")
-        .unwrap_or("")
-        .trim()
-        .to_string()
-}
-
-pub fn app_update_check_disabled() -> bool {
-    option_env!("VRCX_0_DISABLE_UPDATE_CHECK") == Some("1")
-}
 
 pub fn configure_webview2_environment() {
     #[cfg(target_os = "windows")]
@@ -146,7 +73,7 @@ fn initialize_app_state(
         app_data_dir.clone(),
         database_maintenance_cache_dir.clone(),
         updater_port.clone(),
-        Arc::new(super::adapters::TauriRuntimeTaskExecutor),
+        Arc::new(TauriRuntimeTaskExecutor),
     ) {
         Ok(state) => return state,
         Err(error) => error,
@@ -164,7 +91,7 @@ fn initialize_app_state(
                     app_data_dir,
                     database_maintenance_cache_dir,
                     updater_port,
-                    Arc::new(super::adapters::TauriRuntimeTaskExecutor),
+                    Arc::new(TauriRuntimeTaskExecutor),
                 ) {
                     Ok(state) => {
                         show_blocking_dialog(
@@ -473,10 +400,9 @@ fn emit_deep_link_arrived(app: &tauri::AppHandle) {
 
 #[cfg(test)]
 mod tests {
+    use super::is_webview_data_folder_in_use;
     #[cfg(target_os = "windows")]
     use super::{append_browser_arguments, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS};
-    use super::{is_webview_data_folder_in_use, should_capture_gui_error};
-    use tracing::Level;
 
     #[test]
     fn webview_sharing_violation_is_retried_but_other_webview_errors_are_not() {
@@ -489,35 +415,6 @@ mod tests {
         assert!(!is_webview_data_folder_in_use(
             &"runtime error: failed to create webview: WebView2 error: WindowsError(Error { code: HRESULT(0x80070002), message: \"missing\" })"
         ));
-    }
-
-    #[test]
-    fn gui_error_log_captures_only_own_error_targets() {
-        for target in [
-            "vrcx_0",
-            "vrcx_0::bootstrap::adapters",
-            "vrcx_0_application",
-            "vrcx_0_application::auth",
-        ] {
-            assert!(should_capture_gui_error(&Level::ERROR, target), "{target}");
-        }
-
-        for target in [
-            "rustls_platform_verifier::verification::windows",
-            "tauri_plugin_updater::updater",
-            "tauri_runtime_wry",
-            "vrcx_0x",
-            "vrcx",
-        ] {
-            assert!(!should_capture_gui_error(&Level::ERROR, target), "{target}");
-        }
-
-        for level in [Level::WARN, Level::INFO, Level::DEBUG, Level::TRACE] {
-            assert!(!should_capture_gui_error(
-                &level,
-                "vrcx_0::bootstrap::adapters"
-            ));
-        }
     }
 
     #[cfg(target_os = "windows")]

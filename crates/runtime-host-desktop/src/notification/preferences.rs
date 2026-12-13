@@ -24,7 +24,7 @@ pub fn load_preferences(config: &dyn ConfigStore) -> NotificationDeliveryPrefere
         overlay_toast: NotificationDeliveryCondition::from_config(&config_string(
             config,
             "overlayToast",
-            "Game Running",
+            "Never",
         )),
         desktop_notification_sound: config_bool(config, "desktopNotificationSound", false),
         queue_ready_sound_follows_notification_sound: config_bool(
@@ -44,7 +44,7 @@ pub fn load_preferences(config: &dyn ConfigStore) -> NotificationDeliveryPrefere
         xs_notifications: config_bool(config, "xsNotifications", false),
         ovrt_hud_notifications: config_bool(config, "ovrtHudNotifications", false),
         ovrt_wrist_notifications: config_bool(config, "ovrtWristNotifications", false),
-        image_notifications: config_bool(config, "imageNotifications", true),
+        image_notifications: config_bool(config, "imageNotifications", false),
         desktop_notification_avatars: config_bool(config, "desktopNotificationAvatars", true),
         notification_timeout_ms: config_int(config, "notificationTimeout", 3000),
         notification_opacity_percent: config_int(config, "notificationOpacity", 100),
@@ -79,22 +79,20 @@ pub fn migrate_legacy_overlay_notification_keys(
     Ok(())
 }
 
+/// 首次启动时把 HMD 通知偏好写成「关闭」。
+///
+/// 旧实现会根据 XSOverlay / OVRT 是否开启来决定写入 true，导致新装用户首启即开启
+/// HMD 通知、邀请与申请直接弹在视野正中。现在统一默认关闭，用户需要时自行打开。
+/// 保留这个 seed（而不是删掉）是为了让偏好键在首次启动后就存在，设置页读到的值与
+/// `load_preferences` 的默认值保持一致。
 pub fn seed_hmd_notifications_default(
     config: &dyn ConfigStore,
 ) -> vrcx_0_application_core::Result<Option<bool>> {
     if config.get_raw("hmdNotificationsEnabled")?.is_some() {
         return Ok(None);
     }
-    let external_overlay_enabled = [
-        "xsNotifications",
-        "ovrtHudNotifications",
-        "ovrtWristNotifications",
-    ]
-    .into_iter()
-    .any(|key| config_bool(config, key, false));
-    let enabled = !external_overlay_enabled;
-    config.set_bool("hmdNotificationsEnabled", enabled)?;
-    Ok(Some(enabled))
+    config.set_bool("hmdNotificationsEnabled", false)?;
+    Ok(Some(false))
 }
 
 pub fn notification_tts_name_mode(value: &str) -> NotificationTtsNameMode {
@@ -173,6 +171,34 @@ mod tests {
             None
         );
         assert!(!config.get_bool("hmdNotificationsEnabled", true).unwrap());
+    }
+
+    #[test]
+    fn hmd_default_seed_stays_off_even_without_external_overlays() {
+        let (_dir, config) = test_config("fresh-seed");
+
+        assert_eq!(
+            seed_hmd_notifications_default(config.as_ref()).unwrap(),
+            Some(false)
+        );
+        assert!(!config.get_bool("hmdNotificationsEnabled", true).unwrap());
+    }
+
+    #[test]
+    fn vr_notification_defaults_are_off() {
+        let (_dir, config) = test_config("vr-defaults-off");
+        let preferences = super::load_preferences(config.as_ref());
+
+        assert_eq!(
+            preferences.overlay_toast,
+            super::NotificationDeliveryCondition::Never
+        );
+        assert!(!preferences.image_notifications);
+        assert!(!super::NotificationDeliveryPreferences::default().image_notifications);
+        assert_eq!(
+            super::NotificationDeliveryPreferences::default().overlay_toast,
+            super::NotificationDeliveryCondition::Never
+        );
     }
 
     #[test]

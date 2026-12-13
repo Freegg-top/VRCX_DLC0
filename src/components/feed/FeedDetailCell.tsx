@@ -14,7 +14,12 @@ import { Button } from '@/ui/shadcn/button';
 
 import { AvatarInfoLine } from './FeedAvatarInfoLine';
 import { FeedLocationLink } from './FeedLocationLink';
-import { normalizeFeedId, resolveFeedLocationForDisplay } from './feedRows';
+import { FeedMutualDetail } from './FeedMutualDetail';
+import {
+    isFeedMutualType,
+    normalizeFeedId,
+    resolveFeedLocationForDisplay
+} from './feedRows';
 import { FeedStatusBadge } from './FeedStatusBadge';
 import type { FeedLocationActionPayload, FeedRow } from './feedTypes';
 
@@ -161,6 +166,11 @@ function FeedDetailCell({
                 {replaceBioSymbols(row.bio)}
             </span>
         );
+    }
+
+    // 共同好友四类：A（行 userId）与 B（行 friendId）的关系文案，OptOut 只有 A。
+    if (isFeedMutualType(type)) {
+        return <FeedMutualDetail row={row} />;
     }
 
     return null;

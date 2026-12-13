@@ -313,13 +313,55 @@ pub(crate) fn insert_feed_entry(
             friend_display_name,
             ..
         } => tx.execute_non_query(
-            &format!("INSERT OR IGNORE INTO {user_prefix}_feed_mutual (created_at, user_id, display_name, friend_id, friend_display_name) VALUES (@created_at, @user_id, @display_name, @friend_id, @friend_display_name)"),
+            &format!("INSERT OR IGNORE INTO {user_prefix}_feed_mutual (created_at, user_id, display_name, friend_id, friend_display_name, type) VALUES (@created_at, @user_id, @display_name, @friend_id, @friend_display_name, 'MutualFriend')"),
             &ParamsBuilder::new()
                 .set("created_at", created_at.clone())
                 .set("user_id", user_id.clone())
                 .set("display_name", display_name.clone())
                 .set("friend_id", friend_id.clone())
                 .set("friend_display_name", friend_display_name.clone())
+                .build(),
+        )?,
+        // 好友之间的共同好友事件与关注玩家事件共用 _feed_mutual 表，用 type
+        // 列区分；行也是当日同键去重的依据（见 feed::mutual_sync）。
+        FeedLiveEntry::MutualFriendshipStart {
+            created_at,
+            user_id,
+            display_name,
+            friend_id,
+            friend_display_name,
+            ..
+        }
+        | FeedLiveEntry::MutualFriendshipEnd {
+            created_at,
+            user_id,
+            display_name,
+            friend_id,
+            friend_display_name,
+            ..
+        } => tx.execute_non_query(
+            &format!("INSERT OR IGNORE INTO {user_prefix}_feed_mutual (created_at, user_id, display_name, friend_id, friend_display_name, type) VALUES (@created_at, @user_id, @display_name, @friend_id, @friend_display_name, @type)"),
+            &ParamsBuilder::new()
+                .set("created_at", created_at.clone())
+                .set("user_id", user_id.clone())
+                .set("display_name", display_name.clone())
+                .set("friend_id", friend_id.clone())
+                .set("friend_display_name", friend_display_name.clone())
+                .set("type", entry.entry_type())
+                .build(),
+        )?,
+        // MutualOptOut 只有 A 一方：friend_id / friend_display_name 写 NULL。
+        FeedLiveEntry::MutualOptOut {
+            created_at,
+            user_id,
+            display_name,
+            ..
+        } => tx.execute_non_query(
+            &format!("INSERT OR IGNORE INTO {user_prefix}_feed_mutual (created_at, user_id, display_name, friend_id, friend_display_name, type) VALUES (@created_at, @user_id, @display_name, NULL, NULL, 'MutualOptOut')"),
+            &ParamsBuilder::new()
+                .set("created_at", created_at.clone())
+                .set("user_id", user_id.clone())
+                .set("display_name", display_name.clone())
                 .build(),
         )?,
         FeedLiveEntry::OnPlayerJoining { .. } | FeedLiveEntry::InstanceClosed { .. } => {

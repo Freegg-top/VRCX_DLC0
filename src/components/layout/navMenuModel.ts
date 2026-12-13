@@ -7,10 +7,14 @@ import {
 import {
     DEFAULT_FOLDER_ICON,
     DEFAULT_NAV_ICON_KEY,
-    normalizeNavIconKey
+    normalizeNavIconKey,
+    sanitizeStoredNavIconKey
 } from '@/shared/constants/navIcons';
 import { isToolNavKey } from '@/shared/constants/tools';
-import { navDefinitions } from '@/shared/constants/ui';
+import {
+    navDefinitions,
+    SIMPLE_MODE_HIDDEN_NAV_KEYS
+} from '@/shared/constants/ui';
 import {
     NAV_CUSTOMIZE_REQUESTED_EVENT,
     NAV_LAYOUT_UPDATED_EVENT,
@@ -105,6 +109,17 @@ export const NAV_KEY_ALIASES: Readonly<Record<string, string>> = Object.freeze({
     'charts-instance': 'charts-friend-activity'
 });
 
+/**
+ * 有意移除的导航入口（2026-12-14 用户定案）。
+ *
+ * `instance-history`（房间历史）已并入 `charts-friend-activity`（好友的活动记录，
+ * 同一个页面组件）。旧布局里残留的这个 key 静默丢弃，**不进「待支持」提示**——
+ * 提示文案对主动删除的入口有误导性。
+ */
+export const REMOVED_NAV_KEYS: ReadonlySet<string> = new Set([
+    'instance-history'
+]);
+
 function resolveNavKey(key: string): string {
     return NAV_KEY_ALIASES[key] ?? key;
 }
@@ -144,12 +159,75 @@ export const DEFAULT_NAV_ICON_OVERRIDES: Readonly<Record<string, string>> =
         'tool-gallery': 'lucide:Image'
     });
 
+/**
+ * 默认导航模型里的文案覆盖（按导航 key，值是语言包 key）。
+ *
+ * 与图标覆盖同理：只改模型层给的默认文案，用户在自定义导航里存的名字不受影响。
+ */
+export const DEFAULT_NAV_LABEL_KEY_OVERRIDES: Readonly<Record<string, string>> =
+    Object.freeze({
+        // 通知入口沿用导航定义自带的 `nav_tooltip.notification`（「通知」）。
+        // 2026-12-14 用户定案：左侧入口叫「通知」，不叫「通知中心」。
+    });
+
+export const FAVORITES_NAV_FOLDER_ID = 'default-folder-favorites';
+export const CHARTS_NAV_FOLDER_ID = 'default-folder-charts';
+export const DLC_NAV_FOLDER_ID = 'default-folder-dlc';
+
+const FAVORITES_FOLDER_NAME_KEY = 'nav_tooltip.favorites';
+const CHARTS_FOLDER_NAME_KEY = 'nav_tooltip.charts';
+
+/**
+ * DLC 文件夹名：旧版语言包里 `nav_tooltip.dlc` 的值就是字面量「DLC」，新版没有
+ * 这个键，所以不挂 nameKey（挂上会在缺键时把文件夹名显示成裸键名）。
+ */
+const DLC_FOLDER_NAME = 'DLC';
+
+/** 收藏文件夹的完整子项（按默认布局的顺序），缺的会被补进已有收藏文件夹。 */
+export const FAVORITE_NAV_KEYS: readonly string[] = Object.freeze([
+    'favorite-friends',
+    'favorite-groups',
+    'favorite-worlds',
+    'favorite-avatars'
+]);
+
+/** 图表文件夹子项（旧版 `default-folder-charts` 的三条）。 */
+export const CHARTS_NAV_KEYS: readonly string[] = Object.freeze([
+    'charts-friend-activity',
+    'charts-mutual',
+    'charts-hot-worlds'
+]);
+
+/**
+ * DLC 文件夹子项：旧版 `DLC_NAV_KEYS` 的口径，去掉 `charts-friend-activity`
+ * —— 新版它归【图表】文件夹（旧版靠 `charts-instance` 这个不同 key 并存，
+ * 新版两者是别名，只能留一份），布局净化会按出现顺序去重。
+ */
+export const DLC_NAV_KEYS: readonly string[] = Object.freeze([
+    'friend-network',
+    'friend-avatars',
+    'friend-worlds',
+    'friend-groups',
+    'watched-users',
+    'cloud-lookup'
+]);
+
 function withDefaultIconOverrides(
     definitions: readonly NavDefinition[]
 ): NavDefinition[] {
     return definitions.map((definition) => {
         const icon = DEFAULT_NAV_ICON_OVERRIDES[definition.key];
-        return icon ? { ...definition, icon } : definition;
+        const labelKey = DEFAULT_NAV_LABEL_KEY_OVERRIDES[definition.key];
+        if (!icon && !labelKey) {
+            return definition;
+        }
+        return {
+            ...definition,
+            ...(icon ? { icon } : {}),
+            // tooltip / labelKey 一起换：侧栏标题、文件夹子项文案、自定义导航
+            // 对话框的条目名都走这两个字段。
+            ...(labelKey ? { tooltip: labelKey, labelKey } : {})
+        };
     });
 }
 
@@ -216,26 +294,26 @@ export function createBaseDefaultNavLayout(t: TranslateKey): NavLayoutEntry[] {
     return [
         { type: 'item', key: 'feed' },
         { type: 'item', key: 'friends-locations' },
-        { type: 'item', key: 'watched-users' },
-        { type: 'item', key: 'cloud-lookup' },
         { type: 'item', key: 'game-log' },
-        { type: 'item', key: 'instance-history' },
         { type: 'item', key: 'player-list' },
         { type: 'item', key: 'explore-instances' },
+        {
+            type: 'folder',
+            id: DLC_NAV_FOLDER_ID,
+            nameKey: null,
+            name: DLC_FOLDER_NAME,
+            icon: 'lucide:Sparkles',
+            items: [...DLC_NAV_KEYS]
+        },
         { type: 'item', key: 'search' },
         { type: 'item', key: 'browse-history' },
         {
             type: 'folder',
-            id: 'default-folder-favorites',
-            nameKey: 'nav_tooltip.favorites',
-            name: t('nav_tooltip.favorites'),
+            id: FAVORITES_NAV_FOLDER_ID,
+            nameKey: FAVORITES_FOLDER_NAME_KEY,
+            name: t(FAVORITES_FOLDER_NAME_KEY),
             icon: 'lucide:Star',
-            items: [
-                'favorite-friends',
-                'favorite-groups',
-                'favorite-worlds',
-                'favorite-avatars'
-            ]
+            items: [...FAVORITE_NAV_KEYS]
         },
         {
             type: 'folder',
@@ -244,22 +322,23 @@ export function createBaseDefaultNavLayout(t: TranslateKey): NavLayoutEntry[] {
             name: t('nav_tooltip.social'),
             // 社交 = 人：users-round 比 contact-round（联系人卡片）语义更准，
             // 16px 下的墨迹占比也从 42% 降到 29%，和相邻条目更一致。
-            // 用 round 版本而不是 users：默认布局里 friend-avatars（users）是
-            // 顶层条目，撞图标更显眼；favorite-groups（users-round）收在收藏
-            // 文件夹里，折叠时看不到。
+            // 用 round 版本而不是 users：默认布局里 friend-avatars（users）收在
+            // DLC 文件夹里、折叠时看不到；favorite-groups（users-round）收在收藏
+            // 文件夹里，折叠时同样看不到。
             icon: 'lucide:UsersRound',
             items: ['friend-log', 'friend-list', 'moderation']
         },
         { type: 'item', key: 'notification' },
         { type: 'item', key: 'my-avatars' },
-        { type: 'item', key: 'friend-avatars' },
-        { type: 'item', key: 'friend-worlds' },
         { type: 'item', key: 'activity' },
-        { type: 'item', key: 'charts-mutual' },
-        { type: 'item', key: 'friend-network' },
-        { type: 'item', key: 'charts-friend-activity' },
-        { type: 'item', key: 'charts-hot-worlds' },
-        { type: 'item', key: 'friend-groups' },
+        {
+            type: 'folder',
+            id: CHARTS_NAV_FOLDER_ID,
+            nameKey: CHARTS_FOLDER_NAME_KEY,
+            name: t(CHARTS_FOLDER_NAME_KEY),
+            icon: 'lucide:ChartBar',
+            items: [...CHARTS_NAV_KEYS]
+        },
         { type: 'item', key: 'tools' }
     ];
 }
@@ -336,14 +415,156 @@ function getFolderItemIcon(item: unknown) {
     return isRecord(item) ? item.icon : undefined;
 }
 
-function isDefaultChartsFolder(entry: unknown) {
-    if (!isRecord(entry)) {
-        return false;
-    }
+function isFavoritesFolder(entry: NavLayoutEntry) {
     return (
-        entry.id === 'default-folder-charts' ||
-        entry.nameKey === 'nav_tooltip.charts'
+        entry.type === 'folder' &&
+        (entry.id === FAVORITES_NAV_FOLDER_ID ||
+            entry.nameKey === FAVORITES_FOLDER_NAME_KEY)
     );
+}
+
+type NavFolderSpec = {
+    id: string;
+    nameKey: string | null;
+    name: string;
+    icon: string;
+    keys: readonly string[];
+};
+
+type SanitizeContext = {
+    hiddenSet: ReadonlySet<string>;
+    definitionMap: Map<string, NavDefinition>;
+    /** 布局里已经占用的 key（文件夹补建 / 回填后要同步更新，避免被追加到末尾）。 */
+    usedKeys: Set<string>;
+};
+
+/**
+ * 收藏文件夹回填：布局里已经有收藏文件夹时，把缺失（且没被隐藏）的 `favorite-*`
+ * 补进这个文件夹，而不是让 `buildAppendDefinitions` 把它们追加到侧栏最底部。
+ *
+ * 现有子项的相对顺序不动；补进来的 key 按默认布局的顺序插到合适位置
+ * （例如 friends / worlds / avatars 会补成 friends / groups / worlds / avatars）。
+ */
+function withFavoritesBackfill(
+    folder: NavLayoutFolder,
+    { hiddenSet, definitionMap, usedKeys }: SanitizeContext
+): NavLayoutFolder {
+    const missing = FAVORITE_NAV_KEYS.filter(
+        (key) =>
+            !usedKeys.has(key) && !hiddenSet.has(key) && definitionMap.has(key)
+    );
+    if (!missing.length) {
+        return folder;
+    }
+    const items = [...folder.items];
+    for (const key of missing) {
+        const canonicalIndex = FAVORITE_NAV_KEYS.indexOf(key);
+        const insertAt = items.findIndex((item) => {
+            const index = FAVORITE_NAV_KEYS.indexOf(getFolderItemKey(item));
+            return index > canonicalIndex;
+        });
+        if (insertAt === -1) {
+            items.push(key);
+        } else {
+            items.splice(insertAt, 0, key);
+        }
+        usedKeys.add(key);
+    }
+    return { ...folder, items };
+}
+
+/**
+ * 已有布局的文件夹补建（对应旧版 `ensureDlcNavGroup`）：布局里**没有**该文件夹
+ * 时补一个进去，并把这组 key 从原位置收拢过来（保持它们原有的显式图标）。
+ *
+ * 布局里已经有同名文件夹（按 id 或 nameKey 认）就**原样保留** —— 不覆盖、
+ * 不改图标、不改子项。全部 key 都被隐藏时不建空文件夹。
+ */
+function ensureNavFolder(
+    entries: NavLayoutEntry[],
+    spec: NavFolderSpec,
+    { hiddenSet, definitionMap, usedKeys }: SanitizeContext
+): NavLayoutEntry[] {
+    const exists = entries.some(
+        (entry) =>
+            entry.type === 'folder' &&
+            (entry.id === spec.id ||
+                (spec.nameKey !== null && entry.nameKey === spec.nameKey))
+    );
+    if (exists) {
+        return entries;
+    }
+
+    const keySet = new Set(spec.keys);
+    const iconsByKey = new Map<string, string>();
+    const next: NavLayoutEntry[] = [];
+    let insertAt = -1;
+
+    for (const entry of entries) {
+        if (entry.type === 'item') {
+            if (!keySet.has(entry.key)) {
+                next.push(entry);
+                continue;
+            }
+            if (entry.icon) {
+                iconsByKey.set(entry.key, entry.icon);
+            }
+            if (insertAt === -1) {
+                insertAt = next.length;
+            }
+            continue;
+        }
+
+        const remaining: NavFolderItem[] = [];
+        let moved = false;
+        for (const item of entry.items) {
+            const key = getFolderItemKey(item);
+            if (!keySet.has(key)) {
+                remaining.push(item);
+                continue;
+            }
+            const icon = getFolderItemIcon(item);
+            if (typeof icon === 'string') {
+                iconsByKey.set(key, icon);
+            }
+            if (insertAt === -1) {
+                insertAt = next.length;
+            }
+            moved = true;
+        }
+        if (!moved) {
+            next.push(entry);
+        } else if (remaining.length) {
+            next.push({ ...entry, items: remaining });
+        }
+        // 被搬空的文件夹直接丢掉（净化本来就不留空文件夹）。
+    }
+
+    const items: NavFolderItem[] = spec.keys
+        .filter((key) => !hiddenSet.has(key) && definitionMap.has(key))
+        .map((key) => {
+            const icon = iconsByKey.get(key);
+            return icon ? { key, icon } : key;
+        });
+    if (!items.length) {
+        return next;
+    }
+
+    // 补进文件夹的 key 同步登记，避免后面 buildAppendDefinitions 再追加一份。
+    for (const key of spec.keys) {
+        usedKeys.add(key);
+    }
+
+    const folder: NavLayoutFolder = {
+        type: 'folder',
+        id: spec.id,
+        name: spec.name,
+        nameKey: spec.nameKey,
+        icon: spec.icon,
+        items
+    };
+    next.splice(insertAt === -1 ? next.length : insertAt, 0, folder);
+    return next;
 }
 
 function normalizeHiddenKeys(
@@ -423,8 +644,11 @@ function sanitizeNavLayout({
         unsupportedKeys.push(key);
     };
     // 仪表板是动态内容：已删除仪表板残留的 key 不属于「未支持功能」，不计入提示。
+    // 有意移除的入口（REMOVED_NAV_KEYS）同理：静默丢弃，不弹「待支持」。
     const isUnsupportedKey = (key: string) =>
-        !definitionMap.has(key) && !key.startsWith(DASHBOARD_NAV_KEY_PREFIX);
+        !definitionMap.has(key) &&
+        !REMOVED_NAV_KEYS.has(key) &&
+        !key.startsWith(DASHBOARD_NAV_KEY_PREFIX);
 
     const appendItemEntry = (
         key: unknown,
@@ -451,7 +675,8 @@ function sanitizeNavLayout({
             definition?.icon,
             DEFAULT_NAV_ICON_KEY
         );
-        const icon = normalizeNavIconKey(
+        // 落库路径保留无法识别的图标键原值（渲染层再兜底），不把回落值写回库。
+        const icon = sanitizeStoredNavIconKey(
             isRecord(sourceEntry) ? sourceEntry.icon : undefined,
             defaultIcon
         );
@@ -474,14 +699,6 @@ function sanitizeNavLayout({
             }
 
             if (entry.type === 'folder') {
-                if (isDefaultChartsFolder(entry)) {
-                    const items = Array.isArray(entry.items) ? entry.items : [];
-                    for (const item of items) {
-                        appendItemEntry(getFolderItemKey(item));
-                    }
-                    continue;
-                }
-
                 const folderItems: NavFolderItem[] = [];
                 const items = Array.isArray(entry.items) ? entry.items : [];
                 for (const item of items) {
@@ -504,7 +721,7 @@ function sanitizeNavLayout({
                         definition?.icon,
                         DEFAULT_NAV_ICON_KEY
                     );
-                    const icon = normalizeNavIconKey(
+                    const icon = sanitizeStoredNavIconKey(
                         getFolderItemIcon(item),
                         defaultIcon
                     );
@@ -533,7 +750,7 @@ function sanitizeNavLayout({
                                 ? translatedName
                                 : fallbackName,
                         nameKey,
-                        icon: normalizeNavIconKey(
+                        icon: sanitizeStoredNavIconKey(
                             entry.icon,
                             DEFAULT_FOLDER_ICON
                         ),
@@ -544,11 +761,46 @@ function sanitizeNavLayout({
         }
     }
 
-    for (const definition of appendDefinitions) {
-        appendItemEntry(definition.key);
+    const context: SanitizeContext = { hiddenSet, definitionMap, usedKeys };
+
+    // 1) 收藏文件夹回填：缺的 favorite-* 进收藏文件夹，而不是被追加到侧栏最底部。
+    for (let index = 0; index < normalized.length; index += 1) {
+        const entry = normalized[index];
+        if (entry.type === 'folder' && isFavoritesFolder(entry)) {
+            normalized[index] = withFavoritesBackfill(entry, context);
+        }
     }
 
-    return { layout: normalized, unsupportedKeys };
+    // 2) 已有布局的文件夹补建：没有 DLC / 图表文件夹时补进去（已有的原样保留）。
+    let migrated: NavLayoutEntry[] = normalized;
+    migrated = ensureNavFolder(
+        migrated,
+        {
+            id: DLC_NAV_FOLDER_ID,
+            nameKey: null,
+            name: DLC_FOLDER_NAME,
+            icon: 'lucide:Sparkles',
+            keys: DLC_NAV_KEYS
+        },
+        context
+    );
+    migrated = ensureNavFolder(
+        migrated,
+        {
+            id: CHARTS_NAV_FOLDER_ID,
+            nameKey: CHARTS_FOLDER_NAME_KEY,
+            name: t(CHARTS_FOLDER_NAME_KEY),
+            icon: 'lucide:ChartBar',
+            keys: CHARTS_NAV_KEYS
+        },
+        context
+    );
+
+    for (const definition of appendDefinitions) {
+        appendItemEntry(definition.key, migrated);
+    }
+
+    return { layout: migrated, unsupportedKeys };
 }
 
 function buildMenuItems(
@@ -615,6 +867,60 @@ function buildMenuItems(
     return items;
 }
 
+const SIMPLE_MODE_HIDDEN_NAV_KEY_SET: ReadonlySet<string> = new Set(
+    SIMPLE_MODE_HIDDEN_NAV_KEYS
+);
+
+/**
+ * 渲染层过滤：按 key 集合剔除条目（含文件夹子项），清空后的文件夹整只丢掉。
+ * 纯函数，不触碰 layout / hiddenKeys。
+ */
+function filterMenuItemsByKeys(
+    menuItems: MenuItem[],
+    hiddenKeys: ReadonlySet<string>
+): MenuItem[] {
+    if (!hiddenKeys.size) {
+        return menuItems;
+    }
+    return menuItems
+        .map((item) =>
+            item.children
+                ? {
+                      ...item,
+                      children: item.children.filter(
+                          (child) => !hiddenKeys.has(child.index)
+                      )
+                  }
+                : item
+        )
+        .filter(
+            (item) =>
+                !hiddenKeys.has(item.index) &&
+                (!item.children || item.children.length)
+        );
+}
+
+/**
+ * 简洁模式的导航过滤：只在渲染层叠加，绝不写进 `hiddenKeys`、不改用户保存的
+ * 布局 —— 切回完整模式后原样恢复，用户手工隐藏的条目在两种模式下都保持隐藏。
+ */
+export function applySimpleModeNavFilter(menuItems: MenuItem[]): MenuItem[] {
+    return filterMenuItemsByKeys(menuItems, SIMPLE_MODE_HIDDEN_NAV_KEY_SET);
+}
+
+/**
+ * 渲染层的全部叠加过滤：目前只有简洁模式。
+ *
+ * 通知入口不再按 `notificationLayout` 剔除 —— 两种布局下侧栏都有「通知中心」，
+ * 点它是开浮层还是跳表格路由由 `AppNavMenu` 的点击处理决定（与右上角铃铛一致）。
+ */
+function applyMenuItemRenderFilters(
+    menuItems: MenuItem[],
+    { simpleMode }: { simpleMode?: boolean }
+): MenuItem[] {
+    return simpleMode ? applySimpleModeNavFilter(menuItems) : menuItems;
+}
+
 export function getNavShortcutEntries(
     menuItems: readonly NavMenuItem[]
 ): NavShortcutEntry[] {
@@ -635,11 +941,16 @@ export function getNavShortcutEntries(
 
 export async function loadNavMenuModel({
     dashboards,
-    notificationLayout,
+    simpleMode,
     t
 }: {
     dashboards?: Dashboard[];
+    /**
+     * 保留给既有调用方（不再影响模型）：通知入口在两种布局下都保留，
+     * 点击行为由 `AppNavMenu` 决定。
+     */
     notificationLayout?: string;
+    simpleMode?: boolean;
     t: TranslateKey;
 }) {
     const dashboardDefinitions = buildDashboardNavDefinitions(dashboards);
@@ -701,25 +1012,11 @@ export async function loadNavMenuModel({
         t
     });
 
-    let menuItems = buildMenuItems(sanitizedLayout, definitionMap, t);
-    if (notificationLayout === 'notification-center') {
-        menuItems = menuItems
-            .map((item) =>
-                item.children
-                    ? {
-                          ...item,
-                          children: item.children.filter(
-                              (child) => child.index !== 'notification'
-                          )
-                      }
-                    : item
-            )
-            .filter(
-                (item) =>
-                    item.index !== 'notification' &&
-                    (!item.children || item.children.length)
-            );
-    }
+    // 渲染层过滤（不写 hiddenKeys、不改保存的布局）：简洁模式。
+    const menuItems = applyMenuItemRenderFilters(
+        buildMenuItems(sanitizedLayout, definitionMap, t),
+        { simpleMode }
+    );
 
     return {
         definitions,
@@ -736,13 +1033,15 @@ export async function saveNavMenuModel({
     layout,
     hiddenKeys = [],
     dashboards,
-    notificationLayout,
+    simpleMode,
     t
 }: {
     layout: unknown;
     hiddenKeys?: unknown;
     dashboards?: Dashboard[];
+    /** 保留给既有调用方（不再影响模型）：通知入口在两种布局下都保留。 */
     notificationLayout?: string;
+    simpleMode?: boolean;
     t: TranslateKey;
 }) {
     const dashboardDefinitions = buildDashboardNavDefinitions(dashboards);
@@ -783,25 +1082,11 @@ export async function saveNavMenuModel({
     );
     publishNavLayoutUpdated();
 
-    let menuItems = buildMenuItems(sanitizedLayout, definitionMap, t);
-    if (notificationLayout === 'notification-center') {
-        menuItems = menuItems
-            .map((item) =>
-                item.children
-                    ? {
-                          ...item,
-                          children: item.children.filter(
-                              (child) => child.index !== 'notification'
-                          )
-                      }
-                    : item
-            )
-            .filter(
-                (item) =>
-                    item.index !== 'notification' &&
-                    (!item.children || item.children.length)
-            );
-    }
+    // 落库的 layout / hiddenKeys 不受简洁模式影响：隐藏只发生在渲染层。
+    const menuItems = applyMenuItemRenderFilters(
+        buildMenuItems(sanitizedLayout, definitionMap, t),
+        { simpleMode }
+    );
 
     return {
         definitions,

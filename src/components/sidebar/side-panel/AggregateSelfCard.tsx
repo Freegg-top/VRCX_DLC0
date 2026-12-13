@@ -1,4 +1,4 @@
-import { ChevronRightIcon } from 'lucide-react';
+import { CheckCheckIcon, ChevronRightIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { accountSlotCssVar } from '@/components/accounts/AccountSigil';
@@ -11,10 +11,16 @@ import {
 import { aggregateStreamSeedFromIds } from '@/components/accounts/aggregateStreamFrame';
 import { useDecorationHover } from '@/components/ProfileDecorations';
 import { cn } from '@/lib/utils';
+import { markAllNotificationsSeenWithFeedback } from '@/services/notificationMarkAllSeenService';
+import { openVrcNotificationCenter } from '@/services/vrcNotificationService';
 import type {
     AccountIdentity,
     AccountRecord
 } from '@/shared/accounts/identity';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useVrcNotificationStore } from '@/state/vrcNotificationStore';
+import { Button } from '@/ui/shadcn/button';
+import { Spinner } from '@/ui/shadcn/spinner';
 
 /**
  * 装饰色浓度（槽位色压到半透明的百分比）。
@@ -71,6 +77,8 @@ export type AggregateSelfCardProps = {
     /** 侧栏装扮开关：关掉后不出头像框 / 铭牌（与聚焦态自卡同一组开关）。 */
     showAvatarFrame: boolean;
     showNameplate: boolean;
+    /** 背景光斑（纯装饰）：简洁模式下关掉。默认开启。 */
+    showBackdrop?: boolean;
 };
 
 /**
@@ -93,7 +101,8 @@ export function AggregateSelfCard({
     accounts,
     identitiesById,
     showAvatarFrame,
-    showNameplate
+    showNameplate,
+    showBackdrop = true
 }: AggregateSelfCardProps) {
     const { t } = useTranslation();
     const decorationHover = useDecorationHover();
@@ -105,19 +114,39 @@ export function AggregateSelfCard({
     const seed = aggregateStreamSeedFromIds(
         accounts.map((account) => account.userId)
     );
-    const unreadTotal = accounts.reduce(
-        (total, account) => total + (account.unreadNotificationCount ?? 0),
-        0
+    // 未读合计取**全部注册表账号**（与聚合面板、与这张卡上「全部已读」实际
+    // 标记的范围同源）。聚合态的批量已读跨全部账号，若这里只算在线账号，
+    // 离线账号没标掉时卡片会显示 0 而面板仍有数字 —— 两处数字必须一致。
+    const unreadTotal = useAccountRegistryStore((state) =>
+        state.accounts.reduce(
+            (total, account) => total + (account.unreadNotificationCount ?? 0),
+            0
+        )
+    );
+    const isMarkingAllRead = useVrcNotificationStore(
+        (state) => state.markAllSeenProgress !== null
     );
     const onlineLine = t('accounts.aggregate.card.online', {
         count: accounts.length
     });
-    const subline =
-        unreadTotal > 0
-            ? `${onlineLine} · ${t('accounts.summary.unread', { count: unreadTotal })}`
-            : onlineLine;
     const openLabel = t('accounts.aggregate.card.open');
+    const unreadLabel = t('accounts.summary.unread', { count: unreadTotal });
+    const openNotificationsLabel = t(
+        'accounts.aggregate.card.open_notifications',
+        { count: unreadTotal }
+    );
+    const markAllReadLabel = isMarkingAllRead
+        ? t('side_panel.notification_center.marking_all_read')
+        : t('accounts.aggregate.card.mark_all_read');
     const blobSlots = slots.length > 0 ? slots : [1];
+
+    function markAllRead() {
+        void markAllNotificationsSeenWithFeedback(
+            t(
+                'host.vrc_notification_center.toast.failed_to_mark_notifications_as_seen'
+            )
+        );
+    }
 
     return (
         <div
@@ -132,33 +161,35 @@ export function AggregateSelfCard({
                 className="relative isolate mr-1.5 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5 select-none"
             >
                 {/* 背景：账号色光斑缓慢漂移（绝对定位，不参与布局） */}
-                <span
-                    aria-hidden="true"
-                    data-aggregate-backdrop=""
-                    className="aggregate-backdrop pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit]"
-                >
-                    {BACKDROP_BLOBS.map((blob, index) => (
-                        <span
-                            key={index}
-                            className={cn(
-                                'absolute rounded-full',
-                                !reducedMotion &&
-                                    'aggregate-backdrop-blob-drift'
-                            )}
-                            style={{
-                                left: `${blob.left}%`,
-                                top: `${blob.top}%`,
-                                width: `${blob.width}%`,
-                                height: `${blob.height}%`,
-                                backgroundImage: `radial-gradient(closest-side, color-mix(in oklab, ${accountSlotCssVar(
-                                    blobSlots[index % blobSlots.length]
-                                )} ${BACKDROP_BLOB_STRENGTH}%, transparent), transparent)`,
-                                animationDuration: `${blob.duration}ms`,
-                                animationDelay: `${blob.delay}ms`
-                            }}
-                        />
-                    ))}
-                </span>
+                {showBackdrop ? (
+                    <span
+                        aria-hidden="true"
+                        data-aggregate-backdrop=""
+                        className="aggregate-backdrop pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit]"
+                    >
+                        {BACKDROP_BLOBS.map((blob, index) => (
+                            <span
+                                key={index}
+                                className={cn(
+                                    'absolute rounded-full',
+                                    !reducedMotion &&
+                                        'aggregate-backdrop-blob-drift'
+                                )}
+                                style={{
+                                    left: `${blob.left}%`,
+                                    top: `${blob.top}%`,
+                                    width: `${blob.width}%`,
+                                    height: `${blob.height}%`,
+                                    backgroundImage: `radial-gradient(closest-side, color-mix(in oklab, ${accountSlotCssVar(
+                                        blobSlots[index % blobSlots.length]
+                                    )} ${BACKDROP_BLOB_STRENGTH}%, transparent), transparent)`,
+                                    animationDuration: `${blob.duration}ms`,
+                                    animationDelay: `${blob.delay}ms`
+                                }}
+                            />
+                        ))}
+                    </span>
+                ) : null}
                 {showNameplate ? (
                     <span
                         aria-hidden="true"
@@ -206,9 +237,50 @@ export function AggregateSelfCard({
                         </button>
                     </div>
                     <div className="text-content-secondary flex h-4 min-w-0 items-center text-xs leading-4">
-                        <span className="min-w-0 truncate">{subline}</span>
+                        <span className="min-w-0 truncate">{onlineLine}</span>
+                        {unreadTotal > 0 ? (
+                            <>
+                                <span
+                                    aria-hidden="true"
+                                    className="shrink-0 px-1"
+                                >
+                                    ·
+                                </span>
+                                {/* 未读数可点：直接打开通知中心（数字出现的地方就要有入口） */}
+                                <button
+                                    type="button"
+                                    data-self-aggregate-unread=""
+                                    aria-label={openNotificationsLabel}
+                                    title={openNotificationsLabel}
+                                    className="focus-visible:ring-ring shrink-0 cursor-pointer rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2"
+                                    onClick={openVrcNotificationCenter}
+                                >
+                                    {unreadLabel}
+                                </button>
+                            </>
+                        ) : null}
                     </div>
                 </div>
+                {/* 可见的「全部已读」：聚合态 = 跨全部账号（与副行数字同范围） */}
+                {unreadTotal > 0 || isMarkingAllRead ? (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        data-self-aggregate-mark-all-read=""
+                        aria-label={markAllReadLabel}
+                        title={markAllReadLabel}
+                        disabled={isMarkingAllRead}
+                        className="text-content-secondary hover:text-content-primary shrink-0"
+                        onClick={markAllRead}
+                    >
+                        {isMarkingAllRead ? (
+                            <Spinner className="size-3.5" />
+                        ) : (
+                            <CheckCheckIcon className="size-3.5" />
+                        )}
+                    </Button>
+                ) : null}
             </div>
         </div>
     );

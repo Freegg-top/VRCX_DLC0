@@ -30,6 +30,43 @@ pub fn ensure_realtime_tables(db: &DatabaseService, user_prefix: &str) -> Result
         // 好友档案子集（签名 / 头像框 / 铭牌特效 / 资料特效 / 横幅 / 图标 / 徽章，
         // JSON 一列存整组，避免为了几个展示字段把名册表加宽十列；2026-12-10）
         add_column_if_missing(db, &roster_table, "profile_json", "TEXT")?;
+        // 共同好友动态类别（MutualFriend / MutualFriendshipStart /
+        // MutualFriendshipEnd / MutualOptOut 共用一张表；2026-12-13）。
+        // 旧库全部是关注玩家事件，默认值把它们标记为 MutualFriend。
+        let mutual_feed_table = format!("{user_prefix}_feed_mutual");
+        if add_column_if_missing(
+            db,
+            &mutual_feed_table,
+            "type",
+            "TEXT NOT NULL DEFAULT 'MutualFriend'",
+        )? {
+            // 列刚补齐（旧库）：历史行全部是 MutualFriend，但 ADD COLUMN 的
+            // 默认值只对新行生效的边界情况一并兜底（显式回填空值）。
+            db.execute_non_query(
+                &format!(
+                    "UPDATE {mutual_feed_table} SET type = 'MutualFriend' WHERE type IS NULL OR type = ''"
+                ),
+                &Default::default(),
+            )?;
+        }
+        // 去重索引必须在 type 列迁移之后建（旧库上语句循环里还没有这一列）。
+        db.execute_non_query(
+            &format!(
+                "CREATE INDEX IF NOT EXISTS {user_prefix}_feed_mutual_type_created_idx ON {mutual_feed_table} (type, created_at DESC, id DESC)"
+            ),
+            &Default::default(),
+        )?;
+        // 旧版 `{prefix}_mutual_event_history` 的历史共同好友事件导入新表
+        // （2026-12-13）。放在全部表 / 列迁移之后，导入写的是迁移完的列结构；
+        // 失败只记日志，不拖垮建表（`ensure_schema_once` 按账号每进程只跑一次，
+        // 下次进程启动会重试）。
+        if let Err(error) = crate::feed::import_legacy_mutual_events(db, user_prefix) {
+            tracing::warn!(
+                prefix = user_prefix,
+                error = %error,
+                "failed to import legacy mutual event history"
+            );
+        }
         Ok(())
     })
 }
@@ -97,10 +134,23 @@ fn realtime_table_statements(user_prefix: &str) -> Vec<String> {
         // 关注玩家共同好友动态（VRCX_DLC 原版 mutualSyncCoordinator 迁移语义）：
         // user_id 为被关注玩家，friend_id 为刚建立好友关系的我的好友；
         // 去重在 monitor 内存基线完成，这里只负责落库与回读。
-        format!("CREATE TABLE IF NOT EXISTS {user_prefix}_feed_mutual (id INTEGER PRIMARY KEY, created_at TEXT, user_id TEXT, display_name TEXT, friend_id TEXT, friend_display_name TEXT)"),
+        format!("CREATE TABLE IF NOT EXISTS {user_prefix}_feed_mutual (id INTEGER PRIMARY KEY, created_at TEXT, user_id TEXT, display_name TEXT, friend_id TEXT, friend_display_name TEXT, type TEXT NOT NULL DEFAULT 'MutualFriend')"),
         format!("CREATE INDEX IF NOT EXISTS {user_prefix}_feed_mutual_user_created_idx ON {user_prefix}_feed_mutual (user_id, created_at)"),
         format!("CREATE INDEX IF NOT EXISTS {user_prefix}_feed_mutual_friend_created_idx ON {user_prefix}_feed_mutual (friend_id, created_at)"),
         format!("CREATE INDEX IF NOT EXISTS {user_prefix}_feed_mutual_created_id_idx ON {user_prefix}_feed_mutual (created_at DESC, id DESC)"),
+        // 好友 mutual 同步的边基线（VRCX_DLC 原版 _mutual_graph_links 的同构
+        // 迁移；2026-12-13）。owner_id 是列表所有者（我的好友），friend_id 是
+        // 其 mutual 列表里的一员。表按账号分前缀，天然带账号归属。
+        // 与手动全图抓取（_mutual_graph_*）刻意分表：后台同步只推进自己的
+        // 基线，不参与手动快照的全表覆盖，避免两条写入路径互相踩踏。
+        format!("CREATE TABLE IF NOT EXISTS {user_prefix}_mutual_sync_edges (owner_id TEXT NOT NULL, friend_id TEXT NOT NULL, PRIMARY KEY(owner_id, friend_id))"),
+        format!("CREATE INDEX IF NOT EXISTS {user_prefix}_mutual_sync_edges_friend_idx ON {user_prefix}_mutual_sync_edges (friend_id)"),
+        // 每个列表所有者的同步元数据。has_baseline=1 表示曾经成功抓取过
+        // （哪怕列表为空），据此区分「首抓」与「空基线」；opted_out=1 表示
+        // 端点返回 403/404（对方关闭共同好友展示），opt_out_detected_at 是
+        // 首次检测时间，供低频重试窗口判定。
+        format!("CREATE TABLE IF NOT EXISTS {user_prefix}_mutual_sync_meta (owner_id TEXT PRIMARY KEY, last_fetched_at TEXT, opted_out INTEGER NOT NULL DEFAULT 0, opt_out_detected_at TEXT, has_baseline INTEGER NOT NULL DEFAULT 0)"),
+        format!("CREATE INDEX IF NOT EXISTS {user_prefix}_mutual_sync_meta_fetched_idx ON {user_prefix}_mutual_sync_meta (last_fetched_at)"),
         format!("CREATE TABLE IF NOT EXISTS {user_prefix}_self_profile_log (id INTEGER PRIMARY KEY AUTOINCREMENT, created_at TEXT NOT NULL DEFAULT '', field TEXT NOT NULL DEFAULT '', value TEXT NOT NULL DEFAULT '', previous_value TEXT NOT NULL DEFAULT '')"),
         format!("CREATE INDEX IF NOT EXISTS {user_prefix}_self_profile_log_field_created_idx ON {user_prefix}_self_profile_log (field, created_at DESC, id DESC)"),
         format!("CREATE TABLE IF NOT EXISTS {user_prefix}_friend_log_current (user_id TEXT PRIMARY KEY, display_name TEXT, trust_level TEXT, friend_number INTEGER, avatar_url TEXT, profile_json TEXT)"),

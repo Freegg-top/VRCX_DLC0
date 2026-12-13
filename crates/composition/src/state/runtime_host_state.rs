@@ -670,6 +670,7 @@ impl RuntimeHostStateBuilder {
                     &background_group_instances_refresh_running,
                 ),
                 watched_users_refresh_running: Arc::new(AtomicBool::new(false)),
+                group_changes_refresh_running: Arc::new(AtomicBool::new(false)),
                 watched_user_mutuals_refresh_running: Arc::new(AtomicBool::new(false)),
                 warm_account_sync_running: Arc::new(AtomicBool::new(false)),
                 group_order_source: Arc::clone(&group_order_source),

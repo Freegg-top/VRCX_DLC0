@@ -993,6 +993,165 @@ fn account_online_switch_defaults_to_online_and_can_be_disabled() {
 }
 
 #[test]
+fn second_realtime_channel_default_follows_the_platform_and_respects_explicit_keys() {
+    let config = MemoryConfigStore::default();
+    let platform_default = super::account_realtime_channel_default_enabled();
+
+    // 键缺失：桌面默认开第二通道（历史行为），安卓默认关（只做温备轮询）。
+    assert_eq!(platform_default, !cfg!(target_os = "android"));
+    assert_eq!(
+        super::account_realtime_channel_enabled(&config, OWNER, platform_default)
+            .expect("read channel switch"),
+        platform_default
+    );
+
+    // 显式写入在两个平台语义一致（true = 开，不管是哪个默认值）。
+    config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable the channel");
+    assert!(
+        super::account_realtime_channel_enabled(&config, OWNER, false)
+            .expect("read channel switch")
+    );
+    assert!(
+        super::account_realtime_channel_enabled(&config, OWNER, true).expect("read channel switch")
+    );
+    config
+        .set_bool(ENABLED_KEY, false)
+        .expect("disable the channel");
+    assert!(
+        !super::account_realtime_channel_enabled(&config, OWNER, platform_default)
+            .expect("read channel switch")
+    );
+
+    // 空 user id 永远不会启用通道。
+    assert!(
+        !super::account_realtime_channel_enabled(&config, " ", platform_default)
+            .expect("read empty switch")
+    );
+}
+
+#[test]
+fn account_sync_mode_reads_the_raw_key_state() {
+    use super::AccountSyncMode;
+
+    let config = MemoryConfigStore::default();
+    let missing = if super::account_realtime_channel_default_enabled() {
+        AccountSyncMode::Realtime
+    } else {
+        AccountSyncMode::PollingOnly
+    };
+
+    // 键缺失：桌面 = 实时；安卓 = 仅轮询（省电默认）。
+    assert_eq!(
+        super::account_sync_mode_from_config(&config, OWNER, false).expect("read mode"),
+        missing
+    );
+    // 活跃账号（提供内部会话）键缺失：永远实时——它走主通道。
+    assert_eq!(
+        super::account_sync_mode_from_config(&config, OWNER, true).expect("read mode"),
+        AccountSyncMode::Realtime
+    );
+
+    // 显式落库值在两个平台语义一致。
+    config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable the account");
+    assert_eq!(
+        super::account_sync_mode_from_config(&config, OWNER, false).expect("read mode"),
+        AccountSyncMode::Realtime
+    );
+    config
+        .set_bool(ENABLED_KEY, false)
+        .expect("disable the account");
+    assert_eq!(
+        super::account_sync_mode_from_config(&config, OWNER, true).expect("read mode"),
+        AccountSyncMode::Off
+    );
+
+    // 空 user id = 停用（与 `account_realtime_enabled` 的空 id 语义一致）。
+    assert_eq!(
+        super::account_sync_mode_from_config(&config, " ", false).expect("read empty mode"),
+        AccountSyncMode::Off
+    );
+}
+
+#[test]
+fn account_sync_mode_strings_round_trip() {
+    use super::AccountSyncMode;
+
+    for mode in [
+        AccountSyncMode::Realtime,
+        AccountSyncMode::PollingOnly,
+        AccountSyncMode::Off,
+    ] {
+        assert_eq!(AccountSyncMode::parse(mode.as_str()), Some(mode));
+    }
+    assert_eq!(AccountSyncMode::parse("nope"), None);
+    assert_eq!(AccountSyncMode::parse(""), None);
+}
+
+#[tokio::test]
+async fn set_account_sync_mode_writes_true_removes_the_key_and_writes_false() {
+    use super::AccountSyncMode;
+
+    let harness = harness([ScriptStep::Wait]);
+
+    // 实时：写 true 并立刻启动第二通道。
+    assert_eq!(
+        harness
+            .runtime
+            .set_account_sync_mode(OWNER, AccountSyncMode::Realtime)
+            .expect("set realtime"),
+        AccountSyncMode::Realtime
+    );
+    assert_eq!(
+        harness
+            .config
+            .get_raw(ENABLED_KEY)
+            .expect("read raw")
+            .as_deref(),
+        Some("true")
+    );
+    wait_until(
+        || channel_running(&harness.runtime, OWNER),
+        "channel starts",
+    )
+    .await;
+
+    // 省电：**删键**（温备 worker 仍当它在线）并停掉第二通道。
+    assert_eq!(
+        harness
+            .runtime
+            .set_account_sync_mode(OWNER, AccountSyncMode::PollingOnly)
+            .expect("set polling"),
+        AccountSyncMode::PollingOnly
+    );
+    assert_eq!(harness.config.get_raw(ENABLED_KEY).expect("read raw"), None);
+    assert!(!channel_running(&harness.runtime, OWNER));
+
+    // 停用：写 false（温备 worker 整轮跳过该账号）。
+    harness
+        .runtime
+        .set_account_sync_mode(OWNER, AccountSyncMode::Off)
+        .expect("set off");
+    assert_eq!(
+        harness
+            .config
+            .get_raw(ENABLED_KEY)
+            .expect("read raw")
+            .as_deref(),
+        Some("false")
+    );
+
+    // 空 user id 直接报错，不写任何键。
+    assert!(harness
+        .runtime
+        .set_account_sync_mode(" ", AccountSyncMode::Realtime)
+        .is_err());
+}
+
+#[test]
 fn reconnect_delay_backs_off_exponentially_up_to_the_cap() {
     let initial = SECONDARY_REALTIME_RECONNECT_INITIAL;
     let max = SECONDARY_REALTIME_RECONNECT_MAX;

@@ -68,6 +68,12 @@ export type SecondaryFriendRow = {
      * 两者混在一个字段里消费侧就分不出「上次活跃」和「刚收到」。
      */
     lastSeenAt?: string;
+    /**
+     * 水合行 `AccountFriendEntry.friendNumber`（好友序号；0 / 缺失 = 无序号）。
+     *
+     * 只在落库名册水合时补缺：实时补丁不带序号，内存里已有的值不被覆盖。
+     */
+    friendNumber?: number;
 };
 
 /**
@@ -160,6 +166,11 @@ export type SecondaryRosterHydrationEntry = {
      */
     onlineSinceMs?: number | null;
     /**
+     * 好友序号（`AccountFriendEntry.friendNumber`）。库值是唯一权威：后端已改成
+     * 「已有行只信库值」，实时补丁不带序号，也绝不能覆盖它。0 / 缺失 = 无序号。
+     */
+    friendNumber?: number | null;
+    /**
      * 落库名册行**当前不带**这两个键（`AccountFriendEntry` 只有 `lastSeenAt`）：
      * 声明成可选只是为了水合能按「补丁优先、水合只补缺」兜底 —— 后端哪天补上
      * 就能直接生效，今天读到的一律是 undefined。
@@ -246,6 +257,21 @@ function normalizePresenceKind(value: unknown): SecondaryPresenceKind | null {
  */
 function normalizeOnlineSinceMs(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) && value > 0
+        ? value
+        : undefined;
+}
+
+/**
+ * 好友序号（`AccountFriendEntry.friendNumber`）：只有有限正整数才算「有号」。
+ *
+ * 0 / 缺失 / 非数字一律按「无序号」返回 undefined —— 消费侧据此退回 0，
+ * 不会把无序号的好友钉进排序里。
+ */
+function normalizeFriendNumber(value: unknown): number | undefined {
+    return typeof value === 'number' &&
+        Number.isFinite(value) &&
+        value > 0 &&
+        Number.isInteger(value)
         ? value
         : undefined;
 }
@@ -494,7 +520,8 @@ function isSameRow(
             (right.hydratedOnlineSinceMs ?? null) &&
         (left.lastActivity ?? null) === (right.lastActivity ?? null) &&
         (left.lastLogin ?? null) === (right.lastLogin ?? null) &&
-        (left.lastSeenAt ?? null) === (right.lastSeenAt ?? null)
+        (left.lastSeenAt ?? null) === (right.lastSeenAt ?? null) &&
+        (left.friendNumber ?? null) === (right.friendNumber ?? null)
     );
 }
 
@@ -575,7 +602,11 @@ export const useSecondaryFriendRosterStore = create<SecondaryFriendRosterState>(
                             normalizeActivityValue(entry?.last_activity),
                         lastLogin:
                             existing?.lastLogin ??
-                            normalizeActivityValue(entry?.last_login)
+                            normalizeActivityValue(entry?.last_login),
+                        // 好友序号同理：库值权威，水合只补缺（补丁不带序号）。
+                        friendNumber:
+                            normalizeFriendNumber(entry?.friendNumber) ??
+                            existing?.friendNumber
                     };
                     if (isSameRow(existing, nextRow)) {
                         continue;

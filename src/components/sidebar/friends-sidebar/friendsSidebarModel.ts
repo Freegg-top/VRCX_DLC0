@@ -243,7 +243,7 @@ export function buildSameInstanceGroups(
     locationTimes?: Readonly<Record<string, FriendLocationTimeEntry>>,
     sortContext?: FriendSortContext
 ) {
-    return buildSameInstanceFriendGroups(
+    const groups = buildSameInstanceFriendGroups(
         sortRows(rows, prefs, sortContext),
         lastLocation,
         {
@@ -255,4 +255,9 @@ export function buildSameInstanceGroups(
         rows: friends,
         isCurrentInstance
     }));
+    // 「我所在的房间」这一组稳定置顶；其余组保持领域函数的人数降序。
+    return groups.sort(
+        (left, right) =>
+            Number(right.isCurrentInstance) - Number(left.isCurrentInstance)
+    );
 }

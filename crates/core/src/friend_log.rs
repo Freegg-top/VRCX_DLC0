@@ -53,9 +53,13 @@ pub fn plan_friend_log_upsert<E>(
     if user_id.is_empty() {
         return Ok(None);
     }
+    // 序号以库内值为准：已有行不允许被事件载荷 / 内存临时序号改写
+    // （`$friendNumber` 会被实时投影、WS 补丁一路带下来，过去的
+    // `entry.friend_number > 0` 优先规则会让内存临时序号反复盖掉库里的
+    // 官方好友序）。只有新行才接受传入值，否则分配新序号。
     let friend_number = match existing {
-        _ if entry.friend_number > 0 => entry.friend_number,
         Some(existing) => existing.friend_number,
+        None if entry.friend_number > 0 => entry.friend_number,
         None => next_friend_number()?,
     };
     let existing_display_name = existing.map_or("", |existing| existing.display_name.trim());

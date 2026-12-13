@@ -17,6 +17,9 @@ const OBFUSCATED_CONFIG_KEYS: &[&str] = &[
     "config:vrcx_integrationapitoken",
     "config:vrcx_llm.endpoints",
     "config:vrcx_mcpservertoken",
+    // 云端卡密（DLCX 云端查询许可证）：`VRCX_oversee_licenseKey`，必须是白名单里
+    // 唯一的 oversee_* 敏感键——其他 `VRCX_oversee_*` 是普通开关，不需要混淆。
+    "config:vrcx_oversee_licensekey",
     "config:vrcx_screenshotsharetargets",
     "config:vrcx_shareownerkeys",
     "config:vrcx_translationapikey",
@@ -138,6 +141,28 @@ mod tests {
             assert!(is_obfuscated_config_key(key), "missing sensitive key {key}");
         }
         assert!(!is_obfuscated_config_key("ThemeMode"));
+    }
+
+    #[test]
+    fn dlcx_cloud_license_key_is_obfuscated_and_its_neighbour_switches_are_not() {
+        // 云端卡密：前端以 `VRCX_oversee_licenseKey` 原样读写，落盘必须是混淆帧。
+        let key = "VRCX_oversee_licenseKey";
+        let plaintext = "DLCX-LICENSE-0123456789abcdef";
+        let stored = encode_config_value(key, plaintext);
+
+        assert!(is_obfuscated_config_key(key));
+        assert!(stored.starts_with(CONFIG_OBFUSCATION_PREFIX));
+        assert!(!stored.contains(plaintext));
+        assert_eq!(decode_config_value(key, stored.clone()), plaintext);
+        // 归一化后的键（`config:vrcx_oversee_licensekey`）同样能解。
+        assert_eq!(
+            decode_config_value("config:vrcx_oversee_licensekey", stored),
+            plaintext
+        );
+
+        // 同前缀的普通开关不在白名单里：保持明文（前端设置页直接展示布尔值）。
+        assert!(!is_obfuscated_config_key("VRCX_oversee_enableTrace"));
+        assert!(!is_obfuscated_config_key("oversee_ingestEnabled"));
     }
 
     #[test]

@@ -1,10 +1,14 @@
 import {
+    EyeOffIcon,
     FileTextIcon,
+    HandshakeIcon,
     LogInIcon,
     LogOutIcon,
     MapPinIcon,
     PencilLineIcon,
     PersonStandingIcon,
+    UserMinusIcon,
+    UserPlusIcon,
     UsersIcon
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -28,6 +32,24 @@ const TYPE_ICONS: Record<string, { Icon: LucideIcon; className: string }> = {
     Bio: { Icon: FileTextIcon, className: 'text-muted-foreground opacity-70' },
     GroupChange: {
         Icon: UsersIcon,
+        className: 'text-muted-foreground opacity-70'
+    },
+    // 共同好友四类：建立 / 解除按「加好友 / 删好友」取色（与上下线同一套语义），
+    // 关注玩家共同好友与关闭显示保持中性。
+    MutualFriend: {
+        Icon: HandshakeIcon,
+        className: 'text-muted-foreground opacity-70'
+    },
+    MutualFriendshipStart: {
+        Icon: UserPlusIcon,
+        className: 'text-[var(--status-online)]'
+    },
+    MutualFriendshipEnd: {
+        Icon: UserMinusIcon,
+        className: 'text-slate-400'
+    },
+    MutualOptOut: {
+        Icon: EyeOffIcon,
         className: 'text-muted-foreground opacity-70'
     }
 };

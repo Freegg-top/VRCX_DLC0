@@ -1,3 +1,4 @@
+use vrcx_0_application_core::{ConfigStore, MemoryConfigStore};
 use vrcx_0_core::friends::StateBucket;
 use vrcx_0_core::presence::{Place, PresenceEntry, PresencePlace, PresenceView};
 
@@ -515,4 +516,86 @@ fn rejected_sync_outcome_clears_roster_snapshot() -> Result<()> {
     assert!(output.snapshot.is_none());
     assert!(!output.friend_log_changed);
     Ok(())
+}
+
+#[test]
+fn legacy_unprefixed_friend_log_init_key_reads_as_initialized() {
+    let config = MemoryConfigStore::default();
+    // 规范键不存在，老库迁移过来的无前缀键为 true：必须认定为已初始化，
+    // 否则会被当成首次初始化整表重编好友序号。
+    config
+        .set_bool("config:friendloginit_usr_self", true)
+        .unwrap();
+    assert!(!config.get_bool("friendLogInit_usr_self", false).unwrap());
+    assert!(friend_log_initialized(&config, "usr_self"));
+}
+
+#[test]
+fn friend_log_init_key_absent_everywhere_reads_as_not_initialized() {
+    let config = MemoryConfigStore::default();
+    assert!(!friend_log_initialized(&config, "usr_self"));
+
+    // 老键为 false 同样不算初始化。
+    config
+        .set_bool("config:friendloginit_usr_self", false)
+        .unwrap();
+    assert!(!friend_log_initialized(&config, "usr_self"));
+}
+
+#[test]
+fn canonical_friend_log_init_key_wins_over_the_legacy_one() {
+    let config = MemoryConfigStore::default();
+    config.set_bool("friendLogInit_usr_self", true).unwrap();
+    config
+        .set_bool("config:friendloginit_usr_self", false)
+        .unwrap();
+    assert!(friend_log_initialized(&config, "usr_self"));
+}
+
+#[test]
+fn current_user_snapshot_orders_friends_by_the_official_friends_list() {
+    let snapshot = json!({
+        "id": "usr_self",
+        // 官方好友序：添加好友的先后（不是字典序，也不是分类数组顺序）。
+        "friends": ["usr_c", "usr_a", "usr_b"],
+        "offlineFriends": ["usr_a"],
+        "activeFriends": ["usr_b"],
+        "onlineFriends": ["usr_c"],
+    });
+
+    let view = CurrentUserSnapshotView::from_raw(&snapshot);
+    assert_eq!(view.user_id, "usr_self");
+    assert!(view.has_friend_list);
+    assert_eq!(
+        view.state_order_ids,
+        vec![
+            "usr_c".to_string(),
+            "usr_a".to_string(),
+            "usr_b".to_string()
+        ]
+    );
+    assert_eq!(view.state_by_id["usr_a"], StateBucket::Offline);
+    assert_eq!(view.state_by_id["usr_b"], StateBucket::Active);
+    assert_eq!(view.state_by_id["usr_c"], StateBucket::Online);
+}
+
+#[test]
+fn current_user_snapshot_appends_classification_only_ids_after_the_official_order() {
+    let snapshot = json!({
+        "id": "usr_self",
+        "friends": ["usr_b", "usr_a"],
+        // 载荷不完整：好友只出现在分类数组里，也不能丢，追加在官方序之后。
+        "onlineFriends": ["usr_extra", "usr_a"],
+    });
+
+    let view = CurrentUserSnapshotView::from_raw(&snapshot);
+    assert_eq!(
+        view.state_order_ids,
+        vec![
+            "usr_b".to_string(),
+            "usr_a".to_string(),
+            "usr_extra".to_string()
+        ]
+    );
+    assert_eq!(view.state_by_id["usr_extra"], StateBucket::Online);
 }

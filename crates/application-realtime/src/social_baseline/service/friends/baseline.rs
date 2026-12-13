@@ -61,16 +61,47 @@ pub(crate) async fn verify_friend_log_relationship_changes(
         .into()
 }
 
+/// `friendLogInit_<user_id>` 的「已初始化」判定。
+///
+/// 规范键是 `friendLogInit_{user_id}`（持久层会解析成
+/// `config:vrcx_friendloginit_{user_id}`）；老 VRCX 库迁移过来的键没有
+/// `VRCX_` 前缀，落在 `config:friendloginit_{user_id}`。历史版本只看规范键，
+/// 老库因此被误判成「首次初始化」，直接整表重编好友序号。这里规范键读不到
+/// 时回退查老键——老键为 true 同样视为已初始化。
+pub(crate) fn friend_log_initialized(config: &dyn ConfigStore, user_id: &str) -> bool {
+    if let Some(value) = read_config_bool(config, &format!("friendLogInit_{user_id}")) {
+        return value;
+    }
+    // `config:` 前缀是持久层「原样键」的唯一入口：只有显式带前缀的键才不会被
+    // 补成 `config:vrcx_*`，这样才能命中老库迁移过来的无前缀键。
+    read_config_bool(config, &format!("config:friendloginit_{user_id}")).unwrap_or(false)
+}
+
+fn read_config_bool(config: &dyn ConfigStore, key: &str) -> Option<bool> {
+    match config.get_raw(key) {
+        Ok(Some(value)) => Some(parse_config_bool(&value)),
+        Ok(None) => None,
+        Err(error) => {
+            tracing::warn!("config read failed for {key}: {error}");
+            None
+        }
+    }
+}
+
+fn parse_config_bool(value: &str) -> bool {
+    matches!(
+        value.trim().trim_matches('"').to_ascii_lowercase().as_str(),
+        "true" | "1"
+    )
+}
+
 pub(crate) fn friend_log_relationship_candidates(
     store: &dyn crate::RealtimeStore,
     config: &dyn ConfigStore,
     user_id: &str,
     friends_by_id: &HashMap<String, FriendBaselineEntry>,
 ) -> Vec<String> {
-    if !config
-        .get_bool(&format!("friendLogInit_{user_id}"), false)
-        .unwrap_or(false)
-    {
+    if !friend_log_initialized(config, user_id) {
         return Vec::new();
     }
     let existing = match store.friend_log_current_list(user_id) {
@@ -101,10 +132,7 @@ pub(crate) fn persisted_friend_numbers(
     config: &dyn ConfigStore,
     user_id: &str,
 ) -> Option<HashMap<String, i64>> {
-    if !config
-        .get_bool(&format!("friendLogInit_{user_id}"), false)
-        .unwrap_or(false)
-    {
+    if !friend_log_initialized(config, user_id) {
         return None;
     }
     match store.friend_log_current_list(user_id) {
@@ -321,8 +349,10 @@ pub(crate) fn apply_friend_roster_baseline_sync_outcome(
 
 #[derive(Default)]
 pub(crate) struct FriendRosterReconcileOutcome {
-    /// 名册（`{prefix}_friend_log_current`）有行被写入 / 更新：驱动名册刷新、
-    /// friend number 同步等既有行为。头像 / 档案-only 变化也属于这一类。
+    /// 名册（`{prefix}_friend_log_current`）有行被写入 / 更新：只用于测试与
+    /// 诊断（生产路径不再拿它当「要不要回灌库内序号」的开关，序号回灌是
+    /// 无条件的）。
+    #[allow(dead_code)]
     pub(crate) changed: bool,
     /// 历史表（`{prefix}_friend_log_history`）真的新增了行：只有它驱动
     /// 好友日志红点与好友日志页刷新。首次初始化 / 头像-only / 档案-only
@@ -338,11 +368,34 @@ fn init_friend_roster_records(
     friends_by_id: &HashMap<String, FriendRecord>,
     roster_order: Option<&[String]>,
 ) -> FriendRosterReconcileOutcome {
+    // 首次初始化是「补名册」，不是「重命名册」：老库迁来的行必须保住已有
+    // 序号（好友序号就是按它排的）与已知的展示名 / 头像 / 档案，只有真正
+    // 的新行才分配新号。
+    let existing = match store.friend_log_current_list(user_id) {
+        Ok(rows) => rows,
+        Err(error) => {
+            tracing::warn!("friend-log roster read before first-time init failed: {error}");
+            Vec::new()
+        }
+    };
+    let existing_by_id = existing
+        .iter()
+        .map(|row| (row.user_id.as_str(), row))
+        .collect::<HashMap<_, _>>();
+    let existing_number = |friend_id: &str| {
+        existing_by_id
+            .get(friend_id)
+            .map(|row| row.friend_number)
+            .filter(|friend_number| *friend_number > 0)
+    };
+
     let mut ordered_friend_ids: Vec<&String> = friends_by_id
         .keys()
         .filter(|friend_id| friend_id.as_str() != user_id)
         .collect();
     match roster_order {
+        // `roster_order` 是官方好友序（`currentUser.friends` 的顺序），新行
+        // 按它依次追加。
         Some(order) => {
             let position: HashMap<&str, usize> = order
                 .iter()
@@ -360,15 +413,48 @@ fn init_friend_roster_records(
                 }
             });
         }
-        None => ordered_friend_ids.sort(),
+        // 没有官方好友序时也绝不退回 user_id 字典序重编已有行：已有序号的
+        // 行按库内序号排在前（它们本来就保号），其余新行按 user_id 稳定
+        // 排序，只决定新号的分配顺序。
+        None => ordered_friend_ids.sort_by(|left, right| {
+            let left_number = existing_number(left.as_str());
+            let right_number = existing_number(right.as_str());
+            left_number
+                .is_none()
+                .cmp(&right_number.is_none())
+                .then_with(|| {
+                    left_number
+                        .unwrap_or_default()
+                        .cmp(&right_number.unwrap_or_default())
+                })
+                .then_with(|| left.cmp(right))
+        }),
     }
 
     let entries: Vec<FriendLogCurrentEntryInput> = ordered_friend_ids
         .into_iter()
-        .enumerate()
-        .map(|(index, friend_id)| {
+        .map(|friend_id| {
             let entry = &friends_by_id[friend_id];
-            let trust_level = if entry.is_placeholder() {
+            let placeholder = entry.is_placeholder();
+            let existing_row = existing_by_id.get(friend_id.as_str()).copied();
+            let next_display_name = entry.display_name.trim();
+            // 占位记录（REST 明细缺失）的 displayName 就是 user_id，不能拿它
+            // 覆盖老库里记录过的真实名字。
+            let meaningful_name = !next_display_name.is_empty()
+                && next_display_name != "Unknown"
+                && next_display_name != friend_id.as_str();
+            let display_name = if meaningful_name {
+                entry.display_name.to_string()
+            } else {
+                existing_row
+                    .map(|row| row.display_name.clone())
+                    .filter(|name| {
+                        let name = name.trim();
+                        !name.is_empty() && name != "Unknown" && name != friend_id.as_str()
+                    })
+                    .unwrap_or_else(|| entry.display_name.to_string())
+            };
+            let next_trust_level = if placeholder {
                 String::new()
             } else {
                 entry
@@ -378,17 +464,37 @@ fn init_friend_roster_records(
                     .map(value_as_string)
                     .unwrap_or_default()
             };
+            // 本次载荷没有信任等级 / 头像 / 档案（占位记录）时沿用库内旧值。
+            let trust_level = if next_trust_level.trim().is_empty() {
+                existing_row
+                    .map(|row| row.trust_level.clone())
+                    .unwrap_or(next_trust_level)
+            } else {
+                next_trust_level
+            };
+            let next_avatar_url = entry.avatar_url();
+            let avatar_url = if next_avatar_url.trim().is_empty() {
+                existing_row
+                    .map(|row| row.avatar_url.clone())
+                    .unwrap_or_default()
+            } else {
+                next_avatar_url.to_string()
+            };
+            let profile_json = vrcx_0_core::friends::friend_profile_json_from_record(entry)
+                .or_else(|| existing_row.and_then(|row| row.profile_json.clone()));
+            // 已有行保号；0 让持久层按 `next_friend_number()` 给新行分配。
+            let friend_number = existing_number(friend_id.as_str()).unwrap_or(0);
             FriendLogCurrentEntryInput {
                 user_id: friend_id.clone(),
-                display_name: entry.display_name.to_string(),
+                display_name,
                 trust_level: Some(trust_level),
-                friend_number: Value::from((index + 1) as i64),
+                friend_number: Value::from(friend_number),
                 // 名册基线带上头像（缩略图尺寸），否则首次初始化后
                 // 非活跃账号聚焦会一直是黑头像，直到下一次改名同步。
-                avatar_url: entry.avatar_url().to_string(),
+                avatar_url,
                 // 档案子集一并写入：首次初始化就要让非活跃账号的好友行
                 // 有签名 / 横幅 / 特效，而不是等下一轮温备。
-                profile_json: vrcx_0_core::friends::friend_profile_json_from_record(entry),
+                profile_json,
             }
         })
         .collect();
@@ -425,9 +531,7 @@ pub(crate) fn reconcile_friend_roster_records(
     feed_persistence_disabled: bool,
     verdicts: &FriendStatusVerdicts,
 ) -> FriendRosterReconcileOutcome {
-    let initialized = config
-        .get_bool(&format!("friendLogInit_{user_id}"), false)
-        .unwrap_or(false);
+    let initialized = friend_log_initialized(config, user_id);
     if !initialized {
         return init_friend_roster_records(store, config, user_id, friends_by_id, roster_order);
     }

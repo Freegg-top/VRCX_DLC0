@@ -13,6 +13,8 @@ pub mod friends;
 pub mod game_log;
 pub mod hot_worlds;
 pub mod local_moderation;
+// 依赖 VRChat 注册表/本地文件路径发现（VrchatPathDiscovery），桌面专属。
+#[cfg(not(target_os = "android"))]
 pub mod local_player_moderations;
 pub mod memos;
 pub mod mutual_graph;

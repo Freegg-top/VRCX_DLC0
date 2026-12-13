@@ -119,6 +119,28 @@ pub fn resolve_app_data_dir() -> Result<AppDataDirResolution, Error> {
     Ok(resolution)
 }
 
+/// 宿主注入入口：以调用方给的 `base_dir` 为根解析数据目录。
+///
+/// 安卓等移动宿主上 `dirs::config_dir()` 不可用（返回 `None`），由壳把自己的数据目录
+/// （Tauri 的 `app_data_dir()`）传进来。`base_dir` 直接作为默认数据目录，不再拼
+/// `VRCX_DLC0` 子目录——壳给的已经是应用私有目录。
+///
+/// 与 [`resolve_app_data_dir`] 的唯一语义差异：**不做桌面旧目录迁移**
+/// （`%APPDATA%\VRCX-0` → `VRCX_DLC0` 与旧 profile 文件名重命名）。注入的目录没有那段
+/// 历史，迁移只会误改宿主给的位置。其余行为（目录创建 / 可写校验、指针文件、
+/// `--data-dir` 覆盖）与桌面完全复用同一套实现。
+pub fn resolve_app_data_dir_for_host(base_dir: PathBuf) -> Result<AppDataDirResolution, Error> {
+    resolve_app_data_dir_for_host_from_args(base_dir, std::env::args_os().skip(1))
+}
+
+fn resolve_app_data_dir_for_host_from_args(
+    base_dir: PathBuf,
+    args: impl IntoIterator<Item = OsString>,
+) -> Result<AppDataDirResolution, Error> {
+    // 刻意不调用 migrate_legacy_default_app_data_dir / migrate_legacy_profile_files。
+    resolve_app_data_dir_from_args(base_dir, args)
+}
+
 /// 一次性迁移：`%APPDATA%\VRCX-0` → `%APPDATA%\VRCX_DLC0`。
 ///
 /// 只在「新目录不存在且旧目录存在」时整目录改名；两边都在时**都不动**（宁可让用户
@@ -713,6 +735,79 @@ mod tests {
 
         let state = app_data_dir_state(&resolution).unwrap();
         assert_eq!(state.persisted_dir, None);
+    }
+
+    #[test]
+    fn host_injected_data_dir_resolves_without_an_extra_app_subdirectory() {
+        let dir = TestDir::new("host-injected");
+        let base = dir.path.join("app-data");
+
+        let resolution = resolve_app_data_dir_for_host_from_args(base.clone(), Vec::new()).unwrap();
+
+        assert_eq!(resolution.source, AppDataDirSource::Default);
+        // 注入的 base 就是默认数据目录本身，不再拼 `VRCX_DLC0`。
+        assert_eq!(resolution.default_dir, base);
+        assert_eq!(resolution.current_dir, base.canonicalize().unwrap());
+        assert!(base.is_dir(), "the injected directory must be created");
+        assert!(!base.join(APP_DIR_NAME).exists());
+        assert_eq!(resolution.persisted_dir, None);
+        assert_eq!(resolution.cli_dir, None);
+
+        // 同一套指针文件机制也要能用：写指针后再次解析会切到被指向的目录。
+        let selected = dir.path.join("selected");
+        std::fs::create_dir_all(&selected).unwrap();
+        commit_app_data_dir_pointer(&base, &selected).unwrap();
+        let reread = resolve_app_data_dir_for_host_from_args(base.clone(), Vec::new()).unwrap();
+        assert_eq!(reread.source, AppDataDirSource::Persisted);
+        assert_eq!(reread.current_dir, selected.canonicalize().unwrap());
+        assert_eq!(reread.persisted_dir, Some(selected.canonicalize().unwrap()));
+    }
+
+    #[test]
+    fn host_injected_data_dir_does_not_trigger_the_desktop_legacy_migration() {
+        let dir = TestDir::new("host-injected-no-legacy");
+        let base = dir.path.join("app-data");
+        std::fs::create_dir_all(&base).unwrap();
+        // 旧 profile 文件名：桌面入口会把它们改名成 VRCX_DLC0.*，注入入口必须原样保留。
+        std::fs::write(base.join(LEGACY_PROFILE_DB_FILE), b"legacy").unwrap();
+        std::fs::write(base.join(LEGACY_PROFILE_CONFIG_FILE), b"legacy").unwrap();
+        // 旧目录名：桌面迁移是 `%APPDATA%\VRCX-0` → `%APPDATA%\VRCX_DLC0`，
+        // 注入根下即使有同名目录也不应被改名。
+        let legacy_dir = base.join(LEGACY_APP_DIR_NAME);
+        std::fs::create_dir_all(&legacy_dir).unwrap();
+
+        let resolution = resolve_app_data_dir_for_host_from_args(base.clone(), Vec::new()).unwrap();
+
+        assert_eq!(resolution.current_dir, base.canonicalize().unwrap());
+        assert!(base.join(LEGACY_PROFILE_DB_FILE).is_file());
+        assert!(base.join(LEGACY_PROFILE_CONFIG_FILE).is_file());
+        assert!(!base.join(PROFILE_DB_FILE).exists());
+        assert!(!base.join(PROFILE_CONFIG_FILE).exists());
+        assert!(!base.join(DATA_DIR_POINTER_FILE).exists());
+        assert!(legacy_dir.is_dir());
+        assert!(!base.join(APP_DIR_NAME).exists());
+    }
+
+    #[test]
+    fn host_injected_data_dir_still_honors_the_cli_override() {
+        let dir = TestDir::new("host-injected-cli");
+        let base = dir.path.join("app-data");
+        let selected = dir.path.join("selected");
+        std::fs::create_dir_all(&selected).unwrap();
+
+        let resolution = resolve_app_data_dir_for_host_from_args(
+            base.clone(),
+            vec![
+                OsString::from(DATA_DIR_ARG),
+                selected.clone().into_os_string(),
+            ],
+        )
+        .unwrap();
+
+        assert_eq!(resolution.source, AppDataDirSource::Cli);
+        assert_eq!(resolution.current_dir, selected.canonicalize().unwrap());
+        assert_eq!(resolution.default_dir, base);
+        assert_eq!(resolution.cli_dir, Some(selected));
     }
 
     struct TestDir {

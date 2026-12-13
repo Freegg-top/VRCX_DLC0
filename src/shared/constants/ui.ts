@@ -48,13 +48,6 @@ const navDefinitions = [
         routeName: 'explore-instances'
     },
     {
-        key: 'instance-history',
-        icon: 'lucide:TextSearch',
-        tooltip: 'nav_tooltip.instance_history',
-        labelKey: 'nav_tooltip.instance_history',
-        routeName: 'instance-history'
-    },
-    {
         key: 'player-list',
         icon: 'lucide:Gamepad2',
         tooltip: 'nav_tooltip.player_list',
@@ -213,3 +206,34 @@ const navDefinitions = [
 ];
 
 export { navDefinitions };
+
+/**
+ * 简洁模式下隐藏的导航项 key。
+ *
+ * 只在渲染层叠加过滤（见 `components/layout/navMenuModel.ts` 的
+ * `applySimpleModeNavFilter`）：不写进 `hiddenKeys`、不动用户保存的布局，
+ * 切回完整模式后原样恢复。保留项（feed / friends-locations / player-list /
+ * search / friend-list / friend-log / notification / tools / 自定义仪表板 /
+ * direct-access）不在此列。
+ */
+export const SIMPLE_MODE_HIDDEN_NAV_KEYS: readonly string[] = Object.freeze([
+    'charts-mutual',
+    'friend-network',
+    'charts-friend-activity',
+    'charts-hot-worlds',
+    'friend-avatars',
+    'friend-worlds',
+    'friend-groups',
+    'my-avatars',
+    'activity',
+    'browse-history',
+    'explore-instances',
+    'watched-users',
+    'cloud-lookup',
+    'game-log',
+    'moderation',
+    'favorite-friends',
+    'favorite-groups',
+    'favorite-worlds',
+    'favorite-avatars'
+]);

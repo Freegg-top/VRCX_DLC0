@@ -206,6 +206,52 @@ pub enum FeedLiveEntry {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         owner_user_id: String,
     },
+    /// 我的两个好友 A、B 成为了好友（VRCX_DLC 原版 mutualSyncCoordinator
+    /// `FriendshipStart` 语义迁移）。
+    ///
+    /// `user_id` / `friend_id` 是**按字典序规范化**后的一对（A < B），并非
+    /// 「列表所有者 / 对方」：Start/End 在 UI 上是双方对称事件，(A,B) 与
+    /// (B,A) 必须落到同一个事件键才能当日去重。
+    #[serde(rename_all = "camelCase")]
+    MutualFriendshipStart {
+        #[serde(rename = "created_at")]
+        created_at: String,
+        user_id: String,
+        display_name: String,
+        friend_id: String,
+        friend_display_name: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        owner_user_id: String,
+    },
+    /// 我的两个好友 A、B 解除了好友关系（`FriendshipEnd` 语义迁移）。
+    ///
+    /// 仅当双方 mutual 数据都新鲜且都不含对方边时才产出（双方确认解除），
+    /// 字段语义与 [`Self::MutualFriendshipStart`] 一致（字典序规范化的一对）。
+    #[serde(rename_all = "camelCase")]
+    MutualFriendshipEnd {
+        #[serde(rename = "created_at")]
+        created_at: String,
+        user_id: String,
+        display_name: String,
+        friend_id: String,
+        friend_display_name: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        owner_user_id: String,
+    },
+    /// 好友 A 关闭了「共同好友展示」（mutual 端点返回 403/404，
+    /// `MutualOptOut` 语义迁移）。
+    ///
+    /// 只有 A 一方：`user_id` / `display_name` 即 A。首次抓取就 403 时只记
+    /// meta、不产事件（从未见过非 opt-out 状态，不构成状态变化）。
+    #[serde(rename_all = "camelCase")]
+    MutualOptOut {
+        #[serde(rename = "created_at")]
+        created_at: String,
+        user_id: String,
+        display_name: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        owner_user_id: String,
+    },
 }
 
 macro_rules! common_field {
@@ -224,7 +270,10 @@ macro_rules! common_field {
             | FeedLiveEntry::OnPlayerJoining { $field, .. }
             | FeedLiveEntry::InstanceClosed { $field, .. }
             | FeedLiveEntry::GroupChange { $field, .. }
-            | FeedLiveEntry::MutualFriend { $field, .. } => $field,
+            | FeedLiveEntry::MutualFriend { $field, .. }
+            | FeedLiveEntry::MutualFriendshipStart { $field, .. }
+            | FeedLiveEntry::MutualFriendshipEnd { $field, .. }
+            | FeedLiveEntry::MutualOptOut { $field, .. } => $field,
         }
     };
 }
@@ -246,6 +295,9 @@ impl FeedLiveEntry {
             Self::InstanceClosed { .. } => "instance.closed",
             Self::GroupChange { .. } => "GroupChange",
             Self::MutualFriend { .. } => "MutualFriend",
+            Self::MutualFriendshipStart { .. } => "MutualFriendshipStart",
+            Self::MutualFriendshipEnd { .. } => "MutualFriendshipEnd",
+            Self::MutualOptOut { .. } => "MutualOptOut",
         }
     }
 
@@ -259,6 +311,9 @@ impl FeedLiveEntry {
             Self::Avatar { .. } => Some(FeedFilter::Avatar),
             Self::GroupChange { .. } => Some(FeedFilter::GroupChange),
             Self::MutualFriend { .. } => Some(FeedFilter::MutualFriend),
+            Self::MutualFriendshipStart { .. } => Some(FeedFilter::MutualFriendshipStart),
+            Self::MutualFriendshipEnd { .. } => Some(FeedFilter::MutualFriendshipEnd),
+            Self::MutualOptOut { .. } => Some(FeedFilter::MutualOptOut),
             Self::DisplayName { .. }
             | Self::TrustLevel { .. }
             | Self::Friend { .. }
@@ -294,7 +349,10 @@ impl FeedLiveEntry {
             | Self::Unfriend { user_id, .. }
             | Self::OnPlayerJoining { user_id, .. }
             | Self::GroupChange { user_id, .. }
-            | Self::MutualFriend { user_id, .. } => user_id,
+            | Self::MutualFriend { user_id, .. }
+            | Self::MutualFriendshipStart { user_id, .. }
+            | Self::MutualFriendshipEnd { user_id, .. }
+            | Self::MutualOptOut { user_id, .. } => user_id,
             Self::InstanceClosed { .. } => "",
         }
     }
@@ -313,7 +371,10 @@ impl FeedLiveEntry {
             | Self::Unfriend { display_name, .. }
             | Self::OnPlayerJoining { display_name, .. }
             | Self::GroupChange { display_name, .. }
-            | Self::MutualFriend { display_name, .. } => display_name,
+            | Self::MutualFriend { display_name, .. }
+            | Self::MutualFriendshipStart { display_name, .. }
+            | Self::MutualFriendshipEnd { display_name, .. }
+            | Self::MutualOptOut { display_name, .. } => display_name,
             Self::InstanceClosed { .. } => "",
         }
     }
@@ -332,7 +393,10 @@ impl FeedLiveEntry {
             | Self::Unfriend { display_name, .. }
             | Self::OnPlayerJoining { display_name, .. }
             | Self::GroupChange { display_name, .. }
-            | Self::MutualFriend { display_name, .. } => *display_name = value,
+            | Self::MutualFriend { display_name, .. }
+            | Self::MutualFriendshipStart { display_name, .. }
+            | Self::MutualFriendshipEnd { display_name, .. }
+            | Self::MutualOptOut { display_name, .. } => *display_name = value,
             Self::InstanceClosed { .. } => {}
         }
     }
@@ -349,7 +413,11 @@ impl FeedLiveEntry {
             Self::GroupChange { group_id, .. } => group_id,
             // 共同好友事件的 location 列承载 friend_id：同轮多条共同好友
             // 事件的内容去重键互不相同，并支持按好友 id 搜索。
-            Self::MutualFriend { friend_id, .. } => friend_id,
+            Self::MutualFriend { friend_id, .. }
+            | Self::MutualFriendshipStart { friend_id, .. }
+            | Self::MutualFriendshipEnd { friend_id, .. } => friend_id,
+            // MutualOptOut 只有一方（A 关闭展示），没有 B 可承载。
+            Self::MutualOptOut { .. } => "",
             Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
@@ -367,6 +435,9 @@ impl FeedLiveEntry {
             | Self::Gps { group_name, .. } => group_name,
             Self::GroupChange { group_name, .. } => group_name,
             Self::MutualFriend { .. }
+            | Self::MutualFriendshipStart { .. }
+            | Self::MutualFriendshipEnd { .. }
+            | Self::MutualOptOut { .. }
             | Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
@@ -389,6 +460,9 @@ impl FeedLiveEntry {
             }
             Self::GroupChange { .. }
             | Self::MutualFriend { .. }
+            | Self::MutualFriendshipStart { .. }
+            | Self::MutualFriendshipEnd { .. }
+            | Self::MutualOptOut { .. }
             | Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
@@ -409,6 +483,9 @@ impl FeedLiveEntry {
             }
             Self::GroupChange { .. }
             | Self::MutualFriend { .. }
+            | Self::MutualFriendshipStart { .. }
+            | Self::MutualFriendshipEnd { .. }
+            | Self::MutualOptOut { .. }
             | Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
@@ -428,6 +505,9 @@ impl FeedLiveEntry {
             | Self::InstanceClosed { world_id, .. } => world_id.as_deref().unwrap_or_default(),
             Self::GroupChange { .. }
             | Self::MutualFriend { .. }
+            | Self::MutualFriendshipStart { .. }
+            | Self::MutualFriendshipEnd { .. }
+            | Self::MutualOptOut { .. }
             | Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
@@ -447,6 +527,9 @@ impl FeedLiveEntry {
             | Self::InstanceClosed { world_id, .. } => *world_id = Some(value),
             Self::GroupChange { .. }
             | Self::MutualFriend { .. }
+            | Self::MutualFriendshipStart { .. }
+            | Self::MutualFriendshipEnd { .. }
+            | Self::MutualOptOut { .. }
             | Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
@@ -476,6 +559,9 @@ impl FeedLiveEntry {
             } => display_location.as_deref(),
             Self::GroupChange { .. }
             | Self::MutualFriend { .. }
+            | Self::MutualFriendshipStart { .. }
+            | Self::MutualFriendshipEnd { .. }
+            | Self::MutualOptOut { .. }
             | Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
@@ -505,6 +591,9 @@ impl FeedLiveEntry {
             } => *display_location = Some(value),
             Self::GroupChange { .. }
             | Self::MutualFriend { .. }
+            | Self::MutualFriendshipStart { .. }
+            | Self::MutualFriendshipEnd { .. }
+            | Self::MutualOptOut { .. }
             | Self::Status { .. }
             | Self::Bio { .. }
             | Self::Avatar { .. }
@@ -518,6 +607,10 @@ impl FeedLiveEntry {
     pub fn correction_id(&self) -> String {
         match self {
             Self::InstanceClosed { id, .. } => format!("id:{id}"),
+            // 第 4 段对共同好友四类是 B（`location()` 承载 friend_id）：
+            // MutualOptOut 没有 B，第 4 段为空。前端 `feedLiveMergeService` 的
+            // `feedRowContentKey` / `feedRowCorrectionId` 对四类共同好友同样
+            // 用 `friendId` 作为这一段（见 persistence 的 `feed_row_content_key`）。
             _ => format!(
                 "{}:{}:{}:{}:",
                 self.entry_type(),
@@ -617,7 +710,18 @@ impl FeedLiveEntry {
                 display_name,
                 friend_display_name,
                 ..
+            }
+            | Self::MutualFriendshipStart {
+                display_name,
+                friend_display_name,
+                ..
+            }
+            | Self::MutualFriendshipEnd {
+                display_name,
+                friend_display_name,
+                ..
             } => vec![display_name, friend_display_name],
+            Self::MutualOptOut { display_name, .. } => vec![display_name],
         }
     }
 
@@ -723,6 +827,23 @@ impl From<&FeedLiveEntry> for FeedRowOutput {
                 friend_display_name: optional_text(friend_display_name),
                 ..row
             },
+            FeedLiveEntry::MutualFriendshipStart {
+                friend_id,
+                friend_display_name,
+                ..
+            }
+            | FeedLiveEntry::MutualFriendshipEnd {
+                friend_id,
+                friend_display_name,
+                ..
+            } => FeedRowOutput {
+                location: optional_text(friend_id),
+                friend_id: optional_text(friend_id),
+                friend_display_name: optional_text(friend_display_name),
+                ..row
+            },
+            // MutualOptOut 只有一方，没有 friend 列。
+            FeedLiveEntry::MutualOptOut { .. } => row,
         }
     }
 }

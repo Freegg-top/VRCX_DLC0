@@ -36,17 +36,17 @@ export const MAX_FEED_COLUMNS = 8;
 
 const ALL_FEED_TYPES = [...FEED_FILTER_TYPES];
 /**
- * GroupChange 接入前保存的「全部类型」列配置。
- * 旧配置恰好是这 6 类时无法区分「用户全选」与「用户手动取消 GroupChange」，
- * 统一升级为当前全部类型，避免 GroupChange 被旧配置静默吞掉。
+ * 历史上保存过的「全部类型」列配置（集合相等即可，顺序不限）。
+ *
+ * - GroupChange 接入前的 6 类：无法区分「用户全选」与「用户手动取消 GroupChange」。
+ * - 共同好友接入前的 7 类：那时的全选就是这 7 类，用户不可能手动取消还不存在的类型。
+ *
+ * 两种都统一升级为当前全部类型，避免新类型被旧配置静默吞掉。
+ * 代价与 GroupChange 当年一致：之后手动只留这 7 类的列，重新读取时会被补回共同好友。
  */
-const LEGACY_ALL_FEED_TYPES: readonly FeedFilterType[] = [
-    'GPS',
-    'Online',
-    'Offline',
-    'Status',
-    'Avatar',
-    'Bio'
+const LEGACY_ALL_FEED_TYPE_SETS: readonly (readonly FeedFilterType[])[] = [
+    ['GPS', 'Online', 'Offline', 'Status', 'Avatar', 'Bio'],
+    ['GPS', 'Online', 'Offline', 'Status', 'Avatar', 'Bio', 'GroupChange']
 ];
 const FAVORITE_EXCLUDED_PRESET_IDS = new Set([
     'location',
@@ -109,15 +109,16 @@ function sanitizeFeedTypes(value: unknown): FeedFilterType[] {
         .filter((type, index, source) => source.indexOf(type) === index);
 }
 
-/** 旧版「全部类型」配置（GroupChange 接入前的 6 类）判定：集合相等即可，顺序不限。 */
+/** 旧版「全部类型」配置判定：与任一历史全集集合相等即可，顺序不限。 */
 function isLegacyAllFeedTypes(feedTypes: FeedFilterType[]) {
-    return (
-        feedTypes.length === LEGACY_ALL_FEED_TYPES.length &&
-        LEGACY_ALL_FEED_TYPES.every((type) => feedTypes.includes(type))
+    return LEGACY_ALL_FEED_TYPE_SETS.some(
+        (legacyTypes) =>
+            feedTypes.length === legacyTypes.length &&
+            legacyTypes.every((type) => feedTypes.includes(type))
     );
 }
 
-/** 读取已保存列配置时补齐 GroupChange：旧的完整 6 类升级为当前全部类型。 */
+/** 读取已保存列配置时补齐新类型：旧的全集升级为当前全部类型。 */
 function upgradeLegacyFeedTypes(feedTypes: FeedFilterType[]): FeedFilterType[] {
     return isLegacyAllFeedTypes(feedTypes) ? [...ALL_FEED_TYPES] : feedTypes;
 }

@@ -1,123 +1,11 @@
-use serde::Serialize;
-
+// 能力清单的纯数据类型住在 `vrcx-0-platform`（宿主无关，安卓壳同样可用）；
+// 这里只保留桌面侧的探测与构造逻辑，并把类型原样再导出，保持既有 import 路径不变。
 pub use vrcx_0_platform::host_capabilities::{
     current_arch, current_host_architecture, current_host_platform, current_platform,
-    HostArchitecture, HostPlatform,
+    CapabilityStatus, HostArchitecture, HostCapabilities, HostCapability, HostPlatform,
+    LinuxPackageKind,
 };
 use vrcx_0_platform::Error;
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct CapabilityStatus {
-    pub supported: bool,
-    pub enabled: bool,
-    pub available: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reason: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub enum LinuxPackageKind {
-    #[default]
-    Unknown,
-    Appimage,
-    Deb,
-    Rpm,
-}
-
-#[derive(Clone, Debug, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct HostCapabilities {
-    pub platform: HostPlatform,
-    pub arch: HostArchitecture,
-    pub linux_package_kind: LinuxPackageKind,
-    pub local_database: CapabilityStatus,
-    pub websocket_runtime: CapabilityStatus,
-    pub game_log_watcher: CapabilityStatus,
-    pub runtime_game_log_ingest: CapabilityStatus,
-    pub runtime_game_log_side_effects: CapabilityStatus,
-    pub runtime_game_client_lifecycle: CapabilityStatus,
-    pub runtime_realtime_transport: CapabilityStatus,
-    pub game_process_monitor: CapabilityStatus,
-    pub vrchat_path_discovery: CapabilityStatus,
-    pub steam_library_discovery: CapabilityStatus,
-    pub steam_runtime_integration: CapabilityStatus,
-    pub registry_prefs: CapabilityStatus,
-    pub game_launch: CapabilityStatus,
-    pub vrchat_launch_pipe: CapabilityStatus,
-    pub screenshot_cache: CapabilityStatus,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub enum HostCapability {
-    GameLogWatcher,
-    GameProcessMonitor,
-    VrchatPathDiscovery,
-    RegistryPrefs,
-    GameLaunch,
-    VrchatLaunchPipe,
-    ScreenshotCache,
-}
-
-impl CapabilityStatus {
-    fn available() -> Self {
-        Self {
-            supported: true,
-            enabled: true,
-            available: true,
-            reason: None,
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    fn unavailable(reason: &str) -> Self {
-        Self {
-            supported: true,
-            enabled: true,
-            available: false,
-            reason: Some(reason.to_string()),
-        }
-    }
-
-    fn unsupported(label: &str, platform: impl std::fmt::Display) -> Self {
-        Self {
-            supported: false,
-            enabled: false,
-            available: false,
-            reason: Some(format!("{label} is not supported on {platform}")),
-        }
-    }
-}
-
-impl HostCapabilities {
-    #[cfg(any(test, not(target_os = "linux")))]
-    fn status(&self, capability: HostCapability) -> &CapabilityStatus {
-        match capability {
-            HostCapability::GameLogWatcher => &self.game_log_watcher,
-            HostCapability::GameProcessMonitor => &self.game_process_monitor,
-            HostCapability::VrchatPathDiscovery => &self.vrchat_path_discovery,
-            HostCapability::RegistryPrefs => &self.registry_prefs,
-            HostCapability::GameLaunch => &self.game_launch,
-            HostCapability::VrchatLaunchPipe => &self.vrchat_launch_pipe,
-            HostCapability::ScreenshotCache => &self.screenshot_cache,
-        }
-    }
-}
-
-impl HostCapability {
-    fn label(self) -> &'static str {
-        match self {
-            HostCapability::GameLogWatcher => "GameLog watcher",
-            HostCapability::GameProcessMonitor => "Game process monitor",
-            HostCapability::VrchatPathDiscovery => "VRChat path discovery",
-            HostCapability::RegistryPrefs => "VRChat registry preferences",
-            HostCapability::GameLaunch => "Game launch",
-            HostCapability::VrchatLaunchPipe => "VRChat launch pipe",
-            HostCapability::ScreenshotCache => "Screenshot cache",
-        }
-    }
-}
 
 #[cfg(target_os = "linux")]
 fn command_succeeds(program: &str, args: &[&str], stdout_match: Option<&str>) -> bool {
@@ -151,6 +39,18 @@ fn current_linux_package_kind() -> LinuxPackageKind {
     LinuxPackageKind::Unknown
 }
 
+/// 安卓壳没有桌面侧的注册表 / 路径发现 / 进程探测，直接返回平台侧定义的移动端
+/// 能力集（只有本地数据库与 WebSocket 运行时可用，其余带 reason 标记为不支持）。
+///
+/// 在源头切换，`require_host_capability*` / `is_host_capability_available` 以及
+/// 全部消费者（`startup_bootstrap` 快照、`state.rs`、`updater_policy.rs`、命令层
+/// `app__get_host_capabilities` 等）都自动拿到移动端结果，命令层不用再写平台分支。
+#[cfg(target_os = "android")]
+pub fn current_host_capabilities() -> HostCapabilities {
+    vrcx_0_platform::host_capabilities::mobile_host_capabilities()
+}
+
+#[cfg(not(target_os = "android"))]
 pub fn current_host_capabilities() -> HostCapabilities {
     let platform = current_host_platform();
     let arch = current_host_architecture();

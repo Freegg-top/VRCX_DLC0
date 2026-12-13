@@ -49,6 +49,7 @@ mod friend_profile_bulk_load;
 #[cfg(test)]
 mod friend_profile_bulk_load_tests;
 mod game_process;
+mod group_change_poll;
 mod group_changes;
 mod message_dispatch;
 mod mutual_watch;

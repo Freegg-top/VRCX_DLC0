@@ -62,7 +62,6 @@ export function StatusSegment({
     warn = false,
     alert,
     showDot = true,
-    dimWhenInactive = false,
     icon,
     label,
     value,
@@ -81,7 +80,6 @@ export function StatusSegment({
     warn?: boolean;
     alert?: StatusDotAlert | null;
     showDot?: boolean;
-    dimWhenInactive?: boolean;
     icon?: ReactNode;
     label: ReactNode;
     value?: ReactNode;
@@ -110,12 +108,10 @@ export function StatusSegment({
                     warn={warn}
                 />
             ) : null}
+            {/* 底栏文案统一成旧版 VRCX 的观感：标签 11px、数值 10px，全部 foreground。 */}
             <span
                 className={cn(
-                    'shrink-0 text-xs transition-colors duration-500 ease-in-out',
-                    dimWhenInactive && !active
-                        ? 'text-content-tertiary/55'
-                        : 'text-content-tertiary',
+                    'text-foreground shrink-0 text-[11px] transition-colors duration-500 ease-in-out',
                     labelClassName
                 )}
             >
@@ -124,7 +120,7 @@ export function StatusSegment({
             {value ? (
                 <span
                     className={cn(
-                        'text-content-secondary min-w-0 truncate text-xs',
+                        'text-foreground min-w-0 truncate text-[10px]',
                         valueClassName
                     )}
                 >

@@ -1,0 +1,65 @@
+{
+    "$schema": "https://schema.tauri.app/config/2",
+    "build": {
+        "frontendDist": "../dist-mobile"
+    },
+    "app": {
+        "trayIcon": null,
+        "security": {
+            "csp": {
+                "img-src": [
+                    "'self'",
+                    "https:",
+                    "http://localhost:*",
+                    "http://vrcx-0-img.localhost",
+                    "http://vrcx-0-thumb.localhost",
+                    "http://vrcx-0-bg-img.localhost",
+                    "asset:",
+                    "vrcx-0-img:",
+                    "vrcx-0-thumb:",
+                    "vrcx-0-bg-img:",
+                    "data:",
+                    "blob:"
+                ],
+                "worker-src": ["'self'", "blob:"]
+            }
+        },
+        "windows": [
+            {
+                "label": "main",
+                "create": true,
+                "title": "VRCX_DLC0",
+                "width": 1024,
+                "height": 768,
+                "minWidth": 320,
+                "minHeight": 240,
+                "center": true,
+                "decorations": false,
+                "resizable": true
+            }
+        ]
+    },
+    "bundle": {
+        "resources": {
+            "../LICENSE": "LICENSE",
+            "../LICENSES/MIT.txt": "LICENSES/MIT.txt",
+            "resources/licenses/THIRD_PARTY_NOTICES.txt": "licenses/THIRD_PARTY_NOTICES.txt"
+        },
+        "createUpdaterArtifacts": false,
+        "android": {
+            "minSdkVersion": 24
+        }
+    },
+    "plugins": {
+        "deep-link": {
+            "mobile": [
+                {
+                    "scheme": ["vrcx-dlc0", "vrcx-0"]
+                }
+            ],
+            "desktop": {
+                "schemes": ["vrcx-dlc0", "vrcx-0"]
+            }
+        }
+    }
+}

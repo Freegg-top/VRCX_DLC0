@@ -55,7 +55,6 @@ export function VrchatSegment() {
     return (
         <StatusSegment
             active={Boolean(isGameRunning)}
-            dimWhenInactive
             label="VRChat"
             tooltip={
                 <div className="flex flex-col gap-1 text-xs">
@@ -128,13 +127,7 @@ export function SteamVrSegment() {
         (state) => state.gameState.isSteamVRRunning
     );
 
-    return (
-        <StatusSegment
-            active={Boolean(isSteamVRRunning)}
-            dimWhenInactive
-            label="SteamVR"
-        />
-    );
+    return <StatusSegment active={Boolean(isSteamVRRunning)} label="SteamVR" />;
 }
 
 export function InstanceQueueSegment() {

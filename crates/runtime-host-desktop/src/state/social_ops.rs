@@ -19,12 +19,18 @@ impl DesktopRuntimeHostState {
             .await
     }
 
+    /// 读取用户资料（`GET users/{id}`）。
+    ///
+    /// `acting_user_id` 缺省 / 空 / 与活跃账号相同 → 主会话的 user query cache 路径
+    /// （零回归）；其他已保存账号 → 该账号隔离客户端（`VrchatRemoteFacade::user_get`，
+    /// 不写活跃账号的缓存 / user facts）。
     pub async fn get_user_via_cache(
         &self,
         user_id: String,
         force: bool,
         dialog: bool,
         is_friend: Option<bool>,
+        acting_user_id: Option<vrcx_0_core::OwnerId>,
     ) -> Result<vrcx_0_contracts::vrchat_api::VrchatResponse> {
         let command = "app__vrchat_user_get";
         let diagnostics = self.runtime.desktop_assembly().diagnostics();
@@ -34,15 +40,8 @@ impl DesktopRuntimeHostState {
             format!("Getting user {user_id}."),
         );
         let result = self
-            .runtime
-            .realtime_runtime()
-            .get_user_via_cache(
-                vrcx_0_core::vrchat_endpoints::default_vrchat_api_endpoint(),
-                user_id,
-                force,
-                dialog,
-                is_friend,
-            )
+            .vrchat_remote()
+            .user_get(user_id, force, dialog, is_friend, acting_user_id.as_ref())
             .await;
         match &result {
             Ok(response) => diagnostics.record_command(

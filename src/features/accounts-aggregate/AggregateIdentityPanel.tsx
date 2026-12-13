@@ -1,3 +1,4 @@
+import { CheckCheckIcon } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -17,11 +18,14 @@ import { useAccountPresences } from '@/components/accounts/useAccountPresences';
 import { useAccounts } from '@/components/accounts/useAccounts';
 import { useMultiAccountUi } from '@/components/accounts/useMultiAccountMode';
 import { cn } from '@/lib/utils';
+import { markAllNotificationsSeenWithFeedback } from '@/services/notificationMarkAllSeenService';
+import { openVrcNotificationCenter } from '@/services/vrcNotificationService';
 import {
     isAccountOnline,
     isAccountPresenceOnline
 } from '@/shared/accounts/multiAccountMode';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
+import { useVrcNotificationStore } from '@/state/vrcNotificationStore';
 import { Button } from '@/ui/shadcn/button';
 import {
     Dialog,
@@ -29,10 +33,18 @@ import {
     DialogDescription,
     DialogTitle
 } from '@/ui/shadcn/dialog';
+import { Spinner } from '@/ui/shadcn/spinner';
 
 function formatCount(value: number): string {
     return value.toLocaleString('en-US');
 }
+
+type AggregateStatCell = {
+    labelKey: string;
+    value: number;
+    /** 统计格可点时（未读 → 打开通知中心）的动作与可读名。 */
+    action?: { label: string; onClick: () => void };
+};
 
 /** 一行成员的流种子：与聚合卡同一套哈希，不把真实 ID 写进 DOM。 */
 function memberSeed(userId: string): string {
@@ -101,6 +113,38 @@ export function AggregateIdentityPanel() {
         }),
         [accounts]
     );
+    const isMarkingAllRead = useVrcNotificationStore(
+        (state) => state.markAllSeenProgress !== null
+    );
+    const statCells: AggregateStatCell[] = [
+        {
+            labelKey: 'accounts.aggregate.panel.stat.accounts',
+            value: stats.accounts
+        },
+        { labelKey: 'accounts.aggregate.panel.stat.feed', value: stats.feed },
+        {
+            labelKey: 'accounts.aggregate.panel.stat.unread',
+            value: stats.unread,
+            // 数字出现的地方就要有入口：未读格点开通知中心。
+            action: {
+                label: t('accounts.aggregate.panel.open_notifications', {
+                    count: stats.unread
+                }),
+                onClick: openVrcNotificationCenter
+            }
+        }
+    ];
+    const markAllReadLabel = isMarkingAllRead
+        ? t('side_panel.notification_center.marking_all_read')
+        : t('accounts.aggregate.panel.mark_all_read');
+
+    function markAllRead() {
+        void markAllNotificationsSeenWithFeedback(
+            t(
+                'host.vrc_notification_center.toast.failed_to_mark_notifications_as_seen'
+            )
+        );
+    }
 
     // 总开关关 / 没有账号时面板没有内容可看（也进不来：聚合卡不渲染）。
     if (!multiAccountUi || accounts.length === 0) {
@@ -210,31 +254,56 @@ export function AggregateIdentityPanel() {
                     })}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
-                    {(
-                        [
-                            [
-                                'accounts.aggregate.panel.stat.accounts',
-                                stats.accounts
-                            ],
-                            ['accounts.aggregate.panel.stat.feed', stats.feed],
-                            [
-                                'accounts.aggregate.panel.stat.unread',
-                                stats.unread
-                            ]
-                        ] as const
-                    ).map(([labelKey, value]) => (
-                        <div
-                            key={labelKey}
-                            className="border-border-subtle flex flex-col gap-0.5 rounded-md border px-2.5 py-1.5"
-                        >
-                            <span className="text-muted-foreground text-[11px] leading-4">
-                                {t(labelKey)}
-                            </span>
-                            <span className="text-sm leading-5 font-medium tabular-nums">
-                                {formatCount(value)}
-                            </span>
-                        </div>
-                    ))}
+                    {statCells.map(({ labelKey, value, action }) =>
+                        action ? (
+                            <button
+                                key={labelKey}
+                                type="button"
+                                data-aggregate-stat-unread=""
+                                aria-label={action.label}
+                                title={action.label}
+                                className="border-border-subtle focus-visible:ring-ring flex flex-col gap-0.5 rounded-md border px-2.5 py-1.5 text-left outline-none hover:bg-(--state-hover-surface) focus-visible:ring-2"
+                                onClick={action.onClick}
+                            >
+                                <span className="text-muted-foreground text-[11px] leading-4">
+                                    {t(labelKey)}
+                                </span>
+                                <span className="text-sm leading-5 font-medium tabular-nums">
+                                    {formatCount(value)}
+                                </span>
+                            </button>
+                        ) : (
+                            <div
+                                key={labelKey}
+                                className="border-border-subtle flex flex-col gap-0.5 rounded-md border px-2.5 py-1.5"
+                            >
+                                <span className="text-muted-foreground text-[11px] leading-4">
+                                    {t(labelKey)}
+                                </span>
+                                <span className="text-sm leading-5 font-medium tabular-nums">
+                                    {formatCount(value)}
+                                </span>
+                            </div>
+                        )
+                    )}
+                </div>
+                {/* 可见的「全部已读」：聚合态 = 跨全部账号，与上面的未读合计同范围 */}
+                <div className="flex items-center justify-end gap-2">
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        data-aggregate-mark-all-read=""
+                        disabled={isMarkingAllRead || stats.unread === 0}
+                        onClick={markAllRead}
+                    >
+                        {isMarkingAllRead ? (
+                            <Spinner className="size-3.5" />
+                        ) : (
+                            <CheckCheckIcon className="size-3.5" />
+                        )}
+                        {markAllReadLabel}
+                    </Button>
                 </div>
                 <p className="text-muted-foreground px-1.5 text-[11px] leading-4">
                     {t('accounts.aggregate.panel.hidden_hint')}

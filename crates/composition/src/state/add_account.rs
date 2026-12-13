@@ -44,8 +44,9 @@ impl RuntimeHostState {
         state
     }
 
-    /// 新添加账号：`accountRealtime_<userId>` 已由添加通道在成功时写为 true
-    /// （默认在线）；这里按当前会话立即对账一次，新账号的第二通道无需等下一个 tick。
+    /// 新添加账号：`accountRealtime_<userId>` 由添加通道在成功时按平台落库（桌面 =
+    /// true；安卓不写键 = 仅温备轮询，见 `accounts::AccountSyncMode`）；这里按当前会话
+    /// 立即对账一次，桌面新账号的第二通道无需等下一个 tick。
     /// 已有账号的键不受影响；多账号总开关关闭时对账不会启动任何通道。
     fn reconcile_after_add(&self) {
         let Some(runtime) = self.runtime_context.secondary_realtime_runtime() else {

@@ -58,11 +58,11 @@ export function ClocksSegment({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="text-muted-foreground hover:text-muted-foreground h-6 gap-1.5 rounded-none px-2 text-xs font-normal tabular-nums"
+                        className="text-foreground hover:text-foreground h-6 gap-1.5 rounded-none px-2 text-[10px] font-normal tabular-nums"
                     >
                         <ClockIcon
                             data-icon="inline-start"
-                            className="text-muted-foreground"
+                            className="text-foreground"
                         />
                         <ClockValue
                             formatter={formatClock}
@@ -118,10 +118,10 @@ export function AppUptimeSegment({ startedAtMs }: { startedAtMs: number }) {
             <TooltipTrigger
                 render={
                     <div className="flex h-6 items-center gap-1.5 px-2">
-                        <span className="text-muted-foreground">
+                        <span className="text-foreground text-[11px]">
                             {t('status_bar.app_uptime_short')}
                         </span>
-                        <span className="text-muted-foreground tabular-nums">
+                        <span className="text-foreground text-[10px] tabular-nums">
                             <AppUptimeValue
                                 formatter={formatAppUptime}
                                 startedAtMs={startedAtMs}

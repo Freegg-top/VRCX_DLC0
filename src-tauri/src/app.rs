@@ -1,21 +1,44 @@
+//! Tauri 壳的入口与分派。
+//!
+//! - `run()`：唯一入口，`#[cfg_attr(mobile, tauri::mobile_entry_point)]` 让 Android 的
+//!   JNI 胶水能找到 `start_app`；内部按目标分派到桌面 / 移动实现。
+//! - `run_desktop()`：第 0 波之前 `run()` 的原样搬家，行为零变化（单实例、托盘、
+//!   窗口事件、4 个自定义协议、更新器、窗口状态……）。
+//! - `run_mobile()`：移动端最小壳，见 `crate::mobile`。
+//!
+//! 本文件里桌面专属的 helper 全部带 `#[cfg(desktop)]`：它们依赖 `tauri::tray`
+//! （只在 `all(desktop, feature = "tray-icon")` 下存在）与桌面插件，安卓目标不该编译。
+
+#[cfg(desktop)]
 use crate::bindings_export;
+#[cfg(desktop)]
 use crate::bootstrap;
+#[cfg(desktop)]
 use crate::commands;
 #[cfg(target_os = "macos")]
 use crate::macos_menu;
+#[cfg(desktop)]
 use crate::state::AppState;
 
+#[cfg(desktop)]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+#[cfg(desktop)]
 use tauri::Emitter;
+#[cfg(desktop)]
 use tauri::Manager;
+#[cfg(desktop)]
 use tauri::WindowEvent;
+#[cfg(desktop)]
 use vrcx_0_application::profile::CommunityThemeConfigureInput;
 use vrcx_0_application_core::{
-    recommended_tokio_max_blocking_threads, recommended_tokio_worker_threads, BackendRuntimeMode,
-    BackendRuntimePhase,
+    recommended_tokio_max_blocking_threads, recommended_tokio_worker_threads,
 };
+#[cfg(desktop)]
+use vrcx_0_application_core::{BackendRuntimeMode, BackendRuntimePhase};
+#[cfg(desktop)]
 use vrcx_0_runtime_host_desktop::notification::NotificationDoNotDisturbMode;
 
+#[cfg(desktop)]
 fn stop_background_mode_and_show_window(app: &tauri::AppHandle, state: &AppState) {
     if let Err(error) = bootstrap::restore_foreground_window_from_background_mode(app, state) {
         tracing::warn!(
@@ -25,6 +48,7 @@ fn stop_background_mode_and_show_window(app: &tauri::AppHandle, state: &AppState
     }
 }
 
+#[cfg(desktop)]
 fn restore_or_ensure_main_window(app: &tauri::AppHandle, failure_message: &'static str) {
     let Some(state) = app.try_state::<AppState>() else {
         bootstrap::request_startup_foreground();
@@ -35,12 +59,14 @@ fn restore_or_ensure_main_window(app: &tauri::AppHandle, failure_message: &'stat
     }
 }
 
+#[cfg(desktop)]
 fn hide_window_to_tray(window: &tauri::Window) {
     bootstrap::sidebar_auto_hide::park(window.app_handle(), true);
     let _ = window.hide();
     let _ = window.set_skip_taskbar(true);
 }
 
+#[cfg(desktop)]
 fn hide_to_tray_with_background_policy(window: &tauri::Window, state: &AppState) {
     if auto_background_mode_on_tray_enabled(state) {
         if bootstrap::arm_background_delay(window.app_handle(), state) {
@@ -78,16 +104,19 @@ pub(crate) fn toggle_main_window_from_shortcut(app: &tauri::AppHandle) {
     }
 }
 
+#[cfg(desktop)]
 fn auto_background_mode_on_tray_enabled(state: &AppState) -> bool {
     state
         .runtime_host()
         .config_bool("backgroundModeEnabled", false)
 }
 
+#[cfg(desktop)]
 fn is_background_running(mode: BackendRuntimeMode, phase: BackendRuntimePhase) -> bool {
     mode == BackendRuntimeMode::Background && phase == BackendRuntimePhase::Running
 }
 
+#[cfg(desktop)]
 fn is_background_mode_hidden(app: &tauri::AppHandle, state: &AppState) -> bool {
     let snapshot = state.runtime_host().backend_runtime_snapshot();
     if !is_background_running(snapshot.mode, snapshot.phase) {
@@ -99,6 +128,7 @@ fn is_background_mode_hidden(app: &tauri::AppHandle, state: &AppState) -> bool {
     }
 }
 
+#[cfg(desktop)]
 fn disable_community_theme_from_tray(app: &tauri::AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -122,6 +152,7 @@ fn disable_community_theme_from_tray(app: &tauri::AppHandle) {
     });
 }
 
+#[cfg(desktop)]
 fn engage_privacy_lock_from_tray(app: &tauri::AppHandle) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
@@ -136,6 +167,7 @@ fn engage_privacy_lock_from_tray(app: &tauri::AppHandle) {
     commands::application::privacy_lock::request_privacy_lock_setup(app, &state);
 }
 
+#[cfg(desktop)]
 fn toggle_sidebar_mode_from_tray(app: &tauri::AppHandle) {
     restore_or_ensure_main_window(
         app,
@@ -146,6 +178,7 @@ fn toggle_sidebar_mode_from_tray(app: &tauri::AppHandle) {
     }
 }
 
+#[cfg(desktop)]
 fn start_background_mode_from_shell(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         let Some(state) = app.try_state::<AppState>() else {
@@ -158,6 +191,7 @@ fn start_background_mode_from_shell(app: tauri::AppHandle) {
     });
 }
 
+#[cfg(desktop)]
 fn update_desktop_widget_from_tray(
     app: &tauri::AppHandle,
     update: impl FnOnce(
@@ -178,6 +212,7 @@ fn update_desktop_widget_from_tray(
     });
 }
 
+#[cfg(desktop)]
 fn toggle_game_isolation_from_tray(app: &tauri::AppHandle) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
@@ -202,12 +237,14 @@ fn toggle_game_isolation_from_tray(app: &tauri::AppHandle) {
     refresh_tray_menu_after_game_isolation_update(app, &state);
 }
 
+#[cfg(desktop)]
 fn refresh_tray_menu_after_game_isolation_update(app: &tauri::AppHandle, state: &AppState) {
     if let Err(error) = bootstrap::refresh_tray_menu(app, state) {
         tracing::warn!(error = %error, "failed to refresh tray menu after game isolation update");
     }
 }
 
+#[cfg(desktop)]
 fn set_do_not_disturb_from_tray(app: &tauri::AppHandle, mode: NotificationDoNotDisturbMode) {
     let Some(state) = app.try_state::<AppState>() else {
         return;
@@ -224,7 +261,10 @@ fn set_do_not_disturb_from_tray(app: &tauri::AppHandle, mode: NotificationDoNotD
     }
 }
 
-fn install_adaptive_tauri_async_runtime() -> tokio::runtime::Runtime {
+/// 桌面/移动共用：按机器规格安装 tokio 运行时并交给 Tauri。
+///
+/// 移动端同样需要（realtime / HTTP / 数据库都在 tokio 上跑），因此不加 `cfg(desktop)`。
+pub(crate) fn install_adaptive_tauri_async_runtime() -> tokio::runtime::Runtime {
     let worker_threads = recommended_tokio_worker_threads();
     let max_blocking_threads = recommended_tokio_max_blocking_threads();
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -238,7 +278,33 @@ fn install_adaptive_tauri_async_runtime() -> tokio::runtime::Runtime {
     runtime
 }
 
+/// 唯一入口。桌面由 `main.rs` 调用；Android 由 `mobile_entry_point` 生成的
+/// `start_app` 符号调用（它内部也会调回本函数）。
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(desktop)]
+    {
+        run_desktop();
+    }
+    #[cfg(mobile)]
+    {
+        run_mobile();
+    }
+}
+
+/// 移动端最小壳（第 0 波）：通知插件 + 数据目录 + 密钥入口 + 主窗口 + invoke_handler。
+///
+/// 说明：这里**故意**在桌面目标下也参与类型检查（`cargo check -p vrcx-0` 能抓到错误），
+/// 只有确实调不到桌面 API 的地方才在 `crate::mobile` 内部用 `cfg(target_os = "android")`
+/// 包起来。函数体本身委托给 `crate::mobile::run()`。
+// 桌面目标不会调用它（`mobile_entry_point` 只在安卓上指向 `run`），允许 dead_code。
+#[cfg_attr(desktop, allow(dead_code))]
+pub fn run_mobile() {
+    crate::mobile::run();
+}
+
+#[cfg(desktop)]
+pub fn run_desktop() {
     bootstrap::configure_webview2_environment();
 
     let Some(_single_instance_guard) =

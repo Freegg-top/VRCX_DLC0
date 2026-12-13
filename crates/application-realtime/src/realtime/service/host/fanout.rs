@@ -193,13 +193,11 @@ impl RealtimeHostRuntime {
             projection.friend_log_changed =
                 persisted_counts.is_some_and(|counts| counts.friend_log_history_count > 0);
         }
-        if persisted
-            && output
-                .persistence
-                .friend_log_upserts
-                .iter()
-                .any(|upsert| upsert.friend_number <= 0)
-        {
+        // 序号以库内值为准：只要这一批写入了名册行，就用库内序号回灌一次
+        // （持久层只会给新行分配、已有行保留库值）。只看 `friend_number <= 0`
+        // 的旧条件会让内存临时序号（1..N）在投影里长期存活，随后被下一次
+        // 事件带进库。
+        if persisted && !output.persistence.friend_log_upserts.is_empty() {
             for patch in self.sync_roster_friend_numbers(output.owner_user_id.as_str()) {
                 match projection
                     .patches

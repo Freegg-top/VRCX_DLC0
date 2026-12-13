@@ -18,6 +18,23 @@ impl RealtimeRemoteRequests for VrchatRealtimeRemoteRequests {
         )?)
     }
 
+    fn profile(&self, endpoint: String, user_id: String) -> crate::Result<(String, VrchatRequest)> {
+        // asSelf=false：关注玩家/好友的公开资料，bio 只在 profile 载荷里。
+        Ok(vrcx_0_vrchat_protocol::users::profile_get_input(
+            endpoint, user_id, false,
+        )?)
+    }
+
+    fn user_groups(
+        &self,
+        endpoint: String,
+        user_id: String,
+    ) -> crate::Result<(String, VrchatRequest)> {
+        Ok(vrcx_0_vrchat_protocol::users::user_groups_get_input(
+            endpoint, user_id,
+        )?)
+    }
+
     fn friend_status(
         &self,
         endpoint: String,

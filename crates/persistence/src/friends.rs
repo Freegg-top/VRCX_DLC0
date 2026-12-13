@@ -183,6 +183,7 @@ pub fn friend_log_replace_current(
     let user_prefix = normalize_user_table_prefix(&owner_user_id)?;
     ensure_realtime_tables(db, &user_prefix)?;
     let history_count = db.write_transaction(|tx| {
+        let existing_numbers = existing_friend_numbers(tx, &user_prefix)?;
         let mut written_history_count = 0;
         for entry in &options.history_entries {
             let target_user_id = normalize_text(&entry.user_id);
@@ -212,6 +213,11 @@ pub fn friend_log_replace_current(
                 written_history_count += 1;
             }
         }
+        // 号段保护：整表 replace 是「重建名册」，不是「重排序号」。
+        // 老库迁来的行必须保留库内 friend_number（用户看到的好友序号就是
+        // 按它排的），只有新行才分配新号——与实时写入路径同一个
+        // `next_friend_number()`（MAX(current, history) + 1，单调递增）。
+        let mut next_number = next_friend_number(tx, &user_prefix)?;
         tx.execute_non_query(
             &format!("DELETE FROM {user_prefix}_friend_log_current"),
             &Default::default(),
@@ -221,13 +227,33 @@ pub fn friend_log_replace_current(
             if target_user_id.is_empty() {
                 continue;
             }
+            let friend_number = match existing_numbers
+                .get(&target_user_id)
+                .copied()
+                .filter(|friend_number| *friend_number > 0)
+            {
+                Some(friend_number) => friend_number,
+                None => {
+                    let incoming = value_as_i64(&entry.friend_number);
+                    // 显式传入的序号只对「库里没有这一行」的新行生效；
+                    // 已有行即使库内序号是 0（旧导入）也重新分配，避免
+                    // 外部临时序号把 0 行钉死在错误的号上。
+                    if incoming > 0 && !existing_numbers.contains_key(&target_user_id) {
+                        incoming
+                    } else {
+                        let allocated = next_number;
+                        next_number = next_number.saturating_add(1);
+                        allocated
+                    }
+                }
+            };
             tx.execute_non_query(
                 &format!("INSERT OR REPLACE INTO {user_prefix}_friend_log_current (user_id, display_name, trust_level, friend_number, avatar_url, profile_json) VALUES (@user_id, @display_name, @trust_level, @friend_number, @avatar_url, @profile_json)"),
                 &ParamsBuilder::new()
                     .set("user_id", target_user_id)
                     .set("display_name", entry.display_name.clone())
                     .set("trust_level", current_friend_trust_level(entry))
-                    .set("friend_number", value_as_i64(&entry.friend_number))
+                    .set("friend_number", friend_number)
                     .set("avatar_url", entry.avatar_url.clone())
                     // 基线 replace 是全量重建名册：没有档案信息就写 NULL（该行原本也不存在）。
                     .set(
@@ -675,6 +701,29 @@ fn add_friend_log_history(
             .build(),
     )
     .map(affected_count)
+}
+
+/// 名册现有行 → 库内序号（`user_id → friend_number`）。
+///
+/// 全量 replace 前的号段保护用：已有行保号，新行才分配。
+fn existing_friend_numbers(
+    tx: &mut DatabaseWriteTransaction<'_>,
+    user_prefix: &str,
+) -> Result<HashMap<String, i64>, Error> {
+    Ok(tx
+        .execute(
+            &format!("SELECT user_id, friend_number FROM {user_prefix}_friend_log_current"),
+            &Default::default(),
+        )?
+        .into_iter()
+        .filter_map(|row| {
+            let user_id = normalize_text(row_string(&row, 0));
+            if user_id.is_empty() {
+                return None;
+            }
+            Some((user_id, row_i64(&row, 1)))
+        })
+        .collect())
 }
 
 fn next_friend_number(

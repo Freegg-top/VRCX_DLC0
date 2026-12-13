@@ -70,7 +70,7 @@ describe('handleYoutubeBotErrorRow', () => {
 
         expect(mocks.getBool).toHaveBeenCalledWith(
             'VRCX_hideYoutubeBotErrorPrompt',
-            false
+            true
         );
         expect(mocks.confirm).toHaveBeenCalledTimes(1);
         expect(mocks.openExternalLink).toHaveBeenCalledWith(

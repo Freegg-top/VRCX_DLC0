@@ -110,6 +110,11 @@ pub(crate) fn feed_activity_event(entry: &FeedLiveEntry) -> Option<ActivityEvent
         // 关注玩家共同好友变化只进动态流，不进好友活跃事件管线
         //（关注玩家非好友，活跃流按好友维度组织）。
         FeedLiveEntry::MutualFriend { .. } => return None,
+        // 好友之间的共同好友事件（成为 / 解除 / 关闭展示）同样只进动态流，
+        // 不属于「好友本人的活跃变化」。
+        FeedLiveEntry::MutualFriendshipStart { .. }
+        | FeedLiveEntry::MutualFriendshipEnd { .. }
+        | FeedLiveEntry::MutualOptOut { .. } => return None,
     };
     let created_at = entry.created_at().trim();
     let user_id = entry.user_id().trim();

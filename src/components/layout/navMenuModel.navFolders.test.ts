@@ -1,0 +1,662 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+    CHARTS_NAV_FOLDER_ID,
+    CHARTS_NAV_KEYS,
+    createBaseDefaultNavLayout,
+    DLC_NAV_FOLDER_ID,
+    DLC_NAV_KEYS,
+    FAVORITES_NAV_FOLDER_ID,
+    loadNavMenuModel,
+    saveNavMenuModel,
+    type NavLayoutEntry
+} from './navMenuModel';
+
+const mocks = vi.hoisted(() => ({
+    getString: vi.fn(),
+    setString: vi.fn()
+}));
+
+vi.mock('@/repositories/configRepository', () => ({
+    default: {
+        getString: mocks.getString,
+        setString: mocks.setString
+    }
+}));
+
+// 模拟 i18next 的缺键行为：语言包里没有该键时原样返回键名。
+function createTranslate(messages: Record<string, string> = {}) {
+    return (key: string) => messages[key] ?? key;
+}
+
+type LoadedModel = Awaited<ReturnType<typeof loadNavMenuModel>>;
+
+function loadStored(stored: unknown, messages: Record<string, string> = {}) {
+    mocks.getString.mockResolvedValue(JSON.stringify(stored));
+    return loadNavMenuModel({
+        dashboards: [],
+        t: createTranslate(messages)
+    });
+}
+
+function findFolder(layout: NavLayoutEntry[], id: string) {
+    const folder = layout.find(
+        (entry) => entry.type === 'folder' && entry.id === id
+    );
+    return folder?.type === 'folder' ? folder : null;
+}
+
+function folderItemKeys(folder: ReturnType<typeof findFolder>) {
+    return (folder?.items ?? []).map((item) =>
+        typeof item === 'string' ? item : item.key
+    );
+}
+
+function collectLayoutKeys(layout: NavLayoutEntry[]) {
+    return layout.flatMap((entry) =>
+        entry.type === 'item'
+            ? [entry.key]
+            : entry.items.map((item) =>
+                  typeof item === 'string' ? item : item.key
+              )
+    );
+}
+
+function collectMenuKeys(model: LoadedModel) {
+    return model.menuItems.flatMap((item) =>
+        item.children?.length
+            ? item.children.map((child) => child.index)
+            : [item.index]
+    );
+}
+
+beforeEach(() => {
+    mocks.getString.mockReset();
+    mocks.setString.mockReset();
+    mocks.setString.mockResolvedValue(undefined);
+});
+
+describe('notification entry', () => {
+    it('keeps the notification entry in the notification-center layout', async () => {
+        mocks.getString.mockResolvedValue('');
+
+        const model = await loadNavMenuModel({
+            dashboards: [],
+            notificationLayout: 'notification-center',
+            t: createTranslate()
+        });
+
+        expect(collectMenuKeys(model)).toContain('notification');
+    });
+
+    it('keeps the notification entry in the table layout and in simple mode', async () => {
+        mocks.getString.mockResolvedValue('');
+
+        const table = await loadNavMenuModel({
+            dashboards: [],
+            notificationLayout: 'table',
+            t: createTranslate()
+        });
+        const simple = await loadNavMenuModel({
+            dashboards: [],
+            notificationLayout: 'notification-center',
+            simpleMode: true,
+            t: createTranslate()
+        });
+
+        expect(collectMenuKeys(table)).toContain('notification');
+        expect(collectMenuKeys(simple)).toContain('notification');
+    });
+
+    it('labels the entry with the navigation definition notification key', async () => {
+        mocks.getString.mockResolvedValue('');
+
+        const model = await loadNavMenuModel({
+            dashboards: [],
+            t: createTranslate({
+                'nav_tooltip.notification': '通知'
+            })
+        });
+        const entry = model.menuItems.find(
+            (item) => item.index === 'notification'
+        );
+
+        // 左侧入口叫「通知」（不再用「通知中心」那个 key）。
+        expect(entry?.title).toBe('nav_tooltip.notification');
+        expect(entry?.labelKey).toBe('nav_tooltip.notification');
+        // 自定义导航对话框的条目名也走同一份 definitions。
+        expect(
+            model.definitions.find(
+                (definition) => definition.key === 'notification'
+            )?.labelKey
+        ).toBe('nav_tooltip.notification');
+    });
+
+    it('keeps the entry after saving in the notification-center layout', async () => {
+        const model = await saveNavMenuModel({
+            layout: [
+                { type: 'item', key: 'feed' },
+                { type: 'item', key: 'notification' }
+            ],
+            hiddenKeys: [],
+            dashboards: [],
+            notificationLayout: 'notification-center',
+            t: createTranslate()
+        });
+
+        expect(collectMenuKeys(model)).toContain('notification');
+        expect(model.layout).toContainEqual({
+            type: 'item',
+            key: 'notification'
+        });
+    });
+});
+
+describe('charts folder', () => {
+    it('stays a folder after load (legacy charts-instance key included)', async () => {
+        const model = await loadStored({
+            layout: [
+                { type: 'item', key: 'feed' },
+                {
+                    type: 'folder',
+                    id: CHARTS_NAV_FOLDER_ID,
+                    name: '图表',
+                    nameKey: 'nav_tooltip.charts',
+                    icon: 'lucide:ChartBar',
+                    items: [
+                        'charts-instance',
+                        'charts-mutual',
+                        'charts-hot-worlds'
+                    ]
+                }
+            ],
+            hiddenKeys: []
+        });
+
+        const folder = findFolder(model.layout, CHARTS_NAV_FOLDER_ID);
+        expect(folder).not.toBeNull();
+        // charts-instance → charts-friend-activity 别名解析后仍是文件夹子项。
+        expect(folderItemKeys(folder)).toEqual([
+            'charts-friend-activity',
+            'charts-mutual',
+            'charts-hot-worlds'
+        ]);
+        expect(folder?.icon).toBe('lucide:ChartBar');
+        expect(
+            model.layout.some(
+                (entry) =>
+                    entry.type === 'item' &&
+                    entry.key === 'charts-friend-activity'
+            )
+        ).toBe(false);
+        const menuFolder = model.menuItems.find(
+            (item) => item.index === CHARTS_NAV_FOLDER_ID
+        );
+        expect(menuFolder?.children?.map((child) => child.index)).toEqual([
+            'charts-friend-activity',
+            'charts-mutual',
+            'charts-hot-worlds'
+        ]);
+    });
+
+    it('stays a folder after save', async () => {
+        const model = await saveNavMenuModel({
+            layout: [
+                {
+                    type: 'folder',
+                    id: CHARTS_NAV_FOLDER_ID,
+                    name: '图表',
+                    nameKey: 'nav_tooltip.charts',
+                    icon: 'lucide:ChartBar',
+                    items: ['charts-mutual', 'charts-hot-worlds']
+                }
+            ],
+            hiddenKeys: [],
+            dashboards: [],
+            t: createTranslate()
+        });
+
+        const folder = findFolder(model.layout, CHARTS_NAV_FOLDER_ID);
+        expect(folderItemKeys(folder)).toEqual([
+            'charts-mutual',
+            'charts-hot-worlds'
+        ]);
+        const saved = JSON.parse(String(mocks.setString.mock.calls[0][1]));
+        expect(
+            saved.layout.some(
+                (entry: NavLayoutEntry) =>
+                    entry.type === 'folder' && entry.id === CHARTS_NAV_FOLDER_ID
+            )
+        ).toBe(true);
+    });
+});
+
+describe('default layout folders', () => {
+    it('ships both the charts and the DLC folder', () => {
+        const layout = createBaseDefaultNavLayout((key: string) => key);
+
+        expect(findFolder(layout, CHARTS_NAV_FOLDER_ID)?.items).toEqual([
+            'charts-friend-activity',
+            'charts-mutual',
+            'charts-hot-worlds'
+        ]);
+        expect(findFolder(layout, DLC_NAV_FOLDER_ID)?.items).toEqual([
+            'friend-network',
+            'friend-avatars',
+            'friend-worlds',
+            'friend-groups',
+            'watched-users',
+            'cloud-lookup'
+        ]);
+        // 每个 key 在默认布局里只出现一次（净化按出现顺序去重）。
+        const keys = collectLayoutKeys(layout);
+        expect(new Set(keys).size).toBe(keys.length);
+    });
+
+    it('keeps the DLC folder right after explore instances', () => {
+        const layout = createBaseDefaultNavLayout((key: string) => key);
+        const exploreIndex = layout.findIndex(
+            (entry) =>
+                entry.type === 'item' && entry.key === 'explore-instances'
+        );
+
+        expect(layout[exploreIndex + 1]).toMatchObject({
+            type: 'folder',
+            id: DLC_NAV_FOLDER_ID
+        });
+    });
+});
+
+describe('folder migration for stored layouts', () => {
+    it('creates both folders and gathers flat entries into them', async () => {
+        const model = await loadStored([
+            { type: 'item', key: 'feed' },
+            { type: 'item', key: 'friend-avatars' },
+            { type: 'item', key: 'charts-mutual' },
+            { type: 'item', key: 'search' }
+        ]);
+
+        const dlcFolder = findFolder(model.layout, DLC_NAV_FOLDER_ID);
+        const chartsFolder = findFolder(model.layout, CHARTS_NAV_FOLDER_ID);
+        expect(folderItemKeys(dlcFolder)).toEqual([
+            'friend-network',
+            'friend-avatars',
+            'friend-worlds',
+            'friend-groups',
+            'watched-users',
+            'cloud-lookup'
+        ]);
+        expect(folderItemKeys(chartsFolder)).toEqual([
+            'charts-friend-activity',
+            'charts-mutual',
+            'charts-hot-worlds'
+        ]);
+        // 补建的文件夹插在第一条被收拢的条目原位置，其余条目相对顺序不变。
+        expect(
+            model.layout
+                .map((entry) => (entry.type === 'item' ? entry.key : entry.id))
+                .slice(0, 4)
+        ).toEqual(['feed', DLC_NAV_FOLDER_ID, CHARTS_NAV_FOLDER_ID, 'search']);
+        expect(
+            model.layout.some(
+                (entry) =>
+                    entry.type === 'item' && entry.key === 'friend-avatars'
+            )
+        ).toBe(false);
+        // key 在整个布局里只出现一次。
+        const keys = collectLayoutKeys(model.layout);
+        expect(new Set(keys).size).toBe(keys.length);
+    });
+
+    it('keeps an existing DLC folder untouched', async () => {
+        const model = await loadStored([
+            { type: 'item', key: 'feed' },
+            {
+                type: 'folder',
+                id: DLC_NAV_FOLDER_ID,
+                name: '我的 DLC',
+                nameKey: null,
+                icon: 'lucide:Boxes',
+                items: ['friend-avatars', 'friend-worlds']
+            }
+        ]);
+
+        const folder = findFolder(model.layout, DLC_NAV_FOLDER_ID);
+        expect(folder).toMatchObject({
+            name: '我的 DLC',
+            nameKey: null,
+            icon: 'lucide:Boxes'
+        });
+        expect(folderItemKeys(folder)).toEqual([
+            'friend-avatars',
+            'friend-worlds'
+        ]);
+        // 不会另建一个，也不会把缺的 key 塞进用户的文件夹。
+        expect(
+            model.layout.filter(
+                (entry) =>
+                    entry.type === 'folder' && entry.id === DLC_NAV_FOLDER_ID
+            )
+        ).toHaveLength(1);
+    });
+
+    it('keeps an existing charts folder even when it uses another id', async () => {
+        const model = await loadStored([
+            {
+                type: 'folder',
+                id: 'my-charts',
+                name: '图表',
+                nameKey: 'nav_tooltip.charts',
+                icon: 'lucide:Flame',
+                items: ['charts-mutual']
+            }
+        ]);
+
+        expect(findFolder(model.layout, 'my-charts')?.icon).toBe(
+            'lucide:Flame'
+        );
+        expect(findFolder(model.layout, CHARTS_NAV_FOLDER_ID)).toBeNull();
+        expect(folderItemKeys(findFolder(model.layout, 'my-charts'))).toEqual([
+            'charts-mutual'
+        ]);
+    });
+
+    it('does not build folders out of hidden keys only', async () => {
+        const model = await loadStored({
+            layout: [{ type: 'item', key: 'feed' }],
+            hiddenKeys: [
+                'friend-network',
+                'friend-avatars',
+                'friend-worlds',
+                'friend-groups',
+                'watched-users',
+                'cloud-lookup',
+                'charts-friend-activity',
+                'charts-mutual',
+                'charts-hot-worlds'
+            ]
+        });
+
+        expect(findFolder(model.layout, DLC_NAV_FOLDER_ID)).toBeNull();
+        expect(findFolder(model.layout, CHARTS_NAV_FOLDER_ID)).toBeNull();
+        const keys = collectLayoutKeys(model.layout);
+        for (const key of [...DLC_NAV_KEYS, ...CHARTS_NAV_KEYS]) {
+            expect(keys).not.toContain(key);
+        }
+    });
+
+    it('preserves explicit icons of gathered entries', async () => {
+        const model = await loadStored([
+            { type: 'item', key: 'friend-avatars', icon: 'lucide:Smile' }
+        ]);
+
+        const dlcFolder = findFolder(model.layout, DLC_NAV_FOLDER_ID);
+        expect(dlcFolder?.items).toContainEqual({
+            key: 'friend-avatars',
+            icon: 'lucide:Smile'
+        });
+    });
+});
+
+describe('favorites folder backfill', () => {
+    it('puts a missing favorite-groups into the favorites folder', async () => {
+        const model = await loadStored({
+            layout: [
+                { type: 'item', key: 'feed' },
+                {
+                    type: 'folder',
+                    id: FAVORITES_NAV_FOLDER_ID,
+                    name: '收藏&分组',
+                    nameKey: 'nav_tooltip.favorites',
+                    icon: 'lucide:Star',
+                    items: [
+                        'favorite-friends',
+                        'favorite-worlds',
+                        'favorite-avatars'
+                    ]
+                }
+            ],
+            hiddenKeys: []
+        });
+
+        const folder = findFolder(model.layout, FAVORITES_NAV_FOLDER_ID);
+        // 补进默认顺序里的位置（friends 之后），不是文件夹末尾、也不是侧栏末尾。
+        expect(folderItemKeys(folder)).toEqual([
+            'favorite-friends',
+            'favorite-groups',
+            'favorite-worlds',
+            'favorite-avatars'
+        ]);
+        expect(model.layout.at(-1)).not.toMatchObject({
+            key: 'favorite-groups'
+        });
+    });
+
+    it('leaves a hidden favorite key out', async () => {
+        const model = await loadStored({
+            layout: [
+                {
+                    type: 'folder',
+                    id: FAVORITES_NAV_FOLDER_ID,
+                    name: '收藏',
+                    nameKey: 'nav_tooltip.favorites',
+                    icon: 'lucide:Star',
+                    items: ['favorite-friends']
+                }
+            ],
+            hiddenKeys: ['favorite-groups']
+        });
+
+        expect(
+            folderItemKeys(findFolder(model.layout, FAVORITES_NAV_FOLDER_ID))
+        ).toEqual(['favorite-friends', 'favorite-worlds', 'favorite-avatars']);
+        expect(collectLayoutKeys(model.layout)).not.toContain(
+            'favorite-groups'
+        );
+    });
+
+    it('does not duplicate a key that already lives somewhere else', async () => {
+        const model = await loadStored([
+            { type: 'item', key: 'favorite-groups' },
+            {
+                type: 'folder',
+                id: FAVORITES_NAV_FOLDER_ID,
+                name: '收藏',
+                nameKey: 'nav_tooltip.favorites',
+                icon: 'lucide:Star',
+                items: ['favorite-friends']
+            }
+        ]);
+
+        const keys = collectLayoutKeys(model.layout);
+        expect(keys.filter((key) => key === 'favorite-groups')).toHaveLength(1);
+        expect(
+            folderItemKeys(findFolder(model.layout, FAVORITES_NAV_FOLDER_ID))
+        ).toEqual(['favorite-friends', 'favorite-worlds', 'favorite-avatars']);
+    });
+});
+
+describe('this machine stored layout', () => {
+    it('keeps both folders, backfills favorite-groups and keeps notification', async () => {
+        mocks.getString.mockResolvedValue(
+            JSON.stringify({
+                layout: [
+                    { type: 'item', key: 'feed' },
+                    { type: 'item', key: 'game-log' },
+                    { type: 'item', key: 'player-list' },
+                    { type: 'item', key: 'search' },
+                    {
+                        type: 'folder',
+                        id: 'default-folder-favorites',
+                        name: '收藏&分组',
+                        nameKey: 'nav_tooltip.favorites',
+                        icon: 'lucide:Star',
+                        items: [
+                            'favorite-friends',
+                            'favorite-worlds',
+                            'favorite-avatars'
+                        ]
+                    },
+                    {
+                        type: 'folder',
+                        id: 'default-folder-social',
+                        name: '社交',
+                        nameKey: 'nav_tooltip.social',
+                        icon: 'lucide:UsersRound',
+                        items: ['friend-log', 'friend-list', 'moderation']
+                    },
+                    { type: 'item', key: 'notification' },
+                    { type: 'item', key: 'my-avatars' },
+                    {
+                        type: 'folder',
+                        id: 'default-folder-charts',
+                        name: '图表',
+                        nameKey: 'nav_tooltip.charts',
+                        icon: 'lucide:ChartBar',
+                        items: [
+                            'charts-instance',
+                            'charts-mutual',
+                            'charts-hot-worlds'
+                        ]
+                    },
+                    { type: 'item', key: 'tool-gallery' },
+                    { type: 'item', key: 'tools' },
+                    { type: 'item', key: 'explore-instances' },
+                    {
+                        type: 'folder',
+                        id: 'default-folder-dlc',
+                        name: 'DLC',
+                        nameKey: null,
+                        icon: 'lucide:Sparkles',
+                        items: [
+                            'friend-network',
+                            'friend-avatars',
+                            'friend-worlds',
+                            'charts-friend-activity',
+                            'friend-groups',
+                            'watched-users',
+                            'cloud-lookup'
+                        ]
+                    },
+                    { type: 'item', key: 'direct-access' }
+                ],
+                hiddenKeys: ['friends-locations']
+            })
+        );
+
+        const model = await loadNavMenuModel({
+            dashboards: [],
+            notificationLayout: 'notification-center',
+            t: createTranslate({
+                'nav_tooltip.favorites': '收藏',
+                'nav_tooltip.charts': '图表'
+            })
+        });
+
+        // 图表文件夹不再被展平，charts-instance 按别名落到 charts-friend-activity。
+        expect(
+            folderItemKeys(findFolder(model.layout, CHARTS_NAV_FOLDER_ID))
+        ).toEqual([
+            'charts-friend-activity',
+            'charts-mutual',
+            'charts-hot-worlds'
+        ]);
+        // DLC 文件夹原样保留，只少一条与图表文件夹重复的 charts-friend-activity。
+        expect(
+            folderItemKeys(findFolder(model.layout, DLC_NAV_FOLDER_ID))
+        ).toEqual([
+            'friend-network',
+            'friend-avatars',
+            'friend-worlds',
+            'friend-groups',
+            'watched-users',
+            'cloud-lookup'
+        ]);
+        // 缺的群组收藏补进收藏文件夹（friends 之后），不再被追加到侧栏最底部。
+        expect(
+            folderItemKeys(findFolder(model.layout, FAVORITES_NAV_FOLDER_ID))
+        ).toEqual([
+            'favorite-friends',
+            'favorite-groups',
+            'favorite-worlds',
+            'favorite-avatars'
+        ]);
+        // 群组收藏没有被追加到侧栏末尾（末尾照旧是 appendDefinitions 补的条目）。
+        expect(collectLayoutKeys(model.layout).at(-1)).not.toBe(
+            'favorite-groups'
+        );
+        // 通知入口保留；隐藏的 friends-locations 不出现。
+        const menuKeys = collectMenuKeys(model);
+        expect(menuKeys).toContain('notification');
+        expect(menuKeys).not.toContain('friends-locations');
+        // 布局里没有重复 key。
+        const keys = collectLayoutKeys(model.layout);
+        expect(new Set(keys).size).toBe(keys.length);
+    });
+});
+
+describe('stored icons', () => {
+    it('maps legacy remix icons to lucide icons', async () => {
+        const model = await loadStored([
+            // 显式图标与该条目的默认图标不同才会落进布局，映射结果照样保留。
+            { type: 'item', key: 'feed', icon: 'ri-notification-2-line' },
+            {
+                type: 'folder',
+                id: 'legacy-folder',
+                name: '旧版分组',
+                icon: 'ri-star-line',
+                items: [{ key: 'search', icon: 'ri-notification-2-line' }]
+            }
+        ]);
+
+        expect(model.layout).toContainEqual({
+            type: 'item',
+            key: 'feed',
+            icon: 'lucide:Bell'
+        });
+        expect(findFolder(model.layout, 'legacy-folder')?.icon).toBe(
+            'lucide:Star'
+        );
+        expect(findFolder(model.layout, 'legacy-folder')?.items).toContainEqual(
+            { key: 'search', icon: 'lucide:Bell' }
+        );
+    });
+
+    it('keeps unknown icon keys instead of writing the fallback back', async () => {
+        const model = await saveNavMenuModel({
+            layout: [
+                { type: 'item', key: 'feed', icon: 'ri-not-mapped-yet' },
+                {
+                    type: 'folder',
+                    id: 'custom-folder',
+                    name: '自定义',
+                    icon: 'my-own-icon',
+                    items: [{ key: 'search', icon: 'another-unknown-icon' }]
+                }
+            ],
+            hiddenKeys: [],
+            dashboards: [],
+            t: createTranslate()
+        });
+
+        const saved = JSON.parse(String(mocks.setString.mock.calls[0][1]));
+        expect(saved.layout).toContainEqual({
+            type: 'item',
+            key: 'feed',
+            icon: 'ri-not-mapped-yet'
+        });
+        const folder = saved.layout.find(
+            (entry: NavLayoutEntry) =>
+                entry.type === 'folder' && entry.id === 'custom-folder'
+        );
+        expect(folder.icon).toBe('my-own-icon');
+        expect(folder.items).toContainEqual({
+            key: 'search',
+            icon: 'another-unknown-icon'
+        });
+        // 渲染层仍然兜底成默认图标。
+        expect(
+            model.menuItems.find((item) => item.index === 'feed')?.icon
+        ).toBe('lucide:Rss');
+    });
+});

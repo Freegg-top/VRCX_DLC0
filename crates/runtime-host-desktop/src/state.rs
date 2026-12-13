@@ -53,7 +53,7 @@ use vrcx_0_host_desktop::host_capabilities::{
     current_host_capabilities, is_host_capability_available, HostCapability,
 };
 use vrcx_0_persistence::screenshot_cache::MetadataCacheDb;
-use vrcx_0_platform::app_paths::AppDataDirResolution;
+use vrcx_0_platform::app_paths::{AppDataDirResolution, AppPaths};
 
 mod annual_recap;
 mod app_update;
@@ -175,6 +175,9 @@ pub struct DesktopRuntimeBundle {
 
 pub struct DesktopRuntimeHostState {
     runtime: RuntimeHostState,
+    /// 构建版本（`CARGO_PKG_VERSION`，由壳层在 `new` 时传入）：移动端导入桌面库的
+    /// 「库比本机新」判断要用它。
+    app_version: String,
     game: Arc<GameRuntimeBundle>,
     desktop: Arc<DesktopRuntimeBundle>,
     extension: Arc<DesktopRuntimeProfileExtension>,
@@ -289,7 +292,7 @@ impl DesktopRuntimeHostState {
             vr_overlay_runtime,
             desktop_widget,
             AppUpdateBuildInfo {
-                app_version,
+                app_version: app_version.clone(),
                 build_label: app_update_build_label,
                 build_badge: app_update_build_badge,
                 update_check_disabled: app_update_check_disabled,
@@ -333,6 +336,7 @@ impl DesktopRuntimeHostState {
 
         Ok(Self {
             runtime,
+            app_version,
             game,
             desktop,
             extension,
@@ -376,6 +380,16 @@ impl DesktopRuntimeHostState {
 
     pub fn tts_engine(&self) -> Arc<dyn vrcx_0_host_desktop::tts::TtsEngine> {
         self.desktop.services.tts()
+    }
+
+    /// 构建版本（壳层的 `CARGO_PKG_VERSION`）。
+    pub(crate) fn app_version(&self) -> &str {
+        &self.app_version
+    }
+
+    /// 当前生效的数据目录解析结果（库文件、配置、缓存都在这里）。
+    pub(crate) fn runtime_paths(&self) -> &AppPaths {
+        self.runtime.paths()
     }
 
     pub async fn leave_feed_logger(&self) {

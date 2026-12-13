@@ -32,6 +32,7 @@ import { TRUST_COLOR_DEFAULTS } from '@/shared/constants/trustColors';
 import type { UserNameColourStyle } from '@/shared/utils/entityMedia';
 import { type TrustColorMap } from '@/shared/utils/trustColors';
 import type { FriendLocationTimeEntry } from '@/state/friendLocationTimeStore';
+import { usePreferencesStore } from '@/state/preferencesStore';
 import { useShellStore } from '@/state/shellStore';
 import { buttonVariants } from '@/ui/shadcn/button';
 import {
@@ -167,6 +168,7 @@ export function FriendRow({
     const sidebarWindowMode = useShellStore(
         (state) => state.windowDisplayMode === 'sidebar'
     );
+    const simpleMode = usePreferencesStore((state) => state.simpleMode);
     const {
         isCurrentUser,
         isGroupByInstance = false,
@@ -303,7 +305,8 @@ export function FriendRow({
                 displayName={displayName}
                 nameStyle={nameStyle}
                 subline={
-                    groupByInstanceTimerVisible ? (
+                    // 简洁模式：房间计时器不渲染（纯装饰），行内回退到原有副行。
+                    groupByInstanceTimerVisible && !simpleMode ? (
                         isCurrentUser ? (
                             <FriendInstanceTimer
                                 epoch={currentLocationStartedAt}

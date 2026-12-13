@@ -10,10 +10,10 @@ use vrcx_0_core::OwnerId;
 use vrcx_0_vrchat_protocol::friends::friend_status_get_input;
 use vrcx_0_vrchat_protocol::http_api::{api_input, encode_path_segment, require_text};
 use vrcx_0_vrchat_protocol::users::{
-    account_standing_get_input, profile_get_input, user_represented_group_get_input,
+    account_standing_get_input, profile_get_input, user_get_input, user_represented_group_get_input,
 };
 
-use crate::accounts::acting_target;
+use crate::accounts::{acting_target, ActingRequest};
 use crate::social::observe_profile_response;
 
 use super::VrchatRemoteFacade;
@@ -35,6 +35,56 @@ impl VrchatRemoteFacade {
             .await?;
         self.observe_profile_bio(&response);
         Ok(response)
+    }
+
+    /// 读取用户资料（`GET users/{id}`），支持动作身份（多账号聚合 / 聚焦副号）。
+    ///
+    /// - `acting_user_id` 缺省 / 空 / 与活跃账号相同 → realtime 的 user query cache
+    ///   路径，与本改动之前完全一致（命中缓存 / 负缓存、`force` 失效、
+    ///   `dialog` / `is_friend` 的查询类别、按活跃账号写 user facts 与朋友档案刷新期望）；
+    /// - 其他已保存账号 → 该账号的隔离客户端（独立 cookie jar + 该账号 saved
+    ///   credentials 的 endpoint），**只读**：不写活跃账号的 user query cache / user
+    ///   facts —— 聚焦副号看好友资料时，副号视角的数据不能混进主账号的缓存。
+    ///   401/403 由适配器转成「该账号凭据已过期，请重新登录」。
+    ///
+    /// 动作身份那条路径绕过 realtime 的响应后处理，这里补上同样的派生字段
+    /// （`$trustLevel` / `$presence` / `$location`），让前端资料卡两种身份同形。
+    pub async fn user_get(
+        &self,
+        user_id: String,
+        force: bool,
+        dialog: bool,
+        is_friend: Option<bool>,
+        acting_user_id: Option<&OwnerId>,
+    ) -> Result<VrchatResponse> {
+        // 空白 acting 视为缺省（前端清空选择时可能传空串 / 空白串）。
+        let acting_owner = acting_user_id
+            .map(|owner| owner.as_str().trim())
+            .filter(|owner| !owner.is_empty())
+            .map(OwnerId::new);
+        let acting_user_id = acting_owner.as_ref();
+        let active_user_id = self.auth_scope.snapshot().current_user_id;
+        let Some(owner) = acting_target(acting_user_id, &active_user_id) else {
+            return self
+                .realtime
+                .get_user_via_cache(
+                    default_vrchat_api_endpoint(),
+                    user_id,
+                    force,
+                    dialog,
+                    is_friend,
+                )
+                .await;
+        };
+        let acting = ActingRequest {
+            client: self.acting.as_ref(),
+            owner,
+        };
+        // 请求端点用该账号 saved credentials 里的 endpoint（适配器会再重写一次）。
+        let endpoint = acting.endpoint()?;
+        let request = user_get_input(endpoint, user_id)?.1;
+        let response = acting.send(request, VrchatScope::Vrchat).await?;
+        Ok(with_derived_profile_fields(response))
     }
 
     /// 读取「acting 账号自己」的资料（`GET profile/{userId}?asSelf=true`）。
@@ -230,6 +280,31 @@ impl VrchatRemoteFacade {
         ) {
             tracing::warn!(error = %error, "failed to observe a profile bio");
         }
+    }
+}
+
+/// 给人资料响应补上与主会话一致的派生字段（`$trustLevel` / `$presence` / `$location`）。
+///
+/// realtime 的 `get_user_via_cache` 在返回前会做同一件事；动作身份那条路径绕过了它，
+/// 但前端资料卡依赖这些字段，所以在这里补齐，保证两种身份拿到的 `data` 同形。
+/// 非 2xx / 非 JSON 对象原样返回（错误响应不做改造）。
+fn with_derived_profile_fields(response: VrchatResponse) -> VrchatResponse {
+    if !(200..300).contains(&response.status) {
+        return response;
+    }
+    let Ok(mut profile) = serde_json::from_str::<serde_json::Value>(&response.data) else {
+        return response;
+    };
+    let Some(object) = profile.as_object_mut() else {
+        return response;
+    };
+    vrcx_0_core::user_facts::apply_derived_fields(object);
+    match serde_json::to_string(&profile) {
+        Ok(data) => VrchatResponse {
+            status: response.status,
+            data,
+        },
+        Err(_) => response,
     }
 }
 
@@ -691,5 +766,75 @@ mod self_profile_tests {
         );
         assert!(fixture.port.requests.lock().unwrap().is_empty());
         assert!(fixture.acting.requests.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn user_get_without_acting_identity_keeps_the_session_cache_path() {
+        let fixture = fixture("facade-user-get-session");
+
+        // None / 空串 / 空白串 / 与会话账号相同 → 全部落到 realtime 的 user query cache
+        // 路径（测试替身是 noop web 端口，所以这里会报错；关键是「没有切到副账号」）。
+        for acting in [
+            None,
+            Some(OwnerId::new("")),
+            Some(OwnerId::new("   ")),
+            Some(OwnerId::new("usr_main")),
+        ] {
+            let error = fixture
+                .facade
+                .user_get("usr_target".into(), false, false, None, acting.as_ref())
+                .await
+                .expect_err("the noop realtime web client fails before any dispatch");
+            assert!(error.to_string().contains("getUser query cache"), "{error}");
+        }
+
+        // 副账号隔离客户端零请求；请求由 realtime 自己发，不经过 facade 的 api 端口。
+        assert!(fixture.acting.requests.lock().unwrap().is_empty());
+        assert!(fixture.port.requests.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn user_get_with_acting_identity_uses_the_isolated_client() {
+        let fixture = fixture("facade-user-get-acting");
+
+        // 传副账号（带空白的 id 会被规整成 usr_other）：走隔离客户端。
+        let response = fixture
+            .facade
+            .user_get(
+                "usr_target".into(),
+                true,
+                false,
+                Some(false),
+                Some(&OwnerId::new("  usr_other  ")),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status, 200);
+        let profile: serde_json::Value = serde_json::from_str(&response.data).unwrap();
+        assert_eq!(profile["id"], "usr_other");
+        // 派生字段与主会话路径同形（前端资料卡依赖）。
+        assert!(
+            profile
+                .get(vrcx_0_core::derived_keys::TRUST_LEVEL)
+                .is_some(),
+            "{profile}"
+        );
+        assert!(
+            profile.get(vrcx_0_core::derived_keys::PRESENCE).is_some(),
+            "{profile}"
+        );
+
+        // 主会话 api 端口零请求；请求只用该账号 saved credentials 的 endpoint。
+        assert!(fixture.port.requests.lock().unwrap().is_empty());
+        let requests = fixture.acting.requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+        assert_eq!(requests[0].1.method.as_deref(), Some("GET"));
+        assert_eq!(requests[0].1.path.as_deref(), Some("users/usr%5Ftarget"));
+        assert_eq!(
+            requests[0].1.endpoint.as_deref(),
+            Some("https://api.example.test/api/1")
+        );
     }
 }

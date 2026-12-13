@@ -126,8 +126,8 @@ impl Default for HmdNotificationConfig {
             opacity_percent: 90,
             position: HmdNotificationPosition::Bottom,
             style: HmdNotificationStyle::Standard,
-            avatars: true,
-            tracker_disconnect: true,
+            avatars: false,
+            tracker_disconnect: false,
         }
     }
 }
@@ -314,11 +314,11 @@ pub(super) fn load_runtime_config(
             position: hmd_position,
             style: hmd_style,
             avatars: config
-                .get_bool(HMD_NOTIFICATION_AVATARS_CONFIG_KEY, true)
-                .unwrap_or(true),
+                .get_bool(HMD_NOTIFICATION_AVATARS_CONFIG_KEY, false)
+                .unwrap_or(false),
             tracker_disconnect: config
-                .get_bool(HMD_NOTIFICATION_TRACKER_DISCONNECT_CONFIG_KEY, true)
-                .unwrap_or(true),
+                .get_bool(HMD_NOTIFICATION_TRACKER_DISCONNECT_CONFIG_KEY, false)
+                .unwrap_or(false),
         },
         render: WristOverlayRenderOptions {
             size,

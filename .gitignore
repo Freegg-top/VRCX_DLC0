@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# 移动端（安卓）前端构建产物：与桌面 dist/ 同类，不进仓库
+dist-mobile/
 .idea/
 *.log
 

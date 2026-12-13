@@ -1,20 +1,32 @@
+#[cfg(not(target_os = "android"))]
 use std::collections::HashMap;
+#[cfg(not(target_os = "android"))]
 use std::pin::Pin;
 use std::time::Duration;
 
+#[cfg(not(target_os = "android"))]
 use btleplug::api::bleuuid::uuid_from_u16;
+#[cfg(not(target_os = "android"))]
 use btleplug::api::{
     Central, CentralEvent, CentralState, Characteristic, Manager as _, Peripheral as _,
     RetrievePeripheralsOptions, ScanFilter, ValueNotification,
 };
+#[cfg(not(target_os = "android"))]
 use btleplug::platform::{Adapter, Manager, Peripheral};
+#[cfg(not(target_os = "android"))]
 use futures_util::{Stream, StreamExt};
+#[cfg(not(target_os = "android"))]
 use tokio::time::Instant;
 
+#[cfg(not(target_os = "android"))]
 const HEART_RATE_SERVICE: u16 = 0x180D;
+#[cfg(not(target_os = "android"))]
 const HEART_RATE_MEASUREMENT: u16 = 0x2A37;
+#[cfg(not(target_os = "android"))]
 const DISCOVERY_POLL: Duration = Duration::from_secs(1);
+#[cfg(not(target_os = "android"))]
 const SYSTEM_DEVICES_POLL: Duration = Duration::from_secs(2);
+#[cfg(not(target_os = "android"))]
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, thiserror::Error)]
@@ -29,6 +41,7 @@ pub enum HeartRateBleError {
     Failed(String),
 }
 
+#[cfg(not(target_os = "android"))]
 impl From<btleplug::Error> for HeartRateBleError {
     fn from(error: btleplug::Error) -> Self {
         match error {
@@ -61,7 +74,14 @@ pub async fn heart_rate_bluetooth_available() -> bool {
     true
 }
 
-#[cfg(not(target_os = "macos"))]
+/// The mobile shell has no Bluetooth LE backend wired up yet, so the runtime
+/// reports "unavailable" instead of probing a host adapter.
+#[cfg(target_os = "android")]
+pub async fn heart_rate_bluetooth_available() -> bool {
+    false
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
 pub async fn heart_rate_bluetooth_available() -> bool {
     HeartRateBluetooth::open().await.is_ok()
 }
@@ -72,14 +92,17 @@ pub struct HeartRateBleDevice {
     pub name: Option<String>,
     pub rssi: Option<i16>,
     pub system_connected: bool,
+    #[cfg(not(target_os = "android"))]
     peripheral: Peripheral,
 }
 
 pub struct HeartRateBluetooth {
+    #[cfg(not(target_os = "android"))]
     adapter: Adapter,
 }
 
 impl HeartRateBluetooth {
+    #[cfg(not(target_os = "android"))]
     pub async fn open() -> Result<Self, HeartRateBleError> {
         let manager = Manager::new().await?;
         let adapter = manager
@@ -94,6 +117,14 @@ impl HeartRateBluetooth {
         Ok(Self { adapter })
     }
 
+    /// `btleplug`'s Android backend needs a JNI-initialised host that the mobile
+    /// shell does not set up yet, so BLE heart rate is unsupported there.
+    #[cfg(target_os = "android")]
+    pub async fn open() -> Result<Self, HeartRateBleError> {
+        Err(HeartRateBleError::Unavailable)
+    }
+
+    #[cfg(not(target_os = "android"))]
     pub async fn discover(
         &self,
         window: Duration,
@@ -113,6 +144,17 @@ impl HeartRateBluetooth {
         result
     }
 
+    #[cfg(target_os = "android")]
+    pub async fn discover(
+        &self,
+        _window: Duration,
+        _wanted: Option<&str>,
+        _cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Result<Vec<HeartRateBleDevice>, HeartRateBleError> {
+        Err(HeartRateBleError::Unavailable)
+    }
+
+    #[cfg(not(target_os = "android"))]
     async fn collect_devices(
         &self,
         window: Duration,
@@ -176,6 +218,7 @@ impl HeartRateBluetooth {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     pub async fn connect(
         &self,
         device: &HeartRateBleDevice,
@@ -214,6 +257,14 @@ impl HeartRateBluetooth {
             }
         }
     }
+
+    #[cfg(target_os = "android")]
+    pub async fn connect(
+        &self,
+        _device: &HeartRateBleDevice,
+    ) -> Result<HeartRateBleLink, HeartRateBleError> {
+        Err(HeartRateBleError::Unavailable)
+    }
 }
 
 pub enum HeartRateBleEvent {
@@ -222,15 +273,22 @@ pub enum HeartRateBleEvent {
 }
 
 pub struct HeartRateBleLink {
+    #[cfg(not(target_os = "android"))]
     id: btleplug::platform::PeripheralId,
+    #[cfg(not(target_os = "android"))]
     peripheral: Peripheral,
+    #[cfg(not(target_os = "android"))]
     characteristic: Characteristic,
+    #[cfg(not(target_os = "android"))]
     notifications: Pin<Box<dyn Stream<Item = ValueNotification> + Send>>,
+    #[cfg(not(target_os = "android"))]
     events: Pin<Box<dyn Stream<Item = CentralEvent> + Send>>,
+    #[cfg(not(target_os = "android"))]
     owns_connection: bool,
 }
 
 impl HeartRateBleLink {
+    #[cfg(not(target_os = "android"))]
     pub async fn next_event(&mut self) -> HeartRateBleEvent {
         let measurement = uuid_from_u16(HEART_RATE_MEASUREMENT);
         loop {
@@ -255,6 +313,14 @@ impl HeartRateBleLink {
         }
     }
 
+    /// A link can never be constructed on Android (`connect` always fails), but
+    /// the method stays total so a future backend cannot panic callers.
+    #[cfg(target_os = "android")]
+    pub async fn next_event(&mut self) -> HeartRateBleEvent {
+        HeartRateBleEvent::Disconnected
+    }
+
+    #[cfg(not(target_os = "android"))]
     pub async fn close(self) {
         if let Err(error) = self.peripheral.unsubscribe(&self.characteristic).await {
             tracing::debug!(error = %error, "heart rate unsubscribe failed");
@@ -263,14 +329,19 @@ impl HeartRateBleLink {
             disconnect(&self.peripheral).await;
         }
     }
+
+    #[cfg(target_os = "android")]
+    pub async fn close(self) {}
 }
 
+#[cfg(not(target_os = "android"))]
 async fn disconnect(peripheral: &Peripheral) {
     if let Err(error) = peripheral.disconnect().await {
         tracing::debug!(error = %error, "heart rate disconnect failed");
     }
 }
 
+#[cfg(not(target_os = "android"))]
 async fn describe(peripheral: Peripheral, system_connected: bool) -> HeartRateBleDevice {
     let properties = peripheral.properties().await.ok().flatten();
     let name = properties
@@ -292,6 +363,7 @@ async fn describe(peripheral: Peripheral, system_connected: bool) -> HeartRateBl
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn heart_rate_characteristic(peripheral: &Peripheral) -> Option<Characteristic> {
     let measurement = uuid_from_u16(HEART_RATE_MEASUREMENT);
     peripheral

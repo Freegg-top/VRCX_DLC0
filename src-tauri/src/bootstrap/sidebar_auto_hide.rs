@@ -289,16 +289,14 @@ mod native {
     }
 
     fn apply(window: &WebviewWindow, action: Action) -> Result<(), AppError> {
+        // Keep the window (and its taskbar button) alive across the whole
+        // tuck/reveal cycle. Hiding the window or toggling WS_EX_TOOLWINDOW
+        // tears down and rebuilds the WebView surface, which is the flash the
+        // sidebar shows on every hide and reveal. Actions only differ in
+        // stacking order now.
         match action {
-            Action::Move(point) => place(window, point, false),
-            Action::Hide(point) => {
-                place(window, point, false)?;
-                set_taskbar_button(window, false)
-            }
-            Action::Reveal(point) => {
-                set_taskbar_button(window, true)?;
-                place(window, point, true)
-            }
+            Action::Move(point) | Action::Hide(point) => place(window, point, false),
+            Action::Reveal(point) => place(window, point, true),
         }
     }
 

@@ -1,0 +1,236 @@
+/**
+ * 模型页（我的模型 / 好友模型）文案（第 4 波）。
+ *
+ * 由负责该页的代理在**自己的地盘内**填充；中英两份的键必须一一对应
+ * （`mobileStrings.ts` 按中文那份做类型，漏键 / 多键都会在类型检查时暴露）。
+ *
+ * 插值用**单花括号** `{name}`：共用的 i18next 实例把插值定成单花括号
+ * （`src/services/i18nService.ts`），写 `{{name}}` 会在界面上原样显示出来。
+ */
+export const avatarsZhCN = {
+    avatars: {
+        title: '我的模型',
+        friend_title: '好友模型',
+        untitled: '未命名模型',
+        // 事实字段
+        visibility: '可见性',
+        visibility_public: '公开',
+        visibility_private: '私密',
+        current_badge: '当前穿戴',
+        deleted_badge: '已删除',
+        time_spent: '穿戴时长',
+        updated_at: '更新时间',
+        created_at: '创建时间',
+        version: '版本',
+        author: '作者',
+        platform: '平台',
+        tags: '本地标签',
+        seen_range: '{first} ~ {last}',
+        // 工具条
+        search_placeholder: '搜索模型名 / 描述 / 标签',
+        search_clear: '清除搜索',
+        refresh: '刷新',
+        filter_title: '筛选',
+        filter_count: '筛选（{count}）',
+        filter_visibility: '可见性',
+        filter_platform: '平台',
+        filter_tags: '本地标签',
+        filter_all: '全部',
+        sort_title: '排序',
+        sort_name: '名称',
+        sort_time_spent: '穿戴时长',
+        sort_updated_at: '最近更新',
+        sort_created_at: '创建时间',
+        show_more: '加载更多',
+        all_loaded: '已全部显示',
+        // 状态
+        loading: '正在读取模型…',
+        load_failed: '读取模型失败',
+        host_unavailable: '未连接宿主',
+        host_unavailable_hint: '模型数据来自后端；在安卓宿主内运行后即可显示。',
+        empty_title: '还没有模型',
+        empty_description: '这个账号名下没有模型。',
+        no_match_title: '没有匹配的模型',
+        no_match_description: '放宽筛选或搜索关键词试试。',
+        action_failed: '操作失败',
+        // 动作
+        action_details: '查看详情',
+        action_wear: '穿戴',
+        action_wearing: '正在穿戴',
+        action_select_fallback: '设为备用模型',
+        action_manage_tags: '管理本地标签',
+        action_make_public: '设为公开',
+        action_make_private: '设为私密',
+        action_delete: '删除模型',
+        action_save: '保存',
+        action_clear: '清除',
+        action_clear_filters: '清除筛选',
+        fallback_unavailable_hint:
+            '只有带 Android / iOS 包的模型才能设为备用模型。',
+        // 二次确认
+        confirm_delete_title: '删除模型',
+        confirm_delete_description: '确定删除「{name}」吗？删除后无法恢复。',
+        confirm_fallback_title: '设为备用模型',
+        confirm_fallback_description: '把「{name}」设为你的 VRChat 备用模型？',
+        confirm_public_title: '设为公开',
+        confirm_private_title: '设为私密',
+        // 结果提示
+        notice_selected: '已切换到「{name}」',
+        notice_fallback_selected: '已把「{name}」设为备用模型',
+        notice_made_public: '「{name}」已设为公开',
+        notice_made_private: '「{name}」已设为私密',
+        notice_deleted: '已删除「{name}」',
+        notice_deleted_refresh_failed:
+            '已删除「{name}」，但当前用户快照刷新失败',
+        notice_tags_updated: '已更新「{name}」的本地标签',
+        // 本地标签抽屉
+        tags_title: '管理本地标签',
+        tags_add: '添加标签',
+        tags_name_placeholder: '标签名',
+        tags_remove: '移除标签 {tag}',
+        tags_empty: '这个模型还没有本地标签',
+        // 详情抽屉
+        detail_loading: '正在读取模型详情…',
+        detail_failed: '读取模型详情失败',
+        memo_title: '本地备注',
+        memo_placeholder: '写点备注（只保存在本机）',
+        memo_saved_at: '已保存 {time}',
+        memo_failed: '备注保存失败',
+        // 好友模型
+        friend_select: '选择好友',
+        friend_change: '更换好友',
+        friend_picker_title: '选择好友',
+        friend_picker_search: '搜索好友',
+        friend_picker_empty: '这个账号还没有好友',
+        friend_picker_no_match: '没有匹配的好友',
+        friend_select_hint: '选择一个好友，查看 ta 穿过的模型。',
+        friend_search_placeholder: '搜索模型名 / 作者',
+        friend_summary: '{name} 共 {total} 个模型',
+        friend_public_count: '公开 {count}',
+        friend_private_count: '私密 {count}',
+        friend_no_results_title: '没有匹配的模型',
+        friend_no_results_description: '清空搜索或分类筛选后重试。',
+        friend_empty_title: '还没有观察记录',
+        friend_empty_description: '本机还没有观察到这个人穿过的模型。',
+        friend_public_empty_title: '没有公开模型',
+        friend_public_empty_description: '这个好友没有公开的模型。',
+        segment_usage: '穿过的模型',
+        segment_public: '公开模型'
+    }
+};
+
+export const avatarsEn = {
+    avatars: {
+        title: 'My avatars',
+        friend_title: 'Friend avatars',
+        untitled: 'Untitled avatar',
+        // Facts
+        visibility: 'Visibility',
+        visibility_public: 'Public',
+        visibility_private: 'Private',
+        current_badge: 'Wearing',
+        deleted_badge: 'Deleted',
+        time_spent: 'Time worn',
+        updated_at: 'Updated',
+        created_at: 'Created',
+        version: 'Version',
+        author: 'Author',
+        platform: 'Platform',
+        tags: 'Local tags',
+        seen_range: '{first} ~ {last}',
+        // Toolbar
+        search_placeholder: 'Search name / description / tags',
+        search_clear: 'Clear search',
+        refresh: 'Refresh',
+        filter_title: 'Filter',
+        filter_count: 'Filter ({count})',
+        filter_visibility: 'Visibility',
+        filter_platform: 'Platform',
+        filter_tags: 'Local tags',
+        filter_all: 'All',
+        sort_title: 'Sort',
+        sort_name: 'Name',
+        sort_time_spent: 'Time worn',
+        sort_updated_at: 'Recently updated',
+        sort_created_at: 'Created',
+        show_more: 'Load more',
+        all_loaded: 'All shown',
+        // States
+        loading: 'Loading avatars…',
+        load_failed: 'Failed to load avatars',
+        host_unavailable: 'Not connected to the host',
+        host_unavailable_hint:
+            'Avatar data comes from the backend. Run the app inside the Android host to see it.',
+        empty_title: 'No avatars yet',
+        empty_description: 'This account has no avatars.',
+        no_match_title: 'No matching avatars',
+        no_match_description: 'Broaden the filters or the search query.',
+        action_failed: 'Action failed',
+        // Actions
+        action_details: 'View details',
+        action_wear: 'Wear',
+        action_wearing: 'Wearing now',
+        action_select_fallback: 'Set as fallback avatar',
+        action_manage_tags: 'Manage local tags',
+        action_make_public: 'Make public',
+        action_make_private: 'Make private',
+        action_delete: 'Delete avatar',
+        action_save: 'Save',
+        action_clear: 'Clear',
+        action_clear_filters: 'Clear filters',
+        fallback_unavailable_hint:
+            'Only avatars with an Android / iOS package can be set as fallback.',
+        // Confirmations
+        confirm_delete_title: 'Delete avatar',
+        confirm_delete_description: 'Delete "{name}"? This cannot be undone.',
+        confirm_fallback_title: 'Set as fallback avatar',
+        confirm_fallback_description:
+            'Use "{name}" as your VRChat fallback avatar?',
+        confirm_public_title: 'Make public',
+        confirm_private_title: 'Make private',
+        // Notices
+        notice_selected: 'Switched to "{name}"',
+        notice_fallback_selected: '"{name}" is now your fallback avatar',
+        notice_made_public: '"{name}" is now public',
+        notice_made_private: '"{name}" is now private',
+        notice_deleted: 'Deleted "{name}"',
+        notice_deleted_refresh_failed:
+            'Deleted "{name}", but refreshing the current user snapshot failed',
+        notice_tags_updated: 'Updated local tags of "{name}"',
+        // Local tags sheet
+        tags_title: 'Manage local tags',
+        tags_add: 'Add tag',
+        tags_name_placeholder: 'Tag name',
+        tags_remove: 'Remove tag {tag}',
+        tags_empty: 'This avatar has no local tags yet',
+        // Detail sheet
+        detail_loading: 'Loading avatar details…',
+        detail_failed: 'Failed to load avatar details',
+        memo_title: 'Local memo',
+        memo_placeholder: 'Write a memo (stored on this device only)',
+        memo_saved_at: 'Saved {time}',
+        memo_failed: 'Failed to save the memo',
+        // Friend avatars
+        friend_select: 'Select a friend',
+        friend_change: 'Change friend',
+        friend_picker_title: 'Select a friend',
+        friend_picker_search: 'Search friends',
+        friend_picker_empty: 'This account has no friends yet',
+        friend_picker_no_match: 'No matching friends',
+        friend_select_hint: 'Pick a friend to see the avatars they wore.',
+        friend_search_placeholder: 'Search avatar / author',
+        friend_summary: '{name} has {total} avatars',
+        friend_public_count: '{count} public',
+        friend_private_count: '{count} private',
+        friend_no_results_title: 'No matching avatars',
+        friend_no_results_description:
+            'Clear the search or the visibility filter and retry.',
+        friend_empty_title: 'Nothing observed yet',
+        friend_empty_description:
+            'No avatars worn by this user have been observed on this device yet.',
+        friend_public_empty_title: 'No public avatars',
+        friend_public_empty_description: 'This friend has no public avatars.',
+        segment_usage: 'Avatars worn',
+        segment_public: 'Public avatars'
+    }
+};

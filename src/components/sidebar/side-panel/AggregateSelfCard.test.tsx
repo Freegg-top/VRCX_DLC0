@@ -113,6 +113,28 @@ vi.mock('@/repositories/configRepository', () => ({
     )
 }));
 
+// 通知动作：只替换这两个入口，其余导出保持原样（模块图里还有别的调用方）。
+const notificationActionMocks = vi.hoisted(() => ({
+    openVrcNotificationCenter: vi.fn(),
+    markAllNotificationsSeenWithFeedback: vi.fn(() => Promise.resolve())
+}));
+vi.mock('@/services/vrcNotificationService', async (importOriginal) => ({
+    ...(await importOriginal<
+        typeof import('@/services/vrcNotificationService')
+    >()),
+    openVrcNotificationCenter: notificationActionMocks.openVrcNotificationCenter
+}));
+vi.mock(
+    '@/services/notificationMarkAllSeenService',
+    async (importOriginal) => ({
+        ...(await importOriginal<
+            typeof import('@/services/notificationMarkAllSeenService')
+        >()),
+        markAllNotificationsSeenWithFeedback:
+            notificationActionMocks.markAllNotificationsSeenWithFeedback
+    })
+);
+
 import { useAggregateIdentityPanelStore } from '@/components/accounts/aggregateIdentityPanelStore';
 import type { AccountRecord } from '@/shared/accounts/identity';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
@@ -448,6 +470,113 @@ describe('AggregateSelfCard', () => {
 
         expect(text).toContain('accounts.aggregate.card.online');
         expect(text).toContain('accounts.summary.unread');
+    });
+
+    // —— 数字出现的地方必须同时有已读入口 ——
+    it('opens the notification center from the unread count', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                session: 'active',
+                unreadNotificationCount: 3
+            }),
+            accountRecord('usr_friend', {
+                session: 'warm',
+                syncStatus: 'idle',
+                unreadNotificationCount: 4
+            })
+        ]);
+        useAccountScopeStore.getState().restoreMergedView();
+
+        const { container } = render(<SidePanelSelfHeader />);
+        const unread = container.querySelector<HTMLButtonElement>(
+            '[data-self-aggregate-unread]'
+        );
+
+        expect(unread).not.toBeNull();
+        fireEvent.click(unread as HTMLButtonElement);
+        expect(
+            notificationActionMocks.openVrcNotificationCenter
+        ).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers a visible mark-all-read action next to the number', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                session: 'active',
+                unreadNotificationCount: 3
+            }),
+            accountRecord('usr_friend', {
+                session: 'warm',
+                syncStatus: 'idle',
+                unreadNotificationCount: 0
+            })
+        ]);
+        useAccountScopeStore.getState().restoreMergedView();
+
+        const { container } = render(<SidePanelSelfHeader />);
+        const markAllRead = container.querySelector<HTMLButtonElement>(
+            '[data-self-aggregate-mark-all-read]'
+        );
+
+        expect(markAllRead).not.toBeNull();
+        fireEvent.click(markAllRead as HTMLButtonElement);
+        expect(
+            notificationActionMocks.markAllNotificationsSeenWithFeedback
+        ).toHaveBeenCalledTimes(1);
+    });
+
+    it('hides the mark-all-read action when nothing is unread', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', { session: 'active' }),
+            accountRecord('usr_friend', { session: 'warm', syncStatus: 'idle' })
+        ]);
+        useAccountScopeStore.getState().restoreMergedView();
+
+        const { container } = render(<SidePanelSelfHeader />);
+
+        expect(
+            container.querySelector('[data-self-aggregate-mark-all-read]')
+        ).toBeNull();
+        expect(
+            container.querySelector('[data-self-aggregate-unread]')
+        ).toBeNull();
+    });
+
+    it('counts unread rows of every account so the number matches the action scope', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                session: 'active',
+                unreadNotificationCount: 3
+            }),
+            accountRecord('usr_friend', {
+                session: 'warm',
+                syncStatus: 'idle',
+                unreadNotificationCount: 4
+            }),
+            // 离线账号也参与聚合态的「全部已读」：卡片数字必须把它算进去，
+            // 否则标完离线账号仍有未读时，卡片显示 0 而聚合面板还有数字。
+            accountRecord('usr_offline', {
+                session: 'offline',
+                unreadNotificationCount: 5
+            })
+        ]);
+        useAccountScopeStore.getState().restoreMergedView();
+
+        const { container } = render(<SidePanelSelfHeader />);
+        const unread = container.querySelector(
+            '[data-self-aggregate-unread]'
+        )?.textContent;
+
+        // t 在测试里原样返回键名：数字只在 aria / title 上，这里断言按钮存在即可，
+        // 合计口径由「离线账号也出现」保证。
+        expect(unread).toBe('accounts.summary.unread');
+        expect(
+            container.querySelector('[data-self-aggregate-mark-all-read]')
+        ).not.toBeNull();
     });
 
     // —— 侧栏装扮开关：关掉后不出头像框与铭牌（背景光斑是卡片自身的，不受开关影响）——

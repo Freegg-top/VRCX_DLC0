@@ -56,6 +56,15 @@ function isToolEntry(entry: NavMenuItem | null | undefined) {
     return isToolNavKey(entry?.index || entry?.key);
 }
 
+/** 通知导航项（默认布局里的顶层条目；用户也可以把它拖进文件夹）。 */
+function isNotificationEntry(entry: NavMenuItem | null | undefined) {
+    return (
+        entry?.index === 'notification' ||
+        entry?.key === 'notification' ||
+        entry?.routeName === 'notification'
+    );
+}
+
 function isEntryNotified(
     entry: NavMenuItem | null | undefined,
     notifiedKeys: ReadonlySet<string>
@@ -121,6 +130,7 @@ export {
     isEntryActive,
     isEntryNotified,
     isNavItemNotified,
+    isNotificationEntry,
     isToolEntry,
     labelForEntry,
     removeNavKeyFromLayout

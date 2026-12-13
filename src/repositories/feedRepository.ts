@@ -10,9 +10,20 @@ import feedPersistenceRepository from './feedPersistenceRepository';
 import type { FeedCursor } from './feedPersistenceRepository';
 import userSessionRepository from './userSessionRepository';
 
-// Rust 现在还暴露了 MutualFriend 过滤器，但共同好友事件按当前范围不进 Feed；
-// Feed UI 只认 GroupChange 及既有六类，后续接入时再扩这个活动子集。
-export type FeedFilterType = Exclude<FeedFilter, 'MutualFriend'>;
+/**
+ * 共同好友事件的四个类型（名字与后端契约 / 老项目保持一致）。
+ *
+ * `MutualFriend` 已在 `FeedFilter` 里；后端新增的三个名字要等主会话重新生成
+ * bindings 才会出现在 `FeedFilter` 联合类型里，所以这里先在本地扩展 ——
+ * 重新生成后这些字面量自然成为 `FeedFilter` 成员，下面的别名依旧成立。
+ */
+export type FeedMutualFilterType =
+    | 'MutualFriend'
+    | 'MutualFriendshipStart'
+    | 'MutualFriendshipEnd'
+    | 'MutualOptOut';
+
+export type FeedFilterType = FeedFilter | FeedMutualFilterType;
 
 export const FEED_FILTER_TYPES: readonly FeedFilterType[] = Object.freeze([
     'GPS',
@@ -21,8 +32,85 @@ export const FEED_FILTER_TYPES: readonly FeedFilterType[] = Object.freeze([
     'Status',
     'Avatar',
     'Bio',
-    'GroupChange'
+    'GroupChange',
+    'MutualFriend',
+    'MutualFriendshipStart',
+    'MutualFriendshipEnd',
+    'MutualOptOut'
 ]);
+
+/**
+ * 共同好友的四个原始类型（顺序同 FEED_FILTER_TYPES 末尾那四项）。
+ *
+ * 顶栏只给它们一个「共同好友」开关项，行内类型列 / 详情文案 / 分栏模式仍按
+ * 四个原始类型工作，所以两者都要留：这里给开关项映射用，FEED_FILTER_TYPES
+ * 给后端查询与分栏用。
+ */
+export const FEED_MUTUAL_FILTER_TYPES: readonly FeedMutualFilterType[] =
+    Object.freeze([
+        'MutualFriend',
+        'MutualFriendshipStart',
+        'MutualFriendshipEnd',
+        'MutualOptOut'
+    ]);
+
+/** 顶栏开关项 key（文案走 `view.feed.filters.${key}`）。 */
+export type FeedFilterOptionKey =
+    | 'GPS'
+    | 'Online'
+    | 'Offline'
+    | 'Status'
+    | 'Avatar'
+    | 'Bio'
+    | 'GroupChange'
+    | 'Mutual';
+
+export type FeedFilterOption = {
+    key: FeedFilterOptionKey;
+    /** 该开关项覆盖的原始类型（按 FEED_FILTER_TYPES 顺序）。 */
+    types: readonly FeedFilterType[];
+};
+
+function feedFilterOption(
+    key: FeedFilterOptionKey,
+    types: readonly FeedFilterType[]
+): FeedFilterOption {
+    return Object.freeze({ key, types: Object.freeze([...types]) });
+}
+
+/**
+ * 顶栏类型开关组：开关项 → 原始类型的映射（顺序即显示顺序）。
+ *
+ * 选中一个开关项 = 把它覆盖的全部原始类型一起加进筛选，所以 `Mutual` 等价于
+ * 四个共同好友类型同时筛选。FEED_FILTER_TYPES 保持原样：后端查询、isFeedFilterType、
+ * 分栏模式与列配置继续按原始类型工作。
+ */
+export const FEED_FILTER_OPTIONS: readonly FeedFilterOption[] = Object.freeze([
+    feedFilterOption('GPS', ['GPS']),
+    feedFilterOption('Online', ['Online']),
+    feedFilterOption('Offline', ['Offline']),
+    feedFilterOption('Status', ['Status']),
+    feedFilterOption('Avatar', ['Avatar']),
+    feedFilterOption('Bio', ['Bio']),
+    feedFilterOption('GroupChange', ['GroupChange']),
+    feedFilterOption('Mutual', FEED_MUTUAL_FILTER_TYPES)
+]);
+
+/**
+ * 行类型所属开关项覆盖的全部原始类型（按 FEED_FILTER_TYPES 顺序）。
+ *
+ * 顶栏只能表达「共同好友」这一项，所以行右键的「仅看此类型 / 排除此类型」必须
+ * 按整组生效，否则会留下开关项无法表达的隐藏单类型筛选。找不到开关项时退化成
+ * 类型自身。
+ */
+export function getFeedFilterOptionTypes(
+    type: FeedFilterType
+): readonly FeedFilterType[] {
+    const option = FEED_FILTER_OPTIONS.find((entry) =>
+        entry.types.includes(type)
+    );
+    return option?.types ?? [type];
+}
 
 export function isFeedFilterType(value: unknown): value is FeedFilterType {
     return FEED_FILTER_TYPES.some((filter) => filter === value);
@@ -85,6 +173,14 @@ function normalizeFilterList(filters: FeedFilterType[] = []): FeedFilterType[] {
     return Array.from(new Set(filters));
 }
 
+/**
+ * 持久化层的过滤器签名仍是 `FeedFilter[]`（bindings 还没带上三个新名字），
+ * 这里做一次窄化断言；bindings 重新生成后断言自然多余但无害。
+ */
+function toPersistenceFilters(filters: FeedFilterType[]): FeedFilter[] {
+    return filters as FeedFilter[];
+}
+
 class FeedRepository {
     #currentUserId: string = '';
 
@@ -141,7 +237,7 @@ class FeedRepository {
             // 搜索态没有翻页游标：一页到底（has_more 恒为 false）。
             const rows = await feedPersistenceRepository.searchFeedDatabase(
                 normalizedSearch,
-                normalizedFilters,
+                toPersistenceFilters(normalizedFilters),
                 normalizedFavorites,
                 maxEntries ?? searchLimit,
                 dateFrom,
@@ -158,7 +254,7 @@ class FeedRepository {
 
         return feedPersistenceRepository.lookupFeedDatabase(
             normalizedUserId,
-            normalizedFilters,
+            toPersistenceFilters(normalizedFilters),
             normalizedFavorites,
             maxEntries ??
                 (normalizedScoped.length > 0 ? searchLimit : maxTableSize),
@@ -208,7 +304,7 @@ class FeedRepository {
 
         return feedPersistenceRepository.queryFeedLatest({
             userId: normalizedUserId,
-            filters: normalizedFilters,
+            filters: toPersistenceFilters(normalizedFilters),
             favoriteUserIds: normalizedFavorites,
             scopedUserIds: normalizedScoped,
             excludedUserIds: normalizedExcludedFavorites,

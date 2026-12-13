@@ -17,41 +17,47 @@ component HmdToastCard inherits Rectangle {
     in property <length> min-card-width;
     in property <length> max-card-width;
 
-    property <color> card-color: #11161dff;
-    property <color> card-border-color: #ffffff24;
+    property <color> card-color: #0a0e13ff;
+    property <color> card-border-color: #ffffff2e;
     property <color> avatar-surface-color: #ffffff0d;
-    property <color> action-color: #d7dce3;
-    property <length> avatar-size: root.compact ? 40px : 70px;
-    property <length> avatar-x: root.compact ? 20px : 24px;
-    property <length> content-x: root.toast.show-avatar ? self.avatar-x + self.avatar-size + (root.compact ? 16px : 24px) : 24px;
-    property <length> star-room: root.toast.is-favorite ? (root.compact ? 26px : 30px) : 0px;
-    property <length> inline-width: actor-text.preferred-width + self.star-room + 12px + action-text.preferred-width;
+    property <color> action-color: #c6ced8;
+    property <length> avatar-size: root.compact ? 36px : 48px;
+    property <length> avatar-x: root.compact ? 14px : 16px;
+    property <length> avatar-gap: root.compact ? 12px : 14px;
+    property <length> text-inset: root.compact ? 16px : 18px;
+    property <length> content-x: root.toast.show-avatar ? self.avatar-x + self.avatar-size + self.avatar-gap : self.text-inset;
+    property <length> star-size: root.compact ? 16px : 18px;
+    property <length> star-gap: 6px;
+    property <length> star-room: root.toast.is-favorite ? self.star-size + self.star-gap : 0px;
+    property <length> inline-gap: 10px;
+    property <length> inline-width: actor-text.preferred-width + self.star-room + self.inline-gap + action-text.preferred-width;
     property <length> stacked-width: max(actor-text.preferred-width + self.star-room, action-text.preferred-width);
-    property <bool> single-line: root.compact && self.content-x + self.inline-width + 24px <= root.max-card-width;
+    property <bool> single-line: root.compact && self.content-x + self.inline-width + self.text-inset <= root.max-card-width;
     property <length> card-width: clamp(
-        self.content-x + (self.single-line ? self.inline-width : self.stacked-width) + 24px,
+        self.content-x + (self.single-line ? self.inline-width : self.stacked-width) + self.text-inset,
         root.min-card-width,
         root.max-card-width);
-    property <length> content-width: self.card-width - self.content-x - 24px;
+    property <length> content-width: self.card-width - self.content-x - self.text-inset;
 
     height: root.compact ? (self.single-line ? 60px : 84px) : 112px;
 
     card := Rectangle {
-        x: (parent.width - root.card-width) / 2;
+        // 靠右摆放，通知不再横跨视野正中。
+        x: parent.width - root.card-width;
         width: root.card-width;
         height: parent.height;
         background: root.card-color;
         border-color: root.card-border-color;
         border-width: 1px;
-        border-radius: root.compact ? 12px : 14px;
+        border-radius: root.compact ? 10px : 12px;
         clip: true;
 
         Rectangle {
             x: 0px;
             y: root.compact ? 10px : 12px;
-            width: 5px;
+            width: 4px;
             height: parent.height - (root.compact ? 20px : 24px);
-            border-radius: 3px;
+            border-radius: 2px;
             background: root.toast.severity-color;
         }
 
@@ -85,13 +91,13 @@ component HmdToastCard inherits Rectangle {
 
         actor-text := Text {
             x: root.content-x;
-            y: root.single-line ? (parent.height - 34px) / 2 : (root.compact ? 9px : 17px);
+            y: root.compact ? 14px : 28px;
             width: root.single-line
-                ? min(self.preferred-width, root.content-width * 0.4)
+                ? min(self.preferred-width, root.content-width * 0.45)
                 : root.content-width - root.star-room;
-            height: 34px;
+            height: 32px;
             text: root.toast.actor;
-            font-size: root.compact ? 22px : 28px;
+            font-size: root.compact ? 20px : 24px;
             font-weight: 600;
             vertical-alignment: center;
             overflow: elide;
@@ -99,13 +105,12 @@ component HmdToastCard inherits Rectangle {
         }
 
         if root.toast.is-favorite : Path {
-            property <length> star-size: root.compact ? 18px : 22px;
             x: min(
-                root.content-x + actor-text.preferred-width + 8px,
-                root.content-x + actor-text.width + 8px);
-            y: actor-text.y + (actor-text.height - self.star-size) / 2;
-            width: self.star-size;
-            height: self.star-size;
+                root.content-x + actor-text.preferred-width + root.star-gap,
+                root.content-x + actor-text.width + root.star-gap);
+            y: actor-text.y + (actor-text.height - root.star-size) / 2;
+            width: root.star-size;
+            height: root.star-size;
             viewbox-width: 24;
             viewbox-height: 24;
             commands: "M 12 2 L 15.09 8.26 L 22 9.27 L 17 14.14 L 18.18 21 L 12 17.77 L 5.82 21 L 7 14.14 L 2 9.27 L 8.91 8.26 Z";
@@ -117,13 +122,13 @@ component HmdToastCard inherits Rectangle {
         }
 
         action-text := Text {
-            property <length> inline-offset: actor-text.width + root.star-room + 12px;
+            property <length> inline-offset: actor-text.width + root.star-room + root.inline-gap;
             x: root.single-line ? root.content-x + self.inline-offset : root.content-x;
-            y: root.single-line ? (parent.height - 34px) / 2 : (root.compact ? 45px : 59px);
+            y: root.single-line ? 14px : (root.compact ? 46px : 60px);
             width: root.single-line ? root.content-width - self.inline-offset : root.content-width;
-            height: root.single-line ? 34px : 27px;
+            height: root.single-line ? 32px : 24px;
             text: root.toast.action;
-            font-size: 20px;
+            font-size: 18px;
             vertical-alignment: center;
             overflow: elide;
             color: root.action-color;
@@ -141,8 +146,9 @@ export component HmdToastPanel inherits Window {
     in property <bool> stack-upward: false;
     in property <[HmdToastItem]> toasts: [];
 
-    property <length> min-card-width: 640px;
-    property <length> max-card-width: 860px;
+    // 卡片收窄到一侧，避免遮挡视野中心；宽度仍随内容在区间内伸缩。
+    property <length> min-card-width: 320px;
+    property <length> max-card-width: 400px;
 
     newest-card := HmdToastCard {
         visible: false;
@@ -155,11 +161,11 @@ export component HmdToastPanel inherits Window {
     property <length> anchored-padding: 20px + ((root.compact ? 60px : 112px) - newest-card.height) / 2;
 
     VerticalLayout {
-        padding-left: 20px;
-        padding-right: 20px;
+        padding-left: 24px;
+        padding-right: 24px;
         padding-top: root.stack-upward ? 20px : root.anchored-padding;
         padding-bottom: root.stack-upward ? root.anchored-padding : 20px;
-        spacing: root.compact ? 8px : 12px;
+        spacing: root.compact ? 8px : 10px;
         alignment: root.stack-upward ? end : start;
 
         for toast in root.toasts : HmdToastCard {

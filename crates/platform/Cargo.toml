@@ -8,11 +8,16 @@ description = "Host-neutral platform primitives"
 [dependencies]
 chrono = { workspace = true }
 dirs = { workspace = true }
-machine-uid = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
-sha2.workspace = true
 specta.workspace = true
 thiserror = { workspace = true }
 tracing = { workspace = true }
 vrcx-0-core = { path = "../core" }
+
+# `machine-uid` 0.6 没有 Android 实现（`machine_id` 模块在所有非桌面目标上缺失，
+# 直接引用会导致编译失败）。安卓的密钥由壳通过 `set_secrets_key_override` 注入，
+# machine-id 派生与它的 sha2 只在桌面目标编译。
+[target.'cfg(not(target_os = "android"))'.dependencies]
+machine-uid = { workspace = true }
+sha2.workspace = true

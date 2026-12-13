@@ -169,11 +169,17 @@ fn apply_location_notification_rules(activity_router: &ActivityRouter, config: &
             .get_bool("hidePrivateFromFeed", false)
             .unwrap_or(false),
     );
-    activity_router.set_hide_video_errors(
-        config
-            .get_bool("hideVideoErrorNotifications", false)
-            .unwrap_or(false),
-    );
+    activity_router.set_hide_video_errors(hide_video_error_notifications_enabled(config));
+}
+
+/// 视频播放失败默认不再进通知通道。
+///
+/// 这类事件噪声大、可自愈，用户反馈「默认关掉、需要时再开」，
+/// 所以键缺失时按「隐藏」处理，开关本身保留。
+fn hide_video_error_notifications_enabled(config: &dyn ConfigStore) -> bool {
+    config
+        .get_bool("hideVideoErrorNotifications", true)
+        .unwrap_or(true)
 }
 
 fn load_feed_hidden_notification_user_ids(config: &dyn ConfigStore) -> HashSet<String> {

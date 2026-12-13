@@ -278,6 +278,92 @@ fn synthetic_delete_while_reconnecting_updates_the_kept_roster_and_defers_persis
     Ok(())
 }
 
+fn accepted_friend_entry() -> FriendBaselineEntry {
+    FriendBaselineEntry {
+        record: FriendRecord {
+            id: "usr_new_friend".into(),
+            display_name: "New Friend".into(),
+            ..FriendRecord::default()
+        },
+        presence: FriendBaselinePresence {
+            state: "offline".into(),
+            location: "offline".into(),
+            ..FriendBaselinePresence::default()
+        },
+    }
+}
+
+/// 兜底接受好友（通道断线 / 名册还在内存里）要补一条带 patch 的
+/// `realtimeFriendProjection`，前端名册才能立即出现新好友。
+#[test]
+fn fallback_friend_add_emits_a_roster_patch_for_the_kept_baseline() -> Result<()> {
+    let (_dir, runtime, session) = runtime_with_active_session("fallback-add-projection")?;
+    let transport = active_transport(&runtime);
+    seed_online_friend(&runtime, &session)?;
+    runtime.runtime().finish_realtime_transport(
+        transport,
+        RealtimeTransportTermination::UnexpectedExit {
+            reason: "websocket stream ended".into(),
+            connected_secs: Some(60),
+        },
+    );
+    runtime.take_events_for_test();
+
+    runtime.runtime().emit_fallback_friend_added(
+        &OwnerId::new(session.user_id.clone()),
+        &session.endpoint,
+        &accepted_friend_entry(),
+        true,
+    );
+
+    assert!(runtime.runtime().is_current_friend("usr_new_friend"));
+    let events = runtime.take_events_for_test();
+    let projection = events
+        .iter()
+        .find(|event| event.name == "realtimeFriendProjection")
+        .expect("the fallback friend add should emit a friend projection");
+    assert_eq!(projection.payload["ownerUserId"], session.user_id);
+    assert_eq!(projection.payload["friendLogChanged"], true);
+    let patches = projection.payload["patches"]
+        .as_array()
+        .expect("projection patches");
+    assert!(patches
+        .iter()
+        .any(|patch| patch["userId"] == "usr_new_friend"));
+    Ok(())
+}
+
+/// 名册不在内存里（没有基线）时只发「名册可能已变」信号，不伪造 patch：
+/// 下一次基线同步会把刚落库的好友带进来。
+#[test]
+fn fallback_friend_add_without_a_baseline_only_signals_the_friend_log() -> Result<()> {
+    let (_dir, runtime, session) = runtime_with_active_session("fallback-add-no-baseline")?;
+    runtime.take_events_for_test();
+
+    runtime.runtime().emit_fallback_friend_added(
+        &OwnerId::new(session.user_id.clone()),
+        &session.endpoint,
+        &accepted_friend_entry(),
+        true,
+    );
+
+    assert!(!runtime.runtime().is_current_friend("usr_new_friend"));
+    let events = runtime.take_events_for_test();
+    let projection = events
+        .iter()
+        .find(|event| event.name == "realtimeFriendProjection")
+        .expect("the fallback friend add should emit a friend projection");
+    assert_eq!(projection.payload["ownerUserId"], session.user_id);
+    assert_eq!(projection.payload["friendLogChanged"], true);
+    assert_eq!(
+        projection.payload["patches"]
+            .as_array()
+            .map(|patches| patches.len()),
+        Some(0)
+    );
+    Ok(())
+}
+
 #[test]
 fn local_mode_leave_publishes_while_the_transport_is_disconnected() -> Result<()> {
     let (_dir, runtime, session) = runtime_with_active_session("local-mode-disconnected")?;

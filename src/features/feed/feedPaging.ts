@@ -5,6 +5,45 @@ import { FEED_ROW_WINDOW } from '@/shared/constants/pagination';
 
 export const FEED_PAGE_SIZE = 80;
 
+/** 客户端分页的每页条数兜底：页大小非法（0 / NaN）时退到游标页大小。 */
+function normalizeFeedPageSize(pageSize: number): number {
+    return Number.isFinite(pageSize) && pageSize > 0
+        ? Math.floor(pageSize)
+        : FEED_PAGE_SIZE;
+}
+
+/** 已加载窗口的页数：空窗口也算 1 页（空态由列表自己展示）。 */
+export function resolveFeedPageCount(
+    totalRows: number,
+    pageSize: number
+): number {
+    const rows =
+        Number.isFinite(totalRows) && totalRows > 0 ? Math.floor(totalRows) : 0;
+    return Math.max(1, Math.ceil(rows / normalizeFeedPageSize(pageSize)));
+}
+
+/** 取已加载窗口里第 pageIndex 页的行（客户端分页，不碰后端游标）。 */
+export function sliceFeedPageRows<TRow>(
+    rows: readonly TRow[],
+    pageIndex: number,
+    pageSize: number
+): TRow[] {
+    const size = normalizeFeedPageSize(pageSize);
+    const index =
+        Number.isFinite(pageIndex) && pageIndex > 0 ? Math.floor(pageIndex) : 0;
+    const start = index * size;
+    return rows.slice(start, start + size);
+}
+
+/** 是否停在最后一页：只有最后一页才允许「加载更多」把窗口继续撑大。 */
+export function isFeedLastPage(pageIndex: number, pageCount: number): boolean {
+    const index =
+        Number.isFinite(pageIndex) && pageIndex > 0 ? Math.floor(pageIndex) : 0;
+    const count =
+        Number.isFinite(pageCount) && pageCount > 0 ? Math.floor(pageCount) : 1;
+    return index >= count - 1;
+}
+
 export function retainFeedRowWindow(
     rows: FeedRow[],
     edge: 'latest' | 'oldest'

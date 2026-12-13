@@ -55,6 +55,10 @@ export const ConfigKeys = defineConfigKeys({
 
     // ── Nav ──────────────────────────────────────────
     navIsCollapsed: { type: 'bool', default: false },
+    // 简洁模式总开关：隐藏低频功能与纯装饰。落库键 config:vrcx_simplemode。
+    // 只影响「模式生效时」的渲染覆盖，不改写用户保存的其它偏好
+    // （导航 hiddenKeys、状态条 visibility、侧栏装扮开关等）。
+    simpleMode: { type: 'bool', default: false },
 
     // ── Settings - General ───────────────────────────
     StartAtWindowsStartup: { type: 'bool', default: false },
@@ -173,7 +177,7 @@ export const ConfigKeys = defineConfigKeys({
     youtubeAPI: { type: 'bool', default: false },
     youtubeAPIKey: { type: 'string', default: '' },
     // 旧版 VRCX_hideYoutubeBotErrorPrompt：不再提示 YouTube「登录确认」拦截错误。
-    hideYoutubeBotErrorPrompt: { type: 'bool', default: false },
+    hideYoutubeBotErrorPrompt: { type: 'bool', default: true },
     translationAPI: { type: 'bool', default: false },
     translationAPIKey: { type: 'string', default: '' },
     translationAPIType: { type: 'string', default: 'google' },
@@ -187,13 +191,13 @@ export const ConfigKeys = defineConfigKeys({
     // ── Settings - Notifications ─────────────────────
     desktopToast: { type: 'string', default: 'Never' },
     afkDesktopToast: { type: 'bool', default: false },
-    overlayToast: { type: 'string', default: 'Game Running' },
+    overlayToast: { type: 'string', default: 'Never' },
     desktopNotificationSound: { type: 'bool', default: false },
     queueReadySoundFollowsNotificationSound: { type: 'bool', default: true },
     desktopNotificationAvatars: { type: 'bool', default: true },
     notificationDoNotDisturbEndOnGameStart: { type: 'bool', default: true },
     busyStatusDoNotDisturb: { type: 'bool', default: true },
-    hideVideoErrorNotifications: { type: 'bool', default: false },
+    hideVideoErrorNotifications: { type: 'bool', default: true },
     notificationLayout: { type: 'string', default: 'notification-center' },
     notificationTTS: { type: 'string', default: 'Never' },
     notificationTTSVoiceNative: { type: 'string', default: '' },
@@ -209,7 +213,7 @@ export const ConfigKeys = defineConfigKeys({
     xsNotifications: { type: 'bool', default: false },
     ovrtHudNotifications: { type: 'bool', default: false },
     ovrtWristNotifications: { type: 'bool', default: false },
-    imageNotifications: { type: 'bool', default: true },
+    imageNotifications: { type: 'bool', default: false },
     notificationTimeout: { type: 'int', default: 3000 },
     notificationOpacity: { type: 'int', default: 100 },
     hmdNotificationsEnabled: { type: 'bool', default: false },
@@ -218,8 +222,8 @@ export const ConfigKeys = defineConfigKeys({
     hmdNotificationOpacity: { type: 'int', default: 90 },
     hmdNotificationPosition: { type: 'string', default: 'bottom' },
     hmdNotificationStyle: { type: 'string', default: 'standard' },
-    hmdNotificationAvatars: { type: 'bool', default: true },
-    hmdNotificationTrackerDisconnect: { type: 'bool', default: true },
+    hmdNotificationAvatars: { type: 'bool', default: false },
+    hmdNotificationTrackerDisconnect: { type: 'bool', default: false },
     desktopWidgetOpacity: { type: 'int', default: 55 },
     desktopWidgetNewestOnTop: { type: 'bool', default: true },
     webhookEnabled: { type: 'bool', default: false },
@@ -291,6 +295,9 @@ export const ConfigKeys = defineConfigKeys({
     friendLogNotificationDot: { type: 'bool', default: true },
     hideUnfriends: { type: 'bool', default: false },
     profileBioScanEnabled: { type: 'bool', default: false },
+    // 共同好友变化检测的轮询间隔（分钟）：0 = 关闭检测，>0 = 每 N 分钟跑一轮。
+    // 键名字面等于后端读取的 mutualSyncIntervalMinutes，落库后为 config:vrcx_mutualsyncintervalminutes。
+    mutualSyncIntervalMinutes: { type: 'int', default: 5 },
     recentActionCooldownEnabled: { type: 'bool', default: false },
     recentActionCooldownMinutes: { type: 'int', default: 60 },
 

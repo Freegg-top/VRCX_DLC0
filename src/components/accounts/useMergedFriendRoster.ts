@@ -69,6 +69,16 @@ export type BuildMergedFriendRosterInput = MergedRosterActiveSource & {
     secondaryRosters: Record<string, SecondaryRosterSlice>;
     /** 账号是否在线（决定「没有在场数据」的行归哪一桶）。 */
     isOwnerOnline(ownerUserId: string): boolean;
+    /**
+     * 账号的实时开关是否被**显式关掉**（右键「设为离线」/ 设置页开关写 false）。
+     *
+     * 只有这一种账号的行会一律降级为离线 —— 通道已经停了，行上的 presence 是
+     * 停通道前最后一次补丁的旧值。显式 true、未知（没读过开关）、温备 / idle
+     * 账号都不算：它们保持原行为（行上有 presence 就照旧显示）。
+     *
+     * 缺省 = 没有任何账号被显式关掉（纯函数默认不降级）。
+     */
+    isOwnerExplicitlyOffline?(ownerUserId: string): boolean;
     /** 聚焦账号；null 为合流。 */
     focusedUserId: string | null;
 };
@@ -101,9 +111,14 @@ function normalizeId(value: unknown): string {
 /**
  * 副账号行的精简在场 → 主名册的 PresenceView。
  *
- * 没有在场数据（落库快照行 / 实时补丁还没到）时**不能一律算离线**：
- * owner 的实时通道在线说明这份名册正在被刷新，只是这一行还没收到 presence，
- * 归「活跃中」；owner 离线才归离线。显示名 / 头像照旧保留。
+ * **账号被显式「设为离线」时一律离线**（`ownerExplicitlyOffline`）：通道停了之后
+ * 行上留着的是停通道前最后一次补丁的旧值，照旧显示会让「设为离线」后的好友状态
+ * 停在之前的样子（bug）。行本身保留（名字 / 头像 / 最后活跃），只是不在场。
+ *
+ * 其余账号（显式在线 / 开关未知 / 温备 idle）一律**保持原行为**：
+ * - 行上有真实 presence → 按它自己的档位走；
+ * - 没有在场数据（落库快照行 / 实时补丁还没到）→ 按 owner 是否在线归「活跃中 / 离线」
+ *   （owner 的实时通道在线说明这份名册正在被刷新，只是这一行还没收到 presence）。
  *
  * 在线起点（`onlineSinceMs`）取「补丁 `presence.onlineSinceMs` 优先、水合
  * `row.hydratedOnlineSinceMs` 兜底」，合流行再并上各账号聚合出来的最新起点
@@ -113,8 +128,12 @@ function normalizeId(value: unknown): string {
 function presenceViewOf(
     row: SecondaryFriendRow,
     ownerOnline: boolean,
-    aggregateOnlineSinceMs: number | null = null
+    aggregateOnlineSinceMs: number | null = null,
+    ownerExplicitlyOffline = false
 ): PresenceView {
+    if (ownerExplicitlyOffline) {
+        return { kind: 'offline' };
+    }
     const presence = row.presence;
     if (!presence) {
         return ownerOnline
@@ -256,6 +275,7 @@ function activeRowOnlineSinceMs(row: FriendRecord): number | null {
  *
  * - 在线起点取 max（最晚开始在线 = 最近活跃）；只认**在线档**的行，
  *   离线 / 活跃中行不带起点（拿旧会话的起点当本次起点会把在线时长算错）。
+ *   被显式「设为离线」的账号行一律按离线算（见 {@link presenceViewOf}），同样不带起点。
  * - `last_activity` / `last_login` 取 max；一个账号都没有就保持缺失。
  *
  * 在场档位 / 显示行仍由 `rowRank` 决胜（在线状态是全局事实、取最新观察），
@@ -265,9 +285,11 @@ function aggregateRowActivity(
     friendId: string,
     owners: readonly string[],
     activeUserId: string,
+    activeOwnerExplicitlyOffline: boolean,
     friendsById: FriendRosterById,
     secondaryRosters: Record<string, SecondaryRosterSlice>,
-    isOwnerOnline: (ownerUserId: string) => boolean
+    isOwnerOnline: (ownerUserId: string) => boolean,
+    isOwnerExplicitlyOffline: (ownerUserId: string) => boolean
 ): MergedRowActivity {
     const onlineStarts: number[] = [];
     const lastActivityValues: ActivityValue[] = [];
@@ -279,7 +301,9 @@ function aggregateRowActivity(
             if (!row) {
                 continue;
             }
-            const since = activeRowOnlineSinceMs(row);
+            const since = activeOwnerExplicitlyOffline
+                ? null
+                : activeRowOnlineSinceMs(row);
             if (since !== null) {
                 onlineStarts.push(since);
             }
@@ -297,7 +321,12 @@ function aggregateRowActivity(
         if (!row) {
             continue;
         }
-        const view = presenceViewOf(row, isOwnerOnline(ownerUserId));
+        const view = presenceViewOf(
+            row,
+            isOwnerOnline(ownerUserId),
+            null,
+            isOwnerExplicitlyOffline(ownerUserId)
+        );
         if (view.kind === 'online' && view.onlineSinceMs !== null) {
             onlineStarts.push(view.onlineSinceMs);
         }
@@ -410,11 +439,15 @@ function readSecondaryFriendNumber(row: SecondaryFriendRow): number {
  * - 传入 `aggregate`（合流行）时用跨账号聚合值，否则用这一行自己的；
  * - 都没有就**不写这个键**（保持缺失，不写空串）—— 侧栏「都未知 → 按显示名
  *   兜底」的既有行为原样保留。
+ *
+ * `ownerExplicitlyOffline`：账号被显式「设为离线」时整行降级为离线（见
+ * {@link presenceViewOf}）；其余账号保持原行为。
  */
 function createSecondaryFriendRow(
     row: SecondaryFriendRow,
     ownerOnline: boolean,
-    aggregate?: MergedRowActivity
+    aggregate?: MergedRowActivity,
+    ownerExplicitlyOffline = false
 ): FriendRecord {
     const tags = readSecondaryTags(row);
     const developerType = readSecondaryTrustString(row, 'developerType');
@@ -443,7 +476,8 @@ function createSecondaryFriendRow(
         $presence: presenceViewOf(
             row,
             ownerOnline,
-            aggregate?.onlineSinceMs ?? null
+            aggregate?.onlineSinceMs ?? null,
+            ownerExplicitlyOffline
         ),
         $trustLevel: trustLevel,
         // 与活跃名册同款：两种写法都带，trustColors 的兜底认哪个都能命中。
@@ -502,16 +536,59 @@ function filterIds(
 }
 
 /**
+ * 活跃账号被显式「设为离线」时的名册：行原样保留（富字段 / 顺序），只是全部离线。
+ *
+ * 活跃账号原先直接透传（同一批引用）；被显式关掉时它的实时通道同样停了，
+ * 内存名册里的在场同样停在停通道前的那一刻，必须与副账号同款降级
+ * （否则「设为离线」后该账号的好友状态还是之前的）。
+ */
+function buildOfflineActiveRoster({
+    friendsById,
+    orderedFriendIds
+}: Pick<
+    MergedRosterActiveSource,
+    'friendsById' | 'orderedFriendIds'
+>): MergedFriendRoster {
+    const offlineFriendsById: FriendRosterById = {};
+    for (const [friendId, row] of Object.entries(friendsById)) {
+        // 不改原行（活跃名册 store 里的引用）：只换一份 $presence。
+        offlineFriendsById[friendId] = {
+            ...row,
+            $presence: { kind: 'offline' }
+        };
+    }
+    return {
+        friendsById: offlineFriendsById,
+        onlineIds: [],
+        activeIds: [],
+        // 全量归离线桶（orderedFriendIds 即三桶拼接，顺序沿用名册既有排序）。
+        offlineIds: [...orderedFriendIds],
+        orderedFriendIds,
+        ownersByFriendId: null,
+        isMerged: false,
+        scope: 'active'
+    };
+}
+
+/** 没有账号被显式关掉时的默认判据（纯函数缺省不降级）。 */
+const NO_EXPLICITLY_OFFLINE_OWNER = () => false;
+
+/**
  * 合并名册：活跃账号的内存名册（富字段）+ 各副账号的实时名册行。
  *
  * - 同一好友被多账号共有时只出一行：**按 presence 档位决胜**（online / active
  *   压过 offline），同档位内活跃账号优先、其余按账号顺序；显示行取胜出 owner 的
  *   那一行（含它的 presence）。
  * - 行按真实 presence 分桶；没有在场数据的行按 owner 是否在线归「活跃中 / 离线」。
+ * - **被显式「设为离线」的账号，它名下的行一律离线**（不论行上留着什么旧
+ *   presence）：通道停了，旧值不能再当现状显示；行本身保留，只是显示为离线。
+ *   显式在线 / 开关未知 / 温备 idle 的账号**保持原行为**。
  * - 聚焦态：直接取该账号自己的行（保留 presence），不再回退「合成简行」；
  *   切片缺失（落库名册里没有这个 owner / 还没水合）时给一份**空名册**，
  *   绝不回退合流 —— 回退会把别的账号的好友显示在聚焦账号名下。
- * - 单账号：原样返回同一批引用，不触发任何额外重渲染。
+ * - 单账号 / 聚焦活跃账号：原样返回同一批引用，不触发任何额外重渲染
+ *   （活跃账号被显式「设为离线」时改为整份降级为离线，见
+ *   {@link buildOfflineActiveRoster}）。
  */
 export function buildMergedFriendRoster({
     activeUserId: rawActiveUserId,
@@ -523,14 +600,23 @@ export function buildMergedFriendRoster({
     accountOrder,
     secondaryRosters,
     isOwnerOnline,
+    isOwnerExplicitlyOffline = NO_EXPLICITLY_OFFLINE_OWNER,
     focusedUserId
 }: BuildMergedFriendRosterInput): MergedFriendRoster {
     const activeUserId = normalizeId(rawActiveUserId);
     const focused = normalizeId(focusedUserId);
     const isMultiAccount = accountOrder.length >= 2;
+    // 活跃账号自己被显式「设为离线」时，它的行与副账号同款降级（原先直接透传）。
+    // 没有活跃账号 id 时不降级：没有归属可判，保持既有行为。
+    const activeOwnerExplicitlyOffline = activeUserId
+        ? isOwnerExplicitlyOffline(activeUserId)
+        : false;
 
     // 零改动路径：单账号，或聚焦的正是活跃账号（它本来只看自己的名册）。
     if (!isMultiAccount || (focused && focused === activeUserId)) {
+        if (activeOwnerExplicitlyOffline) {
+            return buildOfflineActiveRoster({ friendsById, orderedFriendIds });
+        }
         return {
             friendsById,
             onlineIds,
@@ -556,7 +642,8 @@ export function buildMergedFriendRoster({
         const slice = secondaryRosters[focused];
         return buildFocusedRoster(
             slice ?? EMPTY_SECONDARY_SLICE,
-            isOwnerOnline(focused)
+            isOwnerOnline(focused),
+            isOwnerExplicitlyOffline(focused)
         );
     }
 
@@ -582,7 +669,8 @@ export function buildMergedFriendRoster({
      *
      * 第一关键字是**这一行自己的 presence 档位**（online / active 压过 offline），
      * 第二关键字才是账号优先级（活跃账号优先，其余按账号显示顺序）。
-     * 账号是否在线不再直接决定选行 —— 它只影响「没有在场数据」的行归哪一桶。
+     * 账号是否在线不直接决定选行 —— 只有被**显式「设为离线」**的账号例外：
+     * 它的行一律按 offline 算（行上的旧 presence 不作数）。
      */
     const rowRank = (ownerUserId: string, friendId: string): number | null => {
         const ownerPriority =
@@ -594,16 +682,22 @@ export function buildMergedFriendRoster({
             if (!row) {
                 return null;
             }
-            return (
-                BUCKET_RANK[bucketOf(row)] * BUCKET_RANK_WEIGHT + ownerPriority
-            );
+            const bucket = activeOwnerExplicitlyOffline
+                ? 'offline'
+                : bucketOf(row);
+            return BUCKET_RANK[bucket] * BUCKET_RANK_WEIGHT + ownerPriority;
         }
         const row = secondaryRosters[ownerUserId]?.rowsById[friendId];
         if (!row) {
             return null;
         }
         const bucket = bucketOfView(
-            presenceViewOf(row, isOwnerOnline(ownerUserId))
+            presenceViewOf(
+                row,
+                isOwnerOnline(ownerUserId),
+                null,
+                isOwnerExplicitlyOffline(ownerUserId)
+            )
         );
         return BUCKET_RANK[bucket] * BUCKET_RANK_WEIGHT + ownerPriority;
     };
@@ -626,7 +720,14 @@ export function buildMergedFriendRoster({
             continue;
         }
         if (displayOwner === activeUserId && friendsById[friendId]) {
-            mergedFriendsById[friendId] = friendsById[friendId];
+            // 活跃账号未被显式关掉：原引用透传（不克隆、不改写）。被显式「设为
+            // 离线」：降级成离线行。
+            mergedFriendsById[friendId] = activeOwnerExplicitlyOffline
+                ? {
+                      ...friendsById[friendId],
+                      $presence: { kind: 'offline' }
+                  }
+                : friendsById[friendId];
             activeKept.add(friendId);
             continue;
         }
@@ -642,10 +743,13 @@ export function buildMergedFriendRoster({
                 friendId,
                 owners,
                 activeUserId,
+                activeOwnerExplicitlyOffline,
                 friendsById,
                 secondaryRosters,
-                isOwnerOnline
-            )
+                isOwnerOnline,
+                isOwnerExplicitlyOffline
+            ),
+            isOwnerExplicitlyOffline(displayOwner)
         );
         mergedFriendsById[friendId] = synthesized;
         secondaryRows.push(synthesized);
@@ -654,9 +758,16 @@ export function buildMergedFriendRoster({
 
     // 活跃账号的行沿用它自己名册的桶顺序（已按好友编号 / 名字排好），
     // 副账号行按显示名追加在各自桶的后面。
-    const mergedOnlineIds = filterIds(onlineIds, activeKept);
-    const mergedActiveIds = filterIds(activeIds, activeKept);
-    const mergedOfflineIds = filterIds(offlineIds, activeKept);
+    // 活跃账号被显式「设为离线」时它的行全部归离线桶（顺序仍按名册既有排序）。
+    const mergedOnlineIds = activeOwnerExplicitlyOffline
+        ? []
+        : filterIds(onlineIds, activeKept);
+    const mergedActiveIds = activeOwnerExplicitlyOffline
+        ? []
+        : filterIds(activeIds, activeKept);
+    const mergedOfflineIds = activeOwnerExplicitlyOffline
+        ? filterIds(orderedFriendIds, activeKept)
+        : filterIds(offlineIds, activeKept);
     for (const row of secondaryRows) {
         const bucket = bucketOf(row);
         if (bucket === 'online') {
@@ -693,19 +804,30 @@ export function buildMergedFriendRoster({
 }
 
 /**
- * 聚焦某个副账号：整份名册按真实 presence 分桶
- * （没有在场数据的行按 owner 是否在线归「活跃中 / 离线」）。
+ * 聚焦某个副账号：整份名册按真实 presence 分桶。
+ *
+ * 账号被显式「设为离线」时整份名册一律离线（行上的旧 presence 不作数，见
+ * {@link presenceViewOf}）；其余账号保持原行为（行上有 presence 照旧显示，
+ * 没有在场数据的行按 owner 是否在线归「活跃中 / 离线」）。
  */
 function buildFocusedRoster(
     slice: SecondaryRosterSlice,
-    ownerOnline: boolean
+    ownerOnline: boolean,
+    ownerExplicitlyOffline = false
 ): MergedFriendRoster {
     const friendsById: FriendRosterById = {};
     const onlineIds: string[] = [];
     const activeIds: string[] = [];
     const offlineIds: string[] = [];
     const rows = Object.values(slice.rowsById ?? {})
-        .map((row) => createSecondaryFriendRow(row, ownerOnline))
+        .map((row) =>
+            createSecondaryFriendRow(
+                row,
+                ownerOnline,
+                undefined,
+                ownerExplicitlyOffline
+            )
+        )
         .sort(compareSecondaryRows);
     for (const row of rows) {
         friendsById[row.id] = row;
@@ -737,6 +859,9 @@ function buildFocusedRoster(
  * - 活跃会话账号：主通道在线，恒 true；
  * - 副账号：镜像未水合时以注册表的通道状态为准
  *   （`syncStatus === 'realtime'` = 独立实时通道在线）。
+ *
+ * 注意：它只管「没有在场数据」的行归哪一桶；**行上已有 presence 时不参与**
+ * （旧 presence 是否还作数由 {@link createOwnerExplicitlyOfflineResolver} 判）。
  */
 export function createOwnerOnlineResolver({
     activeUserId,
@@ -761,6 +886,23 @@ export function createOwnerOnlineResolver({
         }
         return accountsById[ownerUserId]?.syncStatus === 'realtime';
     };
+}
+
+/**
+ * 账号的实时开关是否被**显式关掉**（`enabledByUserId[owner] === false`）。
+ *
+ * 只有这一种账号的行会一律降级为离线：用户点了「设为离线」，通道已经停了，
+ * 行上的 presence 是停通道前最后一次补丁的旧值。
+ *
+ * 显式 true、**未知（undefined：没读过开关 / 读失败）**、温备 / idle（不是
+ * realtime 但也没被关掉）一律为 false —— 它们的行保持原行为，行上有 presence
+ * 就照旧显示。
+ */
+export function createOwnerExplicitlyOfflineResolver(
+    realtimeEnabledByUserId: Record<string, boolean>
+): (ownerUserId: string) => boolean {
+    return (ownerUserId: string): boolean =>
+        realtimeEnabledByUserId[ownerUserId] === false;
 }
 
 /**
@@ -808,6 +950,11 @@ export function useMergedFriendRoster(
         [accountsById, activeUserId, realtimeEnabledByUserId]
     );
 
+    const isOwnerExplicitlyOffline = useMemo(
+        () => createOwnerExplicitlyOfflineResolver(realtimeEnabledByUserId),
+        [realtimeEnabledByUserId]
+    );
+
     return useMemo(
         () =>
             buildMergedFriendRoster({
@@ -820,6 +967,7 @@ export function useMergedFriendRoster(
                 accountOrder,
                 secondaryRosters,
                 isOwnerOnline,
+                isOwnerExplicitlyOffline,
                 focusedUserId
             }),
         [
@@ -828,6 +976,7 @@ export function useMergedFriendRoster(
             activeUserId,
             focusedUserId,
             friendsById,
+            isOwnerExplicitlyOffline,
             isOwnerOnline,
             offlineIds,
             onlineIds,

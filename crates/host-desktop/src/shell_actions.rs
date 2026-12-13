@@ -264,6 +264,7 @@ pub fn open_folder_and_select_item(path: &str, is_folder: bool) -> Result<(), Er
     }
 }
 
+#[cfg(not(target_os = "android"))]
 pub fn move_to_trash(path: &Path) -> Result<(), Error> {
     trash::delete(path).map_err(|error| {
         Error::Custom(format!(
@@ -271,6 +272,15 @@ pub fn move_to_trash(path: &Path) -> Result<(), Error> {
             path.display()
         ))
     })
+}
+
+/// `trash` has no Android backend; deleting into the platform recycle bin is a
+/// desktop-only capability, so the mobile shell gets a clear error.
+#[cfg(target_os = "android")]
+pub fn move_to_trash(_path: &Path) -> Result<(), Error> {
+    Err(Error::Custom(
+        "moving files to the trash is not supported on this platform".into(),
+    ))
 }
 
 pub fn write_string_file(path: &Path, content: &str) -> Result<(), Error> {

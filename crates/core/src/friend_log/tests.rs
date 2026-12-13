@@ -68,6 +68,56 @@ fn a_rename_and_trust_change_record_their_previous_values() {
 }
 
 #[test]
+fn an_incoming_friend_number_never_overwrites_the_stored_one() {
+    // 实时投影 / WS 补丁可能带着内存临时序号（1..N）进来；库里的官方
+    // 好友序必须优先，否则每次改名 / 头像变化都会把名册序号重编一遍。
+    let incoming = FriendLogUpsertInput {
+        friend_number: 3,
+        ..upsert("Renamed", "Trusted User")
+    };
+    let plan = plan_friend_log_upsert(incoming, Some(current("Old Name", "Known User")), || {
+        Ok::<i64, ()>(99)
+    })
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(plan.friend_number, 7);
+}
+
+#[test]
+fn an_existing_row_without_a_stored_number_keeps_zero() {
+    // 已有行只信库值：0 表示「还没分配过」，补号由名册重建（replace）负责，
+    // 事件载荷里的序号不能把它钉在任何外部值上。
+    let incoming = FriendLogUpsertInput {
+        friend_number: 42,
+        ..upsert("New Name", "Trusted User")
+    };
+    let plan = plan_friend_log_upsert(
+        incoming,
+        Some(FriendLogCurrent {
+            friend_number: 0,
+            ..current("Old Name", "Known User")
+        }),
+        || Ok::<i64, ()>(99),
+    )
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(plan.friend_number, 0);
+}
+
+#[test]
+fn a_new_friend_still_gets_the_allocated_friend_number() {
+    let plan = plan_friend_log_upsert(upsert("New Name", "Trusted User"), None, || {
+        Ok::<i64, ()>(99)
+    })
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(plan.friend_number, 99);
+}
+
+#[test]
 fn unknown_names_and_blank_trust_keep_the_existing_values() {
     let plan = plan_friend_log_upsert(
         upsert("Unknown", ""),

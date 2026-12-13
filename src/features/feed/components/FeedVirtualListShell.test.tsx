@@ -64,7 +64,10 @@ const FEED_COLUMN_IDS = [
     'detail'
 ];
 
-function createTable(columnIds = FEED_COLUMN_IDS) {
+function createTable(
+    columnIds = FEED_COLUMN_IDS,
+    pagination = { pageIndex: 0, pageSize: 20 }
+) {
     const columns = columnIds.map((id) => ({
         id,
         getSize: () => 120,
@@ -79,6 +82,7 @@ function createTable(columnIds = FEED_COLUMN_IDS) {
     return {
         getVisibleLeafColumns: () => columns,
         getHeaderGroups: () => [{ headers: [] }],
+        state: { pagination },
         options: { meta: {} }
     } as unknown as FeedTableInstance;
 }
@@ -350,5 +354,82 @@ describe('FeedVirtualListShell', () => {
         expect(
             screen.getAllByText('view.feed.error.feed_query_failed')
         ).toHaveLength(1);
+    });
+
+    it('claims no more entries only when the current page is the last one', () => {
+        const windowRows: FeedRow[] = [
+            row,
+            { ...row, rowId: 2 },
+            { ...row, rowId: 3 }
+        ];
+        // 后端游标已耗尽（hasMore=false），但窗口还有第 2 页：非末页不许说「没有更多了」。
+        const view = render(
+            <FeedVirtualListShell
+                {...props}
+                rows={windowRows.slice(0, 2)}
+                sourceRows={windowRows}
+                table={createTable(FEED_COLUMN_IDS, {
+                    pageIndex: 0,
+                    pageSize: 2
+                })}
+            />
+        );
+
+        expect(
+            screen.getByText('view.feed.label.rows_this_page')
+        ).not.toBeNull();
+        expect(screen.queryByText(/common\.no_more/)).toBeNull();
+
+        // 末页：恢复「N 条 · 没有更多了」。
+        view.rerender(
+            <FeedVirtualListShell
+                {...props}
+                rows={windowRows.slice(2)}
+                sourceRows={windowRows}
+                table={createTable(FEED_COLUMN_IDS, {
+                    pageIndex: 1,
+                    pageSize: 2
+                })}
+            />
+        );
+
+        expect(screen.queryByText('view.feed.label.rows_this_page')).toBeNull();
+        expect(screen.getByText(/common\.no_more/)).not.toBeNull();
+    });
+
+    it('claims no more entries on a single-page window', () => {
+        render(
+            <FeedVirtualListShell
+                {...props}
+                rows={[row]}
+                sourceRows={[row]}
+                table={createTable(FEED_COLUMN_IDS, {
+                    pageIndex: 0,
+                    pageSize: 20
+                })}
+            />
+        );
+
+        expect(screen.getByText(/common\.no_more/)).not.toBeNull();
+        expect(screen.queryByText('view.feed.label.rows_this_page')).toBeNull();
+    });
+
+    it('keeps the load-more prompt while the backend still has older rows', () => {
+        render(
+            <FeedVirtualListShell
+                {...props}
+                hasMore
+                rows={[row]}
+                sourceRows={[row]}
+                table={createTable(FEED_COLUMN_IDS, {
+                    pageIndex: 0,
+                    pageSize: 2
+                })}
+            />
+        );
+
+        expect(screen.getByText('common.load_more')).not.toBeNull();
+        expect(screen.queryByText(/common\.no_more/)).toBeNull();
+        expect(screen.queryByText('view.feed.label.rows_this_page')).toBeNull();
     });
 });

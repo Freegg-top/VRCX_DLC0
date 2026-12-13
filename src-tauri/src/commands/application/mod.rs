@@ -1,21 +1,38 @@
+// 桌面专属命令模块：依赖桌面宿主能力（窗口/托盘/截图/文件对话框/VR 叠加层/
+// 聊天框/游戏进程/日志读取/注册表/系统字体/主题/TTS/心率/Discord/桌面挂件/
+// 应用启动器/开机自启/MCP/Integration API/Recorder/助手适配/隐私锁/注册表备份/
+// 数据目录迁移/深链注册等）。安卓目标不编译这些模块。
+#[cfg(not(target_os = "android"))]
 pub mod assistant;
+#[cfg(not(target_os = "android"))]
 pub mod background_image;
+// 模块内按函数拆分：`app__backend_runtime_combined_snapshot_get` 是移动端冷启动
+// 水合用的共用命令，只有后台模式入口/主窗口相关函数是桌面专属。
 pub mod background_mode;
+#[cfg(not(target_os = "android"))]
 pub mod chatbox;
 pub mod community_theme;
+#[cfg(not(target_os = "android"))]
 pub mod deep_link;
+#[cfg(not(target_os = "android"))]
 pub mod desktop_notification;
+#[cfg(not(target_os = "android"))]
 pub mod desktop_widget;
 pub mod favorite_transfer;
+#[cfg(not(target_os = "android"))]
 pub mod feed_logger;
 pub mod friend_log;
 pub mod frontend_batch;
 pub mod group_calendar;
 pub mod group_quick_moderation;
+#[cfg(not(target_os = "android"))]
 pub mod heart_rate;
+#[cfg(not(target_os = "android"))]
 pub mod integration_api;
 pub mod lifecycle;
+#[cfg(not(target_os = "android"))]
 pub mod llm_endpoint;
+#[cfg(not(target_os = "android"))]
 pub mod mcp_server;
 pub mod moderation_sync;
 pub mod my_avatars;
@@ -23,11 +40,13 @@ pub mod note_export;
 pub mod notification_chains;
 pub mod overlay_activity;
 pub mod presence_automation;
+#[cfg(not(target_os = "android"))]
 pub mod privacy_lock;
 pub mod profile_backup;
 pub mod proxy;
 pub mod quick_search;
 pub mod realtime;
+#[cfg(not(target_os = "android"))]
 pub mod registry_backup;
 pub mod room_mutual_counts;
 pub mod share_collection;
@@ -37,5 +56,6 @@ pub mod telemetry;
 pub mod translation;
 pub mod user_dialog_tab_counts;
 pub mod user_groups_overview;
+#[cfg(not(target_os = "android"))]
 pub mod vr_overlay;
 pub mod vrc_status;

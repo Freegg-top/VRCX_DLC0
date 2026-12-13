@@ -85,6 +85,12 @@ pub struct AccountFriendEntry {
     pub display_name: String,
     /// 名册头像 URL（缩略图尺寸）；空串表示该账号未记录过头像。
     pub avatar_url: String,
+    /// 该账号名册里的好友序号（`{prefix}_friend_log_current.friend_number`，
+    /// 与主窗口「好友序号」同一来源、同一语义：添加好友时分配，库值优先）。
+    ///
+    /// 0 表示这一行没有序号（旧库 / 尚未初始化），前端按「未知」处理，
+    /// 不要当成第一个好友。
+    pub friend_number: i64,
     /// 最后已知信任等级（`Trusted User` / `Known User` / `User` /
     /// `New User` / `Visitor`，与 VRChat 用户档案的 `trustLevel` 同一词表）。
     ///

@@ -1,17 +1,24 @@
 #![allow(non_snake_case)]
 
+#[cfg(not(target_os = "android"))]
 use crate::error::AppError;
+#[cfg(not(target_os = "android"))]
 use crate::state::AppState;
+#[cfg(not(target_os = "android"))]
 use tauri::State;
+#[cfg(not(target_os = "android"))]
 use vrcx_0_application::profile::{
     DataDirMigrationActionOutcome, DataDirMigrationMode, DataDirMigrationPlan,
     DataDirMigrationStatus,
 };
+#[cfg(not(target_os = "android"))]
 use vrcx_0_host_desktop::vrchat_paths;
+#[cfg(not(target_os = "android"))]
 use vrcx_0_runtime_host_desktop::data_dir::{
     AppDataDirState, DataDirCleanupReport, DataDirMigrationResult,
 };
 
+#[cfg(not(target_os = "android"))]
 use vrcx_0_host_desktop::host_capabilities::{require_host_capability, HostCapability};
 
 #[tauri::command(async)]
@@ -26,6 +33,8 @@ pub fn app__system_language() -> String {
     vrcx_0_runtime_host_desktop::system_language()
 }
 
+// 桌面专属：VRChat 安装路径发现。
+#[cfg(not(target_os = "android"))]
 #[tauri::command(async)]
 #[specta::specta]
 pub fn app__get_vrchat_photos_location() -> Result<String, AppError> {
@@ -33,6 +42,8 @@ pub fn app__get_vrchat_photos_location() -> Result<String, AppError> {
     Ok(vrchat_paths::vrchat_photos_location())
 }
 
+// 桌面专属：VRChat 安装路径发现。
+#[cfg(not(target_os = "android"))]
 #[tauri::command(async)]
 #[specta::specta]
 pub fn app__get_ugc_photo_location(path: Option<String>) -> Result<String, AppError> {
@@ -42,6 +53,8 @@ pub fn app__get_ugc_photo_location(path: Option<String>) -> Result<String, AppEr
     Ok(vrchat_paths::ugc_photo_location(path))
 }
 
+// 桌面专属：数据目录迁移。
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 #[specta::specta]
 pub async fn app__get_app_data_dir_state(
@@ -55,6 +68,8 @@ pub async fn app__get_app_data_dir_state(
     )
 }
 
+// 桌面专属：数据目录迁移。
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 #[specta::specta]
 pub async fn app__plan_data_dir_migration(
@@ -69,6 +84,8 @@ pub async fn app__plan_data_dir_migration(
     )
 }
 
+// 桌面专属：数据目录迁移。
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 #[specta::specta]
 pub async fn app__request_data_dir_migration(
@@ -86,6 +103,8 @@ pub async fn app__request_data_dir_migration(
     )
 }
 
+// 桌面专属：数据目录迁移。
+#[cfg(not(target_os = "android"))]
 #[tauri::command(async)]
 #[specta::specta]
 pub fn app__cancel_data_dir_migration(
@@ -94,6 +113,8 @@ pub fn app__cancel_data_dir_migration(
     Ok(state.runtime_host().data_dir().request_cancel())
 }
 
+// 桌面专属：数据目录迁移。
+#[cfg(not(target_os = "android"))]
 #[tauri::command(async)]
 #[specta::specta]
 pub fn app__data_dir_migration_current_status(
@@ -102,6 +123,8 @@ pub fn app__data_dir_migration_current_status(
     Ok(state.runtime_host().data_dir().current_status())
 }
 
+// 桌面专属：数据目录迁移。
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 #[specta::specta]
 pub async fn app__take_data_dir_migration_result(
@@ -115,6 +138,8 @@ pub async fn app__take_data_dir_migration_result(
     )
 }
 
+// 桌面专属：数据目录迁移清理。
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 #[specta::specta]
 pub async fn app__cleanup_migrated_data_dir(
@@ -128,6 +153,8 @@ pub async fn app__cleanup_migrated_data_dir(
     )
 }
 
+// 桌面专属：数据目录迁移清理。
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 #[specta::specta]
 pub async fn app__dismiss_data_dir_cleanup(state: State<'_, AppState>) -> Result<(), AppError> {
@@ -140,6 +167,8 @@ pub async fn app__dismiss_data_dir_cleanup(state: State<'_, AppState>) -> Result
     Ok(())
 }
 
+// 桌面专属：数据目录迁移清理。
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 #[specta::specta]
 pub async fn app__mark_data_dir_cleanup_prompted(

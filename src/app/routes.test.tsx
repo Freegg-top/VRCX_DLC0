@@ -18,4 +18,26 @@ describe('protectedRoutes', () => {
         );
         expect(chartsRoute?.element?.props?.to).toBe('/charts/mutual');
     });
+
+    it('retires the instance-history route into a redirect component', () => {
+        const legacyRoute = protectedRoutes.find(
+            (route: RouteLike) => route.path === '/instance-history'
+        );
+        // 旧链接 / 书签仍然可用：路由保留，element 是带查询串的跳转组件。
+        // 真正的跳转目标由 routes.instanceHistory.test.tsx 的渲染测试覆盖。
+        expect(legacyRoute).toBeDefined();
+        expect(legacyRoute?.titleKey).toBeUndefined();
+        expect(legacyRoute?.element?.props?.to).toBeUndefined();
+    });
+
+    it('keeps the friend activity route as a real page', () => {
+        const friendActivityRoute = protectedRoutes.find(
+            (route) => route.path === '/charts/friend-activity'
+        );
+        expect(friendActivityRoute?.titleKey).toBe(
+            'view.charts.friend_activity.header'
+        );
+        // 不是跳转：element 是懒加载页面，没有 Navigate 的 to。
+        expect(friendActivityRoute?.element?.props?.to).toBeUndefined();
+    });
 });

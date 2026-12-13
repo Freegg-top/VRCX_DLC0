@@ -25,6 +25,7 @@ import {
     type SidebarTabLayout,
     type SidebarWorldRoomsTabLayoutItem
 } from '@/shared/utils/sidebarTabLayout';
+import { usePreferencesStore } from '@/state/preferencesStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { HintTooltip } from '@/ui/hint-tooltip';
 import { Button } from '@/ui/shadcn/button';
@@ -128,6 +129,7 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
         const { t } = useTranslation();
         const { activeTab, setActiveTab } = useSidePanelActiveTab();
         const [prefs, setPrefs] = useState(defaultPrefs);
+        const simpleMode = usePreferencesStore((state) => state.simpleMode);
         const [isRefreshing, setIsRefreshing] = useState(false);
         const [friendRefreshCooldownUntil, setFriendRefreshCooldownUntil] =
             useState(0);
@@ -272,10 +274,25 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
             tabLayout,
             visibleTabLayout
         } = useSidePanelTabData({ activeTab, prefs, setActiveTab });
-        const worldRoomsTabs = visibleTabLayout.filter(
-            (item): item is SidebarWorldRoomsTabLayoutItem =>
-                item.type === 'worldRooms'
-        );
+        const worldRoomsTabs = simpleMode
+            ? []
+            : visibleTabLayout.filter(
+                  (item): item is SidebarWorldRoomsTabLayoutItem =>
+                      item.type === 'worldRooms'
+              );
+        // 简洁模式：右栏只留好友 tab（群组房间 / 收藏集合 / 世界房间 tab 全部隐藏）。
+        // 纯渲染层过滤，不写回 sidebarTabLayout —— 切回完整模式原样恢复。
+        const railTabItems = simpleMode
+            ? tabItems.filter((item) => item.value === 'friends')
+            : tabItems;
+        const showGroupsTab = groupsTabVisible && !simpleMode;
+
+        // 简洁模式下被隐藏的 tab 不能继续当活跃 tab：切回好友 tab。
+        useEffect(() => {
+            if (simpleMode && activeTab !== 'friends') {
+                setActiveTab('friends');
+            }
+        }, [activeTab, setActiveTab, simpleMode]);
         const filterPlaceholder =
             activeTab === 'groups'
                 ? t('side_panel.filter_groups')
@@ -453,7 +470,7 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                                 filterQuery={filterQuery}
                             />
                         </TabsContent>
-                        {groupsTabVisible ? (
+                        {showGroupsTab ? (
                             <TabsContent
                                 value="groups"
                                 className="min-h-0 flex-1 overflow-hidden data-hidden:hidden"
@@ -461,26 +478,28 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                                 <GroupsSidebar filterQuery={filterQuery} />
                             </TabsContent>
                         ) : null}
-                        {visibleTabLayout
-                            .filter(
-                                (
-                                    item
-                                ): item is SidebarFavoriteCollectionTabLayoutItem =>
-                                    item.type === 'favoriteCollection'
-                            )
-                            .map((item) => (
-                                <TabsContent
-                                    key={item.id}
-                                    value={item.id}
-                                    className="min-h-0 flex-1 overflow-hidden data-hidden:hidden"
-                                >
-                                    <FriendsSidebar
-                                        prefs={prefs}
-                                        favoriteCollectionTab={item}
-                                        filterQuery={filterQuery}
-                                    />
-                                </TabsContent>
-                            ))}
+                        {simpleMode
+                            ? null
+                            : visibleTabLayout
+                                  .filter(
+                                      (
+                                          item
+                                      ): item is SidebarFavoriteCollectionTabLayoutItem =>
+                                          item.type === 'favoriteCollection'
+                                  )
+                                  .map((item) => (
+                                      <TabsContent
+                                          key={item.id}
+                                          value={item.id}
+                                          className="min-h-0 flex-1 overflow-hidden data-hidden:hidden"
+                                      >
+                                          <FriendsSidebar
+                                              prefs={prefs}
+                                              favoriteCollectionTab={item}
+                                              filterQuery={filterQuery}
+                                          />
+                                      </TabsContent>
+                                  ))}
                         {worldRoomsTabs.map((item) => (
                             <TabsContent
                                 key={item.id}
@@ -502,7 +521,7 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                             variant="underline"
                             className="w-full flex-col gap-0.5 p-0 [&>[data-slot=tab-indicator]]:hidden"
                         >
-                            {tabItems.map((item) => {
+                            {railTabItems.map((item) => {
                                 const Icon =
                                     item.layoutItem.type === 'worldRooms'
                                         ? null
@@ -556,8 +575,11 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                                                 <span className="sr-only">
                                                     {item.label}
                                                 </span>
-                                                {item.layoutItem.type ===
-                                                'worldRooms' ? (
+                                                {/* 简洁模式：世界房间封面与
+                                                    rail 计数角标都不渲染。 */}
+                                                {simpleMode ? null : item
+                                                      .layoutItem.type ===
+                                                  'worldRooms' ? (
                                                     <WorldRoomsTabRail
                                                         worldId={
                                                             item.layoutItem
@@ -612,22 +634,24 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                                 );
                             })}
                         </TabsList>
-                        <HintTooltip
-                            label={t(
-                                'side_panel.settings.custom_tabs.configure'
-                            )}
-                            side="left"
-                        >
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                className="text-muted-foreground shrink-0"
-                                onClick={openCustomTabsDialog}
+                        {simpleMode ? null : (
+                            <HintTooltip
+                                label={t(
+                                    'side_panel.settings.custom_tabs.configure'
+                                )}
+                                side="left"
                             >
-                                <SlidersHorizontalIcon data-icon="icon" />
-                            </Button>
-                        </HintTooltip>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    className="text-muted-foreground shrink-0"
+                                    onClick={openCustomTabsDialog}
+                                >
+                                    <SlidersHorizontalIcon data-icon="icon" />
+                                </Button>
+                            </HintTooltip>
+                        )}
                         <div className="mt-auto shrink-0">
                             <SidePanelSettingsPopover
                                 open={settingsPopoverOpen}

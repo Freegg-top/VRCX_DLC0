@@ -1,5 +1,6 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use vrcx_0_application_core::{RuntimeAuthScopeSnapshot, RuntimeOperationStatus, WebClient};
 
 use tokio::sync::{broadcast, watch};
@@ -27,6 +28,60 @@ use super::state::{
 };
 use super::{RealtimeHostRuntime, RealtimeHostRuntimeDeps, RealtimeStopRequest};
 use vrcx_0_core::OwnerId;
+
+/// 移动端前后台闸门（进程级）：置位后传输任务断开 socket 并在原地等待，
+/// 复位后同一个任务自动重连（会话 / 好友基线 / 生成号全部保留）。
+///
+/// 桌面宿主从不调用 [`RealtimeHostRuntime::set_transport_suspended`]，
+/// 标志恒为 `false`，传输任务与改动前完全一致。
+static TRANSPORT_SUSPENDED: AtomicBool = AtomicBool::new(false);
+/// 闸门的变更通知（`watch` 保留最后一次值，新订阅者立即读到当前状态）。
+static TRANSPORT_SUSPEND_NOTIFY: OnceLock<watch::Sender<bool>> = OnceLock::new();
+
+fn suspend_notify() -> &'static watch::Sender<bool> {
+    TRANSPORT_SUSPEND_NOTIFY.get_or_init(|| watch::channel(false).0)
+}
+
+/// 暂停期间等待「恢复」：同时盯联动取消（新 start / stop 会 bump 生成号），
+/// 返回 `true` = 恢复，`false` = 本代已失效（调用方按 `Stopped` 收尾）。
+async fn wait_until_resumed_or_cancelled(
+    suspend_rx: &mut watch::Receiver<bool>,
+    cancel_rx: &mut watch::Receiver<u64>,
+    generation: u64,
+) -> bool {
+    loop {
+        if *cancel_rx.borrow_and_update() != generation {
+            return false;
+        }
+        if !*suspend_rx.borrow_and_update() {
+            return true;
+        }
+        tokio::select! {
+            changed = suspend_rx.changed() => {
+                if changed.is_err() {
+                    std::future::pending::<()>().await;
+                }
+            }
+            changed = cancel_rx.changed() => {
+                if changed.is_err() {
+                    std::future::pending::<()>().await;
+                }
+            }
+        }
+    }
+}
+
+/// 等到「暂停」（闸门为 true）为止；发送端是进程级静态量，永不关闭。
+async fn wait_until_suspended(rx: &mut watch::Receiver<bool>) {
+    loop {
+        if *rx.borrow_and_update() {
+            return;
+        }
+        if rx.changed().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
+}
 
 enum RealtimeFriendBaselineStart {
     Supplied(HashMap<String, FriendBaselineEntry>),
@@ -67,6 +122,7 @@ impl RealtimeHostRuntime {
             notification_apply: Default::default(),
             friend_profile_bulk,
             watched_users: Default::default(),
+            group_changes: Default::default(),
             mutual_watch: Default::default(),
             current_user_refresh_inflight: Mutex::new(None),
         }
@@ -76,6 +132,29 @@ impl RealtimeHostRuntime {
         &self,
     ) -> broadcast::Receiver<RealtimeTransportLifecycleEvent> {
         self.transport_lifecycle_tx.subscribe()
+    }
+
+    /// 暂停 / 恢复主实时 WS 传输（进程级，移动端前后台切换用）。
+    ///
+    /// 暂停时**主动断开 socket 但保留会话状态**：活跃上下文、好友基线、
+    /// 当前用户投影都不动，传输任务原地等待；恢复后同一个任务用同一套
+    /// 生成号重新建连（前端只会看到一次断线 / 重连，不需要重新登录）。
+    ///
+    /// 桌面宿主从不调用，标志恒为 `false`，实时传输行为与改动前一致。
+    pub fn set_transport_suspended(suspended: bool) {
+        if TRANSPORT_SUSPENDED.swap(suspended, Ordering::AcqRel) != suspended {
+            tracing::info!(
+                suspended,
+                "[Realtime] realtime transport {}",
+                if suspended { "suspended" } else { "resumed" }
+            );
+        }
+        let _ = suspend_notify().send(suspended);
+    }
+
+    /// 主实时 WS 传输当前是否处于暂停（移动端后台）。
+    pub fn transport_suspended() -> bool {
+        TRANSPORT_SUSPENDED.load(Ordering::Acquire)
     }
 
     pub fn verify_transport_liveness(&self) {
@@ -329,17 +408,71 @@ impl RealtimeHostRuntime {
             0,
         );
         self.deps.tasks.spawn(async move {
-            let termination = realtime_transport
-                .run(
-                    message_sink,
+            // 传输任务的分工：
+            // - 闸门未暂停 → 跑 transport（正常连接 / 重连 / 断线语义完全由它决定）；
+            // - 闸门暂停 → 丢弃 transport future（等价于关闭 socket），原地等待恢复；
+            // - 换代（新 start / stop）→ 以 `Stopped` 收尾，交回原有生命周期。
+            //
+            // 这里刻意不调用 `finish_realtime_transport`：暂停不是一次失败的传输，
+            // 活跃上下文必须保留，恢复后同一套 generation 继续用。
+            let mut cancel_rx = cancel_rx;
+            let mut suspend_rx = suspend_notify().subscribe();
+            loop {
+                if *cancel_rx.borrow_and_update() != generation {
+                    runtime.finish_realtime_transport(
+                        task_transport,
+                        RealtimeTransportTermination::Stopped,
+                    );
+                    return;
+                }
+                if *suspend_rx.borrow_and_update() {
+                    if !wait_until_resumed_or_cancelled(&mut suspend_rx, &mut cancel_rx, generation)
+                        .await
+                    {
+                        runtime.finish_realtime_transport(
+                            task_transport,
+                            RealtimeTransportTermination::Stopped,
+                        );
+                        return;
+                    }
+                    continue;
+                }
+                let attempt_cancel_rx = cancel_rx.clone();
+                let attempt_session = session.clone();
+                let attempt_sink = Arc::clone(&message_sink);
+                let transport_future = realtime_transport.run(
+                    attempt_sink,
                     client_run_id,
                     generation,
                     session_generation,
-                    session,
-                    cancel_rx,
-                )
-                .await;
-            runtime.finish_realtime_transport(task_transport, termination);
+                    attempt_session,
+                    attempt_cancel_rx,
+                );
+                tokio::select! {
+                    termination = transport_future => {
+                        runtime.finish_realtime_transport(task_transport, termination);
+                        return;
+                    }
+                    _ = wait_until_suspended(&mut suspend_rx) => {
+                        // socket 随 future 一起丢弃；前端看到一次断线，
+                        // 回前台后由本轮循环重新建连。
+                        runtime.deps.backend_status.publish_realtime_ws_status(
+                            RealtimeWsStatusPayload {
+                                status: RealtimeWsStatus::Disconnected,
+                                websocket_domain: normalize_vrchat_websocket_endpoint(
+                                    &session.websocket,
+                                ),
+                                at: chrono::Utc::now().to_rfc3339(),
+                                client_run_id: Some(client_run_id),
+                                generation: Some(generation),
+                                session_generation: Some(session_generation),
+                                reason: Some("mobile background suspension".into()),
+                                status_code: None,
+                            },
+                        );
+                    }
+                }
+            }
         });
 
         if self.deps.session.snapshot().is_game_running {

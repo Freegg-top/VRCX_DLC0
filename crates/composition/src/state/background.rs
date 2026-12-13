@@ -36,6 +36,7 @@ pub(super) struct RuntimeHostSocialMaintenanceActions {
     pub(super) authenticated_runtime: AuthenticatedRuntimeOrchestrator,
     pub(super) group_instances_refresh_running: Arc<AtomicBool>,
     pub(super) watched_users_refresh_running: Arc<AtomicBool>,
+    pub(super) group_changes_refresh_running: Arc<AtomicBool>,
     pub(super) watched_user_mutuals_refresh_running: Arc<AtomicBool>,
     pub(super) warm_account_sync_running: Arc<AtomicBool>,
     pub(super) group_order_source: Arc<dyn GroupOrderSource>,
@@ -210,6 +211,17 @@ impl SocialMaintenanceActions for RuntimeHostSocialMaintenanceActions {
         })
     }
 
+    fn refresh_group_changes(&self) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            let context = self.tick_context();
+            super::background_ticks::run_background_group_change_refresh(
+                &context,
+                &self.group_changes_refresh_running,
+            )
+            .await
+        })
+    }
+
     fn refresh_watched_user_mutuals(&self) -> BoxFuture<'_, ()> {
         Box::pin(async move {
             let context = self.tick_context();
@@ -218,6 +230,26 @@ impl SocialMaintenanceActions for RuntimeHostSocialMaintenanceActions {
                 &self.watched_user_mutuals_refresh_running,
             )
             .await
+        })
+    }
+
+    fn mutual_sync_interval(&self) -> Option<std::time::Duration> {
+        // 配置 `mutualSyncIntervalMinutes`：0 = 关闭，缺省/非法回落到 5 分钟，
+        // 上限 1440。运行期改配置在下一轮 plan 即生效（不需要重启）。
+        let raw = self
+            .runtime_context
+            .config_store()
+            .get_raw(vrcx_0_application_realtime::MUTUAL_SYNC_CONFIG_KEY)
+            .ok()
+            .flatten();
+        vrcx_0_application_realtime::mutual_sync_interval_minutes_from_config(raw.as_deref())
+            .map(|minutes| std::time::Duration::from_secs(minutes.saturating_mul(60)))
+    }
+
+    fn refresh_friend_mutuals(&self, interval: std::time::Duration) -> BoxFuture<'_, ()> {
+        Box::pin(async move {
+            let context = self.tick_context();
+            super::background_ticks::run_background_friend_mutual_sync(&context, interval).await
         })
     }
 

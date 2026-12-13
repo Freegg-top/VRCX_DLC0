@@ -21,11 +21,28 @@ const registryMocks = vi.hoisted(() => ({
     ensureAccountRegistryLoaded: vi.fn(() => Promise.resolve()),
     reloadAccountRegistry: vi.fn(() => Promise.resolve()),
     refreshAccountSyncStates: vi.fn(() => Promise.resolve()),
+    loadFriendRosterIndex: vi.fn(() =>
+        Promise.resolve(new Map<string, string[]>())
+    ),
     startAccountSyncStatusWatch: vi.fn(() => () => {}),
     removeAccountFromList: vi.fn(() => Promise.resolve(true))
 }));
 
 vi.mock('@/services/accountRegistryService', () => registryMocks);
+
+// 「设为离线 / 设为在线」落库后立刻对齐的另外两条链路（测试里不打真实 IPC）。
+const presenceMocks = vi.hoisted(() => ({
+    refreshAccountPresences: vi.fn(() => Promise.resolve())
+}));
+
+vi.mock('@/services/accountPresenceService', () => presenceMocks);
+
+const sessionMocks = vi.hoisted(() => ({
+    ensureRuntimeSessionStateLoaded: vi.fn(() => Promise.resolve()),
+    refreshRuntimeSessionState: vi.fn(() => Promise.resolve())
+}));
+
+vi.mock('@/services/runtimeSessionStateService', () => sessionMocks);
 
 // 单账号实时通道开关：默认关，按 (userId, enabled) 记录写入。
 const realtimeMocks = vi.hoisted(() => ({
@@ -423,9 +440,15 @@ describe('AccountCluster', () => {
                 realtimeMocks.writeAccountRealtimeEnabled
             ).toHaveBeenCalledWith('usr_b', true);
         });
-        // 成功后立刻对齐一次同步态（realtime / idle）。
+        // 成功后立刻对齐各条链路（同步态 / 在场 / 会话态 / 注册表 / 名册）。
         await waitFor(() => {
             expect(registryMocks.refreshAccountSyncStates).toHaveBeenCalled();
+        });
+        await waitFor(() => {
+            expect(presenceMocks.refreshAccountPresences).toHaveBeenCalled();
+            expect(sessionMocks.refreshRuntimeSessionState).toHaveBeenCalled();
+            expect(registryMocks.reloadAccountRegistry).toHaveBeenCalled();
+            expect(registryMocks.loadFriendRosterIndex).toHaveBeenCalled();
         });
         // 两处入口共用状态：设置页开关读同一份 store。
         expect(useAccountRealtimeStore.getState().enabledByUserId.usr_b).toBe(

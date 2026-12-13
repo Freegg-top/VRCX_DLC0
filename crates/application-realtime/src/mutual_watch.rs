@@ -45,6 +45,8 @@ const MUTUAL_BREAKER_BASE_BACKOFF_MS: i64 = (MUTUAL_WATCH_CADENCE_SECONDS as i64
 const MUTUAL_BREAKER_MAX_BACKOFF_MS: i64 = MUTUAL_BREAKER_BASE_BACKOFF_MS * 8;
 /// VRChat 对 mutual 好友行的占位空 id（对齐 mutual_graph_fetch 的过滤规则）。
 const MUTUAL_EMPTY_USER_ID: &str = "usr_00000000-0000-0000-0000-000000000000";
+/// 一天的毫秒数（事件清理节流）。
+const MILLIS_PER_DAY: i64 = 24 * 60 * 60 * 1000;
 
 /// 单个关注玩家的 mutual 基线快照。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -63,6 +65,17 @@ struct MutualWatchStateInner {
     breaker: MutualWatchBreaker,
 }
 
+/// 好友 mutual 周期同步的跨 tick 状态（429 熔断 + 事件清理节流）。
+///
+/// 与关注玩家比对的状态完全隔离：两条特征命中同一个 429 限流端点，但节奏与
+/// 退避基数不同（好友同步的退避基数是配置的同步间隔），互相不应牵连。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct FriendMutualSyncState {
+    blocked_until_ms: i64,
+    consecutive_trips: u32,
+    last_event_cleanup_ms: i64,
+}
+
 /// 关注玩家共同好友比对的状态机（样板：WatchedUserMonitor）。
 ///
 /// 基线与熔断器都按 scope_key（owner+endpoint+generation）隔离：会话换代即
@@ -71,6 +84,7 @@ struct MutualWatchStateInner {
 #[derive(Clone, Default)]
 pub struct MutualWatchMonitor {
     state: Arc<Mutex<MutualWatchStateInner>>,
+    friend_sync: Arc<Mutex<FriendMutualSyncState>>,
 }
 
 impl MutualWatchMonitor {
@@ -211,6 +225,55 @@ impl MutualWatchMonitor {
             .collect::<Vec<_>>();
         watchers.sort();
         watchers
+    }
+
+    /// 好友 mutual 同步的 429 熔断是否仍在退避窗口内。
+    pub fn friend_sync_is_rate_limited(&self, now_ms: i64) -> bool {
+        self.friend_sync
+            .lock()
+            .map(|state| state.blocked_until_ms > now_ms)
+            .unwrap_or(false)
+    }
+
+    /// 好友 mutual 同步命中 429：整轮中止，下一轮按指数退避延后。
+    ///
+    /// `base_backoff_ms` 取一个同步间隔（配置可调），连续命中逐次翻倍，
+    /// 封顶 8 个间隔。
+    pub fn friend_sync_trip_rate_limit(&self, now_ms: i64, base_backoff_ms: i64) {
+        let Ok(mut state) = self.friend_sync.lock() else {
+            return;
+        };
+        let base_backoff_ms = base_backoff_ms.max(1);
+        let shift = state.consecutive_trips.min(3);
+        let backoff_ms = (base_backoff_ms << shift).min(base_backoff_ms.saturating_mul(8));
+        state.blocked_until_ms = now_ms + backoff_ms;
+        state.consecutive_trips = state.consecutive_trips.saturating_add(1);
+    }
+
+    /// 好友 mutual 同步一轮有成功进展且未命中限流：退避清零。
+    pub fn friend_sync_reset_rate_limit(&self) {
+        if let Ok(mut state) = self.friend_sync.lock() {
+            state.blocked_until_ms = 0;
+            state.consecutive_trips = 0;
+        }
+    }
+
+    /// 事件保留清理是否到期（每天最多一次）。
+    pub fn friend_sync_cleanup_due(&self, now_ms: i64) -> bool {
+        self.friend_sync
+            .lock()
+            .map(|state| {
+                state.last_event_cleanup_ms <= 0
+                    || now_ms - state.last_event_cleanup_ms >= MILLIS_PER_DAY
+            })
+            .unwrap_or(false)
+    }
+
+    /// 记录一次事件清理的时刻（失败时不要调用，下一轮重试）。
+    pub fn friend_sync_mark_cleanup(&self, now_ms: i64) {
+        if let Ok(mut state) = self.friend_sync.lock() {
+            state.last_event_cleanup_ms = now_ms;
+        }
     }
 }
 

@@ -1,4 +1,4 @@
-import { ChevronDownIcon, StarIcon } from 'lucide-react';
+import { StarIcon } from 'lucide-react';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,26 +9,23 @@ import type { FeedTableInstance } from '@/components/feed/feedTypes';
 import { PageToolbar, PageToolbarRow } from '@/components/layout/PageScaffold';
 import {
     ToolbarActions,
-    ToolbarFilterChips,
     ToolbarViews
 } from '@/components/layout/ToolbarControls';
-import type { FeedFilterType } from '@/repositories/feedRepository';
+import { cn } from '@/lib/utils';
+import {
+    FEED_FILTER_OPTIONS,
+    type FeedFilterType
+} from '@/repositories/feedRepository';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { Button } from '@/ui/shadcn/button';
-import {
-    DropdownMenu,
-    DropdownMenuCheckboxItem,
-    DropdownMenuContent,
-    DropdownMenuGroup,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger
-} from '@/ui/shadcn/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/shadcn/tooltip';
 
 import type { FeedViewMode } from '../feedColumnsState';
 import type { FeedOwnerColumnMode } from '../feedTableState';
+import { FeedHiddenUsersMenu } from './FeedHiddenUsersMenu';
 import { FeedOwnerColumnMenu } from './FeedOwnerColumnMenu';
 import { FeedSearchBox } from './FeedSearchBox';
+import { FeedTypeFilterGroup } from './FeedTypeFilterGroup';
 import { FeedViewModeToggle } from './FeedViewModeToggle';
 
 type FeedToolbarProps = {
@@ -42,117 +39,51 @@ type FeedToolbarProps = {
     onViewModeChange(value: FeedViewMode): void;
     filterCommands: {
         onDateRangeChange(from: string, to: string): void;
-        onClearFeedFilters(): void;
         onClearSearch(): void;
         onCommitSearch(): void;
         onScopeChange(userIds: readonly string[]): void;
         onSearchDraftChange(value: string): void;
         onFeedFiltersChange(filters: FeedFilterType[]): void;
         onToggleFavoritesOnly(): void;
-        onToggleFeedFilter(filter: FeedFilterType): void;
     };
     filterModel: {
         activeFilters: FeedFilterType[];
         dateFrom: string;
         dateTo: string;
         favoritesOnly: boolean;
-        feedFilterTypes: readonly FeedFilterType[];
         scopedUserIds: string[];
         searchDraft: string;
     };
     isSearching: boolean;
 };
 
-function FeedTypeFilterMenu({
-    activeFilters,
-    favoritesOnly,
-    favoritesOnlyDisabled,
-    feedFilterTypes,
-    onClearFeedFilters,
-    onToggleFavoritesOnly,
-    onToggleFeedFilter
+/**
+ * 日期范围独立按钮（VRCX 式左侧按钮组）。
+ *
+ * `DateRangeFilter` 的触发器是输入组里的 icon-xs 按钮，脱离搜索框后用父级
+ * 任意变体对齐到工具栏控件的尺寸与表面；按钮本体归 `DateRangeFilter` 所有，
+ * 这里只做外观对齐，不改它的行为（有范围时仍走它自己的 secondary 态）。
+ */
+function FeedToolbarDateRange({
+    dateFrom,
+    dateTo,
+    label,
+    onChange
 }: {
-    activeFilters: FeedFilterType[];
-    favoritesOnly: boolean;
-    favoritesOnlyDisabled: boolean;
-    feedFilterTypes: readonly FeedFilterType[];
-    onClearFeedFilters(): void;
-    onToggleFavoritesOnly(): void;
-    onToggleFeedFilter(filter: FeedFilterType): void;
+    dateFrom: string;
+    dateTo: string;
+    label: string;
+    onChange(from: string, to: string): void;
 }) {
-    const { t } = useTranslation();
-    const firstFilter = feedFilterTypes.find((filter) =>
-        activeFilters.includes(filter)
-    );
-    const firstLabel = firstFilter
-        ? t(`view.feed.filters.${firstFilter}`)
-        : t('view.feed.toolbar.all_types');
-    const summary =
-        activeFilters.length > 1
-            ? t('view.feed.toolbar.more_types', {
-                  type: firstLabel,
-                  count: activeFilters.length - 1
-              })
-            : firstLabel;
-
     return (
-        <DropdownMenu>
-            <DropdownMenuTrigger
-                render={
-                    <Button
-                        variant={
-                            activeFilters.length || favoritesOnly
-                                ? 'secondary'
-                                : 'outline'
-                        }
-                    />
-                }
-                aria-label={t('view.feed.toolbar.type_summary', {
-                    types: summary
-                })}
-            >
-                {t('view.feed.columns.types')}
-                <ChevronDownIcon data-icon="inline-end" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="w-56">
-                <DropdownMenuGroup>
-                    <DropdownMenuCheckboxItem
-                        checked={favoritesOnly}
-                        disabled={favoritesOnlyDisabled}
-                        closeOnClick={false}
-                        onCheckedChange={onToggleFavoritesOnly}
-                    >
-                        {t('view.feed.toolbar.grouped_friends_only')}
-                    </DropdownMenuCheckboxItem>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                    <DropdownMenuLabel>
-                        {t('view.feed.columns.types')}
-                    </DropdownMenuLabel>
-                    <DropdownMenuCheckboxItem
-                        checked={!activeFilters.length}
-                        closeOnClick={false}
-                        onCheckedChange={onClearFeedFilters}
-                    >
-                        {t('view.feed.toolbar.all_types')}
-                    </DropdownMenuCheckboxItem>
-                </DropdownMenuGroup>
-                <DropdownMenuSeparator />
-                <DropdownMenuGroup>
-                    {feedFilterTypes.map((filter) => (
-                        <DropdownMenuCheckboxItem
-                            key={filter}
-                            checked={activeFilters.includes(filter)}
-                            closeOnClick={false}
-                            onCheckedChange={() => onToggleFeedFilter(filter)}
-                        >
-                            {t(`view.feed.filters.${filter}`)}
-                        </DropdownMenuCheckboxItem>
-                    ))}
-                </DropdownMenuGroup>
-            </DropdownMenuContent>
-        </DropdownMenu>
+        <div className="shrink-0 [&_[data-slot=button]]:size-8 [&_[data-slot=button]]:rounded-lg [&_[data-slot=button][data-variant=ghost]]:bg-[var(--vrcx-0-toolbar-control-surface)] [&_[data-slot=button][data-variant=ghost]]:text-[var(--content-primary)] hover:[&_[data-slot=button][data-variant=ghost]]:bg-[var(--vrcx-0-toolbar-control-hover-surface)]">
+            <DateRangeFilter
+                label={label}
+                onChange={onChange}
+                dateFrom={dateFrom}
+                dateTo={dateTo}
+            />
+        </div>
     );
 }
 
@@ -172,21 +103,19 @@ export const FeedToolbar = memo(function FeedToolbar({
         dateFrom,
         dateTo,
         favoritesOnly,
-        feedFilterTypes,
         scopedUserIds,
         searchDraft
     } = filterModel;
     const {
         onDateRangeChange,
-        onClearFeedFilters,
         onClearSearch,
         onCommitSearch,
         onScopeChange,
         onSearchDraftChange,
         onFeedFiltersChange,
-        onToggleFavoritesOnly,
-        onToggleFeedFilter
+        onToggleFavoritesOnly
     } = filterCommands;
+    const groupedFriendsLabel = t('view.feed.toolbar.grouped_friends_only');
 
     return (
         <PageToolbar className="@container/feed-toolbar">
@@ -196,48 +125,59 @@ export const FeedToolbar = memo(function FeedToolbar({
                         value="table"
                         onValueChange={onViewModeChange}
                     />
-                    <ToolbarFilterChips
-                        value={activeFilters}
-                        onValueChange={onFeedFiltersChange}
-                        leading={{
-                            label: t('view.feed.toolbar.grouped_friends_only'),
-                            icon: StarIcon,
-                            pressed: favoritesOnly,
-                            disabled: scopedUserIds.length > 0,
-                            onPressedChange: onToggleFavoritesOnly
-                        }}
-                        options={feedFilterTypes.map((filter) => ({
-                            value: filter,
-                            label: t(`view.feed.filters.${filter}`)
-                        }))}
+                    <FeedToolbarDateRange
+                        dateFrom={dateFrom}
+                        dateTo={dateTo}
+                        label={t('view.feed.date_range')}
+                        onChange={onDateRangeChange}
                     />
-                    <FeedTypeFilterMenu
+                    <Tooltip>
+                        <TooltipTrigger
+                            render={
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon"
+                                    aria-label={groupedFriendsLabel}
+                                    aria-pressed={favoritesOnly}
+                                    disabled={scopedUserIds.length > 0}
+                                    data-vrcx-0-control="toolbar"
+                                    className={cn(
+                                        'vrcx-0-toolbar-control shrink-0',
+                                        favoritesOnly &&
+                                            'vrcx-0-toolbar-control-active'
+                                    )}
+                                    onClick={onToggleFavoritesOnly}
+                                />
+                            }
+                        >
+                            <StarIcon
+                                data-icon="icon"
+                                className={cn(favoritesOnly && 'fill-current')}
+                            />
+                        </TooltipTrigger>
+                        <TooltipContent>{groupedFriendsLabel}</TooltipContent>
+                    </Tooltip>
+                    <FeedHiddenUsersMenu />
+                    <FeedTypeFilterGroup
                         activeFilters={activeFilters}
-                        favoritesOnly={favoritesOnly}
-                        favoritesOnlyDisabled={scopedUserIds.length > 0}
-                        feedFilterTypes={feedFilterTypes}
-                        onClearFeedFilters={onClearFeedFilters}
-                        onToggleFavoritesOnly={onToggleFavoritesOnly}
-                        onToggleFeedFilter={onToggleFeedFilter}
+                        feedFilterOptions={FEED_FILTER_OPTIONS}
+                        onChange={onFeedFiltersChange}
                     />
                 </ToolbarViews>
-                <FeedSearchBox
-                    isSearching={isSearching}
-                    scopedUserIds={scopedUserIds}
-                    searchDraft={searchDraft}
-                    onClearSearch={onClearSearch}
-                    onCommitSearch={onCommitSearch}
-                    onScopeChange={onScopeChange}
-                    onSearchDraftChange={onSearchDraftChange}
-                    dateFilter={
-                        <DateRangeFilter
-                            label={t('view.feed.date_range')}
-                            onChange={onDateRangeChange}
-                            dateFrom={dateFrom}
-                            dateTo={dateTo}
-                        />
-                    }
-                />
+                {/* 日期范围已独立成左侧按钮：搜索框里空出来的内嵌槽位收掉。 */}
+                <div className="shrink-0 [&_[data-slot=input-group-addon]:empty]:hidden">
+                    <FeedSearchBox
+                        isSearching={isSearching}
+                        scopedUserIds={scopedUserIds}
+                        searchDraft={searchDraft}
+                        onClearSearch={onClearSearch}
+                        onCommitSearch={onCommitSearch}
+                        onScopeChange={onScopeChange}
+                        onSearchDraftChange={onSearchDraftChange}
+                        dateFilter={null}
+                    />
+                </div>
                 <ToolbarActions>
                     {feedPersistenceDisabled ? (
                         <FeedPersistenceDisabledIndicator />

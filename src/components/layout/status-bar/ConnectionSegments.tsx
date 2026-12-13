@@ -12,6 +12,7 @@ import { realtimeRecoveryLabel } from './realtimeRecovery';
 import { formatStatusDate } from './statusBarFormat';
 import { StatusSegment } from './StatusBarParts';
 import { useStatusNowMs } from './statusBarTicker';
+import { WebSocketMessageRate } from './WebSocketMessageRate';
 
 export function ServersSegment() {
     const { t } = useTranslation();
@@ -132,7 +133,13 @@ export function RealtimeConnectionSegment() {
     return (
         <StatusSegment
             active={websocketConnected}
-            label={t('status_bar.realtime_connection')}
+            dotClassName={
+                websocketConnected
+                    ? undefined
+                    : 'bg-[var(--status-offline-alt)]'
+            }
+            label="WebSocket"
+            labelClassName="text-foreground text-[11px]"
             value={recoveryText ? `· ${recoveryText}` : undefined}
             onClick={
                 canRetryNow
@@ -151,7 +158,7 @@ export function RealtimeConnectionSegment() {
             tooltip={
                 <div className="flex flex-col gap-1 text-xs">
                     <span>
-                        WebSocket{' '}
+                        WebSocket:{' '}
                         {websocketConnected
                             ? t('status_bar.ws_connected')
                             : t('status_bar.ws_disconnected')}
@@ -185,6 +192,8 @@ export function RealtimeConnectionSegment() {
                     ) : null}
                 </div>
             }
-        />
+        >
+            <WebSocketMessageRate />
+        </StatusSegment>
     );
 }

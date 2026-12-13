@@ -11,87 +11,10 @@ export const commands = {
         __TAURI_INVOKE<string | null>('storage__remove', { key }),
     storageGetAll: () =>
         __TAURI_INVOKE<{ [key in string]: string }>('storage__get_all'),
-    appDatabaseUpgradePreflight: () =>
-        __TAURI_INVOKE<DatabaseUpgradePreflight>(
-            'app__database_upgrade_preflight'
-        ),
-    appDatabaseUpgradeRun: () =>
-        __TAURI_INVOKE<DatabaseUpgradeRunResult>('app__database_upgrade_run'),
-    appDatabaseUpgradeProgress: () =>
-        __TAURI_INVOKE<DatabaseUpgradeProgress>(
-            'app__database_upgrade_progress'
-        ),
-    appDatabaseUpgradeRetry: () =>
-        __TAURI_INVOKE<DatabaseUpgradeRunResult>('app__database_upgrade_retry'),
-    appDatabaseUpgradeFailureLogPath: () =>
-        __TAURI_INVOKE<string>('app__database_upgrade_failure_log_path'),
-    appDatabaseUpgradeStartFresh: () =>
-        __TAURI_INVOKE<string>('app__database_upgrade_start_fresh'),
     appAppendErrorLog: (entry: string) =>
         __TAURI_INVOKE<null>('app__append_error_log', { entry }),
-    assetBundleGetVrchatCacheFullLocation: (
-        fileId: string,
-        fileVersion: number,
-        variant: string,
-        variantVersion: number
-    ) =>
-        __TAURI_INVOKE<string>('asset_bundle__get_vrchat_cache_full_location', {
-            fileId,
-            fileVersion,
-            variant,
-            variantVersion
-        }),
-    assetBundleCheckVrchatCache: (
-        fileId: string,
-        fileVersion: number,
-        variant: string,
-        variantVersion: number
-    ) =>
-        __TAURI_INVOKE<CacheCheckResult>('asset_bundle__check_vrchat_cache', {
-            fileId,
-            fileVersion,
-            variant,
-            variantVersion
-        }),
-    assetBundleDeleteCache: (
-        fileId: string,
-        fileVersion: number,
-        variant: string,
-        variantVersion: number
-    ) =>
-        __TAURI_INVOKE<null>('asset_bundle__delete_cache', {
-            fileId,
-            fileVersion,
-            variant,
-            variantVersion
-        }),
-    assetBundleDeleteAllCache: () =>
-        __TAURI_INVOKE<null>('asset_bundle__delete_all_cache'),
-    assetBundleSweepCacheToSize: (maxSizeBytes: number) =>
-        __TAURI_INVOKE<string[]>('asset_bundle__sweep_cache_to_size', {
-            maxSizeBytes
-        }),
-    assetBundleGetCacheSize: () =>
-        __TAURI_INVOKE<number>('asset_bundle__get_cache_size'),
-    logWatcherGetCurrentLocation: () =>
-        __TAURI_INVOKE<LogLocationSnapshot | null>(
-            'log_watcher__get_current_location'
-        ),
-    appIsGameRunning: () => __TAURI_INVOKE<boolean>('app__is_game_running'),
-    appCheckGameLaunchProfile: (launchArguments: string) =>
-        __TAURI_INVOKE<LaunchProfileCheck>('app__check_game_launch_profile', {
-            launchArguments
-        }),
-    appStartGame: (launchArguments: string) =>
-        __TAURI_INVOKE<boolean>('app__start_game', { launchArguments }),
-    appStartGameFromPath: (path: string, launchArguments: string) =>
-        __TAURI_INVOKE<boolean>('app__start_game_from_path', {
-            path,
-            launchArguments
-        }),
-    appHostTtsVoices: () => __TAURI_INVOKE<TtsVoice[]>('app__host_tts_voices'),
-    appHostTtsSpeak: (text: string, voiceId: string | null, volume: number) =>
-        __TAURI_INVOKE<null>('app__host_tts_speak', { text, voiceId, volume }),
+    appGetHostCapabilities: () =>
+        __TAURI_INVOKE<HostCapabilities>('app__get_host_capabilities'),
     appCurrentUserRefresh: () =>
         __TAURI_INVOKE<CurrentUserRefreshOutcome>('app__current_user_refresh'),
     appRealtimeRetryNow: () => __TAURI_INVOKE<void>('app__realtime_retry_now'),
@@ -115,107 +38,10 @@ export const commands = {
             'app__notification_do_not_disturb_mode_set',
             { mode }
         ),
-    appGameIsolationSet: (enabled: boolean) =>
-        __TAURI_INVOKE<GameIsolationSnapshot>('app__game_isolation_set', {
-            enabled
-        }),
-    appChatboxEditorStateGet: () =>
-        __TAURI_INVOKE<ChatboxEditorState>('app__chatbox_editor_state_get'),
-    appChatboxConfigSet: (config: ChatboxConfig) =>
-        __TAURI_INVOKE<ChatboxConfig>('app__chatbox_config_set', { config }),
-    appChatboxEnabledSet: (enabled: boolean) =>
-        __TAURI_INVOKE<ChatboxConfig>('app__chatbox_enabled_set', { enabled }),
-    appChatboxStatusEnabledSet: (enabled: boolean) =>
-        __TAURI_INVOKE<ChatboxConfig>('app__chatbox_status_enabled_set', {
-            enabled
-        }),
-    appChatboxPageEnabledSet: (pageId: string, enabled: boolean) =>
-        __TAURI_INVOKE<ChatboxConfig>('app__chatbox_page_enabled_set', {
-            pageId,
-            enabled
-        }),
-    appChatboxStatusGet: () =>
-        __TAURI_INVOKE<ChatboxStatus | null>('app__chatbox_status_get'),
-    appChatboxPreviewingSet: (previewing: boolean) =>
-        __TAURI_INVOKE<void>('app__chatbox_previewing_set', { previewing }),
-    appChatboxSend: (text: string) =>
-        __TAURI_INVOKE<ChatboxSendOutcome>('app__chatbox_send', { text }),
-    appChatboxAfkSet: (afk: boolean) =>
-        __TAURI_INVOKE<void>('app__chatbox_afk_set', { afk }),
-    appChatboxTypingSet: (typing: boolean) =>
-        __TAURI_INVOKE<void>('app__chatbox_typing_set', { typing }),
-    appChatboxSamplesRender: (lines: ChatboxLinePreviewInput[]) =>
-        __TAURI_INVOKE<string[]>('app__chatbox_samples_render', { lines }),
-    appHeartRateStatusGet: () =>
-        __TAURI_INVOKE<HeartRateStatus>('app__heart_rate_status_get'),
-    appHeartRateConnectedSet: (connected: boolean) =>
-        __TAURI_INVOKE<HeartRateStatus>('app__heart_rate_connected_set', {
-            connected
-        }),
-    appHeartRateSendParametersSet: (sendParameters: boolean) =>
-        __TAURI_INVOKE<HeartRateStatus>('app__heart_rate_send_parameters_set', {
-            sendParameters
-        }),
-    appHeartRateParametersGet: () =>
-        __TAURI_INVOKE<HeartRateParametersEditor>(
-            'app__heart_rate_parameters_get'
-        ),
-    appHeartRateParametersSet: (parameters: HeartRateParameters) =>
-        __TAURI_INVOKE<HeartRateParameters>('app__heart_rate_parameters_set', {
-            parameters
-        }),
-    appStartBackgroundMode: () =>
-        __TAURI_INVOKE<BackendRuntimeSnapshot>('app__start_background_mode'),
     appBackendRuntimeCombinedSnapshotGet: () =>
         __TAURI_INVOKE<BackendRuntimeCombinedSnapshot>(
             'app__backend_runtime_combined_snapshot_get'
         ),
-    appEnsureMainWindow: () => __TAURI_INVOKE<null>('app__ensure_main_window'),
-    appPrivacyLockSetupRequestTake: () =>
-        __TAURI_INVOKE<boolean>('app__privacy_lock_setup_request_take'),
-    appPrivacyLockEngage: () =>
-        __TAURI_INVOKE<PrivacyLockOutcome>('app__privacy_lock_engage'),
-    appPrivacyLockUnlock: (password: string) =>
-        __TAURI_INVOKE<PrivacyLockOutcome>('app__privacy_lock_unlock', {
-            password
-        }),
-    appPrivacyLockPasswordSet: (password: string) =>
-        __TAURI_INVOKE<PrivacyLockOutcome>('app__privacy_lock_password_set', {
-            password
-        }),
-    appPrivacyLockPasswordChange: (
-        currentPassword: string,
-        newPassword: string
-    ) =>
-        __TAURI_INVOKE<PrivacyLockOutcome>(
-            'app__privacy_lock_password_change',
-            { currentPassword, newPassword }
-        ),
-    appPrivacyLockPasswordClear: (accountPassword: string) =>
-        __TAURI_INVOKE<PrivacyLockOutcome>('app__privacy_lock_password_clear', {
-            accountPassword
-        }),
-    appPrivacyLockDeviceVerifyStart: () =>
-        __TAURI_INVOKE<PrivacyLockDeviceStart>(
-            'app__privacy_lock_device_verify_start'
-        ),
-    appPrivacyLockDeviceVerifyWait: (attemptId: string) =>
-        __TAURI_INVOKE<PrivacyLockOutcome>(
-            'app__privacy_lock_device_verify_wait',
-            { attemptId }
-        ),
-    appPrivacyLockDeviceVerifyCancel: () =>
-        __TAURI_INVOKE<void>('app__privacy_lock_device_verify_cancel'),
-    appDrainPendingDeepLinks: () =>
-        __TAURI_INVOKE<DeepLinkAction[]>('app__drain_pending_deep_links'),
-    appTakePendingDesktopNotificationActivation: () =>
-        __TAURI_INVOKE<DesktopNotificationActivation | null>(
-            'app__take_pending_desktop_notification_activation'
-        ),
-    appDeepLinkRegistrationStatus: () =>
-        __TAURI_INVOKE<boolean | null>('app__deep_link_registration_status'),
-    appDeepLinkRegistrationRepair: () =>
-        __TAURI_INVOKE<boolean | null>('app__deep_link_registration_repair'),
     appShareCollectionCreate: (input: ShareCollectionCreateInput) =>
         __TAURI_INVOKE<ShareCollectionCreateResult>(
             'app__share_collection_create',
@@ -381,56 +207,6 @@ export const commands = {
         __TAURI_INVOKE<NoteExportStatus>('app__note_export_status'),
     appNoteExportCancel: () =>
         __TAURI_INVOKE<NoteExportStatus>('app__note_export_cancel'),
-    appFeedLoggerSettingsGet: () =>
-        __TAURI_INVOKE<FeedLoggerSettingsView>('app__feed_logger_settings_get'),
-    appFeedLoggerSettingsSave: (address: string, password: string) =>
-        __TAURI_INVOKE<FeedLoggerProbe>('app__feed_logger_settings_save', {
-            address,
-            password
-        }),
-    appFeedLoggerSettingsClear: () =>
-        __TAURI_INVOKE<null>('app__feed_logger_settings_clear'),
-    appFeedLoggerStatus: () =>
-        __TAURI_INVOKE<FeedLoggerProbe>('app__feed_logger_status'),
-    appFeedLoggerBackfillHistory: () =>
-        __TAURI_INVOKE<FeedLoggerBackfillHistory>(
-            'app__feed_logger_backfill_history'
-        ),
-    appFeedLoggerPushCredentials: (
-        username: string,
-        password: string,
-        savePassword: boolean
-    ) =>
-        __TAURI_INVOKE<FeedLoggerSession>('app__feed_logger_push_credentials', {
-            username,
-            password,
-            savePassword
-        }),
-    appFeedLoggerPushSavedCredentials: (savePassword: boolean) =>
-        __TAURI_INVOKE<FeedLoggerSession>(
-            'app__feed_logger_push_saved_credentials',
-            { savePassword }
-        ),
-    appFeedLoggerStartDeviceLogin: () =>
-        __TAURI_INVOKE<FeedLoggerDeviceLogin>(
-            'app__feed_logger_start_device_login'
-        ),
-    appFeedLoggerCancelDeviceLogin: () =>
-        __TAURI_INVOKE<null>('app__feed_logger_cancel_device_login'),
-    appFeedLoggerSubmitTwoFactor: (method: string, code: string) =>
-        __TAURI_INVOKE<FeedLoggerSession>(
-            'app__feed_logger_submit_two_factor',
-            { method, code }
-        ),
-    appFeedLoggerSetWebhook: (
-        url: string | null,
-        format: FeedLoggerWebhookFormat
-    ) => __TAURI_INVOKE<null>('app__feed_logger_set_webhook', { url, format }),
-    appFeedLoggerTestWebhook: () =>
-        __TAURI_INVOKE<null>('app__feed_logger_test_webhook'),
-    appFeedLoggerUnpair: () => __TAURI_INVOKE<null>('app__feed_logger_unpair'),
-    appFeedLoggerSync: () =>
-        __TAURI_INVOKE<FeedLoggerSyncReport>('app__feed_logger_sync'),
     appTelemetryRecordEvents: (events: TelemetryClientEvent[]) =>
         __TAURI_INVOKE<null>('app__telemetry_record_events', { events }),
     appTelemetrySubmitFeedback: (content: string) =>
@@ -439,154 +215,9 @@ export const commands = {
         __TAURI_INVOKE<ProxySettingsTestResult>('app__proxy_settings_test', {
             input
         }),
-    appMcpServerStatus: () =>
-        __TAURI_INVOKE<McpServerStatus>('app__mcp_server_status'),
-    appMcpServerSetEnabled: (enabled: boolean) =>
-        __TAURI_INVOKE<McpServerStatus>('app__mcp_server_set_enabled', {
-            enabled
-        }),
-    appMcpServerSetAllowVrchatWrites: (enabled: boolean) =>
-        __TAURI_INVOKE<McpServerStatus>(
-            'app__mcp_server_set_allow_vrchat_writes',
-            { enabled }
-        ),
-    appMcpServerSetAllowLanConnections: (enabled: boolean) =>
-        __TAURI_INVOKE<McpServerStatus>(
-            'app__mcp_server_set_allow_lan_connections',
-            { enabled }
-        ),
-    appMcpServerSetPort: (port: number) =>
-        __TAURI_INVOKE<McpServerStatus>('app__mcp_server_set_port', { port }),
-    appMcpServerOpenClientInstall: (client: McpInstallClient) =>
-        __TAURI_INVOKE<null>('app__mcp_server_open_client_install', { client }),
-    appMcpServerRotateToken: () =>
-        __TAURI_INVOKE<McpServerStatus>('app__mcp_server_rotate_token'),
-    appIntegrationApiStatus: () =>
-        __TAURI_INVOKE<IntegrationApiStatus>('app__integration_api_status'),
-    appIntegrationApiSetEnabled: (enabled: boolean) =>
-        __TAURI_INVOKE<IntegrationApiStatus>(
-            'app__integration_api_set_enabled',
-            { enabled }
-        ),
-    appIntegrationApiSetPort: (port: number) =>
-        __TAURI_INVOKE<IntegrationApiStatus>('app__integration_api_set_port', {
-            port
-        }),
-    appIntegrationApiSetAllowLanConnections: (enabled: boolean) =>
-        __TAURI_INVOKE<IntegrationApiStatus>(
-            'app__integration_api_set_allow_lan_connections',
-            { enabled }
-        ),
-    appIntegrationApiRotateToken: () =>
-        __TAURI_INVOKE<IntegrationApiStatus>(
-            'app__integration_api_rotate_token'
-        ),
-    appAssistantSendMessage: (
-        sessionId: string | null,
-        text: string,
-        locale: string | null
-    ) =>
-        __TAURI_INVOKE<SendResult>('app__assistant_send_message', {
-            sessionId,
-            text,
-            locale
-        }),
-    appAssistantCancel: (sessionId: string) =>
-        __TAURI_INVOKE<null>('app__assistant_cancel', { sessionId }),
-    appAssistantAnswerChoice: (
-        sessionId: string,
-        choiceId: string,
-        userId: string | null
-    ) =>
-        __TAURI_INVOKE<null>('app__assistant_answer_choice', {
-            sessionId,
-            choiceId,
-            userId
-        }),
-    appAssistantAnswerApproval: (
-        sessionId: string,
-        approvalId: string,
-        approved: boolean
-    ) =>
-        __TAURI_INVOKE<null>('app__assistant_answer_approval', {
-            sessionId,
-            approvalId,
-            approved
-        }),
-    appAssistantListSessions: () =>
-        __TAURI_INVOKE<SessionSummary[]>('app__assistant_list_sessions'),
-    appAssistantGetSession: (sessionId: string) =>
-        __TAURI_INVOKE<Session | null>('app__assistant_get_session', {
-            sessionId
-        }),
-    appAssistantNewSession: () =>
-        __TAURI_INVOKE<Session>('app__assistant_new_session'),
-    appAssistantDeleteSession: (sessionId: string) =>
-        __TAURI_INVOKE<null>('app__assistant_delete_session', { sessionId }),
-    appAssistantRenameSession: (sessionId: string, title: string) =>
-        __TAURI_INVOKE<null>('app__assistant_rename_session', {
-            sessionId,
-            title
-        }),
-    appAssistantSetSessionPinned: (sessionId: string, pinned: boolean) =>
-        __TAURI_INVOKE<null>('app__assistant_set_session_pinned', {
-            sessionId,
-            pinned
-        }),
-    appAssistantSetPanelOpen: (sessionId: string, open: boolean) =>
-        __TAURI_INVOKE<null>('app__assistant_set_panel_open', {
-            sessionId,
-            open
-        }),
-    appAssistantRuntimeStatus: () =>
-        __TAURI_INVOKE<AssistantRuntimeStatus>('app__assistant_runtime_status'),
-    appAssistantSetSessionRuntime: (
-        sessionId: string,
-        endpointId: string | null,
-        model: string | null,
-        playbookMode: PlaybookMode
-    ) =>
-        __TAURI_INVOKE<Session>('app__assistant_set_session_runtime', {
-            sessionId,
-            endpointId,
-            model,
-            playbookMode
-        }),
-    appAssistantSetDefaultRuntime: (
-        endpointId: string | null,
-        model: string | null,
-        playbookMode: PlaybookMode
-    ) =>
-        __TAURI_INVOKE<AssistantRuntimeSelection>(
-            'app__assistant_set_default_runtime',
-            { endpointId, model, playbookMode }
-        ),
-    appLlmEndpointFollowCustomProxy: () =>
-        __TAURI_INVOKE<boolean>('app__llm_endpoint_follow_custom_proxy'),
-    appLlmEndpointSetFollowCustomProxy: (enabled: boolean) =>
-        __TAURI_INVOKE<boolean>('app__llm_endpoint_set_follow_custom_proxy', {
-            enabled
-        }),
-    appLlmEndpointList: () =>
-        __TAURI_INVOKE<LlmEndpointDto[]>('app__llm_endpoint_list'),
-    appLlmEndpointUpsert: (input: LlmEndpointUpsertInput) =>
-        __TAURI_INVOKE<LlmEndpointDto>('app__llm_endpoint_upsert', { input }),
-    appLlmEndpointDelete: (id: string) =>
-        __TAURI_INVOKE<null>('app__llm_endpoint_delete', { id }),
-    appLlmEndpointDetectModels: (input: LlmEndpointDetectModelsInput) =>
-        __TAURI_INVOKE<LlmEndpointDetectModelsResult>(
-            'app__llm_endpoint_detect_models',
-            { input }
-        ),
     appTranslationTranslate: (input: TranslationTranslateInput) =>
         __TAURI_INVOKE<TranslationResult>('app__translation_translate', {
             input
-        }),
-    appAssistantReasoningEffort: () =>
-        __TAURI_INVOKE<string>('app__assistant_reasoning_effort'),
-    appAssistantSetReasoningEffort: (effort: string) =>
-        __TAURI_INVOKE<string>('app__assistant_set_reasoning_effort', {
-            effort
         }),
     appOverlayActivityDefinitionsGet: () =>
         __TAURI_INVOKE<ActivityTypeDefinition[]>(
@@ -650,77 +281,6 @@ export const commands = {
             'app__favorites_remove_selection',
             { input, actingUserId }
         ),
-    appDesktopWidgetEnabledSet: (enabled: boolean) =>
-        __TAURI_INVOKE<DesktopWidgetSnapshot>(
-            'app__desktop_widget_enabled_set',
-            { enabled }
-        ),
-    appDesktopWidgetPinnedToggle: () =>
-        __TAURI_INVOKE<DesktopWidgetSnapshot>(
-            'app__desktop_widget_pinned_toggle'
-        ),
-    appDesktopWidgetClickThroughToggle: () =>
-        __TAURI_INVOKE<DesktopWidgetSnapshot>(
-            'app__desktop_widget_click_through_toggle'
-        ),
-    appDesktopWidgetShow: () =>
-        __TAURI_INVOKE<void>('app__desktop_widget_show'),
-    appVrOverlayEnabledSet: (enabled: boolean) =>
-        __TAURI_INVOKE<VrOverlayRuntimeSnapshot>(
-            'app__vr_overlay_enabled_set',
-            { enabled }
-        ),
-    appVrOverlayTestModeSet: (testMode: boolean) =>
-        __TAURI_INVOKE<VrOverlayRuntimeSnapshot>(
-            'app__vr_overlay_test_mode_set',
-            { testMode }
-        ),
-    /**  读取手腕 overlay 背景开关（机器级，不支持 acting）。 */
-    appVrOverlayBackgroundGet: () =>
-        __TAURI_INVOKE<VrOverlayWristBackgroundSnapshot>(
-            'app__vr_overlay_background_get'
-        ),
-    /**
-     *  写入手腕 overlay 背景开关（机器级，不支持 acting）。
-     *
-     *  写入后 `config_set_values` 会标记 overlay 配置脏，运行中的 overlay 在下一
-     *  帧生效，无需重启。
-     */
-    appVrOverlayBackgroundSet: (enabled: boolean) =>
-        __TAURI_INVOKE<VrOverlayWristBackgroundSnapshot>(
-            'app__vr_overlay_background_set',
-            { enabled }
-        ),
-    appRegistryBackupList: () =>
-        __TAURI_INVOKE<RegistryBackupSnapshot[]>('app__registry_backup_list'),
-    appRegistryBackupCreate: (name: string) =>
-        __TAURI_INVOKE<RegistryBackupSnapshot[]>(
-            'app__registry_backup_create',
-            { name }
-        ),
-    appRegistryBackupRestore: (key: string) =>
-        __TAURI_INVOKE<RegistryBackupSnapshot>('app__registry_backup_restore', {
-            key
-        }),
-    appRegistryBackupDelete: (key: string) =>
-        __TAURI_INVOKE<RegistryBackupSnapshot[]>(
-            'app__registry_backup_delete',
-            { key }
-        ),
-    appRegistryBackupExportToFile: (key: string) =>
-        __TAURI_INVOKE<string>('app__registry_backup_export_to_file', { key }),
-    appRegistryBackupImportFromFile: () =>
-        __TAURI_INVOKE<boolean>('app__registry_backup_import_from_file'),
-    appRegistryBackupMaintenanceRun: (reason: string) =>
-        __TAURI_INVOKE<RegistryBackupMaintenanceResult>(
-            'app__registry_backup_maintenance_run',
-            { reason }
-        ),
-    appRegistryBackupRestorePromptAcknowledge: (backupDate: string) =>
-        __TAURI_INVOKE<string>(
-            'app__registry_backup_restore_prompt_acknowledge',
-            { backupDate }
-        ),
     appProfileBackupGetSettings: () =>
         __TAURI_INVOKE<ProfileBackupSettings>(
             'app__profile_backup_get_settings'
@@ -755,11 +315,6 @@ export const commands = {
         __TAURI_INVOKE<ProfileRestoreValidationOutcome>(
             'app__profile_restore_validate',
             { path }
-        ),
-    appProfileRestoreRequest: (expectedSha256: string) =>
-        __TAURI_INVOKE<ProfileRestoreValidationOutcome>(
-            'app__profile_restore_request',
-            { expectedSha256 }
         ),
     appProfileRestoreDiscardStaged: () =>
         __TAURI_INVOKE<null>('app__profile_restore_discard_staged'),
@@ -989,19 +544,6 @@ export const commands = {
         __TAURI_INVOKE<FeedRowsPageOutput>('app__feed_rows_query', { query }),
     appGameLogEntriesAdd: (kind: GameLogWriteKind, entries: JsonValue[]) =>
         __TAURI_INVOKE<null>('app__game_log_entries_add', { kind, entries }),
-    appGameLogImportSelectFiles: () =>
-        __TAURI_INVOKE<GameLogImportFile[]>(
-            'app__game_log_import_select_files'
-        ),
-    appGameLogImport: (paths: string[], consent: GameLogImportConsent) =>
-        __TAURI_INVOKE<GameLogImportFile[]>('app__game_log_import', {
-            paths,
-            consent
-        }),
-    appGameLogPersistenceSetDisabled: (disabled: boolean) =>
-        __TAURI_INVOKE<null>('app__game_log_persistence_set_disabled', {
-            disabled
-        }),
     appGameLogInstanceDeleteByLocation: (location: string) =>
         __TAURI_INVOKE<number>('app__game_log_instance_delete_by_location', {
             location
@@ -1101,19 +643,11 @@ export const commands = {
         __TAURI_INVOKE<ActivityViewOutput>('app__activity_view', { input }),
     appActivityPageView: (input: ActivityPageBuildInput) =>
         __TAURI_INVOKE<ActivityPageView>('app__activity_page_view', { input }),
-    appAnnualRecapView: (input: AnnualRecapInput) =>
-        __TAURI_INVOKE<AnnualRecapView | null>('app__annual_recap_view', {
-            input
-        }),
     appAnnualRecapMarkNotified: (ownerUserId: OwnerId, year: number) =>
         __TAURI_INVOKE<null>('app__annual_recap_mark_notified', {
             ownerUserId,
             year
         }),
-    appAnnualRecapPhoto: (path: string) =>
-        __TAURI_INVOKE<string>('app__annual_recap_photo', { path }),
-    appAnnualRecapAudioPrepare: () =>
-        __TAURI_INVOKE<AnnualRecapAudio>('app__annual_recap_audio_prepare'),
     appActivityJourneyVisits: (input: ActivityJourneyDayInput) =>
         __TAURI_INVOKE<ActivityJourneyVisit[]>('app__activity_journey_visits', {
             input
@@ -1484,53 +1018,10 @@ export const commands = {
             'app__local_moderation_get',
             { ownerUserId, userId }
         ),
-    appGetHostCapabilities: () =>
-        __TAURI_INVOKE<HostCapabilities>('app__get_host_capabilities'),
-    appStartupBootstrapSnapshotGet: () =>
-        __TAURI_INVOKE<StartupBootstrapSnapshot>(
-            'app__startup_bootstrap_snapshot_get'
-        ),
-    appListSystemFonts: () =>
-        __TAURI_INVOKE<string[]>('app__list_system_fonts'),
     appSystemCulture: () => __TAURI_INVOKE<string>('app__system_culture'),
     appSystemLanguage: () => __TAURI_INVOKE<string>('app__system_language'),
-    appGetAppDataDirState: () =>
-        __TAURI_INVOKE<AppDataDirState>('app__get_app_data_dir_state'),
-    appPlanDataDirMigration: (path: string) =>
-        __TAURI_INVOKE<DataDirMigrationPlan>('app__plan_data_dir_migration', {
-            path
-        }),
-    appRequestDataDirMigration: (path: string, mode: DataDirMigrationMode) =>
-        __TAURI_INVOKE<DataDirMigrationActionOutcome>(
-            'app__request_data_dir_migration',
-            { path, mode }
-        ),
-    appCancelDataDirMigration: () =>
-        __TAURI_INVOKE<DataDirMigrationActionOutcome>(
-            'app__cancel_data_dir_migration'
-        ),
-    appDataDirMigrationCurrentStatus: () =>
-        __TAURI_INVOKE<DataDirMigrationStatus>(
-            'app__data_dir_migration_current_status'
-        ),
-    appTakeDataDirMigrationResult: () =>
-        __TAURI_INVOKE<DataDirMigrationResult | null>(
-            'app__take_data_dir_migration_result'
-        ),
-    appCleanupMigratedDataDir: () =>
-        __TAURI_INVOKE<DataDirCleanupReport | null>(
-            'app__cleanup_migrated_data_dir'
-        ),
-    appDismissDataDirCleanup: () =>
-        __TAURI_INVOKE<null>('app__dismiss_data_dir_cleanup'),
-    appMarkDataDirCleanupPrompted: (promptedAt: string) =>
-        __TAURI_INVOKE<null>('app__mark_data_dir_cleanup_prompted', {
-            promptedAt
-        }),
     appRuntimeGroupInstancesRefresh: () =>
         __TAURI_INVOKE<null>('app__runtime_group_instances_refresh'),
-    appRuntimeDiscordReconcileRequest: () =>
-        __TAURI_INVOKE<number>('app__runtime_discord_reconcile_request'),
     appRuntimeBackgroundJobRecord: (input: RuntimeJobRecordInput) =>
         __TAURI_INVOKE<void>('app__runtime_background_job_record', { input }),
     /**
@@ -1680,9 +1171,16 @@ export const commands = {
             'app__vrchat_avatar_moderation_delete',
             { input }
         ),
-    appVrchatAvatarModerationsGet: () =>
+    /**
+     *  我提交过的模型举报记录。
+     *
+     *  `actingUserId` 为 Some(其他已保存账号) 时以该账号身份取数（隔离客户端）；
+     *  缺省 / 空 / 同会话账号 = 主会话。
+     */
+    appVrchatAvatarModerationsGet: (actingUserId: OwnerId | null) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
-            'app__vrchat_avatar_moderations_get'
+            'app__vrchat_avatar_moderations_get',
+            { actingUserId }
         ),
     appVrchatAvatarModerationSend: (input: VrchatAvatarModerationInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
@@ -2575,6 +2073,12 @@ export const commands = {
             'app__vrchat_tools_invite_messages_get',
             { input }
         ),
+    /**
+     *  我提交的举报记录（纯读）。
+     *
+     *  `actingUserId` 为 Some(其他已保存账号) 时查询主体强制为该账号（`currentUserId`
+     *  忽略）并用它的隔离客户端执行；缺省 / 空 / 同会话账号 = 主会话。
+     */
     appVrchatToolsModerationReportsGet: (
         input: VrchatToolsModerationReportsInput
     ) =>
@@ -2587,6 +2091,12 @@ export const commands = {
             'app__vrchat_tools_user_note_save',
             { input }
         ),
+    /**
+     *  举报用户（写操作）。
+     *
+     *  `actingUserId` 为 Some(其他已保存账号) 时以该账号身份提交（隔离客户端，
+     *  401/403 → 「该账号凭据已过期，请重新登录」）；缺省 / 空 / 同会话账号 = 主会话。
+     */
     appVrchatToolsUserReport: (input: VrchatToolsUserReportInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>(
             'app__vrchat_tools_user_report',
@@ -2645,6 +2155,14 @@ export const commands = {
             'app__vrchat_current_user_update',
             { input }
         ),
+    /**
+     *  读取用户资料（`GET users/{id}`）。
+     *
+     *  `actingUserId` 缺省 / 空 / 与活跃账号相同 → 主会话的 user query cache 路径
+     *  （与本改动之前完全一致，零回归）；其他已保存账号 → 该账号隔离客户端
+     *  （独立 cookie jar + 该账号 endpoint，凭据过期返回「该账号凭据已过期，请重新登录」）。
+     *  多账号聚合 / 聚焦副号时，好友资料卡的远端档案要靠它拿对账号视角。
+     */
     appVrchatUserGet: (input: VrchatUserInput) =>
         __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_user_get', {
             input
@@ -2778,6 +2296,550 @@ export const commands = {
         __TAURI_INVOKE<HttpApiExecuteResponse>('app__vrchat_world_unpublish', {
             input
         }),
+    appCommunityThemeStateGet: () =>
+        __TAURI_INVOKE<CommunityThemeProjection>(
+            'app__community_theme_state_get'
+        ),
+    appCommunityThemeCatalogGet: () =>
+        __TAURI_INVOKE<CommunityThemeCatalog>(
+            'app__community_theme_catalog_get'
+        ),
+    appCommunityThemeStatsGet: () =>
+        __TAURI_INVOKE<{ [key in string]: CommunityThemeStatsEntry }>(
+            'app__community_theme_stats_get'
+        ),
+    appCommunityThemeConfigure: (input: CommunityThemeConfigureInput) =>
+        __TAURI_INVOKE<CommunityThemeProjection>(
+            'app__community_theme_configure',
+            { input }
+        ),
+    appCommunityThemeInstallReport: (themeId: string) =>
+        __TAURI_INVOKE<boolean>('app__community_theme_install_report', {
+            themeId
+        }),
+    appWebhookSendTest: (
+        url: string,
+        format: NotificationWebhookFormat,
+        fields: string
+    ) =>
+        __TAURI_INVOKE<WebhookDeliveryOutcome>('app__webhook_send_test', {
+            url,
+            format,
+            fields
+        }),
+    appWebhookDeliverySnapshotGet: () =>
+        __TAURI_INVOKE<WebhookDeliverySnapshot>(
+            'app__webhook_delivery_snapshot_get'
+        ),
+    appProfileRestoreRequest: (expectedSha256: string) =>
+        __TAURI_INVOKE<ProfileRestoreValidationOutcome>(
+            'app__profile_restore_request',
+            { expectedSha256 }
+        ),
+    appDatabaseUpgradePreflight: () =>
+        __TAURI_INVOKE<DatabaseUpgradePreflight>(
+            'app__database_upgrade_preflight'
+        ),
+    appDatabaseUpgradeRun: () =>
+        __TAURI_INVOKE<DatabaseUpgradeRunResult>('app__database_upgrade_run'),
+    appDatabaseUpgradeProgress: () =>
+        __TAURI_INVOKE<DatabaseUpgradeProgress>(
+            'app__database_upgrade_progress'
+        ),
+    appDatabaseUpgradeRetry: () =>
+        __TAURI_INVOKE<DatabaseUpgradeRunResult>('app__database_upgrade_retry'),
+    appDatabaseUpgradeFailureLogPath: () =>
+        __TAURI_INVOKE<string>('app__database_upgrade_failure_log_path'),
+    appDatabaseUpgradeStartFresh: () =>
+        __TAURI_INVOKE<string>('app__database_upgrade_start_fresh'),
+    assetBundleGetVrchatCacheFullLocation: (
+        fileId: string,
+        fileVersion: number,
+        variant: string,
+        variantVersion: number
+    ) =>
+        __TAURI_INVOKE<string>('asset_bundle__get_vrchat_cache_full_location', {
+            fileId,
+            fileVersion,
+            variant,
+            variantVersion
+        }),
+    assetBundleCheckVrchatCache: (
+        fileId: string,
+        fileVersion: number,
+        variant: string,
+        variantVersion: number
+    ) =>
+        __TAURI_INVOKE<CacheCheckResult>('asset_bundle__check_vrchat_cache', {
+            fileId,
+            fileVersion,
+            variant,
+            variantVersion
+        }),
+    assetBundleDeleteCache: (
+        fileId: string,
+        fileVersion: number,
+        variant: string,
+        variantVersion: number
+    ) =>
+        __TAURI_INVOKE<null>('asset_bundle__delete_cache', {
+            fileId,
+            fileVersion,
+            variant,
+            variantVersion
+        }),
+    assetBundleDeleteAllCache: () =>
+        __TAURI_INVOKE<null>('asset_bundle__delete_all_cache'),
+    assetBundleSweepCacheToSize: (maxSizeBytes: number) =>
+        __TAURI_INVOKE<string[]>('asset_bundle__sweep_cache_to_size', {
+            maxSizeBytes
+        }),
+    assetBundleGetCacheSize: () =>
+        __TAURI_INVOKE<number>('asset_bundle__get_cache_size'),
+    logWatcherGetCurrentLocation: () =>
+        __TAURI_INVOKE<LogLocationSnapshot | null>(
+            'log_watcher__get_current_location'
+        ),
+    appIsGameRunning: () => __TAURI_INVOKE<boolean>('app__is_game_running'),
+    appCheckGameLaunchProfile: (launchArguments: string) =>
+        __TAURI_INVOKE<LaunchProfileCheck>('app__check_game_launch_profile', {
+            launchArguments
+        }),
+    appStartGame: (launchArguments: string) =>
+        __TAURI_INVOKE<boolean>('app__start_game', { launchArguments }),
+    appStartGameFromPath: (path: string, launchArguments: string) =>
+        __TAURI_INVOKE<boolean>('app__start_game_from_path', {
+            path,
+            launchArguments
+        }),
+    appHostTtsVoices: () => __TAURI_INVOKE<TtsVoice[]>('app__host_tts_voices'),
+    appHostTtsSpeak: (text: string, voiceId: string | null, volume: number) =>
+        __TAURI_INVOKE<null>('app__host_tts_speak', { text, voiceId, volume }),
+    appGameIsolationSet: (enabled: boolean) =>
+        __TAURI_INVOKE<GameIsolationSnapshot>('app__game_isolation_set', {
+            enabled
+        }),
+    appChatboxEditorStateGet: () =>
+        __TAURI_INVOKE<ChatboxEditorState>('app__chatbox_editor_state_get'),
+    appChatboxConfigSet: (config: ChatboxConfig) =>
+        __TAURI_INVOKE<ChatboxConfig>('app__chatbox_config_set', { config }),
+    appChatboxEnabledSet: (enabled: boolean) =>
+        __TAURI_INVOKE<ChatboxConfig>('app__chatbox_enabled_set', { enabled }),
+    appChatboxStatusEnabledSet: (enabled: boolean) =>
+        __TAURI_INVOKE<ChatboxConfig>('app__chatbox_status_enabled_set', {
+            enabled
+        }),
+    appChatboxPageEnabledSet: (pageId: string, enabled: boolean) =>
+        __TAURI_INVOKE<ChatboxConfig>('app__chatbox_page_enabled_set', {
+            pageId,
+            enabled
+        }),
+    appChatboxStatusGet: () =>
+        __TAURI_INVOKE<ChatboxStatus | null>('app__chatbox_status_get'),
+    appChatboxPreviewingSet: (previewing: boolean) =>
+        __TAURI_INVOKE<void>('app__chatbox_previewing_set', { previewing }),
+    appChatboxSend: (text: string) =>
+        __TAURI_INVOKE<ChatboxSendOutcome>('app__chatbox_send', { text }),
+    appChatboxAfkSet: (afk: boolean) =>
+        __TAURI_INVOKE<void>('app__chatbox_afk_set', { afk }),
+    appChatboxTypingSet: (typing: boolean) =>
+        __TAURI_INVOKE<void>('app__chatbox_typing_set', { typing }),
+    appChatboxSamplesRender: (lines: ChatboxLinePreviewInput[]) =>
+        __TAURI_INVOKE<string[]>('app__chatbox_samples_render', { lines }),
+    appHeartRateStatusGet: () =>
+        __TAURI_INVOKE<HeartRateStatus>('app__heart_rate_status_get'),
+    appHeartRateConnectedSet: (connected: boolean) =>
+        __TAURI_INVOKE<HeartRateStatus>('app__heart_rate_connected_set', {
+            connected
+        }),
+    appHeartRateSendParametersSet: (sendParameters: boolean) =>
+        __TAURI_INVOKE<HeartRateStatus>('app__heart_rate_send_parameters_set', {
+            sendParameters
+        }),
+    appHeartRateParametersGet: () =>
+        __TAURI_INVOKE<HeartRateParametersEditor>(
+            'app__heart_rate_parameters_get'
+        ),
+    appHeartRateParametersSet: (parameters: HeartRateParameters) =>
+        __TAURI_INVOKE<HeartRateParameters>('app__heart_rate_parameters_set', {
+            parameters
+        }),
+    appStartBackgroundMode: () =>
+        __TAURI_INVOKE<BackendRuntimeSnapshot>('app__start_background_mode'),
+    appEnsureMainWindow: () => __TAURI_INVOKE<null>('app__ensure_main_window'),
+    appPrivacyLockSetupRequestTake: () =>
+        __TAURI_INVOKE<boolean>('app__privacy_lock_setup_request_take'),
+    appPrivacyLockEngage: () =>
+        __TAURI_INVOKE<PrivacyLockOutcome>('app__privacy_lock_engage'),
+    appPrivacyLockUnlock: (password: string) =>
+        __TAURI_INVOKE<PrivacyLockOutcome>('app__privacy_lock_unlock', {
+            password
+        }),
+    appPrivacyLockPasswordSet: (password: string) =>
+        __TAURI_INVOKE<PrivacyLockOutcome>('app__privacy_lock_password_set', {
+            password
+        }),
+    appPrivacyLockPasswordChange: (
+        currentPassword: string,
+        newPassword: string
+    ) =>
+        __TAURI_INVOKE<PrivacyLockOutcome>(
+            'app__privacy_lock_password_change',
+            { currentPassword, newPassword }
+        ),
+    appPrivacyLockPasswordClear: (accountPassword: string) =>
+        __TAURI_INVOKE<PrivacyLockOutcome>('app__privacy_lock_password_clear', {
+            accountPassword
+        }),
+    appPrivacyLockDeviceVerifyStart: () =>
+        __TAURI_INVOKE<PrivacyLockDeviceStart>(
+            'app__privacy_lock_device_verify_start'
+        ),
+    appPrivacyLockDeviceVerifyWait: (attemptId: string) =>
+        __TAURI_INVOKE<PrivacyLockOutcome>(
+            'app__privacy_lock_device_verify_wait',
+            { attemptId }
+        ),
+    appPrivacyLockDeviceVerifyCancel: () =>
+        __TAURI_INVOKE<void>('app__privacy_lock_device_verify_cancel'),
+    appDrainPendingDeepLinks: () =>
+        __TAURI_INVOKE<DeepLinkAction[]>('app__drain_pending_deep_links'),
+    appTakePendingDesktopNotificationActivation: () =>
+        __TAURI_INVOKE<DesktopNotificationActivation | null>(
+            'app__take_pending_desktop_notification_activation'
+        ),
+    appDeepLinkRegistrationStatus: () =>
+        __TAURI_INVOKE<boolean | null>('app__deep_link_registration_status'),
+    appDeepLinkRegistrationRepair: () =>
+        __TAURI_INVOKE<boolean | null>('app__deep_link_registration_repair'),
+    appFeedLoggerSettingsGet: () =>
+        __TAURI_INVOKE<FeedLoggerSettingsView>('app__feed_logger_settings_get'),
+    appFeedLoggerSettingsSave: (address: string, password: string) =>
+        __TAURI_INVOKE<FeedLoggerProbe>('app__feed_logger_settings_save', {
+            address,
+            password
+        }),
+    appFeedLoggerSettingsClear: () =>
+        __TAURI_INVOKE<null>('app__feed_logger_settings_clear'),
+    appFeedLoggerStatus: () =>
+        __TAURI_INVOKE<FeedLoggerProbe>('app__feed_logger_status'),
+    appFeedLoggerBackfillHistory: () =>
+        __TAURI_INVOKE<FeedLoggerBackfillHistory>(
+            'app__feed_logger_backfill_history'
+        ),
+    appFeedLoggerPushCredentials: (
+        username: string,
+        password: string,
+        savePassword: boolean
+    ) =>
+        __TAURI_INVOKE<FeedLoggerSession>('app__feed_logger_push_credentials', {
+            username,
+            password,
+            savePassword
+        }),
+    appFeedLoggerPushSavedCredentials: (savePassword: boolean) =>
+        __TAURI_INVOKE<FeedLoggerSession>(
+            'app__feed_logger_push_saved_credentials',
+            { savePassword }
+        ),
+    appFeedLoggerStartDeviceLogin: () =>
+        __TAURI_INVOKE<FeedLoggerDeviceLogin>(
+            'app__feed_logger_start_device_login'
+        ),
+    appFeedLoggerCancelDeviceLogin: () =>
+        __TAURI_INVOKE<null>('app__feed_logger_cancel_device_login'),
+    appFeedLoggerSubmitTwoFactor: (method: string, code: string) =>
+        __TAURI_INVOKE<FeedLoggerSession>(
+            'app__feed_logger_submit_two_factor',
+            { method, code }
+        ),
+    appFeedLoggerSetWebhook: (
+        url: string | null,
+        format: FeedLoggerWebhookFormat
+    ) => __TAURI_INVOKE<null>('app__feed_logger_set_webhook', { url, format }),
+    appFeedLoggerTestWebhook: () =>
+        __TAURI_INVOKE<null>('app__feed_logger_test_webhook'),
+    appFeedLoggerUnpair: () => __TAURI_INVOKE<null>('app__feed_logger_unpair'),
+    appFeedLoggerSync: () =>
+        __TAURI_INVOKE<FeedLoggerSyncReport>('app__feed_logger_sync'),
+    appMcpServerStatus: () =>
+        __TAURI_INVOKE<McpServerStatus>('app__mcp_server_status'),
+    appMcpServerSetEnabled: (enabled: boolean) =>
+        __TAURI_INVOKE<McpServerStatus>('app__mcp_server_set_enabled', {
+            enabled
+        }),
+    appMcpServerSetAllowVrchatWrites: (enabled: boolean) =>
+        __TAURI_INVOKE<McpServerStatus>(
+            'app__mcp_server_set_allow_vrchat_writes',
+            { enabled }
+        ),
+    appMcpServerSetAllowLanConnections: (enabled: boolean) =>
+        __TAURI_INVOKE<McpServerStatus>(
+            'app__mcp_server_set_allow_lan_connections',
+            { enabled }
+        ),
+    appMcpServerSetPort: (port: number) =>
+        __TAURI_INVOKE<McpServerStatus>('app__mcp_server_set_port', { port }),
+    appMcpServerOpenClientInstall: (client: McpInstallClient) =>
+        __TAURI_INVOKE<null>('app__mcp_server_open_client_install', { client }),
+    appMcpServerRotateToken: () =>
+        __TAURI_INVOKE<McpServerStatus>('app__mcp_server_rotate_token'),
+    appIntegrationApiStatus: () =>
+        __TAURI_INVOKE<IntegrationApiStatus>('app__integration_api_status'),
+    appIntegrationApiSetEnabled: (enabled: boolean) =>
+        __TAURI_INVOKE<IntegrationApiStatus>(
+            'app__integration_api_set_enabled',
+            { enabled }
+        ),
+    appIntegrationApiSetPort: (port: number) =>
+        __TAURI_INVOKE<IntegrationApiStatus>('app__integration_api_set_port', {
+            port
+        }),
+    appIntegrationApiSetAllowLanConnections: (enabled: boolean) =>
+        __TAURI_INVOKE<IntegrationApiStatus>(
+            'app__integration_api_set_allow_lan_connections',
+            { enabled }
+        ),
+    appIntegrationApiRotateToken: () =>
+        __TAURI_INVOKE<IntegrationApiStatus>(
+            'app__integration_api_rotate_token'
+        ),
+    appAssistantSendMessage: (
+        sessionId: string | null,
+        text: string,
+        locale: string | null
+    ) =>
+        __TAURI_INVOKE<SendResult>('app__assistant_send_message', {
+            sessionId,
+            text,
+            locale
+        }),
+    appAssistantCancel: (sessionId: string) =>
+        __TAURI_INVOKE<null>('app__assistant_cancel', { sessionId }),
+    appAssistantAnswerChoice: (
+        sessionId: string,
+        choiceId: string,
+        userId: string | null
+    ) =>
+        __TAURI_INVOKE<null>('app__assistant_answer_choice', {
+            sessionId,
+            choiceId,
+            userId
+        }),
+    appAssistantAnswerApproval: (
+        sessionId: string,
+        approvalId: string,
+        approved: boolean
+    ) =>
+        __TAURI_INVOKE<null>('app__assistant_answer_approval', {
+            sessionId,
+            approvalId,
+            approved
+        }),
+    appAssistantListSessions: () =>
+        __TAURI_INVOKE<SessionSummary[]>('app__assistant_list_sessions'),
+    appAssistantGetSession: (sessionId: string) =>
+        __TAURI_INVOKE<Session | null>('app__assistant_get_session', {
+            sessionId
+        }),
+    appAssistantNewSession: () =>
+        __TAURI_INVOKE<Session>('app__assistant_new_session'),
+    appAssistantDeleteSession: (sessionId: string) =>
+        __TAURI_INVOKE<null>('app__assistant_delete_session', { sessionId }),
+    appAssistantRenameSession: (sessionId: string, title: string) =>
+        __TAURI_INVOKE<null>('app__assistant_rename_session', {
+            sessionId,
+            title
+        }),
+    appAssistantSetSessionPinned: (sessionId: string, pinned: boolean) =>
+        __TAURI_INVOKE<null>('app__assistant_set_session_pinned', {
+            sessionId,
+            pinned
+        }),
+    appAssistantSetPanelOpen: (sessionId: string, open: boolean) =>
+        __TAURI_INVOKE<null>('app__assistant_set_panel_open', {
+            sessionId,
+            open
+        }),
+    appAssistantRuntimeStatus: () =>
+        __TAURI_INVOKE<AssistantRuntimeStatus>('app__assistant_runtime_status'),
+    appAssistantSetSessionRuntime: (
+        sessionId: string,
+        endpointId: string | null,
+        model: string | null,
+        playbookMode: PlaybookMode
+    ) =>
+        __TAURI_INVOKE<Session>('app__assistant_set_session_runtime', {
+            sessionId,
+            endpointId,
+            model,
+            playbookMode
+        }),
+    appAssistantSetDefaultRuntime: (
+        endpointId: string | null,
+        model: string | null,
+        playbookMode: PlaybookMode
+    ) =>
+        __TAURI_INVOKE<AssistantRuntimeSelection>(
+            'app__assistant_set_default_runtime',
+            { endpointId, model, playbookMode }
+        ),
+    appLlmEndpointFollowCustomProxy: () =>
+        __TAURI_INVOKE<boolean>('app__llm_endpoint_follow_custom_proxy'),
+    appLlmEndpointSetFollowCustomProxy: (enabled: boolean) =>
+        __TAURI_INVOKE<boolean>('app__llm_endpoint_set_follow_custom_proxy', {
+            enabled
+        }),
+    appLlmEndpointList: () =>
+        __TAURI_INVOKE<LlmEndpointDto[]>('app__llm_endpoint_list'),
+    appLlmEndpointUpsert: (input: LlmEndpointUpsertInput) =>
+        __TAURI_INVOKE<LlmEndpointDto>('app__llm_endpoint_upsert', { input }),
+    appLlmEndpointDelete: (id: string) =>
+        __TAURI_INVOKE<null>('app__llm_endpoint_delete', { id }),
+    appLlmEndpointDetectModels: (input: LlmEndpointDetectModelsInput) =>
+        __TAURI_INVOKE<LlmEndpointDetectModelsResult>(
+            'app__llm_endpoint_detect_models',
+            { input }
+        ),
+    appAssistantReasoningEffort: () =>
+        __TAURI_INVOKE<string>('app__assistant_reasoning_effort'),
+    appAssistantSetReasoningEffort: (effort: string) =>
+        __TAURI_INVOKE<string>('app__assistant_set_reasoning_effort', {
+            effort
+        }),
+    appDesktopWidgetEnabledSet: (enabled: boolean) =>
+        __TAURI_INVOKE<DesktopWidgetSnapshot>(
+            'app__desktop_widget_enabled_set',
+            { enabled }
+        ),
+    appDesktopWidgetPinnedToggle: () =>
+        __TAURI_INVOKE<DesktopWidgetSnapshot>(
+            'app__desktop_widget_pinned_toggle'
+        ),
+    appDesktopWidgetClickThroughToggle: () =>
+        __TAURI_INVOKE<DesktopWidgetSnapshot>(
+            'app__desktop_widget_click_through_toggle'
+        ),
+    appDesktopWidgetShow: () =>
+        __TAURI_INVOKE<void>('app__desktop_widget_show'),
+    appVrOverlayEnabledSet: (enabled: boolean) =>
+        __TAURI_INVOKE<VrOverlayRuntimeSnapshot>(
+            'app__vr_overlay_enabled_set',
+            { enabled }
+        ),
+    appVrOverlayTestModeSet: (testMode: boolean) =>
+        __TAURI_INVOKE<VrOverlayRuntimeSnapshot>(
+            'app__vr_overlay_test_mode_set',
+            { testMode }
+        ),
+    /**  读取手腕 overlay 背景开关（机器级，不支持 acting）。 */
+    appVrOverlayBackgroundGet: () =>
+        __TAURI_INVOKE<VrOverlayWristBackgroundSnapshot>(
+            'app__vr_overlay_background_get'
+        ),
+    /**
+     *  写入手腕 overlay 背景开关（机器级，不支持 acting）。
+     *
+     *  写入后 `config_set_values` 会标记 overlay 配置脏，运行中的 overlay 在下一
+     *  帧生效，无需重启。
+     */
+    appVrOverlayBackgroundSet: (enabled: boolean) =>
+        __TAURI_INVOKE<VrOverlayWristBackgroundSnapshot>(
+            'app__vr_overlay_background_set',
+            { enabled }
+        ),
+    appRegistryBackupList: () =>
+        __TAURI_INVOKE<RegistryBackupSnapshot[]>('app__registry_backup_list'),
+    appRegistryBackupCreate: (name: string) =>
+        __TAURI_INVOKE<RegistryBackupSnapshot[]>(
+            'app__registry_backup_create',
+            { name }
+        ),
+    appRegistryBackupRestore: (key: string) =>
+        __TAURI_INVOKE<RegistryBackupSnapshot>('app__registry_backup_restore', {
+            key
+        }),
+    appRegistryBackupDelete: (key: string) =>
+        __TAURI_INVOKE<RegistryBackupSnapshot[]>(
+            'app__registry_backup_delete',
+            { key }
+        ),
+    appRegistryBackupExportToFile: (key: string) =>
+        __TAURI_INVOKE<string>('app__registry_backup_export_to_file', { key }),
+    appRegistryBackupImportFromFile: () =>
+        __TAURI_INVOKE<boolean>('app__registry_backup_import_from_file'),
+    appRegistryBackupMaintenanceRun: (reason: string) =>
+        __TAURI_INVOKE<RegistryBackupMaintenanceResult>(
+            'app__registry_backup_maintenance_run',
+            { reason }
+        ),
+    appRegistryBackupRestorePromptAcknowledge: (backupDate: string) =>
+        __TAURI_INVOKE<string>(
+            'app__registry_backup_restore_prompt_acknowledge',
+            { backupDate }
+        ),
+    appGameLogImportSelectFiles: () =>
+        __TAURI_INVOKE<GameLogImportFile[]>(
+            'app__game_log_import_select_files'
+        ),
+    appGameLogImport: (paths: string[], consent: GameLogImportConsent) =>
+        __TAURI_INVOKE<GameLogImportFile[]>('app__game_log_import', {
+            paths,
+            consent
+        }),
+    appGameLogPersistenceSetDisabled: (disabled: boolean) =>
+        __TAURI_INVOKE<null>('app__game_log_persistence_set_disabled', {
+            disabled
+        }),
+    appAnnualRecapView: (input: AnnualRecapInput) =>
+        __TAURI_INVOKE<AnnualRecapView | null>('app__annual_recap_view', {
+            input
+        }),
+    appAnnualRecapPhoto: (path: string) =>
+        __TAURI_INVOKE<string>('app__annual_recap_photo', { path }),
+    appAnnualRecapAudioPrepare: () =>
+        __TAURI_INVOKE<AnnualRecapAudio>('app__annual_recap_audio_prepare'),
+    appStartupBootstrapSnapshotGet: () =>
+        __TAURI_INVOKE<StartupBootstrapSnapshot>(
+            'app__startup_bootstrap_snapshot_get'
+        ),
+    appListSystemFonts: () =>
+        __TAURI_INVOKE<string[]>('app__list_system_fonts'),
+    appGetAppDataDirState: () =>
+        __TAURI_INVOKE<AppDataDirState>('app__get_app_data_dir_state'),
+    appPlanDataDirMigration: (path: string) =>
+        __TAURI_INVOKE<DataDirMigrationPlan>('app__plan_data_dir_migration', {
+            path
+        }),
+    appRequestDataDirMigration: (path: string, mode: DataDirMigrationMode) =>
+        __TAURI_INVOKE<DataDirMigrationActionOutcome>(
+            'app__request_data_dir_migration',
+            { path, mode }
+        ),
+    appCancelDataDirMigration: () =>
+        __TAURI_INVOKE<DataDirMigrationActionOutcome>(
+            'app__cancel_data_dir_migration'
+        ),
+    appDataDirMigrationCurrentStatus: () =>
+        __TAURI_INVOKE<DataDirMigrationStatus>(
+            'app__data_dir_migration_current_status'
+        ),
+    appTakeDataDirMigrationResult: () =>
+        __TAURI_INVOKE<DataDirMigrationResult | null>(
+            'app__take_data_dir_migration_result'
+        ),
+    appCleanupMigratedDataDir: () =>
+        __TAURI_INVOKE<DataDirCleanupReport | null>(
+            'app__cleanup_migrated_data_dir'
+        ),
+    appDismissDataDirCleanup: () =>
+        __TAURI_INVOKE<null>('app__dismiss_data_dir_cleanup'),
+    appMarkDataDirCleanupPrompted: (promptedAt: string) =>
+        __TAURI_INVOKE<null>('app__mark_data_dir_cleanup_prompted', {
+            promptedAt
+        }),
+    appRuntimeDiscordReconcileRequest: () =>
+        __TAURI_INVOKE<number>('app__runtime_discord_reconcile_request'),
     appOpenLink: (url: string) =>
         __TAURI_INVOKE<null>('app__open_link', { url }),
     appOpenDiscordProfile: (discordId: string) =>
@@ -2856,27 +2918,6 @@ export const commands = {
         __TAURI_INVOKE<BackgroundImageProjection>(
             'app__background_image_refresh'
         ),
-    appCommunityThemeStateGet: () =>
-        __TAURI_INVOKE<CommunityThemeProjection>(
-            'app__community_theme_state_get'
-        ),
-    appCommunityThemeCatalogGet: () =>
-        __TAURI_INVOKE<CommunityThemeCatalog>(
-            'app__community_theme_catalog_get'
-        ),
-    appCommunityThemeStatsGet: () =>
-        __TAURI_INVOKE<{ [key in string]: CommunityThemeStatsEntry }>(
-            'app__community_theme_stats_get'
-        ),
-    appCommunityThemeConfigure: (input: CommunityThemeConfigureInput) =>
-        __TAURI_INVOKE<CommunityThemeProjection>(
-            'app__community_theme_configure',
-            { input }
-        ),
-    appCommunityThemeInstallReport: (themeId: string) =>
-        __TAURI_INVOKE<boolean>('app__community_theme_install_report', {
-            themeId
-        }),
     appOpenFileSelectorDialog: (
         defaultPath: string | null,
         defaultExt: string | null,
@@ -3071,20 +3112,6 @@ export const commands = {
             image,
             playSound
         }),
-    appWebhookSendTest: (
-        url: string,
-        format: NotificationWebhookFormat,
-        fields: string
-    ) =>
-        __TAURI_INVOKE<WebhookDeliveryOutcome>('app__webhook_send_test', {
-            url,
-            format,
-            fields
-        }),
-    appWebhookDeliverySnapshotGet: () =>
-        __TAURI_INVOKE<WebhookDeliverySnapshot>(
-            'app__webhook_delivery_snapshot_get'
-        ),
     appAuthFailureNotificationShow: (reason: string | null) =>
         __TAURI_INVOKE<null>('app__auth_failure_notification_show', { reason }),
     appGetVrchatUserModeration: (currentUserId: string, userId: string) =>
@@ -3333,7 +3360,104 @@ export const commands = {
             ugcFolderPath,
             monthFolder,
             fileName
-        })
+        }),
+    /**
+     *  用系统浏览器打开 http(s) 外链（安卓 `Intent.ACTION_VIEW`）。
+     *
+     *  取代桌面专属的 `app__open_link`（那条走 `open` crate，安卓不存在）。
+     *  只接受 http / https：`tel:` / `mailto:` / `vrcx-dlc0:` 这类 scheme 交给专门的
+     *  深链 / 分享路径，避免被当成外链乱开。
+     */
+    appOpenLinkMobile: (url: string) =>
+        __TAURI_INVOKE<null>('app__open_link_mobile', { url }),
+    /**
+     *  取走「用户点了系统通知」留下的路由目标（没有则 `None`）。
+     *
+     *  与桌面的 `app__take_pending_desktop_notification_activation` 同一语义：前端
+     *  启动 / 收到 `mobileNotificationActivation` 事件后拉取，按 `ownerUserId` +
+     *  `target.kind` 跳到对应用户、群组或实例。
+     */
+    appMobileNotificationActivationTake: () =>
+        __TAURI_INVOKE<MobileNotificationActivation | null>(
+            'app__mobile_notification_activation_take'
+        ),
+    /**
+     *  移动端同步状态（前后台暂停态 + 最近一次前后台切换 / 补拉时间）。
+     *
+     *  前端「上次同步时间」可以直接用这里的 `lastCatchUpAt`；单个账号的数据新鲜度
+     *  仍看 `app__account_overview_list` 的 `lastSyncedAt`。
+     */
+    appMobileSyncStatusGet: () =>
+        __TAURI_INVOKE<MobileSyncStatus>('app__mobile_sync_status_get'),
+    /**
+     *  单账号同步档位：`realtime`（轮询 + 常驻实时连接）/ `polling`（仅定时轮询，
+     *  安卓省电默认）/ `off`（完全停用，历史数据仍可读）。
+     *
+     *  桌面只有「在线 / 停用」两档（`app__account_realtime_settings_*`），安卓多一档
+     *  「仅轮询」（configs 键缺失），所以单独开一条命令面，不改桌面契约。
+     */
+    appMobileAccountSyncModeGet: (ownerUserId: string) =>
+        __TAURI_INVOKE<string>('app__mobile_account_sync_mode_get', {
+            ownerUserId
+        }),
+    /**
+     *  写单账号同步档位并即时生效；返回落库后的档位。
+     *
+     *  未知档位直接报错（不静默兜底成某个档位——用户看到的档位必须和落库一致）。
+     */
+    appMobileAccountSyncModeSet: (ownerUserId: string, mode: string) =>
+        __TAURI_INVOKE<string>('app__mobile_account_sync_mode_set', {
+            ownerUserId,
+            mode
+        }),
+    /**
+     *  选择一份桌面导出的 `.sqlite3` 并做只读巡检。
+     *
+     *  返回 `null` 表示用户取消了选择。拒绝导入（损坏 / 非本应用库 / 版本更新）不是
+     *  命令错误：返回完整巡检结果 + `rejectedReason`，让前端能显示具体原因。
+     */
+    appMobileImportInspect: () =>
+        __TAURI_INVOKE<MobileImportInspection | null>(
+            'app__mobile_import_inspect'
+        ),
+    /**
+     *  把已巡检的副本落盘成当前库。
+     *
+     *  `expected_sha256`：`inspect` 返回的 `stagedSha256`，回传后会在替换前重新核对；
+     *  `overwrite_existing_accounts`：本地已有同名账号时是否继续（默认拒绝并要求前端确认）。
+     */
+    appMobileImportApply: (
+        expectedSha256: string | null,
+        overwriteExistingAccounts: boolean | null
+    ) =>
+        __TAURI_INVOKE<MobileImportApplyResult>('app__mobile_import_apply', {
+            expectedSha256,
+            overwriteExistingAccounts
+        }),
+    /**
+     *  拉清单、认版本。`recognized: false` 是正常返回（不是命令错误）：前端要显示
+     *  「认不出发布清单」，而不是「已是最新」。
+     */
+    appMobileUpdateCheck: (manifestUrl: string | null) =>
+        __TAURI_INVOKE<MobileUpdateCheckResult>('app__mobile_update_check', {
+            manifestUrl
+        }),
+    /**  下载并校验新 APK（重新拉清单，不信任渲染层传来的 URL / 摘要）。 */
+    appMobileUpdateDownload: (manifestUrl: string | null) =>
+        __TAURI_INVOKE<MobileUpdateDownloadResult>(
+            'app__mobile_update_download',
+            { manifestUrl }
+        ),
+    /**  取消正在进行的下载。半截文件由下载任务自己删除。 */
+    appMobileUpdateCancel: () =>
+        __TAURI_INVOKE<boolean>('app__mobile_update_cancel'),
+    /**
+     *  拉起系统安装器安装已下载并校验过的 APK。
+     *
+     *  JNI 调用要等 UI 线程回包（最多 15 秒），放到阻塞线程池执行。
+     */
+    appMobileUpdateInstall: () =>
+        __TAURI_INVOKE<MobileUpdateInstallResult>('app__mobile_update_install')
 };
 
 /* Types */
@@ -3351,6 +3475,14 @@ export type AccountFriendEntry = {
     displayName: string;
     /**  名册头像 URL（缩略图尺寸）；空串表示该账号未记录过头像。 */
     avatarUrl: string;
+    /**
+     *  该账号名册里的好友序号（`{prefix}_friend_log_current.friend_number`，
+     *  与主窗口「好友序号」同一来源、同一语义：添加好友时分配，库值优先）。
+     *
+     *  0 表示这一行没有序号（旧库 / 尚未初始化），前端按「未知」处理，
+     *  不要当成第一个好友。
+     */
+    friendNumber: number;
     /**
      *  最后已知信任等级（`Trusted User` / `Known User` / `User` /
      *  `New User` / `Visitor`，与 VRChat 用户档案的 `trustLevel` 同一词表）。
@@ -4758,6 +4890,7 @@ export type BackendRuntimeCombinedSnapshot = {
     friendLocationTimes: FriendLocationTime[];
 };
 
+/**  桌面事件 payload 映射（桌面事件全集）。 */
 export type BackendRuntimeEventPayloadMap = {
     addGameLogEvent: RuntimeGameLogEventPayload;
     authenticatedSessionProjection: AuthenticatedSessionProjection;
@@ -5913,7 +6046,16 @@ export type FeedFilter =
     | 'Online'
     | 'Offline'
     | 'GroupChange'
-    | 'MutualFriend';
+    | 'MutualFriend'
+    /**
+     *  我的两个好友成为好友（VRCX_DLC 原版 mutualSyncCoordinator
+     *  `FriendshipStart` 语义）。serde 名与动态行 type 字面一致。
+     */
+    | 'MutualFriendshipStart'
+    /**  我的两个好友解除好友（`FriendshipEnd` 语义）。 */
+    | 'MutualFriendshipEnd'
+    /**  好友关闭共同好友展示（mutual 端点 403/404，`MutualOptOut` 语义）。 */
+    | 'MutualOptOut';
 
 export type FeedLatestQueryInput = {
     userId: string;
@@ -6095,6 +6237,52 @@ export type FeedLiveEntry =
           displayName: string;
           friendId: string;
           friendDisplayName: string;
+          ownerUserId?: string;
+      }
+    /**
+     *  我的两个好友 A、B 成为了好友（VRCX_DLC 原版 mutualSyncCoordinator
+     *  `FriendshipStart` 语义迁移）。
+     *
+     *  `user_id` / `friend_id` 是**按字典序规范化**后的一对（A < B），并非
+     *  「列表所有者 / 对方」：Start/End 在 UI 上是双方对称事件，(A,B) 与
+     *  (B,A) 必须落到同一个事件键才能当日去重。
+     */
+    | {
+          type: 'MutualFriendshipStart';
+          created_at: string;
+          userId: string;
+          displayName: string;
+          friendId: string;
+          friendDisplayName: string;
+          ownerUserId?: string;
+      }
+    /**
+     *  我的两个好友 A、B 解除了好友关系（`FriendshipEnd` 语义迁移）。
+     *
+     *  仅当双方 mutual 数据都新鲜且都不含对方边时才产出（双方确认解除），
+     *  字段语义与 [`Self::MutualFriendshipStart`] 一致（字典序规范化的一对）。
+     */
+    | {
+          type: 'MutualFriendshipEnd';
+          created_at: string;
+          userId: string;
+          displayName: string;
+          friendId: string;
+          friendDisplayName: string;
+          ownerUserId?: string;
+      }
+    /**
+     *  好友 A 关闭了「共同好友展示」（mutual 端点返回 403/404，
+     *  `MutualOptOut` 语义迁移）。
+     *
+     *  只有 A 一方：`user_id` / `display_name` 即 A。首次抓取就 403 时只记
+     *  meta、不产事件（从未见过非 opt-out 状态，不构成状态变化）。
+     */
+    | {
+          type: 'MutualOptOut';
+          created_at: string;
+          userId: string;
+          displayName: string;
           ownerUserId?: string;
       };
 
@@ -7497,7 +7685,12 @@ export type HostCapabilities = {
     screenshotCache: CapabilityStatus;
 };
 
-export type HostPlatform = 'windows' | 'linux' | 'macos' | 'unknown';
+export type HostPlatform =
+    | 'windows'
+    | 'linux'
+    | 'macos'
+    | 'android'
+    | 'unknown';
 
 export type HostSessionProjection = {
     isGameRunning: boolean;
@@ -8126,6 +8319,132 @@ export type Message = {
     createdAt: string;
     toolCall: ToolCallRecord | null;
     toolResult: ToolResultRecord | null;
+};
+
+/**  库里的一个账号（只给前端展示 userId / 显示名）。 */
+export type MobileImportAccount = {
+    userId: string;
+    displayName: string;
+};
+
+/**  本地已登录账号与导入账号重叠的条目。 */
+export type MobileImportAccountConflict = {
+    userId: string;
+    displayName: string;
+    localFriendCount: number;
+    importedFriendCount: number;
+};
+
+/**
+ *  [`app__mobile_import_apply`] 的返回。
+ *
+ *  `ok = false` 只出现在「有账号冲突、用户还没确认」这一种情况：此时没有动任何
+ *  文件，`conflicts` 非空，前端展示后带 `overwriteExistingAccounts = true` 再调一次。
+ */
+export type MobileImportApplyResult = {
+    ok: boolean;
+    importedAccounts: MobileImportAccount[];
+    /**  备份目录（`<app_data_dir>/import-backup/<时间戳>/`）；还没有库可备份时为 `null`。 */
+    backupPath: string | null;
+    notes: string[];
+    conflicts: MobileImportAccountConflict[];
+    /**  导入成功后必须重启应用才会打开新库。 */
+    requiresRestart: boolean;
+};
+
+/**  [`app__mobile_import_inspect`] 的返回。 */
+export type MobileImportInspection = {
+    fileName: string;
+    sizeBytes: number;
+    schemaVersion: number | null;
+    /**  桌面库记录的构建版本；当前桌面导出不一定写这个键，缺失为 `null`。 */
+    appVersion: string | null;
+    accounts: MobileImportAccount[];
+    tableCount: number;
+    integrityOk: boolean;
+    /**  库的 schema / 应用版本比本机新：不能导入（前端应禁用「导入」按钮）。 */
+    newerThanApp: boolean;
+    /**  桌面按机器码加密的字段（cookie / 密码）存在，手机上解不开、导入后会被忽略。 */
+    encryptedFieldsPresent: boolean;
+    /**  暂存副本的 sha256（十六进制小写）；确认导入时回传给 `apply` 做一致性校验。 */
+    stagedSha256: string;
+    /**  拒绝导入的原因（`null` 表示可以导入）。 */
+    rejectedReason: string | null;
+    /**  给用户看的提示（加密字段、需要重启等）。 */
+    notes: string[];
+};
+
+/**  一次通知点击（pending 队列的元素 / 前端事件的 payload）。 */
+export type MobileNotificationActivation = {
+    /**  通知所属账号（多账号下决定前端切到哪个账号的资料页）。 */
+    ownerUserId: string;
+    target: MobileNotificationTarget;
+};
+
+/**
+ *  通知点击后的目标（等价于桌面 `DesktopNotificationTarget`，但可序列化 +
+ *  能进 `specta` 类型表，安卓侧要把它塞进通知 `extra` 再读回来）。
+ */
+export type MobileNotificationTarget =
+    | { kind: 'openUserProfile'; userId: string }
+    | { kind: 'openGroupProfile'; groupId: string }
+    | { kind: 'openLocation'; location: string };
+
+export type MobileSyncStatus = {
+    /**  当前是否处于后台（暂停态）。 */
+    background: boolean;
+    /**  后台维护循环（12 个周期任务）是否暂停。 */
+    maintenanceSuspended: boolean;
+    /**  主实时 WS 是否暂停。 */
+    realtimeSuspended: boolean;
+    lastBackgroundAt: string | null;
+    lastForegroundAt: string | null;
+    lastCatchUpAt: string | null;
+};
+
+export type MobileUpdateCheckResult = {
+    /**
+     *  清单是否被认成「我们的安卓发行版」。`false` 时前端要显示 `recognizedReason`，
+     *  不能当成「没有更新」。
+     */
+    recognized: boolean;
+    recognizedReason: string | null;
+    updateAvailable: boolean;
+    currentVersion: string;
+    currentVersionCode: number;
+    manifestUrl: string;
+    manifest: MobileUpdateManifestInfo | null;
+    /**  设备 SDK（`Build.VERSION.SDK_INT`）；读不到为 `null`。 */
+    deviceSdk: number | null;
+    /**  清单 `minSdk` 与设备 SDK 的比较；任一侧缺失为 `null`。 */
+    minSdkSatisfied: boolean | null;
+};
+
+export type MobileUpdateDownloadResult = {
+    path: string;
+    sizeBytes: number;
+    sha256: string;
+    version: string;
+    versionCode: number;
+};
+
+export type MobileUpdateInstallResult = {
+    /**  系统安装器已经拉起。 */
+    started: boolean;
+    /**  缺少「安装未知应用」权限：Kotlin 侧已经打开系统设置页，用户授权后重试。 */
+    permissionRequired: boolean;
+    message: string | null;
+};
+
+/**  给前端的清单摘要（只含校验过的字段）。 */
+export type MobileUpdateManifestInfo = {
+    version: string;
+    versionCode: number;
+    url: string;
+    sha256: string;
+    minSdk: number | null;
+    notes: string | null;
+    publishedAt: string | null;
 };
 
 export type ModerationReportType = 'avatar' | 'group' | 'user' | 'world';
@@ -10045,6 +10364,8 @@ export type VrchatAvatarListByUserInput = {
 
 export type VrchatAvatarModerationInput = {
     avatarId?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatAvatarSaveInput = {
@@ -10749,6 +11070,11 @@ export type VrchatToolsModerationReportsInput = {
     offset?: number;
     closedOnly?: boolean;
     reportType?: ModerationReportType | null;
+    /**
+     *  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端
+     *  执行，且查询主体强制为该账号（`currentUserId` 忽略）。
+     */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatToolsUserNoteSaveInput = {
@@ -10761,6 +11087,8 @@ export type VrchatToolsUserReportInput = {
     category: string;
     reason: string;
     description?: string;
+    /**  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。 */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatUserInput = {
@@ -10768,6 +11096,13 @@ export type VrchatUserInput = {
     force?: boolean;
     dialog?: boolean;
     isFriend?: boolean | null;
+    /**
+     *  动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
+     *
+     *  只对 `app__vrchat_user_get` 生效（`app__vrchat_user_represented_group_get`
+     *  共用本结构但目前仍固定走主会话）。
+     */
+    actingUserId?: OwnerId | null;
 };
 
 export type VrchatUserProfileInput = {

@@ -269,6 +269,7 @@ fn query_feed_rows_page(
             && (search.starts_with("wrld_") || search.starts_with("grp_")));
     let recent_order_sql = format!("{created_at_expression} DESC, id DESC");
     let flags = feed_filter_flags(&query.filters, !instance_mode);
+    let mutual_type_filter = flags.mutual_type_filter();
     let mut selects = Vec::new();
 
     // 每个账号一个 scope：单账号模式仅一个分支且 owner_column 为 NULL；
@@ -341,7 +342,7 @@ fn query_feed_rows_page(
                     },
                 );
             }
-            if flags.mutual {
+            if flags.any_mutual() {
                 push_feed_select(
                     &mut selects,
                     scope,
@@ -350,7 +351,7 @@ fn query_feed_rows_page(
                     FeedSelectOptions {
                         source_rank: FEED_MUTUAL_SOURCE_RANK,
                         where_sql: &format!(
-                        "friend_id LIKE @instance_like ESCAPE '\\' {date_query} {user_scope_query}"
+                        "friend_id LIKE @instance_like ESCAPE '\\' {mutual_type_filter} {date_query} {user_scope_query}"
                     ),
                         cursor: cursor_spec,
                         order_sql: &recent_order_sql,
@@ -461,7 +462,7 @@ fn query_feed_rows_page(
                     },
                 );
             }
-            if flags.mutual {
+            if flags.any_mutual() {
                 push_feed_select(
                     &mut selects,
                     scope,
@@ -469,7 +470,9 @@ fn query_feed_rows_page(
                     FEED_MUTUAL_PROJECTION,
                     FeedSelectOptions {
                         source_rank: FEED_MUTUAL_SOURCE_RANK,
-                        where_sql: &format!("1=1 {date_query} {user_scope_query}"),
+                        where_sql: &format!(
+                            "1=1 {mutual_type_filter} {date_query} {user_scope_query}"
+                        ),
                         cursor: cursor_spec,
                         order_sql: &recent_order_sql,
                         created_at_expression,
@@ -601,7 +604,7 @@ fn query_feed_rows_page(
                 },
             );
             }
-            if flags.mutual {
+            if flags.any_mutual() {
                 push_feed_select(
                 &mut selects,
                 scope,
@@ -610,7 +613,7 @@ fn query_feed_rows_page(
                 FeedSelectOptions {
                     source_rank: FEED_MUTUAL_SOURCE_RANK,
                     where_sql: &format!(
-                        "(display_name LIKE @search_like ESCAPE '\\' OR friend_display_name LIKE @search_like ESCAPE '\\' OR friend_id LIKE @search_like ESCAPE '\\') {date_query} {user_scope_query}"
+                        "(display_name LIKE @search_like ESCAPE '\\' OR friend_display_name LIKE @search_like ESCAPE '\\' OR friend_id LIKE @search_like ESCAPE '\\') {mutual_type_filter} {date_query} {user_scope_query}"
                     ),
                     cursor: cursor_spec,
                     order_sql: &recent_order_sql,
@@ -857,7 +860,7 @@ const FEED_BIO_PROJECTION: &str = "id, 20 AS source_rank, created_at, user_id, d
 const FEED_AVATAR_PROJECTION: &str = "id, 30 AS source_rank, created_at, user_id, display_name, 'Avatar' AS type, NULL AS location, NULL AS world_name, NULL AS previous_location, NULL AS time, NULL AS group_name, NULL AS status, NULL AS status_description, NULL AS previous_status, NULL AS previous_status_description, NULL AS bio, NULL AS previous_bio, owner_id, avatar_name, current_avatar_image_url, current_avatar_thumbnail_image_url, previous_current_avatar_image_url, previous_current_avatar_thumbnail_image_url, NULL AS change_type, NULL AS friend_id, NULL AS friend_display_name";
 const FEED_ONLINE_OFFLINE_PROJECTION: &str = "id, 50 AS source_rank, created_at, user_id, display_name, type, location, world_name, NULL AS previous_location, time, group_name, NULL AS status, NULL AS status_description, NULL AS previous_status, NULL AS previous_status_description, NULL AS bio, NULL AS previous_bio, NULL AS owner_id, NULL AS avatar_name, NULL AS current_avatar_image_url, NULL AS current_avatar_thumbnail_image_url, NULL AS previous_current_avatar_image_url, NULL AS previous_current_avatar_thumbnail_image_url, NULL AS change_type, NULL AS friend_id, NULL AS friend_display_name";
 const FEED_GROUP_PROJECTION: &str = "id, 45 AS source_rank, created_at, user_id, display_name, 'GroupChange' AS type, group_id AS location, NULL AS world_name, NULL AS previous_location, NULL AS time, group_name, NULL AS status, NULL AS status_description, NULL AS previous_status, NULL AS previous_status_description, NULL AS bio, NULL AS previous_bio, NULL AS owner_id, NULL AS avatar_name, NULL AS current_avatar_image_url, NULL AS current_avatar_thumbnail_image_url, NULL AS previous_current_avatar_image_url, NULL AS previous_current_avatar_thumbnail_image_url, change_type, NULL AS friend_id, NULL AS friend_display_name";
-const FEED_MUTUAL_PROJECTION: &str = "id, 44 AS source_rank, created_at, user_id, display_name, 'MutualFriend' AS type, friend_id AS location, NULL AS world_name, NULL AS previous_location, NULL AS time, NULL AS group_name, NULL AS status, NULL AS status_description, NULL AS previous_status, NULL AS previous_status_description, NULL AS bio, NULL AS previous_bio, NULL AS owner_id, NULL AS avatar_name, NULL AS current_avatar_image_url, NULL AS current_avatar_thumbnail_image_url, NULL AS previous_current_avatar_image_url, NULL AS previous_current_avatar_thumbnail_image_url, NULL AS change_type, friend_id, friend_display_name";
+const FEED_MUTUAL_PROJECTION: &str = "id, 44 AS source_rank, created_at, user_id, display_name, COALESCE(NULLIF(type, ''), 'MutualFriend') AS type, friend_id AS location, NULL AS world_name, NULL AS previous_location, NULL AS time, NULL AS group_name, NULL AS status, NULL AS status_description, NULL AS previous_status, NULL AS previous_status_description, NULL AS bio, NULL AS previous_bio, NULL AS owner_id, NULL AS avatar_name, NULL AS current_avatar_image_url, NULL AS current_avatar_thumbnail_image_url, NULL AS previous_current_avatar_image_url, NULL AS previous_current_avatar_thumbnail_image_url, NULL AS change_type, friend_id, friend_display_name";
 
 struct FeedSelectOptions<'a> {
     source_rank: i64,
@@ -1048,28 +1051,70 @@ struct FeedFilterFlags {
     pub(crate) online: bool,
     pub(crate) offline: bool,
     pub(crate) group: bool,
-    pub(crate) mutual: bool,
+    /// 关注玩家与我的好友建立关系（MutualFriend）。
+    pub(crate) mutual_friend: bool,
+    /// 我的两个好友成为好友（MutualFriendshipStart）。
+    pub(crate) mutual_start: bool,
+    /// 我的两个好友解除好友（MutualFriendshipEnd）。
+    pub(crate) mutual_end: bool,
+    /// 好友关闭共同好友展示（MutualOptOut）。
+    pub(crate) mutual_opt_out: bool,
 }
 
-fn feed_filter_flags(filters: &[FeedFilter], include_profile: bool) -> FeedFilterFlags {
-    // 空过滤（默认视图）打开除共同好友外的全部类别：
-    // MutualFriend 只在被显式请求时才返回，避免 feed_mutual 行漏进默认视图
-    // （前端 Feed UI 不认这一类：没有 key、图标与详情分支）。
-    let mut flags = FeedFilterFlags {
-        gps: true,
-        status: include_profile,
-        bio: include_profile,
-        avatar: include_profile,
-        online: true,
-        offline: true,
-        group: true,
-        mutual: false,
-    };
-    if filters.is_empty() {
-        return flags;
+impl FeedFilterFlags {
+    /// 四类共同好友事件任一被请求：只有此时才 union `feed_mutual` 分支。
+    fn any_mutual(&self) -> bool {
+        self.mutual_friend || self.mutual_start || self.mutual_end || self.mutual_opt_out
     }
 
-    flags = FeedFilterFlags::default();
+    /// `feed_mutual` 的类别裁剪：`type` 列区分四类，旧行没有 type 时按
+    /// MutualFriend 兜底（与 schema 迁移的回填语义一致）。四类全开时返回
+    /// 空串（默认视图的 SQL 保持最简）。
+    fn mutual_type_filter(&self) -> String {
+        if self.mutual_friend && self.mutual_start && self.mutual_end && self.mutual_opt_out {
+            return String::new();
+        }
+        let mut types = Vec::with_capacity(4);
+        if self.mutual_friend {
+            types.push("'MutualFriend'");
+        }
+        if self.mutual_start {
+            types.push("'MutualFriendshipStart'");
+        }
+        if self.mutual_end {
+            types.push("'MutualFriendshipEnd'");
+        }
+        if self.mutual_opt_out {
+            types.push("'MutualOptOut'");
+        }
+        format!(
+            "AND COALESCE(NULLIF(type, ''), 'MutualFriend') IN ({})",
+            types.join(", ")
+        )
+    }
+}
+
+/// 空过滤（默认视图）放行全部类别——共同好友四类（关注玩家建立 /
+/// 好友之间成为 / 好友之间解除 / 关闭共同好友展示）与其余类别一致，
+/// 只有显式过滤时才按类别裁剪（2026-12-13，前端已支持这四类）。
+fn feed_filter_flags(filters: &[FeedFilter], include_profile: bool) -> FeedFilterFlags {
+    if filters.is_empty() {
+        return FeedFilterFlags {
+            gps: true,
+            status: include_profile,
+            bio: include_profile,
+            avatar: include_profile,
+            online: true,
+            offline: true,
+            group: true,
+            mutual_friend: true,
+            mutual_start: true,
+            mutual_end: true,
+            mutual_opt_out: true,
+        };
+    }
+
+    let mut flags = FeedFilterFlags::default();
     for filter in filters {
         match filter {
             FeedFilter::Gps => flags.gps = true,
@@ -1079,7 +1124,10 @@ fn feed_filter_flags(filters: &[FeedFilter], include_profile: bool) -> FeedFilte
             FeedFilter::Online => flags.online = true,
             FeedFilter::Offline => flags.offline = true,
             FeedFilter::GroupChange => flags.group = true,
-            FeedFilter::MutualFriend => flags.mutual = true,
+            FeedFilter::MutualFriend => flags.mutual_friend = true,
+            FeedFilter::MutualFriendshipStart => flags.mutual_start = true,
+            FeedFilter::MutualFriendshipEnd => flags.mutual_end = true,
+            FeedFilter::MutualOptOut => flags.mutual_opt_out = true,
             FeedFilter::Status | FeedFilter::Bio | FeedFilter::Avatar => {}
         }
     }
@@ -1149,14 +1197,34 @@ fn feed_cursor_from_row(row: &FeedRowOutput) -> Option<FeedCursorInput> {
     })
 }
 
+/// 内容去重键：`{owner?}{type}:{created_at}:{user_id}:{pair}`。
+///
+/// `pair` 对普通类别取 `location`（历史格式逐字节不变）；共同好友四类取
+/// `friend_id`：同一玩家 A 在同一时刻可能有多条成对事件（A↔B、A↔C 同时
+/// 建立），`location` 在实时行里可能为空，只有 B 能区分它们。前端
+/// `feedLiveMergeService` 的 `feedRowContentKey` 必须对四类共同好友取
+/// `friendId`（OptOut 无 B → 空串），格式与这里完全一致。
 fn feed_row_content_key(row: &FeedRowOutput, include_owner: bool) -> String {
     let entry_type = row.r#type.as_deref().unwrap_or_default();
+    let pair = if is_mutual_feed_type(entry_type) {
+        row.friend_id.as_deref().unwrap_or_default()
+    } else {
+        row.location.as_deref().unwrap_or_default()
+    };
     format!(
         "{}{entry_type}:{}:{}:{}",
         feed_row_owner_key(row, include_owner),
         row.created_at.as_deref().unwrap_or_default(),
         row.user_id.as_deref().unwrap_or_default(),
-        row.location.as_deref().unwrap_or_default()
+        pair
+    )
+}
+
+/// 共同好友动态的四个类别（成对事件以 B 区分）。
+pub(crate) fn is_mutual_feed_type(entry_type: &str) -> bool {
+    matches!(
+        entry_type,
+        "MutualFriend" | "MutualFriendshipStart" | "MutualFriendshipEnd" | "MutualOptOut"
     )
 }
 

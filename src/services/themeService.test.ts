@@ -17,6 +17,7 @@ vi.mock('@/platform/tauri/client', () => ({
 import { useShellStore } from '@/state/shellStore';
 
 import {
+    applyAppFontPreferences,
     applyThemeMode,
     applyZoomLevel,
     resolveAppCjkFontPackForLocale,
@@ -149,5 +150,217 @@ describe('themeService CJK font locale routing', () => {
         expect(supportsConfigurableCjkFontPack('de')).toBe(false);
         expect(resolveAppCjkFontPackForLocale('noto', 'en')).toBe('system');
         expect(resolveAppCjkFontPackForLocale('puhuiti', 'fr')).toBe('system');
+    });
+});
+
+type FakeStyleElement = {
+    attributes: Record<string, string>;
+    textContent: string;
+    setAttribute(name: string, value: string): void;
+    getAttribute(name: string): string | null;
+    remove(): void;
+};
+
+function stubFontEnvironment() {
+    const setProperty = vi.fn<(property: string, value: string) => void>();
+    const styleElements: FakeStyleElement[] = [];
+
+    vi.stubGlobal('VRCX_0_MACOS_SYSTEM_FONTS_ENABLED', false);
+    vi.stubGlobal('document', {
+        documentElement: { style: { setProperty } },
+        head: {
+            appendChild(element: FakeStyleElement) {
+                styleElements.push(element);
+            }
+        },
+        createElement() {
+            const element: FakeStyleElement = {
+                attributes: {},
+                textContent: '',
+                setAttribute(name, value) {
+                    element.attributes[name] = value;
+                },
+                getAttribute(name) {
+                    return element.attributes[name] ?? null;
+                },
+                remove() {
+                    const index = styleElements.indexOf(element);
+                    if (index >= 0) {
+                        styleElements.splice(index, 1);
+                    }
+                }
+            };
+            return element;
+        },
+        querySelectorAll(selector: string) {
+            const attribute = selector.match(/\[([^\]=]+)\]/)?.[1] ?? '';
+            return styleElements.filter(
+                (element) => element.getAttribute(attribute) !== null
+            );
+        },
+        querySelector(selector: string) {
+            const match = selector.match(/\[([^\]=]+)="([^"]+)"\]/);
+            if (!match) {
+                return null;
+            }
+            return (
+                styleElements.find(
+                    (element) => element.getAttribute(match[1]) === match[2]
+                ) ?? null
+            );
+        }
+    });
+
+    return { setProperty, styleElements };
+}
+
+function readFontFamily(setProperty: {
+    mock: { calls: [string, string][] };
+}): string {
+    const calls = setProperty.mock.calls.filter(
+        ([property]) => property === '--vrcx-app-font-family'
+    );
+    return String(calls.at(-1)?.[1] ?? '');
+}
+
+describe('themeService app font stack', () => {
+    beforeEach(() => {
+        useShellStore.setState({ locale: 'en' });
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('defaults to bundled Inter in western → symbol → CJK → sans-serif order', () => {
+        const { setProperty, styleElements } = stubFontEnvironment();
+
+        const result = applyAppFontPreferences({ locale: 'zh-CN' });
+
+        expect(result.fontFamily).toBe('inter');
+        expect(result.cjkFontPack).toBe('noto');
+
+        const stack = readFontFamily(setProperty);
+        expect(
+            stack.startsWith(
+                "'ellipsis-font', -apple-system, 'Inter Variable', 'Inter', 'Segoe UI'"
+            )
+        ).toBe(true);
+        expect(stack).toContain(
+            "'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol'"
+        );
+        expect(stack.indexOf("'Segoe UI Symbol'")).toBeLessThan(
+            stack.indexOf("'Microsoft YaHei UI'")
+        );
+        expect(stack.endsWith('sans-serif')).toBe(true);
+        // Inter 与 noto 包都不联网：不注入任何 @import / @font-face 样式
+        expect(styleElements).toHaveLength(0);
+    });
+
+    it('orders the system CJK fallback by app language', () => {
+        const { setProperty } = stubFontEnvironment();
+
+        applyAppFontPreferences({ locale: 'zh-CN' });
+        const zhCn = readFontFamily(setProperty);
+        expect(zhCn.indexOf("'Microsoft YaHei UI'")).toBeLessThan(
+            zhCn.indexOf("'Yu Gothic UI'")
+        );
+
+        applyAppFontPreferences({ locale: 'ja' });
+        const ja = readFontFamily(setProperty);
+        expect(ja.indexOf("'Yu Gothic UI'")).toBeLessThan(
+            ja.indexOf("'Malgun Gothic'")
+        );
+        expect(ja.indexOf("'Malgun Gothic'")).toBeLessThan(
+            ja.indexOf("'Microsoft YaHei UI'")
+        );
+
+        applyAppFontPreferences({ locale: 'ko' });
+        const ko = readFontFamily(setProperty);
+        expect(ko.indexOf("'Malgun Gothic'")).toBeLessThan(
+            ko.indexOf("'Yu Gothic UI'")
+        );
+
+        applyAppFontPreferences({ locale: 'zh-TW' });
+        const zhTw = readFontFamily(setProperty);
+        expect(zhTw.indexOf("'Microsoft JhengHei UI'")).toBeLessThan(
+            zhTw.indexOf("'Microsoft YaHei UI'")
+        );
+
+        applyAppFontPreferences({ locale: 'en' });
+        const en = readFontFamily(setProperty);
+        expect(en.indexOf("'Yu Gothic UI'")).toBeLessThan(
+            en.indexOf("'Microsoft YaHei UI'")
+        );
+        expect(en).toContain("'Microsoft YaHei UI'");
+    });
+
+    it('keeps optional web fonts and the puhuiti pack working', () => {
+        const { setProperty, styleElements } = stubFontEnvironment();
+
+        applyAppFontPreferences({ fontFamily: 'nunito_sans', locale: 'zh-CN' });
+        expect(readFontFamily(setProperty)).toContain("'Nunito Sans'");
+        expect(styleElements).toHaveLength(1);
+        expect(styleElements[0].getAttribute('data-vrcx-app-font')).toBe(
+            'nunito_sans'
+        );
+        expect(styleElements[0].textContent).toContain('fonts.googleapis.com');
+
+        applyAppFontPreferences({
+            fontFamily: 'geist',
+            cjkFontPack: 'puhuiti',
+            locale: 'zh-CN'
+        });
+        const stack = readFontFamily(setProperty);
+        expect(stack).toContain("'Geist Variable'");
+        expect(stack).toContain("'PHT Sans SC'");
+        expect(styleElements).toHaveLength(1);
+        expect(styleElements[0].getAttribute('data-vrcx-cjk-font')).toBe(
+            'puhuiti'
+        );
+    });
+
+    it('ignores the puhuiti pack for non-CJK app locales', () => {
+        const { setProperty, styleElements } = stubFontEnvironment();
+
+        applyAppFontPreferences({ cjkFontPack: 'puhuiti', locale: 'en' });
+
+        expect(styleElements).toHaveLength(0);
+        expect(readFontFamily(setProperty)).not.toContain('PHT Sans');
+    });
+
+    it('keeps custom, system_ui and unknown font keys working', () => {
+        const { setProperty, styleElements } = stubFontEnvironment();
+
+        applyAppFontPreferences({
+            fontFamily: 'custom',
+            customFontFamily: "'My Font', 'Other Font'",
+            locale: 'zh-CN'
+        });
+        const custom = readFontFamily(setProperty);
+        expect(custom).toContain("'My Font', 'Other Font'");
+        expect(custom.indexOf("'My Font'")).toBeLessThan(
+            custom.indexOf("'Segoe UI'")
+        );
+        expect(custom.endsWith('sans-serif')).toBe(true);
+
+        applyAppFontPreferences({ fontFamily: 'system_ui', locale: 'zh-CN' });
+        expect(readFontFamily(setProperty)).toContain('system-ui');
+
+        applyAppFontPreferences({ fontFamily: 'not-a-font', locale: 'zh-CN' });
+        expect(readFontFamily(setProperty)).toContain("'Inter Variable'");
+        expect(styleElements).toHaveLength(0);
+    });
+
+    it('falls back to the shell store locale when none is given', () => {
+        const { setProperty } = stubFontEnvironment();
+        useShellStore.setState({ locale: 'ja' });
+
+        applyAppFontPreferences();
+
+        const stack = readFontFamily(setProperty);
+        expect(stack.indexOf("'Yu Gothic UI'")).toBeLessThan(
+            stack.indexOf("'Microsoft YaHei UI'")
+        );
     });
 });

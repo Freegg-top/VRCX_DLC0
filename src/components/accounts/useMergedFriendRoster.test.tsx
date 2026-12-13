@@ -21,6 +21,7 @@ import { onlinePresence, offlinePresence } from '@/test/presenceFixtures';
 
 import {
     buildMergedFriendRoster,
+    createOwnerExplicitlyOfflineResolver,
     createOwnerOnlineResolver,
     useMergedFriendRoster,
     type MergedRosterActiveSource
@@ -356,9 +357,217 @@ describe('buildMergedFriendRoster', () => {
         });
 
         // 档位压过账号顺序：后面那个账号的行在线，就该显示它那一行。
+        // （账号只是「不在线」，没被显式关掉：行上的 presence 照旧作数。）
         expect(merged.friendsById.usr_shared.displayName).toBe('Second');
         expect(merged.onlineIds).toEqual(['usr_shared']);
         expect(merged.offlineIds).toEqual([]);
+    });
+
+    it('keeps the persisted presence of an owner that is neither explicitly off nor realtime', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_warm'],
+            secondaryRosters: {
+                usr_warm: sliceOf([
+                    secondaryRow('usr_online', 'Online', {
+                        kind: 'online',
+                        location: 'wrld_1:1'
+                    }),
+                    secondaryRow('usr_unknown', 'Unknown')
+                ])
+            },
+            // 温备 / idle：不是 realtime，但也没被显式关掉。
+            isOwnerOnline: () => false,
+            focusedUserId: null
+        });
+
+        // 只有「显式设为离线」才一律降级：行上有 presence 就照旧显示。
+        expect(merged.onlineIds).toEqual(['usr_online']);
+        expect(merged.friendsById.usr_online.$presence.kind).toBe('online');
+        // 没有在场数据的行仍按 owner 是否在线归桶（离线 → 离线桶）。
+        expect(merged.offlineIds).toEqual(['usr_unknown']);
+    });
+
+    // —— 被显式「设为离线」的账号：它名下的行一律离线（行上的旧 presence 不作数）——
+
+    it('downgrades a stale online row when its owner is explicitly offline', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    secondaryRow('usr_online', 'Online', {
+                        kind: 'online',
+                        location: 'wrld_1:1',
+                        onlineSinceMs: 1_700_000_000_000
+                    }),
+                    secondaryRow('usr_active', 'Active', { kind: 'active' })
+                ])
+            },
+            isOwnerOnline: () => false,
+            isOwnerExplicitlyOffline: () => true,
+            focusedUserId: null
+        });
+
+        // 「设为离线」之后行上的 presence 是停通道前最后一次补丁的旧值：
+        // 一律离线，但行本身（名字 / 头像 / 最后活跃）保留。
+        expect(merged.onlineIds).toEqual([]);
+        expect(merged.activeIds).toEqual([]);
+        // 副账号行按显示名排序（Active < Online）。
+        expect(merged.offlineIds).toEqual(['usr_active', 'usr_online']);
+        expect(merged.friendsById.usr_online.$presence).toEqual({
+            kind: 'offline'
+        });
+        expect(merged.friendsById.usr_active.$presence).toEqual({
+            kind: 'offline'
+        });
+        expect(merged.friendsById.usr_online.displayName).toBe('Online');
+    });
+
+    it('keeps a stale online row of an explicitly offline owner out of the online bucket', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_first', 'usr_second'],
+            secondaryRosters: {
+                usr_first: sliceOf([
+                    secondaryRow('usr_shared', 'First', {
+                        kind: 'online',
+                        location: 'wrld_1:1'
+                    })
+                ]),
+                usr_second: sliceOf([
+                    secondaryRow('usr_shared', 'Second', { kind: 'offline' })
+                ])
+            },
+            isOwnerOnline: (ownerUserId) => ownerUserId === 'usr_second',
+            isOwnerExplicitlyOffline: (ownerUserId) =>
+                ownerUserId === 'usr_first',
+            focusedUserId: null
+        });
+
+        // 被显式关掉的账号那条旧的「在线」行不再把好友顶进在线桶：两行都算离线，
+        // 同档位按账号顺序决胜。
+        expect(merged.friendsById.usr_shared.displayName).toBe('First');
+        expect(merged.offlineIds).toEqual(['usr_shared']);
+        expect(merged.onlineIds).toEqual([]);
+    });
+
+    it('drops the online start of an explicitly offline owner from the aggregate', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_offline_owner', 'usr_online_owner'],
+            secondaryRosters: {
+                usr_offline_owner: sliceOf([
+                    {
+                        userId: 'usr_shared',
+                        displayName: 'Stale',
+                        presence: {
+                            kind: 'online',
+                            location: 'wrld_1:1',
+                            onlineSinceMs: 1_800_000_000_000
+                        },
+                        lastActivity: '2026-05-01T00:00:00.000Z'
+                    }
+                ]),
+                usr_online_owner: sliceOf([
+                    {
+                        userId: 'usr_shared',
+                        displayName: 'Fresh',
+                        presence: {
+                            kind: 'online',
+                            location: 'wrld_2:2',
+                            onlineSinceMs: 1_700_000_000_000
+                        }
+                    }
+                ])
+            },
+            isOwnerOnline: (ownerUserId) => ownerUserId === 'usr_online_owner',
+            isOwnerExplicitlyOffline: (ownerUserId) =>
+                ownerUserId === 'usr_offline_owner',
+            focusedUserId: null
+        });
+
+        const row = merged.friendsById.usr_shared;
+        // 显示行来自在线账号；起点只认在线账号的（被关掉账号的旧起点不并进来）。
+        expect(row.displayName).toBe('Fresh');
+        expect(row.$presence).toMatchObject({
+            kind: 'online',
+            onlineSinceMs: 1_700_000_000_000
+        });
+        // 活动时间是历史事实，与在场无关：照旧跨账号取最新。
+        expect(row.last_activity).toBe('2026-05-01T00:00:00.000Z');
+    });
+
+    it('downgrades the active account rows when the active account is explicitly offline', () => {
+        const source = activeSource(['usr_a']);
+        const merged = buildMergedFriendRoster({
+            ...source,
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([secondaryRow('usr_b', 'B', null)])
+            },
+            isOwnerOnline: () => false,
+            isOwnerExplicitlyOffline: (ownerUserId) =>
+                ownerUserId === 'usr_self',
+            focusedUserId: null
+        });
+
+        // 活跃账号被显式「设为离线」：它的行同样一律离线（不再直接透传）。
+        expect(merged.onlineIds).toEqual([]);
+        expect(merged.activeIds).toEqual([]);
+        expect(merged.offlineIds).toEqual(['usr_a', 'usr_b']);
+        expect(merged.friendsById.usr_a.$presence).toEqual({ kind: 'offline' });
+        // 富字段原样保留，且不改动活跃名册里的那一行。
+        expect(merged.friendsById.usr_a.displayName).toBe('rich_usr_a');
+        expect(merged.friendsById.usr_a).not.toBe(source.friendsById.usr_a);
+        expect(source.friendsById.usr_a.$presence.kind).toBe('online');
+    });
+
+    it('downgrades the single account roster when that account is explicitly offline', () => {
+        const source = activeSource(['usr_a']);
+
+        const merged = buildMergedFriendRoster({
+            ...source,
+            accountOrder: ['usr_self'],
+            secondaryRosters: {},
+            isOwnerOnline: () => false,
+            isOwnerExplicitlyOffline: () => true,
+            focusedUserId: null
+        });
+
+        // 单账号零改动路径：账号没被显式关掉时原样返回，这里只多一条离线降级。
+        expect(merged.isMerged).toBe(false);
+        expect(merged.scope).toBe('active');
+        expect(merged.onlineIds).toEqual([]);
+        expect(merged.activeIds).toEqual([]);
+        expect(merged.offlineIds).toEqual(['usr_a']);
+        expect(merged.orderedFriendIds).toEqual(['usr_a']);
+        expect(merged.friendsById.usr_a.$presence).toEqual({ kind: 'offline' });
+    });
+
+    it('downgrades the focused roster when the focused account is explicitly offline', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource(['usr_a']),
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    secondaryRow('usr_a', 'a', { kind: 'offline' }),
+                    secondaryRow('usr_b', 'b', {
+                        kind: 'online',
+                        location: 'wrld_2:2'
+                    })
+                ])
+            },
+            isOwnerOnline: () => false,
+            isOwnerExplicitlyOffline: () => true,
+            focusedUserId: 'usr_other'
+        });
+
+        // 聚焦账号被显式关掉：行照旧显示，但整份名册归离线（按显示名排序）。
+        expect(merged.scope).toBe('focused');
+        expect(merged.onlineIds).toEqual([]);
+        expect(merged.offlineIds).toEqual(['usr_a', 'usr_b']);
+        expect(merged.friendsById.usr_b.$presence).toEqual({ kind: 'offline' });
     });
 
     it('prefers an online secondary row over the active account offline row', () => {
@@ -1079,7 +1288,8 @@ describe('useMergedFriendRoster', () => {
                     {
                         userId: 'usr_shared',
                         displayName: 'First',
-                        state: 'offline'
+                        // 停通道前最后一次补丁留下的旧值：账号离线后一律作废。
+                        state: 'online'
                     }
                 ]
             },
@@ -1099,10 +1309,70 @@ describe('useMergedFriendRoster', () => {
             useMergedFriendRoster(activeSource([]))
         );
 
-        // 显式关掉开关的账号排在后面：同名好友显示在线账号的那一行。
+        // 显式关掉开关的账号排在前面，但它已离线：同名好友显示在线账号的那一行。
         expect(result.current.friendsById.usr_shared.displayName).toBe(
             'Second'
         );
+        expect(result.current.onlineIds).toEqual(['usr_shared']);
+    });
+
+    it('shows the stale online rows of an account whose switch is off as offline', () => {
+        seedRegistry(['usr_self', 'usr_other']);
+        useAccountRealtimeStore.getState().setEnabled('usr_other', false);
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_b',
+                        displayName: 'B',
+                        state: 'online',
+                        location: 'wrld_1:1',
+                        onlineSinceMs: 1_700_000_000_000,
+                        lastSeenAt: '2026-05-15T00:00:00Z'
+                    }
+                ]
+            }
+        ]);
+
+        const { result } = renderHook(() =>
+            useMergedFriendRoster(activeSource([]))
+        );
+
+        // 「设为离线」之后该账号的好友不再显示之前的状态，但行照旧可见。
+        const row = result.current.friendsById.usr_b;
+        expect(row.$presence).toEqual({ kind: 'offline' });
+        expect(row.displayName).toBe('B');
+        expect(row.last_activity).toBe('2026-05-15T00:00:00Z');
+        expect(result.current.onlineIds).toEqual([]);
+        expect(result.current.offlineIds).toEqual(['usr_b']);
+    });
+
+    it('keeps the rows of an account without an explicit switch as they are', () => {
+        // 温备 / idle：注册表里不是 realtime，开关镜像里也没有记录（没读过 /
+        // 读失败）。这不是「设为离线」—— 行上的落库 presence 照旧显示。
+        seedRegistry(['usr_self', 'usr_other']);
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_b',
+                        displayName: 'B',
+                        state: 'online',
+                        location: 'wrld_1:1'
+                    }
+                ]
+            }
+        ]);
+
+        const { result } = renderHook(() =>
+            useMergedFriendRoster(activeSource([]))
+        );
+
+        expect(result.current.friendsById.usr_b.$presence.kind).toBe('online');
+        expect(result.current.onlineIds).toEqual(['usr_b']);
+        expect(result.current.offlineIds).toEqual([]);
     });
 
     it('returns an empty scoped roster while the focused account has no slice', () => {
@@ -1268,5 +1538,25 @@ describe('createOwnerOnlineResolver', () => {
         expect(isOwnerOnline('usr_realtime')).toBe(true);
         expect(isOwnerOnline('usr_idle')).toBe(false);
         expect(isOwnerOnline('usr_unknown')).toBe(false);
+    });
+});
+
+describe('createOwnerExplicitlyOfflineResolver', () => {
+    it('only treats an explicitly written false as offline', () => {
+        const isExplicitlyOffline = createOwnerExplicitlyOfflineResolver({
+            usr_off: false,
+            usr_on: true
+        });
+
+        expect(isExplicitlyOffline('usr_off')).toBe(true);
+        expect(isExplicitlyOffline('usr_on')).toBe(false);
+    });
+
+    it('keeps accounts without a switch entry out of the downgrade', () => {
+        const isExplicitlyOffline = createOwnerExplicitlyOfflineResolver({});
+
+        // 开关未知（没读过 / 读失败）与温备 idle 账号都不是「设为离线」。
+        expect(isExplicitlyOffline('usr_unknown')).toBe(false);
+        expect(isExplicitlyOffline('usr_idle')).toBe(false);
     });
 });

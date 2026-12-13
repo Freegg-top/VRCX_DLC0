@@ -70,7 +70,7 @@ export function NowPlayingProgress({
     );
 
     return (
-        <span className="text-muted-foreground shrink-0 text-xs tabular-nums">
+        <span className="text-foreground shrink-0 text-[10px] tabular-nums">
             {`${formatter(elapsedSeconds * 1000)} / ${formatter(lengthSeconds * 1000)}`}
         </span>
     );

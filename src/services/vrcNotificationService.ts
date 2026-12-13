@@ -14,6 +14,7 @@ import type {
     NotificationResponse,
     NotificationRow
 } from '@/repositories/notificationPersistenceRepository';
+import { refreshAccountCounts } from '@/services/accountRegistryService';
 import { actingUserIdFields } from '@/services/actingIdentityService';
 import i18n from '@/services/i18nService';
 import {
@@ -185,6 +186,33 @@ function viewScopeOf(scope: NotificationAccountScope): NotificationViewScope {
 
 function canMarkNotificationRead(notification: NotificationRow): boolean {
     return isUnseenNotification(notification) || isUnreadInvite(notification);
+}
+
+/**
+ * 已读动作之后立刻把注册表里的未读计数对齐后端（best-effort）。
+ *
+ * 根因：`AccountRecord.unreadNotificationCount` 过去只在 `loadAccountRegistry()`
+ * 整表重载时重建，已读动作完全不碰注册表 —— 聚合卡 / 聚合面板的「未读 M」
+ * 要等重开应用、切账号或账号增删才变（看起来就是「标了已读数字不动」）。
+ *
+ * 这里走轻量接口 `refreshAccountCounts()`：只重读 `app__account_overview_list`
+ * 并 patch 计数，不重算身份、不回写配置、不重拉名册索引；计数口径不变。
+ * 作用域已切换（切账号 / reset）时直接跳过，避免把旧范围的结果写进新会话。
+ */
+async function refreshBackendUnreadCounts(
+    scope: NotificationOperationScope
+): Promise<void> {
+    if (!isCurrentNotificationScope(scope)) {
+        return;
+    }
+    try {
+        await refreshAccountCounts();
+    } catch (error) {
+        console.debug(
+            '[vrc-notification] refresh account unread counts failed:',
+            error
+        );
+    }
 }
 
 /**
@@ -753,7 +781,14 @@ export async function markVrcNotificationRead(
             message: NOTIFICATION_OWNER_UNRESOLVED_MESSAGE
         };
     }
-    const result = await runMarkReadBatch(scope, [item], ownerUserId);
+    let result: Awaited<ReturnType<typeof runMarkReadBatch>>;
+    try {
+        result = await runMarkReadBatch(scope, [item], ownerUserId);
+    } finally {
+        // 成功 / 远端失败 / 批次抛错都要对齐计数：本地 seen 写不进去时
+        // 卡片数字保持原值，用户能直接看到「没标掉」。
+        await refreshBackendUnreadCounts(scope);
+    }
     const failed = result.items.find(
         (resultItem) => resultItem.state === 'remoteFailed'
     );
@@ -1005,6 +1040,7 @@ async function runMarkAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> {
     const hasTargets = loadedTargets.length > 0 || backfill.rows.length > 0;
     if (!hasTargets) {
         // 没有任何可标的行；补拉失败的账号仍然要让用户看见（不能静默当作全部已读）。
+        await refreshBackendUnreadCounts(scope);
         return { failedCount: backfill.failedOwnerUserIds.size };
     }
 
@@ -1230,6 +1266,9 @@ async function runMarkAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> {
                 ...skippedRowIds
             ]);
         }
+        // 无论成功、部分失败还是整批抛错：计数都要立刻对齐后端
+        // （跳过 / 失败的账号数字保持原值，用户能直接看到「没清干净」）。
+        await refreshBackendUnreadCounts(scope);
     }
     if (actingBatchFailure) {
         // 副账号批次失败：其它账号已经标完，这里原样抛出后端文案（凭据过期 / stale）。

@@ -113,6 +113,9 @@ pub fn start_fallback(app: &AppHandle) {
             return;
         }
         tracing::warn!("Linux rendering trial was not confirmed; restarting without acceleration");
+        // 重启壳这件事只有桌面有（`commands::host::window` 在安卓上不编译）。
+        // 这个试用路径本身也只在 Linux 上设置 deadline，安卓不会走到这里。
+        #[cfg(desktop)]
         if let Err(error) = crate::commands::host::window::restart_now(&app).await {
             tracing::warn!(%error, "failed to restart after Linux rendering trial");
         }

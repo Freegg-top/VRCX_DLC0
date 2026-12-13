@@ -1,7 +1,8 @@
 import { DASHBOARD_NAV_KEY_PREFIX } from '@/shared/constants/dashboard';
 import {
     DEFAULT_FOLDER_ICON,
-    normalizeNavIconKey
+    normalizeNavIconKey,
+    sanitizeStoredNavIconKey
 } from '@/shared/constants/navIcons';
 import { isRecord } from '@/shared/utils/record';
 
@@ -106,6 +107,28 @@ export function createFolderItem(
     return normalizedIcon ? { key, icon: normalizedIcon } : key;
 }
 
+/**
+ * 落库图标键的原样保留版：白名单里的（与 `createFolderItem` 一致）归一化，
+ * **未知但非空**的键原样带过去（渲染层兜底），空值仍然不带 icon。
+ *
+ * 打开自定义导航对话框时走这里，避免把未知图标键悄悄换成回落值后写回库。
+ */
+function storedIconOrEmpty(value: unknown): string {
+    const raw = stringValue(value).trim();
+    if (!raw) {
+        return '';
+    }
+    return normalizeNavIconKey(raw, '') || raw;
+}
+
+function createStoredFolderItem(
+    key: string,
+    icon: string | undefined
+): CustomNavFolderItem {
+    const stored = storedIconOrEmpty(icon);
+    return stored ? { key, icon: stored } : key;
+}
+
 export function getItemSortableId(key: string) {
     return `item:${key}`;
 }
@@ -141,13 +164,18 @@ export function cloneLayout(source: unknown): CustomNavLayout {
                     id,
                     name: stringValue(entry.name),
                     nameKey: stringValue(entry.nameKey) || null,
-                    icon: normalizeNavIconKey(entry.icon, DEFAULT_FOLDER_ICON),
+                    // 未知图标键原样保留（渲染层兜底），不要在这里被回落值覆盖：
+                    // 否则打开一次自定义导航对话框就把原图标永久写坏。
+                    icon: sanitizeStoredNavIconKey(
+                        entry.icon,
+                        DEFAULT_FOLDER_ICON
+                    ),
                     items: Array.isArray(entry.items)
                         ? entry.items
                               .map((item) => {
                                   const key = rawFolderItemKey(item);
                                   return key
-                                      ? createFolderItem(
+                                      ? createStoredFolderItem(
                                             key,
                                             rawFolderItemIcon(item)
                                         )
@@ -164,7 +192,7 @@ export function cloneLayout(source: unknown): CustomNavLayout {
                 if (!key) {
                     return null;
                 }
-                const icon = normalizeNavIconKey(entry.icon, '');
+                const icon = storedIconOrEmpty(entry.icon);
                 return {
                     type: 'item',
                     key,

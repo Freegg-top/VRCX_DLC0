@@ -494,6 +494,9 @@ fn fallback_accept(
     // 接受好友事件的资料行通常带完整档案，一并落库，避免新好友第一条名册行
     // 只有名字 / 头像、等下一轮温备才有签名与横幅。
     let profile_json = vrcx_0_core::friends::friend_profile_json_from_record(&entry.record);
+    // 兜底路径没有正常路径的 `realtimeFriendProjection`；落库成功后用这份副本
+    // 补一条同名投影（前端名册立即出现新好友），entry 本体仍然移入闭包。
+    let roster_entry = entry.clone();
     let result = deps
         .realtime
         .run_scoped_friend_log_upsert(owner_user_id, endpoint, entry, || {
@@ -514,7 +517,16 @@ fn fallback_accept(
             )
         });
     match result {
-        Ok(_) => SocialFriendMutationOutcome::applied(target_user_id),
+        Ok(mutation) => {
+            // 红点口径与正常路径一致：只有历史表真的新增了行才算「好友日志变化」。
+            deps.realtime.emit_fallback_friend_added(
+                owner_user_id,
+                endpoint,
+                &roster_entry,
+                mutation.history_count > 0,
+            );
+            SocialFriendMutationOutcome::applied(target_user_id)
+        }
         Err(error) => SocialFriendMutationOutcome::remote_ok_local_failed(target_user_id, error),
     }
 }

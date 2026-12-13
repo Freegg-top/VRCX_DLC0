@@ -83,6 +83,10 @@ pub trait SocialMutationStore: Send + Sync {
 pub trait RealtimeRemoteRequests: Send + Sync {
     fn current_user(&self, endpoint: String) -> Result<VrchatRequest>;
     fn user(&self, endpoint: String, user_id: String) -> Result<(String, VrchatRequest)>;
+    /// 公开资料（profile/{id}）：bio 的唯一来源（getUser 已不再返回 bio）。
+    fn profile(&self, endpoint: String, user_id: String) -> Result<(String, VrchatRequest)>;
+    /// 专用群组成员端点（users/{id}/groups）：好友 + 关注玩家共用。
+    fn user_groups(&self, endpoint: String, user_id: String) -> Result<(String, VrchatRequest)>;
     fn friend_status(&self, endpoint: String, user_id: String) -> Result<(String, VrchatRequest)>;
     fn favorite_limits(&self, endpoint: String) -> Result<VrchatRequest>;
     fn favorites(&self, endpoint: String, n: i32, offset: i32) -> Result<VrchatRequest>;

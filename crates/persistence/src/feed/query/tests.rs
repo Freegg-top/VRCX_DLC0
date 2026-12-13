@@ -146,6 +146,54 @@ fn merge_case(input: MergeCase) -> FeedReadModelOutput {
 }
 
 #[test]
+fn live_mutual_events_for_the_same_owner_and_time_keep_distinct_pairs() {
+    // 同一玩家 A、同一时间戳的两条成对事件（A↔B、A↔C）不得被内容键合并。
+    let output = merge_case(MergeCase {
+        rows: Vec::new(),
+        current_user_id: "usr_self".into(),
+        owner_user_ids: None,
+        filters: Vec::new(),
+        search: String::new(),
+        date_from: String::new(),
+        date_to: String::new(),
+        favorites_only: false,
+        favorite_user_ids: Vec::new(),
+        scoped_user_ids: Vec::new(),
+        excluded_user_ids: Vec::new(),
+        location_hidden_user_ids: Vec::new(),
+        live_entries: vec![
+            live(
+                1,
+                mutual_start_entry("2026-05-20T00:00:00Z", "usr_a", "usr_b"),
+            ),
+            live(
+                2,
+                mutual_start_entry("2026-05-20T00:00:00Z", "usr_a", "usr_c"),
+            ),
+        ],
+        min_live_sequence: 0,
+        max_rows: 10,
+    });
+
+    let mut pairs = output
+        .rows
+        .iter()
+        .map(|row| {
+            format!(
+                "{}:{}",
+                row.user_id.as_deref().unwrap_or_default(),
+                row.friend_id.as_deref().unwrap_or_default()
+            )
+        })
+        .collect::<Vec<_>>();
+    pairs.sort();
+    assert_eq!(
+        pairs,
+        vec!["usr_a:usr_b".to_string(), "usr_a:usr_c".to_string()]
+    );
+}
+
+#[test]
 fn live_feed_ignores_friend_relationship_events_without_active_filters() {
     let output = merge_case(MergeCase {
         rows: Vec::new(),
@@ -1087,13 +1135,16 @@ fn mutual_friend_rows_persist_and_read_back_across_query_modes() -> Result<(), c
         )
     };
 
-    // Lookup：无过滤（默认视图）不再返回共同好友行；显式 MutualFriend 过滤才返回。
+    // Lookup：无过滤（默认视图）也返回共同好友行（2026-12-13 起默认可见，
+    // 前端已支持四类共同好友动态）。
     let all = query(FeedQueryMode::Lookup, "", vec![])?;
-    assert_eq!(all.len(), 1);
-    assert_eq!(all[0].r#type.as_deref(), Some("GPS"));
-    assert!(all
-        .iter()
-        .all(|row| row.r#type.as_deref() != Some("MutualFriend")));
+    assert_eq!(all.len(), 3);
+    assert_eq!(
+        all.iter()
+            .filter(|row| row.r#type.as_deref() == Some("MutualFriend"))
+            .count(),
+        2
+    );
     let mutuals_only = query(FeedQueryMode::Lookup, "", vec![FeedFilter::MutualFriend])?;
     assert_eq!(mutuals_only.len(), 2);
     let row = mutuals_only
@@ -1110,15 +1161,22 @@ fn mutual_friend_rows_persist_and_read_back_across_query_modes() -> Result<(), c
     // GroupChange 过滤不包含共同好友行，反之亦然。
     let groups_only = query(FeedQueryMode::Lookup, "", vec![FeedFilter::GroupChange])?;
     assert_eq!(groups_only.len(), 0);
+    // 只请求 MutualFriendshipStart 时不会带出其它三类共同好友事件。
+    let start_only = query(
+        FeedQueryMode::Lookup,
+        "",
+        vec![FeedFilter::MutualFriendshipStart],
+    )?;
+    assert_eq!(start_only.len(), 0);
 
-    // 搜索：无过滤同样不带共同好友行（默认视图不漏行）。
-    assert_eq!(query(FeedQueryMode::Search, "watched", vec![])?.len(), 0);
+    // 搜索：无过滤同样返回共同好友行（默认视图可见）。
+    assert_eq!(query(FeedQueryMode::Search, "watched", vec![])?.len(), 2);
     assert_eq!(query(FeedQueryMode::Search, "player", vec![])?.len(), 1);
     assert_eq!(
         query(FeedQueryMode::Search, "other friend", vec![])?.len(),
-        0
+        1
     );
-    assert_eq!(query(FeedQueryMode::Search, "usr_other", vec![])?.len(), 0);
+    assert_eq!(query(FeedQueryMode::Search, "usr_other", vec![])?.len(), 1);
     // 搜索：显式请求时按关注玩家名、好友名与好友 id 都可命中。
     let mutual_filter = vec![FeedFilter::MutualFriend];
     assert_eq!(
@@ -1183,6 +1241,120 @@ fn live_mutual_friend_entries_convert_into_unified_rows() {
     assert_eq!(row.location.as_deref(), Some("usr_friend"));
     assert_eq!(row.friend_id.as_deref(), Some("usr_friend"));
     assert_eq!(row.friend_display_name.as_deref(), Some("Friend"));
+}
+
+fn mutual_start_entry(created_at: &str, a: &str, b: &str) -> FeedLiveEntry {
+    FeedLiveEntry::MutualFriendshipStart {
+        created_at: created_at.into(),
+        user_id: a.into(),
+        display_name: format!("name-{a}"),
+        friend_id: b.into(),
+        friend_display_name: format!("name-{b}"),
+        owner_user_id: String::new(),
+    }
+}
+
+fn mutual_end_entry(created_at: &str, a: &str, b: &str) -> FeedLiveEntry {
+    FeedLiveEntry::MutualFriendshipEnd {
+        created_at: created_at.into(),
+        user_id: a.into(),
+        display_name: format!("name-{a}"),
+        friend_id: b.into(),
+        friend_display_name: format!("name-{b}"),
+        owner_user_id: String::new(),
+    }
+}
+
+fn mutual_opt_out_entry(created_at: &str, a: &str) -> FeedLiveEntry {
+    FeedLiveEntry::MutualOptOut {
+        created_at: created_at.into(),
+        user_id: a.into(),
+        display_name: format!("name-{a}"),
+        owner_user_id: String::new(),
+    }
+}
+
+#[test]
+fn all_four_mutual_event_types_are_visible_by_default_and_filterable() -> Result<(), crate::Error> {
+    let dir = TestDir::new("feed-mutual-event-types");
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
+    write_realtime_batch(
+        &db,
+        &OwnerId::new("usr_self"),
+        &RealtimePersistenceBatch {
+            feed_entries: vec![
+                mutual_friend_entry(
+                    "2026-05-20T00:00:01Z",
+                    "usr_watched",
+                    "Watched",
+                    "usr_friend",
+                    "Friend",
+                ),
+                mutual_start_entry("2026-05-20T00:00:02Z", "usr_a", "usr_b"),
+                mutual_end_entry("2026-05-20T00:00:03Z", "usr_c", "usr_d"),
+                mutual_opt_out_entry("2026-05-20T00:00:04Z", "usr_e"),
+            ],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+
+    let query = |filters: Vec<FeedFilter>| {
+        feed_rows_query(
+            &db,
+            FeedRowsQueryInput {
+                filters,
+                ..feed_rows_lookup_base()
+            },
+        )
+    };
+
+    // 默认视图放行四类。
+    let mut types = query(Vec::new())?
+        .into_iter()
+        .filter_map(|row| row.r#type)
+        .collect::<Vec<_>>();
+    types.sort();
+    assert_eq!(
+        types,
+        vec![
+            "MutualFriend".to_string(),
+            "MutualFriendshipEnd".to_string(),
+            "MutualFriendshipStart".to_string(),
+            "MutualOptOut".to_string(),
+        ]
+    );
+
+    // 显式过滤只返回被请求的类别。
+    let starts = query(vec![FeedFilter::MutualFriendshipStart])?;
+    assert_eq!(starts.len(), 1);
+    assert_eq!(starts[0].r#type.as_deref(), Some("MutualFriendshipStart"));
+    assert_eq!(starts[0].user_id.as_deref(), Some("usr_a"));
+    assert_eq!(starts[0].display_name.as_deref(), Some("name-usr_a"));
+    assert_eq!(starts[0].friend_id.as_deref(), Some("usr_b"));
+    assert_eq!(starts[0].friend_display_name.as_deref(), Some("name-usr_b"));
+    assert_eq!(starts[0].location.as_deref(), Some("usr_b"));
+
+    let ends = query(vec![FeedFilter::MutualFriendshipEnd])?;
+    assert_eq!(ends.len(), 1);
+    assert_eq!(ends[0].r#type.as_deref(), Some("MutualFriendshipEnd"));
+    assert_eq!(ends[0].friend_id.as_deref(), Some("usr_d"));
+
+    let opt_outs = query(vec![FeedFilter::MutualOptOut])?;
+    assert_eq!(opt_outs.len(), 1);
+    assert_eq!(opt_outs[0].r#type.as_deref(), Some("MutualOptOut"));
+    assert_eq!(opt_outs[0].user_id.as_deref(), Some("usr_e"));
+    // MutualOptOut 只有一方：friend 列与 location 为空。
+    assert_eq!(opt_outs[0].friend_id, None);
+    assert_eq!(opt_outs[0].friend_display_name, None);
+    assert_eq!(opt_outs[0].location, None);
+
+    // 同时请求多类时按并集返回。
+    let pair = query(vec![
+        FeedFilter::MutualFriendshipStart,
+        FeedFilter::MutualOptOut,
+    ])?;
+    assert_eq!(pair.len(), 2);
+    Ok(())
 }
 
 #[test]

@@ -58,6 +58,7 @@ import { groupInviteAutoDeclineOptions } from '../../settingsOptions';
 import { useSettingsPageSection } from '../../SettingsPageStateContext';
 import { Field } from '../SettingsField';
 import { SettingsTabContent } from '../SettingsViewParts';
+import { MutualFriendsSyncIntervalField } from './MutualFriendsSyncIntervalField';
 import { SettingsAccountsCard } from './SettingsAccountsCard';
 
 type UserOption = {
@@ -326,6 +327,7 @@ export function SettingsSocialTab() {
                         onCheckedChange={onProfileBioScanEnabledChange}
                     />
                 </Field>
+                <MutualFriendsSyncIntervalField />
             </SettingsCard>
             <SettingsCard
                 cardId="social.hidden-feed"

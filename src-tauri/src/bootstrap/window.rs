@@ -766,4 +766,48 @@ mod tests {
         assert!(base["app"]["trayIcon"].is_object());
         assert_eq!(linux["app"].get("trayIcon"), Some(&serde_json::Value::Null));
     }
+
+    /// 安卓平台覆盖必须只改「移动端该不一样」的地方：
+    /// 前端产物目录、可创建主窗口、无托盘、无桌面更新产物、不打 Windows 运行库。
+    #[test]
+    fn android_config_flips_only_desktop_only_window_and_bundle_bits() {
+        let base: serde_json::Value =
+            serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+        let android: serde_json::Value =
+            serde_json::from_str(include_str!("../../tauri.android.conf.json")).unwrap();
+
+        // 移动端前端由另一个代理产出到 dist-mobile。
+        assert_eq!(android["build"]["frontendDist"], "../dist-mobile");
+
+        // 安卓没有系统托盘。
+        assert!(base["app"]["trayIcon"].is_object());
+        assert_eq!(
+            android["app"].get("trayIcon"),
+            Some(&serde_json::Value::Null)
+        );
+
+        // 桌面是 create:false + 自己建窗口；安卓必须由配置直接创建主窗口。
+        assert_eq!(base["app"]["windows"][0]["create"], false);
+        assert_eq!(android["app"]["windows"][0]["label"], "main");
+        assert_eq!(android["app"]["windows"][0]["create"], true);
+
+        // identifier 继承基类，不在平台覆盖里重复声明（避免两处漂移）。
+        assert!(android.get("identifier").is_none());
+
+        // 安卓没有桌面更新器，不生成更新产物。
+        assert_eq!(android["bundle"]["createUpdaterArtifacts"], false);
+
+        // 不能把 Windows VC++ 运行库打进 APK。
+        let resources = android["bundle"]["resources"].as_object().unwrap();
+        assert!(!resources.keys().any(|key| key.ends_with(".dll")));
+
+        // deep-link 的移动端声明先就位（第 0 波插件本身未在安卓侧安装）。
+        assert_eq!(
+            android["plugins"]["deep-link"]["mobile"][0]["scheme"],
+            serde_json::json!(["vrcx-dlc0", "vrcx-0"])
+        );
+
+        // Tauri 官方最低 API 24。
+        assert_eq!(android["bundle"]["android"]["minSdkVersion"], 24);
+    }
 }

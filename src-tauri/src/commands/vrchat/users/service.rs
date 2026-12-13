@@ -132,6 +132,12 @@ pub async fn app__vrchat_current_user_profile_update(
         .map_err(AppError::from)
 }
 
+/// 读取用户资料（`GET users/{id}`）。
+///
+/// `actingUserId` 缺省 / 空 / 与活跃账号相同 → 主会话的 user query cache 路径
+/// （与本改动之前完全一致，零回归）；其他已保存账号 → 该账号隔离客户端
+/// （独立 cookie jar + 该账号 endpoint，凭据过期返回「该账号凭据已过期，请重新登录」）。
+/// 多账号聚合 / 聚焦副号时，好友资料卡的远端档案要靠它拿对账号视角。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__vrchat_user_get(
@@ -140,7 +146,13 @@ pub async fn app__vrchat_user_get(
 ) -> Result<VrchatResponse, AppError> {
     Ok(state
         .runtime_host()
-        .get_user_via_cache(input.user_id, input.force, input.dialog, input.is_friend)
+        .get_user_via_cache(
+            input.user_id,
+            input.force,
+            input.dialog,
+            input.is_friend,
+            input.acting_user_id,
+        )
         .await?)
 }
 

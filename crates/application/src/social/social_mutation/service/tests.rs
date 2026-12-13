@@ -220,6 +220,7 @@ fn apply_friend_request_accept_locally_without_baseline_falls_back_and_creates_f
         .runtime()
         .capture_friend_baseline_watermark()
         .unwrap();
+    fixture.runtime.take_events_for_test();
 
     let outcome = apply_friend_request_accept_locally(
         &fixture.deps(),
@@ -247,6 +248,22 @@ fn apply_friend_request_accept_locally_without_baseline_falls_back_and_creates_f
         .capture_friend_baseline_watermark()
         .unwrap();
     assert!(watermark_after.friend_log_sequence > watermark_before.friend_log_sequence);
+
+    // 兜底路径也要让前端知道「名册多了一个好友」：发一条 realtimeFriendProjection。
+    // 这个 fixture 没有实时名册基线，投影只带 friendLogChanged 信号（不伪造 patch）。
+    let events = fixture.runtime.take_events_for_test();
+    let projection = events
+        .iter()
+        .find(|event| event.name == "realtimeFriendProjection")
+        .expect("the fallback accept should emit a friend projection");
+    assert_eq!(projection.payload["ownerUserId"], "usr_self");
+    assert_eq!(projection.payload["friendLogChanged"], true);
+    assert_eq!(
+        projection.payload["patches"]
+            .as_array()
+            .map(|patches| patches.len()),
+        Some(0)
+    );
 }
 
 #[test]

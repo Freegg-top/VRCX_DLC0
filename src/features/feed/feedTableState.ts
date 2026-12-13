@@ -15,10 +15,12 @@ export const FEED_RESIZABLE_COLUMN_IDS = [
     'displayName',
     'detail'
 ];
+// 默认列序（也是缺失列的补齐顺序）：时间 → 类型 → 玩家 → 详细信息。
+// 只影响「没有持久化列序」的用户与升级后新增的列，已存列序的用户保持原样。
 const FEED_DATA_COLUMN_IDS = [
     'created_at',
-    'displayName',
     'type',
+    'displayName',
     'detail',
     'owner'
 ];

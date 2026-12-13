@@ -246,9 +246,9 @@ impl RealtimeHostRuntime {
                 let roster_order =
                     roster_order_from_friend_records(&pending_snapshot.friends_by_id);
                 let FriendRosterReconcileOutcome {
-                    changed: friend_log_roster_changed,
                     history_changed: friend_log_history_changed,
                     feed_entries,
+                    ..
                 } = reconcile_friend_roster_records(
                     self.deps.store.as_ref(),
                     self.deps.config.as_ref(),
@@ -269,9 +269,10 @@ impl RealtimeHostRuntime {
                         }
                     }
                 }
-                if let Some(numbers) = friend_log_roster_changed
-                    .then(|| self.persisted_friend_numbers(&pending_snapshot.current_user_id))
-                    .flatten()
+                // 无论这一轮名册有没有变化，内存里的序号都以库内值为准：
+                // 基线临时序号（1..N）只是排序提示，不能出现在投影里。
+                if let Some(numbers) =
+                    self.persisted_friend_numbers(&pending_snapshot.current_user_id)
                 {
                     for (user_id, record) in &mut pending_snapshot.friends_by_id {
                         apply_friend_number(user_id, record, &numbers);
@@ -377,7 +378,11 @@ impl RealtimeHostRuntime {
                 )
             })
             .unwrap_or_default();
-        let renumbered = if reconcile_outcome.changed && canonical_snapshot.is_some() {
+        // 无条件用库内序号回灌内存：基线记录里的 `$friendNumber` 只是本轮
+        // 排序提示（1..N），库里的官方好友序才是权威值。只以
+        // `reconcile_outcome.changed` 为条件会让「名册没变化」的那一轮
+        // 把临时序号留在投影里，之后再被 WS 事件带进 upsert。
+        let renumbered = if canonical_snapshot.is_some() {
             self.sync_roster_friend_numbers(&active.session.user_id)
         } else {
             Vec::new()

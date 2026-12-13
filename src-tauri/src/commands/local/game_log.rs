@@ -1,15 +1,19 @@
 #![allow(non_snake_case)]
 
-use tauri::{AppHandle, State};
+#[cfg(not(target_os = "android"))]
+use tauri::AppHandle;
+use tauri::State;
 
 use crate::commands::blocking::run_blocking;
 use crate::error::AppError;
 use crate::state::AppState;
 
 use serde_json::Value;
+#[cfg(not(target_os = "android"))]
+use vrcx_0_application_game::{GameLogImportConsent, GameLogImportFile};
 use vrcx_0_application_game::{
-    GameLogImportConsent, GameLogImportFile, GameLogSessionDto, GameLogSessionsQueryInput,
-    InstanceHistoryEntryOutput, InstanceHistoryQueryInput,
+    GameLogSessionDto, GameLogSessionsQueryInput, InstanceHistoryEntryOutput,
+    InstanceHistoryQueryInput,
 };
 use vrcx_0_contracts::game_log::{
     GameLogEntryDeleteKind, GameLogPreviousInstanceGroupOutput, GameLogPreviousInstanceWorldOutput,
@@ -17,8 +21,11 @@ use vrcx_0_contracts::game_log::{
 };
 use vrcx_0_contracts::game_log_query::{GameLogQuery, GameLogQueryOutput};
 use vrcx_0_core::OwnerId;
+#[cfg(not(target_os = "android"))]
 use vrcx_0_host_desktop::host_capabilities::{require_host_capability_supported, HostCapability};
 
+// 桌面专属：GameLog watcher 持久化开关依赖桌面日志监视能力。
+#[cfg(not(target_os = "android"))]
 #[tauri::command(async)]
 #[specta::specta]
 pub fn app__game_log_persistence_set_disabled(
@@ -159,6 +166,8 @@ pub async fn app__instance_history_query(
     .await
 }
 
+// 桌面专属：VRChat 日志文件选择/导入。
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 #[specta::specta]
 pub async fn app__game_log_import_select_files(
@@ -198,6 +207,8 @@ pub async fn app__game_log_import_select_files(
     .await
 }
 
+// 桌面专属：VRChat 日志文件导入。
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 #[specta::specta]
 pub async fn app__game_log_import(

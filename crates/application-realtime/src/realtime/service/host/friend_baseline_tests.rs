@@ -1682,6 +1682,173 @@ fn first_time_init_treats_friend_accepted_during_init_window_as_preexisting() ->
 }
 
 #[test]
+fn legacy_unprefixed_init_key_prevents_first_time_renumbering() -> Result<()> {
+    let db = Arc::new(TestRealtimeStore::default());
+    // 老 VRCX 库迁来的键没有 `VRCX_` 前缀：`config:friendloginit_*`，而规范键
+    // `friendLogInit_*`（`config:vrcx_friendloginit_*`）不存在。
+    db.config.set_bool("config:friendloginit_usr_self", true)?;
+    assert!(!db.config.get_bool("friendLogInit_usr_self", false)?);
+    seed_friend_numbers(&db, &[("usr_a", "A", 30), ("usr_b", "B", 98)])?;
+
+    let friends_by_id = friend_records(&[("usr_a", "A"), ("usr_b", "B")]);
+    // 官方好友序与库内序号顺序故意不同：初始化若被误判就会重排成 1..N。
+    let roster_order = ["usr_b".to_string(), "usr_a".to_string()];
+    let outcome = reconcile_friend_roster_records(
+        db.as_ref(),
+        &db.config,
+        "usr_self",
+        &friends_by_id,
+        Some(&roster_order),
+        false,
+        &no_verdicts(),
+    );
+
+    assert!(
+        !outcome.changed,
+        "legacy init flag means the roster is already initialized: no rebuild"
+    );
+    // 规范键没有被写成 true：走的是对账路径，不是首次初始化。
+    assert!(!db.config.get_bool("friendLogInit_usr_self", false)?);
+    assert_friend_numbers(&db, &[("usr_a", 30), ("usr_b", 98)]);
+    Ok(())
+}
+
+#[test]
+fn first_time_init_keeps_stored_friend_numbers_and_numbers_only_new_friends() -> Result<()> {
+    let db = Arc::new(TestRealtimeStore::default());
+    // 老库名册的序号有洞；没有任何 friendLogInit 键 → 真正的首次初始化。
+    seed_friend_numbers(&db, &[("usr_a", "A", 30), ("usr_b", "B", 98)])?;
+    assert!(!db.config.get_bool("friendLogInit_usr_self", false)?);
+
+    let friends_by_id = friend_records(&[
+        ("usr_z_new", "Z New"),
+        ("usr_b", "B"),
+        ("usr_a", "A"),
+        ("usr_a_new", "A New"),
+    ]);
+    // 官方好友序（`currentUser.friends`）决定新行分配顺序：z_new 在 a_new 前。
+    let roster_order = [
+        "usr_z_new".to_string(),
+        "usr_b".to_string(),
+        "usr_a".to_string(),
+        "usr_a_new".to_string(),
+    ];
+    let outcome = reconcile_friend_roster_records(
+        db.as_ref(),
+        &db.config,
+        "usr_self",
+        &friends_by_id,
+        Some(&roster_order),
+        false,
+        &no_verdicts(),
+    );
+
+    assert!(outcome.changed);
+    assert!(db.config.get_bool("friendLogInit_usr_self", false)?);
+    // 已有行保号；新行从 MAX(current, history)+1 起按官方序追加——
+    // 不是 1..N，也不是 user_id 字典序（否则 usr_a_new 会排在 usr_z_new 前）。
+    assert_friend_numbers(
+        &db,
+        &[
+            ("usr_a", 30),
+            ("usr_b", 98),
+            ("usr_z_new", 99),
+            ("usr_a_new", 100),
+        ],
+    );
+    Ok(())
+}
+
+#[test]
+fn realtime_upsert_cannot_rewrite_a_persisted_friend_number() -> Result<()> {
+    let db = Arc::new(TestRealtimeStore::default());
+    seed_friend_numbers(&db, &[("usr_a", "A", 30)])?;
+
+    // 实时投影 / WS 事件带着内存临时序号进来（这里模拟成 3）：库内值优先。
+    write_realtime_batch(
+        db.as_ref(),
+        &OwnerId::new("usr_self"),
+        &RealtimePersistenceBatch {
+            friend_log_upserts: vec![friend_log_upsert_record("usr_a", "A", 3)],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+
+    assert_friend_numbers(&db, &[("usr_a", 30)]);
+    Ok(())
+}
+
+fn friend_log_upsert_record(
+    user_id: &str,
+    display_name: &str,
+    friend_number: i64,
+) -> FriendLogUpsert {
+    FriendLogUpsert {
+        target_user_id: user_id.into(),
+        display_name: display_name.into(),
+        trust_level: "Known User".into(),
+        friend_number,
+        created_at: "2026-06-01T00:00:00Z".into(),
+        avatar_url: String::new(),
+        profile_json: None,
+        force_history: false,
+    }
+}
+
+fn seed_friend_numbers(db: &TestRealtimeStore, friends: &[(&str, &str, i64)]) -> Result<()> {
+    write_realtime_batch(
+        db,
+        &OwnerId::new("usr_self"),
+        &RealtimePersistenceBatch {
+            friend_log_upserts: friends
+                .iter()
+                .map(|(user_id, display_name, friend_number)| {
+                    friend_log_upsert_record(user_id, display_name, *friend_number)
+                })
+                .collect(),
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+    Ok(())
+}
+
+fn friend_records(friends: &[(&str, &str)]) -> HashMap<String, FriendRecord> {
+    friends
+        .iter()
+        .map(|(user_id, display_name)| {
+            (
+                user_id.to_string(),
+                FriendRecord {
+                    id: (*user_id).into(),
+                    display_name: (*display_name).into(),
+                    extra: [(
+                        vrcx_0_core::derived_keys::TRUST_LEVEL.to_string(),
+                        json!("Known User"),
+                    )]
+                    .into_iter()
+                    .collect(),
+                    ..FriendRecord::default()
+                },
+            )
+        })
+        .collect()
+}
+
+fn assert_friend_numbers(db: &TestRealtimeStore, expected: &[(&str, i64)]) {
+    let rows = friend_log_current_list(db, "usr_self".into()).expect("friend log rows");
+    for (user_id, friend_number) in expected {
+        let row = rows
+            .iter()
+            .find(|row| row.user_id == *user_id)
+            .unwrap_or_else(|| panic!("missing roster row {user_id}"));
+        assert_eq!(
+            row.friend_number, *friend_number,
+            "unexpected friend number for {user_id}"
+        );
+    }
+}
+
+#[test]
 fn active_baseline_trust_change_fans_out_after_atomic_persistence() -> Result<()> {
     let (_dir, runtime, active_session) = runtime_with_active_session("active-baseline-trust")?;
     runtime

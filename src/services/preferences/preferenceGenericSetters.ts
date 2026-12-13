@@ -190,6 +190,25 @@ export async function setNavPeekOnHoverPreference(value: boolean) {
     publishPreferenceChanged('VRCX_navPeekOnHover', value);
 }
 
+/**
+ * 简洁模式总开关：先改前端镜像（切换即时生效），再落库。
+ * 落库失败时把镜像回滚到切换前的值，调用方照常收到异常。
+ */
+export async function setSimpleModePreference(value: boolean) {
+    const enabled = Boolean(value);
+    const previous = usePreferencesStore.getState().simpleMode;
+    patchPreferences({ simpleMode: enabled });
+    publishPreferenceChanged('simpleMode', enabled);
+    try {
+        await configRepository.setBool('simpleMode', enabled);
+    } catch (error) {
+        patchPreferences({ simpleMode: previous });
+        publishPreferenceChanged('simpleMode', previous);
+        throw error;
+    }
+    return enabled;
+}
+
 export async function setRecentActionCooldownEnabledPreference(value: boolean) {
     const enabled = value;
     await configRepository.setBool('recentActionCooldownEnabled', enabled);

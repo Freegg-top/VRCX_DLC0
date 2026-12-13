@@ -320,7 +320,11 @@ export function buildFriendsSidebarVirtualRows({
         }
     };
 
-    if (prefs.isSameInstanceAboveFavorites) {
+    // 游玩中且存在「我所在的房间」这一组时自动置顶；偏好开关仍然可以强制置顶。
+    const hasCurrentInstanceGroup = sameInstanceGroups.some(
+        (group) => group.isCurrentInstance
+    );
+    if (prefs.isSameInstanceAboveFavorites || hasCurrentInstanceGroup) {
         pushSameInstance();
         pushFavorites();
     } else {

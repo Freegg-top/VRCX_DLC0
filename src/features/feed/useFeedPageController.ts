@@ -6,10 +6,16 @@ import type { LogFilterCommands } from '@/components/data-table/LogFilterContext
 import { canExpandFeedRow, getFeedRowId } from '@/components/feed/feedRows';
 import {
     FEED_FILTER_TYPES,
+    getFeedFilterOptionTypes,
     isFeedFilterType
 } from '@/repositories/feedRepository';
 
 import { useFeedColumns } from './components/FeedColumns';
+import {
+    isFeedLastPage,
+    resolveFeedPageCount,
+    sliceFeedPageRows
+} from './feedPaging';
 import { sortFeedTableRows } from './feedTableRows';
 import { resolveFeedPageSize as resolvePageSize } from './feedTableState';
 import { useFeedFilters } from './useFeedFilters';
@@ -22,14 +28,32 @@ import { useFeedTableState } from './useFeedTableState';
 const EMPTY_SORT_META = { knownUsersById: {}, friendLogNamesById: {} };
 const EMPTY_SORTING: SortingState = [];
 
+/**
+ * 行右键「排除此类型」要移除的整组类型。
+ *
+ * 顶栏只能表达「共同好友」这一个开关项，所以共同好友的行必须整组移除：只去掉
+ * 其中一类会留下开关项无法表达的隐藏筛选。非动态类型（`canFilterType` 已拦掉）
+ * 退化成类型自身，行为与合并前一致。
+ */
+function resolveRowFilterTypeGroup(type: string): readonly string[] {
+    return isFeedFilterType(type) ? getFeedFilterOptionTypes(type) : [type];
+}
+
 export function useFeedPageController({
     routeScopedUserIds,
-    setRouteScopedUserIds
+    setRouteScopedUserIds,
+    filters: externalFilters
 }: {
     routeScopedUserIds: readonly string[];
     setRouteScopedUserIds(userIds: readonly string[]): void;
+    /**
+     * 页面级筛选（可选）：传进来时用它替代内部 hook，让表格态 / 分栏态
+     * 切换时筛选不丢。hook 仍按固定顺序调用（rules of hooks），只是结果被丢弃。
+     */
+    filters?: ReturnType<typeof useFeedFilters>;
 }) {
-    const filters = useFeedFilters({ routeScopedUserIds });
+    const internalFilters = useFeedFilters({ routeScopedUserIds });
+    const filters = externalFilters ?? internalFilters;
     const {
         activeFilters,
         commitSearch,
@@ -57,17 +81,22 @@ export function useFeedPageController({
                       )
                 : undefined,
             canFilterType: isFeedFilterType,
+            // 共同好友的行按整组生效：仅看 = 四个类型全开，排除 = 四个全去掉。
             onlyType: (type) => {
                 if (isFeedFilterType(type)) {
-                    setFeedFilters([type]);
+                    setFeedFilters([...getFeedFilterOptionTypes(type)]);
                 }
             },
-            canExcludeType: (type) =>
-                currentTypes.some((current) => current !== type),
-            excludeType: (type) =>
+            canExcludeType: (type) => {
+                const group = resolveRowFilterTypeGroup(type);
+                return currentTypes.some((current) => !group.includes(current));
+            },
+            excludeType: (type) => {
+                const group = resolveRowFilterTypeGroup(type);
                 setFeedFilters(
-                    currentTypes.filter((current) => current !== type)
-                ),
+                    currentTypes.filter((current) => !group.includes(current))
+                );
+            },
             onlyWorld: (worldId) => {
                 setSearchDraft(worldId);
                 commitSearch(worldId);
@@ -131,23 +160,30 @@ export function useFeedPageController({
             }),
         [rows, activeSorting, knownUsersById, friendLogNamesById]
     );
-    const pageRows = useMemo(() => {
-        const start = pagination.pageIndex * pagination.pageSize;
-        return sortedRows.slice(start, start + pagination.pageSize);
-    }, [sortedRows, pagination.pageIndex, pagination.pageSize]);
+    // 客户端分页：作用在已加载窗口上（窗口上限沿用 FEED_ROW_WINDOW），
+    // 不碰后端游标。页数与「是否最后一页」都由窗口行数算出来，
+    // 最后一页 + 后端还有游标时由页面给出「加载更多」。
+    const pageCount = resolveFeedPageCount(rows.length, pagination.pageSize);
+    const isLastPage = isFeedLastPage(pagination.pageIndex, pageCount);
+    const pageRows = useMemo(
+        () =>
+            sliceFeedPageRows(
+                sortedRows,
+                pagination.pageIndex,
+                pagination.pageSize
+            ),
+        [sortedRows, pagination.pageIndex, pagination.pageSize]
+    );
 
     useEffect(() => {
-        const maxPageIndex = Math.max(
-            0,
-            Math.ceil(rows.length / pagination.pageSize) - 1
-        );
+        const maxPageIndex = pageCount - 1;
         if (pagination.pageIndex > maxPageIndex) {
             setPagination((current) => ({
                 ...current,
                 pageIndex: maxPageIndex
             }));
         }
-    }, [rows.length, pagination.pageIndex, pagination.pageSize, setPagination]);
+    }, [pageCount, pagination.pageIndex, pagination.pageSize, setPagination]);
 
     const table = useAppTable({
         data: pageRows,
@@ -191,12 +227,15 @@ export function useFeedPageController({
         hasUnloadedLatest: feedRows.hasUnloadedLatest,
         friendActions,
         isFavoritesLoaded: feedRows.isFavoritesLoaded,
+        isLastPage,
         listRows: sortedRows,
         loadOlder: feedRows.loadOlder,
         loadStatus: feedRows.loadStatus,
         loadingOlder: feedRows.loadingOlder,
         newSinceLeftCount: feedRows.newSinceLeftCount,
         normalQueryKey: feedRows.normalQueryKey,
+        pageCount,
+        pageRows,
         previousInstancesDialog,
         resolvePageSize,
         rows,
@@ -204,6 +243,7 @@ export function useFeedPageController({
         searchMode: feedRows.searchMode,
         setViewingLatest: feedRows.setViewingLatest,
         table,
-        tableModel
+        tableModel,
+        totalRows: rows.length
     };
 }

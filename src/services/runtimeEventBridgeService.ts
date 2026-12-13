@@ -112,8 +112,35 @@ function handleRuntimeVrchatAuthFailureEvent(
     void handleRuntimeAuthFailure(failure);
 }
 
+/**
+ * 实时（WebSocket）消息投影的计数口径。
+ *
+ * `handleRuntimeEvent` 是实时事件进前端的唯一收口点（`bindRuntimeEvents` 里
+ * 所有订阅都走它），底栏的 sparkline / 每分钟均值就靠在这里 +1 的累计值。
+ *
+ * 计入：所有 `realtime*` 消息投影 + 副账号自投影 `secondarySelfUpdate`
+ * （并行在线时它同样来自各自的 WebSocket 消息）。
+ * 不计：`realtimeWsStatus`（连接生命周期，不是消息）与
+ * `realtimeProjectionSync`（运行时快照同步，来源是遥测而非 WebSocket）。
+ */
+const NON_MESSAGE_REALTIME_EVENTS = new Set<string>([
+    'realtimeWsStatus',
+    'realtimeProjectionSync'
+]);
+
+function isRealtimeMessageEvent(name: RuntimeEventName): boolean {
+    if (NON_MESSAGE_REALTIME_EVENTS.has(name)) {
+        return false;
+    }
+    return name === 'secondarySelfUpdate' || name.startsWith('realtime');
+}
+
 function handleRuntimeEvent(event: RuntimeEvent): void {
     const runtimeStore = useRuntimeStore.getState();
+
+    if (isRealtimeMessageEvent(event.name)) {
+        runtimeStore.recordRealtimeMessage();
+    }
 
     if (event.name === 'gameLogPersistenceFallback') {
         handleGameLogPersistenceFallback(event.payload);

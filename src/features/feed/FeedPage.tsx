@@ -13,10 +13,12 @@ import { Spinner } from '@/ui/shadcn/spinner';
 
 import { FeedColumnsMode } from './columns/FeedColumnsMode';
 import { FeedFirstRunTip } from './components/FeedFirstRunTip';
+import { FeedPager } from './components/FeedPager';
 import { FeedTableShell } from './components/FeedTableShell';
 import { FeedToolbar } from './components/FeedToolbar';
 import { FeedVirtualListShell } from './components/FeedVirtualListShell';
 import type { FeedViewMode } from './feedColumnsState';
+import { useFeedFilters } from './useFeedFilters';
 import { useFeedPageController } from './useFeedPageController';
 import { useFeedViewModeState } from './useFeedViewModeState';
 
@@ -31,6 +33,9 @@ export function FeedPage({ embedded = false }: FeedPageProps = {}) {
         () => (embedded ? [] : readFeedRouteUserIds(searchParams)),
         [embedded, searchParams]
     );
+    // 筛选（搜索 / 日期 / 类型 / 仅分组好友 / 好友范围）提升到页面级：
+    // 表格态 ↔ 分栏态切换会卸载 FeedTableMode，页面级筛选不会跟着丢。
+    const filters = useFeedFilters({ routeScopedUserIds });
     const {
         columns,
         density,
@@ -99,6 +104,7 @@ export function FeedPage({ embedded = false }: FeedPageProps = {}) {
                 </PageBody>
             ) : (
                 <FeedTableMode
+                    filters={filters}
                     onViewModeChange={setEffectiveViewMode}
                     routeScopedUserIds={routeScopedUserIds}
                     setRouteScopedUserIds={setRouteScopedUserIds}
@@ -110,27 +116,30 @@ export function FeedPage({ embedded = false }: FeedPageProps = {}) {
 }
 
 function FeedTableMode({
+    filters,
     onViewModeChange,
     routeScopedUserIds,
     setRouteScopedUserIds
 }: {
+    filters: ReturnType<typeof useFeedFilters>;
     onViewModeChange(value: FeedViewMode): void;
     routeScopedUserIds: readonly string[];
     setRouteScopedUserIds(userIds: readonly string[]): void;
 }) {
     const {
-        filters,
         friendLogNamesById,
         friendActions,
         hasMore,
         hasUnloadedLatest,
         isFavoritesLoaded,
-        listRows,
+        isLastPage,
         loadOlder,
         loadStatus,
         loadingOlder,
         newSinceLeftCount,
         normalQueryKey,
+        pageCount,
+        pageRows,
         previousInstancesDialog,
         resolvePageSize,
         rows,
@@ -139,8 +148,13 @@ function FeedTableMode({
         searchMode,
         setViewingLatest,
         table,
-        tableModel
-    } = useFeedPageController({ routeScopedUserIds, setRouteScopedUserIds });
+        tableModel,
+        totalRows
+    } = useFeedPageController({
+        routeScopedUserIds,
+        setRouteScopedUserIds,
+        filters
+    });
     const {
         activeFilters,
         clearSearch,
@@ -155,8 +169,7 @@ function FeedTableMode({
         setFeedFilters,
         setSearchDraft,
         setDateRange,
-        setUserScope,
-        toggleFeedFilter
+        setUserScope
     } = filters;
     const isSearching =
         loadStatus === 'running' &&
@@ -187,7 +200,6 @@ function FeedTableMode({
     const filterCommands = useMemo(
         () => ({
             onDateRangeChange: setDateRange,
-            onClearFeedFilters: () => setFeedFilters([]),
             onClearSearch: clearSearch,
             onCommitSearch: () => commitSearch(),
             onScopeChange: (userIds: readonly string[]) => {
@@ -196,9 +208,7 @@ function FeedTableMode({
             },
             onSearchDraftChange: setSearchDraft,
             onFeedFiltersChange: setFeedFilters,
-            onToggleFavoritesOnly: () =>
-                setFavoritesOnly((current) => !current),
-            onToggleFeedFilter: toggleFeedFilter
+            onToggleFavoritesOnly: () => setFavoritesOnly((current) => !current)
         }),
         [
             clearSearch,
@@ -208,8 +218,7 @@ function FeedTableMode({
             setDateRange,
             setRouteScopedUserIds,
             setSearchDraft,
-            setUserScope,
-            toggleFeedFilter
+            setUserScope
         ]
     );
 
@@ -266,6 +275,21 @@ function FeedTableMode({
         ]
     );
 
+    // 翻页时列表回到顶部：把页码并进 resetKey（虚拟列表据此重置滚动位置，
+    // 展开态与「新行」高亮也一并清掉）。后端续拉只加行、不改页码，不会误触发。
+    const listResetKey = `${normalQueryKey}:${tableModel.pagination.pageIndex}`;
+    // 哨兵 / 「加载更多」只在最后一页生效：翻到中间页时列表再短，
+    // 也不能让哨兵把已加载窗口继续撑大（页码与行数会一起漂移）。
+    const canLoadMore = hasMore && isLastPage;
+    const handleViewingLatestChange = useCallback(
+        (value: boolean) => {
+            // 只有停在第一页才算「在看最新」：翻到后面的页时实时新行不该把
+            // 正在读的这一页顶走 —— 走既有的「离开最新」通路（新行计数 + Latest 按钮）。
+            setViewingLatest(value && tableModel.pagination.pageIndex === 0);
+        },
+        [setViewingLatest, tableModel.pagination.pageIndex]
+    );
+
     return (
         <>
             <FeedToolbar
@@ -298,32 +322,46 @@ function FeedTableMode({
                         table={table}
                     />
                 ) : (
-                    <FeedVirtualListShell
-                        actions={friendActions}
-                        emptyFilterModel={emptyFilterModel}
-                        filterCommands={rowFilterCommands}
-                        favoritesOnly={filters.favoritesOnly}
-                        friendLogNamesById={friendLogNamesById}
-                        hasMore={hasMore}
-                        hasUnloadedLatest={hasUnloadedLatest}
-                        isFavoritesLoaded={isFavoritesLoaded}
-                        loadStatus={loadStatus}
-                        loadingOlder={loadingOlder}
-                        loadingPreviousInstancesKey={
-                            previousInstancesDialog.loadingKey
-                        }
-                        newCount={newSinceLeftCount}
-                        onLoadOlder={loadOlder}
-                        onReloadLatest={reloadLatest}
-                        onOpenPreviousInstances={
-                            previousInstancesDialog.openPreviousInstancesForLocation
-                        }
-                        resetKey={normalQueryKey}
-                        rows={listRows}
-                        sourceRows={rows}
-                        table={table}
-                        onViewingLatestChange={setViewingLatest}
-                    />
+                    <>
+                        <FeedVirtualListShell
+                            actions={friendActions}
+                            emptyFilterModel={emptyFilterModel}
+                            filterCommands={rowFilterCommands}
+                            favoritesOnly={filters.favoritesOnly}
+                            friendLogNamesById={friendLogNamesById}
+                            hasMore={canLoadMore}
+                            hasUnloadedLatest={hasUnloadedLatest}
+                            isFavoritesLoaded={isFavoritesLoaded}
+                            loadStatus={loadStatus}
+                            loadingOlder={loadingOlder}
+                            loadingPreviousInstancesKey={
+                                previousInstancesDialog.loadingKey
+                            }
+                            newCount={newSinceLeftCount}
+                            onLoadOlder={loadOlder}
+                            onReloadLatest={reloadLatest}
+                            onOpenPreviousInstances={
+                                previousInstancesDialog.openPreviousInstancesForLocation
+                            }
+                            resetKey={listResetKey}
+                            rows={pageRows}
+                            sourceRows={rows}
+                            table={table}
+                            onViewingLatestChange={handleViewingLatestChange}
+                        />
+                        <FeedPager
+                            canLoadMore={canLoadMore}
+                            loadingOlder={loadingOlder}
+                            onLoadMore={loadOlder}
+                            onPaginationChange={tableModel.setPagination}
+                            pageCount={pageCount}
+                            pageSizes={tableModel.pageSizes}
+                            pagination={tableModel.pagination}
+                            resolvePageSize={resolvePageSize}
+                            table={table}
+                            totalRows={totalRows}
+                        />
+                    </>
                 )}
             </PageBody>
             <InstanceHistoryDialog

@@ -86,9 +86,10 @@ fn hmd_toasts_put_the_newest_card_on_the_inner_edge_of_the_stack() {
 }
 
 #[test]
-fn compact_hmd_newest_card_keeps_its_center_when_it_wraps_to_two_lines() {
+fn compact_hmd_newest_card_keeps_its_vertical_anchor_when_it_wraps_to_two_lines() {
+    // 卡片靠右摆放，取样列要落在卡片内（面板中心已不再有卡片）。
     let painted_rows = |frame: &RgbaFrame| {
-        let column = frame.size.width / 2;
+        let column = frame.size.width - 60;
         let rows = (0..frame.size.height)
             .filter(|y| frame.data[((y * frame.size.width + column) * 4 + 3) as usize] > 0)
             .collect::<Vec<_>>();
@@ -116,12 +117,12 @@ fn compact_hmd_newest_card_keeps_its_center_when_it_wraps_to_two_lines() {
 }
 
 #[test]
-fn short_hmd_cards_keep_the_minimum_width() {
-    let painted_width = |frame: &RgbaFrame, row: u32| {
+fn short_hmd_cards_keep_the_minimum_width_and_sit_on_the_right_edge() {
+    let painted_columns = |frame: &RgbaFrame, row: u32| {
         let columns = (0..frame.size.width)
             .filter(|x| frame.data[((row * frame.size.width + x) * 4 + 3) as usize] > 0)
             .collect::<Vec<_>>();
-        columns[columns.len() - 1] - columns[0] + 1
+        (columns[0], columns[columns.len() - 1])
     };
 
     for compact in [false, true] {
@@ -132,8 +133,17 @@ fn short_hmd_cards_keep_the_minimum_width() {
         model.toasts[0].action = "online".to_string();
 
         let frame = renderer.render(&model).unwrap();
+        let (left, right) = painted_columns(&frame, 40);
 
-        assert_eq!(painted_width(&frame, 40), 640, "compact = {compact}");
+        assert_eq!(right - left + 1, 320, "compact = {compact}");
+        assert_eq!(right + 1, 936, "card is not flush with the right inset");
+        assert!(
+            left > frame.size.width / 2,
+            "card still crosses the view center"
+        );
+        let center_alpha =
+            frame.data[((40 * frame.size.width + frame.size.width / 2) * 4 + 3) as usize];
+        assert_eq!(center_alpha, 0, "compact = {compact}");
     }
 }
 

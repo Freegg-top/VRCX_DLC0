@@ -1,10 +1,19 @@
 [package]
 name = "vrcx-0"
-version = "2.37.3"
+version = "2.38.0"
 edition = "2021"
 license.workspace = true
 description = "VRCX_DLC0 desktop shell"
 default-run = "VRCX_DLC0"
+
+# Tauri v2 移动端要求显式 `[lib]` 与 `crate-type`（`tauri android init` 会校验）。
+# 桌面 exe 仍由下面的 `[[bin]]` 产出；`staticlib`/`cdylib` 只服务于 Android/iOS 的
+# JNI/FFI 入口（见 `src/lib.rs` 的 `run()` 与 `mobile_entry_point`）。
+# TODO(mobile): iOS 需要 `crate-type` 含 `staticlib`（已包含）；第 0 波只做 Android。
+[lib]
+name = "vrcx_0"
+path = "src/lib.rs"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 # 主程序产物名跟随产品名（`VRCX_DLC0.exe`）；包名保持 `vrcx-0` 以便与上游同步。
 [[bin]]
@@ -18,10 +27,20 @@ required-features = ["bindings-export"]
 
 [dependencies]
 async-trait = { workspace = true }
-tauri = { version = "2", features = ["tray-icon", "image-ico", "macos-proxy", "linux-ksni"] }
+# `tauri` 本身两套目标都要用，但 feature 集不同：
+# - 桌面：托盘 / ico 图标 / macOS 代理 / Linux KSNI；
+# - 移动：裸 `tauri`（`tray-icon` 等 feature 在 Android 上不参与，`tauri::tray`
+#   模块在 `all(desktop, feature = "tray-icon")` 下，安卓不该被引入）。
+# 两份声明互斥（cfg 不会同时命中），Cargo 的 target-specific 依赖允许同名同 crate。
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 semver = { workspace = true }
+# 移动端 APK 更新（`mobile::updater`）：清单拉取 + 流式下载 + 安装包 sha256。
+# 壳本身不需要额外 HTTP 栈——VRChat 请求都在 `vrcx-0-vrchat-client` 里；reqwest 的
+# 默认 TLS 后端与其它 crate 一致（0.13 的 `default-tls` = rustls + aws-lc-rs，
+# 安卓上的证书校验由 `mobile::tls` 初始化的 rustls-platform-verifier 提供）。
+reqwest = { workspace = true }
+sha2 = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -43,12 +62,7 @@ rustls = { version = "0.23", default-features = false, features = [
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 tauri-plugin-notification = "2"
-tauri-plugin-deep-link = "2"
-tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
-tauri-plugin-autostart = "2"
-tauri-plugin-window-state = "2"
 percent-encoding = { workspace = true }
-tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
 vrcx-0-core = { path = "../crates/core" }
 vrcx-0-platform = { path = "../crates/platform" }
 vrcx-0-host-desktop = { path = "../crates/host-desktop" }
@@ -68,6 +82,39 @@ vrcx-0-runtime-host-desktop = { path = "../crates/runtime-host-desktop" }
 specta-typescript = "0.0.13"
 specta = { workspace = true }
 tauri-specta = { version = "=2.0.0-rc.26", features = ["derive", "typescript"] }
+
+# 桌面专属依赖：这些插件只有桌面语义（单实例互斥、开机自启、窗口状态记忆、
+# 桌面更新器、URL scheme 交接），Android 上不安装也不引入。注意 `tauri` 的 feature
+# 也在这里，移动端另有一份裸声明，两者 cfg 互斥。
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-ico", "macos-proxy", "linux-ksni"] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-window-state = "2"
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
+
+# 移动端（第 0 波只做 Android）：裸 `tauri`。
+# `tray-icon` / `image-ico` / `macos-proxy` / `linux-ksni` 在 Android 上不参与，
+# `tauri::tray` 模块本身就在 `cfg(all(desktop, feature = "tray-icon"))` 之下。
+# 后续安卓侧需要的小插件（如 barcode / keystore）先留 TODO，不在第 0 波引入。
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri = { version = "2", features = [] }
+# 深链：安卓没有「运行时注册 URL scheme」的概念，scheme 只能来自
+# `tauri.android.conf.json` 的 `plugins.deep-link.mobile`：`tauri android build`
+# 会带 `TAURI_ANDROID_PROJECT_PATH` 编译本插件，插件 build.rs 据此把 intent filter
+# 写进 `gen/android/app/src/main/AndroidManifest.xml`。Rust 侧只安装插件、接收
+# `deep-link://new-url` 事件。桌面段的同名依赖仍然保留（cfg 互斥，不会重复）。
+tauri-plugin-deep-link = "2"
+
+# 仅安卓：TLS 证书校验器要调进 JVM（Android TrustManager），必须在任何网络请求之前
+# 用 NDK 上下文初始化，否则第一次 HTTPS 握手就会 panic（`Expect rustls-platform-verifier
+# to be initialized`）。配套的 Kotlin 组件由 Gradle 侧引入（见
+# `agents-work/android-setup/patch-android-debug.mjs` 与 README 的 Android 段）。
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.22", default-features = false }
+ndk-context = "0.1"
+rustls-platform-verifier = "0.7"
 
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-global-shortcut = "2"

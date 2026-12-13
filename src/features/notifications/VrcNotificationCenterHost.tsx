@@ -77,9 +77,15 @@ export function VrcNotificationCenterHost() {
         markAllSeenDone,
         markAllSeenTotal
     );
+    // 聚焦 / 单账号态只标当前账号：按钮文字写明范围，避免用户以为跨账号清完了。
+    const isSingleAccountScope = useVrcNotificationStore(
+        (state) => state.viewScope.kind === 'owner'
+    );
     const markAllSeenLabel = isMarkingAllSeen
         ? t('side_panel.notification_center.marking_all_read')
-        : t('side_panel.notification_center.mark_all_read');
+        : isSingleAccountScope
+          ? t('side_panel.notification_center.mark_all_read_account')
+          : t('side_panel.notification_center.mark_all_read');
     const loadStatus = useVrcNotificationStore((state) => state.loadStatus);
     const detail = useVrcNotificationStore((state) => state.detail);
     const [inviteResponseRequest, setInviteResponseRequest] =
@@ -181,29 +187,22 @@ export function VrcNotificationCenterHost() {
                                         {markAllSeenDone} / {markAllSeenTotal}
                                     </span>
                                 ) : null}
-                                <Tooltip>
-                                    <TooltipTrigger
-                                        render={
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="icon-sm"
-                                                aria-label={markAllSeenLabel}
-                                                disabled={!canMarkAllSeen}
-                                                onClick={markAllRead}
-                                            >
-                                                {isMarkingAllSeen ? (
-                                                    <Spinner data-icon="inline-start" />
-                                                ) : (
-                                                    <CheckCheckIcon data-icon="inline-start" />
-                                                )}
-                                            </Button>
-                                        }
-                                    />
-                                    <TooltipContent>
-                                        {markAllSeenLabel}
-                                    </TooltipContent>
-                                </Tooltip>
+                                {/* 「全部已读」带文字：只有图标时用户找不到入口 */}
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    data-notification-mark-all-read=""
+                                    disabled={!canMarkAllSeen}
+                                    onClick={markAllRead}
+                                >
+                                    {isMarkingAllSeen ? (
+                                        <Spinner data-icon="inline-start" />
+                                    ) : (
+                                        <CheckCheckIcon data-icon="inline-start" />
+                                    )}
+                                    {markAllSeenLabel}
+                                </Button>
                                 <Tooltip>
                                     <TooltipTrigger
                                         render={

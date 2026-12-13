@@ -13,12 +13,14 @@ import { MINUTES_PER_DAY } from '@/shared/constants/time';
 import { DEFAULT_GENERIC_WEBHOOK_FIELDS } from '@/shared/constants/webhook';
 import { normalizeTrustColors } from '@/shared/utils/trustColors';
 import {
+    MUTUAL_SYNC_INTERVAL_MINUTES_DEFAULT,
     normalizeAutoDeletePrintsLimit,
     normalizeBackgroundModeDelayMinutes,
     normalizeFeedTimeDisplayMode,
     normalizeFeedHiddenUsers,
     normalizeHmdNotificationPosition,
     normalizeHmdNotificationStyle,
+    normalizeMutualSyncIntervalMinutes,
     normalizeGroupInviteAutoDecline,
     normalizeNotificationTtsNameMode,
     normalizeOverlayStartMode,
@@ -131,6 +133,7 @@ export async function loadPreferenceSnapshot() {
         friendLogNotificationDot,
         hideUnfriends,
         profileBioScanEnabled,
+        mutualSyncIntervalMinutes,
         showMutualFriendsBadge,
         randomUserColours,
         randomUserColourStyle,
@@ -244,7 +247,8 @@ export async function loadPreferenceSnapshot() {
         discordHideImage,
         discordShowPlatform,
         discordWorldIntegration,
-        discordWorldNameAsDiscordStatus
+        discordWorldNameAsDiscordStatus,
+        simpleMode
     ] = await Promise.all([
         configRepository.getBool('navIsCollapsed', false),
         Number(readStoredText(STORAGE_KEYS.navPanelWidth) ?? 240),
@@ -299,6 +303,10 @@ export async function loadPreferenceSnapshot() {
         configRepository.getBool('friendLogNotificationDot', true),
         configRepository.getBool('hideUnfriends', false),
         configRepository.getBool('profileBioScanEnabled', false),
+        configRepository.getInt(
+            'mutualSyncIntervalMinutes',
+            MUTUAL_SYNC_INTERVAL_MINUTES_DEFAULT
+        ),
         configRepository.getBool('showMutualFriendsBadge', true),
         configRepository.getBool('randomUserColours', false),
         configRepository.getString('randomUserColourStyle', 'classic'),
@@ -308,7 +316,7 @@ export async function loadPreferenceSnapshot() {
         configRepository.getBool('autoInstallUpdatesOnStartup', true),
         configRepository.getString('desktopToast', 'Never'),
         configRepository.getBool('afkDesktopToast', false),
-        configRepository.getString('overlayToast', 'Game Running'),
+        configRepository.getString('overlayToast', 'Never'),
         configRepository.getBool('desktopNotificationSound', false),
         configRepository.getBool(
             'queueReadySoundFollowsNotificationSound',
@@ -320,7 +328,7 @@ export async function loadPreferenceSnapshot() {
             true
         ),
         configRepository.getBool('busyStatusDoNotDisturb', true),
-        configRepository.getBool('hideVideoErrorNotifications', false),
+        configRepository.getBool('hideVideoErrorNotifications', true),
         configRepository.getString('notificationTTS', 'Never'),
         configRepository.getBool('notificationTTSNickName', false),
         configRepository.getString('notificationTTSNameMode', ''),
@@ -329,7 +337,7 @@ export async function loadPreferenceSnapshot() {
         configRepository.getBool('xsNotifications', false),
         configRepository.getBool('ovrtHudNotifications', false),
         configRepository.getBool('ovrtWristNotifications', false),
-        configRepository.getBool('imageNotifications', true),
+        configRepository.getBool('imageNotifications', false),
         configRepository.getInt('notificationTimeout', 3000),
         configRepository.getInt('notificationOpacity', 100),
         configRepository.getBool('hmdNotificationsEnabled', false),
@@ -338,8 +346,8 @@ export async function loadPreferenceSnapshot() {
         configRepository.getInt('hmdNotificationOpacity', 90),
         configRepository.getString('hmdNotificationPosition', 'bottom'),
         configRepository.getString('hmdNotificationStyle', 'standard'),
-        configRepository.getBool('hmdNotificationAvatars', true),
-        configRepository.getBool('hmdNotificationTrackerDisconnect', true),
+        configRepository.getBool('hmdNotificationAvatars', false),
+        configRepository.getBool('hmdNotificationTrackerDisconnect', false),
         configRepository.getInt('desktopWidgetOpacity', 55),
         configRepository.getBool('desktopWidgetNewestOnTop', true),
         configRepository.getBool('webhookEnabled', false),
@@ -436,7 +444,8 @@ export async function loadPreferenceSnapshot() {
         configRepository.getBool('discordHideImage', false),
         configRepository.getBool('discordShowPlatform', true),
         configRepository.getBool('discordWorldIntegration', true),
-        configRepository.getBool('discordWorldNameAsDiscordStatus', false)
+        configRepository.getBool('discordWorldNameAsDiscordStatus', false),
+        configRepository.getBool('simpleMode', false)
     ]);
 
     useShellStore.getState().setSidebarOpen(!navIsCollapsed);
@@ -487,6 +496,7 @@ export async function loadPreferenceSnapshot() {
         ctrlWheelZoom: Boolean(ctrlWheelZoom),
         accessibleStatusIndicators: Boolean(accessibleStatusIndicators),
         showNewDashboardButton: Boolean(showNewDashboardButton),
+        simpleMode: Boolean(simpleMode),
         navPeekOnHover: Boolean(navPeekOnHover),
         recentActionCooldownEnabled: Boolean(recentActionCooldownEnabled),
         autoDeclineFriendRequests: Boolean(autoDeclineFriendRequests),
@@ -542,6 +552,9 @@ export async function loadPreferenceSnapshot() {
         friendLogNotificationDot: Boolean(friendLogNotificationDot),
         hideUnfriends: Boolean(hideUnfriends),
         profileBioScanEnabled: Boolean(profileBioScanEnabled),
+        mutualSyncIntervalMinutes: normalizeMutualSyncIntervalMinutes(
+            mutualSyncIntervalMinutes
+        ),
         showMutualFriendsBadge: Boolean(showMutualFriendsBadge),
         randomUserColours: Boolean(randomUserColours),
         randomUserColourStyle: normalizeUserNameColourStyle(
@@ -553,7 +566,7 @@ export async function loadPreferenceSnapshot() {
         autoInstallUpdatesOnStartup: Boolean(autoInstallUpdatesOnStartup),
         desktopToast: desktopToast || 'Never',
         afkDesktopToast: Boolean(afkDesktopToast),
-        overlayToast: overlayToast || 'Game Running',
+        overlayToast: overlayToast || 'Never',
         desktopNotificationSound: Boolean(desktopNotificationSound),
         queueReadySoundFollowsNotificationSound: Boolean(
             queueReadySoundFollowsNotificationSound

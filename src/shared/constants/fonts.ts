@@ -1,12 +1,12 @@
-export const APP_FONT_DEFAULT_KEY = 'geist';
+export const APP_FONT_DEFAULT_KEY = 'inter';
 
 export const APP_CJK_FONT_PACK_DEFAULT_KEY = 'noto';
 
 export const APP_FONT_CONFIG = Object.freeze({
     inter: {
+        // 打包 latin / latin-ext 子集，见 src/styles/fonts.css（离线可用）。
         cssName: "'Inter Variable', 'Inter'",
-        cssImport:
-            "@import url('https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap');"
+        cssImport: null
     },
     noto_sans: {
         cssName: "'Noto Sans'",
@@ -49,6 +49,7 @@ export const APP_FONT_CONFIG = Object.freeze({
 
 export const APP_CJK_FONT_PACK_CONFIG = Object.freeze({
     noto: {
+        // 不打包也不联网：CJK 走系统字体回退，实际字体栈由 themeService 按界面语言给出。
         cssNames: Object.freeze([]),
         cssImport: null
     },

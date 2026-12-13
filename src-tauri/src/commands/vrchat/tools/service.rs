@@ -175,6 +175,10 @@ pub async fn app__vrchat_tools_user_note_save(
         .map_err(AppError::from)
 }
 
+/// 举报用户（写操作）。
+///
+/// `actingUserId` 为 Some(其他已保存账号) 时以该账号身份提交（隔离客户端，
+/// 401/403 → 「该账号凭据已过期，请重新登录」）；缺省 / 空 / 同会话账号 = 主会话。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__vrchat_tools_user_report(
@@ -189,11 +193,16 @@ pub async fn app__vrchat_tools_user_report(
             input.category,
             input.reason,
             input.description,
+            input.acting_user_id.as_ref(),
         )
         .await
         .map_err(AppError::from)
 }
 
+/// 我提交的举报记录（纯读）。
+///
+/// `actingUserId` 为 Some(其他已保存账号) 时查询主体强制为该账号（`currentUserId`
+/// 忽略）并用它的隔离客户端执行；缺省 / 空 / 同会话账号 = 主会话。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__vrchat_tools_moderation_reports_get(
@@ -208,6 +217,7 @@ pub async fn app__vrchat_tools_moderation_reports_get(
             input.offset,
             input.closed_only,
             input.report_type,
+            input.acting_user_id.as_ref(),
         )
         .await
         .map_err(AppError::from)

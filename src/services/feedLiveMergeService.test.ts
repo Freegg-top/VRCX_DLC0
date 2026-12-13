@@ -71,6 +71,77 @@ describe('mergeFeedRowsWithSnapshot', () => {
         });
     });
 
+    it('projects live mutual friend entries with both sides', () => {
+        // 三个新变体要等 bindings 重新生成后才在联合类型里，这里按契约字段构造。
+        const entry = {
+            type: 'MutualFriendshipStart',
+            created_at: '2026-08-11T00:00:00Z',
+            userId: 'usr_a',
+            displayName: 'A',
+            friendId: 'usr_b',
+            friendDisplayName: 'B',
+            ownerUserId: 'usr_self'
+        } as unknown as FeedLiveEntryPayload;
+        expect(projectLiveEntry(entry)).toMatchObject({
+            type: 'MutualFriendshipStart',
+            userId: 'usr_a',
+            displayName: 'A',
+            friendId: 'usr_b',
+            friendDisplayName: 'B'
+        });
+    });
+
+    it('keeps live mutual opt-out rows without a second user', () => {
+        const entry = {
+            type: 'MutualOptOut',
+            created_at: '2026-08-11T00:00:00Z',
+            userId: 'usr_a',
+            displayName: 'A',
+            ownerUserId: 'usr_self'
+        } as unknown as FeedLiveEntryPayload;
+        const row = projectLiveEntry(entry);
+        expect(row).toMatchObject({
+            type: 'MutualOptOut',
+            userId: 'usr_a',
+            displayName: 'A'
+        });
+        expect(row.friendId).toBeUndefined();
+        expect(row.friendDisplayName).toBeUndefined();
+    });
+
+    it('keeps mutual events that differ only by the second user', () => {
+        // 与 Rust feed_row_content_key 对齐：共同好友行的第 4 段是 friendId，
+        // 否则同一玩家同一时间戳的两条事件会被当成同一条合并掉。
+        const entry = (friendId: string) =>
+            ({
+                type: 'MutualFriendshipStart',
+                created_at: '2026-08-11T00:00:00Z',
+                userId: 'usr_a',
+                displayName: 'A',
+                friendId,
+                friendDisplayName: friendId.toUpperCase(),
+                ownerUserId: 'usr_self'
+            }) as unknown as FeedLiveEntryPayload;
+        const result = mergeFeedRowsWithSnapshot({
+            buildMergeOptions: ({ rows }) => ({
+                rows,
+                userId: 'usr_self',
+                maxRows: 10
+            }),
+            liveEntries: [
+                { sequence: 1, entry: entry('usr_b') },
+                { sequence: 2, entry: entry('usr_c') }
+            ],
+            livePatches: [],
+            minLiveSequence: 0,
+            rows: []
+        });
+        expect(result.rows.map((row) => row.friendId).sort()).toEqual([
+            'usr_b',
+            'usr_c'
+        ]);
+    });
+
     it('keys live group changes by group id and applies matching corrections', () => {
         const entry = groupChangeFeedEntry({
             groupId: 'grp_watched',

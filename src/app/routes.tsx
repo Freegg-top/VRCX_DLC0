@@ -1,7 +1,13 @@
 import { lazy, Suspense, type ComponentType, type ReactElement } from 'react';
-import { Navigate } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 
 import { Spinner } from '@/ui/shadcn/spinner';
+
+/** 旧「房间历史」链接 → 「好友的活动记录」，查询串原样带过去。 */
+function InstanceHistoryRedirect() {
+    const { search } = useLocation();
+    return <Navigate to={`/charts/friend-activity${search}`} replace />;
+}
 
 export function RouteLoadingFallback() {
     return (
@@ -89,13 +95,11 @@ export const protectedRoutes: AppRouteDefinition[] = [
         )
     },
     {
+        // 「房间历史」入口已并入「好友的活动记录」（同一个页面组件）。旧链接 /
+        // 书签仍然可用：跳到唯一保留的入口，并**保留查询串**（用户资料卡「打开
+        // 完整历史」与活动轨迹页都带着目标用户 / 日期 / 位置参数跳过来）。
         path: '/instance-history',
-        titleKey: 'app.routes.instance_history',
-        descriptionKey: 'app.routes.local_instance_history_for_a_selected_user',
-        element: lazyRouteElement(
-            () => import('@/features/instance-history/InstanceHistoryPage'),
-            'InstanceHistoryPage'
-        )
+        element: <InstanceHistoryRedirect />
     },
     {
         path: '/player-list',

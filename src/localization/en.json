@@ -1,4 +1,13 @@
 {
+    "settings": {
+        "social": {
+            "mutual_friends": {
+                "sync_interval": "Mutual friends sync interval (minutes)",
+                "sync_interval_help": "0 disables mutual friend change detection; smaller values are more timely but issue more requests",
+                "sync_disabled": "Disabled"
+            }
+        }
+    },
     "empty_state": {
         "dashboard_title": "Build your dashboard",
         "dashboard_description": "Add the views you check most often so they are ready in one place.",
@@ -1195,6 +1204,8 @@
         "keyboard_shortcuts": "Keyboard Shortcuts",
         "show_friends_sidebar": "Show Friends Sidebar",
         "hide_friends_sidebar": "Hide Friends Sidebar",
+        "simple_mode": "Simple Mode",
+        "full_mode": "Full Mode",
         "enter_sidebar_mode": "Sidebar Mode",
         "restore_full_window": "Return to Full Window",
         "title_bar_card": {
@@ -1467,6 +1478,7 @@
             "title": "Notification Center",
             "view_more": "View More",
             "mark_all_read": "Mark all read",
+            "mark_all_read_account": "Mark all read (this account)",
             "marking_all_read": "Marking as read…",
             "mark_read_failed": "Couldn't sync to VRChat",
             "mark_as_read": "Mark as read",
@@ -1569,19 +1581,39 @@
                 "Status": "Status",
                 "Avatar": "Avatar",
                 "Bio": "Bio",
-                "GroupChange": "Group Change"
+                "GroupChange": "Group Change",
+                "MutualFriend": "Watched mutual friend",
+                "MutualFriendshipStart": "Mutual friendship",
+                "MutualFriendshipEnd": "Mutual unfriend",
+                "MutualOptOut": "Mutual opt-out",
+                "Mutual": "Mutual friends"
             },
             "group_change": {
                 "joined": "Joined",
                 "left": "Left"
             },
+            "mutual_and": " and ",
+            "mutual_friendship_start_predicate": " became friends",
+            "mutual_friendship_end_predicate": " are no longer friends",
+            "mutual_opt_out_suffix": " turned off mutual friends display",
+            "watched_badge": "Watched",
             "toolbar": {
                 "all_types": "All",
                 "type_summary": "Type: {types}",
                 "more_types": "{type} +{count}",
                 "grouped_friends_only": "Grouped friends only",
+                "exclude_users": "Exclude users",
+                "exclude_users_selected": "{count} excluded",
+                "exclude_users_search": "Search friends",
+                "exclude_users_excluded_group": "Excluded",
+                "exclude_users_hide_all": "Hide all activity",
+                "exclude_users_hide_all_description": "When off, only location changes are hidden",
                 "view_summary": "View: {view}",
                 "view_label": "View"
+            },
+            "pager": {
+                "total": "{count} entries",
+                "more_available": "more available"
             },
             "modes": {
                 "table": "Table",
@@ -1638,6 +1670,7 @@
                 "previous_avatar": "Previous avatar",
                 "online_for": "Online for {duration}",
                 "rows": "entries",
+                "rows_this_page": "{count} entries on this page",
                 "favorites_are_still_hydrating": "Favorites are still loading",
                 "favorites_only": "Favorites only",
                 "previous_location": "Previous location",
@@ -3733,7 +3766,8 @@
                     "theme_mode": "Theme",
                     "font_family": "Font",
                     "cjk_font_pack": "CJK Font",
-                    "font_family_geist": "Geist (Default)",
+                    "cjk_font_pack_system_locale": "System fonts (language-aware)",
+                    "font_family_geist": "Geist",
                     "font_family_system_ui": "System Font",
                     "font_family_description": "Choose a preset or use fonts installed on this device.",
                     "font_family_custom": "Custom font",
@@ -4936,8 +4970,8 @@
             "contributors": "Contributors",
             "contributors_error": "Couldn't load the contributor list.",
             "thanks": "Every translation, test, bug report, and idea comes from the community. Thank you.",
-            "fork_notice": "VRCX_DLC0 is a modified edition of VRCX_DLC0 by Map1en, released under the same GPL-3.0 license.",
-            "upstream_link": "VRCX_DLC0 on GitHub",
+            "fork_notice": "VRCX_DLC0 is a modified edition of VRCX-0 by Map1en, released under the same GPL-3.0 license.",
+            "upstream_link": "VRCX-0 on GitHub",
             "links": "Links",
             "link_github": "GitHub",
             "link_issues": "Issues",
@@ -8347,6 +8381,7 @@
         "realtime_connection": "Realtime",
         "ws_connected": "Connected",
         "ws_disconnected": "Disconnected",
+        "ws_avg_per_minute": "{count} avg/min",
         "realtime_connecting": "Connecting",
         "realtime_reconnecting": "Reconnecting",
         "realtime_retry_in": "Retrying in {seconds}s",
@@ -8956,7 +8991,9 @@
             },
             "card": {
                 "open": "Open merged identity",
-                "online": "{count} accounts live"
+                "online": "{count} accounts live",
+                "open_notifications": "Open notification center ({count} unread)",
+                "mark_all_read": "Mark all read (all accounts)"
             },
             "panel": {
                 "title": "Merged identity",
@@ -8968,6 +9005,8 @@
                     "feed": "Feed",
                     "unread": "Unread"
                 },
+                "open_notifications": "Open notification center ({count} unread)",
+                "mark_all_read": "Mark all read (all accounts)",
                 "hidden_hint": "Real IDs stay hidden while accounts are merged."
             }
         },

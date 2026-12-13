@@ -48,12 +48,62 @@ const APP_CJK_FONT_STYLE_ATTR = 'data-vrcx-cjk-font';
 const COMMUNITY_THEME_APPEARANCE_ATTR =
     'data-vrcx-0-community-theme-appearance';
 
-const GOOGLE_NOTO_CJK_FONT_IMPORT =
-    "@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@100..900&family=Noto+Sans+KR:wght@100..900&family=Noto+Sans+SC:wght@100..900&family=Noto+Sans+TC:wght@100..900&display=swap');";
-const GOOGLE_NOTO_SANS_JP_FONTS = Object.freeze(["'Noto Sans JP'"]);
-const GOOGLE_NOTO_SANS_SC_FONTS = Object.freeze(["'Noto Sans SC'"]);
-const GOOGLE_NOTO_SANS_TC_FONTS = Object.freeze(["'Noto Sans TC'"]);
-const GOOGLE_NOTO_SANS_KR_FONTS = Object.freeze(["'Noto Sans KR'"]);
+// 字体栈与老版 VRCX src/styles/fonts.css 对齐：
+// western（省略号字体 → 平台字体 → 所选字体 → 西文回退）→ symbol/emoji → CJK → sans-serif。
+const ELLIPSIS_FONT_FAMILY = "'ellipsis-font'";
+const PLATFORM_WESTERN_FONT_FAMILY = '-apple-system';
+const WESTERN_FALLBACK_FONT_FAMILIES = Object.freeze([
+    "'Segoe UI'",
+    "'Roboto'",
+    "'Ubuntu'",
+    "'Cantarell'",
+    "'DejaVu Sans'"
+]);
+const SYMBOL_FONT_FAMILIES = Object.freeze([
+    "'Apple Color Emoji'",
+    "'Segoe UI Emoji'",
+    "'Segoe UI Symbol'"
+]);
+const CJK_FALLBACK_FONT_FAMILY = 'sans-serif';
+
+// CJK 不打包也不联网：按界面语言给出系统字体回退栈（Windows 中文即微软雅黑）。
+// 顺序与老版 VRCX 的 :root[lang] 规则一致。
+const SYSTEM_CJK_FONT_STACKS_BY_SCRIPT = Object.freeze({
+    jp: Object.freeze([
+        "'Yu Gothic UI'",
+        "'Yu Gothic'",
+        "'Meiryo'",
+        "'Hiragino Sans'",
+        "'Noto Sans CJK JP'"
+    ]),
+    sc: Object.freeze([
+        "'Microsoft YaHei UI'",
+        "'Microsoft YaHei'",
+        "'PingFang SC'",
+        "'Noto Sans CJK SC'"
+    ]),
+    kr: Object.freeze([
+        "'Malgun Gothic'",
+        "'Apple SD Gothic Neo'",
+        "'Noto Sans CJK KR'"
+    ]),
+    tc: Object.freeze([
+        "'Microsoft JhengHei UI'",
+        "'Microsoft JhengHei'",
+        "'PingFang TC'",
+        "'Noto Sans CJK TC'"
+    ])
+});
+type SystemCjkFontScript = keyof typeof SYSTEM_CJK_FONT_STACKS_BY_SCRIPT;
+const SYSTEM_CJK_FONT_ORDERS: Readonly<
+    Record<string, readonly SystemCjkFontScript[]>
+> = Object.freeze({
+    'zh-CN': ['sc', 'jp', 'kr', 'tc'],
+    ja: ['jp', 'kr', 'tc', 'sc'],
+    ko: ['kr', 'jp', 'tc', 'sc'],
+    'zh-TW': ['tc', 'jp', 'kr', 'sc'],
+    default: ['jp', 'sc', 'kr', 'tc']
+});
 const MACOS_SYSTEM_CJK_FONT_STACKS = Object.freeze({
     ja: Object.freeze(["'Hiragino Sans'", "'Hiragino Kaku Gothic ProN'"]),
     'zh-CN': Object.freeze(["'PingFang SC'", "'Hiragino Sans GB'"]),
@@ -308,20 +358,26 @@ function getMacosSystemCjkFonts(locale: string): readonly string[] {
     }
 }
 
+function getSystemCjkFonts(locale: string): readonly string[] {
+    const order =
+        SYSTEM_CJK_FONT_ORDERS[locale] ?? SYSTEM_CJK_FONT_ORDERS.default;
+    return order.flatMap((script) => SYSTEM_CJK_FONT_STACKS_BY_SCRIPT[script]);
+}
+
 function resolveNotoCjkFontConfig(locale: string): {
     cssNames: readonly string[];
     cssImport: string | null;
     styleKey: string;
 } {
-    if (!supportsConfigurableCjkFontPack(locale)) {
-        return {
-            cssNames: [],
-            cssImport: null,
-            styleKey: `noto:system:${locale}`
-        };
-    }
-
     if (VRCX_0_MACOS_SYSTEM_FONTS_ENABLED) {
+        if (!supportsConfigurableCjkFontPack(locale)) {
+            return {
+                cssNames: [],
+                cssImport: null,
+                styleKey: `noto:system:${locale}`
+            };
+        }
+
         return {
             cssNames: getMacosSystemCjkFonts(locale),
             cssImport: null,
@@ -329,33 +385,11 @@ function resolveNotoCjkFontConfig(locale: string): {
         };
     }
 
-    switch (locale) {
-        case 'ja':
-            return {
-                cssNames: GOOGLE_NOTO_SANS_JP_FONTS,
-                cssImport: GOOGLE_NOTO_CJK_FONT_IMPORT,
-                styleKey: 'noto:google:ja'
-            };
-        case 'zh-TW':
-            return {
-                cssNames: GOOGLE_NOTO_SANS_TC_FONTS,
-                cssImport: GOOGLE_NOTO_CJK_FONT_IMPORT,
-                styleKey: 'noto:google:zh-TW'
-            };
-        case 'ko':
-            return {
-                cssNames: GOOGLE_NOTO_SANS_KR_FONTS,
-                cssImport: GOOGLE_NOTO_CJK_FONT_IMPORT,
-                styleKey: 'noto:google:ko'
-            };
-        case 'zh-CN':
-        default:
-            return {
-                cssNames: GOOGLE_NOTO_SANS_SC_FONTS,
-                cssImport: GOOGLE_NOTO_CJK_FONT_IMPORT,
-                styleKey: 'noto:google:zh-CN'
-            };
-    }
+    return {
+        cssNames: getSystemCjkFonts(locale),
+        cssImport: null,
+        styleKey: 'noto:system-cjk'
+    };
 }
 
 function resolveCjkFontConfig(
@@ -366,18 +400,36 @@ function resolveCjkFontConfig(
     cssImport: string | null;
     styleKey: string;
 } {
-    const effectiveCjk = resolveAppCjkFontPackForLocale(normalizedCjk, locale);
-
-    if (effectiveCjk === 'noto') {
+    // noto 包不打包也不联网，界面语言只决定系统字体回退顺序，
+    // 所以非 CJK 语言同样保留回退栈（老版 VRCX 默认顺序 JP → SC → KR → TC）。
+    if (normalizedCjk === 'noto') {
         return resolveNotoCjkFontConfig(locale);
     }
 
+    const effectiveCjk = resolveAppCjkFontPackForLocale(normalizedCjk, locale);
     const cjkConfig = APP_CJK_FONT_PACK_CONFIG[effectiveCjk];
     return {
         cssNames: Array.isArray(cjkConfig.cssNames) ? cjkConfig.cssNames : [],
         cssImport: cjkConfig.cssImport,
         styleKey: effectiveCjk
     };
+}
+
+function composeAppFontFamily(
+    westernFont: string,
+    cjkFontNames: readonly string[]
+): string {
+    return [
+        ELLIPSIS_FONT_FAMILY,
+        PLATFORM_WESTERN_FONT_FAMILY,
+        westernFont,
+        ...WESTERN_FALLBACK_FONT_FAMILIES,
+        ...SYMBOL_FONT_FAMILIES,
+        ...cjkFontNames,
+        CJK_FALLBACK_FONT_FAMILY
+    ]
+        .filter(Boolean)
+        .join(', ');
 }
 
 export function applyAppFontPreferences({
@@ -391,17 +443,23 @@ export function applyAppFontPreferences({
     const normalizedLocale = normalizeFontLocale(locale);
     const useMacosSystemFonts = VRCX_0_MACOS_SYSTEM_FONTS_ENABLED;
     const effectiveFont = useMacosSystemFonts ? 'system_ui' : normalizedFont;
-    const fontConfig = APP_FONT_CONFIG[effectiveFont];
+    const cjkConfig = useMacosSystemFonts
+        ? resolveNotoCjkFontConfig(normalizedLocale)
+        : resolveCjkFontConfig(normalizedCjk, normalizedLocale);
 
     if (effectiveFont === 'custom') {
-        const stack =
+        const customStack =
             String(customFontFamily || '').trim() ||
-            `${APP_FONT_CONFIG[APP_FONT_DEFAULT_KEY].cssName}, system-ui`;
+            APP_FONT_CONFIG[APP_FONT_DEFAULT_KEY].cssName;
         ensureDynamicStyle(APP_FONT_STYLE_ATTR, 'custom', null);
-        ensureDynamicStyle(APP_CJK_FONT_STYLE_ATTR, 'custom', null);
+        ensureDynamicStyle(
+            APP_CJK_FONT_STYLE_ATTR,
+            cjkConfig.styleKey,
+            cjkConfig.cssImport
+        );
         document.documentElement.style.setProperty(
             '--vrcx-app-font-family',
-            stack
+            composeAppFontFamily(customStack, cjkConfig.cssNames)
         );
         return {
             fontFamily: normalizedFont,
@@ -410,10 +468,7 @@ export function applyAppFontPreferences({
         };
     }
 
-    const cjkConfig = useMacosSystemFonts
-        ? resolveNotoCjkFontConfig(normalizedLocale)
-        : resolveCjkFontConfig(normalizedCjk, normalizedLocale);
-    const westernFont = fontConfig.cssName;
+    const fontConfig = APP_FONT_CONFIG[effectiveFont];
 
     ensureDynamicStyle(
         APP_FONT_STYLE_ATTR,
@@ -428,9 +483,7 @@ export function applyAppFontPreferences({
 
     document.documentElement.style.setProperty(
         '--vrcx-app-font-family',
-        [westernFont, ...cjkConfig.cssNames, 'system-ui']
-            .filter(Boolean)
-            .join(', ')
+        composeAppFontFamily(fontConfig.cssName, cjkConfig.cssNames)
     );
 
     return {

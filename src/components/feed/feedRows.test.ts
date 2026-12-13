@@ -5,6 +5,7 @@ import {
     canExpandFeedRow,
     getFeedRowCreatedAtMs,
     getFeedRowId,
+    isFeedMutualType,
     isUserIdLike,
     normalizeFeedId,
     resolveDisplayNameCandidate,
@@ -211,6 +212,42 @@ describe('feed row helpers', () => {
             canExpandFeedRow({ type: 'Bio', bio: 'Hello', previousBio: '' })
         ).toBe(true);
         expect(canExpandFeedRow({ type: 'Friend' })).toBe(false);
+    });
+
+    it('accepts the four mutual friend types and unknown types without expanding them', () => {
+        const mutualRows = [
+            {
+                type: 'MutualFriend',
+                userId: 'usr_watched',
+                friendId: 'usr_friend'
+            },
+            {
+                type: 'MutualFriendshipStart',
+                userId: 'usr_a',
+                friendId: 'usr_b'
+            },
+            {
+                type: 'MutualFriendshipEnd',
+                userId: 'usr_a',
+                friendId: 'usr_b'
+            },
+            { type: 'MutualOptOut', userId: 'usr_a' }
+        ];
+
+        for (const row of mutualRows) {
+            expect(isFeedMutualType(row.type)).toBe(true);
+            expect(canExpandFeedRow(row)).toBe(false);
+            // 用户列取 A（行 userId），B 只在详情列出现。
+            expect(resolveFeedUserId(row)).toBe(row.userId);
+            expect(getFeedRowId(row)).toBe(`${row.type}::${row.userId}:`);
+        }
+
+        expect(isFeedMutualType('Mutual')).toBe(false);
+        expect(isFeedMutualType(undefined)).toBe(false);
+        // 未知类型：行模型只按字符串处理，不抛错、不展开。
+        expect(canExpandFeedRow({ type: 'SomethingNew' })).toBe(false);
+        expect(resolveFeedUserId({ type: 'SomethingNew' })).toBe('');
+        expect(getFeedRowId({ type: 'SomethingNew' })).toBe('SomethingNew:::');
     });
 });
 

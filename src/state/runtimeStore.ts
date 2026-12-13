@@ -186,6 +186,14 @@ type RuntimeStore = {
     mutualGraph: MutualGraphState;
     friendProfileLoad: FriendProfileLoadState;
     transport: TransportState;
+    /**
+     * 实时（WebSocket）事件累计计数，**只增不减**。
+     *
+     * 底栏 WebSocket 段的 sparkline / 每分钟均值每秒采样它算增量。
+     * 它刻意放在 `transport` 之外：`resetTransportState()`（登出）与
+     * `resetRuntimeState()` 都不清零，否则采样会得到负增量。
+     */
+    realtimeMessageCount: number;
     gameState: {
         isGameRunning: boolean | null;
         isSteamVRRunning: boolean | null;
@@ -259,6 +267,7 @@ type RuntimeStore = {
     resetFriendProfileLoadState(): void;
     setTransportState(patch: Partial<TransportState>): void;
     resetTransportState(): void;
+    recordRealtimeMessage(): void;
     recordRuntimeEvent(name: string, payload: unknown): void;
     setBackendRuntimeSnapshot(snapshot: BackendRuntimeSnapshot | null): void;
     setNotificationDoNotDisturb(
@@ -519,6 +528,7 @@ type RuntimeStoreState = Omit<
     | 'resetFriendProfileLoadState'
     | 'setTransportState'
     | 'resetTransportState'
+    | 'recordRealtimeMessage'
     | 'recordRuntimeEvent'
     | 'setGameState'
     | 'setBackendRuntimeSnapshot'
@@ -584,6 +594,7 @@ const initialState: RuntimeStoreState = {
     mutualGraph: createMutualGraphState(),
     friendProfileLoad: createFriendProfileLoadState(),
     transport: createTransportState(),
+    realtimeMessageCount: 0,
     gameState: {
         isGameRunning: null,
         isSteamVRRunning: null,
@@ -822,6 +833,11 @@ export const useRuntimeStore = create<RuntimeStore>((set, get) => ({
             transport: createTransportState()
         });
     },
+    recordRealtimeMessage() {
+        set((state) => ({
+            realtimeMessageCount: state.realtimeMessageCount + 1
+        }));
+    },
     recordRuntimeEvent(name: string, payload: unknown) {
         set((state) => {
             const current =
@@ -982,6 +998,10 @@ export const useRuntimeStore = create<RuntimeStore>((set, get) => ({
         set({ databaseMaintenanceActive: active });
     },
     resetRuntimeState() {
-        set(initialState);
+        set((state) => ({
+            ...initialState,
+            // 累计计数只增不减：重置运行时镜像时保留它（见 realtimeMessageCount）。
+            realtimeMessageCount: state.realtimeMessageCount
+        }));
     }
 }));

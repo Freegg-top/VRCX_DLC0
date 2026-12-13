@@ -12,7 +12,9 @@ import type {
 
 export async function getAvatarModerations() {
     const response = unwrapVrchatAvatarResponse(
-        await commands.appVrchatAvatarModerationsGet(),
+        // 桌面单账号路径：以当前会话账号身份读（后端多账号审计后这条命令多了
+        // `actingUserId` 尾参，缺省 / null = 活跃会话，零回归）。
+        await commands.appVrchatAvatarModerationsGet(null),
         'auth/user/avatarmoderations'
     );
     return {

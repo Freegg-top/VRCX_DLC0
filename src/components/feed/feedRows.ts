@@ -15,6 +15,25 @@ import type { FeedRow } from './feedTypes';
 
 export const UNKNOWN_FEED_USER_DISPLAY_NAME = 'Unknown';
 
+/**
+ * 共同好友事件的四个类型（名字与后端契约 / 老项目保持一致）。
+ *
+ * 行字段：A = `userId` / `displayName`，B = `friendId` / `friendDisplayName`
+ * （`MutualOptOut` 没有 B）。用户列只显示 A，B 只出现在详情列。
+ */
+export const FEED_MUTUAL_TYPES = Object.freeze([
+    'MutualFriend',
+    'MutualFriendshipStart',
+    'MutualFriendshipEnd',
+    'MutualOptOut'
+] as const);
+
+export type FeedMutualType = (typeof FEED_MUTUAL_TYPES)[number];
+
+export function isFeedMutualType(value: unknown): value is FeedMutualType {
+    return FEED_MUTUAL_TYPES.some((type) => type === value);
+}
+
 type FeedRecord = Record<string, unknown>;
 type FriendLike = FriendRecordInput | FeedRecord | null | undefined;
 function recordValue(value: unknown, key: string): unknown {

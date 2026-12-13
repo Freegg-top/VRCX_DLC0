@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use vrcx_0_application::accounts::{
     AccountMultiAccountSettings, AccountPresence, AccountPresenceState, AccountRealtimeSettings,
-    AccountSyncStatus, SecondaryRealtimeAccountStatus, SecondaryRealtimeRuntime,
+    AccountSyncMode, AccountSyncStatus, SecondaryRealtimeAccountStatus, SecondaryRealtimeRuntime,
 };
 use vrcx_0_application_core::Error as ApplicationError;
 use vrcx_0_application_realtime::SecondaryPresenceSnapshot;
@@ -81,6 +81,65 @@ impl RuntimeHostState {
             runtime.reconcile(Some(&session.user_id));
         }
         Ok(settings)
+    }
+
+    /// 单账号同步档位（实时 / 仅轮询 / 停用），读 `accountRealtime_<userId>` 的原始状态。
+    ///
+    /// 没有第二通道运行时的主机（桌面 CLI / 记录器）降级为「停用」——它们本来就不
+    /// 维护多账号同步。
+    pub fn account_sync_mode(&self, owner_user_id: &str) -> Result<AccountSyncMode> {
+        let Some(runtime) = self.secondary_realtime_handle() else {
+            return Ok(AccountSyncMode::Off);
+        };
+        Ok(runtime.account_sync_mode(owner_user_id)?)
+    }
+
+    /// 写单账号同步档位并即时生效。
+    ///
+    /// - 实时 / 停用两档复用 [`Self::set_account_realtime_enabled`]（含内部会话
+    ///   轮换：停用正在提供内部会话的账号会让位给下一个在线账号）；
+    /// - 仅轮询（安卓省电档）= **删键**：温备 worker 仍把它当在线账号（键缺失 =
+    ///   在线），只停掉该账号的第二通道；内部会话不受影响。
+    pub async fn set_account_sync_mode(
+        &self,
+        owner_user_id: &str,
+        mode: AccountSyncMode,
+    ) -> Result<AccountSyncMode> {
+        match mode {
+            AccountSyncMode::Realtime => {
+                self.set_account_realtime_enabled(owner_user_id, true)
+                    .await?;
+            }
+            AccountSyncMode::Off => {
+                self.set_account_realtime_enabled(owner_user_id, false)
+                    .await?;
+            }
+            AccountSyncMode::PollingOnly => {
+                let Some(runtime) = self.secondary_realtime_handle() else {
+                    return Err(Error::Application(ApplicationError::Custom(
+                        "account realtime is unavailable on this host".into(),
+                    )));
+                };
+                let owner_user_id = owner_user_id.trim().to_string();
+                runtime.set_account_sync_mode(&owner_user_id, mode)?;
+                // 活跃账号永远走主通道：按对账规则停掉它可能刚启动的第二通道。
+                if let Some(session) = self.authenticated_session_projection().session {
+                    runtime.reconcile(Some(&session.user_id));
+                }
+                // 刚切到省电档（或从「停用」恢复）：立刻跑一轮单账号温备同步，
+                // 否则聚合列表要等下一个 15 分钟轮次才出现这个账号的数据。
+                // fire-and-forget；失败静默——下一轮常规同步兜底。
+                if let Some(warm_sync) = self.runtime_context.warm_sync_runtime() {
+                    let user_id = owner_user_id.clone();
+                    tokio::spawn(async move {
+                        if let Some(outcome) = warm_sync.sync_saved_account_now(&user_id).await {
+                            tracing::info!(user_id = %user_id, ?outcome, "polling-only warm sync finished");
+                        }
+                    });
+                }
+            }
+        }
+        Ok(mode)
     }
 
     /// 概览命令使用的账号第二通道状态；没有运行时的主机降级为 idle。

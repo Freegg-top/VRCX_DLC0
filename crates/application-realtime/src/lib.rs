@@ -1,4 +1,6 @@
+mod group_changes;
 mod instance_dwell;
+mod mutual_sync;
 mod mutual_watch;
 mod notification_observer;
 mod ports;
@@ -19,8 +21,23 @@ pub mod test_support {
     };
 }
 
+pub use group_changes::{
+    normalize_group_memberships, GroupApiBreaker, GroupChangeMonitor, GroupChangeSummary,
+    GroupChangeTarget, GROUP_CHANGE_CADENCE_SECONDS, GROUP_CHANGE_DEDUP_WINDOW_MS,
+    GROUP_CHANGE_JOINED, GROUP_CHANGE_LEFT, GROUP_CHANGE_REQUEST_SPACING,
+};
 pub use instance_dwell::{
     FriendLocationTime, FriendLocationTimeSource, FriendPlace, InstanceDwellRegistry,
+};
+pub use mutual_sync::{
+    compute_mutual_events, mutual_day_key, mutual_day_start_iso, mutual_friendship_end_entry,
+    mutual_friendship_start_entry, mutual_opt_out_entry, mutual_pair_key, mutual_sync_freshness_ms,
+    mutual_sync_interval_minutes, mutual_sync_interval_minutes_from_config, parse_iso_ms,
+    select_mutual_sync_batch, MutualDiffContext, MutualDiffOutput, MutualEvent, MutualEventKind,
+    MutualSyncBatchEntry, MutualSyncMeta, MutualSyncStore, MutualSyncSummary, RecordedMutualEvent,
+    DEFAULT_MUTUAL_SYNC_INTERVAL_MINUTES, MUTUAL_SYNC_BATCH_SIZE, MUTUAL_SYNC_CONFIG_KEY,
+    MUTUAL_SYNC_EVENT_RETENTION_DAYS, MUTUAL_SYNC_INTERVAL_MINUTES_MAX, MUTUAL_SYNC_MAX_REFETCH,
+    MUTUAL_SYNC_OPT_OUT_RETRY_MS, MUTUAL_SYNC_REQUEST_SPACING,
 };
 pub use mutual_watch::{
     mutual_friend_feed_entry, mutual_watch_scope_key, MutualWatchBreaker, MutualWatchMonitor,

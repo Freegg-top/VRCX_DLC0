@@ -38,6 +38,7 @@ import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useModalStore } from '@/state/modalStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSecondaryFriendRosterStore } from '@/state/secondaryFriendRosterStore';
+import { useVrcNotificationStore } from '@/state/vrcNotificationStore';
 
 const ACCOUNT_IDENTITY_CONFIG_KEY = 'accountIdentity';
 const ACCOUNT_ORDER_CONFIG_KEY = 'accountOrder';
@@ -56,6 +57,7 @@ let reloadQueued = false;
 let syncStatusPollTimer: ReturnType<typeof setTimeout> | null = null;
 let syncStatusPollSubscribers = 0;
 let syncStatusRefreshPromise: Promise<void> | null = null;
+let countsRefreshPromise: Promise<void> | null = null;
 let rosterIndexPromise: Promise<FriendRosterIndex> | null = null;
 
 function readPersistedJson(value: string | null): unknown {
@@ -81,6 +83,75 @@ function normalizeTimestamp(value: unknown): string | null {
 /** 同步态清洗：契约外的取值视为未知（UI 按「仅历史数据」处理）。 */
 function normalizeSyncStatus(value: unknown): AccountSyncStatus | undefined {
     return isAccountSyncStatus(value) ? value : undefined;
+}
+
+/** 当前会话账号 id（未登录为空串）。 */
+function activeSessionUserId(): string {
+    const auth = useRuntimeStore.getState().auth;
+    return normalizeUserId(auth.currentUserId || auth.currentUserSnapshot?.id);
+}
+
+/**
+ * 把注册表里的后端未读计数镜像进通知 store。
+ *
+ * 通知侧的「全部已读」按钮可用性（`selectCanMarkAllSeen`）必须与**卡片数字同源**：
+ * 计数口径是后端 `account_overview`（v1+v2 里 `seen = 0` 且未过期的全部行），
+ * 已加载行推不出这个口径，所以由这里把按账号的计数交给通知 store，
+ * 让按钮在「卡片有数字」时一定可点。
+ */
+function mirrorBackendUnreadCounts(): void {
+    const counts: Record<string, number> = {};
+    for (const account of useAccountRegistryStore.getState().accounts) {
+        counts[account.userId] = account.unreadNotificationCount ?? 0;
+    }
+    useVrcNotificationStore.getState().setBackendUnreadCounts(counts);
+}
+
+/** 一轮 `app__account_overview_list` 的增量补丁：同步状态 + 数据量摘要。 */
+type OverviewSnapshot = {
+    states: Record<
+        string,
+        {
+            lastSyncedAt: string | null;
+            syncStatus: AccountSyncStatus | undefined;
+        }
+    >;
+    counts: Record<
+        string,
+        {
+            friendCount: number | null;
+            feedCount: number | null;
+            unreadNotificationCount: number | null;
+        }
+    >;
+};
+
+/** 读取并清洗一轮 overview（读取失败时返回 null，调用方静默保留现状）。 */
+async function readOverviewSnapshot(): Promise<OverviewSnapshot | null> {
+    const overviews = await readAccountOverviews();
+    if (!overviews) {
+        return null;
+    }
+    const states: OverviewSnapshot['states'] = {};
+    const counts: OverviewSnapshot['counts'] = {};
+    for (const overview of overviews) {
+        const userId = normalizeUserId(overview?.ownerUserId);
+        if (!userId) {
+            continue;
+        }
+        states[userId] = {
+            lastSyncedAt: normalizeTimestamp(overview.lastSyncedAt),
+            syncStatus: normalizeSyncStatus(overview.syncStatus)
+        };
+        counts[userId] = {
+            friendCount: normalizeCount(overview.friendCount),
+            feedCount: normalizeCount(overview.feedCount),
+            unreadNotificationCount: normalizeCount(
+                overview.unreadNotificationCount
+            )
+        };
+    }
+    return { states, counts };
 }
 
 /** 当前会话账号（活跃态）的展示资料；未登录时为 null。 */
@@ -405,16 +476,13 @@ export async function loadAccountRegistry(): Promise<void> {
     });
 
     // 当前活跃会话账号（温备状态补丁只跳过它；realtime 账号状态仍随轮询更新）
-    const auth = useRuntimeStore.getState().auth;
-    const activeSessionUserId = normalizeUserId(
-        auth.currentUserId || auth.currentUserSnapshot?.id
-    );
     useAccountRegistryStore.getState().setAccountRegistry({
         accounts: records,
         identities: resolved.identities,
         order: resolved.order,
-        activeSessionUserId
+        activeSessionUserId: activeSessionUserId()
     });
+    mirrorBackendUnreadCounts();
 
     // 聚焦账号消失（登出 / 移除）时回到合流，避免视角悬空。
     const focusedUserId = useAccountScopeStore.getState().focusedUserId;
@@ -574,8 +642,9 @@ export async function persistAccountOrder(
 /**
  * 温备同步状态的轻量刷新。
  *
- * 只重读 `app__account_overview_list`，把 `syncStatus` / `lastSyncedAt` 合并进
- * 现有记录 —— 不重算身份、不写配置，账号集合变化仍由 loadAccountRegistry 负责。
+ * 只重读 `app__account_overview_list`，把 `syncStatus` / `lastSyncedAt` 与
+ * 数据量摘要（好友 / feed / 未读通知）一并合并进现有记录 —— 不重算身份、不写配置，
+ * 账号集合变化仍由 loadAccountRegistry 负责。
  * 任一温备账号的 `lastSyncedAt` 变化说明它的名册可能刚同步完，顺带重拉好友归属索引。
  * 读取失败时静默保留现有状态（账号区的图标 / tooltip 不闪断）。
  */
@@ -584,36 +653,20 @@ export async function refreshAccountSyncStates(): Promise<void> {
         return syncStatusRefreshPromise;
     }
     syncStatusRefreshPromise = (async () => {
-        const overviews = await readAccountOverviews();
-        if (!overviews) {
+        const snapshot = await readOverviewSnapshot();
+        if (!snapshot) {
             return;
         }
-        const states: Record<
-            string,
-            {
-                lastSyncedAt: string | null;
-                syncStatus: AccountSyncStatus | undefined;
-            }
-        > = {};
-        for (const overview of overviews) {
-            const userId = normalizeUserId(overview?.ownerUserId);
-            if (!userId) {
-                continue;
-            }
-            states[userId] = {
-                lastSyncedAt: normalizeTimestamp(overview.lastSyncedAt),
-                syncStatus: normalizeSyncStatus(overview.syncStatus)
-            };
-        }
+        const { states, counts } = snapshot;
         // 任一非会话账号的同步时间变化 → 它的名册可能已更新，需要重拉归属索引。
         // 只有当前会话账号跳过（其名册由内存里的 friendRosterStore 覆盖）；
         // 其余在线账号（温备/实时通道）都要比对（新规格：在线即活跃）。
-        const { accountsById, activeSessionUserId } =
-            useAccountRegistryStore.getState();
+        const { accountsById } = useAccountRegistryStore.getState();
+        const sessionUserId = activeSessionUserId();
         let rosterStale = false;
         for (const [userId, patch] of Object.entries(states)) {
             const account = accountsById[userId];
-            if (!account || userId === activeSessionUserId) {
+            if (!account || userId === sessionUserId) {
                 continue;
             }
             if (account.lastSyncedAt !== patch.lastSyncedAt) {
@@ -621,7 +674,12 @@ export async function refreshAccountSyncStates(): Promise<void> {
                 break;
             }
         }
-        useAccountRegistryStore.getState().patchAccountSyncStates(states);
+        const registry = useAccountRegistryStore.getState();
+        registry.patchAccountSyncStates(states, sessionUserId);
+        // 计数必须一起 patch：过去轮询只更新同步态，把未读 / feed / 好友数丢掉，
+        // 已读后卡片数字要等下一次整表重载才会变。
+        registry.patchAccountCounts(counts);
+        mirrorBackendUnreadCounts();
         if (rosterStale) {
             // 一轮温备刚写入新数据：除名册归属索引外，合流 feed 等订阅
             // warmSyncRevision 的视图也要重新查询，让新落库的行自动出现。
@@ -632,6 +690,30 @@ export async function refreshAccountSyncStates(): Promise<void> {
         syncStatusRefreshPromise = null;
     });
     return syncStatusRefreshPromise;
+}
+
+/**
+ * 只刷新数据量摘要（好友 / feed / 未读通知）的轻量接口。
+ *
+ * 用途：「全部已读」/ 单行已读之后立刻把注册表里的未读计数对齐后端，
+ * 不必走 `reloadAccountRegistry()`（那会重算身份、回写配置、重拉名册索引）。
+ * 计数口径不变：仍然是 `app__account_overview_list` 的后端口径。
+ */
+export async function refreshAccountCounts(): Promise<void> {
+    if (countsRefreshPromise) {
+        return countsRefreshPromise;
+    }
+    countsRefreshPromise = (async () => {
+        const snapshot = await readOverviewSnapshot();
+        if (!snapshot) {
+            return;
+        }
+        useAccountRegistryStore.getState().patchAccountCounts(snapshot.counts);
+        mirrorBackendUnreadCounts();
+    })().finally(() => {
+        countsRefreshPromise = null;
+    });
+    return countsRefreshPromise;
 }
 
 /** 是否有账号正在温备同步（决定下一轮轮询间隔）。 */

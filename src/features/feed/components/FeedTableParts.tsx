@@ -31,6 +31,8 @@ import type {
     FeedFriendActionTarget,
     FeedRow
 } from '@/components/feed/feedTypes';
+import { FeedWatchedBadge } from '@/components/feed/FeedWatchedBadge';
+import { useIsWatchedFeedUser } from '@/components/feed/useWatchedFeedBadge';
 import { LaunchModeContextMenuGroup } from '@/components/launch/LaunchModeContextMenuGroup';
 import { resolveFriendPresenceLocation } from '@/domain/friends/presence';
 import { useKnownUserFact } from '@/lib/useKnownUser';
@@ -179,6 +181,13 @@ function FeedUserLink({
     const hideAllFromFeed = usePreferencesStore(
         (state) => state.feedHiddenUsersHideAll
     );
+    // 「关注」徽标只给**非好友的关注玩家**（老项目 Feed 列的行为）；好友不标。
+    const isWatchedUser = useIsWatchedFeedUser({
+        currentUserId: normalizeId(currentUserId),
+        rowOwnerUserId,
+        userId
+    });
+    const showWatchedBadge = Boolean(userId) && !friend && isWatchedUser;
 
     useEffect(() => {
         if (!userId || displayName !== UNKNOWN_FEED_USER_DISPLAY_NAME) {
@@ -250,6 +259,10 @@ function FeedUserLink({
                     >
                         {userLabel}
                     </span>
+                    {/* 徽标紧跟名字：名字截断、徽标不缩（Badge 自带 shrink-0）。 */}
+                    {showWatchedBadge ? (
+                        <FeedWatchedBadge className="ml-1" />
+                    ) : null}
                 </Button>
             }
         >

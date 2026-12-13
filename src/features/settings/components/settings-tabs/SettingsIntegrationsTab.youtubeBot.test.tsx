@@ -77,7 +77,7 @@ describe('SettingsIntegrationsTab YouTube bot prompt', () => {
         await waitFor(() =>
             expect(mocks.getBool).toHaveBeenCalledWith(
                 'VRCX_hideYoutubeBotErrorPrompt',
-                false
+                true
             )
         );
 

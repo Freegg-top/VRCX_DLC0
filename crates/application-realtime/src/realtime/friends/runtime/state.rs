@@ -756,6 +756,9 @@ fn preserve_fields_over_placeholder(incoming: &mut FriendRecord, existing: &Frie
         derived_keys::IS_MODERATOR,
         derived_keys::IS_TROLL,
         derived_keys::IS_PROBABLE_TROLL,
+        // 名册序号也是「已知事实」：占位记录（REST 明细缺失）不能把上一轮
+        // 从库里回灌的序号清成 0，否则前端「按添加好友时间」会当场跳序。
+        derived_keys::FRIEND_NUMBER,
     ] {
         match existing.extra.get(key) {
             Some(value) => {

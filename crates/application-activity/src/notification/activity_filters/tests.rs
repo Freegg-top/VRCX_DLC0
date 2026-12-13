@@ -11,6 +11,21 @@ fn test_config(
 }
 
 #[test]
+fn video_error_notifications_stay_hidden_until_the_switch_is_turned_off(
+) -> std::result::Result<(), Box<dyn std::error::Error>> {
+    let (_dir, config) = test_config("video-errors-default-hidden")?;
+
+    assert!(hide_video_error_notifications_enabled(&config));
+
+    config.set_bool("hideVideoErrorNotifications", false)?;
+    assert!(!hide_video_error_notifications_enabled(&config));
+
+    config.set_bool("hideVideoErrorNotifications", true)?;
+    assert!(hide_video_error_notifications_enabled(&config));
+    Ok(())
+}
+
+#[test]
 fn backend_load_reads_three_independent_surface_keys(
 ) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let (_dir, config) = test_config("overlay-activity-three-keys")?;

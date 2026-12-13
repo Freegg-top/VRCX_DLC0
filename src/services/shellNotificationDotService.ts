@@ -3,9 +3,19 @@ import {
     setTrayIconNotification
 } from '@/services/shellIntegrationService';
 import { isFriendLogDotActive } from '@/state/friendLogStore';
+import { useRuntimeStore } from '@/state/runtimeStore';
 import { type NotificationLayout, useShellStore } from '@/state/shellStore';
 
 type ShellNotificationDotState = ReturnType<typeof useShellStore.getState>;
+
+/**
+ * 托盘角标 / 任务栏角标只在桌面宿主存在；安卓上没有这两个命令，
+ * 调了只会得到「command not found」。按宿主能力跳过，别在手机上刷错误。
+ */
+function isDesktopHost(): boolean {
+    const platform = useRuntimeStore.getState().hostCapabilities?.platform;
+    return platform !== 'android';
+}
 
 function notificationDotActive(state: ShellNotificationDotState): boolean {
     const hasUnreadVrcNotifications = state.vrcUnseenNotificationCount > 0;
@@ -24,6 +34,9 @@ function notificationDotActive(state: ShellNotificationDotState): boolean {
 }
 
 export function syncShellNotificationDot(force = false): void {
+    if (!isDesktopHost()) {
+        return;
+    }
     const state = useShellStore.getState();
     const active = notificationDotActive(state);
     const nextTrayIconNotify = state.notificationIconDot && active;

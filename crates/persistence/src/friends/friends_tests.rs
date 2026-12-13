@@ -324,7 +324,7 @@ fn friend_log_upsert_current_inserts_new_friend_and_logs_history_when_provided()
 }
 
 #[test]
-fn friend_log_upsert_current_update_preserves_friend_number_unless_new_value_is_positive() {
+fn friend_log_upsert_current_never_lets_an_update_overwrite_a_stored_friend_number() {
     let (_dir, db) = test_db("upsert-update-friend-number");
     friend_log_upsert_current(
         &db,
@@ -347,6 +347,7 @@ fn friend_log_upsert_current_update_preserves_friend_number_unless_new_value_is_
     assert_eq!(after_zero[0].trust_level, "Trusted");
     assert_eq!(after_zero[0].friend_number, 5);
 
+    // 库内已有序号：外部传入的正数（内存临时序号 / 旧事件）不得改写它。
     friend_log_upsert_current(
         &db,
         "usr_self".into(),
@@ -355,7 +356,7 @@ fn friend_log_upsert_current_update_preserves_friend_number_unless_new_value_is_
     )
     .unwrap();
     let after_positive = friend_log_current_list(&db, "usr_self".into()).unwrap();
-    assert_eq!(after_positive[0].friend_number, 9);
+    assert_eq!(after_positive[0].friend_number, 5);
 }
 
 #[test]
@@ -821,4 +822,127 @@ fn friend_log_upsert_current_keeps_avatar_when_the_update_has_none() {
     .unwrap();
     let rows = friend_log_current_list(&db, "usr_self".into()).unwrap();
     assert_eq!(rows[0].avatar_url, "https://images.example/new.png");
+}
+
+#[test]
+fn friend_log_replace_current_keeps_stored_friend_numbers_and_appends_new_friends() {
+    let (_dir, db) = test_db("replace-preserve-friend-numbers");
+    friend_log_replace_current(
+        &db,
+        "usr_self".into(),
+        vec![
+            current_entry("usr_alice", "Alice", Some("Known"), 30),
+            current_entry("usr_bob", "Bob", Some("Known"), 98),
+        ],
+        FriendLogReplaceOptionsInput::default(),
+    )
+    .unwrap();
+
+    // 整表重建（老库迁移后的首次初始化）不是重排序号：已有行即使传入 0 或
+    // 临时序号，也必须保留库内的官方好友序；新行追加在 MAX(current)+1 上。
+    friend_log_replace_current(
+        &db,
+        "usr_self".into(),
+        vec![
+            current_entry("usr_bob", "Bob", Some("Known"), 2),
+            current_entry("usr_alice", "Alice", Some("Known"), 0),
+            current_entry("usr_carol", "Carol", Some("Known"), 0),
+        ],
+        FriendLogReplaceOptionsInput::default(),
+    )
+    .unwrap();
+
+    let rows = friend_log_current_list(&db, "usr_self".into()).unwrap();
+    let number = |user_id: &str| {
+        rows.iter()
+            .find(|row| row.user_id == user_id)
+            .unwrap()
+            .friend_number
+    };
+    assert_eq!(number("usr_alice"), 30);
+    assert_eq!(number("usr_bob"), 98);
+    assert_eq!(number("usr_carol"), 99);
+}
+
+#[test]
+fn friend_log_replace_current_allocates_numbers_for_rows_without_one() {
+    let (_dir, db) = test_db("replace-allocate-friend-number");
+    // 旧导入的行没有序号（0）：replace 必须补一个，而不是把 0 留在库里。
+    friend_log_replace_current(
+        &db,
+        "usr_self".into(),
+        vec![
+            current_entry("usr_alice", "Alice", Some("Known"), 0),
+            current_entry("usr_bob", "Bob", Some("Known"), 0),
+        ],
+        FriendLogReplaceOptionsInput::default(),
+    )
+    .unwrap();
+
+    let rows = friend_log_current_list(&db, "usr_self".into()).unwrap();
+    assert_eq!(rows[0].friend_number, 1);
+    assert_eq!(rows[1].friend_number, 2);
+
+    // 再次重建：上面分到的号变成库值，必须被保留。
+    friend_log_replace_current(
+        &db,
+        "usr_self".into(),
+        vec![
+            current_entry("usr_bob", "Bob", Some("Known"), 0),
+            current_entry("usr_alice", "Alice", Some("Known"), 0),
+        ],
+        FriendLogReplaceOptionsInput::default(),
+    )
+    .unwrap();
+    let rows = friend_log_current_list(&db, "usr_self".into()).unwrap();
+    let bob = rows.iter().find(|row| row.user_id == "usr_bob").unwrap();
+    let alice = rows.iter().find(|row| row.user_id == "usr_alice").unwrap();
+    assert_eq!(bob.friend_number, 2);
+    assert_eq!(alice.friend_number, 1);
+}
+
+#[test]
+fn friend_log_replace_current_appends_after_numbers_held_by_unfriended_users() {
+    let (_dir, db) = test_db("replace-next-number-after-unfriend");
+    friend_log_replace_current(
+        &db,
+        "usr_self".into(),
+        vec![current_entry("usr_alice", "Alice", Some("Known"), 30)],
+        FriendLogReplaceOptionsInput::default(),
+    )
+    .unwrap();
+    friend_log_upsert_current(
+        &db,
+        "usr_self".into(),
+        current_entry("usr_carol", "Carol", Some("Known"), 0),
+        FriendLogUpsertOptionsInput::default(),
+    )
+    .unwrap();
+    // carol 拿到 31；删掉后她的号进入历史表，新行不能回收这个号。
+    db.write_transaction(|tx| {
+        delete_friend_log_current(
+            tx,
+            "usrself",
+            &FriendLogDelete {
+                target_user_id: "usr_carol".into(),
+                created_at: "2026-06-01T00:00:00Z".into(),
+            },
+        )
+    })
+    .unwrap();
+
+    friend_log_replace_current(
+        &db,
+        "usr_self".into(),
+        vec![
+            current_entry("usr_alice", "Alice", Some("Known"), 0),
+            current_entry("usr_dave", "Dave", Some("Known"), 0),
+        ],
+        FriendLogReplaceOptionsInput::default(),
+    )
+    .unwrap();
+
+    let rows = friend_log_current_list(&db, "usr_self".into()).unwrap();
+    let dave = rows.iter().find(|row| row.user_id == "usr_dave").unwrap();
+    assert_eq!(dave.friend_number, 32);
 }

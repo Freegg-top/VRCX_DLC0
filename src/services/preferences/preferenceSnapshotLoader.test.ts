@@ -209,7 +209,7 @@ describe('preferenceSnapshotLoader', () => {
             hmdNotificationPosition: 'center',
             hmdNotificationStyle: 'standard',
             webhookFields: 'event,displayName',
-            appFontFamily: 'geist',
+            appFontFamily: 'inter',
             appCjkFontPack: 'noto',
             customFontFamily: 'Custom Font',
             proxyEnabled: true,
@@ -276,12 +276,12 @@ describe('preferenceSnapshotLoader', () => {
         });
     });
 
-    it('shows HMD notifications at 90% opacity and desktop and HMD icons until the user changes them', async () => {
+    it('keeps HMD notifications at 90% opacity with HMD icons and tracker alerts off until the user turns them on', async () => {
         const snapshot = await loadPreferenceSnapshot();
 
         expect(snapshot.hmdNotificationOpacity).toBe(90);
-        expect(snapshot.hmdNotificationAvatars).toBe(true);
-        expect(snapshot.hmdNotificationTrackerDisconnect).toBe(true);
+        expect(snapshot.hmdNotificationAvatars).toBe(false);
+        expect(snapshot.hmdNotificationTrackerDisconnect).toBe(false);
         expect(snapshot.desktopNotificationAvatars).toBe(true);
     });
 

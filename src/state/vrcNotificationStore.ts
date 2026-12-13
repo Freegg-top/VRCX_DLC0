@@ -66,6 +66,7 @@ const NOTIFICATION_PATCH_KEYS = [
 const EMPTY_ROWS: NotificationRow[] = [];
 const EMPTY_ROWS_BY_OWNER: Record<string, NotificationRow[]> = {};
 const EMPTY_UNSEEN_BY_OWNER: Record<string, number> = {};
+const EMPTY_BACKEND_UNREAD_BY_OWNER: Record<string, number> = {};
 const EMPTY_CURSOR_BY_OWNER: Record<string, NotificationListCursor | null> = {};
 const ALL_OWNERS_SCOPE: NotificationViewScope = { kind: 'all' };
 
@@ -133,11 +134,24 @@ type VrcNotificationStore = {
     unseenByOwner: Record<string, number>;
     /** 全部账号未读数之和（兼容层：给需要「全局红点」的调用方）。 */
     totalUnseen: number;
+    /**
+     * 账号 → 该账号的**后端**未读计数（`account_overview` 口径：v1+v2 里
+     * `seen = 0` 且未过期的全部行），由 services/accountRegistryService 镜像写入。
+     *
+     * 与 `unseenByOwner`（已加载行派生）口径不同：未加载的行、v1 其它类型都算在后端计数里，
+     * 聚合卡 / 聚合面板显示的正是这个数字 —— 「全部已读」按钮的可用性必须跟它同源，
+     * 否则会出现「卡片有数字、按钮灰着」。
+     */
+    backendUnreadByOwner: Record<string, number>;
+    /** 全部账号的后端未读合计。 */
+    backendUnreadTotal: number;
     /** 账号 → 该账号的「更早一页」游标；null = 没有更早的数据。 */
     olderCursorByOwner: Record<string, NotificationListCursor | null>;
     viewScope: NotificationViewScope;
     setLoadState(loadStatus: LoadStatus, detail: string): void;
     setViewScope(scope: NotificationViewScope): void;
+    /** 写入后端未读计数镜像（按账号）；内容未变时保持引用，避免无谓重渲染。 */
+    setBackendUnreadCounts(counts: Record<string, number>): void;
     setLoadedRowsForOwner(
         ownerUserId: string,
         rows: NotificationRow[],
@@ -441,14 +455,38 @@ export function selectCanMarkAllSeen(
         | 'unreadInviteCount'
         | 'recentDismissibleCount'
         | 'markAllSeenProgress'
+        | 'viewScope'
+        | 'backendUnreadByOwner'
+        | 'backendUnreadTotal'
     >
 ): boolean {
     return (
         state.markAllSeenProgress === null &&
         (state.unseenCount > 0 ||
             state.unreadInviteCount > 0 ||
-            state.recentDismissibleCount > 0)
+            state.recentDismissibleCount > 0 ||
+            // 后端未读 > 0 也可点：已加载行推不出后端口径（v1 其它类型 / 未加载行），
+            // 只按前三个派生计数会让「卡片有数字、按钮灰着」。
+            selectBackendUnreadCount(state) > 0)
     );
+}
+
+/**
+ * 当前视图范围内的后端未读数：合流 = 全部账号合计；聚焦 / 单账号 = 该账号自己。
+ *
+ * 范围必须与「全部已读」实际标记的范围一致（聚合态跨全部账号，聚焦态只标聚焦账号），
+ * 否则用户会看到跨账号合计却只清了一个账号。
+ */
+export function selectBackendUnreadCount(
+    state: Pick<
+        VrcNotificationStore,
+        'viewScope' | 'backendUnreadByOwner' | 'backendUnreadTotal'
+    >
+): number {
+    if (state.viewScope.kind === 'owner') {
+        return state.backendUnreadByOwner[state.viewScope.ownerUserId] ?? 0;
+    }
+    return state.backendUnreadTotal;
 }
 
 export function selectMarkAllSeenRowState(
@@ -524,6 +562,8 @@ const initialState = {
     rowsByOwner: EMPTY_ROWS_BY_OWNER,
     unseenByOwner: EMPTY_UNSEEN_BY_OWNER,
     totalUnseen: 0,
+    backendUnreadByOwner: EMPTY_BACKEND_UNREAD_BY_OWNER,
+    backendUnreadTotal: 0,
     olderCursorByOwner: EMPTY_CURSOR_BY_OWNER,
     viewScope: ALL_OWNERS_SCOPE
 };
@@ -551,6 +591,24 @@ export const useVrcNotificationStore = create<VrcNotificationStore>((set) => ({
                     state.olderCursorByOwner
                 )
             };
+        });
+    },
+    setBackendUnreadCounts(counts) {
+        set((state) => {
+            let total = 0;
+            let changed =
+                Object.keys(counts).length !==
+                Object.keys(state.backendUnreadByOwner).length;
+            for (const [ownerUserId, count] of Object.entries(counts)) {
+                total += count;
+                if (state.backendUnreadByOwner[ownerUserId] !== count) {
+                    changed = true;
+                }
+            }
+            if (!changed && state.backendUnreadTotal === total) {
+                return state;
+            }
+            return { backendUnreadByOwner: counts, backendUnreadTotal: total };
         });
     },
     setLoadedRowsForOwner(ownerUserId, rows, olderCursor, loadedLimit) {
@@ -605,6 +663,10 @@ export const useVrcNotificationStore = create<VrcNotificationStore>((set) => ({
     clearRows(loadStatus, detail) {
         set((state) => ({
             ...initialState,
+            // 后端未读镜像来自账号注册表，与会话行无关：清行不清它，
+            // 否则切账号那一瞬间「全部已读」会灰掉而卡片数字还在。
+            backendUnreadByOwner: state.backendUnreadByOwner,
+            backendUnreadTotal: state.backendUnreadTotal,
             isCenterOpen: state.isCenterOpen,
             loadStatus,
             detail
@@ -812,6 +874,11 @@ export const useVrcNotificationStore = create<VrcNotificationStore>((set) => ({
         });
     },
     reset() {
-        set(initialState);
+        set((state) => ({
+            ...initialState,
+            // 同 clearRows：注册表来的后端未读镜像不随会话行重置。
+            backendUnreadByOwner: state.backendUnreadByOwner,
+            backendUnreadTotal: state.backendUnreadTotal
+        }));
     }
 }));

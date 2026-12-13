@@ -49,7 +49,6 @@ export function DataDirMigrationSegment() {
                     ? t(dataDirMigrationErrorKey(status.error.code))
                     : undefined
             }
-            className="text-muted-foreground"
             labelClassName={
                 status.state === 'error' ? 'text-destructive' : undefined
             }
@@ -93,9 +92,7 @@ export function ProfileBackupSegment() {
                     ? () => setSystemHostOpen('profileBackupOpen', true)
                     : undefined
             }
-            className="text-muted-foreground"
             labelClassName={failed ? 'text-destructive' : undefined}
-            valueClassName="text-muted-foreground"
         />
     );
 }
@@ -114,7 +111,6 @@ export function WorldCollectionImportSegment() {
                 progress,
                 total
             })}
-            className="text-muted-foreground"
         />
     );
 }
@@ -146,8 +142,6 @@ export function FriendProfileLoadSegment() {
             )}
             value={total > 0 ? `${processed}/${total}` : ''}
             tooltip={tooltip}
-            className="text-muted-foreground"
-            valueClassName="text-muted-foreground"
         />
     );
 }
@@ -189,8 +183,6 @@ export function MutualGraphSegment() {
             }
             value={total > 0 ? `${processed}/${total}` : ''}
             tooltip={tooltip}
-            className="text-muted-foreground"
-            valueClassName="text-muted-foreground"
         />
     );
 }

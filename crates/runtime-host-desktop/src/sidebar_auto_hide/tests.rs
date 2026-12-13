@@ -88,7 +88,7 @@ fn top_and_sides_hide_then_reveal_without_resizing() {
             },
             Point { x: 1.0, y: 200.0 },
             Point {
-                x: -400.0,
+                x: -399.0,
                 y: 100.0,
             },
         ),
@@ -104,7 +104,7 @@ fn top_and_sides_hide_then_reveal_without_resizing() {
                 y: 200.0,
             },
             Point {
-                x: 1920.0,
+                x: 1919.0,
                 y: 100.0,
             },
         ),
@@ -118,7 +118,7 @@ fn top_and_sides_hide_then_reveal_without_resizing() {
             Point { x: 500.0, y: 1.0 },
             Point {
                 x: 400.0,
-                y: -700.0,
+                y: -699.0,
             },
         ),
     ] {
@@ -326,7 +326,7 @@ fn work_area_change_preserves_hidden_state_even_during_full_screen() {
         step(&mut machine, &mut sample, start, 800),
         Some(Action::Hide(_))
     ));
-    assert_eq!(sample.rect.x, -400.0);
+    assert_eq!(sample.rect.x, -399.0);
     sample.reveal_allowed = true;
     assert_eq!(step(&mut machine, &mut sample, start, 900), None);
     assert!(machine.is_hidden());
@@ -358,7 +358,7 @@ fn negative_coordinates_and_scaled_tolerance_use_physical_pixels() {
     };
     let dock = detect_dock(rect, &[screen], 0.0).unwrap();
     assert_eq!(dock.edge, Edge::Left);
-    assert_eq!(dock.tucked_position().x, -3360.0);
+    assert_eq!(dock.tucked_position().x, -3358.0);
     assert!(dock.hot_zone().contains(Point {
         x: -2555.0,
         y: 200.0
@@ -399,7 +399,7 @@ fn failed_first_reveal_frame_never_recovers_to_its_offscreen_animation_position(
         assert_eq!(
             action,
             Action::Reveal(Point {
-                x: -400.0,
+                x: -399.0,
                 y: 100.0
             })
         );
@@ -423,7 +423,7 @@ fn resolution_and_scale_changes_on_same_monitor_do_not_reveal_hidden_window() {
         Some(Action::Hide(_))
     ));
     assert!(machine.is_hidden());
-    assert_eq!(sample.rect.x, -400.0);
+    assert_eq!(sample.rect.x, -398.5);
 }
 
 #[test]
@@ -475,7 +475,7 @@ fn failed_reduced_motion_reveal_preserves_recovery_geometry() {
 
     assert_eq!(failed_action, Some(Action::Reveal(expanded)));
     assert_eq!(result, Err("reveal failed"));
-    assert_eq!(sample.rect.x, -400.0);
+    assert_eq!(sample.rect.x, -399.0);
     assert_eq!(recovery(&machine), Some(expanded));
     assert!(machine.is_hidden());
     assert_eq!(
@@ -500,7 +500,7 @@ fn failed_reduced_motion_hide_preserves_recovery_geometry() {
         assert_eq!(
             action,
             Action::Hide(Point {
-                x: -400.0,
+                x: -399.0,
                 y: 100.0
             })
         );
@@ -604,6 +604,63 @@ fn a_tucked_window_stays_visible_and_only_the_edge_reveals_it() {
         assert_eq!(step(&mut machine, &mut sample, start, ms), None);
     }
     assert!(machine.is_hidden());
+}
+
+#[test]
+fn a_tucked_window_keeps_a_strip_on_screen_instead_of_going_fully_offscreen() {
+    let screens = sample().screens;
+    for (rect, edge) in [
+        (
+            Rect {
+                x: 0.0,
+                y: 100.0,
+                width: 400.0,
+                height: 700.0,
+            },
+            Edge::Left,
+        ),
+        (
+            Rect {
+                x: 1520.0,
+                y: 100.0,
+                width: 400.0,
+                height: 700.0,
+            },
+            Edge::Right,
+        ),
+        (
+            Rect {
+                x: 400.0,
+                y: 0.0,
+                width: 400.0,
+                height: 700.0,
+            },
+            Edge::Top,
+        ),
+    ] {
+        for (frame_inset, strip) in [(0.0, 1.0), (6.0, 6.0)] {
+            let dock = detect_dock(rect, &screens, frame_inset).unwrap();
+            assert_eq!(dock.edge, edge);
+            let tucked = rect.at(dock.tucked_position());
+            // A window with no pixel on a monitor is treated as occluded, which
+            // suspends WebView rendering and forces a repaint on the next reveal.
+            assert!(
+                dock.screen.bounds.intersects(tucked),
+                "{edge:?} tuck {tucked:?} must keep a strip on screen"
+            );
+            let bounds = dock.screen.bounds;
+            let on_screen = match edge {
+                Edge::Left | Edge::Right => {
+                    (tucked.x + tucked.width).min(bounds.x + bounds.width) - tucked.x.max(bounds.x)
+                }
+                Edge::Top => {
+                    (tucked.y + tucked.height).min(bounds.y + bounds.height)
+                        - tucked.y.max(bounds.y)
+                }
+            };
+            assert_eq!(on_screen, strip, "{edge:?} with inset {frame_inset}");
+        }
+    }
 }
 
 #[test]
@@ -714,7 +771,7 @@ fn releasing_a_window_past_a_screen_edge_snaps_it_flush_before_hiding() {
     assert_eq!(step(&mut machine, &mut sample, start, 400), None);
     assert!(matches!(
         step(&mut machine, &mut sample, start, 900),
-        Some(Action::Hide(Point { x: 1920.0, .. }))
+        Some(Action::Hide(Point { x: 1919.0, .. }))
     ));
     assert!(machine.is_hidden());
 }
@@ -732,7 +789,7 @@ fn a_side_edge_reveals_from_the_physical_screen_edge_behind_an_appbar() {
     };
     sample.rect.x = 60.0;
     hide(&mut machine, &mut sample, start);
-    assert_eq!(sample.rect.x, -400.0);
+    assert_eq!(sample.rect.x, -399.0);
     sample.pointer = Some(Point { x: 1.0, y: 500.0 });
     assert_eq!(step(&mut machine, &mut sample, start, 800), None);
     assert!(matches!(

@@ -1,6 +1,9 @@
 #![allow(non_snake_case)]
 
-use tauri::{AppHandle, State};
+// `AppHandle` 只有桌面专属的恢复请求命令用到（它要停服务 + 重启）。
+#[cfg(not(target_os = "android"))]
+use tauri::AppHandle;
+use tauri::State;
 use vrcx_0_application::profile::{
     ProfileBackupActionOutcome, ProfileBackupSettings, ProfileBackupStatus, ProfileRestoreResult,
     ProfileRestoreRollbackCleanupOutcome, ProfileRestoreRollbackState,
@@ -102,6 +105,9 @@ pub async fn app__profile_restore_validate(
     )
 }
 
+// 恢复请求会「停掉桌面运行时服务 + 重启应用」，两者在安卓上都不成立
+// （没有可自重启的 API，桌面服务也没在跑），所以这条命令只在桌面目标编译。
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 #[specta::specta]
 pub async fn app__profile_restore_request(

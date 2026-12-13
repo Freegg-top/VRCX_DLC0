@@ -84,15 +84,17 @@ fn desktop_delivery() -> ActivityDelivery {
 fn settings_follow_config_writes() {
     let (_dir, config, policy) = policy("policy-settings");
 
-    assert!(policy.settings().preferences.image_notifications);
-    config.set_bool("imageNotifications", false).unwrap();
     assert!(!policy.settings().preferences.image_notifications);
+    config.set_bool("imageNotifications", true).unwrap();
+    assert!(policy.settings().preferences.image_notifications);
 }
 
 #[test]
 fn the_hmd_condition_follows_the_overlay_toast_setting() {
     let (_dir, config, policy) = policy("policy-hmd-condition");
 
+    assert!(!policy.hmd_allowed());
+    config.set_string("overlayToast", "Game Running").unwrap();
     assert!(policy.hmd_allowed());
     config.set_string("overlayToast", "Game Closed").unwrap();
     assert!(!policy.hmd_allowed());

@@ -60,7 +60,7 @@ impl Default for NotificationDeliveryPreferences {
         Self {
             desktop_toast: NotificationDeliveryCondition::Never,
             afk_desktop_toast: false,
-            overlay_toast: NotificationDeliveryCondition::GameRunning,
+            overlay_toast: NotificationDeliveryCondition::Never,
             desktop_notification_sound: false,
             queue_ready_sound_follows_notification_sound: true,
             desktop_notification_avatars: true,
@@ -71,7 +71,7 @@ impl Default for NotificationDeliveryPreferences {
             xs_notifications: false,
             ovrt_hud_notifications: false,
             ovrt_wrist_notifications: false,
-            image_notifications: true,
+            image_notifications: false,
             notification_timeout_ms: 3000,
             notification_opacity_percent: 100,
             show_instance_id_in_location: false,

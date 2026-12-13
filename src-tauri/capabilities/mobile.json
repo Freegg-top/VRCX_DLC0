@@ -1,0 +1,31 @@
+{
+    "identifier": "mobile",
+    "description": "Permissions for the Android main window: no tray/window-chrome privileges.",
+    "platforms": ["android", "iOS"],
+    "windows": ["main"],
+    "permissions": [
+        "core:default",
+        "dialog:default",
+        {
+            "identifier": "fs:allow-mkdir",
+            "allow": [{ "path": "$APPCACHE" }]
+        },
+        "fs:allow-read-file",
+        "fs:allow-stat",
+        {
+            "identifier": "fs:allow-read-text-file",
+            "allow": [
+                { "path": "$APPCACHE/quick-search-history.json" },
+                { "path": "$APPCACHE/navigation-state.json" }
+            ]
+        },
+        {
+            "identifier": "fs:allow-write-text-file",
+            "allow": [
+                { "path": "$APPCACHE/quick-search-history.json" },
+                { "path": "$APPCACHE/navigation-state.json" }
+            ]
+        },
+        "notification:default"
+    ]
+}

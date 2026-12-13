@@ -25,6 +25,13 @@ pub enum FeedFilter {
     Offline,
     GroupChange,
     MutualFriend,
+    /// 我的两个好友成为好友（VRCX_DLC 原版 mutualSyncCoordinator
+    /// `FriendshipStart` 语义）。serde 名与动态行 type 字面一致。
+    MutualFriendshipStart,
+    /// 我的两个好友解除好友（`FriendshipEnd` 语义）。
+    MutualFriendshipEnd,
+    /// 好友关闭共同好友展示（mutual 端点 403/404，`MutualOptOut` 语义）。
+    MutualOptOut,
 }
 
 /// Feed 翻页游标（`created_at DESC, source_rank DESC, row_id DESC` 的同一组键）。
@@ -336,13 +343,10 @@ impl FeedLiveQueryMatcher {
         if !self.matches_owner(entry.owner_user_id()) {
             return false;
         }
-        // MutualFriend 只在被显式请求时才返回：空过滤（默认视图）不放行，
-        // 与持久化侧的 feed_filter_flags 语义保持一致。
-        if entry_filter == FeedFilter::MutualFriend
-            && !self.filters.contains(&FeedFilter::MutualFriend)
-        {
-            return false;
-        }
+        // 共同好友四类（MutualFriend / MutualFriendshipStart /
+        // MutualFriendshipEnd / MutualOptOut）与其它类别一致：空过滤（默认
+        // 视图）全部放行，只有显式过滤时才按类别裁剪。持久化侧
+        // `feed_filter_flags` 保持同样语义。
         if !self.filters.is_empty() && !self.filters.contains(&entry_filter) {
             return false;
         }

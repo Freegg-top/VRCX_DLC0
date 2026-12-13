@@ -42,15 +42,24 @@ struct Dock {
     edge: Edge,
     screen: Screen,
     expanded: Rect,
+    /// Transparent frame padding in physical pixels; while tucked this much of
+    /// the window stays inside the screen so it is never fully off-screen.
+    inset: f64,
 }
 
 impl Dock {
     fn tucked_position(&self) -> Point {
+        // Never move the window fully off-screen. A window without any pixel on
+        // a monitor is treated as occluded, which suspends the WebView surface
+        // and rebuilds it (a visible flash) when the sidebar comes back. The
+        // strip left on-screen is the transparent frame padding, so no window
+        // content stays visible in the tucked state.
+        let strip = self.inset.max(self.screen.scale.max(1.0));
         let mut point = self.expanded.position();
         match self.edge {
-            Edge::Left => point.x = self.screen.bounds.x - self.expanded.width,
-            Edge::Right => point.x = self.screen.bounds.x + self.screen.bounds.width,
-            Edge::Top => point.y = self.screen.bounds.y - self.expanded.height,
+            Edge::Left => point.x = self.screen.bounds.x + strip - self.expanded.width,
+            Edge::Right => point.x = self.screen.bounds.x + self.screen.bounds.width - strip,
+            Edge::Top => point.y = self.screen.bounds.y + strip - self.expanded.height,
         }
         point
     }
@@ -205,6 +214,7 @@ impl SidebarAutoHide {
                         edge: dock.edge,
                         screen: screen.clone(),
                         expanded,
+                        inset: sample.frame_inset * screen.scale,
                     };
                     let point = if self.hidden {
                         dock.tucked_position()
@@ -444,7 +454,8 @@ fn detect_dock(rect: Rect, screens: &[Screen], frame_inset: f64) -> Option<Dock>
         (Some(side), _) => side,
         (None, top) => top?,
     };
-    let expanded = edge.snap(rect, area, frame_inset * screen.scale);
+    let inset = frame_inset * screen.scale;
+    let expanded = edge.snap(rect, area, inset);
     let outside = match edge {
         Edge::Left => Rect {
             x: screen.bounds.x - 1.0,
@@ -472,6 +483,7 @@ fn detect_dock(rect: Rect, screens: &[Screen], frame_inset: f64) -> Option<Dock>
         edge,
         screen,
         expanded,
+        inset,
     })
 }
 

@@ -4,6 +4,8 @@ import {
     FoldHorizontalIcon,
     HistoryIcon,
     KeyboardIcon,
+    Maximize2Icon,
+    Minimize2Icon,
     PanelRightIcon,
     PanelRightOpenIcon,
     PinIcon,
@@ -32,7 +34,10 @@ import {
     refreshBackgroundImage
 } from '@/services/background-image/backgroundImageService';
 import { markAllNotificationsSeenWithFeedback } from '@/services/notificationMarkAllSeenService';
-import { setThemeModePreference } from '@/services/preferencesService';
+import {
+    setSimpleModePreference,
+    setThemeModePreference
+} from '@/services/preferencesService';
 import { removeShellMenuNotify } from '@/services/shellNotificationDotService';
 import { useResolvedThemeMode } from '@/services/themeService';
 import { toast } from '@/services/toastService';
@@ -110,6 +115,9 @@ export function TitleBarButton({
     const shortcutHintsVisible = useShellStore(
         (state) => state.shortcutHintsVisible
     );
+    const simpleMode = usePreferencesStore((state) => state.simpleMode);
+    // 简洁模式不渲染快捷键提示面板，tooltip 必须照常出现（否则按钮没有任何说明）。
+    const hintsVisible = shortcutHintsVisible && !simpleMode;
     return (
         <Tooltip>
             <TooltipTrigger
@@ -130,9 +138,7 @@ export function TitleBarButton({
                     </Button>
                 }
             />
-            <TooltipContent hidden={shortcutHintsVisible}>
-                {label}
-            </TooltipContent>
+            <TooltipContent hidden={hintsVisible}>{label}</TooltipContent>
         </Tooltip>
     );
 }
@@ -175,6 +181,8 @@ interface TitleBarActionsResult {
     sidebarWindowModeButton: ReactNode;
     notificationAction: ReactNode;
     appearanceAction: ReactNode;
+    simpleMode: boolean;
+    simpleModeButton: ReactNode;
     openQuickSearch: () => void;
     openDirectAccessFromClipboard: () => void;
     openNotificationCenter: () => void;
@@ -223,6 +231,9 @@ export function useTitleBarActions(
     const shortcutHintsVisible = useShellStore(
         (state) => state.shortcutHintsVisible
     );
+    const simpleMode = usePreferencesStore((state) => state.simpleMode);
+    // 简洁模式：快捷键提示面板整块不渲染，hover 卡 / tooltip 照常工作。
+    const hintsVisible = shortcutHintsVisible && !simpleMode;
     const actionsRef = useRef<HTMLDivElement>(null);
     const placeShortcutHintPanel = useCallback(
         (panel: HTMLDivElement | null) => {
@@ -312,6 +323,40 @@ export function useTitleBarActions(
         });
     }, [alwaysOnTop]);
 
+    const toggleSimpleMode = useCallback(() => {
+        void setSimpleModePreference(!simpleMode).catch((error: unknown) => {
+            console.warn('Failed to change the simple mode state:', error);
+        });
+    }, [simpleMode]);
+
+    // 简洁模式切换：两种模式下都必须渲染（否则切不回来）。
+    // 默认显示**当前**状态；鼠标放上去时换成「点了会切到哪个模式」的文案与图标
+    // （完整模式 → 显示简洁模式，反之亦然）。2026-12-14 用户定案。
+    const [simpleModeHovered, setSimpleModeHovered] = useState(false);
+    const simpleModeShown = simpleModeHovered ? !simpleMode : simpleMode;
+    const simpleModeLabel = simpleModeShown
+        ? t('app_menu.simple_mode')
+        : t('app_menu.full_mode');
+    const SimpleModeIcon = simpleModeShown ? Minimize2Icon : Maximize2Icon;
+    const simpleModeButton = (
+        <TitleBarButton
+            label={simpleModeLabel}
+            aria-pressed={simpleMode}
+            data-simple-mode={simpleMode ? 'true' : 'false'}
+            className={cn(
+                'size-7 min-w-7 rounded-md px-0',
+                simpleMode && STATUS_BAR_TOGGLE_ACTIVE
+            )}
+            onClick={toggleSimpleMode}
+            onMouseEnter={() => setSimpleModeHovered(true)}
+            onMouseLeave={() => setSimpleModeHovered(false)}
+            onFocus={() => setSimpleModeHovered(true)}
+            onBlur={() => setSimpleModeHovered(false)}
+        >
+            <SimpleModeIcon data-icon="icon" strokeWidth={1.7} />
+        </TitleBarButton>
+    );
+
     const alwaysOnTopButton = alwaysOnTopSupported ? (
         <StatusBarHoverCard
             icon={<PinIcon />}
@@ -325,7 +370,7 @@ export function useTitleBarActions(
                     ? t('status_bar.card.turn_off')
                     : t('status_bar.card.turn_on')
             }}
-            suppressed={shortcutHintsVisible}
+            suppressed={hintsVisible}
             side="bottom"
             trigger={
                 <Button
@@ -360,7 +405,7 @@ export function useTitleBarActions(
             }
             description={t('app_menu.title_bar_card.sidebar_mode')}
             actions={{ click: sidebarWindowModeLabel }}
-            suppressed={shortcutHintsVisible}
+            suppressed={hintsVisible}
             side="bottom"
             trigger={
                 <Button
@@ -480,7 +525,7 @@ export function useTitleBarActions(
                     ? t('nav_menu.mark_all_read')
                     : undefined
             }}
-            suppressed={shortcutHintsVisible || notificationMenuOpen}
+            suppressed={hintsVisible || notificationMenuOpen}
             side="bottom"
             trigger={
                 notificationMenuAvailable ? (
@@ -572,7 +617,7 @@ export function useTitleBarActions(
                     </span>
                 }
             />
-            <TooltipContent hidden={shortcutHintsVisible}>
+            <TooltipContent hidden={hintsVisible}>
                 {themeToggleLabel}
             </TooltipContent>
         </Tooltip>
@@ -619,7 +664,7 @@ export function useTitleBarActions(
                     actions={{
                         click: t('app_menu.title_bar_card.open_quick_search')
                     }}
-                    suppressed={shortcutHintsVisible}
+                    suppressed={hintsVisible}
                     side="bottom"
                     trigger={
                         <Button
@@ -631,52 +676,64 @@ export function useTitleBarActions(
                                 quickSearchShortcutLabel
                             )}
                             data-vrcx-0-control="toolbar"
-                            className="vrcx-0-toolbar-control text-muted-foreground hover:text-foreground h-6 min-w-7 justify-start rounded-md border-0 px-2 shadow-none min-[640px]:w-44 min-[960px]:w-56"
+                            className="vrcx-0-toolbar-control text-muted-foreground hover:text-foreground h-6 min-w-7 justify-start rounded-md border-0 px-1.5 shadow-none min-[640px]:w-44 min-[960px]:w-56"
                             onClick={openQuickSearch}
                         >
                             <SearchIcon data-icon="inline-start" />
                             {/* 行盒（16px）本身在按钮里是居中的，但中文回退字形的墨迹
                                 比基线高约 0.7px，视觉上偏上；下移 0.5px 后与图标、
-                                徽标同一行视觉居中（1x 屏上按整像素落到 +1px，不发虚）。 */}
+                                徽标同一行视觉居中（1x 屏上按整像素落到 +1px，不发虚）。
+                                右侧 kbd 用同一套位移：两者保持同一基线关系，不会一个
+                                偏上一个偏下。 */}
                             <span className="hidden min-w-0 translate-y-[0.5px] truncate min-[640px]:block">
                                 {quickSearchLabel}
                             </span>
+                            {/* 与文字同一个断点出现：640px 以下两者都隐藏，
+                                不会出现「有字没 kbd、右边空一块」。 */}
                             <KeyboardShortcut
                                 keys={[isMacHost ? 'Meta' : 'Mod', 'K']}
                                 kbdClassName={SHORTCUT_KBD_CLASS}
-                                className="ml-auto hidden gap-0.5 min-[760px]:inline-flex"
+                                className="ml-auto hidden translate-y-[0.5px] gap-0.5 min-[640px]:inline-flex"
                             />
                         </Button>
                     }
                 />
             </div>
             {notificationAction}
-            <StatusBarHoverCard
-                icon={<SparklesIcon />}
-                title={t('assistant.title')}
-                description={t('assistant.empty_description')}
-                actions={{ click: t('app_menu.title_bar_card.open_assistant') }}
-                suppressed={shortcutHintsVisible}
-                side="bottom"
-                trigger={
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t('assistant.title')}
-                        className={TITLE_BAR_ICON_BUTTON_CLASS}
-                        onClick={() =>
-                            useAssistantChatStore.getState().setOpen(true)
+            {simpleMode ? null : (
+                <>
+                    <StatusBarHoverCard
+                        icon={<SparklesIcon />}
+                        title={t('assistant.title')}
+                        description={t('assistant.empty_description')}
+                        actions={{
+                            click: t('app_menu.title_bar_card.open_assistant')
+                        }}
+                        suppressed={hintsVisible}
+                        side="bottom"
+                        trigger={
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t('assistant.title')}
+                                className={TITLE_BAR_ICON_BUTTON_CLASS}
+                                onClick={() =>
+                                    useAssistantChatStore
+                                        .getState()
+                                        .setOpen(true)
+                                }
+                            >
+                                <SparklesIcon data-icon="icon" />
+                            </Button>
                         }
-                    >
-                        <SparklesIcon data-icon="icon" />
-                    </Button>
-                }
-            />
-            {appearanceAction}
-            {alwaysOnTopButton}
-            {sidebarWindowModeButton}
-            <TitleBarGroupSeparator />
+                    />
+                    {appearanceAction}
+                    {alwaysOnTopButton}
+                    {sidebarWindowModeButton}
+                    <TitleBarGroupSeparator />
+                </>
+            )}
             <TitleBarButton
                 label={rightSidebarLabel}
                 className="size-7 min-w-7 rounded-md px-0"
@@ -688,7 +745,8 @@ export function useTitleBarActions(
                     <PanelRightOpenIcon data-icon="icon" />
                 )}
             </TitleBarButton>
-            {shortcutHintsVisible ? (
+            {simpleModeButton}
+            {hintsVisible ? (
                 <ShortcutHintPanel
                     ref={placeShortcutHintPanel}
                     className="motion-safe:slide-in-from-top-1 fixed mt-2 mr-1 origin-top-right"
@@ -754,6 +812,8 @@ export function useTitleBarActions(
         alwaysOnTopButton,
         sidebarWindowModeButton,
         notificationAction,
-        appearanceAction
+        appearanceAction,
+        simpleMode,
+        simpleModeButton
     };
 }

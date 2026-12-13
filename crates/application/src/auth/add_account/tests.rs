@@ -237,11 +237,18 @@ async fn password_login_adds_the_account_without_touching_the_active_session() {
     assert_owner_session_untouched(&env);
     assert_eq!(api.call_names(), ["config", "basic_login"]);
 
-    // 新账号默认在线：成功路径显式写入 accountRealtime_<userId> = true。
-    assert!(env
+    // 桌面：成功路径显式写入 accountRealtime_<userId> = true。
+    // 安卓：**不写键** —— 键缺失 = 温备轮询照跑 + 第二通道按平台默认关闭（省电档）。
+    // 显式写 false 会被温备 worker 当「按账号停用」整轮跳过（聚合列表里没有它的好友）。
+    let seeded = env
         .config
-        .get_bool("accountRealtime_usr_b", false)
-        .expect("read realtime switch"));
+        .get_raw("accountRealtime_usr_b")
+        .expect("read raw realtime switch");
+    if crate::accounts::account_realtime_channel_default_enabled() {
+        assert_eq!(seeded.as_deref(), Some("true"));
+    } else {
+        assert_eq!(seeded, None);
+    }
     // 已有账号的键没有被顺手改写（仍是默认 false）。
     assert!(!env
         .config

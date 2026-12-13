@@ -43,7 +43,7 @@ export async function handleYoutubeBotErrorRow(
     }
     prompted = true;
     if (
-        await configRepository.getBool('VRCX_hideYoutubeBotErrorPrompt', false)
+        await configRepository.getBool('VRCX_hideYoutubeBotErrorPrompt', true)
     ) {
         return;
     }

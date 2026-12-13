@@ -1,8 +1,11 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::Value;
+use vrcx_0_application_core::RateLimitBackoff;
 use vrcx_0_contracts::feed_live::FeedLiveEntry;
+use vrcx_0_core::files::extract_file_id;
 use vrcx_0_core::friends::meaningful_display_name;
 use vrcx_0_core::location::parse_location;
 use vrcx_0_core::presence::Place;
@@ -36,10 +39,12 @@ pub struct WatchedUserRefreshSummary {
 
 /// 关注的非好友玩家的基线 diff 状态机（样板：GroupInstanceMonitor）。
 ///
-/// `scan` 把一次 getUser 档案与上次基线比较，产出与好友侧一致的
-/// Online/Offline/Gps/Status/Bio/Avatar 六类 FeedLiveEntry 事件，
-/// 另产出群组成员变化（GroupChange，VRCX_DLC 原版 groupChangeCoordinator
-/// 语义迁移：新增群组=joined、消失=left、24h 同键去重）。
+/// `scan` 把一次 getUser 档案（status / statusDescription / icon）与一次
+/// 公开资料 profile/{id}（bio）同上次基线比较，产出与好友侧一致的
+/// Online/Offline/Gps/Status/Bio/Avatar 六类 FeedLiveEntry 事件。
+/// 群组成员变化不在这里处理：好友 + 关注玩家统一走专用端点
+/// `users/{id}/groups` 的群组轮询（crate::group_changes::GroupChangeMonitor）。
+///
 /// 刻意不产出 TrustLevel/DisplayName 事件：这两类在
 /// `validate_friend_log_backed_feed_entries`（persistence/realtime/write.rs）
 /// 中要求同一批次存在匹配的 friend-log upsert，关注玩家没有好友名册，
@@ -57,19 +62,14 @@ struct WatchedUserMonitorState {
     scope_key: String,
     watched: HashSet<String>,
     baselines: HashMap<String, WatchedUserBaseline>,
-    /// 群组变化 24h 去重窗口：key = (user_id, group_id, change_type)，
-    /// value = 上次产出时间（毫秒）。与 VRCX_DLC 原版 hasRecentGroupChange
-    /// 的数据库护栏语义一致；scope 换代即清空（可接受）。
-    group_dedup: HashMap<(String, String, String), i64>,
 }
 
-/// 群组变化同键去重窗口：24 小时内同一玩家同一群组同类型变更只记一次
-/// （玩家反复进出群组是常态，VRCX 也有群组"重新加入"的展示怪癖）。
-const GROUP_CHANGE_DEDUP_WINDOW_MS: i64 = 24 * 60 * 60 * 1000;
-/// 群组变化的类型标签，与 VRCX_DLC 原版 groupChangeCoordinator 一致。
-/// 非好友视角区分不了主动退出与被隐藏，消失一律报 "left"。
-const GROUP_CHANGE_JOINED: &str = "joined";
-const GROUP_CHANGE_LEFT: &str = "left";
+/// 公开资料（profile/{id}）串行补拉的请求间隔：对齐 VRCX_DLC 原版
+/// refreshWatchedUsers 的 1 req/s。
+pub const WATCHED_PROFILE_REQUEST_SPACING: Duration = Duration::from_secs(1);
+/// 公开资料 429 的页内重试：原版 executeWithBackoff(maxRetries 3, base 1000ms)。
+pub const WATCHED_PROFILE_FETCH_RETRY: RateLimitBackoff =
+    RateLimitBackoff::new(Duration::from_secs(1), 3);
 
 /// 单个关注玩家的基线快照。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -88,12 +88,12 @@ struct WatchedUserBaseline {
     status: String,
     status_description: String,
     bio: String,
+    /// 是否已经从公开资料里观察到过 bio 字段（字段缺失 = 未知，冻结基线）。
+    bio_known: bool,
     icon_url: String,
-    /// 上次观察到的群组集合（group_id, group_name），按 id 排序。
-    groups: Vec<(String, String)>,
 }
 
-/// 从 getUser 档案中提取的差分视图。
+/// 从 getUser 档案 + 公开资料中提取的差分视图。
 #[derive(Clone, Debug, Default)]
 struct WatchedUserProfileView {
     presence_known: bool,
@@ -102,8 +102,8 @@ struct WatchedUserProfileView {
     status: String,
     status_description: String,
     bio: String,
+    bio_known: bool,
     icon_url: String,
-    groups: Vec<(String, String)>,
 }
 
 impl WatchedUserProfileView {
@@ -115,10 +115,24 @@ impl WatchedUserProfileView {
             location: text_field(profile, "location"),
             status: text_field(profile, "status"),
             status_description: text_field(profile, "statusDescription"),
-            bio: text_field(profile, "bio"),
+            // bio 已不在 getUser 载荷里（原版注释：bio now lives in the
+            // public profile payload），只能从 profile/{id} 观察。
+            bio: String::new(),
+            bio_known: false,
             icon_url: text_field(profile, "currentAvatarImageUrl"),
-            groups: profile_groups(profile),
         }
+    }
+
+    /// 合并公开资料（profile/{id}）中的 bio；载荷缺失/无 bio 字段时保持未知。
+    fn with_public_profile(mut self, public_profile: Option<&Value>) -> Self {
+        if let Some(bio) = public_profile
+            .and_then(|profile| profile.get("bio"))
+            .and_then(Value::as_str)
+        {
+            self.bio = bio.trim().to_string();
+            self.bio_known = true;
+        }
+        self
     }
 
     fn place(&self) -> Place {
@@ -126,37 +140,8 @@ impl WatchedUserProfileView {
     }
 }
 
-/// 档案群组列表提取：字段名 `groups`（getUser 非好友档案）与
-/// `publicGroups`（friend 上下文）都兼容，取存在的那个；条目可能是群组
-/// 本体（{id, name}）或成员关系（{groupId, name}），与 VRCX_DLC 原版
-/// normalizeGroups 一致：groupId 优先，回退 id。
-fn profile_groups(profile: &Value) -> Vec<(String, String)> {
-    let Some(list) = profile
-        .get("groups")
-        .and_then(Value::as_array)
-        .or_else(|| profile.get("publicGroups").and_then(Value::as_array))
-    else {
-        return Vec::new();
-    };
-    let mut groups = list
-        .iter()
-        .filter_map(|item| {
-            let id = text_field(item, "groupId");
-            let id = if id.is_empty() {
-                text_field(item, "id")
-            } else {
-                id
-            };
-            (!id.is_empty()).then_some((id, text_field(item, "name")))
-        })
-        .collect::<Vec<_>>();
-    groups.sort_by(|a, b| a.0.cmp(&b.0));
-    groups.dedup_by(|a, b| a.0 == b.0);
-    groups
-}
-
 impl WatchedUserMonitor {
-    /// 同步当前关注集合；不再被关注的玩家丢弃其基线与群组去重键。
+    /// 同步当前关注集合；不再被关注的玩家丢弃其基线。
     pub fn set_watched_users(&self, user_ids: &[String]) {
         let Ok(mut state) = self.state.lock() else {
             return;
@@ -164,9 +149,6 @@ impl WatchedUserMonitor {
         let next = user_ids.iter().cloned().collect::<HashSet<_>>();
         let _previous = std::mem::replace(&mut state.watched, next.clone());
         state.baselines.retain(|user_id, _| next.contains(user_id));
-        state
-            .group_dedup
-            .retain(|(user_id, _, _), _| next.contains(user_id));
     }
 
     /// 清空全部状态（会话/账号切换时由 scope_key 变化自动触发）。
@@ -176,12 +158,18 @@ impl WatchedUserMonitor {
         }
     }
 
-    /// 比较一次档案与基线并产出事件；首次出现（种子）不产出。
+    /// 比较一次档案（getUser + profile/{id}）与基线并产出事件；
+    /// 首次出现（种子）不产出。
+    ///
+    /// `public_profile` 为 None 表示本轮公开资料拉取失败/不可见：bio 冻结在
+    /// 旧基线、不参与 diff（与原版一致：profile 载荷缺席时 setUserProfile
+    /// 不更新、不产事件）。
     pub fn scan(
         &self,
         scope_key: &str,
         user_id: &str,
         profile: &Value,
+        public_profile: Option<&Value>,
         now_ms: i64,
         created_at: &str,
     ) -> WatchedUserDiff {
@@ -189,7 +177,8 @@ impl WatchedUserMonitor {
         if user_id.is_empty() {
             return WatchedUserDiff::default();
         }
-        let view = WatchedUserProfileView::from_profile(profile);
+        let view =
+            WatchedUserProfileView::from_profile(profile).with_public_profile(public_profile);
         let display_name = display_name(profile, user_id);
         let mut state = match self.state.lock() {
             Ok(state) => state,
@@ -198,8 +187,6 @@ impl WatchedUserMonitor {
         if state.scope_key != scope_key {
             state.scope_key = scope_key.to_string();
             state.baselines.clear();
-            // 去重窗口与基线同代际：换代即重新种子，窗口随之清空。
-            state.group_dedup.clear();
         }
         let Some(previous) = state.baselines.get(user_id).cloned() else {
             state.baselines.insert(
@@ -218,15 +205,6 @@ impl WatchedUserMonitor {
         if let Some(entry) = bio_feed(user_id, &display_name, &previous, &view, created_at) {
             diff.feed_entries.push(entry);
         }
-        diff.feed_entries.extend(group_change_feeds(
-            user_id,
-            &display_name,
-            &previous,
-            &view,
-            now_ms,
-            created_at,
-            &mut state.group_dedup,
-        ));
         diff.icon_change = icon_change(user_id, &display_name, &previous, &view, created_at);
         state.baselines.insert(
             user_id.to_string(),
@@ -270,14 +248,6 @@ impl WatchedUserBaseline {
         } else {
             now_ms
         };
-        // 群组快照冻结（VRCX_DLC 原版空响应保护）：当前观察为空列表
-        // （临时隐藏全部群组/接口部分失败是合法空响应）而基线非空时保留
-        // 旧快照，防止一轮空响应触发全员退群误报；非空观察直接采纳。
-        let groups = if view.groups.is_empty() && !previous.groups.is_empty() {
-            previous.groups.clone()
-        } else {
-            view.groups.clone()
-        };
         Self {
             presence_known: previous.presence_known || view.presence_known,
             online,
@@ -291,106 +261,15 @@ impl WatchedUserBaseline {
             online_since_ms,
             status: view.status.clone(),
             status_description: view.status_description.clone(),
-            bio: view.bio.clone(),
+            // 公开资料缺席时 bio 冻结在旧基线（与状态/图标不同：字段未知 ≠ 清空）。
+            bio: if view.bio_known {
+                view.bio.clone()
+            } else {
+                previous.bio.clone()
+            },
+            bio_known: previous.bio_known || view.bio_known,
             icon_url: view.icon_url.clone(),
-            groups,
         }
-    }
-}
-
-/// 群组成员变化 diff：新增群组 = joined、消失 = left（非好友视角区分
-/// 不了主动退出与被隐藏，统一报 left，与 VRCX_DLC 原版一致）。
-///
-/// 空列表保护：当前观察为空时不产出任何事件（基线由 merged() 冻结），
-/// 隐藏全部群组是合法空响应，不应触发全员退群刷屏。
-fn group_change_feeds(
-    user_id: &str,
-    display_name: &str,
-    previous: &WatchedUserBaseline,
-    view: &WatchedUserProfileView,
-    now_ms: i64,
-    created_at: &str,
-    dedup: &mut HashMap<(String, String, String), i64>,
-) -> Vec<FeedLiveEntry> {
-    if view.groups.is_empty() {
-        return Vec::new();
-    }
-    let previous_ids: HashSet<&str> = previous.groups.iter().map(|(id, _)| id.as_str()).collect();
-    let current_ids: HashSet<&str> = view.groups.iter().map(|(id, _)| id.as_str()).collect();
-    // 24h 窗口已过的键顺手清理（键量与关注玩家的群组数同阶，全量扫足够）。
-    dedup.retain(|_, emitted_ms| now_ms - *emitted_ms < GROUP_CHANGE_DEDUP_WINDOW_MS);
-    let mut entries = Vec::new();
-    for (group_id, group_name) in &view.groups {
-        if !previous_ids.contains(group_id.as_str())
-            && allow_group_change(dedup, user_id, group_id, GROUP_CHANGE_JOINED, now_ms)
-        {
-            entries.push(group_change_entry(
-                user_id,
-                display_name,
-                group_id,
-                group_name,
-                GROUP_CHANGE_JOINED,
-                created_at,
-            ));
-        }
-    }
-    for (group_id, group_name) in &previous.groups {
-        if !current_ids.contains(group_id.as_str())
-            && allow_group_change(dedup, user_id, group_id, GROUP_CHANGE_LEFT, now_ms)
-        {
-            entries.push(group_change_entry(
-                user_id,
-                display_name,
-                group_id,
-                group_name,
-                GROUP_CHANGE_LEFT,
-                created_at,
-            ));
-        }
-    }
-    entries
-}
-
-/// 24h 同键去重（userId+groupId+变更类型）：窗口内已产出过则吞掉本次，
-/// 否则记账并放行。基线始终推进到最新观察，去重只影响动态产出——
-/// 玩家反复进出群组（VRCX"重新加入"怪癖）不会 24h 内刷屏。
-fn allow_group_change(
-    dedup: &mut HashMap<(String, String, String), i64>,
-    user_id: &str,
-    group_id: &str,
-    change_type: &str,
-    now_ms: i64,
-) -> bool {
-    let key = (
-        user_id.to_string(),
-        group_id.to_string(),
-        change_type.to_string(),
-    );
-    match dedup.get(&key) {
-        Some(emitted_ms) if now_ms - *emitted_ms < GROUP_CHANGE_DEDUP_WINDOW_MS => false,
-        _ => {
-            dedup.insert(key, now_ms);
-            true
-        }
-    }
-}
-
-fn group_change_entry(
-    user_id: &str,
-    display_name: &str,
-    group_id: &str,
-    group_name: &str,
-    change_type: &str,
-    created_at: &str,
-) -> FeedLiveEntry {
-    FeedLiveEntry::GroupChange {
-        created_at: created_at.to_string(),
-        user_id: user_id.to_string(),
-        display_name: display_name.to_string(),
-        group_id: group_id.to_string(),
-        group_name: group_name.to_string(),
-        change_type: change_type.to_string(),
-        owner_user_id: String::new(),
     }
 }
 
@@ -509,6 +388,9 @@ fn status_feed(
 }
 
 /// 简介变化事件。
+///
+/// bio 只来自公开资料（profile/{id}）：getUser 载荷不再携带 bio，两侧任何
+/// 一侧未知（未成功拉到公开资料）时都不 diff，等下一轮成功观察再比。
 fn bio_feed(
     user_id: &str,
     display_name: &str,
@@ -516,7 +398,7 @@ fn bio_feed(
     view: &WatchedUserProfileView,
     created_at: &str,
 ) -> Option<FeedLiveEntry> {
-    if view.bio == previous.bio {
+    if !view.bio_known || !previous.bio_known || view.bio == previous.bio {
         return None;
     }
     Some(FeedLiveEntry::Bio {
@@ -530,6 +412,11 @@ fn bio_feed(
 }
 
 /// 头像（icon URL）变化：交由 host 层经 file cache 解析成 Avatar 事件。
+///
+/// 对齐原版 userEventCoordinator：
+/// - `avatarImageKey` 按 file ID 归一化（同一张模型图的不同尺寸后缀
+///   `/1/256` 与 `/1/128` 不算换模型）；
+/// - 两侧都必须有值才比较（原版要求 props.iconUrl[0] 与 [1] 都非空）。
 fn icon_change(
     user_id: &str,
     display_name: &str,
@@ -537,7 +424,10 @@ fn icon_change(
     view: &WatchedUserProfileView,
     created_at: &str,
 ) -> Option<FriendIconChange> {
-    if view.icon_url.is_empty() || view.icon_url == previous.icon_url {
+    if view.icon_url.is_empty() || previous.icon_url.is_empty() {
+        return None;
+    }
+    if avatar_image_key(&view.icon_url) == avatar_image_key(&previous.icon_url) {
         return None;
     }
     Some(FriendIconChange {
@@ -547,6 +437,11 @@ fn icon_change(
         next_icon_url: view.icon_url.clone(),
         created_at: created_at.to_string(),
     })
+}
+
+/// 头像/横幅 URL 的对比键：优先取 file ID（原版 avatarImageKey）。
+fn avatar_image_key(url: &str) -> String {
+    extract_file_id(url).unwrap_or_else(|| url.trim().to_string())
 }
 
 /// 与好友侧一致：只有明确的社交状态灯才产出 Status 事件。
@@ -601,15 +496,32 @@ mod tests {
         })
     }
 
+    fn public_profile(bio: &str) -> Value {
+        json!({
+            "id": "usr_watched",
+            "bio": bio,
+        })
+    }
+
     fn scan(monitor: &WatchedUserMonitor, profile: &Value) -> WatchedUserDiff {
         scan_at(monitor, profile, 1_000)
     }
 
     fn scan_at(monitor: &WatchedUserMonitor, profile: &Value, now_ms: i64) -> WatchedUserDiff {
+        scan_with_public(monitor, profile, None, now_ms)
+    }
+
+    fn scan_with_public(
+        monitor: &WatchedUserMonitor,
+        profile: &Value,
+        public_profile: Option<&Value>,
+        now_ms: i64,
+    ) -> WatchedUserDiff {
         monitor.scan(
             "scope",
             "usr_watched",
             profile,
+            public_profile,
             now_ms,
             "2026-12-08T00:00:00Z",
         )
@@ -662,19 +574,113 @@ mod tests {
     }
 
     #[test]
-    fn status_description_and_bio_changes_produce_entries() {
+    fn status_description_changes_produce_entries() {
         let monitor = WatchedUserMonitor::default();
         let mut before = profile("online", "wrld_a:1");
         before["status"] = json!("active");
         before["statusDescription"] = json!("hello");
-        before["bio"] = json!("old bio");
         assert!(scan(&monitor, &before).is_empty());
 
         let mut after = before.clone();
         after["statusDescription"] = json!("hello world");
-        after["bio"] = json!("new bio");
         let diff = scan(&monitor, &after);
-        assert_eq!(entry_types(&diff), vec!["Status", "Bio"]);
+        assert_eq!(entry_types(&diff), vec!["Status"]);
+    }
+
+    #[test]
+    fn bio_changes_come_from_the_public_profile_only() {
+        let monitor = WatchedUserMonitor::default();
+        let before = profile("online", "wrld_a:1");
+        // getUser 载荷里即便带 bio 也不参与 diff（getUser 已不再返回它）。
+        let mut before_with_user_bio = before.clone();
+        before_with_user_bio["bio"] = json!("stale user-endpoint bio");
+        assert!(scan_with_public(
+            &monitor,
+            &before_with_user_bio,
+            Some(&public_profile("old bio")),
+            1_000
+        )
+        .is_empty());
+
+        // 公开资料变化 → Bio 事件。
+        let diff = scan_with_public(&monitor, &before, Some(&public_profile("new bio")), 2_000);
+        assert_eq!(entry_types(&diff), vec!["Bio"]);
+        assert_eq!(diff.feed_entries[0].entry_type(), "Bio");
+
+        // 只改 getUser 载荷的 bio 字段：没有公开资料变化，不产事件。
+        let mut user_bio_changed = before.clone();
+        user_bio_changed["bio"] = json!("another stale user-endpoint bio");
+        let diff = scan_with_public(
+            &monitor,
+            &user_bio_changed,
+            Some(&public_profile("new bio")),
+            3_000,
+        );
+        assert!(diff.feed_entries.is_empty());
+        assert!(diff.icon_change.is_none());
+    }
+
+    #[test]
+    fn bio_is_frozen_while_the_public_profile_is_unavailable() {
+        let monitor = WatchedUserMonitor::default();
+        let profile = profile("online", "wrld_a:1");
+        assert!(
+            scan_with_public(&monitor, &profile, Some(&public_profile("old bio")), 1_000)
+                .is_empty()
+        );
+
+        // 公开资料拉取失败（None）：不 diff、不产事件，基线冻结。
+        assert!(scan_with_public(&monitor, &profile, None, 2_000).is_empty());
+
+        // 恢复后与冻结基线比较：变化照常产出，previous 仍是冻结的旧值。
+        let diff = scan_with_public(&monitor, &profile, Some(&public_profile("new bio")), 3_000);
+        assert_eq!(entry_types(&diff), vec!["Bio"]);
+        match &diff.feed_entries[0] {
+            FeedLiveEntry::Bio {
+                bio, previous_bio, ..
+            } => {
+                assert_eq!(bio, "new bio");
+                assert_eq!(previous_bio, "old bio");
+            }
+            other => panic!("expected Bio entry, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn the_first_public_profile_observation_after_a_failed_fetch_is_a_baseline() {
+        let monitor = WatchedUserMonitor::default();
+        let profile = profile("online", "wrld_a:1");
+        // 首次种子时公开资料不可用：bio 未知。
+        assert!(scan_with_public(&monitor, &profile, None, 1_000).is_empty());
+
+        // 之后第一次拿到公开资料：只做 bio 基线，不补报「空 → 有」。
+        assert!(scan_with_public(
+            &monitor,
+            &profile,
+            Some(&public_profile("first observed bio")),
+            2_000
+        )
+        .is_empty());
+
+        let diff = scan_with_public(
+            &monitor,
+            &profile,
+            Some(&public_profile("changed bio")),
+            3_000,
+        );
+        assert_eq!(entry_types(&diff), vec!["Bio"]);
+    }
+
+    #[test]
+    fn clearing_the_bio_still_produces_an_event() {
+        let monitor = WatchedUserMonitor::default();
+        let profile = profile("online", "wrld_a:1");
+        assert!(
+            scan_with_public(&monitor, &profile, Some(&public_profile("old bio")), 1_000)
+                .is_empty()
+        );
+        let diff = scan_with_public(&monitor, &profile, Some(&public_profile("")), 2_000);
+        assert_eq!(entry_types(&diff), vec!["Bio"]);
     }
 
     #[test]
@@ -693,19 +699,60 @@ mod tests {
     fn icon_url_changes_produce_a_resolvable_icon_change() {
         let monitor = WatchedUserMonitor::default();
         let mut before = profile("online", "wrld_a:1");
-        before["currentAvatarImageUrl"] = json!("https://cdn.vrchat.cloud/file_1.png");
+        before["currentAvatarImageUrl"] =
+            json!("https://api.vrchat.cloud/api/1/image/file_1/1/256");
         assert!(scan(&monitor, &before).is_empty());
 
         let mut after = before.clone();
-        after["currentAvatarImageUrl"] = json!("https://cdn.vrchat.cloud/file_2.png");
+        after["currentAvatarImageUrl"] = json!("https://api.vrchat.cloud/api/1/image/file_2/1/256");
         let diff = scan(&monitor, &after);
         let change = diff.icon_change.expect("icon change");
-        assert_eq!(change.next_icon_url, "https://cdn.vrchat.cloud/file_2.png");
+        assert_eq!(
+            change.next_icon_url,
+            "https://api.vrchat.cloud/api/1/image/file_2/1/256"
+        );
         assert_eq!(
             change.previous_icon_url,
-            "https://cdn.vrchat.cloud/file_1.png"
+            "https://api.vrchat.cloud/api/1/image/file_1/1/256"
         );
         assert_eq!(change.user_id, "usr_watched");
+    }
+
+    #[test]
+    fn the_same_avatar_file_with_a_different_size_suffix_is_not_a_change() {
+        // 原版 avatarImageKey：同一张模型图在用户接口与资料接口会返回不同
+        // 尺寸后缀（/1/128 vs /1/256），按 file ID 归一化后不应误判换模型。
+        let monitor = WatchedUserMonitor::default();
+        let mut before = profile("online", "wrld_a:1");
+        before["currentAvatarImageUrl"] =
+            json!("https://api.vrchat.cloud/api/1/image/file_abc/1/256");
+        assert!(scan(&monitor, &before).is_empty());
+
+        let mut same_file = profile("online", "wrld_a:1");
+        same_file["currentAvatarImageUrl"] =
+            json!("https://api.vrchat.cloud/api/1/image/file_abc/1/128");
+        let diff = scan(&monitor, &same_file);
+        assert!(diff.icon_change.is_none(), "same file id must not change");
+        assert!(diff.feed_entries.is_empty());
+    }
+
+    #[test]
+    fn icon_change_requires_both_sides_to_be_known() {
+        let monitor = WatchedUserMonitor::default();
+        // 基线没有头像：首次出现头像不产 Avatar 事件（原版要求新旧都非空）。
+        let before = profile("online", "wrld_a:1");
+        assert!(scan(&monitor, &before).is_empty());
+
+        let mut with_icon = profile("online", "wrld_a:1");
+        with_icon["currentAvatarImageUrl"] =
+            json!("https://api.vrchat.cloud/api/1/image/file_abc/1/256");
+        assert!(scan(&monitor, &with_icon).icon_change.is_none());
+
+        // 之后再换文件才产出。
+        let mut other_icon = with_icon.clone();
+        other_icon["currentAvatarImageUrl"] =
+            json!("https://api.vrchat.cloud/api/1/image/file_def/1/256");
+        assert!(scan(&monitor, &other_icon).icon_change.is_some());
     }
 
     #[test]
@@ -730,6 +777,7 @@ mod tests {
             "other-scope",
             "usr_watched",
             &profile("online", "wrld_b:2"),
+            None,
             1_000,
             "2026-12-08T00:00:01Z",
         );
@@ -766,190 +814,22 @@ mod tests {
         let mut with_username = profile("online", "wrld_a:1");
         with_username["displayName"] = json!("");
         with_username["username"] = json!("handle");
-        assert!(scan(&monitor, &with_username).is_empty());
+        assert!(scan_with_public(
+            &monitor,
+            &with_username,
+            Some(&public_profile("old bio")),
+            1_000
+        )
+        .is_empty());
 
-        // 平台限制下位置变化不产出事件；display_name 兜底链
-        // 由 status/bio 事件路径覆盖（这里用 bio 变化验证命名兜底）。
-        let mut changed = with_username;
-        changed["bio"] = json!("updated bio");
-        let diff = scan(&monitor, &changed);
+        // display_name 兜底链由 status/bio 事件路径覆盖（这里用 bio 变化验证命名兜底）。
+        let diff = scan_with_public(
+            &monitor,
+            &with_username,
+            Some(&public_profile("updated bio")),
+            2_000,
+        );
         assert_eq!(entry_types(&diff), vec!["Bio"]);
         assert_eq!(diff.feed_entries[0].display_name(), "handle");
-    }
-
-    fn profile_with_groups(state: &str, location: &str, groups: &[(&str, &str)]) -> Value {
-        let mut profile = profile(state, location);
-        profile["groups"] = json!(groups
-            .iter()
-            .map(|(id, name)| json!({ "id": id, "name": name }))
-            .collect::<Vec<_>>());
-        profile
-    }
-
-    fn group_changes(diff: &WatchedUserDiff) -> Vec<(&str, &str, &str)> {
-        diff.feed_entries
-            .iter()
-            .filter_map(|entry| match entry {
-                FeedLiveEntry::GroupChange {
-                    group_id,
-                    group_name,
-                    change_type,
-                    ..
-                } => Some((group_id.as_str(), group_name.as_str(), change_type.as_str())),
-                _ => None,
-            })
-            .collect()
-    }
-
-    #[test]
-    fn group_joins_and_leaves_produce_group_change_entries() {
-        let monitor = WatchedUserMonitor::default();
-        let seed = profile_with_groups(
-            "online",
-            "wrld_a:1",
-            &[("grp_a", "Alpha"), ("grp_b", "Beta")],
-        );
-        assert!(scan(&monitor, &seed).is_empty());
-
-        // 离开 grp_a、加入 grp_c：先报加入、后报离开（与 VRCX_DLC 一致的两类）。
-        let after = profile_with_groups(
-            "online",
-            "wrld_a:1",
-            &[("grp_b", "Beta"), ("grp_c", "Gamma")],
-        );
-        let diff = scan_at(&monitor, &after, 10_000);
-        assert_eq!(
-            group_changes(&diff),
-            vec![("grp_c", "Gamma", "joined"), ("grp_a", "Alpha", "left")]
-        );
-    }
-
-    #[test]
-    fn group_changes_are_deduped_within_24h_per_change_type() {
-        let monitor = WatchedUserMonitor::default();
-        let seed = profile_with_groups(
-            "online",
-            "wrld_a:1",
-            &[("grp_a", "Alpha"), ("grp_b", "Beta")],
-        );
-        assert!(scan(&monitor, &seed).is_empty());
-
-        // grp_a 离开。
-        let left = profile_with_groups("online", "wrld_a:1", &[("grp_b", "Beta")]);
-        let diff = scan_at(&monitor, &left, 10_000);
-        assert_eq!(group_changes(&diff), vec![("grp_a", "Alpha", "left")]);
-
-        // VRCX"重新加入"怪癖：马上又进 grp_a——不同变更类型互不去重。
-        let rejoined = profile_with_groups(
-            "online",
-            "wrld_a:1",
-            &[("grp_a", "Alpha"), ("grp_b", "Beta")],
-        );
-        let diff = scan_at(&monitor, &rejoined, 20_000);
-        assert_eq!(group_changes(&diff), vec![("grp_a", "Alpha", "joined")]);
-
-        // 24h 内再次离开/再次加入：同键吞掉。
-        let diff = scan_at(&monitor, &left, 30_000);
-        assert!(group_changes(&diff).is_empty());
-        let diff = scan_at(&monitor, &rejoined, 40_000);
-        assert!(group_changes(&diff).is_empty());
-
-        // 24h 窗口过后同一变更重新可见。
-        let after_window = 20_000 + GROUP_CHANGE_DEDUP_WINDOW_MS + 1;
-        let diff = scan_at(&monitor, &left, after_window);
-        assert_eq!(group_changes(&diff), vec![("grp_a", "Alpha", "left")]);
-    }
-
-    #[test]
-    fn hidden_all_groups_does_not_mass_report_leaves() {
-        // 隐藏全部群组是合法空响应（VRCX_DLC 空响应保护）：不触发全员退群，
-        // 基线冻结；后续部分恢复时只报真正消失的群组。
-        let monitor = WatchedUserMonitor::default();
-        let seed = profile_with_groups(
-            "online",
-            "wrld_a:1",
-            &[("grp_a", "Alpha"), ("grp_b", "Beta")],
-        );
-        assert!(scan(&monitor, &seed).is_empty());
-
-        let hidden = profile_with_groups("online", "wrld_a:1", &[]);
-        let diff = scan_at(&monitor, &hidden, 10_000);
-        assert!(group_changes(&diff).is_empty());
-
-        let partial = profile_with_groups("online", "wrld_a:1", &[("grp_a", "Alpha")]);
-        let diff = scan_at(&monitor, &partial, 20_000);
-        assert_eq!(group_changes(&diff), vec![("grp_b", "Beta", "left")]);
-    }
-
-    #[test]
-    fn missing_groups_field_freezes_the_baseline() {
-        // 档案完全缺 groups 字段（旧缓存/接口裁剪）：冻结旧快照，不误报。
-        let monitor = WatchedUserMonitor::default();
-        let seed = profile_with_groups("online", "wrld_a:1", &[("grp_a", "Alpha")]);
-        assert!(scan(&monitor, &seed).is_empty());
-
-        let without_groups = profile("online", "wrld_a:1");
-        let diff = scan_at(&monitor, &without_groups, 10_000);
-        assert!(group_changes(&diff).is_empty());
-
-        // 群组恢复可见后与冻结基线一致，不补报。
-        let restored = profile_with_groups("online", "wrld_a:1", &[("grp_a", "Alpha")]);
-        let diff = scan_at(&monitor, &restored, 20_000);
-        assert!(group_changes(&diff).is_empty());
-    }
-
-    #[test]
-    fn public_groups_field_is_also_supported() {
-        // friend 上下文字段名 publicGroups：与 groups 都兼容，取存在的那个。
-        let monitor = WatchedUserMonitor::default();
-        let mut seed = profile("online", "wrld_a:1");
-        seed["publicGroups"] = json!([{ "id": "grp_a", "name": "Alpha" }]);
-        assert!(scan(&monitor, &seed).is_empty());
-
-        let after = profile_with_groups(
-            "online",
-            "wrld_a:1",
-            &[("grp_a", "Alpha"), ("grp_b", "Beta")],
-        );
-        let diff = scan(&monitor, &after);
-        assert_eq!(group_changes(&diff), vec![("grp_b", "Beta", "joined")]);
-    }
-
-    #[test]
-    fn membership_shaped_group_entries_use_group_id() {
-        // users/{id}/groups 成员关系形态（groupId 字段）：groupId 优先于 id。
-        let monitor = WatchedUserMonitor::default();
-        let mut seed = profile("online", "wrld_a:1");
-        seed["groups"] = json!([{ "groupId": "grp_a", "name": "Alpha", "id": "gmem_1" }]);
-        assert!(scan(&monitor, &seed).is_empty());
-
-        let mut after = profile("online", "wrld_a:1");
-        after["groups"] = json!([{ "groupId": "grp_b", "name": "Beta", "id": "gmem_2" }]);
-        let diff = scan_at(&monitor, &after, 10_000);
-        assert_eq!(
-            group_changes(&diff),
-            vec![("grp_b", "Beta", "joined"), ("grp_a", "Alpha", "left")]
-        );
-    }
-
-    #[test]
-    fn unwatching_prunes_state_and_rewatching_reseeds() {
-        let monitor = WatchedUserMonitor::default();
-        monitor.set_watched_users(&["usr_watched".into()]);
-        let seed = profile_with_groups(
-            "online",
-            "wrld_a:1",
-            &[("grp_a", "Alpha"), ("grp_b", "Beta")],
-        );
-        assert!(scan(&monitor, &seed).is_empty());
-        let left = profile_with_groups("online", "wrld_a:1", &[("grp_b", "Beta")]);
-        let diff = scan_at(&monitor, &left, 10_000);
-        assert_eq!(group_changes(&diff), vec![("grp_a", "Alpha", "left")]);
-
-        // 取消关注剪除去重键；重新关注后重新种子（首轮不产事件），
-        // 同一变更在 24h 窗口内也不会立刻重复产出（基线重种子，无 diff）。
-        monitor.set_watched_users(&[]);
-        monitor.set_watched_users(&["usr_watched".into()]);
-        assert!(scan_at(&monitor, &left, 20_000).is_empty());
     }
 }

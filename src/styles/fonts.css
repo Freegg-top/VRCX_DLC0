@@ -1,0 +1,67 @@
+/*
+ * 字体打包入口（与老版 VRCX src/styles/fonts.css 对齐）。
+ *
+ * 只打包 Inter Variable 的 latin / latin-ext 子集（wght 轴、normal 样式），
+ * 其余子集不进 dist；CJK 不打包也不联网，走系统字体回退。
+ * 实际字体栈由 themeService.applyAppFontPreferences 写入
+ * --vrcx-app-font-family，这里的 :root 只是水合前的首帧默认值，
+ * 族名与顺序需与 src/shared/constants/fonts.ts、src/services/themeService.ts 保持一致。
+ */
+
+/* inter-latin-wght-normal（unicode-range 取自 @fontsource-variable/inter 的 wght.css） */
+@font-face {
+    font-family: 'Inter Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2')
+        format('woff2-variations');
+    unicode-range:
+        U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+        U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+        U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* inter-latin-ext-wght-normal */
+@font-face {
+    font-family: 'Inter Variable';
+    font-style: normal;
+    font-display: swap;
+    font-weight: 100 900;
+    src: url('../../node_modules/@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2')
+        format('woff2-variations');
+    unicode-range:
+        U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+        U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+        U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* 省略号（U+2026）固定用 Times New Roman，与老版 VRCX 一致 */
+@font-face {
+    font-family: 'ellipsis-font';
+    src: local('Times New Roman');
+    unicode-range: U+2026;
+}
+
+:root {
+    --vrcx-font-ellipsis: 'ellipsis-font';
+    --vrcx-font-platform: -apple-system;
+    --vrcx-font-western-fallbacks:
+        'Segoe UI', 'Roboto', 'Ubuntu', 'Cantarell', 'DejaVu Sans';
+    --vrcx-font-symbol:
+        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol';
+    /* 系统 CJK 回退（默认顺序 JP → SC → KR → TC，Windows 中文即微软雅黑） */
+    --vrcx-font-cjk-system:
+        'Yu Gothic UI', 'Yu Gothic', 'Meiryo', 'Hiragino Sans',
+        'Noto Sans CJK JP', 'Microsoft YaHei UI', 'Microsoft YaHei',
+        'PingFang SC', 'Noto Sans CJK SC', 'Malgun Gothic',
+        'Apple SD Gothic Neo', 'Noto Sans CJK KR', 'Microsoft JhengHei UI',
+        'Microsoft JhengHei', 'PingFang TC', 'Noto Sans CJK TC';
+    --vrcx-font-cjk-fallback: sans-serif;
+
+    /* western → symbol → CJK → sans-serif */
+    --vrcx-app-font-family:
+        var(--vrcx-font-ellipsis), var(--vrcx-font-platform), 'Inter Variable',
+        var(--vrcx-font-western-fallbacks), var(--vrcx-font-symbol),
+        var(--vrcx-font-cjk-system), var(--vrcx-font-cjk-fallback);
+}

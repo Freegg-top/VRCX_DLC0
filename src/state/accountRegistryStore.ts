@@ -21,6 +21,18 @@ export type AccountSyncStatePatch = {
 };
 
 /**
+ * 数据量摘要的增量补丁（同样来自 `app__account_overview_list`）。
+ *
+ * 与同步状态分开：计数**每个账号都要更新**（当前会话账号的未读恰恰变化最频繁），
+ * 而同步状态 / 会话态仍然跳过当前会话账号（它不走温备通道）。
+ */
+export type AccountCountPatch = {
+    friendCount: number | null;
+    feedCount: number | null;
+    unreadNotificationCount: number | null;
+};
+
+/**
  * 账号注册表的同步渲染镜像。
  *
  * 数据来源（配置 + 已保存凭据 + 当前会话）由 services/accountRegistryService 写入，
@@ -60,7 +72,19 @@ type AccountRegistryState = {
         order: string[];
         activeSessionUserId?: string;
     }): void;
-    patchAccountSyncStates(states: Record<string, AccountSyncStatePatch>): void;
+    /**
+     * 合并温备同步状态。
+     *
+     * `activeSessionUserId` 由调用方按**最新会话**传入：store 里那份只在
+     * `setAccountRegistry` 时刷新，会话轮换后不更新 —— 继续用它跳过会让
+     * 「已经不是当前会话」的账号永远停在旧状态。
+     */
+    patchAccountSyncStates(
+        states: Record<string, AccountSyncStatePatch>,
+        activeSessionUserId?: string
+    ): void;
+    /** 合并数据量摘要（好友 / feed / 未读通知），对**所有**账号生效。 */
+    patchAccountCounts(counts: Record<string, AccountCountPatch>): void;
     setFriendOwnersByUserId(owners: FriendOwnersByUserId): void;
     setFriendEntriesByOwner(entries: FriendEntriesByOwner): void;
     /** 温备数据版本号自增（由 refreshAccountSyncStates 在检测到新同步时调用）。 */
@@ -109,15 +133,18 @@ export const useAccountRegistryStore = create<AccountRegistryState>(
          * 无变化时保持引用不变，避免轮询引发无谓重渲染。
          * 当前活跃会话账号不参与温备，状态保持 'active'。
          */
-        patchAccountSyncStates(states) {
-            const { accounts, activeSessionUserId } = get();
-            let changed = false;
+        patchAccountSyncStates(states, activeSessionUserId) {
+            const { accounts } = get();
+            const sessionUserId =
+                activeSessionUserId ?? get().activeSessionUserId;
+            const sessionChanged = sessionUserId !== get().activeSessionUserId;
+            let accountsChanged = false;
             const next = accounts.map((account) => {
                 const patch = states[account.userId];
                 // 只跳过当前活跃会话账号（它不走任何同步通道）；
                 // realtime 账号 session 也是 active，但它的通道状态必须随轮询更新，
                 // 否则通道掉线后 UI 永远停在「实时」。
-                if (!patch || account.userId === activeSessionUserId) {
+                if (!patch || account.userId === sessionUserId) {
                     return account;
                 }
                 const session = resolveWarmSessionState(patch.syncStatus);
@@ -128,12 +155,56 @@ export const useAccountRegistryStore = create<AccountRegistryState>(
                 ) {
                     return account;
                 }
-                changed = true;
+                accountsChanged = true;
                 return {
                     ...account,
                     lastSyncedAt: patch.lastSyncedAt,
                     syncStatus: patch.syncStatus,
                     session
+                };
+            });
+            if (!accountsChanged && !sessionChanged) {
+                return;
+            }
+            const accountsById: Record<string, AccountRecord> = {};
+            for (const account of next) {
+                accountsById[account.userId] = account;
+            }
+            set({
+                // 只有会话 id 变化时保持账号数组引用，避免整表重渲染。
+                accounts: accountsChanged ? next : accounts,
+                accountsById: accountsChanged
+                    ? accountsById
+                    : get().accountsById,
+                activeSessionUserId: sessionUserId
+            });
+        },
+        /**
+         * 合并数据量摘要（好友 / feed / 未读通知）。
+         *
+         * 计数与同步通道无关：**当前会话账号也要更新**（它的未读变化最频繁），
+         * 账号集合变化仍由 `setAccountRegistry` 负责（这里只 patch 已有记录）。
+         */
+        patchAccountCounts(counts) {
+            const { accounts } = get();
+            let changed = false;
+            const next = accounts.map((account) => {
+                const patch = counts[account.userId];
+                if (
+                    !patch ||
+                    (account.friendCount === patch.friendCount &&
+                        account.feedCount === patch.feedCount &&
+                        account.unreadNotificationCount ===
+                            patch.unreadNotificationCount)
+                ) {
+                    return account;
+                }
+                changed = true;
+                return {
+                    ...account,
+                    friendCount: patch.friendCount,
+                    feedCount: patch.feedCount,
+                    unreadNotificationCount: patch.unreadNotificationCount
                 };
             });
             if (!changed) {

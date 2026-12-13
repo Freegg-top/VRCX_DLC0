@@ -56,12 +56,11 @@ pub(super) fn friend_log_upsert(
                 .map(|previous| record_string(previous, derived_keys::TRUST_LEVEL))
                 .unwrap_or_default(),
         ]),
-        friend_number: patch
-            .i64_field(derived_keys::FRIEND_NUMBER)
-            .or_else(|| {
-                previous.and_then(|previous| previous.extra.i64_field(derived_keys::FRIEND_NUMBER))
-            })
-            .unwrap_or(0),
+        // 序号不从这里回填：内存里的 `$friendNumber` 可能是基线临时序号
+        // （1..N），带上它会让持久层把库内官方好友序改写成临时序号。
+        // 只有事件载荷自己带了序号（VRChat 不下发）才透传，库内值优先由
+        // `plan_friend_log_upsert` 保证。
+        friend_number: patch.i64_field(derived_keys::FRIEND_NUMBER).unwrap_or(0),
         avatar_url: avatar_url(patch, previous),
         // 档案取「patch 合并进上一份记录」后的快照：WS 补丁常常只带变化字段，
         // 直接序列化 patch 会把整份档案快照冲成只剩一个键。

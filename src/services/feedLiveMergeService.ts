@@ -1,3 +1,4 @@
+import { isFeedMutualType } from '@/components/feed/feedRows';
 import type { FeedReadModelResult } from '@/domain/feed/readModel';
 import type { FeedRowOutput as FeedRow } from '@/platform/tauri/bindings';
 import {
@@ -126,14 +127,31 @@ function liveEntryRow(entry: FeedLiveEntryPayload): FeedRow {
         default:
             break;
     }
+    // 共同好友事件（MutualFriend / MutualFriendshipStart / MutualFriendshipEnd /
+    // MutualOptOut）的 B 也要带上，否则实时推送的行在详情列会退化成「A 成为好友」。
+    // 三个新变体要等后端落地后重新生成 bindings，这里按字段名读，不依赖联合类型收窄。
+    if (isFeedMutualType(entry.type)) {
+        const fields = entry as unknown as Record<string, unknown>;
+        row.friendId = optionalText(fields.friendId);
+        row.friendDisplayName = optionalText(fields.friendDisplayName);
+    }
     return row;
 }
 
 // 去重键（contentKey / correctionId）刻意不带 owner：跨账号去重由 Rust 侧合流
 // 查询的 owner 键负责（`feed_row_content_key(row, include_owner)`），前端这里
 // 只处理同账号内的实时增量，保持既有键格式零回归。
+//
+// 第 4 段的取值必须与 Rust `feed_row_content_key` 逐字节一致：共同好友四类用
+// `friendId`（OptOut 没有 B，取空串），其余类型用 `location`。
+function feedRowKeyPair(row: FeedRow): string {
+    return isFeedMutualType(row.type)
+        ? (row.friendId ?? '')
+        : (row.location ?? '');
+}
+
 function feedRowContentKey(row: FeedRow): string {
-    return `${row.type ?? ''}:${row.created_at ?? ''}:${row.userId ?? ''}:${row.location ?? ''}`;
+    return `${row.type ?? ''}:${row.created_at ?? ''}:${row.userId ?? ''}:${feedRowKeyPair(row)}`;
 }
 
 function feedRowCorrectionId(row: FeedRow): string {
@@ -142,7 +160,7 @@ function feedRowCorrectionId(row: FeedRow): string {
             ? `row:${row.type ?? ''}:${row.sourceRank}:${row.rowId}`
             : `row:${row.type ?? ''}:${row.rowId}`;
     }
-    return `${row.type ?? ''}:${row.created_at ?? ''}:${row.userId ?? ''}:${row.location ?? ''}:`;
+    return `${row.type ?? ''}:${row.created_at ?? ''}:${row.userId ?? ''}:${feedRowKeyPair(row)}:`;
 }
 
 function feedSearchMatches(row: FeedRow, search: string): boolean {

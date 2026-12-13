@@ -118,6 +118,9 @@ pub(super) fn build_fast_roster_records(
     state_by_id: &HashMap<String, StateBucket>,
     mut fetched_friends_by_id: HashMap<String, RemoteFriendProfile>,
 ) -> Map<String, Value> {
+    // 这里的序号只是本轮的「官方好友序提示」（`currentUser.friends` 的顺序），
+    // 供初始化分配新号与内存排序使用；它不是库值，落库前会被库内序号覆盖
+    // （见 host 基线的 `sync_roster_friend_numbers` 与持久层的号段保护）。
     let friend_order_numbers = expected_ids
         .iter()
         .enumerate()

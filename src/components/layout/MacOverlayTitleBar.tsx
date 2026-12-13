@@ -22,7 +22,9 @@ export function MacOverlayTitleBar() {
         alwaysOnTopButton,
         sidebarWindowModeButton,
         notificationAction,
-        appearanceAction
+        appearanceAction,
+        simpleMode,
+        simpleModeButton
     } = useTitleBarActions('px-2');
     const privacyLockCovering = usePrivacyLockCovering();
 
@@ -38,7 +40,9 @@ export function MacOverlayTitleBar() {
                     data-tauri-drag-region
                     className="flex h-full min-w-0 flex-1 items-center gap-2 pr-2 pl-[76px]"
                 >
-                    {sidebarWindowMode ? null : <TitleBarBuildBadge />}
+                    {sidebarWindowMode || simpleMode ? null : (
+                        <TitleBarBuildBadge />
+                    )}
                     <div
                         data-tauri-drag-region
                         className="h-full min-w-0 flex-1"
@@ -56,8 +60,10 @@ export function MacOverlayTitleBar() {
                             </TitleBarButton>
                         ) : null}
                         {notificationAction}
-                        {appearanceAction}
-                        {alwaysOnTopButton}
+                        {/* 简洁模式只留「切回完整模式」与「还原完整窗口」两个出口。 */}
+                        {simpleMode ? null : appearanceAction}
+                        {simpleMode ? null : alwaysOnTopButton}
+                        {isSessionReady ? simpleModeButton : null}
                         {sidebarWindowModeButton}
                     </div>
                 ) : (

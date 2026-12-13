@@ -31,6 +31,7 @@ export {
     setScreenshotHelperPreference,
     setShowNewDashboardButtonPreference,
     setNavPeekOnHoverPreference,
+    setSimpleModePreference,
     setStartAsMinimizedPreference,
     setStartAtWindowsStartupPreference,
     setStringConfigPreference,

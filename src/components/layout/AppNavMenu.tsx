@@ -117,11 +117,13 @@ function resolveActiveIndex(menuItems: NavMenuItem[], pathname: string) {
 function useAppNavModel({
     dashboards,
     notificationLayout,
-    preferencesHydrated
+    preferencesHydrated,
+    simpleMode
 }: {
     dashboards: Dashboard[];
     notificationLayout: string;
     preferencesHydrated: boolean;
+    simpleMode: boolean;
 }) {
     const { t } = useTranslation();
     const [menuItems, setMenuItems] = useState<NavMenuItem[]>([]);
@@ -151,6 +153,7 @@ function useAppNavModel({
             const model = await loadNavMenuModel({
                 dashboards: useDashboardStore.getState().dashboards,
                 notificationLayout,
+                simpleMode,
                 t
             });
             if (!active || !model) {
@@ -182,7 +185,7 @@ function useAppNavModel({
                 handleNavLayoutUpdated
             );
         };
-    }, [dashboards, notificationLayout, preferencesHydrated, t]);
+    }, [dashboards, notificationLayout, preferencesHydrated, simpleMode, t]);
 
     async function saveAndApplyNavLayout(
         nextLayout: CustomNavLayout,
@@ -193,6 +196,7 @@ function useAppNavModel({
             hiddenKeys: nextHiddenKeys,
             dashboards: useDashboardStore.getState().dashboards,
             notificationLayout,
+            simpleMode,
             t
         });
         applyModel(model);
@@ -503,6 +507,8 @@ export function AppNavMenu({ isCollapsed }: { isCollapsed: boolean }) {
     const showNewDashboardButton = usePreferencesStore(
         (state) => state.showNewDashboardButton
     );
+    // 简洁模式：导航项过滤在渲染层叠加（navMenuModel），这里只负责把开关传进去。
+    const simpleMode = usePreferencesStore((state) => state.simpleMode);
     const navPeekOnHover = usePreferencesStore((state) => state.navPeekOnHover);
     const {
         defaultNavLayout,
@@ -515,7 +521,8 @@ export function AppNavMenu({ isCollapsed }: { isCollapsed: boolean }) {
     } = useAppNavModel({
         dashboards,
         notificationLayout,
-        preferencesHydrated
+        preferencesHydrated,
+        simpleMode
     });
     const navShortcutEntries = useMemo(
         () => getNavShortcutEntries(menuItems),
@@ -576,7 +583,8 @@ export function AppNavMenu({ isCollapsed }: { isCollapsed: boolean }) {
         };
     }, []);
 
-    const shouldShowCreateDashboard = showNewDashboardButton;
+    // 简洁模式下不显示页眉「新建仪表板」按钮（低频入口，完整模式照旧）。
+    const shouldShowCreateDashboard = showNewDashboardButton && !simpleMode;
 
     // direct-access 导航项（动作型）复用快捷键 / 标题栏同一个入口。
     // 用 context 而不是 useQuickSearchActions：没有 Provider 时不抛错，只是点了没反应。
@@ -591,6 +599,8 @@ export function AppNavMenu({ isCollapsed }: { isCollapsed: boolean }) {
             await triggerToolByKey(entry.action.toolKey, { navigate, t });
             return;
         }
+        // 通知入口是普通功能页：点击后中间区域显示消息条目（还原老 VRCX 的
+        // 侧栏功能行为），不开右侧通知中心浮层。2026-12-14 用户定案。
         const path = getPathForNavEntry(entry);
         if (path) {
             navigate(path);

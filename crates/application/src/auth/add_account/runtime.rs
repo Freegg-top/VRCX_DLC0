@@ -430,20 +430,26 @@ impl AddAccountSession {
             input,
         ) {
             Ok(snapshot) => {
-                // 新添加账号默认在线：显式写入单账号第二实时通道开关
-                // `accountRealtime_<userId> = true`（已有账号的键不受影响；
-                // 多账号总开关关闭时对账仍会跳过，不会真的建连）。
-                let realtime_key = format!(
-                    "{}{}",
-                    crate::accounts::ACCOUNT_REALTIME_CONFIG_KEY_PREFIX,
-                    session.user_id.trim()
-                );
-                if let Err(error) = self.config.set_bool(&realtime_key, true) {
-                    tracing::warn!(
-                        user_id = %session.user_id,
-                        error = %error,
-                        "failed to seed the new account realtime switch"
+                // 桌面：显式写入单账号开关 `accountRealtime_<userId> = true`（历史行为
+                // 不变；已有账号的键不受影响；多账号总开关关闭时对账仍会跳过，不会真的建连）。
+                //
+                // 安卓：**不写这个键**。键缺失 = 温备轮询照跑 + 第二通道按平台默认关闭
+                // （省电档，见 `accounts::AccountSyncMode::PollingOnly`）。显式写 `false`
+                // 会被温备 worker 当成「按账号停用」整轮跳过——2026-12-13 实测：加完第二个
+                // 账号后聚合列表里始终没有它的好友。
+                if crate::accounts::account_realtime_channel_default_enabled() {
+                    let realtime_key = format!(
+                        "{}{}",
+                        crate::accounts::ACCOUNT_REALTIME_CONFIG_KEY_PREFIX,
+                        session.user_id.trim()
                     );
+                    if let Err(error) = self.config.set_bool(&realtime_key, true) {
+                        tracing::warn!(
+                            user_id = %session.user_id,
+                            error = %error,
+                            "failed to seed the new account realtime switch"
+                        );
+                    }
                 }
                 let account = snapshot
                     .saved_credentials_list

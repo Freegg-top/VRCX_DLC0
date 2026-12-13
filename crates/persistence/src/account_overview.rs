@@ -122,7 +122,8 @@ pub fn account_friend_roster_rows(
          (SELECT g.created_at FROM {user_prefix}_feed_gps g WHERE g.user_id = c.user_id ORDER BY COALESCE(julianday(g.created_at), 0) DESC, g.id DESC LIMIT 1), \
          p.state, p.location, p.updated_at, \
          COALESCE(c.trust_level, ''), \
-         c.profile_json \
+         c.profile_json, \
+         COALESCE(c.friend_number, 0) \
          FROM {user_prefix}_friend_log_current c \
          LEFT JOIN {user_prefix}_friend_presence_state p ON p.user_id = c.user_id \
          WHERE c.user_id != ''"
@@ -179,6 +180,7 @@ pub fn account_friend_roster_rows(
                 user_id,
                 display_name,
                 avatar_url,
+                friend_number: row_i64(&row, 12),
                 trust_level,
                 state,
                 location,

@@ -206,6 +206,25 @@ fn roster_rows_carry_the_stored_avatar_urls() -> Result<(), Error> {
 }
 
 #[test]
+fn roster_rows_carry_the_stored_friend_numbers() -> Result<(), Error> {
+    let dir = TestDir::new("account-roster-friend-numbers");
+    let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
+    seed_account_one(&db, "usr_account_one")?;
+
+    let rows = account_friend_roster_rows(&db, "usr_account_one")?;
+    let number = |user_id: &str| {
+        rows.iter()
+            .find(|row| row.user_id == user_id)
+            .unwrap_or_else(|| panic!("missing roster row {user_id}"))
+            .friend_number
+    };
+    // 副账号名册直接透出库内好友序号（前端按它排「好友序号」）。
+    assert_eq!(number("usr_friend_a"), 1);
+    assert_eq!(number("usr_friend_b"), 2);
+    Ok(())
+}
+
+#[test]
 fn roster_rows_carry_the_stored_trust_level() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-trust");
     let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;

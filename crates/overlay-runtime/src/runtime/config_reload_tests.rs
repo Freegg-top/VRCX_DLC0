@@ -146,31 +146,31 @@ fn a_config_write_stays_pending_while_no_surface_is_active_until_reconciled() {
 }
 
 #[test]
-fn hmd_avatars_have_their_own_switch_that_defaults_on() {
+fn hmd_avatars_have_their_own_switch_that_defaults_off() {
     let (config, runtime) = test_runtime();
-    assert!(runtime.current_runtime_config().hmd.avatars);
+    assert!(!runtime.current_runtime_config().hmd.avatars);
 
-    config.set_bool("imageNotifications", false).unwrap();
-    runtime.reconcile_current();
-    assert!(runtime.current_runtime_config().hmd.avatars);
-
-    config
-        .set_bool(HMD_NOTIFICATION_AVATARS_CONFIG_KEY, false)
-        .unwrap();
+    config.set_bool("imageNotifications", true).unwrap();
     runtime.reconcile_current();
     assert!(!runtime.current_runtime_config().hmd.avatars);
+
+    config
+        .set_bool(HMD_NOTIFICATION_AVATARS_CONFIG_KEY, true)
+        .unwrap();
+    runtime.reconcile_current();
+    assert!(runtime.current_runtime_config().hmd.avatars);
 }
 
 #[test]
-fn hmd_tracker_disconnect_alerts_default_on_and_can_be_turned_off() {
+fn hmd_tracker_disconnect_alerts_default_off_and_can_be_turned_on() {
     let (config, runtime) = test_runtime();
-    assert!(runtime.current_runtime_config().hmd.tracker_disconnect);
+    assert!(!runtime.current_runtime_config().hmd.tracker_disconnect);
 
     config
-        .set_bool(HMD_NOTIFICATION_TRACKER_DISCONNECT_CONFIG_KEY, false)
+        .set_bool(HMD_NOTIFICATION_TRACKER_DISCONNECT_CONFIG_KEY, true)
         .unwrap();
     runtime.reconcile_current();
-    assert!(!runtime.current_runtime_config().hmd.tracker_disconnect);
+    assert!(runtime.current_runtime_config().hmd.tracker_disconnect);
 }
 
 #[test]
@@ -341,6 +341,9 @@ fn tracker_disconnect_toasts_follow_their_own_switch_and_the_hmd_switch() {
         .unwrap();
     config
         .set_string(HMD_NOTIFICATION_START_MODE_CONFIG_KEY, "steamvr")
+        .unwrap();
+    config
+        .set_bool(HMD_NOTIFICATION_TRACKER_DISCONNECT_CONFIG_KEY, true)
         .unwrap();
     let services: Arc<dyn VrOverlayRuntimeServices> = Arc::new(TestServices {
         config: Arc::new(config.clone()),

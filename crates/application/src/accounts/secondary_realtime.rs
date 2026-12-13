@@ -1,8 +1,10 @@
 //! 多账号最终形态：非内部会话账号的第二条实时 WS 通道。
 //!
 //! 所有账号平级：`accountRealtime_<userId>` 是每个账号的「在线」开关，
-//! 键缺失 = 默认在线。内部会话（auth_scope / 主 WS）由其中一个在线账号
-//! 提供（见 composition 的会话轮换），其余在线账号各走本模块的第二通道。
+//! 键缺失 = 平台默认（桌面在线；**安卓下线**，副账号默认只做温备轮询省电，
+//! 见 [`account_realtime_channel_default_enabled`]）。内部会话（auth_scope / 主 WS）
+//! 由其中一个在线账号提供（见 composition 的会话轮换），其余在线账号各走本模块的
+//! 第二通道。
 //!
 //! 与温备同步（阶段②）互补：温备 worker 用 15 分钟一轮的 REST 轮询兜底，
 //! 本模块让**非内部会话账号**打开常驻 `pipeline.vrchat.cloud` WS 连接，
@@ -101,8 +103,132 @@ use super::MULTI_ACCOUNT_ENABLED_CONFIG_KEY;
 use crate::auth::{saved_credential_session_data, saved_snapshot, AuthCredentialStore};
 use crate::game::{BackgroundGroupInstancesRefresh, RuntimeGroupInstancesProjection};
 
-/// 单账号「在线」开关的 configs 键前缀（`accountRealtime_<userId>`，键缺失 = 默认在线）。
+/// 单账号「在线」开关的 configs 键前缀（`accountRealtime_<userId>`）。
+///
+/// 「键缺失」的默认值分两处：内部会话轮换 / 温备同步按**在线**处理
+/// （[`account_realtime_enabled`]），第二实时 WS 通道按**平台默认**处理
+/// （[`account_realtime_channel_default_enabled`]：安卓下线、桌面在线）。
 pub const ACCOUNT_REALTIME_CONFIG_KEY_PREFIX: &str = "accountRealtime_";
+
+/// 第二实时 WS 通道在**键缺失**时的默认值：桌面在线，安卓下线。
+///
+/// 省电口径（安卓）：副账号默认只走 15 分钟一轮的温备轮询，不建立常驻
+/// `pipeline.vrchat.cloud` 连接；用户可以在账号设置里显式打开某个账号的
+/// 第二通道（写入 `accountRealtime_<userId> = true`），之后照旧生效。
+///
+/// 注意：这里只影响**第二实时通道**。内部会话轮换（“哪些账号算在线、谁来
+/// 提供内部会话”）与温备同步仍读 [`account_realtime_enabled`]（键缺失 =
+/// 在线），所以安卓上的副账号照样被温备同步覆盖，主会话也照常建立。
+pub const fn account_realtime_channel_default_enabled() -> bool {
+    !cfg!(target_os = "android")
+}
+
+/// 单账号同步档位 —— `accountRealtime_<userId>` 的三种落库状态。
+///
+/// 一个键承担两件事（温备轮询的「按账号停用」判定 + 第二 WS 通道的开关），所以
+/// 三种状态要分开看：
+/// - [`AccountSyncMode::Realtime`]：键 = true → 温备轮询 + 常驻第二 WS 通道；
+/// - [`AccountSyncMode::PollingOnly`]：键**缺失** → 只做 15 分钟一轮的温备轮询
+///   （安卓副账号默认，省电）。桌面键缺失 = 实时，所以桌面读不到这一档；
+/// - [`AccountSyncMode::Off`]：键 = false → 用户显式停用，温备与通道都跳过
+///   （历史数据照常可读）。
+///
+/// 2026-12-13 实测教训：安卓上把新账号的键显式写成 `false`（想表达「只轮询、
+/// 不建常驻连接」）会让温备 worker 把该账号当「按账号停用」整轮跳过，聚合列表里
+/// 永远没有它的好友。**省电档必须用「键缺失」表达，不能写 false。**
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountSyncMode {
+    Realtime,
+    PollingOnly,
+    Off,
+}
+
+impl AccountSyncMode {
+    /// 档位的稳定字符串（移动端命令面用，避免把新枚举塞进桌面共享契约）。
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Realtime => "realtime",
+            Self::PollingOnly => "polling",
+            Self::Off => "off",
+        }
+    }
+
+    /// 解析 [`Self::as_str`] 的输出；未知值返回 `None`（调用方报错，不静默兜底）。
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim() {
+            "realtime" => Some(Self::Realtime),
+            "polling" => Some(Self::PollingOnly),
+            "off" => Some(Self::Off),
+            _ => None,
+        }
+    }
+}
+
+/// 读单账号同步档位：看 `accountRealtime_<userId>` 的**原始**落库状态。
+///
+/// `force_realtime_default` = 该账号当前提供内部会话（活跃账号）：它走主通道，
+/// 永远在线，键缺失不能读成「仅轮询」。空 user id 读成 [`AccountSyncMode::Off`]
+/// （与 [`account_realtime_enabled`] 的空 id 语义一致）。
+pub fn account_sync_mode_from_config(
+    config: &dyn ConfigStore,
+    user_id: &str,
+    force_realtime_default: bool,
+) -> Result<AccountSyncMode> {
+    let user_id = user_id.trim();
+    if user_id.is_empty() {
+        return Ok(AccountSyncMode::Off);
+    }
+    let missing = if force_realtime_default || account_realtime_channel_default_enabled() {
+        AccountSyncMode::Realtime
+    } else {
+        AccountSyncMode::PollingOnly
+    };
+    let key = format!("{ACCOUNT_REALTIME_CONFIG_KEY_PREFIX}{user_id}");
+    let Some(raw) = config.get_raw(&key)? else {
+        return Ok(missing);
+    };
+    Ok(match parse_bool_like(&raw) {
+        Some(true) => AccountSyncMode::Realtime,
+        Some(false) => AccountSyncMode::Off,
+        // 落库值坏掉（历史脏数据）：按平台默认处理，与 `get_bool` 的兜底一致。
+        None => missing,
+    })
+}
+
+/// 与持久化层 `parse_bool_config` 同口径的布尔解析（含 JSON 引号包裹的旧值）。
+fn parse_bool_like(value: &str) -> Option<bool> {
+    let trimmed = value.trim();
+    match trimmed.to_ascii_lowercase().as_str() {
+        "true" | "1" => return Some(true),
+        "false" | "0" => return Some(false),
+        _ => {}
+    }
+    serde_json::from_str::<bool>(trimmed).ok().or_else(|| {
+        serde_json::from_str::<String>(trimmed)
+            .ok()
+            .and_then(|inner| parse_bool_like(&inner))
+    })
+}
+
+/// 第二实时通道的单账号开关（configs `accountRealtime_<userId>`）。
+///
+/// 键缺失时用调用方给的默认值（见 [`account_realtime_channel_default_enabled`]）；
+/// 显式写入的 true / false 在桌面 / 安卓一致生效。
+pub fn account_realtime_channel_enabled(
+    config: &dyn ConfigStore,
+    user_id: &str,
+    default_enabled: bool,
+) -> Result<bool> {
+    let user_id = user_id.trim();
+    if user_id.is_empty() {
+        return Ok(false);
+    }
+    config.get_bool(
+        &format!("{ACCOUNT_REALTIME_CONFIG_KEY_PREFIX}{user_id}"),
+        default_enabled,
+    )
+}
+
 /// 单账号实时通道持久化状态（JSON）的 configs 键后缀。
 pub const REALTIME_CHANNEL_STATE_KEY_SUFFIX: &str = "_realtimeChannelState";
 /// 断线重连的初始退避。
@@ -636,6 +762,12 @@ pub struct SecondaryRealtimeRuntime {
     group_order: Mutex<Option<Arc<dyn SecondaryGroupOrderSource>>>,
     sync_trigger: Option<Arc<dyn SecondaryRealtimeSyncTrigger>>,
     live: Mutex<SecondaryRealtimeLiveState>,
+    /// 最近一次对账时的活跃账号（内部会话提供者）。
+    ///
+    /// 只用于开关读数的默认值：活跃账号走主通道，它的「在线」默认值永远是
+    /// 在线；非活跃账号在安卓上默认下线（温备轮询省电，见
+    /// [`account_realtime_channel_default_enabled`]）。
+    active_user_id: Mutex<Option<String>>,
 }
 
 impl SecondaryRealtimeRuntime {
@@ -656,6 +788,7 @@ impl SecondaryRealtimeRuntime {
             group_order: Mutex::new(deps.group_order),
             sync_trigger: deps.sync_trigger,
             live: Mutex::new(SecondaryRealtimeLiveState::default()),
+            active_user_id: Mutex::new(None),
         }
     }
 
@@ -666,8 +799,37 @@ impl SecondaryRealtimeRuntime {
         }
     }
 
+    /// 单账号第二实时通道是否启用。
+    ///
+    /// 键缺失时按「活跃账号 vs 副账号」取默认值：
+    /// - 活跃账号（内部会话提供者）默认在线——它走主通道，开关读数不能是关；
+    /// - 副账号用平台默认（桌面在线 / 安卓下线，见
+    ///   [`account_realtime_channel_default_enabled`]）。
     pub fn enabled(&self, user_id: &str) -> Result<bool> {
-        account_realtime_enabled(self.config.as_ref(), user_id)
+        let user_id = user_id.trim();
+        if user_id.is_empty() {
+            return Ok(false);
+        }
+        let default_enabled =
+            self.is_active_account(user_id) || account_realtime_channel_default_enabled();
+        account_realtime_channel_enabled(self.config.as_ref(), user_id, default_enabled)
+    }
+
+    fn is_active_account(&self, user_id: &str) -> bool {
+        self.active_user_id
+            .lock()
+            .map(|active| active.as_deref() == Some(user_id.trim()))
+            .unwrap_or(false)
+    }
+
+    fn record_active_account(&self, active_user_id: Option<&str>) {
+        let active_user_id = active_user_id
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        if let Ok(mut slot) = self.active_user_id.lock() {
+            *slot = active_user_id;
+        }
     }
 
     /// 多账号总开关（configs `multiAccountEnabled`，默认开）。
@@ -703,6 +865,49 @@ impl SecondaryRealtimeRuntime {
             owner_user_id: OwnerId::new(user_id.trim()),
             enabled: self.enabled(user_id)?,
         })
+    }
+
+    /// 单账号同步档位（原始落库状态；活跃账号键缺失 = 实时）。
+    pub fn account_sync_mode(&self, user_id: &str) -> Result<AccountSyncMode> {
+        account_sync_mode_from_config(
+            self.config.as_ref(),
+            user_id,
+            self.is_active_account(user_id),
+        )
+    }
+
+    /// 写单账号同步档位并即时生效。
+    ///
+    /// - [`AccountSyncMode::Realtime`]：写 true 并启动第二通道（总开关关闭时只写值）；
+    /// - [`AccountSyncMode::PollingOnly`]：**删键**（回到平台默认：安卓仅轮询、桌面实时）
+    ///   并停掉该账号的第二通道；温备 worker 仍把它当在线账号（键缺失 = 在线）；
+    /// - [`AccountSyncMode::Off`]：写 false 并停掉第二通道；温备 worker 整轮跳过该账号。
+    pub fn set_account_sync_mode(
+        self: &Arc<Self>,
+        user_id: &str,
+        mode: AccountSyncMode,
+    ) -> Result<AccountSyncMode> {
+        let user_id = user_id.trim();
+        if user_id.is_empty() {
+            return Err(Error::Custom(
+                "account sync mode requires a saved account user id.".into(),
+            ));
+        }
+        let key = self.config_key(user_id);
+        match mode {
+            AccountSyncMode::Realtime => self.config.set_bool(&key, true)?,
+            AccountSyncMode::PollingOnly => self.config.remove(&key)?,
+            AccountSyncMode::Off => self.config.set_bool(&key, false)?,
+        }
+        if mode == AccountSyncMode::Realtime {
+            // 总开关关闭时只保留开关值，不建立任何连接（回单账号模式）。
+            if self.multi_account_enabled()? {
+                self.start_account(user_id);
+            }
+        } else {
+            self.stop_account(user_id);
+        }
+        Ok(mode)
     }
 
     /// 打开 / 关闭单个账号的实时通道；开关即时生效。
@@ -795,6 +1000,9 @@ impl SecondaryRealtimeRuntime {
     /// - 未开启 / 已变为活跃账号 / 已删除的账号 → 停通道；
     /// - 已开启的非活跃账号 → 确保通道在跑（幂等，防重入）。
     pub fn reconcile(self: &Arc<Self>, active_user_id: Option<&str>) {
+        // 先记住活跃账号：开关读数（`settings`）依赖它决定「键缺失」时的默认值
+        // （活跃账号默认在线；副账号按平台默认，安卓下线）。
+        self.record_active_account(active_user_id);
         if !self.multi_account_enabled().unwrap_or(true) {
             self.stop_all();
             return;

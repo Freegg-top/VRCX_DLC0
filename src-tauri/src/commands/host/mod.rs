@@ -1,25 +1,51 @@
+// 桌面专属命令模块：依赖桌面宿主能力（窗口/托盘/截图/文件对话框/游戏进程/
+// 日志读取/注册表/系统字体/TTS/应用启动器/自启/更新器/旧库迁移/数据目录迁移等）。
+// Android 目标不编译这些模块；`paths` 内的共用函数用函数级 cfg 保留。
+#[cfg(not(target_os = "android"))]
 pub mod app_launcher;
+#[cfg(not(target_os = "android"))]
 pub mod calendar;
+#[cfg(not(target_os = "android"))]
 pub mod clipboard;
+#[cfg(not(target_os = "android"))]
 pub mod devkit;
+#[cfg(not(target_os = "android"))]
 pub(crate) mod dialog;
 pub mod error_log;
+#[cfg(not(target_os = "android"))]
 pub mod fonts;
+#[cfg(not(target_os = "android"))]
 pub mod game;
+// 能力清单类型已迁到 crates/platform；该命令在安卓上返回移动端能力集，
+// 因此模块与命令保持共用。
 pub mod host_capabilities;
+#[cfg(not(target_os = "android"))]
 pub mod legacy_migration;
+#[cfg(not(target_os = "android"))]
 pub mod linux_rendering;
+#[cfg(not(target_os = "android"))]
 pub mod local_test_avatars;
+#[cfg(not(target_os = "android"))]
 pub mod media;
 pub mod overlay_notifications;
 pub mod paths;
+#[cfg(not(target_os = "android"))]
 pub mod registry;
+#[cfg(not(target_os = "android"))]
 pub mod screenshots;
+#[cfg(not(target_os = "android"))]
 pub mod shell;
+#[cfg(not(target_os = "android"))]
 pub mod startup_bootstrap;
+#[cfg(not(target_os = "android"))]
 pub mod theme_debug;
+#[cfg(not(target_os = "android"))]
 pub mod tray_shortcut;
+#[cfg(not(target_os = "android"))]
 pub mod tts;
+#[cfg(not(target_os = "android"))]
 pub mod updater;
+#[cfg(not(target_os = "android"))]
 pub mod vrchat_log;
+#[cfg(not(target_os = "android"))]
 pub mod window;

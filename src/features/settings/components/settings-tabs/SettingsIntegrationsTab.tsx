@@ -40,7 +40,7 @@ export function SettingsIntegrationsTab() {
     const { t } = useTranslation();
     // 机器级偏好：不进 preferencesStore，直接读写配置并广播变更。
     const [hideYoutubeBotErrorPrompt, setHideYoutubeBotErrorPrompt] =
-        useConfigBoolPreference('VRCX_hideYoutubeBotErrorPrompt', false);
+        useConfigBoolPreference('VRCX_hideYoutubeBotErrorPrompt', true);
     const setSystemHostOpen = useRuntimeStore(
         (state) => state.setSystemHostOpen
     );

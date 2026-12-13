@@ -1320,6 +1320,9 @@ fn desktop_runtime_host_reaches_infrastructure_only_through_listed_modules() {
         "integration_api.rs",
         "legacy_migration.rs",
         "mcp_adapters.rs",
+        // 移动端「导入桌面库」：只读巡检 / online backup 快照 / 冲突账号读取，
+        // 与 `profile_backup.rs` 同类（导入编排从 Tauri 壳层搬到宿主门面）。
+        "mobile_import.rs",
         "notification/dispatcher.rs",
         "notification/indicator.rs",
     ];

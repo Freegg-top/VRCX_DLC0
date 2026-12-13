@@ -17,8 +17,18 @@ impl CurrentUserSnapshotView {
         let mut state_by_id = HashMap::new();
         let mut state_order_ids = Vec::new();
         let mut seen = HashSet::new();
+        // 好友序只认 `friends`：它是完整好友列表且按添加好友的先后排列
+        // （老 VRCX 也只读这一个数组，见 VRCX-src friend.js）。其余三个
+        // 数组只是它的子集 / 在线分类，拿来拼顺序会让好友序号随在线状态
+        // 漂移；它们只用来补充 / 覆盖在场档。
+        for user_id in string_array_field(snapshot, "friends") {
+            if user_id.is_empty() {
+                continue;
+            }
+            unique_push(&mut state_order_ids, &mut seen, user_id.clone());
+            state_by_id.insert(user_id, StateBucket::Offline);
+        }
         for (key, bucket) in [
-            ("friends", StateBucket::Offline),
             ("offlineFriends", StateBucket::Offline),
             ("activeFriends", StateBucket::Active),
             ("onlineFriends", StateBucket::Online),
@@ -27,7 +37,11 @@ impl CurrentUserSnapshotView {
                 if user_id.is_empty() {
                     continue;
                 }
-                unique_push(&mut state_order_ids, &mut seen, user_id.clone());
+                // 防御：分类数组里出现 `friends` 之外的 id（载荷不完整）时，
+                // 追加在官方好友序之后，宁可多保留也不能丢好友。
+                if !seen.contains(user_id.as_str()) {
+                    unique_push(&mut state_order_ids, &mut seen, user_id.clone());
+                }
                 state_by_id.insert(user_id, bucket);
             }
         }

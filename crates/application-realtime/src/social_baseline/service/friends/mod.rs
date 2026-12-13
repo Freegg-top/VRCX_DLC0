@@ -28,6 +28,10 @@ use profile::{insert_fetched_friend, RemoteFriendProfile};
 
 #[cfg(test)]
 use baseline::collect_suspicious_friend_ids;
+#[cfg(test)]
+use baseline::friend_log_initialized;
+#[cfg(test)]
+use current_user_snapshot::CurrentUserSnapshotView;
 
 pub(crate) use baseline::friend_baseline_from_raw;
 #[cfg(test)]

@@ -5,9 +5,11 @@ use std::time::Duration;
 
 use moka::future::Cache;
 use vrcx_0_application_core::{RuntimeAuthScope, RuntimeAuthScopeSnapshot};
-use vrcx_0_contracts::vrchat_api::VrchatResponse;
+use vrcx_0_contracts::vrchat_api::{VrchatResponse, VrchatScope};
 use vrcx_0_core::vrchat_endpoints::{default_vrchat_api_endpoint, normalize_vrchat_api_endpoint};
+use vrcx_0_vrchat_protocol::avatars::avatar_moderations_get_input;
 
+use crate::accounts::ActingRequest;
 use crate::scope_gate::ScopeGate;
 use vrcx_0_application_core::{Error, Result};
 
@@ -34,11 +36,24 @@ pub struct AvatarModerationRuntime {
 pub struct AvatarModerationDeps<'a> {
     pub(crate) remote: &'a dyn super::AvatarRemote,
     pub auth_scope: &'a RuntimeAuthScope,
+    /// 动作身份（多账号）：`Some` = 用该账号的隔离客户端取数（跳过主会话缓存）。
+    pub(crate) acting: Option<ActingRequest<'a>>,
 }
 
 impl<'a> AvatarModerationDeps<'a> {
     pub fn new(remote: &'a dyn super::AvatarRemote, auth_scope: &'a RuntimeAuthScope) -> Self {
-        Self { remote, auth_scope }
+        Self {
+            remote,
+            auth_scope,
+            acting: None,
+        }
+    }
+
+    /// 装配动作身份：`actingUserId` 指向其他已保存账号时以它的隔离客户端取数。
+    /// 缺省不装配 = 主会话（零回归）。
+    pub fn with_acting(mut self, acting: ActingRequest<'a>) -> Self {
+        self.acting = Some(acting);
+        self
     }
 }
 
@@ -101,6 +116,13 @@ pub async fn get_avatar_moderations(
     detail: impl Into<String>,
 ) -> Result<VrchatResponse> {
     let detail = detail.into();
+    // 动作身份（多账号）：`actingUserId` 指向其他已保存账号时用该账号的隔离客户端
+    // 直接取数 —— 列表是「谁提交的」名单，绝不能落到活跃会话账号；主会话缓存
+    // （按会话 generation 建键）与 scope 校验也只对主会话成立。
+    if let Some(acting) = deps.acting {
+        let request = avatar_moderations_get_input(acting.endpoint()?);
+        return acting.send(request, VrchatScope::Vrchat).await;
+    }
     let scope = deps.auth_scope.snapshot();
     if !scope.active || scope.current_user_id.trim().is_empty() {
         let endpoint = default_vrchat_api_endpoint();
@@ -262,5 +284,138 @@ mod tests {
         }
 
         assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[derive(Default)]
+    struct RecordingAvatarRemote {
+        requests: std::sync::Mutex<Vec<String>>,
+    }
+
+    impl crate::avatars::AvatarRemote for RecordingAvatarRemote {
+        fn moderations<'a>(
+            &'a self,
+            endpoint: &'a str,
+            _command: &'a str,
+            _detail: &'a str,
+        ) -> crate::avatars::AvatarRemoteFuture<'a, VrchatResponse> {
+            self.requests
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .push(endpoint.to_string());
+            Box::pin(async { Ok(response(200, "main")) })
+        }
+
+        fn my_avatar_page<'a>(
+            &'a self,
+            _endpoint: &'a str,
+            _page_size: i32,
+            _offset: i32,
+        ) -> crate::avatars::AvatarRemoteFuture<'a, Vec<serde_json::Value>> {
+            Box::pin(async { Ok(Vec::new()) })
+        }
+
+        fn mutate<'a>(
+            &'a self,
+            _endpoint: &'a str,
+            _command: &'a str,
+            _detail: &'a str,
+            _mutation: crate::avatars::AvatarRemoteMutation,
+        ) -> crate::avatars::AvatarRemoteFuture<'a, VrchatResponse> {
+            Box::pin(async { Ok(response(200, "mutated")) })
+        }
+    }
+
+    #[derive(Default)]
+    struct RecordingActing {
+        requests: std::sync::Mutex<Vec<(String, String)>>,
+    }
+
+    impl crate::accounts::ActingAccountClient for RecordingActing {
+        fn send<'a>(
+            &'a self,
+            acting_user_id: &'a vrcx_0_core::OwnerId,
+            request: vrcx_0_contracts::vrchat_api::VrchatRequest,
+            _scope: VrchatScope,
+        ) -> crate::accounts::ActingAccountFuture<'a> {
+            self.requests
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .push((
+                    acting_user_id.as_str().to_string(),
+                    request.path.unwrap_or_default(),
+                ));
+            Box::pin(async { Ok(response(200, "acting")) })
+        }
+
+        fn endpoint(
+            &self,
+            _acting_user_id: &vrcx_0_core::OwnerId,
+        ) -> vrcx_0_application_core::Result<String> {
+            Ok("https://api.other.test/api/1".into())
+        }
+    }
+
+    #[tokio::test]
+    async fn acting_identity_reads_the_owners_list_with_the_isolated_client() {
+        let runtime = AvatarModerationRuntime::new();
+        let remote = RecordingAvatarRemote::default();
+        let acting = RecordingActing::default();
+        let auth_scope = RuntimeAuthScope::new();
+        auth_scope.set("usr_self", "https://api.example.test/api/1");
+        let owner = vrcx_0_core::OwnerId::new("usr_other");
+
+        let result = get_avatar_moderations(
+            &runtime,
+            AvatarModerationDeps::new(&remote, &auth_scope).with_acting(ActingRequest {
+                client: &acting,
+                owner: &owner,
+            }),
+            "app__vrchat_avatar_moderations_get",
+            "Getting avatar moderations.",
+        )
+        .await
+        .unwrap();
+
+        // 动作身份绝不能落到会话账号（也就不会碰主会话缓存）。
+        assert_eq!(result.data, "acting");
+        assert!(remote
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty());
+        let requests = acting
+            .requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "usr_other");
+        assert_eq!(requests[0].1, "auth/user/avatarmoderations");
+    }
+
+    #[tokio::test]
+    async fn missing_identity_still_reads_the_main_session() {
+        let runtime = AvatarModerationRuntime::new();
+        let remote = RecordingAvatarRemote::default();
+        let auth_scope = RuntimeAuthScope::new();
+        auth_scope.set("usr_self", "https://api.example.test/api/1");
+
+        let result = get_avatar_moderations(
+            &runtime,
+            AvatarModerationDeps::new(&remote, &auth_scope),
+            "app__vrchat_avatar_moderations_get",
+            "Getting avatar moderations.",
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(result.data, "main");
+        assert_eq!(
+            remote
+                .requests
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .len(),
+            1
+        );
     }
 }

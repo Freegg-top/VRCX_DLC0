@@ -33,7 +33,7 @@ const VISIBILITY_MENU_ITEMS: Array<readonly [StatusBarVisibilityKey, string]> =
         ['servers', 'status_bar.servers'],
         ['steamvr', 'SteamVR'],
         ['instanceQueue', 'status_bar.instance_queue'],
-        ['ws', 'status_bar.realtime_connection'],
+        ['ws', 'WebSocket'],
         ['uptime', 'status_bar.app_uptime_short'],
         ['zoom', 'status_bar.zoom'],
         ['nowPlaying', 'status_bar.now_playing']
@@ -68,7 +68,8 @@ export function StatusBarContextMenuContent({
                             onToggleVisibility(key, checked)
                         }
                     >
-                        {key === 'steamvr' ? 'SteamVR' : t(label)}
+                        {/* SteamVR / WebSocket 是产品字面名，照旧版不走翻译。 */}
+                        {key === 'steamvr' || key === 'ws' ? label : t(label)}
                     </ContextMenuCheckboxItem>
                 ))}
                 {dlcxConfigured ? (

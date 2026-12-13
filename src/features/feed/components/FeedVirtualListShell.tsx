@@ -306,6 +306,14 @@ export function FeedVirtualListShell({
         () => ({ gridTemplateColumns, minWidth }),
         [gridTemplateColumns, minWidth]
     );
+    // 「没有更多了」只在**本页就是最后一页**时成立：客户端分页下，后端游标耗尽
+    // （hasMore = false）不代表窗口到底，非末页后面还有页（走下面的分页条）。
+    const { pageIndex, pageSize } = table.state.pagination;
+    const pageCount = Math.max(
+        1,
+        Math.ceil(sourceRows.length / Math.max(1, pageSize))
+    );
+    const isLastPage = pageIndex >= pageCount - 1;
     const toggleRow = useCallback((rowKey: string) => {
         setExpandedRowKeys((current) => {
             const next = new Set(current);
@@ -402,10 +410,16 @@ export function FeedVirtualListShell({
                             </>
                         ) : hasMore ? (
                             <span>{t('common.load_more')}</span>
-                        ) : (
+                        ) : isLastPage ? (
                             <span>
                                 {rows.length} {t('view.feed.label.rows')} ·{' '}
                                 {t('common.no_more')}
+                            </span>
+                        ) : (
+                            <span>
+                                {t('view.feed.label.rows_this_page', {
+                                    count: rows.length
+                                })}
                             </span>
                         )
                     }

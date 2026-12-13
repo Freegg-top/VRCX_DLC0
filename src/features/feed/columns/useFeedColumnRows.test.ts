@@ -207,4 +207,109 @@ describe('feed column rows', () => {
 
         expect(result.current.rows).toEqual([{ userId: 'usr_fresh' }]);
     });
+
+    it('resets the older-page loading flag when the query identity changes', async () => {
+        const pendingPage = createDeferred<{
+            rows: FeedRow[];
+            cursor: null;
+            hasMore: boolean;
+        }>();
+        mocks.queryFeedLatest.mockResolvedValue({
+            rows: [{ userId: 'usr_base' }],
+            maxSequence: 0,
+            persistedCursor: {
+                createdAt: '2026-08-10T00:00:00Z',
+                sourceRank: 50,
+                rowId: 42
+            },
+            persistedHasMore: true
+        });
+        mocks.queryFeedPage
+            .mockReturnValueOnce(pendingPage.promise)
+            .mockResolvedValue({ rows: [], cursor: null, hasMore: false });
+        const { result, rerender } = renderHook(
+            (column: FeedColumnConfig) => useFeedColumnRows(column),
+            { initialProps: createColumn('first') }
+        );
+        await flush();
+
+        act(() => result.current.loadOlder());
+        expect(result.current.loadingOlder).toBe(true);
+
+        // 重查会让 requestId 前进：旧翻页请求的收尾守卫全部失效，
+        // 所以 in-flight 标志必须在重置 effect 里复位，否则 spinner 永久常驻。
+        rerender(createColumn('second'));
+        await flush();
+        expect(result.current.loadingOlder).toBe(false);
+
+        // 旧请求收尾不能把新状态写坏。
+        pendingPage.resolve({
+            rows: [{ userId: 'usr_stale_page' }],
+            cursor: null,
+            hasMore: false
+        });
+        await flush();
+        expect(result.current.loadingOlder).toBe(false);
+        expect(result.current.rows.map((row) => row.userId)).toEqual([
+            'usr_base'
+        ]);
+
+        // 复位之后还能继续翻页。
+        act(() => result.current.loadOlder());
+        await flush();
+        expect(mocks.queryFeedPage).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the loaded rows when the column object is replaced by an equal config', async () => {
+        mocks.queryFeedLatest.mockResolvedValue({
+            rows: [{ userId: 'usr_base' }],
+            maxSequence: 0
+        });
+        const { result, rerender } = renderHook(
+            (column: FeedColumnConfig) => useFeedColumnRows(column),
+            { initialProps: createColumn('first') }
+        );
+        await flush();
+        expect(mocks.queryFeedLatest).toHaveBeenCalledTimes(1);
+
+        // 配置弹窗关闭时整体替换列对象：内容没变（只改展示属性）就不该清空重查。
+        rerender({ ...createColumn('first'), title: 'renamed', width: 420 });
+        await flush();
+
+        expect(mocks.queryFeedLatest).toHaveBeenCalledTimes(1);
+        expect(result.current.rows.map((row) => row.userId)).toEqual([
+            'usr_base'
+        ]);
+    });
+
+    it('re-queries only the column whose query identity changed', async () => {
+        mocks.queryFeedLatest.mockResolvedValue({
+            rows: [{ userId: 'usr_base' }],
+            maxSequence: 0
+        });
+        const first = createColumn('first');
+        const second = createColumn('second');
+        const { result, rerender } = renderHook(
+            ({ a, b }: { a: FeedColumnConfig; b: FeedColumnConfig }) => ({
+                a: useFeedColumnRows(a),
+                b: useFeedColumnRows(b)
+            }),
+            { initialProps: { a: first, b: second } }
+        );
+        await flush();
+        expect(mocks.queryFeedLatest).toHaveBeenCalledTimes(2);
+
+        // 两栏都被整体替换（identity 抖动）：都不该重查。
+        rerender({ a: { ...first }, b: { ...second } });
+        await flush();
+        expect(mocks.queryFeedLatest).toHaveBeenCalledTimes(2);
+
+        // 只改 a 的查询范围：只有 a 重查，b 已加载的行保持不变。
+        rerender({ a: { ...first, feedTypes: ['GPS'] }, b: { ...second } });
+        await flush();
+        expect(mocks.queryFeedLatest).toHaveBeenCalledTimes(3);
+        expect(result.current.b.rows.map((row) => row.userId)).toEqual([
+            'usr_base'
+        ]);
+    });
 });

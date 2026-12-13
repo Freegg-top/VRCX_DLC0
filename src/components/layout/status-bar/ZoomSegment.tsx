@@ -67,12 +67,12 @@ export function ZoomSegment() {
                         variant="ghost"
                         size="sm"
                         aria-label={t('status_bar.zoom_tooltip')}
-                        className="text-muted-foreground hover:text-muted-foreground h-6 gap-1.5 rounded-none px-2 text-xs font-normal"
+                        className="text-foreground hover:text-foreground h-6 gap-1.5 rounded-none px-2 font-normal"
                     >
-                        <span className="text-muted-foreground">
+                        <span className="text-foreground text-[11px]">
                             {t('status_bar.zoom')}
                         </span>
-                        <span className="text-muted-foreground tabular-nums">
+                        <span className="text-foreground text-[10px] tabular-nums">
                             {zoomLabel}
                         </span>
                     </Button>

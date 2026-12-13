@@ -65,12 +65,21 @@ pub async fn app__vrchat_avatar_styles_get(
         .map_err(AppError::from)
 }
 
+/// 我提交过的模型举报记录。
+///
+/// `actingUserId` 为 Some(其他已保存账号) 时以该账号身份取数（隔离客户端）；
+/// 缺省 / 空 / 同会话账号 = 主会话。
 #[tauri::command]
 #[specta::specta]
 pub async fn app__vrchat_avatar_moderations_get(
     state: State<'_, AppState>,
+    acting_user_id: Option<OwnerId>,
 ) -> Result<VrchatResponse, AppError> {
-    Ok(state.runtime_host().avatars().moderations().await?)
+    Ok(state
+        .runtime_host()
+        .avatars()
+        .moderations(acting_user_id.as_ref())
+        .await?)
 }
 
 #[tauri::command]
@@ -121,7 +130,7 @@ pub async fn app__vrchat_avatar_delete(
     Ok(state
         .runtime_host()
         .avatars()
-        .delete(input.avatar_id, None)
+        .delete(input.avatar_id, input.acting_user_id.as_ref())
         .await?)
 }
 
@@ -147,7 +156,7 @@ pub async fn app__vrchat_avatar_impostor_delete(
     Ok(state
         .runtime_host()
         .avatars()
-        .delete_impostor(input.avatar_id, None)
+        .delete_impostor(input.avatar_id, input.acting_user_id.as_ref())
         .await?)
 }
 
@@ -160,7 +169,7 @@ pub async fn app__vrchat_avatar_moderation_send(
     Ok(state
         .runtime_host()
         .avatars()
-        .send_moderation(input.avatar_id, None)
+        .send_moderation(input.avatar_id, input.acting_user_id.as_ref())
         .await?)
 }
 
@@ -173,6 +182,6 @@ pub async fn app__vrchat_avatar_moderation_delete(
     Ok(state
         .runtime_host()
         .avatars()
-        .delete_moderation(input.avatar_id, None)
+        .delete_moderation(input.avatar_id, input.acting_user_id.as_ref())
         .await?)
 }

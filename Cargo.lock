@@ -9347,18 +9347,23 @@ dependencies = [
 
 [[package]]
 name = "vrcx-0"
-version = "2.37.3"
+version = "2.38.0"
 dependencies = [
  "async-trait",
  "cargo_metadata",
  "chrono",
  "image",
+ "jni 0.22.4",
  "libc",
+ "ndk-context",
  "percent-encoding",
+ "reqwest",
  "rustls",
+ "rustls-platform-verifier",
  "semver",
  "serde",
  "serde_json",
+ "sha2",
  "specta",
  "specta-typescript",
  "tauri",
@@ -9693,7 +9698,7 @@ dependencies = [
 
 [[package]]
 name = "vrcx-0-logger"
-version = "2.37.3"
+version = "2.38.0"
 dependencies = [
  "axum",
  "chrono",
@@ -9904,8 +9909,10 @@ dependencies = [
  "chrono",
  "fs4",
  "rusqlite",
+ "semver",
  "serde",
  "serde_json",
+ "sha2",
  "specta",
  "sys-locale",
  "thiserror 2.0.21",

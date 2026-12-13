@@ -1,8 +1,11 @@
 #![allow(non_snake_case)]
 
-use tauri::{AppHandle, State};
+#[cfg(not(target_os = "android"))]
+use tauri::AppHandle;
+use tauri::State;
 
 use crate::commands::blocking::run_blocking;
+#[cfg(not(target_os = "android"))]
 use crate::commands::host::screenshots::ensure_screenshot_read_allowed;
 use crate::error::AppError;
 use crate::state::AppState;
@@ -15,12 +18,16 @@ use vrcx_0_contracts::activity_view::{
     ActivityOverlapViewBuildInput, ActivityOverlapViewOutput, ActivityViewBuildInput,
     ActivityViewOutput,
 };
+#[cfg(not(target_os = "android"))]
 use vrcx_0_contracts::annual_recap::{AnnualRecapAudio, AnnualRecapInput, AnnualRecapView};
 use vrcx_0_core::OwnerId;
+#[cfg(not(target_os = "android"))]
 use vrcx_0_host_desktop::host_capabilities::{require_host_capability, HostCapability};
+use vrcx_0_runtime_host_desktop::annual_recap_mark_notified;
+#[cfg(not(target_os = "android"))]
 use vrcx_0_runtime_host_desktop::{
-    annual_recap_mark_notified, annual_recap_snapshot_exists, annual_recap_view,
-    AnnualRecapPreparation, AnnualRecapReadiness, RecapAudioRuntime,
+    annual_recap_snapshot_exists, annual_recap_view, AnnualRecapPreparation, AnnualRecapReadiness,
+    RecapAudioRuntime,
 };
 
 #[tauri::command]
@@ -88,6 +95,8 @@ pub async fn app__activity_journey_days(
         .map_err(AppError::from)
 }
 
+// 桌面专属：年度总结依赖桌面截图库扫描。
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 #[specta::specta]
 pub async fn app__annual_recap_view(
@@ -138,6 +147,8 @@ pub async fn app__annual_recap_mark_notified(
     .await
 }
 
+// 桌面专属：年度总结照片依赖桌面截图缓存能力。
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 #[specta::specta]
 pub async fn app__annual_recap_photo(
@@ -153,6 +164,8 @@ pub async fn app__annual_recap_photo(
         .map_err(AppError::from)
 }
 
+// 桌面专属：年度总结音频资源由桌面宿主准备。
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 #[specta::specta]
 pub async fn app__annual_recap_audio_prepare(

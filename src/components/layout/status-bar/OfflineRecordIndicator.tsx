@@ -81,7 +81,7 @@ export function OfflineRecordIndicator() {
                     className={cn(
                         'shrink-0 rounded-none',
                         progressLabel
-                            ? 'h-6 gap-1.5 px-2 text-xs font-normal'
+                            ? 'h-6 gap-1.5 px-2 text-[10px] font-normal'
                             : 'size-6',
                         phase === 'idle'
                             ? LEVEL_CLASS[level]

@@ -9,6 +9,28 @@ import {
     sanitizeFeedViewMode
 } from './feedColumnsState';
 
+/** 当前全部类型（写死：升级后的列必须恰好是这一份，顺序同 FEED_FILTER_TYPES）。 */
+const ALL_FEED_TYPES = [
+    'GPS',
+    'Online',
+    'Offline',
+    'Status',
+    'Avatar',
+    'Bio',
+    'GroupChange',
+    'MutualFriend',
+    'MutualFriendshipStart',
+    'MutualFriendshipEnd',
+    'MutualOptOut'
+];
+
+const MUTUAL_FEED_TYPES = [
+    'MutualFriend',
+    'MutualFriendshipStart',
+    'MutualFriendshipEnd',
+    'MutualOptOut'
+];
+
 describe('feed columns state helpers', () => {
     it('keeps table as the fallback view mode', () => {
         expect(sanitizeFeedViewMode('columns')).toBe('columns');
@@ -204,31 +226,18 @@ describe('feed columns state helpers', () => {
     });
 
     it('upgrades legacy full-type columns so GroupChange is not swallowed', () => {
-        // 旧版「全部类型」= GroupChange 接入前的 6 类，顺序不限。
-        expect(
-            sanitizeFeedColumnConfig({
-                id: 'fav',
-                title: 'Favorites',
-                width: 320,
-                friendScope: { kind: 'favorites', groupKeys: 'all' },
-                feedTypes: [
-                    'GPS',
-                    'Online',
-                    'Offline',
-                    'Status',
-                    'Avatar',
-                    'Bio'
-                ]
-            })?.feedTypes
-        ).toEqual([
-            'GPS',
-            'Online',
-            'Offline',
-            'Status',
-            'Avatar',
-            'Bio',
-            'GroupChange'
-        ]);
+        // 旧版「全部类型」= GroupChange 接入前的 6 类，顺序不限；升级后是当前全部类型。
+        const upgraded = sanitizeFeedColumnConfig({
+            id: 'fav',
+            title: 'Favorites',
+            width: 320,
+            friendScope: { kind: 'favorites', groupKeys: 'all' },
+            feedTypes: ['GPS', 'Online', 'Offline', 'Status', 'Avatar', 'Bio']
+        })?.feedTypes;
+        expect(upgraded).toEqual(ALL_FEED_TYPES);
+        for (const type of MUTUAL_FEED_TYPES) {
+            expect(upgraded).toContain(type);
+        }
         expect(
             sanitizeFeedColumnConfig({
                 id: 'shuffled',
@@ -244,7 +253,7 @@ describe('feed columns state helpers', () => {
                     'GPS'
                 ]
             })?.feedTypes
-        ).toContain('GroupChange');
+        ).toEqual(ALL_FEED_TYPES);
         expect(
             sanitizeFeedColumnsConfig([
                 {
@@ -262,7 +271,48 @@ describe('feed columns state helpers', () => {
                     ]
                 }
             ])[0].feedTypes
-        ).toContain('GroupChange');
+        ).toEqual(ALL_FEED_TYPES);
+    });
+
+    it('upgrades GroupChange-era full-type columns so mutual friend types are not swallowed', () => {
+        // 共同好友接入前保存的「全部类型」= 当时的 7 类；用户不可能手动取消还不存在的类型。
+        const upgraded = sanitizeFeedColumnConfig({
+            id: 'fav',
+            title: 'Favorites',
+            width: 320,
+            friendScope: { kind: 'favorites', groupKeys: 'all' },
+            feedTypes: [
+                'GPS',
+                'Online',
+                'Offline',
+                'Status',
+                'Avatar',
+                'Bio',
+                'GroupChange'
+            ]
+        })?.feedTypes;
+        expect(upgraded).toEqual(ALL_FEED_TYPES);
+        for (const type of MUTUAL_FEED_TYPES) {
+            expect(upgraded).toContain(type);
+        }
+        // 顺序不限。
+        expect(
+            sanitizeFeedColumnConfig({
+                id: 'shuffled',
+                title: 'Shuffled',
+                width: 320,
+                friendScope: { kind: 'all' },
+                feedTypes: [
+                    'GroupChange',
+                    'Bio',
+                    'Avatar',
+                    'Status',
+                    'Offline',
+                    'Online',
+                    'GPS'
+                ]
+            })?.feedTypes
+        ).toEqual(ALL_FEED_TYPES);
     });
 
     it('keeps partial and already-upgraded type selections untouched', () => {
@@ -286,5 +336,15 @@ describe('feed columns state helpers', () => {
                 feedTypes: ['GroupChange', 'GPS']
             })?.feedTypes
         ).toEqual(['GroupChange', 'GPS']);
+        // 当前全部类型（含共同好友）保持原样：不属于任何历史全集，不重排。
+        expect(
+            sanitizeFeedColumnConfig({
+                id: 'full',
+                title: 'Full',
+                width: 320,
+                friendScope: { kind: 'all' },
+                feedTypes: [...ALL_FEED_TYPES].reverse()
+            })?.feedTypes
+        ).toEqual([...ALL_FEED_TYPES].reverse());
     });
 });

@@ -4,7 +4,9 @@ use std::process::Command;
 #[cfg(windows)]
 use std::time::Duration;
 
+#[cfg(any(test, not(target_os = "android")))]
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
+#[cfg(any(test, not(target_os = "android")))]
 use image::{codecs::png::PngEncoder, ExtendedColorType, ImageEncoder};
 use serde::Serialize;
 use vrcx_0_platform::Error;
@@ -14,7 +16,13 @@ const WINDOWS_CLIPBOARD_OPEN_RETRY_COUNT: usize = 5;
 #[cfg(windows)]
 const WINDOWS_CLIPBOARD_OPEN_RETRY_DELAY: Duration = Duration::from_millis(5);
 
+/// `arboard` has no Android backend, so the mobile shell gets an explicit
+/// "not supported" error instead of a panic or a silently empty clipboard.
+const CLIPBOARD_UNSUPPORTED: &str = "the clipboard is not supported on this platform";
+
+#[cfg(any(test, not(target_os = "android")))]
 const CLIPBOARD_IMAGE_FILE_NAME: &str = "clipboard.png";
+#[cfg(any(test, not(target_os = "android")))]
 const MAX_CLIPBOARD_IMAGE_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Clone, Debug, Serialize, specta::Type)]
@@ -25,12 +33,19 @@ pub struct ClipboardImage {
     pub data_base64: String,
 }
 
+#[cfg(not(target_os = "android"))]
 pub fn get_clipboard_text() -> Result<String, Error> {
     let mut clipboard =
         arboard::Clipboard::new().map_err(|e| Error::Custom(format!("clipboard: {e}")))?;
     Ok(clipboard.get_text().unwrap_or_default())
 }
 
+#[cfg(target_os = "android")]
+pub fn get_clipboard_text() -> Result<String, Error> {
+    Err(Error::Custom(CLIPBOARD_UNSUPPORTED.into()))
+}
+
+#[cfg(not(target_os = "android"))]
 pub fn read_clipboard_image() -> Result<Option<ClipboardImage>, Error> {
     let mut clipboard =
         arboard::Clipboard::new().map_err(|e| Error::Custom(format!("clipboard: {e}")))?;
@@ -58,6 +73,12 @@ pub fn read_clipboard_image() -> Result<Option<ClipboardImage>, Error> {
     }))
 }
 
+#[cfg(target_os = "android")]
+pub fn read_clipboard_image() -> Result<Option<ClipboardImage>, Error> {
+    Err(Error::Custom(CLIPBOARD_UNSUPPORTED.into()))
+}
+
+#[cfg(any(test, not(target_os = "android")))]
 fn read_clipboard_image_file(path: &Path) -> Result<ClipboardImage, Error> {
     let size = std::fs::metadata(path)
         .map_err(|e| Error::Custom(format!("read clipboard image {}: {e}", path.display())))?
@@ -84,6 +105,7 @@ fn read_clipboard_image_file(path: &Path) -> Result<ClipboardImage, Error> {
     })
 }
 
+#[cfg(any(test, not(target_os = "android")))]
 fn encode_rgba_png(width: usize, height: usize, rgba: &[u8]) -> Result<Vec<u8>, Error> {
     let width =
         u32::try_from(width).map_err(|_| Error::Custom("clipboard image too wide".into()))?;

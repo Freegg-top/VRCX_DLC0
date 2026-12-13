@@ -55,10 +55,21 @@ impl DesktopAvatarRuntime {
         }
     }
 
-    pub async fn moderations(&self) -> Result<VrchatResponse> {
+    /// 我提交过的模型举报记录。
+    ///
+    /// `acting_user_id` 为 Some(其他已保存账号) 时用该账号的隔离客户端取数；
+    /// 缺省 / 空 / 与会话账号相同 → 主会话（零回归）。
+    pub async fn moderations(&self, acting_user_id: Option<&OwnerId>) -> Result<VrchatResponse> {
+        let mut deps = AvatarModerationDeps::new(self.remote.as_ref(), &self.auth_scope);
+        let active_user_id = self.auth_scope.snapshot().current_user_id;
+        if let Some(acting) =
+            resolve_acting(Some(self.acting.as_ref()), acting_user_id, &active_user_id)?
+        {
+            deps = deps.with_acting(acting);
+        }
         Ok(application::get_avatar_moderations(
             &self.avatar_moderation,
-            AvatarModerationDeps::new(self.remote.as_ref(), &self.auth_scope),
+            deps,
             "app__vrchat_avatar_moderations_get",
             "Getting avatar moderations.",
         )

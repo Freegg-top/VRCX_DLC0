@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { SIMPLE_MODE_HIDDEN_NAV_KEYS } from '@/shared/constants/ui';
+
 import {
     createBaseDefaultNavLayout,
     getNavShortcutEntries,
     getPathForNavEntry,
     loadNavMenuModel,
+    saveNavMenuModel,
+    type NavLayoutEntry,
     type NavMenuItem
 } from './navMenuModel';
 
@@ -83,32 +87,61 @@ describe('navMenuModel defaults', () => {
         });
     });
 
-    it('places the watch list directly after friend locations', () => {
+    it('keeps the watch list inside the default DLC folder', () => {
         const layout = createBaseDefaultNavLayout((key: string) => key);
-        const friendLocationsIndex = layout.findIndex(
+        const dlcFolder = layout.find(
             (entry) =>
-                entry.type === 'item' && entry.key === 'friends-locations'
+                entry.type === 'folder' && entry.id === 'default-folder-dlc'
         );
 
-        expect(layout[friendLocationsIndex + 1]).toEqual({
-            type: 'item',
-            key: 'watched-users'
+        expect(dlcFolder).toMatchObject({
+            nameKey: null,
+            name: 'DLC',
+            icon: 'lucide:Sparkles'
         });
+        expect(dlcFolder?.type === 'folder' && dlcFolder.items).toEqual([
+            'friend-network',
+            'friend-avatars',
+            'friend-worlds',
+            'friend-groups',
+            'watched-users',
+            'cloud-lookup'
+        ]);
+        // 顶层不再重复放这些 key（净化会按出现顺序去重）。
+        expect(
+            layout.some(
+                (entry) =>
+                    entry.type === 'item' && entry.key === 'watched-users'
+            )
+        ).toBe(false);
     });
 
-    it('keeps mutual friends as a top-level default item', () => {
+    it('keeps mutual friends inside the default charts folder', () => {
         const layout = createBaseDefaultNavLayout((key: string) => key);
+        const chartsFolder = layout.find(
+            (entry) =>
+                entry.type === 'folder' && entry.id === 'default-folder-charts'
+        );
 
-        expect(layout).toContainEqual({ type: 'item', key: 'charts-mutual' });
+        expect(chartsFolder).toMatchObject({
+            nameKey: 'nav_tooltip.charts',
+            icon: 'lucide:ChartBar'
+        });
+        expect(chartsFolder?.type === 'folder' && chartsFolder.items).toContain(
+            'charts-mutual'
+        );
     });
 
-    it('keeps the friend activity chart as a top-level default item', () => {
+    it('keeps the friend activity chart inside the default charts folder', () => {
         const layout = createBaseDefaultNavLayout((key: string) => key);
+        const chartsFolder = layout.find(
+            (entry) =>
+                entry.type === 'folder' && entry.id === 'default-folder-charts'
+        );
 
-        expect(layout).toContainEqual({
-            type: 'item',
-            key: 'charts-friend-activity'
-        });
+        expect(chartsFolder?.type === 'folder' && chartsFolder.items).toContain(
+            'charts-friend-activity'
+        );
         expect(
             getPathForNavEntry({
                 key: 'charts-friend-activity',
@@ -117,13 +150,16 @@ describe('navMenuModel defaults', () => {
         ).toBe('/charts/friend-activity');
     });
 
-    it('keeps the hot worlds chart as a top-level default item', () => {
+    it('keeps the hot worlds chart inside the default charts folder', () => {
         const layout = createBaseDefaultNavLayout((key: string) => key);
+        const chartsFolder = layout.find(
+            (entry) =>
+                entry.type === 'folder' && entry.id === 'default-folder-charts'
+        );
 
-        expect(layout).toContainEqual({
-            type: 'item',
-            key: 'charts-hot-worlds'
-        });
+        expect(chartsFolder?.type === 'folder' && chartsFolder.items).toContain(
+            'charts-hot-worlds'
+        );
         expect(
             getPathForNavEntry({
                 key: 'charts-hot-worlds',
@@ -321,13 +357,21 @@ describe('navMenuModel migrated layout', () => {
 
         // 旧版「实例活动」图表页，新版已移植（只是 key 换了）：直接可用。
         expect(model.unsupportedKeys).toEqual([]);
-        expect(model.layout).toContainEqual({
-            type: 'item',
-            key: 'charts-friend-activity'
-        });
+        // 布局里没有图表文件夹 → 补建一条，并把这条 key 收进文件夹。
+        const chartsFolder = model.layout.find(
+            (entry) =>
+                entry.type === 'folder' && entry.id === 'default-folder-charts'
+        );
+        expect(chartsFolder?.type === 'folder' && chartsFolder.items).toContain(
+            'charts-friend-activity'
+        );
         expect(
             model.menuItems.some(
-                (item) => item.index === 'charts-friend-activity'
+                (item) =>
+                    item.index === 'charts-friend-activity' ||
+                    item.children?.some(
+                        (child) => child.index === 'charts-friend-activity'
+                    )
             )
         ).toBe(true);
     });
@@ -338,11 +382,16 @@ describe('navMenuModel migrated layout', () => {
             { type: 'item', key: 'charts-friend-activity' }
         ]);
 
-        const entries = model.layout.filter(
-            (entry) =>
-                entry.type === 'item' && entry.key === 'charts-friend-activity'
+        const entries = model.layout.flatMap((entry) =>
+            entry.type === 'item'
+                ? [entry.key]
+                : entry.items.map((item) =>
+                      typeof item === 'string' ? item : item.key
+                  )
         );
-        expect(entries).toHaveLength(1);
+        expect(
+            entries.filter((key) => key === 'charts-friend-activity')
+        ).toHaveLength(1);
     });
 
     it('hides the aliased key when the legacy key is hidden', async () => {
@@ -399,5 +448,129 @@ describe('navMenuModel migrated layout', () => {
                 (definition) => definition.key === 'direct-access'
             )
         ).toBe(true);
+    });
+});
+
+describe('navMenuModel retired instance-history entry', () => {
+    beforeEach(() => {
+        mocks.getString.mockReset();
+        mocks.setString.mockReset();
+        mocks.setString.mockResolvedValue(undefined);
+    });
+
+    function collectLayoutKeys(layout: NavLayoutEntry[]) {
+        return layout.flatMap((entry) =>
+            entry.type === 'item'
+                ? [entry.key]
+                : entry.items.map((item) =>
+                      typeof item === 'string' ? item : item.key
+                  )
+        );
+    }
+
+    function collectMenuKeys(
+        model: Awaited<ReturnType<typeof loadNavMenuModel>>
+    ) {
+        return model.menuItems.flatMap((item) =>
+            item.children?.length
+                ? item.children.map((child) => child.index)
+                : [item.index]
+        );
+    }
+
+    it('no longer exposes instance-history as a nav key', async () => {
+        mocks.getString.mockResolvedValue('');
+
+        const model = await loadNavMenuModel({
+            dashboards: [],
+            t: createTranslate()
+        });
+        const defaultLayout = createBaseDefaultNavLayout((key: string) => key);
+
+        expect(
+            model.definitions.some(
+                (definition) => definition.key === 'instance-history'
+            )
+        ).toBe(false);
+        expect(model.definitionMap.has('instance-history')).toBe(false);
+        // 简洁模式的隐藏名单里也不再有它（已经不是合法 key）。
+        expect(SIMPLE_MODE_HIDDEN_NAV_KEYS).not.toContain('instance-history');
+        expect(collectLayoutKeys(defaultLayout)).not.toContain(
+            'instance-history'
+        );
+        expect(collectLayoutKeys(model.layout)).not.toContain(
+            'instance-history'
+        );
+        expect(collectMenuKeys(model)).not.toContain('instance-history');
+    });
+
+    it('drops a legacy instance-history entry from a stored layout without appending it back', async () => {
+        const model = await loadStoredLayout({
+            layout: [
+                { type: 'item', key: 'feed' },
+                { type: 'item', key: 'instance-history' },
+                {
+                    type: 'folder',
+                    id: 'folder-old',
+                    name: '旧版分组',
+                    items: ['instance-history', 'game-log']
+                }
+            ],
+            hiddenKeys: ['instance-history']
+        });
+
+        // 顶层条目和文件夹子项都被丢掉，一次都不出现 —— 也不会被补回末尾
+        // （buildAppendDefinitions 只补 definitionMap 里存在的 key）。
+        expect(collectLayoutKeys(model.layout)).not.toContain(
+            'instance-history'
+        );
+        expect(collectMenuKeys(model)).not.toContain('instance-history');
+        // 旧 hiddenKeys 里的这个 key 归一化时一并丢掉：自定义导航对话框拿到的
+        // hiddenKeys 都能在 definitions 里找到。
+        expect(model.hiddenKeys).toEqual([]);
+        // 其余条目原样保留。
+        expect(collectLayoutKeys(model.layout)).toContain('feed');
+        expect(collectLayoutKeys(model.layout)).toContain('game-log');
+        // 有意移除的入口：静默丢弃，**不进**「待支持」提示（提示文案对主动删除的
+        // 入口有误导性），加载过程不抛错。
+        expect(model.unsupportedKeys).toEqual([]);
+    });
+
+    it('never persists the retired key when a layout is saved', async () => {
+        await saveNavMenuModel({
+            layout: [
+                { type: 'item', key: 'feed' },
+                { type: 'item', key: 'instance-history' }
+            ],
+            hiddenKeys: ['instance-history'],
+            dashboards: [],
+            t: createTranslate()
+        });
+
+        const saved = JSON.parse(String(mocks.setString.mock.calls[0][1]));
+        expect(
+            collectLayoutKeys(saved.layout as NavLayoutEntry[])
+        ).not.toContain('instance-history');
+        expect(saved.hiddenKeys).not.toContain('instance-history');
+    });
+
+    it('keeps friend activity as the only entry for the page', async () => {
+        mocks.getString.mockResolvedValue('');
+
+        const model = await loadNavMenuModel({
+            dashboards: [],
+            t: createTranslate()
+        });
+        const definition = model.definitions.find(
+            (entry) => entry.key === 'charts-friend-activity'
+        );
+
+        expect(definition).toMatchObject({
+            routeName: 'charts-friend-activity'
+        });
+        expect(getPathForNavEntry(definition ?? null)).toBe(
+            '/charts/friend-activity'
+        );
+        expect(collectMenuKeys(model)).toContain('charts-friend-activity');
     });
 });

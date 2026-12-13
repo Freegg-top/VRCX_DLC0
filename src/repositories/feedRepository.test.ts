@@ -28,7 +28,14 @@ vi.mock('./userSessionRepository', () => ({
     }
 }));
 
-import feedRepository from './feedRepository';
+import feedRepository, {
+    FEED_FILTER_OPTIONS,
+    FEED_FILTER_TYPES,
+    FEED_MUTUAL_FILTER_TYPES,
+    getFeedFilterOptionTypes,
+    isFeedFilterType,
+    type FeedFilterType
+} from './feedRepository';
 
 describe('feedRepository', () => {
     beforeEach(() => {
@@ -230,6 +237,81 @@ describe('feedRepository', () => {
                 ownerUserIds: ['usr_self', 'usr_other'],
                 maxRows: 80
             })
+        );
+    });
+
+    it('exposes the four mutual friend filter types', () => {
+        const mutualTypes = [
+            'MutualFriend',
+            'MutualFriendshipStart',
+            'MutualFriendshipEnd',
+            'MutualOptOut'
+        ];
+
+        expect(FEED_FILTER_TYPES).toEqual(expect.arrayContaining(mutualTypes));
+        for (const type of mutualTypes) {
+            expect(isFeedFilterType(type)).toBe(true);
+        }
+        expect(isFeedFilterType('SomethingNew')).toBe(false);
+    });
+
+    it('merges the four mutual friend types into one toolbar toggle option', () => {
+        const mutualTypes: FeedFilterType[] = [
+            'MutualFriend',
+            'MutualFriendshipStart',
+            'MutualFriendshipEnd',
+            'MutualOptOut'
+        ];
+
+        expect([...FEED_MUTUAL_FILTER_TYPES]).toEqual(mutualTypes);
+        // 开关项按显示顺序排列，共同好友合并成一项。
+        expect(FEED_FILTER_OPTIONS.map((option) => option.key)).toEqual([
+            'GPS',
+            'Online',
+            'Offline',
+            'Status',
+            'Avatar',
+            'Bio',
+            'GroupChange',
+            'Mutual'
+        ]);
+        // 开关项合起来恰好覆盖 FEED_FILTER_TYPES（顺序一致），原始类型表保持原样。
+        expect(FEED_FILTER_OPTIONS.flatMap((option) => option.types)).toEqual([
+            ...FEED_FILTER_TYPES
+        ]);
+        // 四个共同好友类型都归到同一个开关项，其余类型仍各占一项。
+        for (const type of mutualTypes) {
+            expect([...getFeedFilterOptionTypes(type)]).toEqual(mutualTypes);
+        }
+        expect([...getFeedFilterOptionTypes('GPS')]).toEqual(['GPS']);
+        expect([...getFeedFilterOptionTypes('GroupChange')]).toEqual([
+            'GroupChange'
+        ]);
+    });
+
+    it('forwards mutual friend filters to the persistence queries', async () => {
+        await feedRepository.queryFeed({
+            userId: 'usr_feed_limit',
+            filters: ['MutualFriendshipStart', 'MutualOptOut']
+        });
+        await feedRepository.queryFeedLatest({
+            userId: 'usr_feed_limit',
+            filters: ['MutualFriend']
+        });
+
+        expect(mocks.lookupFeedDatabase).toHaveBeenCalledWith(
+            'usr_feed_limit',
+            ['MutualFriendshipStart', 'MutualOptOut'],
+            [],
+            500,
+            null,
+            [],
+            [],
+            [],
+            []
+        );
+        expect(mocks.queryFeedLatest).toHaveBeenCalledWith(
+            expect.objectContaining({ filters: ['MutualFriend'] })
         );
     });
 });

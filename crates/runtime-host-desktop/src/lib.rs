@@ -37,6 +37,7 @@ pub mod local_data;
 mod log_watcher;
 mod mcp_adapters;
 mod media;
+pub mod mobile_import;
 pub mod notification;
 mod privacy_lock;
 mod process_monitor;

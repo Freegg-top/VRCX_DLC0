@@ -37,6 +37,28 @@ const presenceMocks = vi.hoisted(() => {
 });
 vi.mock('@/services/accountPresenceService', () => presenceMocks);
 
+// 通知动作：只替换这两个入口，其余导出保持原样（模块图里还有别的调用方）。
+const notificationActionMocks = vi.hoisted(() => ({
+    openVrcNotificationCenter: vi.fn(),
+    markAllNotificationsSeenWithFeedback: vi.fn(() => Promise.resolve())
+}));
+vi.mock('@/services/vrcNotificationService', async (importOriginal) => ({
+    ...(await importOriginal<
+        typeof import('@/services/vrcNotificationService')
+    >()),
+    openVrcNotificationCenter: notificationActionMocks.openVrcNotificationCenter
+}));
+vi.mock(
+    '@/services/notificationMarkAllSeenService',
+    async (importOriginal) => ({
+        ...(await importOriginal<
+            typeof import('@/services/notificationMarkAllSeenService')
+        >()),
+        markAllNotificationsSeenWithFeedback:
+            notificationActionMocks.markAllNotificationsSeenWithFeedback
+    })
+);
+
 import { useAggregateIdentityPanelStore } from '@/components/accounts/aggregateIdentityPanelStore';
 import type { AccountRecord } from '@/shared/accounts/identity';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
@@ -185,5 +207,57 @@ describe('AggregateIdentityPanel', () => {
         useMultiAccountStore.getState().setEnabled(false);
         const off = render(<AggregateIdentityPanel />);
         expect(off.container.innerHTML).toBe('');
+    });
+
+    it('opens the notification center from the unread stat cell', () => {
+        seedRegistry([
+            record('usr_a', { unreadNotificationCount: 2 }),
+            record('usr_b', { unreadNotificationCount: 3 })
+        ]);
+        useAggregateIdentityPanelStore.getState().setOpen(true);
+
+        render(<AggregateIdentityPanel />);
+        const unreadCell = document.querySelector<HTMLButtonElement>(
+            '[data-aggregate-stat-unread]'
+        );
+
+        expect(unreadCell).not.toBeNull();
+        fireEvent.click(unreadCell as HTMLButtonElement);
+        expect(
+            notificationActionMocks.openVrcNotificationCenter
+        ).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers a visible mark-all-read action and keeps it disabled without unread rows', () => {
+        seedRegistry([
+            record('usr_a', { unreadNotificationCount: 2 }),
+            record('usr_b', { unreadNotificationCount: 3 })
+        ]);
+        useAggregateIdentityPanelStore.getState().setOpen(true);
+
+        render(<AggregateIdentityPanel />);
+        const markAllRead = document.querySelector<HTMLButtonElement>(
+            '[data-aggregate-mark-all-read]'
+        );
+
+        expect(markAllRead).not.toBeNull();
+        expect((markAllRead as HTMLButtonElement).disabled).toBe(false);
+        fireEvent.click(markAllRead as HTMLButtonElement);
+        expect(
+            notificationActionMocks.markAllNotificationsSeenWithFeedback
+        ).toHaveBeenCalledTimes(1);
+
+        cleanup();
+        seedRegistry([record('usr_a'), record('usr_b')]);
+        useAggregateIdentityPanelStore.getState().setOpen(true);
+        render(<AggregateIdentityPanel />);
+
+        expect(
+            (
+                document.querySelector(
+                    '[data-aggregate-mark-all-read]'
+                ) as HTMLButtonElement
+            ).disabled
+        ).toBe(true);
     });
 });

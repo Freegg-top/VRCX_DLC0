@@ -532,6 +532,30 @@ impl crate::RealtimeRemoteRequests for TestRealtimeRemoteRequests {
         ))
     }
 
+    fn profile(
+        &self,
+        endpoint: String,
+        user_id: String,
+    ) -> Result<(String, vrcx_0_contracts::vrchat_api::VrchatRequest)> {
+        let user_id = user_id.trim().to_string();
+        Ok((
+            user_id.clone(),
+            test_request(endpoint, &format!("/profile/{user_id}")),
+        ))
+    }
+
+    fn user_groups(
+        &self,
+        endpoint: String,
+        user_id: String,
+    ) -> Result<(String, vrcx_0_contracts::vrchat_api::VrchatRequest)> {
+        let user_id = user_id.trim().to_string();
+        Ok((
+            user_id.clone(),
+            test_request(endpoint, &format!("/users/{user_id}/groups")),
+        ))
+    }
+
     fn friend_status(
         &self,
         endpoint: String,

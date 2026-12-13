@@ -580,6 +580,12 @@ defineCard('social', 'friend-bios', 'view.settings.social.friend_bios.header', [
         labelKey: 'view.settings.social.friend_bios.keep_up_to_date',
         descriptionKey: 'view.settings.social.friend_bios.description',
         prefKey: 'profileBioScanEnabled'
+    },
+    {
+        key: 'mutual-sync-interval',
+        labelKey: 'settings.social.mutual_friends.sync_interval',
+        descriptionKey: 'settings.social.mutual_friends.sync_interval_help',
+        prefKey: 'mutualSyncIntervalMinutes'
     }
 ]);
 

@@ -41,6 +41,35 @@ const VISIBILITY_KEYS = Object.keys(
 ) as StatusBarVisibilityKey[];
 
 /**
+ * 简洁模式下的底栏可见性：只留 VRChat 游戏状态 / 实时连接 / 代理。
+ *
+ * 这是**临时覆盖**：只在模式生效时用于渲染，不写回
+ * `VRCX_statusBarVisibility`，也不改右键菜单里勾选的保存值。
+ */
+export const SIMPLE_MODE_STATUS_BAR_VISIBILITY: StatusBarVisibility =
+    Object.freeze({
+        vrchat: true,
+        steamvr: false,
+        proxy: true,
+        ws: true,
+        instanceQueue: false,
+        nowPlaying: false,
+        uptime: false,
+        zoom: false,
+        clocks: false,
+        servers: false,
+        dlcx: false
+    });
+
+/** 简洁模式生效时返回覆盖值，否则原样返回用户保存的可见性（同一引用）。 */
+export function resolveStatusBarVisibility(
+    savedVisibility: StatusBarVisibility,
+    simpleMode: boolean
+): StatusBarVisibility {
+    return simpleMode ? SIMPLE_MODE_STATUS_BAR_VISIBILITY : savedVisibility;
+}
+
+/**
  * 归一化已保存的可见性: 只保留已知键, 布尔化取值, 并兼容旧版按键名 oversee
  * 保存的 DLCX 开关 (旧版 dlcx 段曾用 oversee 命名)。
  */
@@ -91,6 +120,7 @@ export function AppStatusBar({
     const { t } = useTranslation();
     const [appStartedAt] = useState(Date.now);
     const [visibility, setVisibility] = useState(DEFAULT_VISIBILITY);
+    const simpleMode = usePreferencesStore((state) => state.simpleMode);
     const [clocks, setClocks] = useState(() => createDefaultClocks());
     const [clockCount, setClockCount] = useState(1);
     const [proxyEditorOpen, setProxyEditorOpen] = useState(false);
@@ -304,7 +334,9 @@ export function AppStatusBar({
         className,
         clocks: visibleClocks,
         proxyEditorOpen,
-        visibility,
+        simpleMode,
+        // 渲染用覆盖值；persistVisibility / 右键菜单仍吃保存的 visibility。
+        visibility: resolveStatusBarVisibility(visibility, simpleMode),
         onProxyEditorOpenChange: setProxyEditorOpenValue,
         onUpdateClockTimezone: updateClockTimezone
     };

@@ -109,6 +109,82 @@ describe('friendsSidebarVirtualRowBuilder', () => {
         });
     });
 
+    it('pins the same-instance section first while the current instance group exists', () => {
+        const rows = buildFriendsSidebarVirtualRows({
+            activeRows: [],
+            currentUser: {
+                id: 'usr_me',
+                displayName: 'Me',
+                location: 'wrld_live:1'
+            },
+            currentUserId: 'usr_me',
+            favoriteGroupSections: [],
+            favoriteRows: [{ id: 'usr_favorite' }],
+            loadStatus: 'ready',
+            offlineRows: [],
+            onlineRows: [],
+            openGroups: {
+                sameInstance: true,
+                favorites: true
+            },
+            prefs: {
+                isSameInstanceAboveFavorites: false
+            },
+            rowsLength: 2,
+            sameInstanceGroups: [
+                {
+                    location: 'wrld_live:1',
+                    rows: [{ id: 'usr_same' }],
+                    isCurrentInstance: true
+                }
+            ],
+            t
+        });
+
+        expect(
+            rows
+                .filter((row) => row.type === 'section')
+                .map((row) => row.key)
+                .slice(0, 2)
+        ).toEqual(['section:sameInstance', 'section:favorites']);
+    });
+
+    it('keeps favorites first when no group is the current instance', () => {
+        const rows = buildFriendsSidebarVirtualRows({
+            activeRows: [],
+            currentUser: null,
+            currentUserId: 'usr_me',
+            favoriteGroupSections: [],
+            favoriteRows: [{ id: 'usr_favorite' }],
+            loadStatus: 'ready',
+            offlineRows: [],
+            onlineRows: [],
+            openGroups: {
+                sameInstance: true,
+                favorites: true
+            },
+            prefs: {
+                isSameInstanceAboveFavorites: false
+            },
+            rowsLength: 2,
+            sameInstanceGroups: [
+                {
+                    location: 'wrld_other:2',
+                    rows: [{ id: 'usr_same' }],
+                    isCurrentInstance: false
+                }
+            ],
+            t
+        });
+
+        expect(
+            rows
+                .filter((row) => row.type === 'section')
+                .map((row) => row.key)
+                .slice(0, 2)
+        ).toEqual(['section:favorites', 'section:sameInstance']);
+    });
+
     it('always includes the current user in their same-instance group', () => {
         const rows = buildFriendsSidebarVirtualRows({
             activeRows: [],

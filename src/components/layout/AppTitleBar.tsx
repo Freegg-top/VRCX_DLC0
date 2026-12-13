@@ -77,7 +77,9 @@ export function AppTitleBar() {
         alwaysOnTopButton,
         sidebarWindowModeButton,
         notificationAction,
-        appearanceAction
+        appearanceAction,
+        simpleMode,
+        simpleModeButton
     } = useTitleBarActions('px-1');
 
     const MaximizeIcon = isMaximized ? CopyIcon : SquareIcon;
@@ -111,7 +113,9 @@ export function AppTitleBar() {
                                 event.stopPropagation();
                             }}
                         >
-                            <AppMenuBar showHelp={!sidebarWindowMode} />
+                            <AppMenuBar
+                                showHelp={!sidebarWindowMode && !simpleMode}
+                            />
                         </div>
                     ) : null}
                     <div
@@ -131,8 +135,10 @@ export function AppTitleBar() {
                             </TitleBarButton>
                         ) : null}
                         {notificationAction}
-                        {appearanceAction}
-                        {alwaysOnTopButton}
+                        {/* 简洁模式只留「切回完整模式」与「还原完整窗口」两个出口。 */}
+                        {simpleMode ? null : appearanceAction}
+                        {simpleMode ? null : alwaysOnTopButton}
+                        {isSessionReady ? simpleModeButton : null}
                         {sidebarWindowModeButton}
                     </div>
                 ) : (

@@ -7,14 +7,12 @@ import {
     SettingsIcon,
     Trash2Icon
 } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { getFeedRowId } from '@/components/feed/feedRows';
 import type {
     FeedFriendActions,
-    FeedLocationActionPayload,
-    FeedRow
+    FeedLocationActionPayload
 } from '@/components/feed/feedTypes';
 import { EmptyState } from '@/components/layout/PageScaffold';
 import { cn } from '@/lib/utils';
@@ -35,9 +33,12 @@ import type { FeedColumnDensityConfig } from '../feedColumnsDensity';
 import type { FeedColumnConfig } from '../feedColumnsState';
 import { useFeedNewTopRowKeys } from '../useFeedNewTopRowKeys';
 import { FeedColumnItem } from './FeedColumnItem';
-import { useFeedColumnRows } from './useFeedColumnRows';
-
-const OVERSCAN = 8;
+import { useFeedColumnRowKeys } from './feedColumnRowKeys';
+import { useColumnViewport } from './useColumnViewport';
+import {
+    buildFeedColumnQueryKey,
+    useFeedColumnRows
+} from './useFeedColumnRows';
 
 type FeedColumnPaneProps = {
     actions: FeedFriendActions;
@@ -54,138 +55,6 @@ type FeedColumnPaneProps = {
     timeDisplayMode: FeedTimeDisplayModePreference;
 };
 
-function useColumnViewport(
-    rows: FeedRow[],
-    loadOlder: () => void,
-    itemStep: number
-) {
-    const viewportRef = useRef<HTMLDivElement | null>(null);
-    const previousRowsRef = useRef<FeedRow[]>(rows);
-    const [viewport, setViewport] = useState({ height: 0, scrollTop: 0 });
-    const [newCount, setNewCount] = useState(0);
-    const totalHeight = rows.length * itemStep;
-
-    useLayoutEffect(() => {
-        const element = viewportRef.current;
-        const previousRows = previousRowsRef.current;
-        previousRowsRef.current = rows;
-        if (!element || element.scrollTop <= itemStep || !previousRows.length) {
-            return;
-        }
-        const previousIndex = Math.floor(element.scrollTop / itemStep);
-        const previousKey = previousRows[previousIndex]
-            ? getFeedRowId(previousRows[previousIndex])
-            : '';
-        if (!previousKey) {
-            return;
-        }
-        const nextIndex = rows.findIndex(
-            (row) => getFeedRowId(row) === previousKey
-        );
-        if (nextIndex < 0 || nextIndex === previousIndex) {
-            return;
-        }
-        if (nextIndex > previousIndex) {
-            setNewCount((current) => current + nextIndex - previousIndex);
-        }
-        const offset = element.scrollTop - previousIndex * itemStep;
-        element.scrollTop = nextIndex * itemStep + offset;
-    }, [itemStep, rows]);
-
-    useEffect(() => {
-        const element = viewportRef.current;
-        if (!element) {
-            return undefined;
-        }
-        let frameId = 0;
-        const updateViewport = () => {
-            if (frameId) {
-                cancelAnimationFrame(frameId);
-            }
-            frameId = requestAnimationFrame(() => {
-                frameId = 0;
-                if (element.scrollTop <= itemStep) {
-                    setNewCount((current) => (current === 0 ? current : 0));
-                }
-                setViewport({
-                    height: element.clientHeight,
-                    scrollTop: element.scrollTop
-                });
-            });
-        };
-
-        updateViewport();
-        element.addEventListener('scroll', updateViewport, { passive: true });
-        const observer =
-            typeof ResizeObserver !== 'undefined'
-                ? new ResizeObserver(updateViewport)
-                : null;
-        observer?.observe(element);
-        return () => {
-            if (frameId) {
-                cancelAnimationFrame(frameId);
-            }
-            observer?.disconnect();
-            element.removeEventListener('scroll', updateViewport);
-        };
-    }, [itemStep]);
-
-    useEffect(() => {
-        if (!viewport.height || !rows.length) {
-            return;
-        }
-        if (
-            viewport.scrollTop + viewport.height >=
-            totalHeight - itemStep * 8
-        ) {
-            loadOlder();
-        }
-    }, [
-        itemStep,
-        loadOlder,
-        rows.length,
-        totalHeight,
-        viewport.height,
-        viewport.scrollTop
-    ]);
-
-    const virtualItems = useMemo(() => {
-        const firstIndex = Math.max(
-            0,
-            Math.floor(viewport.scrollTop / itemStep) - OVERSCAN
-        );
-        const lastIndex = Math.min(
-            rows.length,
-            Math.ceil((viewport.scrollTop + viewport.height) / itemStep) +
-                OVERSCAN
-        );
-        return rows.slice(firstIndex, lastIndex).map((row, offset) => {
-            const index = firstIndex + offset;
-            return {
-                index,
-                key: getFeedRowId(row),
-                row,
-                top: index * itemStep
-            };
-        });
-    }, [itemStep, rows, viewport.height, viewport.scrollTop]);
-
-    const scrollToLatest = () => {
-        if (viewportRef.current) {
-            viewportRef.current.scrollTop = 0;
-        }
-    };
-
-    return {
-        newCount,
-        scrollToLatest,
-        showLatestButton: viewport.scrollTop > itemStep,
-        totalHeight,
-        viewportRef,
-        virtualItems
-    };
-}
-
 export function FeedColumnPane({
     actions,
     column,
@@ -201,14 +70,10 @@ export function FeedColumnPane({
     const { hasMore, loadOlder, loadingOlder, loadStatus, rows } =
         useFeedColumnRows(column);
     const columnRowsResetKey = useMemo(
-        () =>
-            JSON.stringify({
-                feedTypes: column.feedTypes,
-                friendScope: column.friendScope,
-                id: column.id
-            }),
-        [column.feedTypes, column.friendScope, column.id]
+        () => buildFeedColumnQueryKey(column),
+        [column]
     );
+    const rowKeys = useFeedColumnRowKeys(rows);
     const newRowKeys = useFeedNewTopRowKeys(rows, columnRowsResetKey);
     const {
         newCount,
@@ -217,7 +82,13 @@ export function FeedColumnPane({
         totalHeight,
         viewportRef,
         virtualItems
-    } = useColumnViewport(rows, loadOlder, densityConfig.rowHeight);
+    } = useColumnViewport({
+        itemStep: densityConfig.rowHeight,
+        loadOlder,
+        resetKey: columnRowsResetKey,
+        rowKeys,
+        rows
+    });
     const scopeLabel =
         column.friendScope.kind === 'favorites'
             ? column.friendScope.groupKeys === 'all'
@@ -285,7 +156,7 @@ export function FeedColumnPane({
                                     </span>
                                 ))}
                                 {hiddenTypeCount ? (
-                                    <span className="border-border/45 bg-muted/25 text-muted-foreground shrink-0 rounded-sm border px-1.5 py-0 text-[10px] leading-4">
+                                    <span className="border-border/45 bg-muted/25 text-muted-foreground shrink-0 truncate rounded-sm border px-1.5 py-0 text-[10px] leading-4">
                                         +{hiddenTypeCount}
                                     </span>
                                 ) : null}
@@ -380,7 +251,9 @@ export function FeedColumnPane({
                             {virtualItems.map((item) => (
                                 <div
                                     key={item.key}
-                                    className="absolute right-0 left-0"
+                                    // 行高写死但行内长文本不裁剪会溢到下一行：
+                                    // 裁剪放在定位包装层，item 自身不用动。
+                                    className="absolute right-0 left-0 min-w-0 overflow-hidden"
                                     style={{
                                         height: densityConfig.rowHeight,
                                         top: item.top
@@ -388,7 +261,9 @@ export function FeedColumnPane({
                                 >
                                     <FeedColumnItem
                                         actions={actions}
-                                        animateEntry={newRowKeys.has(item.key)}
+                                        animateEntry={newRowKeys.has(
+                                            item.baseKey
+                                        )}
                                         loadingPreviousInstancesKey={
                                             loadingPreviousInstancesKey
                                         }

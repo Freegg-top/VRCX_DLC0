@@ -5,6 +5,7 @@ import type {
     ActivityFilterProfile,
     TranslationProvider
 } from '@/platform/tauri/bindings';
+import { APP_FONT_DEFAULT_KEY } from '@/shared/constants/fonts';
 import {
     DEFAULT_TABLE_PAGE_SIZE,
     DEFAULT_TABLE_PAGE_SIZES,
@@ -252,6 +253,19 @@ export function normalizeAutoDeletePrintsLimit(value: unknown): number {
     });
 }
 
+// 共同好友变化检测的轮询间隔（分钟）：0 = 关闭检测，>0 = 每 N 分钟跑一轮。
+export const MUTUAL_SYNC_INTERVAL_MINUTES_DEFAULT = 5;
+export const MUTUAL_SYNC_INTERVAL_MINUTES_MIN = 0;
+export const MUTUAL_SYNC_INTERVAL_MINUTES_MAX = MINUTES_PER_DAY;
+
+export function normalizeMutualSyncIntervalMinutes(value: unknown): number {
+    return normalizeBoundedInt(value, {
+        min: MUTUAL_SYNC_INTERVAL_MINUTES_MIN,
+        max: MUTUAL_SYNC_INTERVAL_MINUTES_MAX,
+        fallback: MUTUAL_SYNC_INTERVAL_MINUTES_DEFAULT
+    });
+}
+
 export function normalizeBackgroundModeDelayMinutes(value: unknown): number {
     return normalizeBoundedInt(value, {
         min: 10,
@@ -314,6 +328,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     ctrlWheelZoom: false,
     accessibleStatusIndicators: false,
     showNewDashboardButton: true,
+    simpleMode: false,
     navPeekOnHover: true,
     recentActionCooldownEnabled: false,
     autoDeclineFriendRequests: false,
@@ -355,6 +370,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     friendLogNotificationDot: true,
     hideUnfriends: false,
     profileBioScanEnabled: false,
+    mutualSyncIntervalMinutes: MUTUAL_SYNC_INTERVAL_MINUTES_DEFAULT,
     showMutualFriendsBadge: true,
     randomUserColours: false,
     randomUserColourStyle: 'classic',
@@ -364,13 +380,13 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     autoInstallUpdatesOnStartup: true,
     desktopToast: 'Never',
     afkDesktopToast: false,
-    overlayToast: 'Game Running',
+    overlayToast: 'Never',
     desktopNotificationSound: false,
     queueReadySoundFollowsNotificationSound: true,
     desktopNotificationAvatars: true,
     notificationDoNotDisturbEndOnGameStart: true,
     busyStatusDoNotDisturb: true,
-    hideVideoErrorNotifications: false,
+    hideVideoErrorNotifications: true,
     notificationTTS: 'Never',
     notificationTTSNameMode: 'username',
     notificationTTSNickName: false,
@@ -379,7 +395,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     xsNotifications: false,
     ovrtHudNotifications: false,
     ovrtWristNotifications: false,
-    imageNotifications: true,
+    imageNotifications: false,
     notificationTimeout: 3000,
     notificationOpacity: 100,
     hmdNotificationsEnabled: false,
@@ -388,8 +404,8 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     hmdNotificationOpacity: 90,
     hmdNotificationPosition: 'bottom',
     hmdNotificationStyle: 'standard',
-    hmdNotificationAvatars: true,
-    hmdNotificationTrackerDisconnect: true,
+    hmdNotificationAvatars: false,
+    hmdNotificationTrackerDisconnect: false,
     desktopWidgetOpacity: 55,
     desktopWidgetNewestOnTop: true,
     webhookEnabled: false,
@@ -459,7 +475,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     translationAPIModel: '',
     translationAPIPrompt: '',
     translationAPIReasoningEffort: '',
-    appFontFamily: 'geist',
+    appFontFamily: APP_FONT_DEFAULT_KEY,
     appCjkFontPack: 'noto',
     customFontFamily: '',
     customFontPrimary: '',
@@ -498,6 +514,7 @@ export function normalizePreferenceSnapshot(snapshot: unknown = {}) {
             next.accessibleStatusIndicators
         ),
         showNewDashboardButton: normalizeBool(next.showNewDashboardButton),
+        simpleMode: normalizeBool(next.simpleMode),
         navPeekOnHover: normalizeBool(next.navPeekOnHover),
         recentActionCooldownEnabled: normalizeBool(
             next.recentActionCooldownEnabled
@@ -578,6 +595,9 @@ export function normalizePreferenceSnapshot(snapshot: unknown = {}) {
         friendLogNotificationDot: normalizeBool(next.friendLogNotificationDot),
         hideUnfriends: normalizeBool(next.hideUnfriends),
         profileBioScanEnabled: normalizeBool(next.profileBioScanEnabled),
+        mutualSyncIntervalMinutes: normalizeMutualSyncIntervalMinutes(
+            next.mutualSyncIntervalMinutes
+        ),
         showMutualFriendsBadge: normalizeBool(next.showMutualFriendsBadge),
         randomUserColours: normalizeBool(next.randomUserColours),
         randomUserColourStyle: normalizeUserNameColourStyle(
@@ -593,7 +613,7 @@ export function normalizePreferenceSnapshot(snapshot: unknown = {}) {
         ),
         desktopToast: String(next.desktopToast || 'Never'),
         afkDesktopToast: normalizeBool(next.afkDesktopToast),
-        overlayToast: String(next.overlayToast || 'Game Running'),
+        overlayToast: String(next.overlayToast || 'Never'),
         desktopNotificationSound: normalizeBool(next.desktopNotificationSound),
         queueReadySoundFollowsNotificationSound: normalizeBool(
             next.queueReadySoundFollowsNotificationSound
@@ -789,7 +809,7 @@ export function normalizePreferenceSnapshot(snapshot: unknown = {}) {
         translationAPIReasoningEffort: String(
             next.translationAPIReasoningEffort || ''
         ),
-        appFontFamily: String(next.appFontFamily || 'geist'),
+        appFontFamily: String(next.appFontFamily || APP_FONT_DEFAULT_KEY),
         appCjkFontPack: String(next.appCjkFontPack || 'noto'),
         customFontFamily: String(next.customFontFamily || ''),
         customFontPrimary: String(next.customFontPrimary || ''),

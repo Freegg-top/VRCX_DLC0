@@ -12,7 +12,7 @@ use vrcx_0_vrchat_protocol::tools::{
     InfoPushContentParams, InfoPushListParams, InviteMessageType, ModerationReportType,
 };
 
-use super::VrchatRemoteFacade;
+use super::{acting_target, VrchatRemoteFacade};
 
 impl VrchatRemoteFacade {
     pub async fn group_calendar(&self, group_id: String) -> Result<VrchatResponse> {
@@ -182,12 +182,17 @@ impl VrchatRemoteFacade {
         .await
     }
 
+    /// 举报用户。
+    ///
+    /// `acting_user_id` 为 Some(其他已保存账号) 时以该账号身份提交（隔离客户端）；
+    /// 缺省 / 空 / 与会话账号相同 → 主会话（零回归）。
     pub async fn report_user(
         &self,
         user_id: String,
         category: String,
         reason: String,
         description: String,
+        acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
         let (user_id, request) = user_report_input(
             default_vrchat_api_endpoint(),
@@ -196,35 +201,48 @@ impl VrchatRemoteFacade {
             reason,
             description,
         )?;
-        self.execute(
+        self.execute_as(
             "app__vrchat_tools_user_report",
             format!("Reporting user {user_id}."),
             request,
             VrchatScope::Vrchat,
+            acting_user_id,
         )
         .await
     }
 
+    /// 我提交的举报记录。
+    ///
+    /// 动作身份：`acting_user_id` 为 Some(其他已保存账号) 时查询主体强制为该账号
+    /// （`reportingUserId` 忽略调用方传参）并用它的隔离客户端执行 —— 聚焦副号就是
+    /// 副号的举报记录；缺省 / 空 / 与会话账号相同 → 主会话（零回归）。
     pub async fn moderation_reports(
         &self,
         current_user_id: String,
         offset: i32,
         closed_only: bool,
         report_type: Option<ModerationReportType>,
+        acting_user_id: Option<&OwnerId>,
     ) -> Result<VrchatResponse> {
-        let (current_user_id, request) = moderation_reports_get_input(
+        let active_user_id = self.auth_scope.snapshot().current_user_id;
+        let reporting_user_id = match acting_target(acting_user_id, &active_user_id) {
+            Some(owner) => owner.as_str().to_string(),
+            None => current_user_id,
+        };
+        let (reporting_user_id, request) = moderation_reports_get_input(
             default_vrchat_api_endpoint(),
-            current_user_id,
+            reporting_user_id,
             100,
             offset,
             closed_only,
             report_type,
         )?;
-        self.execute(
+        self.execute_as(
             "app__vrchat_tools_moderation_reports_get",
-            format!("Getting moderation reports submitted by {current_user_id}."),
+            format!("Getting moderation reports submitted by {reporting_user_id}."),
             request,
             VrchatScope::Vrchat,
+            acting_user_id,
         )
         .await
     }

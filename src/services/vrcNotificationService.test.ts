@@ -49,7 +49,8 @@ const notificationRepositoryMock = vi.hoisted(() => ({
 
 const commandMocks = vi.hoisted(() => ({
     markSeenBatch: vi.fn(),
-    sync: vi.fn()
+    sync: vi.fn(),
+    overviewList: vi.fn()
 }));
 
 const notificationActionMocks = vi.hoisted(() => ({
@@ -59,7 +60,8 @@ const notificationActionMocks = vi.hoisted(() => ({
 vi.mock('@/platform/tauri/bindings', () => ({
     commands: {
         appNotificationMarkSeenBatch: commandMocks.markSeenBatch,
-        appNotificationSync: commandMocks.sync
+        appNotificationSync: commandMocks.sync,
+        appAccountOverviewList: commandMocks.overviewList
     }
 }));
 
@@ -2855,5 +2857,180 @@ describe('全部已读：先补拉尚未加载的未读行', () => {
             items: [{ id: 'notif_other_loaded', version: 2 }],
             actingUserId: 'usr_other'
         });
+    });
+});
+
+describe('已读后立刻刷新注册表未读计数', () => {
+    function seedSingleAccount(unreadNotificationCount: number) {
+        useAccountRegistryStore.getState().setAccountRegistry({
+            accounts: [
+                {
+                    userId: 'usr_me',
+                    displayName: 'usr_me',
+                    username: 'usr_me',
+                    avatarUrl: null,
+                    session: 'active' as const,
+                    friendCount: null,
+                    feedCount: null,
+                    unreadNotificationCount
+                }
+            ],
+            identities: [],
+            order: ['usr_me']
+        });
+    }
+
+    function overview(unreadNotificationCount: number) {
+        return [
+            {
+                ownerUserId: 'usr_me',
+                friendCount: 7,
+                feedCount: 11,
+                unreadNotificationCount,
+                lastSyncedAt: '2026-12-09T01:00:00Z',
+                syncStatus: 'idle'
+            }
+        ];
+    }
+
+    function unreadRow(id: string) {
+        return {
+            id,
+            type: 'inviteResponse',
+            version: 2,
+            seen: false,
+            created_at: new Date().toISOString()
+        };
+    }
+
+    beforeEach(() => {
+        notificationRepositoryMock.queryNotificationsPage.mockReset();
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([])
+        );
+        commandMocks.markSeenBatch.mockReset();
+        commandMocks.markSeenBatch.mockImplementation(
+            async ({ items }: { items: Array<{ id: string }> }) => ({
+                total: items.length,
+                succeeded: items.length,
+                failed: 0,
+                items: items.map((item) => ({
+                    id: item.id,
+                    state: 'succeeded',
+                    attempts: 1,
+                    message: ''
+                })),
+                lastError: null
+            })
+        );
+        commandMocks.sync.mockReset();
+        commandMocks.overviewList.mockReset();
+        notificationActionMocks.sendNotificationButtonResponse.mockReset();
+        useRuntimeStore.getState().resetRuntimeState();
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_me',
+            currentUserEndpoint: 'https://api.example.test/api/1'
+        });
+        useAccountScopeStore.getState().restoreMergedView();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
+        resetVrcNotificationState();
+        seedSingleAccount(3);
+    });
+
+    afterEach(() => {
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountScopeStore.getState().restoreMergedView();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
+        resetVrcNotificationState();
+    });
+
+    it('marks the registry unread count down after mark-all-seen', async () => {
+        commandMocks.overviewList.mockResolvedValue(overview(0));
+        upsertVrcNotification(unreadRow('notif_a'));
+
+        await markAllVrcNotificationsSeen();
+
+        expect(commandMocks.overviewList).toHaveBeenCalled();
+        expect(
+            useAccountRegistryStore.getState().accountsById.usr_me
+        ).toMatchObject({
+            unreadNotificationCount: 0,
+            friendCount: 7,
+            feedCount: 11
+        });
+        // 通知 store 的后端未读镜像同步归零：按钮与卡片数字同源。
+        expect(useVrcNotificationStore.getState().backendUnreadTotal).toBe(0);
+        expect(selectCanMarkAllSeen(useVrcNotificationStore.getState())).toBe(
+            false
+        );
+    });
+
+    it('refreshes the registry unread count after a single row read', async () => {
+        commandMocks.overviewList.mockResolvedValue(overview(2));
+        const row = unreadRow('notif_single');
+        upsertVrcNotification(row);
+
+        await expect(markVrcNotificationRead(row)).resolves.toEqual({
+            remoteFailed: false,
+            message: ''
+        });
+
+        expect(commandMocks.overviewList).toHaveBeenCalledTimes(1);
+        expect(
+            useAccountRegistryStore.getState().accountsById.usr_me
+                .unreadNotificationCount
+        ).toBe(2);
+        expect(useVrcNotificationStore.getState().backendUnreadTotal).toBe(2);
+    });
+
+    it('keeps the number visible when the backend still reports unread rows', async () => {
+        // 标记失败（本地 seen 写不进去 / 账号被跳过）时计数如实保留，
+        // 用户在卡片上直接看到「没清干净」，按钮也仍可点。
+        commandMocks.overviewList.mockResolvedValue(overview(3));
+        upsertVrcNotification(unreadRow('notif_failed'));
+        commandMocks.markSeenBatch.mockResolvedValue({
+            total: 1,
+            succeeded: 0,
+            failed: 1,
+            items: [
+                {
+                    id: 'notif_failed',
+                    state: 'remoteFailed',
+                    attempts: 4,
+                    message: 'Too many requests'
+                }
+            ],
+            lastError: 'Too many requests'
+        });
+
+        await expect(markAllVrcNotificationsSeen()).resolves.toEqual({
+            failedCount: 1
+        });
+
+        expect(
+            useAccountRegistryStore.getState().accountsById.usr_me
+                .unreadNotificationCount
+        ).toBe(3);
+        expect(selectCanMarkAllSeen(useVrcNotificationStore.getState())).toBe(
+            true
+        );
+    });
+
+    it('skips the refresh once the session scope changed', async () => {
+        commandMocks.overviewList.mockResolvedValue(overview(0));
+        upsertVrcNotification(unreadRow('notif_scope'));
+        const marking = markAllVrcNotificationsSeen();
+        resetVrcNotificationState();
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_other',
+            currentUserEndpoint: 'https://api.example.test/api/1'
+        });
+        await marking;
+
+        expect(commandMocks.overviewList).not.toHaveBeenCalled();
+        expect(
+            useAccountRegistryStore.getState().accountsById.usr_me
+                .unreadNotificationCount
+        ).toBe(3);
     });
 });

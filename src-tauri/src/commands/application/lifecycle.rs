@@ -1,16 +1,19 @@
 #![allow(non_snake_case)]
 
-use tauri::{AppHandle, Manager, State};
+use tauri::State;
+#[cfg(not(target_os = "android"))]
+use tauri::{AppHandle, Manager};
 
+#[cfg(not(target_os = "android"))]
 use crate::commands::blocking::run_blocking;
 use crate::error::AppError;
 use crate::state::AppState;
 use vrcx_0_runtime_host_desktop::notification::{
     NotificationDoNotDisturbMode, NotificationDoNotDisturbSnapshot,
 };
-use vrcx_0_runtime_host_desktop::{
-    AncillaryRuntimeSnapshot, GameIsolationSnapshot, RuntimeJobRecordInput,
-};
+#[cfg(not(target_os = "android"))]
+use vrcx_0_runtime_host_desktop::GameIsolationSnapshot;
+use vrcx_0_runtime_host_desktop::{AncillaryRuntimeSnapshot, RuntimeJobRecordInput};
 
 #[tauri::command]
 #[specta::specta]
@@ -31,6 +34,8 @@ pub fn app__notification_do_not_disturb_mode_set(
         .set_notification_do_not_disturb_mode(mode)?)
 }
 
+// 桌面专属：游戏隔离依赖桌面游戏进程/日志监视。
+#[cfg(not(target_os = "android"))]
 #[tauri::command]
 #[specta::specta]
 pub async fn app__game_isolation_set(
@@ -53,6 +58,8 @@ pub async fn app__runtime_group_instances_refresh(
     Ok(())
 }
 
+// 桌面专属：Discord Rich Presence 只在桌面宿主运行。
+#[cfg(not(target_os = "android"))]
 #[tauri::command(async)]
 #[specta::specta]
 pub fn app__runtime_discord_reconcile_request(state: State<'_, AppState>) -> u64 {

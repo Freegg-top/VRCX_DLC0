@@ -1,4 +1,5 @@
 import {
+    CheckCheckIcon,
     ChevronRightIcon,
     PencilIcon,
     PinOffIcon,
@@ -11,6 +12,7 @@ import { NavLink } from 'react-router';
 import { ShortcutKey } from '@/components/keyboard/ShortcutHintPanel';
 import { cn } from '@/lib/utils';
 import { useNavigationCacheStore } from '@/state/navigationCacheStore';
+import { useVrcNotificationStore } from '@/state/vrcNotificationStore';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -43,15 +45,18 @@ import {
     isEntryActive,
     isEntryNotified,
     isNavItemNotified,
+    isNotificationEntry,
     isToolEntry,
     labelForEntry
 } from './AppNavMenuUtils';
+import { NavNotificationReadAction } from './NavNotificationReadAction';
 import type { NavEntryHandler, NavMenuActionHandlers } from './types';
 
 function CollapsedFolderDropdownEntry({
     entry,
     isNotified,
     onSelect,
+    onMarkAllRead,
     onEditDashboard,
     onDeleteDashboard,
     onUnpinTool
@@ -59,6 +64,7 @@ function CollapsedFolderDropdownEntry({
     entry: NavMenuItem;
     isNotified: boolean;
     onSelect: NavEntryHandler;
+    onMarkAllRead: () => void | Promise<void>;
     onEditDashboard: NavEntryHandler;
     onDeleteDashboard: NavEntryHandler;
     onUnpinTool: NavEntryHandler;
@@ -66,18 +72,40 @@ function CollapsedFolderDropdownEntry({
     const { t } = useTranslation();
     const isDashboard = isDashboardEntry(entry);
     const isTool = isToolEntry(entry);
+    const isMarkingAllRead = useVrcNotificationStore(
+        (state) => state.markAllSeenProgress !== null
+    );
     if (!isDashboard && !isTool) {
         return (
-            <DropdownMenuGroup>
-                <DropdownMenuItem
-                    onClick={() => {
-                        onSelect(entry);
-                    }}
-                >
-                    <NotifiedNavIcon entry={entry} isNotified={isNotified} />
-                    <span>{labelForEntry(entry, t)}</span>
-                </DropdownMenuItem>
-            </DropdownMenuGroup>
+            <>
+                <DropdownMenuGroup>
+                    <DropdownMenuItem
+                        onClick={() => {
+                            onSelect(entry);
+                        }}
+                    >
+                        <NotifiedNavIcon
+                            entry={entry}
+                            isNotified={isNotified}
+                        />
+                        <span>{labelForEntry(entry, t)}</span>
+                    </DropdownMenuItem>
+                </DropdownMenuGroup>
+                {/* 折叠态下通知项同样给出不需要右键的「全部已读」 */}
+                {isNotificationEntry(entry) ? (
+                    <DropdownMenuGroup>
+                        <DropdownMenuItem
+                            disabled={isMarkingAllRead}
+                            onClick={() => {
+                                onMarkAllRead();
+                            }}
+                        >
+                            <CheckCheckIcon />
+                            {t('nav_menu.mark_all_read')}
+                        </DropdownMenuItem>
+                    </DropdownMenuGroup>
+                ) : null}
+            </>
         );
     }
 
@@ -241,6 +269,7 @@ const NavMenuFolderItem = memo(function NavMenuFolderItem({
                                         notifiedKeys
                                     )}
                                     onSelect={onSelect}
+                                    onMarkAllRead={onMarkAllRead}
                                     onEditDashboard={onEditDashboard}
                                     onDeleteDashboard={onDeleteDashboard}
                                     onUnpinTool={onUnpinTool}
@@ -311,7 +340,10 @@ const NavMenuFolderItem = memo(function NavMenuFolderItem({
                                             type="button"
                                             className={cn(
                                                 (isDashboardEntry(entry) ||
-                                                    isToolEntry(entry)) &&
+                                                    isToolEntry(entry) ||
+                                                    isNotificationEntry(
+                                                        entry
+                                                    )) &&
                                                     'pr-8',
                                                 showShortcut && 'pr-8',
                                                 navMenuLucideClassName
@@ -336,6 +368,13 @@ const NavMenuFolderItem = memo(function NavMenuFolderItem({
                                                 {labelForEntry(entry, t)}
                                             </span>
                                         </SidebarMenuSubButton>
+                                        {isNotificationEntry(entry) ? (
+                                            <NavNotificationReadAction
+                                                compact
+                                                shifted={showShortcut}
+                                                onMarkAllRead={onMarkAllRead}
+                                            />
+                                        ) : null}
                                         {showShortcut ? (
                                             <ShortcutKey
                                                 keys={String(shortcutPosition)}
@@ -388,6 +427,9 @@ const NavMenuEntryItem = memo(function NavMenuEntryItem({
 }) {
     const { t } = useTranslation();
     const itemPath = getPathForNavEntry(item);
+    // 通知入口是普通功能页（点击后中间区域显示消息条目），和其它条目一样走
+    // NavLink 跳路由。2026-12-14 用户定案：左侧入口不开右侧通知中心浮层。
+    const usesLink = Boolean(itemPath);
     const shortcutPosition = shortcutPositionByIndex.get(item.index);
     const showShortcut = shortcutHintsVisible && shortcutPosition !== undefined;
 
@@ -403,7 +445,8 @@ const NavMenuEntryItem = memo(function NavMenuEntryItem({
         >
             <SidebarMenuItem>
                 <SidebarMenuButton
-                    render={itemPath ? <NavLink to={itemPath} /> : undefined}
+                    type={usesLink ? undefined : 'button'}
+                    render={usesLink ? <NavLink to={itemPath} /> : undefined}
                     isActive={isActive}
                     tooltip={labelForEntry(item, t)}
                     className={cn(
@@ -412,7 +455,7 @@ const NavMenuEntryItem = memo(function NavMenuEntryItem({
                         showShortcut && 'pr-8'
                     )}
                     onClick={
-                        itemPath
+                        usesLink
                             ? undefined
                             : () => {
                                   onSelect(item);
@@ -425,6 +468,13 @@ const NavMenuEntryItem = memo(function NavMenuEntryItem({
                     />
                     <span>{labelForEntry(item, t)}</span>
                 </SidebarMenuButton>
+                {/* 通知项：不需要右键的可见「全部已读」 */}
+                {isNotificationEntry(item) ? (
+                    <NavNotificationReadAction
+                        shifted={showShortcut}
+                        onMarkAllRead={onMarkAllRead}
+                    />
+                ) : null}
                 {showShortcut ? (
                     <SidebarMenuBadge className="p-0">
                         <ShortcutKey keys={String(shortcutPosition)} />

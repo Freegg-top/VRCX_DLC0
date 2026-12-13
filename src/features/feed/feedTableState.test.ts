@@ -98,8 +98,8 @@ describe('feed table state helpers', () => {
             'expander',
             'owner',
             'created_at',
-            'displayName',
             'type',
+            'displayName',
             'detail'
         ]);
     });

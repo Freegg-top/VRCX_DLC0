@@ -339,6 +339,47 @@ describe('friendsSidebarModel same-instance groups', () => {
             }
         ]);
     });
+    it('puts the current instance group first even when another group is larger', () => {
+        const currentLocation = 'wrld_aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa:123';
+        const otherLocation = 'wrld_bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb:456';
+        const friendWithCurrentUser = {
+            id: 'usr_1',
+            displayName: 'With current user',
+            $presence: onlinePresence(currentLocation),
+            $location_at: 1
+        };
+        const elsewhere = ['usr_2', 'usr_3', 'usr_4'].map((id, index) => ({
+            id,
+            displayName: `Elsewhere ${index}`,
+            $presence: onlinePresence(otherLocation),
+            $location_at: 1
+        }));
+
+        // 领域函数按人数降序（3 人的组在前），这里要求「我所在的房间」稳定置顶，
+        // 其余组仍然保持人数降序。
+        expect(
+            buildSameInstanceGroups(
+                [friendWithCurrentUser, ...elsewhere],
+                {},
+                { location: currentLocation }
+            ).map((group) => ({
+                location: group.location,
+                isCurrentInstance: group.isCurrentInstance,
+                ids: group.rows.map((row) => row.id)
+            }))
+        ).toEqual([
+            {
+                location: currentLocation,
+                isCurrentInstance: true,
+                ids: ['usr_1']
+            },
+            {
+                location: otherLocation,
+                isCurrentInstance: false,
+                ids: ['usr_2', 'usr_3', 'usr_4']
+            }
+        ]);
+    });
 });
 
 describe('friendsSidebarModel status dot', () => {

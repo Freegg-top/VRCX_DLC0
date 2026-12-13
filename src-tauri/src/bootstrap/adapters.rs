@@ -22,9 +22,6 @@ use vrcx_0_application_core::{
     UpdaterDownloadOutcome, UpdaterDownloadProgress, UpdaterInstallHandle, UpdaterMetadata,
     UpdaterPort, UpdaterProgressCallback,
 };
-use vrcx_0_application_core::{
-    RuntimeTask, RuntimeTaskExecutor, RuntimeTaskHandle, TaskJoinFuture, TokioTaskHandle,
-};
 use vrcx_0_contracts::RuntimeEventPayload;
 use vrcx_0_core::{proxy::with_remote_dns, realtime::RealtimeWsStatusPayload};
 use vrcx_0_runtime_host_desktop::notification::{DesktopNotificationAction, DesktopNotifier};
@@ -334,34 +331,8 @@ impl RuntimeHostActions for TauriRuntimeHostActions {
     }
 }
 
-#[derive(Clone)]
-pub(super) struct TauriRuntimeTaskExecutor;
-
-fn block_on_task_join(future: TaskJoinFuture<'_>) -> Option<bool> {
-    block_on_runtime_task(future)
-}
-
-pub(crate) fn block_on_runtime_task<F>(future: F) -> Option<F::Output>
-where
-    F: std::future::Future,
-{
-    match tokio::runtime::Handle::try_current() {
-        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
-            Some(tokio::task::block_in_place(|| handle.block_on(future)))
-        }
-        Ok(_) => None,
-        Err(_) => Some(tauri::async_runtime::block_on(future)),
-    }
-}
-
-impl RuntimeTaskExecutor for TauriRuntimeTaskExecutor {
-    fn spawn(&self, task: RuntimeTask) -> Box<dyn RuntimeTaskHandle> {
-        Box::new(TokioTaskHandle::new(
-            tauri::async_runtime::handle().inner().spawn(task),
-            block_on_task_join,
-        ))
-    }
-}
+// `TauriRuntimeTaskExecutor` / `block_on_runtime_task` 已挪到
+// `bootstrap::task_executor`（移动端也要用，本模块整体是桌面壳）。
 
 pub(super) fn observe_tray_realtime_phase(app: &tauri::AppHandle, state: &AppState) {
     let tray_app = app.clone();

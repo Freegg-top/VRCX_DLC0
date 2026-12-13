@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use vrcx_0_application::accounts::{
-    AccountMultiAccountSettings, AccountPresence, AccountRealtimeSettings,
+    AccountMultiAccountSettings, AccountPresence, AccountRealtimeSettings, AccountSyncMode,
     SecondaryRealtimeAccountStatus, SecondaryRealtimeRuntime,
 };
 use vrcx_0_composition::Result;
@@ -38,6 +38,22 @@ impl DesktopRuntimeHostState {
         owner_user_ids: &[String],
     ) -> Result<Vec<SecondaryRealtimeAccountStatus>> {
         self.runtime.account_realtime_statuses(owner_user_ids)
+    }
+
+    /// 单账号同步档位（实时 / 仅轮询 / 停用）——移动端三档开关用。
+    pub fn account_sync_mode(&self, owner_user_id: &str) -> Result<AccountSyncMode> {
+        self.runtime.account_sync_mode(owner_user_id)
+    }
+
+    /// 写单账号同步档位；停用正在提供内部会话的账号时会触发静默轮换。
+    pub async fn set_account_sync_mode(
+        &self,
+        owner_user_id: &str,
+        mode: AccountSyncMode,
+    ) -> Result<AccountSyncMode> {
+        self.runtime
+            .set_account_sync_mode(owner_user_id, mode)
+            .await
     }
 
     /// 每个已保存账号的实时在场快照（多账号聚合卡）。

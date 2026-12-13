@@ -297,7 +297,11 @@ fn desktop_shows_only_friend_icons_while_external_overlays_fall_back_to_the_noti
         xs: true,
         ..NotificationDeliveryPlan::default()
     };
-    let preferences = NotificationDeliveryPreferences::default();
+    let preferences = NotificationDeliveryPreferences {
+        // 图片通知默认关闭，这里显式打开以覆盖「外部叠加回落到通知图」的分支。
+        image_notifications: true,
+        ..NotificationDeliveryPreferences::default()
+    };
     let friend = "https://api.example.test/api/1/image/file_0123abcd/4/128".to_string();
     let thumbnail = "https://assets.example.test/video.png";
 

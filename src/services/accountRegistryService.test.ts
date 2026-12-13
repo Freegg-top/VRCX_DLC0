@@ -69,11 +69,13 @@ import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSecondaryFriendRosterStore } from '@/state/secondaryFriendRosterStore';
+import { useVrcNotificationStore } from '@/state/vrcNotificationStore';
 
 import * as accountRegistryService from './accountRegistryService';
 import {
     loadAccountRegistry,
     loadFriendRosterIndex,
+    refreshAccountCounts,
     refreshAccountSyncStates,
     reloadAccountRegistry,
     removeAccountFromList,
@@ -937,5 +939,201 @@ describe('removed accounts', () => {
         expect(
             'logoutAccountKeepingCredentials' in accountRegistryService
         ).toBe(false);
+    });
+});
+
+describe('数据量摘要刷新（未读 / feed / 好友）', () => {
+    beforeEach(async () => {
+        vi.clearAllMocks();
+        configValues.clear();
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountScopeStore.getState().restoreMergedView();
+        useFriendRosterStore.getState().resetRoster();
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
+        useAccountRealtimeStore.getState().resetAccountRealtime();
+        useVrcNotificationStore.getState().reset();
+        setCurrentUser('usr_self');
+        mocks.getString.mockImplementation(
+            async (key: string, fallback: string | null = null) =>
+                configValues.has(key) ? configValues.get(key)! : fallback
+        );
+        mocks.setMany.mockResolvedValue(undefined);
+        mocks.setString.mockResolvedValue(null);
+        mocks.appAccountFriendRosters.mockResolvedValue([]);
+        mocks.getSavedAuthSnapshot.mockResolvedValue({
+            lastUserLoggedIn: 'usr_self',
+            autoLoginStatus: 'available',
+            autoLoginReason: 'ready',
+            autoLoginDelayEnabled: false,
+            autoLoginDelaySeconds: 0,
+            savedCredentialsList: [
+                {
+                    user: {
+                        id: 'usr_self',
+                        displayName: 'Self',
+                        username: 'self',
+                        iconUrl: null
+                    },
+                    loginParams: { username: 'self' },
+                    hasLoginCredentials: true,
+                    hasCookies: true
+                },
+                {
+                    user: {
+                        id: 'usr_other',
+                        displayName: 'Other',
+                        username: 'other',
+                        iconUrl: null
+                    },
+                    loginParams: { username: 'other' },
+                    hasLoginCredentials: true,
+                    hasCookies: false
+                }
+            ]
+        });
+        mocks.appAccountOverviewList.mockResolvedValue([
+            {
+                ownerUserId: 'usr_self',
+                friendCount: 12,
+                feedCount: 340,
+                unreadNotificationCount: 3,
+                lastSyncedAt: '2026-12-09T01:00:00Z',
+                syncStatus: 'idle'
+            },
+            {
+                ownerUserId: 'usr_other',
+                friendCount: 5,
+                feedCount: 0,
+                unreadNotificationCount: 4,
+                lastSyncedAt: null,
+                syncStatus: 'idle'
+            }
+        ]);
+        await loadAccountRegistry();
+    });
+
+    it('patches the counts of every account (session account included) on poll', async () => {
+        mocks.appAccountOverviewList.mockResolvedValue([
+            {
+                ownerUserId: 'usr_self',
+                friendCount: 13,
+                feedCount: 341,
+                unreadNotificationCount: 0,
+                lastSyncedAt: '2026-12-09T01:00:00Z',
+                syncStatus: 'idle'
+            },
+            {
+                ownerUserId: 'usr_other',
+                friendCount: 6,
+                feedCount: 2,
+                unreadNotificationCount: 1,
+                lastSyncedAt: null,
+                syncStatus: 'idle'
+            }
+        ]);
+
+        await refreshAccountSyncStates();
+
+        const { accountsById } = useAccountRegistryStore.getState();
+        expect(accountsById.usr_self).toMatchObject({
+            friendCount: 13,
+            feedCount: 341,
+            unreadNotificationCount: 0,
+            // 当前会话账号不参与温备：会话态保持 active。
+            session: 'active'
+        });
+        expect(accountsById.usr_other).toMatchObject({
+            friendCount: 6,
+            feedCount: 2,
+            unreadNotificationCount: 1
+        });
+        // 后端未读镜像同步给通知 store（「全部已读」按钮可用性与卡片数字同源）。
+        expect(useVrcNotificationStore.getState()).toMatchObject({
+            backendUnreadByOwner: { usr_self: 0, usr_other: 1 },
+            backendUnreadTotal: 1
+        });
+    });
+
+    it('refreshes only the counts through the lightweight interface', async () => {
+        mocks.appAccountFriendRosters.mockClear();
+        mocks.setMany.mockClear();
+        mocks.appAccountOverviewList.mockResolvedValue([
+            {
+                ownerUserId: 'usr_self',
+                friendCount: 12,
+                feedCount: 340,
+                unreadNotificationCount: 0,
+                lastSyncedAt: '2026-12-09T01:00:00Z',
+                syncStatus: 'idle'
+            },
+            {
+                ownerUserId: 'usr_other',
+                friendCount: 5,
+                feedCount: 0,
+                unreadNotificationCount: 4,
+                lastSyncedAt: '2026-12-09T05:00:00Z',
+                syncStatus: 'syncing'
+            }
+        ]);
+        const before = useAccountRegistryStore.getState();
+
+        await refreshAccountCounts();
+
+        const after = useAccountRegistryStore.getState();
+        expect(after.accountsById.usr_self.unreadNotificationCount).toBe(0);
+        // 同步态 / 身份 / 顺序 / 名册索引都不动（已读后只对齐计数，不整表重载）。
+        expect(after.accountsById.usr_other.syncStatus).toBe('idle');
+        expect(after.accountsById.usr_other.lastSyncedAt).toBe(null);
+        expect(after.identities).toBe(before.identities);
+        expect(after.order).toBe(before.order);
+        expect(after.warmSyncRevision).toBe(before.warmSyncRevision);
+        expect(mocks.appAccountFriendRosters).not.toHaveBeenCalled();
+        expect(mocks.setMany).not.toHaveBeenCalled();
+        expect(useVrcNotificationStore.getState().backendUnreadTotal).toBe(4);
+    });
+
+    it('keeps the counts when the overview read fails', async () => {
+        const before = useAccountRegistryStore.getState().accounts;
+        mocks.appAccountOverviewList.mockRejectedValue(new Error('boom'));
+
+        await refreshAccountCounts();
+
+        expect(useAccountRegistryStore.getState().accounts).toBe(before);
+    });
+
+    it('stops skipping an account that is no longer the session account', async () => {
+        // 会话轮换：注册表里的 activeSessionUserId 还停在旧账号上，
+        // 轮询必须按最新会话判定，否则旧账号的同步态永远不更新。
+        setCurrentUser('usr_other');
+        mocks.appAccountOverviewList.mockResolvedValue([
+            {
+                ownerUserId: 'usr_self',
+                friendCount: 12,
+                feedCount: 340,
+                unreadNotificationCount: 3,
+                lastSyncedAt: '2026-12-09T02:00:00Z',
+                syncStatus: 'stale_credentials'
+            },
+            {
+                ownerUserId: 'usr_other',
+                friendCount: 5,
+                feedCount: 0,
+                unreadNotificationCount: 4,
+                lastSyncedAt: null,
+                syncStatus: 'idle'
+            }
+        ]);
+
+        await refreshAccountSyncStates();
+
+        const state = useAccountRegistryStore.getState();
+        expect(state.activeSessionUserId).toBe('usr_other');
+        expect(state.accountsById.usr_self).toMatchObject({
+            syncStatus: 'stale_credentials',
+            lastSyncedAt: '2026-12-09T02:00:00Z',
+            session: 'offline'
+        });
+        // 新会话账号照旧不参与温备。
+        expect(state.accountsById.usr_other.session).toBe('active');
     });
 });

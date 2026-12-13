@@ -87,7 +87,6 @@ const fontFamilyNames: Record<string, string> = {
 };
 
 const cjkFontPackNames: Record<string, string> = {
-    noto: 'Noto Sans CJK',
     puhuiti: 'PuHuiTi CJK'
 };
 
@@ -112,6 +111,12 @@ function getFontFamilyLabel(t: TFunction, value: string) {
 }
 
 function getCjkFontPackLabel(t: TFunction, value: string) {
+    if (value === 'noto') {
+        // noto 包现在不打包也不联网：按界面语言优选系统 CJK 字体。
+        return t(
+            'view.settings.appearance.appearance.cjk_font_pack_system_locale'
+        );
+    }
     return (
         cjkFontPackNames[value] ||
         t('view.settings.appearance.appearance.font_family_system_ui')
