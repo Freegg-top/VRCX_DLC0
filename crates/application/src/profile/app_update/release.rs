@@ -5,7 +5,7 @@ use semver::Version;
 
 use super::{
     AppUpdateCatalogAsset, AppUpdateCatalogRelease, AppUpdateChannel, AppUpdateDeliveryKind,
-    AppUpdateReleaseSnapshot,
+    AppUpdateReleaseSnapshot, AppUpdateSource,
 };
 
 const PREVIEW_LABELS: [&str; 2] = ["preview", "test"];
@@ -14,6 +14,9 @@ const MAX_MAJOR_VERSION: u32 = 99;
 const MAX_MINOR_VERSION: u32 = 999;
 const MAX_PATCH_VERSION: u32 = 999;
 const MAX_BETA_VERSION: u64 = 999_999;
+
+/// 我们自己的发行仓库：GitHub 渠道的清单地址由它拼出来。
+const GITHUB_REPOSITORY: &str = "Freegg-top/VRCX_DLC0";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct ParsedReleaseVersion {
@@ -162,7 +165,12 @@ fn manifest_asset_name_for_target(target: &str) -> Option<&'static str> {
     }
 }
 
-fn resolve_manifest_asset(assets: &[AppUpdateCatalogAsset], target: &str) -> Option<String> {
+/// 目录条目里清单资产的 URL —— 对 `S3` 目录来说就是 `s3.freegg.top` 上的镜像清单，
+/// 对 GitHub 目录来说就是发行页上的那份清单。
+fn resolve_catalog_manifest_asset(
+    assets: &[AppUpdateCatalogAsset],
+    target: &str,
+) -> Option<String> {
     let manifest_name = manifest_asset_name_for_target(target)?;
     assets
         .iter()
@@ -174,31 +182,138 @@ fn resolve_manifest_asset(assets: &[AppUpdateCatalogAsset], target: &str) -> Opt
         .filter(|url| !url.trim().is_empty())
 }
 
+/// 目录条目里「不是清单」的那个资产就是安装包（镜像目录按「安装包 + 清单」列出资产，
+/// GitHub 目录同理）。拿它的 `size` 给前端显示；缺省或非正数时返回 `None`。
+fn resolve_installer_size(assets: &[AppUpdateCatalogAsset], target: &str) -> Option<i64> {
+    let manifest_name = manifest_asset_name_for_target(target)?;
+    assets.iter().find_map(|asset| {
+        if asset.state.as_deref() != Some("uploaded") {
+            return None;
+        }
+        let name = asset.name.as_deref()?.trim();
+        if name.is_empty() || name == manifest_name {
+            return None;
+        }
+        asset.size.filter(|size| *size > 0)
+    })
+}
+
+/// 发行标签只允许出现在 URL 路径里安全的一段（目录来自网络，不能信任）。
+fn safe_release_tag(tag_name: &str) -> Option<&str> {
+    let tag = tag_name.trim();
+    if tag.is_empty() || tag.len() > 128 {
+        return None;
+    }
+    let mut chars = tag.chars();
+    let first = chars.next()?;
+    if !first.is_ascii_alphanumeric() {
+        return None;
+    }
+    tag.chars()
+        .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
+        .then_some(tag)
+}
+
+/// GitHub 发行页上的清单地址：`releases/download/<tag>/<manifest>`。
+///
+/// tag 原样使用（旧发行版的标签带 `-dlc0` 后缀，不做改写）；拼出来的地址仍然要过
+/// `host_desktop::updater_policy` 的更新器白名单。
+fn github_manifest_url(tag_name: &str, target: &str) -> Option<String> {
+    let asset_name = manifest_asset_name_for_target(target)?;
+    let tag = safe_release_tag(tag_name)?;
+    Some(format!(
+        "https://github.com/{GITHUB_REPOSITORY}/releases/download/{tag}/{asset_name}"
+    ))
+}
+
+/// 按 `updateSource` 选这次更新该用哪份清单，并给出另一条渠道的清单地址
+/// （前端切源时不必重新拉目录）。
+///
+/// - 目录来自 GitHub（服务器目录失败/没有可安装版本时的回退）：没有镜像清单，
+///   直接用 GitHub 那份，`source` 报 `github`。
+/// - 目录来自服务器、`updateSource = s3`：用镜像清单，GitHub 那份作为备选。
+/// - 目录来自服务器、`updateSource = github`：用 GitHub 发行页的清单，镜像那份作为备选
+///   （目录条目缺 tag 时退回镜像清单）。
+fn choose_manifest_urls(
+    catalog_source: AppUpdateSource,
+    preferred_source: AppUpdateSource,
+    catalog_manifest_url: String,
+    github_manifest_url: Option<String>,
+) -> (String, String, AppUpdateSource) {
+    match catalog_source {
+        AppUpdateSource::Github => {
+            let manifest_url = github_manifest_url.unwrap_or(catalog_manifest_url);
+            (manifest_url, String::new(), AppUpdateSource::Github)
+        }
+        AppUpdateSource::S3 => match preferred_source {
+            AppUpdateSource::Github => match github_manifest_url {
+                Some(github_manifest_url) => (
+                    github_manifest_url,
+                    catalog_manifest_url,
+                    AppUpdateSource::Github,
+                ),
+                None => (catalog_manifest_url, String::new(), AppUpdateSource::S3),
+            },
+            AppUpdateSource::S3 => (
+                catalog_manifest_url,
+                github_manifest_url.unwrap_or_default(),
+                AppUpdateSource::S3,
+            ),
+        },
+    }
+}
+
 pub(super) fn normalize_release(
     release: &AppUpdateCatalogRelease,
     target: Option<&str>,
     require_installer_asset: bool,
+    catalog_source: AppUpdateSource,
+    preferred_source: AppUpdateSource,
 ) -> Option<AppUpdateReleaseSnapshot> {
     let tag_name = release.tag_name.clone().unwrap_or_default();
     let parsed = parse_release_version(&tag_name)?;
     if release.prerelease != (parsed.channel == AppUpdateChannel::Beta) {
         return None;
     }
-    let manifest = target.and_then(|target| {
-        resolve_manifest_asset(&release.assets, target).map(|url| (url, target.to_string()))
+    let catalog_manifest = target.and_then(|target| {
+        resolve_catalog_manifest_asset(&release.assets, target).map(|url| (url, target.to_string()))
     });
-    if require_installer_asset && manifest.is_none() {
+    if require_installer_asset && catalog_manifest.is_none() {
         return None;
     }
-    let (manifest_url, resolved_target, updater_type) = match manifest {
-        Some((url, target)) => (url, target, AppUpdateDeliveryKind::Tauri),
-        None => (String::new(), String::new(), AppUpdateDeliveryKind::Manual),
-    };
+    let (manifest_url, alternate_manifest_url, resolved_target, updater_type, source) =
+        match catalog_manifest {
+            Some((catalog_manifest_url, resolved_target)) => {
+                let github_url = github_manifest_url(&tag_name, &resolved_target);
+                let (manifest_url, alternate_manifest_url, source) = choose_manifest_urls(
+                    catalog_source,
+                    preferred_source,
+                    catalog_manifest_url,
+                    github_url,
+                );
+                (
+                    manifest_url,
+                    alternate_manifest_url,
+                    resolved_target,
+                    AppUpdateDeliveryKind::Tauri,
+                    source,
+                )
+            }
+            None => (
+                String::new(),
+                String::new(),
+                String::new(),
+                AppUpdateDeliveryKind::Manual,
+                catalog_source,
+            ),
+        };
     let display_name = release
         .name
         .clone()
         .filter(|name| !name.trim().is_empty())
         .unwrap_or_else(|| format!("VRCX_DLC0 {}", parsed.canonical_version));
+    let installer_size_bytes =
+        target.and_then(|target| resolve_installer_size(&release.assets, target));
 
     Some(AppUpdateReleaseSnapshot {
         display_name,
@@ -210,7 +325,10 @@ pub(super) fn normalize_release(
         display_version: parsed.canonical_version,
         channel: parsed.channel,
         manifest_url,
+        alternate_manifest_url,
         target: resolved_target,
+        installer_size_bytes,
         updater_type,
+        source,
     })
 }

@@ -216,7 +216,7 @@ export const settingsZhCN = {
         // 代理
         proxy_title: '显式代理',
         proxy_desc:
-            '安卓没有注册表系统代理。使用 VPN 的用户两套网络栈一致，不需要在这里配置。',
+            '手机系统里设置的 HTTP 代理（Wi-Fi → 代理）应用会自动使用；使用 VPN 的用户两套网络栈一致，也不需要在这里配置。这里只用于应用内单独指定一个代理。',
         proxy_enabled: '启用代理',
         proxy_address: '代理地址',
         proxy_address_placeholder: '127.0.0.1:7890',
@@ -609,7 +609,7 @@ export const settingsEn = {
         // Proxy
         proxy_title: 'Explicit proxy',
         proxy_desc:
-            'Android has no registry system proxy. VPN users get the same network stack in both layers and do not need this.',
+            'The app automatically uses the HTTP proxy set in the phone system settings (Wi-Fi → Proxy). VPN users get the same network stack in both layers and do not need this either. Use this only to route the app through a specific proxy.',
         proxy_enabled: 'Enable proxy',
         proxy_address: 'Proxy address',
         proxy_address_placeholder: '127.0.0.1:7890',

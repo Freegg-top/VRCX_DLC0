@@ -1,7 +1,7 @@
 use serde_json::{Map, Value};
 use vrcx_0_core::derived_keys;
 use vrcx_0_core::json::JsonExt;
-use vrcx_0_core::presence::is_offline_location_proof;
+use vrcx_0_core::presence::{is_offline_location_proof, PresenceView};
 use vrcx_0_core::text::first_owned;
 
 use crate::realtime::runtime_types::PENDING_OFFLINE_DELAY_MS;
@@ -186,7 +186,13 @@ pub(super) fn apply_current_user_patch(
     let mut snapshot_map = snapshot.to_map();
     state.sequence = state.sequence.saturating_add(1);
     state.snapshot = snapshot;
-    insert_presence(state, game, &mut projection_patch, &mut snapshot_map);
+    insert_presence(
+        state,
+        game,
+        now.timestamp_ms,
+        &mut projection_patch,
+        &mut snapshot_map,
+    );
     Some(RealtimeCurrentUserOutput {
         owner_user_id: OwnerId::new(state.current_user_id.clone()),
         projection: RealtimeCurrentUserProjection {
@@ -203,10 +209,24 @@ pub(super) fn apply_current_user_patch(
 pub(super) fn insert_presence(
     state: &mut RealtimeCurrentUserState,
     game: &LocalGameContextSnapshot,
+    now_ms: i64,
     projection_patch: &mut Map<String, Value>,
     snapshot_map: &mut Map<String, Value>,
 ) {
-    let presence = current_user_presence(state, game);
+    let mut presence = current_user_presence(state, game);
+    match &mut presence {
+        PresenceView::Online {
+            online_since_ms, ..
+        } => {
+            // 本次会话首次确认在线：记到此刻，之后换位置 / 恢复待定离线都不再改。
+            *online_since_ms = Some(*state.online_since_ms.get_or_insert(now_ms));
+        }
+        // 真的离开在线段（Active / Offline）就结束这次会话，下次上线重新计时。
+        PresenceView::Active { .. } | PresenceView::Offline => {
+            state.online_since_ms = None;
+        }
+        PresenceView::PendingOffline { .. } => {}
+    }
     let value = serde_json::to_value(&presence).expect("PresenceView serializes to JSON");
     projection_patch.insert(derived_keys::PRESENCE.into(), value.clone());
     snapshot_map.insert(derived_keys::PRESENCE.into(), value);

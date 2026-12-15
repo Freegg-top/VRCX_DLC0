@@ -16,6 +16,12 @@ pub(super) struct RealtimeCurrentUserState {
     pub(super) remote_location_from_local_game: bool,
     pub(super) remote_game_log_interval: Option<RemoteGameLogInterval>,
     pub(super) presence: Option<PresenceView>,
+    /// 本次会话首次确认在线的时刻（epoch 毫秒），由
+    /// [`super::patch::insert_presence`] 在真的投影出 `Online` 时写入。
+    ///
+    /// 只在自账号确实在线时记录：离线 / Active 会清空，再上线重新计时；
+    /// 从不用「现在」给一个没有确认过在线的状态硬造起点。
+    pub(super) online_since_ms: Option<i64>,
     pub(super) avatar_wear_checkpoint_ms: i64,
 }
 

@@ -12,67 +12,78 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
-import { Badge } from '@/ui/shadcn/badge';
+import { cn } from '@/lib/utils';
 
 import type { UserRelationshipBadgeKey } from '../userRelationshipBadges';
+
+/**
+ * 语义分组：只靠字体颜色区分，没有徽标框。
+ * - quiet：好友 / 已关注（弱化灰，与上一轮属性排的弱化口径一致）
+ * - notice：需要留意的状态（好友请求 / 头像隐藏 / 关闭交互 / 聊天框静音）
+ * - negative：负面状态（已拉黑 / 已静音）
+ */
+type RelationshipTone = 'quiet' | 'notice' | 'negative';
 
 const BADGE_META: Record<
     UserRelationshipBadgeKey,
     {
         icon: LucideIcon;
         labelKey: string;
-        variant: 'secondary' | 'outline' | 'destructive';
+        tone: RelationshipTone;
     }
 > = {
     friend: {
         icon: UserCheckIcon,
         labelKey: 'dialog.user.relationship.friend',
-        variant: 'secondary'
+        tone: 'quiet'
     },
     'request-received': {
         icon: UserPlusIcon,
         labelKey: 'dialog.user.relationship.request_received',
-        variant: 'outline'
+        tone: 'notice'
     },
     'request-sent': {
         icon: SendIcon,
         labelKey: 'dialog.user.relationship.request_sent',
-        variant: 'outline'
+        tone: 'notice'
     },
     watched: {
         icon: ScanEyeIcon,
         labelKey: 'dialog.user.relationship.watched',
-        variant: 'secondary'
+        tone: 'quiet'
     },
     blocked: {
         icon: BanIcon,
         labelKey: 'dialog.user.error.blocked',
-        variant: 'destructive'
+        tone: 'negative'
     },
     muted: {
         icon: VolumeXIcon,
         labelKey: 'dialog.user.label.muted',
-        variant: 'destructive'
+        tone: 'negative'
     },
     'avatar-hidden': {
         icon: EyeOffIcon,
         labelKey: 'dialog.user.relationship.avatar_hidden',
-        variant: 'outline'
+        tone: 'notice'
     },
     'interaction-off': {
         icon: HandIcon,
         labelKey: 'dialog.user.relationship.interaction_off',
-        variant: 'outline'
+        tone: 'notice'
     },
     'chatbox-muted': {
         icon: MessageSquareXIcon,
         labelKey: 'dialog.user.relationship.chatbox_muted',
-        variant: 'outline'
+        tone: 'notice'
     }
 };
 
-const QUIET_BADGE_CLASS =
-    'text-muted-foreground gap-2 bg-transparent px-0 font-normal has-data-[icon=inline-start]:pl-0 [&>svg]:size-3.5! [&>svg]:opacity-70';
+const TONE_CLASS_NAME: Record<RelationshipTone, string> = {
+    quiet: 'text-muted-foreground',
+    notice: 'text-amber-400',
+    negative: 'text-destructive'
+};
 
 export function UserRelationshipBadges({
     badges
@@ -81,19 +92,19 @@ export function UserRelationshipBadges({
 }) {
     const { t } = useTranslation();
     return badges.map((key) => {
-        const { icon: Icon, labelKey, variant } = BADGE_META[key];
-        // friend 与 watched 使用同款弱化样式，保证两者视觉层级一致。
-        const isQuietBadge = key === 'friend' || key === 'watched';
+        const { icon: Icon, labelKey, tone } = BADGE_META[key];
         return (
-            <Badge
+            <span
                 key={key}
-                variant={variant}
                 data-relationship-badge={key}
-                className={isQuietBadge ? QUIET_BADGE_CLASS : undefined}
+                className={cn(
+                    'inline-flex min-w-0 cursor-default items-center gap-1 text-xs',
+                    TONE_CLASS_NAME[tone]
+                )}
             >
-                <Icon data-icon="inline-start" aria-hidden="true" />
+                <Icon aria-hidden="true" className="size-3.5 shrink-0" />
                 {t(labelKey)}
-            </Badge>
+            </span>
         );
     });
 }

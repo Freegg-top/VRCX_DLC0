@@ -14,7 +14,8 @@ pub(super) fn current_user_presence(
     let online = |place: Place| PresenceView::Online {
         place: PresencePlace::new(&place),
         platform: platform.clone(),
-        online_since_ms: None,
+        // 自账号本次会话的起点（首次确认在线时写入）；没确认过在线就是未知。
+        online_since_ms: state.online_since_ms,
     };
     if let LocalGameContextSnapshot::Available {
         is_game_running: true,

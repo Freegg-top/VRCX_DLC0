@@ -364,6 +364,52 @@ describe('notification view model', () => {
         );
     });
 
+    it('renders instance announcements with their own label instead of the unknown fallback', () => {
+        const view = viewModel(
+            row({
+                type: 'instance.announcement',
+                title: 'Instance Announcement',
+                message: 'Welcome to the room!',
+                imageUrl: 'file_abc',
+                senderUserId: 'usr_self',
+                senderUsername: 'bgsxbz',
+                data: {
+                    instanceLocation:
+                        'wrld_1:12305~group(grp_1)~groupAccessType(members)~region(jp)',
+                    worldId: 'wrld_1',
+                    instanceId:
+                        '12305~group(grp_1)~groupAccessType(members)~region(jp)',
+                    groupId: 'grp_1'
+                }
+            })
+        );
+
+        expect(view.template).not.toBe('fallback');
+        expect(view.typeLabelKey).toBe(
+            'view.notification.filters.instance.announcement'
+        );
+        expect(view.body).toBe('Welcome to the room!');
+    });
+
+    it('renders hype train rewards with their own label instead of the unknown fallback', () => {
+        const view = viewModel(
+            row({
+                type: 'hypetrain.reward',
+                title: 'Hype Train Reward',
+                message:
+                    'Claim your Cozy Lodge + 500 Credits from your inventory.'
+            })
+        );
+
+        expect(view.template).not.toBe('fallback');
+        expect(view.typeLabelKey).toBe(
+            'view.notification.filters.hypetrain.reward'
+        );
+        expect(view.body).toBe(
+            'Claim your Cozy Lodge + 500 Credits from your inventory.'
+        );
+    });
+
     it('falls back to a system actor for empty or unknown types', () => {
         const empty = viewModel(row({ type: '', message: '', title: '' }), {
             unknownLabel: 'Unknown notification'

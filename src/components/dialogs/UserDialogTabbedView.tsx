@@ -38,7 +38,10 @@ import {
     EntityDialogTwoColumnLayout
 } from './EntityDialogScaffold';
 import { UserDialogHeaderSection } from './user-dialog/components/UserDialogHeaderSection';
+import { UserDialogProfileBackgroundProvider } from './user-dialog/components/UserDialogInfoCard';
+import { UserDialogProfileBackgroundLayer } from './user-dialog/components/UserDialogProfileBackgroundLayer';
 import { UserDialogProfileEditPanel } from './user-dialog/components/UserDialogProfileEditPanel';
+import { MemoUserDialogRailCards } from './user-dialog/components/UserDialogRailCards';
 import { UserDialogTabsSection } from './user-dialog/components/UserDialogTabsSection';
 import type {
     resolveFriendRequestState,
@@ -68,6 +71,7 @@ import type {
     ModerationState
 } from './user-dialog/useUserDialogModerationState';
 import { useUserDialogProfileAppearance } from './user-dialog/useUserDialogProfileAppearance';
+import { useUserDialogProfileBackground } from './user-dialog/useUserDialogProfileBackground';
 import { useUserDialogProfileDecorations } from './user-dialog/useUserDialogProfileDecorations';
 import type { UserDialogProfileRecord } from './user-dialog/useUserDialogProfileResource';
 import { useUserDialogTabbedRuntimeState } from './user-dialog/useUserDialogRuntimeState';
@@ -263,6 +267,11 @@ export function UserDialogTabbedView({
         }))
     );
     const [selfPanel, setSelfPanel] = useState<SelfPanel>('');
+    // 个性资料装扮背景铺满整张资料页（左栏 + 右栏内容区）；开关与左栏资料头卡片共用同一份结果。
+    const profilePageBackgroundStyle = useUserDialogProfileBackground(
+        profile,
+        appearanceVisibility.profileBackground
+    );
     const activeSelfPanel: SelfPanel = relationship.isCurrentUser
         ? selfPanel
         : '';
@@ -491,6 +500,10 @@ export function UserDialogTabbedView({
         mutualFriendCount,
         friendNumber,
         estimatedOnlineDurationMs,
+        isOnline,
+        offlineDurationMs,
+        onlineDurationMs,
+        onlineSinceMs,
         presenceActivityAt,
         friendedAt,
         relationshipHistory
@@ -780,11 +793,13 @@ export function UserDialogTabbedView({
         onEditMemo,
         onEditSelfProfileDetails: openSelfProfileEditor,
         onBackToInfo: backToInfo,
+        onCopyUserId: headerCommands.onCopyUserId,
+        onCopyUserUrl: headerCommands.onCopyUserUrl,
         onOpenFeed: openFeed,
         onOpenInstanceHistory: openInstanceHistory,
+        onOpenUserUrl: headerCommands.onOpenUserUrl,
         onPreviousInstancesChange,
         onRefreshLocation,
-        openGroupDialog,
         setGroupSort,
         setMutualSort,
         setSearch
@@ -796,7 +811,6 @@ export function UserDialogTabbedView({
             tabs
         },
         info: {
-            currentAvatarDisplayName,
             hideUserMemos,
             hideUserNotes,
             isCurrentUser,
@@ -805,15 +819,19 @@ export function UserDialogTabbedView({
             memo,
             friendedAt,
             relationshipHistory,
+            isOnline,
+            offlineDurationMs,
+            onlineDurationMs,
+            onlineSinceMs,
             presenceActivityAt,
             profile,
-            representedGroup,
-            representedGroupStatus,
             userJoinCount,
             userTimeSpent,
+            userUrl,
             visibleHomeLocationTarget
         },
         presence: {
+            presenceLocation,
             visiblePresenceLocation,
             locationInstance,
             locationOwnerId,
@@ -875,38 +893,68 @@ export function UserDialogTabbedView({
 
     return (
         <EntityDialogScaffold className="gap-3">
-            <EntityDialogTwoColumnLayout
-                rail={
-                    <MemoUserDialogHeaderSection
-                        headerModel={headerModel}
-                        headerCommands={headerCommands}
-                    />
-                }
+            {/* 背景层只属于用户资料页：共享的两列布局本身不改。 */}
+            {/* 背景层自己会 portal 到对话框内容元素里（铺满整个资料框）；这层隔离容器留给兜底 */}
+            {/* （找不到对话框内容元素时背景层退回渲染在这里），以及有背景时的卡片底色上下文。 */}
+            {/* 有背景时卡片底色按老版 --profile-card 口径调到 80%，没有背景时保持 40%。 */}
+            <UserDialogProfileBackgroundProvider
+                active={Boolean(profilePageBackgroundStyle)}
             >
-                {activeSelfPanel === 'profile-edit' ? (
-                    <UserDialogProfileEditPanel
-                        profile={profile}
-                        isVrcPlus={isLocalUserVrcPlusSupporter}
-                        busy={actionStatus !== 'idle'}
-                        details={selfProfileDetails}
-                        decorations={profileDecorations}
-                        statusDotClassName={statusDotClassName}
-                        statusText={
-                            normalizedText(profile.statusDescription) ||
-                            statusStateText
+                <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
+                    <UserDialogProfileBackgroundLayer
+                        style={profilePageBackgroundStyle}
+                    />
+                    <EntityDialogTwoColumnLayout
+                        railWidth="19.25rem"
+                        rail={
+                            <>
+                                <MemoUserDialogHeaderSection
+                                    headerModel={headerModel}
+                                    headerCommands={headerCommands}
+                                />
+                                <MemoUserDialogRailCards
+                                    profile={profile}
+                                    profileId={profile.id}
+                                    currentAvatarDisplayName={
+                                        currentAvatarDisplayName
+                                    }
+                                    isCurrentUser={isCurrentUser}
+                                    onOpenImagePreview={openImagePreview}
+                                    representedGroup={representedGroup}
+                                    representedGroupStatus={
+                                        representedGroupStatus
+                                    }
+                                    openGroupDialog={openGroupDialog}
+                                />
+                            </>
                         }
-                        onBack={() => setSelfPanel('')}
-                        onEditStatus={onEditSelfStatus}
-                        onSetMediaFile={onSetSelfProfileMediaField}
-                        onSetBannerColor={onSetSelfBannerColor}
-                    />
-                ) : (
-                    <MemoUserDialogTabsSection
-                        tabsModel={tabsModel}
-                        tabsCommands={tabsCommands}
-                    />
-                )}
-            </EntityDialogTwoColumnLayout>
+                    >
+                        {activeSelfPanel === 'profile-edit' ? (
+                            <UserDialogProfileEditPanel
+                                profile={profile}
+                                isVrcPlus={isLocalUserVrcPlusSupporter}
+                                busy={actionStatus !== 'idle'}
+                                details={selfProfileDetails}
+                                decorations={profileDecorations}
+                                statusDotClassName={statusDotClassName}
+                                statusText={
+                                    normalizedText(profile.statusDescription) ||
+                                    statusStateText
+                                }
+                                onBack={() => setSelfPanel('')}
+                                onEditStatus={onEditSelfStatus}
+                                onSetMediaFile={onSetSelfProfileMediaField}
+                                onSetBannerColor={onSetSelfBannerColor}
+                            />
+                        ) : (
+                            <MemoUserDialogTabsSection
+                                tabsModel={tabsModel}
+                                tabsCommands={tabsCommands}
+                            />
+                        )}
+                    </EntityDialogTwoColumnLayout>
+                </div>
+            </UserDialogProfileBackgroundProvider>
         </EntityDialogScaffold>
     );
 }

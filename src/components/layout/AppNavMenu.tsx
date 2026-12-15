@@ -1,10 +1,4 @@
-import {
-    PanelLeftIcon,
-    PanelLeftOpenIcon,
-    PinIcon,
-    PinOffIcon,
-    SettingsIcon
-} from 'lucide-react';
+import { PanelLeftIcon, SettingsIcon } from 'lucide-react';
 import {
     useContext,
     useEffect,
@@ -509,7 +503,6 @@ export function AppNavMenu({ isCollapsed }: { isCollapsed: boolean }) {
     );
     // 简洁模式：导航项过滤在渲染层叠加（navMenuModel），这里只负责把开关传进去。
     const simpleMode = usePreferencesStore((state) => state.simpleMode);
-    const navPeekOnHover = usePreferencesStore((state) => state.navPeekOnHover);
     const {
         defaultNavLayout,
         menuItems,
@@ -658,20 +651,10 @@ export function AppNavMenu({ isCollapsed }: { isCollapsed: boolean }) {
             label: t('nav_tooltip.settings')
         },
         {
-            icon: navPeekOnHover ? (
-                sidebarOpen ? (
-                    <PinOffIcon />
-                ) : (
-                    <PinIcon />
-                )
-            ) : sidebarOpen ? (
-                <PanelLeftIcon />
-            ) : (
-                <PanelLeftOpenIcon />
-            ),
+            icon: <PanelLeftIcon />,
             id: 'nav-toggle',
             keys: 'B',
-            label: t(navToggleLabelKey(sidebarOpen, navPeekOnHover))
+            label: t(navToggleLabelKey(sidebarOpen))
         }
     ];
 
@@ -767,7 +750,6 @@ export function AppNavMenu({ isCollapsed }: { isCollapsed: boolean }) {
 
             <AppNavFooter
                 sidebarOpen={sidebarOpen}
-                pinToggle={navPeekOnHover}
                 settingsActive={location.pathname === routePathByName.settings}
                 shortcutHintsVisible={shortcutHintsVisible && !isCollapsed}
                 onNavigateSettings={() => navigate(routePathByName.settings)}

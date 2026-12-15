@@ -1,7 +1,18 @@
 // @vitest-environment jsdom
 
-import { renderHook, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { PresenceView } from '@/domain/friends/presence';
+import type { FriendRecord, FriendRosterById } from '@/domain/friends/types';
+import type { AccountRecord } from '@/shared/accounts/identity';
+import { useAccountRealtimeStore } from '@/state/accountRealtimeStore';
+import { useAccountRegistryStore } from '@/state/accountRegistryStore';
+import { useAccountScopeStore } from '@/state/accountScopeStore';
+import { useFriendRosterStore } from '@/state/friendRosterStore';
+import { useMultiAccountStore } from '@/state/multiAccountStore';
+import { useSecondaryFriendRosterStore } from '@/state/secondaryFriendRosterStore';
+import { offlinePresence, onlinePresence } from '@/test/presenceFixtures';
 
 const mocks = vi.hoisted(() => ({
     getFriendStatus: vi.fn(),
@@ -224,6 +235,91 @@ describe('useUserDialogProfileResource', () => {
                 })
             );
         });
+    });
+
+    it('merges the public profile background into the dialog profile', async () => {
+        mocks.getUserProfile.mockResolvedValue({
+            id: 'usr_target',
+            displayName: 'Ordinary user',
+            status: 'active'
+        });
+        // 背景字段只在 `profile/{id}` 里，`users/{id}` 的返回体没有。
+        mocks.getUserAppearanceProfile.mockResolvedValue({
+            id: 'usr_target',
+            backgroundType: 'gradient',
+            backgroundGradientTop: '5D3F86',
+            backgroundGradientBottom: '21385B'
+        });
+
+        const { result } = renderHook(() =>
+            useUserDialogProfileResource({
+                currentEndpoint: 'https://api.vrchat.cloud/api/1',
+                isTargetCurrentUser: false,
+                localSnapshot: {
+                    id: 'usr_target',
+                    displayName: 'Target'
+                },
+                normalizedUserId: 'usr_target',
+                updateEntityDialogMetadata: vi.fn()
+            })
+        );
+
+        await waitFor(() => {
+            expect(result.current.profile?.backgroundType).toBe('gradient');
+        });
+        expect(result.current.profile).toEqual(
+            expect.objectContaining({
+                displayName: 'Ordinary user',
+                status: 'active',
+                backgroundType: 'gradient',
+                backgroundGradientTop: '5D3F86',
+                backgroundGradientBottom: '21385B'
+            })
+        );
+    });
+
+    it('applies a background that resolves before the remote profile', async () => {
+        // 没有本地快照：档案先到时还没有可合并的目标记录，远端档案到了必须补上。
+        mocks.getUserAppearanceProfile.mockResolvedValue({
+            id: 'usr_target',
+            backgroundType: 'texture',
+            backgroundTextureId: 'grid'
+        });
+        let resolveUserProfile: ((value: unknown) => void) | undefined;
+        mocks.getUserProfile.mockReturnValue(
+            new Promise((resolve) => {
+                resolveUserProfile = resolve;
+            })
+        );
+
+        const { result } = renderHook(() =>
+            useUserDialogProfileResource({
+                currentEndpoint: 'https://api.vrchat.cloud/api/1',
+                isTargetCurrentUser: false,
+                localSnapshot: null,
+                normalizedUserId: 'usr_target',
+                updateEntityDialogMetadata: vi.fn()
+            })
+        );
+
+        await waitFor(() => {
+            expect(mocks.getUserAppearanceProfile).toHaveBeenCalled();
+        });
+        resolveUserProfile?.({
+            id: 'usr_target',
+            displayName: 'Remote Target'
+        });
+
+        await waitFor(() => {
+            expect(result.current.profile?.backgroundType).toBe('texture');
+        });
+        expect(result.current.profile).toEqual(
+            expect.objectContaining({
+                displayName: 'Remote Target',
+                backgroundType: 'texture',
+                backgroundTextureId: 'grid'
+            })
+        );
     });
 
     it('keeps the ordinary user ready when the appearance request fails', async () => {
@@ -597,5 +693,406 @@ describe('secondary account friend profile', () => {
                 iconFrame: 'invt_frame'
             })
         );
+    });
+});
+
+describe('merged roster friend presence', () => {
+    const ONLINE_SINCE_MS = 1_700_000_000_000;
+
+    function accountRecord(userId: string): AccountRecord {
+        return {
+            userId,
+            displayName: userId,
+            username: userId,
+            avatarUrl: null,
+            session: 'offline',
+            friendCount: 1,
+            feedCount: 1,
+            unreadNotificationCount: 0
+        };
+    }
+
+    function seedRegistry(userIds: string[]) {
+        useAccountRegistryStore.getState().setAccountRegistry({
+            accounts: userIds.map(accountRecord),
+            identities: [],
+            order: userIds
+        });
+    }
+
+    /** 主账号（活跃名册）里的目标好友行。 */
+    function mainFriendRow(
+        presence: PresenceView,
+        status = 'join me'
+    ): FriendRecord {
+        return {
+            id: 'usr_target',
+            displayName: 'Target',
+            username: 'target',
+            tags: [],
+            developerType: '',
+            last_platform: 'standalonewindows',
+            status,
+            $presence: presence,
+            $trustLevel: '',
+            $friendNumber: 1,
+            $trustClass: '',
+            $trustSortNum: 0,
+            $isModerator: false,
+            $isTroll: false,
+            $isProbableTroll: false,
+            $platform: 'standalonewindows'
+        };
+    }
+
+    function seedActiveRoster(friendsById: FriendRosterById) {
+        const ids = Object.keys(friendsById);
+        useFriendRosterStore.setState({
+            currentUserId: 'usr_self',
+            loadStatus: 'ready',
+            friendsById,
+            onlineIds: ids,
+            activeIds: [],
+            offlineIds: [],
+            orderedFriendIds: ids
+        });
+    }
+
+    function resetStores() {
+        useFriendRosterStore.getState().resetRoster();
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountScopeStore.getState().restoreMergedView();
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
+        useAccountRealtimeStore.getState().resetAccountRealtime();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
+    }
+
+    function renderTargetDialog(
+        overrides: {
+            currentUserSnapshot?: Record<string, unknown> | null;
+            isFriend?: boolean;
+            isTargetCurrentUser?: boolean;
+            localSnapshot?: unknown;
+        } = {}
+    ) {
+        const {
+            currentUserSnapshot = null,
+            isFriend = false,
+            isTargetCurrentUser = false,
+            localSnapshot = { id: 'usr_target', displayName: 'Target' }
+        } = overrides;
+        return renderHook(() =>
+            useUserDialogProfileResource({
+                currentEndpoint: 'https://api.vrchat.cloud/api/1',
+                currentUserSnapshot,
+                isFriend,
+                isTargetCurrentUser,
+                localSnapshot,
+                normalizedUserId: 'usr_target',
+                updateEntityDialogMetadata: vi.fn()
+            })
+        );
+    }
+
+    function presenceOf(profile: unknown): PresenceView | undefined {
+        return (profile as { $presence?: PresenceView } | null)?.$presence;
+    }
+
+    beforeEach(() => {
+        resetStores();
+        mocks.getFriendStatus.mockReset();
+        mocks.getFriendStatus.mockResolvedValue({
+            incomingRequest: false,
+            isFriend: false,
+            outgoingRequest: false
+        });
+        mocks.getUserAppearanceProfile.mockReset();
+        mocks.getUserAppearanceProfile.mockResolvedValue({
+            id: 'usr_target'
+        });
+        mocks.getUserProfile.mockReset();
+        mocks.getUserProfile.mockResolvedValue({
+            id: 'usr_target',
+            displayName: 'Target'
+        });
+    });
+
+    afterEach(() => {
+        cleanup();
+        resetStores();
+    });
+
+    it('gives a friend only a secondary account owns the merged row presence and online start', async () => {
+        seedRegistry(['usr_self', 'usr_other']);
+        // 副账号通道的实时补丁：主账号名册里根本没有这一行。
+        useSecondaryFriendRosterStore.getState().applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_target',
+                    record: { displayName: 'Target' },
+                    presence: {
+                        rev: 1,
+                        view: onlinePresence(
+                            'wrld_other:12345',
+                            'standalonewindows',
+                            ONLINE_SINCE_MS
+                        )
+                    }
+                }
+            ],
+            1
+        );
+
+        const { result } = renderTargetDialog();
+
+        await waitFor(() => {
+            expect(result.current.loadStatus).toBe('ready');
+        });
+        const presence = presenceOf(result.current.profile);
+        expect(presence?.kind).toBe('online');
+        expect(
+            presence?.kind === 'online' ? presence.onlineSinceMs : null
+        ).toBe(ONLINE_SINCE_MS);
+        expect(
+            presence?.kind === 'online' ? presence.place.location.worldId : null
+        ).toBe('wrld_other');
+    });
+
+    it('takes the merged row for a friend both accounts own', async () => {
+        seedRegistry(['usr_self', 'usr_other']);
+        // 主账号这一行已经离线；副账号这一行在线且带本次上线起点。
+        seedActiveRoster({
+            usr_target: mainFriendRow(offlinePresence, 'join me')
+        });
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_target',
+                        displayName: 'Target',
+                        state: 'online',
+                        location: 'wrld_other:12345',
+                        onlineSinceMs: ONLINE_SINCE_MS
+                    }
+                ]
+            }
+        ]);
+
+        const { result } = renderTargetDialog({ isFriend: true });
+
+        await waitFor(() => {
+            expect(result.current.loadStatus).toBe('ready');
+        });
+        const presence = presenceOf(result.current.profile);
+        // 合流名册按在场档位决胜：在线的那一行（连同起点）透到资料卡。
+        expect(presence?.kind).toBe('online');
+        expect(
+            presence?.kind === 'online' ? presence.onlineSinceMs : null
+        ).toBe(ONLINE_SINCE_MS);
+    });
+
+    it('keeps the active roster row for a main-account friend', async () => {
+        seedRegistry(['usr_self']);
+        const row = mainFriendRow(
+            onlinePresence('wrld_main:12345', 'standalonewindows', 42),
+            'join me'
+        );
+        seedActiveRoster({ usr_target: row });
+        mocks.getUserProfile.mockResolvedValue({
+            id: 'usr_target',
+            displayName: 'Target',
+            status: 'active'
+        });
+
+        const { result } = renderTargetDialog({ isFriend: true });
+
+        await waitFor(() => {
+            expect(result.current.loadStatus).toBe('ready');
+        });
+        // 主账号好友与今天一致：在场与状态都来自实时名册。
+        expect(presenceOf(result.current.profile)).toEqual(row.$presence);
+        expect(result.current.profile?.status).toBe('join me');
+    });
+
+    it('keeps the profile background under the roster presence overlay', async () => {
+        seedRegistry(['usr_self']);
+        const row = mainFriendRow(
+            onlinePresence('wrld_main:12345', 'standalonewindows', 42),
+            'join me'
+        );
+        seedActiveRoster({ usr_target: row });
+        mocks.getUserProfile.mockResolvedValue({
+            id: 'usr_target',
+            displayName: 'Target',
+            status: 'active'
+        });
+        mocks.getUserAppearanceProfile.mockResolvedValue({
+            id: 'usr_target',
+            backgroundType: 'texture',
+            backgroundTextureId: 'moonlight'
+        });
+
+        const { result } = renderTargetDialog({ isFriend: true });
+
+        await waitFor(() => {
+            expect(result.current.profile?.backgroundType).toBe('texture');
+        });
+        // 名册行在场盖在档案上（$presence / status），背景字段不能被它冲掉。
+        expect(presenceOf(result.current.profile)).toEqual(row.$presence);
+        expect(result.current.profile?.status).toBe('join me');
+        expect(result.current.profile).toEqual(
+            expect.objectContaining({
+                backgroundType: 'texture',
+                backgroundTextureId: 'moonlight'
+            })
+        );
+    });
+
+    it('does not let a merged roster row override the current user presence', async () => {
+        seedRegistry(['usr_self', 'usr_other']);
+        useSecondaryFriendRosterStore.getState().applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_target',
+                    record: { displayName: 'Target' },
+                    presence: {
+                        rev: 1,
+                        view: onlinePresence(
+                            'wrld_other:12345',
+                            'standalonewindows',
+                            ONLINE_SINCE_MS
+                        )
+                    }
+                }
+            ],
+            1
+        );
+
+        const { result } = renderTargetDialog({
+            currentUserSnapshot: {
+                id: 'usr_target',
+                displayName: 'Target',
+                $presence: offlinePresence
+            },
+            isTargetCurrentUser: true
+        });
+
+        await waitFor(() => {
+            expect(result.current.loadStatus).toBe('ready');
+        });
+        // 自账号走它自己的 current-user presence：名册行不盖它。
+        expect(presenceOf(result.current.profile)).toEqual(offlinePresence);
+    });
+
+    it('leaves presence unknown for someone who is in no roster', async () => {
+        seedRegistry(['usr_self', 'usr_other']);
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [{ userId: 'usr_b', displayName: 'B' }]
+            }
+        ]);
+
+        const { result } = renderTargetDialog();
+
+        await waitFor(() => {
+            expect(result.current.loadStatus).toBe('ready');
+        });
+        // 合并名册与主名册都没有这一行：保持未知，不硬造在场。
+        expect(presenceOf(result.current.profile)).toBeUndefined();
+    });
+
+    it('lets the fetched profile own the status of a secondary row', async () => {
+        seedRegistry(['usr_self', 'usr_other']);
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_target',
+                        displayName: 'Target',
+                        state: 'online',
+                        location: 'wrld_other:12345',
+                        status: 'join me'
+                    }
+                ]
+            }
+        ]);
+        mocks.getUserProfile.mockResolvedValue({
+            id: 'usr_target',
+            displayName: 'Target',
+            status: 'active'
+        });
+
+        const { result } = renderTargetDialog();
+
+        await waitFor(() => {
+            expect(result.current.loadStatus).toBe('ready');
+        });
+        // 副账号行的在场盖上去（与列表一致），状态仍以按需拉到的远端为准。
+        expect(presenceOf(result.current.profile)?.kind).toBe('online');
+        expect(result.current.profile?.status).toBe('active');
+    });
+
+    it('keeps the active roster row while another account is focused', async () => {
+        seedRegistry(['usr_self', 'usr_other']);
+        const row = mainFriendRow(
+            onlinePresence('wrld_main:12345', 'standalonewindows', 42),
+            'join me'
+        );
+        seedActiveRoster({ usr_target: row });
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [{ userId: 'usr_b', displayName: 'B' }]
+            }
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_other');
+
+        const { result } = renderTargetDialog({ isFriend: true });
+
+        await waitFor(() => {
+            expect(result.current.loadStatus).toBe('ready');
+        });
+        // 聚焦副账号时合并名册只有它自己的行：主账号好友不能因此丢在场。
+        expect(presenceOf(result.current.profile)).toEqual(row.$presence);
+        expect(result.current.profile?.status).toBe('join me');
+    });
+
+    it('takes the focused account row when it owns the friend', async () => {
+        seedRegistry(['usr_self', 'usr_other']);
+        seedActiveRoster({
+            usr_target: mainFriendRow(offlinePresence, 'join me')
+        });
+        useSecondaryFriendRosterStore.getState().hydrateRosters([
+            {
+                ownerUserId: 'usr_other',
+                friends: [
+                    {
+                        userId: 'usr_target',
+                        displayName: 'Target',
+                        state: 'online',
+                        location: 'wrld_other:12345',
+                        onlineSinceMs: ONLINE_SINCE_MS
+                    }
+                ]
+            }
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_other');
+
+        const { result } = renderTargetDialog({ isFriend: true });
+
+        await waitFor(() => {
+            expect(result.current.loadStatus).toBe('ready');
+        });
+        const presence = presenceOf(result.current.profile);
+        // 聚焦视角跟侧栏一致：显示的是该账号名册里那一行。
+        expect(presence?.kind).toBe('online');
+        expect(
+            presence?.kind === 'online' ? presence.onlineSinceMs : null
+        ).toBe(ONLINE_SINCE_MS);
     });
 });

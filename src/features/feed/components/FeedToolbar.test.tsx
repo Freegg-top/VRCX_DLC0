@@ -9,7 +9,7 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createInstance } from 'i18next';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import {
     afterEach,
@@ -21,6 +21,7 @@ import {
     vi
 } from 'vitest';
 
+import type { FeedTableInstance } from '@/components/feed/feedTypes';
 import en from '@/localization/en.json';
 import {
     FEED_FILTER_OPTIONS,
@@ -31,6 +32,7 @@ import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { usePreferencesStore } from '@/state/preferencesStore';
 
 import type { FeedViewMode } from '../feedColumnsState';
+import type { FeedOwnerColumnMode } from '../feedTableState';
 import { useFeedFilters } from '../useFeedFilters';
 import { FeedToolbar } from './FeedToolbar';
 import { FeedViewModeToggle } from './FeedViewModeToggle';
@@ -95,7 +97,8 @@ beforeEach(() => {
     useFriendRosterStore.getState().resetRoster();
     usePreferencesStore.setState({
         feedHiddenUsers: [],
-        feedHiddenUsersHideAll: false
+        feedHiddenUsersHideAll: false,
+        feedPersistenceDisabled: false
     });
     preferenceMocks.addFeedHiddenUserPreference.mockClear();
     preferenceMocks.removeFeedHiddenUserPreference.mockClear();
@@ -114,12 +117,38 @@ const filterLabel = (key: FeedFilterOptionKey) =>
 const typesGroupLabel = en.view.feed.columns.types;
 const allTypesLabel = en.view.feed.toolbar.all_types;
 
-function FilterHarness({ userIds = [] }: { userIds?: string[] }) {
+type FeedToolbarColumnLayout = NonNullable<
+    ComponentProps<typeof FeedToolbar>['columnLayout']
+>;
+
+// TableColumnVisibilityMenu 只用到 getAllLeafColumns 与 options.meta；列上只用到
+// getCanHide / getIsVisible / toggleVisibility / columnDef.meta.label。
+const fakeTable = {
+    getAllLeafColumns: () => [
+        {
+            id: 'created_at',
+            columnDef: { meta: { label: 'Feed date' } },
+            getCanHide: () => true,
+            getIsVisible: () => true,
+            toggleVisibility: () => undefined
+        }
+    ],
+    options: { meta: {} }
+} as unknown as FeedTableInstance;
+
+function FilterHarness({
+    userIds = [],
+    columnLayout
+}: {
+    userIds?: string[];
+    columnLayout?: FeedToolbarColumnLayout;
+}) {
     const filters = useFeedFilters({ routeScopedUserIds: userIds });
 
     return (
         <>
             <FeedToolbar
+                columnLayout={columnLayout}
                 filterModel={filters}
                 filterCommands={{
                     onDateRangeChange: filters.setDateRange,
@@ -157,6 +186,32 @@ function renderFilters(userIds: string[] = []) {
     return render(
         <I18nextProvider i18n={i18n}>
             <FilterHarness userIds={userIds} />
+        </I18nextProvider>
+    );
+}
+
+// 带列布局（显示选项 + 来源三态）的工具栏：来源模式是受控状态，改它要走 onOwnerColumnModeChange。
+function ColumnLayoutHarness() {
+    const [ownerColumnMode, setOwnerColumnMode] =
+        useState<FeedOwnerColumnMode>('auto');
+
+    return (
+        <FilterHarness
+            columnLayout={{
+                columnOrderLocked: false,
+                columnVisibility: {},
+                table: fakeTable,
+                ownerColumnMode,
+                onOwnerColumnModeChange: setOwnerColumnMode
+            }}
+        />
+    );
+}
+
+function renderToolbarWithColumns() {
+    return render(
+        <I18nextProvider i18n={i18n}>
+            <ColumnLayoutHarness />
         </I18nextProvider>
     );
 }
@@ -533,8 +588,8 @@ describe('Feed compound search', { timeout: 10_000 }, () => {
     it('applies dates without a keyword and keeps the date trigger ahead of the friend search', async () => {
         const user = userEvent.setup();
         renderFilters();
-        // 新布局（对齐 VRCX）：日期范围挪到左侧按钮组，排在搜索框之前，
-        // 后面紧跟「仅已分组好友」星标，类型开关组夹在按钮组与搜索框之间。
+        // 新布局（对齐 VRCX）：日期范围最左，后面依次是视图切换、「仅已分组好友」
+        // 星标、排除用户，类型开关组夹在左侧按钮组与最右的搜索框之间。
         const dateTrigger = screen.getByRole('button', { name: 'Date range' });
         const star = screen.getByRole('button', {
             name: 'Grouped friends only'
@@ -554,7 +609,10 @@ describe('Feed compound search', { timeout: 10_000 }, () => {
 
         dateTrigger.focus();
         await user.tab();
-        expect(document.activeElement).toBe(star);
+        // 日期范围后面紧跟视图切换（表格 / 分栏），再后面才是星标。
+        expect(document.activeElement).toBe(
+            screen.getByRole('button', { name: 'Table' })
+        );
 
         await user.click(search);
         expect(search.getAttribute('aria-expanded')).toBe('true');
@@ -699,6 +757,124 @@ describe('Feed compound search', { timeout: 10_000 }, () => {
         expect(
             screen.getByRole('status', { name: 'Applied dates' }).textContent
         ).toBe('2026-08-10/2026-08-12');
+    });
+});
+
+describe('Feed toolbar layout', () => {
+    it('keeps every control on one row with the date range first and the search box last', () => {
+        renderToolbarWithColumns();
+
+        const dateTrigger = screen.getByRole('button', { name: 'Date range' });
+        const viewMode = screen.getByRole('button', { name: 'Table' });
+        const star = screen.getByRole('button', {
+            name: 'Grouped friends only'
+        });
+        const excludeUsers = screen.getByRole('button', {
+            name: 'Exclude users'
+        });
+        const viewOptions = screen.getByRole('button', {
+            name: 'View options'
+        });
+        const typesGroup = screen.getByRole('group', {
+            name: typesGroupLabel
+        });
+        const search = screen.getByRole('combobox');
+        const follows = (left: Element, right: Element) =>
+            Boolean(
+                left.compareDocumentPosition(right) &
+                Node.DOCUMENT_POSITION_FOLLOWING
+            );
+
+        // 日期范围（最左）→ 视图切换 → 仅已分组好友 → 排除用户 → 显示选项 →
+        // 类型筛选（中间）→ 搜索框（最右）。
+        expect(follows(dateTrigger, viewMode)).toBe(true);
+        expect(follows(viewMode, star)).toBe(true);
+        expect(follows(star, excludeUsers)).toBe(true);
+        expect(follows(excludeUsers, viewOptions)).toBe(true);
+        expect(follows(viewOptions, typesGroup)).toBe(true);
+        expect(follows(typesGroup, search)).toBe(true);
+
+        // jsdom 不做布局计算，「窄窗口下搜索框仍在第一行」只能从类名上守：
+        // 整行 flex-nowrap，类型筛选放不下时横向滚动，而不是把搜索框挤到第二行。
+        const row = search.closest('.flex-nowrap');
+        expect(row).toBeTruthy();
+        expect(row?.contains(dateTrigger)).toBe(true);
+        expect(row?.className).not.toContain('flex-wrap');
+        // 搜索框按老版 VRCX 的 flex: 0.4 与类型筛选分剩余空间；窄窗口下它的下限收窄，
+        // 把宽度让给类型筛选（类型筛选至少保住一条可横向滚动的宽度）。
+        const searchSlot = search.closest(
+            '[data-slot=input-group]'
+        )?.parentElement;
+        expect(searchSlot?.className).toContain('flex-[0.4_0.4_0%]');
+        expect(searchSlot?.className).toContain('min-w-28');
+        // 视图切换在窄容器下让位（它本来就在「显示选项」面板里）。
+        expect(viewMode.closest('.contents')?.className).toContain(
+            '@max-[520px]/feed-toolbar:hidden'
+        );
+    });
+
+    it('moves the source column mode into the view options panel', async () => {
+        const user = userEvent.setup();
+        renderToolbarWithColumns();
+
+        // 工具栏上不再有独立的「来源」下拉按钮。
+        expect(
+            screen.queryByRole('button', { name: en.accounts.source_column })
+        ).toBeNull();
+
+        await user.click(screen.getByRole('button', { name: 'View options' }));
+        const menu = await screen.findByRole('menu');
+
+        // 面板原有内容（表布局 / 列显隐）不变。
+        expect(
+            within(menu).getByRole('menuitemcheckbox', { name: 'Feed date' })
+        ).toBeTruthy();
+
+        // 来源三态并进同一个面板。
+        const modes = en.accounts.source_column_mode;
+        expect(within(menu).getByText(modes.label)).toBeTruthy();
+        const auto = within(menu).getByRole('menuitemradio', {
+            name: modes.auto
+        });
+        const always = within(menu).getByRole('menuitemradio', {
+            name: modes.always
+        });
+        const never = within(menu).getByRole('menuitemradio', {
+            name: modes.never
+        });
+        expect(auto.getAttribute('aria-checked')).toBe('true');
+        expect(always.getAttribute('aria-checked')).toBe('false');
+        expect(never.getAttribute('aria-checked')).toBe('false');
+
+        await user.click(always);
+        // 选中后菜单不关（与列显隐开关一致），受控状态跟着更新。
+        expect(
+            within(screen.getByRole('menu'))
+                .getByRole('menuitemradio', { name: modes.always })
+                .getAttribute('aria-checked')
+        ).toBe('true');
+
+        await user.click(
+            within(screen.getByRole('menu')).getByRole('menuitemradio', {
+                name: modes.never
+            })
+        );
+        expect(
+            within(screen.getByRole('menu'))
+                .getByRole('menuitemradio', { name: modes.never })
+                .getAttribute('aria-checked')
+        ).toBe('true');
+    });
+
+    it('still shows the persistence indicator when feed history is off', () => {
+        usePreferencesStore.setState({ feedPersistenceDisabled: true });
+        renderToolbarWithColumns();
+
+        expect(
+            screen.getByRole('img', {
+                name: en.view.feed.feed_persistence_disabled_tooltip
+            })
+        ).toBeTruthy();
     });
 });
 

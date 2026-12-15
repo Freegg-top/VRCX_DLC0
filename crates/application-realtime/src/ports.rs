@@ -1,4 +1,5 @@
 use serde_json::Value;
+use std::collections::HashMap;
 use vrcx_0_application_core::Result;
 use vrcx_0_contracts::feed::{
     FeedLatestQueryInput, FeedLiveEntryInput, FeedReadModelOutput, FeedSearchQueryInput,
@@ -26,6 +27,16 @@ pub trait RealtimeStore: Send + Sync {
         entries: Vec<FriendLogCurrentEntryInput>,
         options: FriendLogReplaceOptionsInput,
     ) -> Result<FriendLogMutationResult>;
+    /// 按官方好友序（`currentUser.friends` 的顺序）重编一个账号的好友序号。
+    ///
+    /// 实现必须在一个写事务里完成，且只动该账号自己的名册表：命中的 id 按出现
+    /// 顺序赋 `1..=N`，没有命中的旧行保留并接在 N 之后（按原号保持相对顺序）。
+    /// 只改 `friend_number`，展示名 / 头像 / 档案与历史表一律不碰。
+    fn friend_log_current_renumber(
+        &self,
+        user_id: &str,
+        ordered_ids: &[String],
+    ) -> Result<crate::social_baseline::FriendNumberRenumberOutput>;
     fn favorite_list(
         &self,
         owner: Option<&OwnerId>,
@@ -43,6 +54,14 @@ pub trait RealtimeStore: Send + Sync {
         user_id: &str,
         display_name: &str,
     ) -> Result<i64>;
+    /// 名册内好友「当前这次在线会话的起点」（epoch 毫秒，`user_id → 起点`）。
+    ///
+    /// 语义与副账号的 `SecondaryRealtimeStore::friend_online_since_ms` 一致：只包含
+    /// `{prefix}_feed_online_offline` 里最近一条事件仍是 `Online` 的好友，起点取
+    /// 那条事件的 `created_at`。最近一条是 `Offline`（期间下过线）/ 没有事件 /
+    /// 时间戳解析不了的好友不出现在结果里——基线按「起点未知」处理，绝不能拿
+    /// 当前时间或 last_activity 硬造。
+    fn friend_online_since_ms(&self, owner: &OwnerId) -> Result<HashMap<String, i64>>;
     fn feed_latest(
         &self,
         query: FeedLatestQueryInput,

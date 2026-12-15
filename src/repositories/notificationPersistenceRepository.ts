@@ -115,6 +115,7 @@ export const NOTIFICATION_TYPES = Object.freeze([
     'moderation.sanction',
     'votetokick',
     'instance.closed',
+    'instance.announcement',
     'economy.alert',
     'economy.received.gift',
     'badge.earned',
@@ -123,6 +124,7 @@ export const NOTIFICATION_TYPES = Object.freeze([
     'avatarreview.failure',
     'promo.redeem',
     'twitchdrop.fulfilled',
+    'hypetrain.reward',
     'text.adventure'
 ]);
 

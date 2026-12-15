@@ -1111,10 +1111,8 @@
         "charts": "Grafy",
         "tools": "Nástroje",
         "settings": "Nastavení",
-        "expand_nav": "Rozbalit navigaci",
-        "collapse_nav": "Sbalit navigaci",
-        "pin_nav": "Připnout navigaci",
-        "unpin_nav": "Odepnout navigaci",
+        "expand_menu": "Rozbalit nabídku",
+        "collapse_menu": "Sbalit nabídku",
         "toggle_theme": "Přepnout téma",
         "explore_instances": "Explore Instances"
     },
@@ -1124,7 +1122,6 @@
         "update_downloading": "Stahování",
         "update_downloaded": "Restartovat",
         "mark_all_read": "Označit vše jako přečtené",
-        "peek_on_hover": "Ve sbaleném stavu rozbalit při najetí myší",
         "edit_dashboard": "Upravit nástěnku",
         "delete_dashboard": "Odstranit nástěnku",
         "custom_nav": {
@@ -2385,7 +2382,8 @@
                     "sanction": "Sankce moderace"
                 },
                 "instance": {
-                    "closed": "Instance uzavřena"
+                    "closed": "Instance uzavřena",
+                    "announcement": "Oznámení instance"
                 },
                 "badge": {
                     "earned": "Získán odznak"
@@ -2413,6 +2411,9 @@
                 "votetokick": "Hlasování o vyhození",
                 "twitchdrop": {
                     "fulfilled": "Twitch Drop přijat"
+                },
+                "hypetrain": {
+                    "reward": "Odměna Hype Train"
                 }
             },
             "description": {
@@ -3417,6 +3418,23 @@
                     "keep_up_to_date": "Udržovat bio přátel aktuální",
                     "description": "Pravidelně načítá veřejná bio přátel a změny zobrazuje ve Feedu. Aktualizace se mohou zpozdit a některé změny mohou být vynechány."
                 },
+                "friend_number_repair": {
+                    "header": "Čísla přátel",
+                    "label": "Přečíslovat podle oficiálního pořadí přátel",
+                    "description": "Přepíše čísla přátel tohoto účtu tak, aby odpovídala oficiálnímu pořadí přátel ve VRChatu.",
+                    "target_account": "Platí pro: {account}",
+                    "focus_account_hint": "Nejprve se zaměřte na účet.",
+                    "no_account_hint": "Nejprve se přihlaste k účtu.",
+                    "button": "Přečíslovat",
+                    "running": "Probíhá přečíslování…",
+                    "confirm_title": "Přečíslovat přátele podle oficiálního pořadí?",
+                    "confirm_description": "Čísla přátel účtu {account} se přeuspořádají podle oficiálního pořadí přátel ve VRChatu, takže stávající čísla se změní. Žádný přítel se neodstraní.",
+                    "success": "Celkem přátel: {total}, přečíslováno: {changed}.",
+                    "refresh_hint": "Čísla byla přeuspořádána. Seznam přátel je zobrazí po obnovení.",
+                    "failed": "Přečíslování selhalo: {error}",
+                    "failed_unknown": "Neznámá chyba",
+                    "unavailable": "Tato verze přečíslování zatím nepodporuje."
+                },
                 "hidden_feed": {
                     "header": "Přátelé skrytí ve Feedu",
                     "description": "Skryje ve Feedu změny polohy vybraných přátel, nebo veškerou jejich aktivitu. Uložená data se neodstraní.",
@@ -3488,11 +3506,7 @@
             "interface": {
                 "navigation": {
                     "header": "Navigace",
-                    "show_new_dashboard_button": "Zobrazit tlačítko nového přehledu",
-                    "collapse_mode": "Sbalená navigace",
-                    "collapse_mode_hover": "Rozbalit při najetí myší",
-                    "collapse_mode_icons": "Pouze ikony",
-                    "collapse_mode_description": "Rozbalit při najetí myší: po najetí myší na lištu ikon se zobrazí celá navigace a spodní tlačítko ji připne nebo odepne. Pouze ikony: zobrazují se jen ikony a spodní tlačítko navigaci rozbalí nebo sbalí."
+                    "show_new_dashboard_button": "Zobrazit tlačítko nového přehledu"
                 },
                 "lists_tables": {
                     "header": "Seznamy a tabulky"
@@ -3622,8 +3636,6 @@
                     "background_mode_delay": "Zpoždění režimu na pozadí",
                     "background_mode_delay_description": "Počká před přepnutím — pokud okno znovu otevřete během nastaveného času, obnoví se okamžitě.",
                     "background_mode_delay_button": "Nastavit zpoždění v minutách",
-                    "auto_install_updates_on_startup": "Automatická aktualizace při spuštění",
-                    "auto_install_updates_on_startup_description": "Automaticky stáhne a nainstaluje aktualizace při spuštění.",
                     "check_for_updates_and_update": "Vyhledat a nainstalovat aktualizace",
                     "update_check_disabled": "Vypnuto",
                     "update_check_disabled_build_description": "V této speciální verzi je kontrola aktualizací vypnutá. VRCX_DLC0 aktualizujte pomocí správce balíčků nebo se obraťte na správce balíčku.",
@@ -3633,7 +3645,10 @@
                     "gpu_acceleration_restart_required": "Saved, but not applied to the current window yet. Restart VRCX_DLC0 to apply it.",
                     "gpu_acceleration_unsupported": "Only available on Windows (WebView2).",
                     "disable_vr_overlay_gpu_acceleration": "Disable VR Overlay GPU Acceleration",
-                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect."
+                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect.",
+                    "check_for_updates": "Zkontrolovat aktualizace",
+                    "check_for_updates_description": "Otevře dialog aktualizací, kde zkontrolujete novou verzi a ručně ji stáhnete.",
+                    "update_source_description": "Odkud se stahují balíčky aktualizací. Po chybě se zdroj automaticky nemění."
                 },
                 "favorites": {
                     "header": "VRCX_DLC0 Oblíbení přátelé",
@@ -3727,7 +3742,11 @@
                     "sort_instance_users_by": "Sort Users in Instance by",
                     "sort_instance_users_by_description": "Sort instance and in-room players alphabetically; when disabled they keep the order they joined.",
                     "sort_instance_users_by_time": "Time in Instance",
-                    "sort_instance_users_by_alphabet": "Name"
+                    "sort_instance_users_by_alphabet": "Name",
+                    "vrc_profile_backgrounds": "Pozadí profilu VRChat",
+                    "vrc_profile_backgrounds_description": "Zobrazit pozadí profilu v dialogu uživatele, např. barevný přechod nebo pozadí VRC+.",
+                    "vrc_profile_backgrounds_opacity": "Neprůhlednost pozadí profilu",
+                    "vrc_profile_backgrounds_opacity_description": "Vyšší hodnoty ovlivní čitelnost textu."
                 },
                 "display": {
                     "header": "Zobrazení"
@@ -5235,10 +5254,9 @@
             },
             "info": {
                 "header": "Info",
-                "current_status": "Aktuální stav",
-                "profile_details": "Údaje profilu",
-                "notes_memo": "Poznámka a lokální poznámka",
-                "activity_summary": "Přehled aktivity",
+                "current_instance": "Current Instance",
+                "vrcx_info": "VRCX Info",
+                "vrcx_info_tooltip": "VRCX info may be inaccurate",
                 "launch_invite_tooltip": "Spustit/Pozvat",
                 "self_invite_tooltip": "Pozvat sám sebe",
                 "refresh_instance_info": "Obnovit informace o instanci",
@@ -5246,6 +5264,7 @@
                 "note": "Poznámka",
                 "memo": "Memo",
                 "avatar_info": "Info o avatarovi",
+                "icon_hides_avatar": "Avatar info is inferred from the profile background (avatar cover) or the profile icon; if neither is an avatar image (e.g. a custom photo) it cannot be shown. Avatar changes in the feed follow the same mechanism",
                 "unknown_avatar": "Neznámý avatar",
                 "represented_group": "Reprezentovaná skupina",
                 "bio": "Bio",
@@ -5253,12 +5272,16 @@
                 "show_original_bio": "Zobrazit originál",
                 "open_bio_link": "Otevřít {link}",
                 "last_seen": "Naposledy viděn(a)",
+                "online_for": "Online For",
+                "offline_for": "Offline For",
                 "join_count": "Počet připojení",
+                "open_previous_instance": "Open Previous Instances",
                 "time_together": "Společně strávený čas",
                 "play_time": "Doba hraní",
                 "vrc_credits": "VRChat Credits",
                 "estimated_online_for": "Online přibližně {duration}",
                 "last_activity": "Poslední aktivita",
+                "last_login": "Last Login",
                 "date_joined": "Datum registrace",
                 "friended": "Přátelé od",
                 "unfriended": "Odebrání z přátel",
@@ -7360,6 +7383,28 @@
                 "no_release": "V tomto kanálu není k dispozici žádná verze.",
                 "stable_backup_hint": "Beta verze mohou databázi a další data aktualizovat dříve než stabilní verze. Před přechodem na stabilní verzi si data zálohujte.",
                 "open_backup_tool": "Otevřít nástroj pro zálohování"
+            },
+            "up_to_date": "Máte nejnovější verzi",
+            "new_version_available": "Je k dispozici nová verze",
+            "download": "Stáhnout",
+            "retry": "Zkusit znovu",
+            "retry_with_github_source": "Zkusit znovu se zdrojem GitHub",
+            "retry_with_s3_source": "Zkusit znovu se zdrojem webu",
+            "verifying_files": "Ověřování souborů...",
+            "source": {
+                "label": "Zdroj stahování",
+                "s3": "Zdroj webu (přímé připojení v Číně, asi 5 minut)",
+                "s3_no_eta": "Zdroj webu (přímé připojení v Číně)",
+                "s3_eta": "Zdroj webu (přímé připojení v Číně, {eta})",
+                "github": "Zdroj GitHub (vyžaduje proxy, rychlejší)",
+                "github_no_eta": "Zdroj GitHub (vyžaduje proxy, rychlejší)",
+                "github_eta": "Zdroj GitHub (vyžaduje proxy, rychlejší, {eta})",
+                "actual": "Skutečný zdroj: {value}"
+            },
+            "eta": {
+                "minutes": "asi {count} minut",
+                "under_minute": "méně než minuta",
+                "hours": "asi {count} hodin"
             }
         },
         "change_log": {
@@ -7377,7 +7422,8 @@
             "versions": "Verze",
             "toast_title": "Aktualizováno na {value}",
             "toast_description": "Podívejte se, co se v této verzi změnilo.",
-            "view_changes": "Zobrazit změny"
+            "view_changes": "Zobrazit změny",
+            "download_update": "Stáhnout aktualizaci"
         },
         "open_source": {
             "header": "Open Source Software Notice",
@@ -7642,9 +7688,7 @@
             "delete_failed": "Failed to delete profile theme",
             "display": {
                 "header": "Display",
-                "themes": "Show VRC+ profile themes",
-                "background_opacity": "Profile background opacity",
-                "background_opacity_description": "1 shows the profile background fully, 0 hides it behind the card."
+                "themes": "Show VRC+ profile themes"
             }
         },
         "free_store_item_dialog": {
@@ -7779,7 +7823,9 @@
             "no_downloadable_releases_found": "Nebyly nalezeny žádné dostupné verze ke stažení.",
             "no_releases_found": "Nebyly nalezeny žádné verze.",
             "failed_to_load_update_releases": "Nepodařilo se načíst dostupné aktualizace.",
-            "installing_update": "Instalace aktualizace."
+            "installing_update": "Instalace aktualizace.",
+            "failed_download": "Stažení aktualizace se nezdařilo",
+            "failed_cancel_download": "Zrušení stahování se nezdařilo"
         },
         "badge": {
             "updated": "Odznak aktualizován"

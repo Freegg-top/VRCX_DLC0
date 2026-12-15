@@ -259,7 +259,7 @@ impl RealtimeFriendsRuntime {
                     }
                     step.next
                 }
-                None => Phase::initial(&evidence.claim, now_ms, false),
+                None => Phase::initial(&evidence, now_ms, false),
             };
             let shown = existing_entry
                 .filter(|_| !new_generation)

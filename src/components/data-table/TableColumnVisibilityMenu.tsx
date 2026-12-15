@@ -1,6 +1,6 @@
 import type { RowData } from '@tanstack/react-table';
 import type { TFunction } from 'i18next';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { DeferredContextMenu } from '@/components/DeferredContextMenu';
@@ -50,24 +50,35 @@ function renderColumnLockLabel(locked: boolean, t: TFunction) {
 
 export function TableColumnVisibilityMenu<TData extends RowData>({
     table,
-    onResetLayout
+    onResetLayout,
+    extraGroups,
+    align
 }: {
     table: AppTable<TData>;
     onResetLayout?: ResetTableLayoutHandler<TData>;
+    /**
+     * 并入「显示选项」面板的额外分组，渲染在列显隐之后（自带一条分隔线）。
+     *
+     * 给那些「不进通用布尔列显隐」的列设置用（例如动态的来源列三态），
+     * 这样它们跟着列显隐一起收进同一个面板，而不是在工具栏上另起一个下拉。
+     */
+    extraGroups?: ReactNode;
+    /** 面板相对触发器的对齐；触发器在工具栏左侧时传 `start`（默认 `end`）。 */
+    align?: 'start' | 'center' | 'end';
 }) {
     const { t } = useTranslation();
 
     const columns = getToggleableColumns(table.getAllLeafColumns());
     const showColumnOrderLock = hasColumnOrderLock(table);
 
-    if (!columns.length && !showColumnOrderLock) {
+    if (!columns.length && !showColumnOrderLock && !extraGroups) {
         return null;
     }
 
     const columnOrderLocked = getColumnOrderLocked(table);
 
     return (
-        <ToolbarViewMenu>
+        <ToolbarViewMenu align={align}>
             <DropdownMenuGroup>
                 <DropdownMenuLabel>
                     {t('table.label.table_layout')}
@@ -115,6 +126,12 @@ export function TableColumnVisibilityMenu<TData extends RowData>({
                             </DropdownMenuCheckboxItem>
                         ))}
                     </DropdownMenuGroup>
+                </>
+            ) : null}
+            {extraGroups ? (
+                <>
+                    <DropdownMenuSeparator />
+                    {extraGroups}
                 </>
             ) : null}
         </ToolbarViewMenu>

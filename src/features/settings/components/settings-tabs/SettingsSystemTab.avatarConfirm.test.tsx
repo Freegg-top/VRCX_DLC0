@@ -60,7 +60,7 @@ describe('SettingsSystemTab avatar switch confirmation', () => {
         const { container } = render(
             <SettingsSystemTabContent
                 hostPlatform="windows"
-                onAutoInstallUpdatesOnStartupChange={noop}
+                onCheckForUpdates={noop}
                 onAutoLoginDelayEnabledChange={noop}
                 onBackgroundModeEnabledChange={noop}
                 onBackgroundModeDelayEnabledChange={noop}

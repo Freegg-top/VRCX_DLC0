@@ -13,6 +13,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SidebarProvider } from '@/ui/shadcn/sidebar';
 
 import { AppNavFooter, AppNavMenuContent } from './AppNavMenuSections';
+import type { NavMenuItem } from './navMenuModel';
 
 // 覆盖全局 mock 的 t：让带 { count } 的文案能插值，便于断言被忽略的条目数量。
 vi.mock('react-i18next', async (importOriginal) => {
@@ -48,24 +49,35 @@ afterEach(() => {
     cleanup();
 });
 
+type NavMenuOverrides = {
+    menuItems?: NavMenuItem[];
+    isCollapsed?: boolean;
+    onSelect?: (entry: NavMenuItem) => void;
+};
+
 function navMenuElement(
     unsupportedKeys: string[],
-    onCleanUnsupportedKeys: () => void | Promise<void> = () => undefined
+    onCleanUnsupportedKeys: () => void | Promise<void> = () => undefined,
+    {
+        menuItems = [],
+        isCollapsed = false,
+        onSelect = () => undefined
+    }: NavMenuOverrides = {}
 ) {
     return (
-        <SidebarProvider>
+        <SidebarProvider open={!isCollapsed}>
             <AppNavMenuContent
-                menuItems={[]}
+                menuItems={menuItems}
                 unsupportedKeys={unsupportedKeys}
                 onCleanUnsupportedKeys={onCleanUnsupportedKeys}
-                isCollapsed={false}
+                isCollapsed={isCollapsed}
                 shortcutHintsVisible={false}
                 shortcutPositionByIndex={new Map()}
                 activeIndex=""
                 pathname="/feed"
                 notifiedKeys={new Set()}
                 hasNotifications={false}
-                onSelect={() => undefined}
+                onSelect={onSelect}
                 onMarkAllRead={() => undefined}
                 onCreateDashboard={() => undefined}
                 onEditDashboard={() => undefined}
@@ -81,13 +93,34 @@ function renderNavMenu(unsupportedKeys: string[]) {
     return renderToStaticMarkup(navMenuElement(unsupportedKeys));
 }
 
+const folderMenuItems: NavMenuItem[] = [
+    {
+        index: 'folder-a',
+        title: 'folder_a.title',
+        children: [
+            { index: 'feed', title: 'nav_tooltip.feed', path: '/feed' },
+            {
+                index: 'game-log',
+                title: 'nav_tooltip.game_log',
+                path: '/game-log'
+            }
+        ]
+    },
+    {
+        index: 'folder-b',
+        title: 'folder_b.title',
+        children: [
+            { index: 'search', title: 'nav_tooltip.search', path: '/search' }
+        ]
+    }
+];
+
 describe('AppNavFooter', () => {
     it('highlights the settings menu while the settings page is open', () => {
         const markup = renderToStaticMarkup(
             <SidebarProvider>
                 <AppNavFooter
                     sidebarOpen
-                    pinToggle={false}
                     settingsActive
                     shortcutHintsVisible={false}
                     onNavigateSettings={() => undefined}
@@ -104,7 +137,6 @@ describe('AppNavFooter', () => {
             <SidebarProvider>
                 <AppNavFooter
                     sidebarOpen
-                    pinToggle={false}
                     settingsActive={false}
                     shortcutHintsVisible
                     onNavigateSettings={() => undefined}
@@ -118,13 +150,12 @@ describe('AppNavFooter', () => {
         expect(markup).toContain('>B</kbd>');
     });
 
-    it('shows pin and unpin instead of expand and collapse while hover peek is on', () => {
-        const render = (sidebarOpen: boolean, pinToggle: boolean) =>
+    it('always offers the collapse-menu entry and never the pin variant', () => {
+        const renderFooter = (sidebarOpen: boolean) =>
             renderToStaticMarkup(
                 <SidebarProvider open={sidebarOpen}>
                     <AppNavFooter
                         sidebarOpen={sidebarOpen}
-                        pinToggle={pinToggle}
                         settingsActive={false}
                         shortcutHintsVisible={false}
                         onNavigateSettings={() => undefined}
@@ -133,10 +164,147 @@ describe('AppNavFooter', () => {
                 </SidebarProvider>
             );
 
-        expect(render(false, true)).toContain('nav_tooltip.pin_nav');
-        expect(render(true, true)).toContain('nav_tooltip.unpin_nav');
-        expect(render(false, false)).toContain('nav_tooltip.expand_nav');
-        expect(render(true, false)).toContain('nav_tooltip.collapse_nav');
+        const collapsed = renderFooter(false);
+        const expanded = renderFooter(true);
+        expect(collapsed).toContain('nav_tooltip.expand_menu');
+        expect(expanded).toContain('nav_tooltip.collapse_menu');
+        for (const markup of [collapsed, expanded]) {
+            // 图标永远是 lucide PanelLeft（老版 ri-side-bar-line），不再是图钉。
+            expect(markup).toContain('lucide-panel-left');
+            expect(markup).not.toContain('lucide-pin');
+            expect(markup).not.toContain('nav_tooltip.pin_nav');
+            expect(markup).not.toContain('nav_tooltip.unpin_nav');
+            expect(markup).not.toContain('nav_tooltip.collapse_nav');
+            expect(markup).not.toContain('nav_tooltip.expand_nav');
+        }
+    });
+
+    it('toggles the navigation from the collapse-menu entry', () => {
+        const onToggleSidebar = vi.fn();
+        render(
+            <SidebarProvider>
+                <AppNavFooter
+                    sidebarOpen
+                    settingsActive={false}
+                    shortcutHintsVisible={false}
+                    onNavigateSettings={() => undefined}
+                    onToggleSidebar={onToggleSidebar}
+                />
+            </SidebarProvider>
+        );
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'nav_tooltip.collapse_menu' })
+        );
+
+        expect(onToggleSidebar).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('AppNavMenuContent folder dropdowns', () => {
+    it('keeps a single folder dropdown open while collapsed', async () => {
+        render(
+            navMenuElement([], undefined, {
+                menuItems: folderMenuItems,
+                isCollapsed: true
+            })
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'folder_a.title' }));
+
+        expect(await screen.findByRole('menu')).toBeTruthy();
+        expect(screen.getAllByRole('menu')).toHaveLength(1);
+        expect(
+            screen.getByRole('menuitem', { name: 'nav_tooltip.feed' })
+        ).toBeTruthy();
+
+        // 点另一个文件夹：前一个下拉关掉，同一时刻只剩一个。
+        fireEvent.click(screen.getByRole('button', { name: 'folder_b.title' }));
+
+        await waitFor(() => {
+            expect(screen.getAllByRole('menu')).toHaveLength(1);
+        });
+        expect(
+            screen.getByRole('menuitem', { name: 'nav_tooltip.search' })
+        ).toBeTruthy();
+        expect(
+            screen.queryByRole('menuitem', { name: 'nav_tooltip.feed' })
+        ).toBeNull();
+    });
+
+    it('closes the dropdown once an entry is picked', async () => {
+        const onSelect = vi.fn();
+        render(
+            navMenuElement([], undefined, {
+                menuItems: folderMenuItems,
+                isCollapsed: true,
+                onSelect
+            })
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'folder_a.title' }));
+        fireEvent.click(
+            await screen.findByRole('menuitem', { name: 'nav_tooltip.feed' })
+        );
+
+        expect(onSelect).toHaveBeenCalledTimes(1);
+        expect(onSelect.mock.calls[0][0].index).toBe('feed');
+        await waitFor(() => {
+            expect(screen.queryByRole('menu')).toBeNull();
+        });
+    });
+
+    it('drops the open dropdown when the navigation expands again', async () => {
+        const view = render(
+            navMenuElement([], undefined, {
+                menuItems: folderMenuItems,
+                isCollapsed: true
+            })
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'folder_a.title' }));
+        expect(await screen.findByRole('menu')).toBeTruthy();
+
+        view.rerender(
+            navMenuElement([], undefined, {
+                menuItems: folderMenuItems,
+                isCollapsed: false
+            })
+        );
+        await waitFor(() => {
+            expect(screen.queryByRole('menu')).toBeNull();
+        });
+
+        // 再折回来也不会自己弹开（展开时 id 已归零）。
+        view.rerender(
+            navMenuElement([], undefined, {
+                menuItems: folderMenuItems,
+                isCollapsed: true
+            })
+        );
+        expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('keeps folders inline while expanded', async () => {
+        const onSelect = vi.fn();
+        render(
+            navMenuElement([], undefined, {
+                menuItems: folderMenuItems,
+                isCollapsed: false,
+                onSelect
+            })
+        );
+
+        // 展开态：没有下拉，只有内联的子条目。
+        expect(screen.queryByRole('menu')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'folder_a.title' }));
+
+        const entry = await screen.findByText('nav_tooltip.feed');
+        expect(entry.closest('[role="menuitem"]')).toBeNull();
+        expect(screen.queryByRole('menu')).toBeNull();
+
+        fireEvent.click(entry);
+        expect(onSelect).toHaveBeenCalledTimes(1);
     });
 });
 

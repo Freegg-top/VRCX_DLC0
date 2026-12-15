@@ -1035,26 +1035,22 @@ export async function loadMobileFriendNetworkCloud(
     const enabled = selectMobileCloudEnabled();
     useMobileFriendNetworkStore.getState().setCloudEnabled(enabled);
     if (!enabled) {
-        useMobileFriendNetworkStore
-            .getState()
-            .setCloud({
-                friendId: id,
-                status: 'idle',
-                rows: [],
-                isolatedIds: null
-            });
+        useMobileFriendNetworkStore.getState().setCloud({
+            friendId: id,
+            status: 'idle',
+            rows: [],
+            isolatedIds: null
+        });
         return;
     }
 
     const seq = ++cloudSeq;
-    useMobileFriendNetworkStore
-        .getState()
-        .setCloud({
-            friendId: id,
-            status: 'running',
-            rows: [],
-            isolatedIds: null
-        });
+    useMobileFriendNetworkStore.getState().setCloud({
+        friendId: id,
+        status: 'running',
+        rows: [],
+        isolatedIds: null
+    });
     const [result, isolatedIds] = await Promise.all([
         loadCloudRows(id, MOBILE_CLOUD_PREDICTION_LIMIT),
         getIsolatedIds()

@@ -7,6 +7,7 @@ import {
     screen,
     waitFor
 } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -103,5 +104,77 @@ describe('EntityDialogTabContent', () => {
         view.rerender(renderTabs('groups', new Set(['info', 'groups'])));
         expect(screen.getByText('info panel')).not.toBeNull();
         expect(screen.getByText('groups panel')).not.toBeNull();
+    });
+});
+
+describe('EntityDialogTabs barClassName', () => {
+    afterEach(() => {
+        cleanup();
+    });
+
+    const tabs = [
+        { value: 'info', label: 'Info' },
+        { value: 'groups', label: 'Groups' }
+    ];
+
+    function renderTabs(props: { barClassName?: string; actions?: ReactNode }) {
+        return render(
+            <EntityDialogTabs
+                value="info"
+                onValueChange={vi.fn()}
+                tabs={tabs}
+                {...props}
+            >
+                <EntityDialogTabContent value="info">
+                    <span>info panel</span>
+                </EntityDialogTabContent>
+            </EntityDialogTabs>
+        );
+    }
+
+    function tabList() {
+        return document.querySelector<HTMLElement>('[data-slot="tabs-list"]');
+    }
+
+    it('keeps the tab bar untouched when no barClassName is given', () => {
+        renderTabs({});
+
+        const list = tabList();
+        expect(list).not.toBeNull();
+        expect(list?.className).toContain('bg-transparent');
+        expect(list?.className).toContain('rounded-none');
+        expect(list?.className).toContain('border-b');
+        expect(list?.className).not.toContain('bg-card/80');
+    });
+
+    it('puts barClassName on the tab list when there are no actions', () => {
+        renderTabs({ barClassName: 'bg-card/80 rounded-xl px-3' });
+
+        const list = tabList();
+        expect(list?.className).toContain('bg-card/80');
+        expect(list?.className).toContain('rounded-xl');
+        expect(list?.className).toContain('px-3');
+        expect(list?.className).toContain('border-b');
+        // cn 会把同组的旧类去掉。
+        expect(list?.className).not.toContain('bg-transparent');
+        expect(list?.className).not.toContain('rounded-none');
+    });
+
+    it('puts barClassName on the whole row when there are actions', () => {
+        renderTabs({
+            barClassName: 'bg-card/80 rounded-xl px-3',
+            actions: <button type="button">act</button>
+        });
+
+        const list = tabList();
+        const row = list?.parentElement;
+        expect(row).not.toBeNull();
+        expect(row?.className).toContain('bg-card/80');
+        expect(row?.className).toContain('rounded-xl');
+        expect(row?.className).toContain('px-3');
+        // 页签行本身保持透明，底色由整行统一铺，actions 那一段不会半截没底色。
+        expect(list?.className).toContain('bg-transparent');
+        expect(list?.className).not.toContain('bg-card/80');
+        expect(row?.contains(screen.getByText('act'))).toBe(true);
     });
 });

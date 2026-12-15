@@ -36,6 +36,9 @@ struct TestRealtimeStoreState {
     app_notifications: HashMap<String, Vec<AppNotification>>,
     game_world_names: HashMap<String, String>,
     game_log_join_counts: HashMap<String, i64>,
+    /// owner → (user_id → 当前会话在线起点)。模拟
+    /// `{prefix}_feed_online_offline` 的「最近一条是 Online」查询结果。
+    friend_online_since_ms: HashMap<String, HashMap<String, i64>>,
     next_history_id: i64,
     fail_writes: bool,
 }
@@ -57,6 +60,17 @@ impl TestRealtimeStore {
             .expect("test store lock")
             .game_log_join_counts
             .insert(user_id.to_string(), join_count);
+    }
+
+    /// 模拟库里「该好友最近一条在场事件仍是 Online」的在线起点。
+    pub fn set_friend_online_since_ms(&self, owner_user_id: &str, user_id: &str, since_ms: i64) {
+        self.state
+            .lock()
+            .expect("test store lock")
+            .friend_online_since_ms
+            .entry(owner_user_id.to_string())
+            .or_default()
+            .insert(user_id.to_string(), since_ms);
     }
 
     pub fn friend_log_current_list(&self, user_id: &str) -> Result<Vec<FriendLogCurrentOutput>> {
@@ -191,6 +205,17 @@ impl TestRealtimeStore {
 }
 
 impl crate::RealtimeStore for TestRealtimeStore {
+    fn friend_online_since_ms(&self, owner: &OwnerId) -> Result<HashMap<String, i64>> {
+        Ok(self
+            .state
+            .lock()
+            .expect("test store lock")
+            .friend_online_since_ms
+            .get(owner.as_str().trim())
+            .cloned()
+            .unwrap_or_default())
+    }
+
     fn game_log_join_count(
         &self,
         _owner: &OwnerId,
@@ -330,6 +355,80 @@ impl crate::RealtimeStore for TestRealtimeStore {
             count,
             inserted: None,
             history_count,
+        })
+    }
+
+    fn friend_log_current_renumber(
+        &self,
+        user_id: &str,
+        ordered_ids: &[String],
+    ) -> Result<crate::social_baseline::FriendNumberRenumberOutput> {
+        if !is_valid_test_owner(user_id) {
+            return Err(Error::Custom("invalid test owner id".into()));
+        }
+        let mut state = self.lock()?;
+        // 与持久层同一个口径：官方序命中的 id 赋 1..=N，其余旧行按原号
+        // （再按 display_name、user_id）接在后面。
+        let Some(rows) = state.current.get_mut(user_id) else {
+            return Ok(crate::social_baseline::FriendNumberRenumberOutput::default());
+        };
+        let total = rows.len() as i64;
+        let mut ordered: Vec<String> = Vec::new();
+        for friend_id in ordered_ids {
+            let friend_id = friend_id.trim();
+            if friend_id.is_empty()
+                || ordered.iter().any(|known| known == friend_id)
+                || !rows.iter().any(|row| row.user_id == friend_id)
+            {
+                continue;
+            }
+            ordered.push(friend_id.to_string());
+        }
+        let renumbered = ordered.len() as i64;
+        let mut appended: Vec<(String, i64, String)> = rows
+            .iter()
+            .filter(|row| !ordered.iter().any(|known| known == &row.user_id))
+            .map(|row| {
+                (
+                    row.user_id.clone(),
+                    row.friend_number,
+                    row.display_name.to_lowercase(),
+                )
+            })
+            .collect();
+        appended.sort_by(|left, right| {
+            left.1
+                .cmp(&right.1)
+                .then_with(|| left.2.cmp(&right.2))
+                .then_with(|| left.0.cmp(&right.0))
+        });
+        let appended_count = appended.len() as i64;
+        let numbers: HashMap<String, i64> = ordered
+            .into_iter()
+            .enumerate()
+            .map(|(index, friend_id)| (friend_id, index as i64 + 1))
+            .chain(
+                appended
+                    .into_iter()
+                    .enumerate()
+                    .map(|(offset, (friend_id, _, _))| (friend_id, renumbered + offset as i64 + 1)),
+            )
+            .collect();
+        let mut changed = 0i64;
+        for row in rows.iter_mut() {
+            if let Some(number) = numbers.get(&row.user_id) {
+                if row.friend_number != *number {
+                    row.friend_number = *number;
+                    changed += 1;
+                }
+            }
+        }
+        rows.sort_by_key(|row| row.friend_number);
+        Ok(crate::social_baseline::FriendNumberRenumberOutput {
+            total,
+            renumbered,
+            appended: appended_count,
+            changed,
         })
     }
 

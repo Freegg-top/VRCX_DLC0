@@ -1101,10 +1101,8 @@
         "charts": "Gráficos",
         "tools": "Ferramentas",
         "settings": "Configurações",
-        "expand_nav": "Expandir navegação",
-        "collapse_nav": "Recolher navegação",
-        "pin_nav": "Fixar Navegação",
-        "unpin_nav": "Desafixar Navegação",
+        "expand_menu": "Expandir Menu",
+        "collapse_menu": "Recolher Menu",
         "toggle_theme": "Alternar Tema",
         "explore_instances": "Explore Instances"
     },
@@ -1114,7 +1112,6 @@
         "update_downloading": "Baixando",
         "update_downloaded": "Reiniciar",
         "mark_all_read": "Marcar Tudo como Lido",
-        "peek_on_hover": "Expandir ao Passar o Cursor Quando Recolhida",
         "edit_dashboard": "Editar Painel",
         "delete_dashboard": "Excluir Painel",
         "custom_nav": {
@@ -2359,7 +2356,8 @@
                     "sanction": "Sanção de Moderação"
                 },
                 "instance": {
-                    "closed": "Instância Encerrada"
+                    "closed": "Instância Encerrada",
+                    "announcement": "Anúncio da instância"
                 },
                 "badge": {
                     "earned": "Insígnia Obtida"
@@ -2387,6 +2385,9 @@
                 "votetokick": "Votação para Expulsar",
                 "twitchdrop": {
                     "fulfilled": "Twitch Drop Recebido"
+                },
+                "hypetrain": {
+                    "reward": "Recompensa do Hype Train"
                 }
             },
             "description": {
@@ -3389,6 +3390,23 @@
                     "keep_up_to_date": "Manter biografias de amigos atualizadas",
                     "description": "Obtém periodicamente as biografias públicas dos amigos e mostra as alterações no Feed. As atualizações podem atrasar e algumas alterações podem não ser registadas."
                 },
+                "friend_number_repair": {
+                    "header": "Números de amizade",
+                    "label": "Renumerar pela ordem oficial de amigos",
+                    "description": "Reescreve os números de amizade desta conta para seguir a ordem oficial de amigos do VRChat.",
+                    "target_account": "Aplica-se a: {account}",
+                    "focus_account_hint": "Primeiro, foque em uma conta.",
+                    "no_account_hint": "Primeiro, entre em uma conta.",
+                    "button": "Renumerar",
+                    "running": "Renumerando…",
+                    "confirm_title": "Renumerar os amigos pela ordem oficial?",
+                    "confirm_description": "Os números de amizade de {account} serão reordenados conforme a ordem oficial de amigos do VRChat, portanto os números existentes mudarão. Nenhum amigo é removido.",
+                    "success": "{total} amigos no total, {changed} renumerados.",
+                    "refresh_hint": "Os números foram reordenados. A lista de amigos os mostrará após ser atualizada.",
+                    "failed": "Falha ao renumerar: {error}",
+                    "failed_unknown": "Erro desconhecido",
+                    "unavailable": "Esta versão ainda não oferece suporte à renumeração."
+                },
                 "hidden_feed": {
                     "header": "Amigos ocultos no Feed",
                     "description": "Oculta no Feed as mudanças de localização ou toda a atividade dos amigos selecionados. Os dados guardados não são excluídos.",
@@ -3461,11 +3479,7 @@
             "interface": {
                 "navigation": {
                     "header": "Navegação",
-                    "show_new_dashboard_button": "Mostrar Botão \"Novo Painel\"",
-                    "collapse_mode": "Navegação Recolhida",
-                    "collapse_mode_hover": "Expandir ao Passar o Cursor",
-                    "collapse_mode_icons": "Somente Ícones",
-                    "collapse_mode_description": "Expandir ao passar o cursor: deixar o cursor sobre a barra de ícones mostra a navegação completa, e o botão inferior a fixa ou desafixa. Somente ícones: só os ícones são mostrados, e o botão inferior expande ou recolhe a navegação."
+                    "show_new_dashboard_button": "Mostrar Botão \"Novo Painel\""
                 },
                 "lists_tables": {
                     "header": "Listas e Tabelas"
@@ -3595,8 +3609,6 @@
                     "background_mode_delay": "Atraso do modo de segundo plano",
                     "background_mode_delay_description": "Aguarda antes de mudar — se reabrir a janela dentro do prazo, ela é restaurada instantaneamente.",
                     "background_mode_delay_button": "Definir Minutos de Atraso",
-                    "auto_install_updates_on_startup": "Atualizar automaticamente na inicialização",
-                    "auto_install_updates_on_startup_description": "Descarrega e instala atualizações automaticamente ao iniciar o app.",
                     "check_for_updates_and_update": "Verificar e instalar atualizações",
                     "update_check_disabled": "Desativado",
                     "update_check_disabled_build_description": "Esta versão especial está com a verificação de atualizações desativada. Use o gerenciador de pacotes ou entre em contato com o mantenedor para atualizar o VRCX_DLC0.",
@@ -3606,7 +3618,10 @@
                     "gpu_acceleration_restart_required": "Saved, but not applied to the current window yet. Restart VRCX_DLC0 to apply it.",
                     "gpu_acceleration_unsupported": "Only available on Windows (WebView2).",
                     "disable_vr_overlay_gpu_acceleration": "Disable VR Overlay GPU Acceleration",
-                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect."
+                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect.",
+                    "check_for_updates": "Verificar atualizações",
+                    "check_for_updates_description": "Abre o diálogo de atualização para verificar uma nova versão e baixá-la manualmente.",
+                    "update_source_description": "De onde os pacotes de atualização são baixados. Após uma falha, a fonte não muda automaticamente."
                 },
                 "favorites": {
                     "header": "Grupos de Favoritos para Filtragem",
@@ -3700,7 +3715,11 @@
                     "sort_instance_users_by": "Sort Users in Instance by",
                     "sort_instance_users_by_description": "Sort instance and in-room players alphabetically; when disabled they keep the order they joined.",
                     "sort_instance_users_by_time": "Time in Instance",
-                    "sort_instance_users_by_alphabet": "Name"
+                    "sort_instance_users_by_alphabet": "Name",
+                    "vrc_profile_backgrounds": "Planos de fundo de perfil do VRChat",
+                    "vrc_profile_backgrounds_description": "Mostrar planos de fundo de perfil no diálogo do usuário, por exemplo, gradiente de cor ou plano de fundo VRC+.",
+                    "vrc_profile_backgrounds_opacity": "Opacidade do plano de fundo do perfil",
+                    "vrc_profile_backgrounds_opacity_description": "Valores mais altos afetarão a legibilidade do texto."
                 },
                 "display": {
                     "header": "Exibição"
@@ -5196,10 +5215,9 @@
             },
             "info": {
                 "header": "Informações",
-                "current_status": "Status Atual",
-                "profile_details": "Detalhes do Perfil",
-                "notes_memo": "Nota e Nota Local",
-                "activity_summary": "Resumo de Atividade",
+                "current_instance": "Instância Atual",
+                "vrcx_info": "Informações do VRCX",
+                "vrcx_info_tooltip": "As informações do VRCX podem não ser precisas",
                 "launch_invite_tooltip": "Iniciar/Convidar",
                 "self_invite_tooltip": "Auto-Convidar",
                 "refresh_instance_info": "Atualizar Informações da Instância",
@@ -5207,6 +5225,7 @@
                 "note": "Nota",
                 "memo": "Memo",
                 "avatar_info": "Informações do Avatar",
+                "icon_hides_avatar": "Avatar info is inferred from the profile background (avatar cover) or the profile icon; if neither is an avatar image (e.g. a custom photo) it cannot be shown. Avatar changes in the feed follow the same mechanism",
                 "unknown_avatar": "Avatar Desconhecido",
                 "represented_group": "Grupo Representado",
                 "bio": "Bio",
@@ -5214,12 +5233,16 @@
                 "show_original_bio": "Mostrar Original",
                 "open_bio_link": "Abrir {link}",
                 "last_seen": "Visto pela Última Vez",
+                "online_for": "Online há",
+                "offline_for": "Offline há",
                 "join_count": "Número de Entradas",
+                "open_previous_instance": "Abrir Instâncias Anteriores",
                 "time_together": "Tempo Juntos",
                 "play_time": "Tempo de Jogo",
                 "vrc_credits": "VRChat Credits",
                 "estimated_online_for": "Online há cerca de {duration}",
                 "last_activity": "Última Atividade",
+                "last_login": "Último Login",
                 "date_joined": "Data de Entrada",
                 "friended": "Amizade feita",
                 "unfriended": "Amizade desfeita",
@@ -7325,6 +7348,28 @@
                 "no_release": "Não há nenhuma versão disponível neste canal.",
                 "stable_backup_hint": "As versões beta podem atualizar o banco de dados e outros dados antes das versões estáveis. Faça backup dos seus dados antes de mudar para a versão estável.",
                 "open_backup_tool": "Abrir ferramenta de backup"
+            },
+            "up_to_date": "Você está atualizado",
+            "new_version_available": "Uma nova versão está disponível",
+            "download": "Baixar",
+            "retry": "Tentar novamente",
+            "retry_with_github_source": "Tentar novamente com a fonte do GitHub",
+            "retry_with_s3_source": "Tentar novamente com a fonte do site",
+            "verifying_files": "Verificando arquivos...",
+            "source": {
+                "label": "Fonte de download",
+                "s3": "Fonte do site (direto na China, cerca de 5 minutos)",
+                "s3_no_eta": "Fonte do site (direto na China)",
+                "s3_eta": "Fonte do site (direto na China, {eta})",
+                "github": "Fonte do GitHub (requer proxy, mais rápida)",
+                "github_no_eta": "Fonte do GitHub (requer proxy, mais rápida)",
+                "github_eta": "Fonte do GitHub (requer proxy, mais rápida, {eta})",
+                "actual": "Fonte real: {value}"
+            },
+            "eta": {
+                "minutes": "cerca de {count} minutos",
+                "under_minute": "menos de 1 minuto",
+                "hours": "cerca de {count} horas"
             }
         },
         "change_log": {
@@ -7342,7 +7387,8 @@
             "versions": "Versões",
             "toast_title": "Atualizado para {value}",
             "toast_description": "Veja o que mudou nesta versão.",
-            "view_changes": "Ver mudanças"
+            "view_changes": "Ver mudanças",
+            "download_update": "Baixar atualização"
         },
         "open_source": {
             "header": "Aviso de Software de Código Aberto",
@@ -7607,9 +7653,7 @@
             "delete_failed": "Failed to delete profile theme",
             "display": {
                 "header": "Display",
-                "themes": "Show VRC+ profile themes",
-                "background_opacity": "Profile background opacity",
-                "background_opacity_description": "1 shows the profile background fully, 0 hides it behind the card."
+                "themes": "Show VRC+ profile themes"
             }
         },
         "free_store_item_dialog": {
@@ -7744,7 +7788,9 @@
             "no_downloadable_releases_found": "Nenhuma versão disponível para download encontrada.",
             "no_releases_found": "Nenhuma versão encontrada.",
             "failed_to_load_update_releases": "Falha ao carregar versões de atualização.",
-            "installing_update": "Instalando atualização."
+            "installing_update": "Instalando atualização.",
+            "failed_download": "Falha ao baixar a atualização",
+            "failed_cancel_download": "Falha ao cancelar o download"
         },
         "badge": {
             "updated": "Insígnia atualizada"

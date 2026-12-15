@@ -3,8 +3,24 @@ import { useTranslation } from 'react-i18next';
 import { SettingsCard } from '@/components/layout/SettingsCard';
 import { useConfigBoolPreference } from '@/lib/useConfigPreference';
 import type { HostPlatform } from '@/platform/tauri/bindings';
+import { readInstallerSizeBytes } from '@/services/update-service/appUpdateSnapshot';
+import { formatUpdateSourceLabel } from '@/services/update-service/eta';
+import { useUpdateSourceSpeeds } from '@/services/update-service/sourceSpeed';
+import {
+    normalizeUpdateSource,
+    useUpdateSource
+} from '@/services/updateService';
+import { useRuntimeStore } from '@/state/runtimeStore';
 import { Badge } from '@/ui/shadcn/badge';
 import { Button } from '@/ui/shadcn/button';
+import {
+    Select,
+    SelectContent,
+    SelectGroup,
+    SelectItem,
+    SelectTrigger,
+    SelectValue
+} from '@/ui/shadcn/select';
 import { Switch } from '@/ui/shadcn/switch';
 
 import { SETTINGS_DEFAULT_VALUES } from '../../settingsFieldState';
@@ -17,7 +33,6 @@ import { TrayShortcutSetting } from '../TrayShortcutSetting';
 import { useSettingsSystemTabState } from '../useSettingsSystemTabState';
 
 type SettingsSystemTabContentProps = {
-    autoInstallUpdatesOnStartup?: boolean;
     autoLoginDelayEnabled?: boolean;
     autoLoginDelaySeconds?: number;
     backgroundModeEnabled?: boolean;
@@ -35,7 +50,7 @@ type SettingsSystemTabContentProps = {
     focusVrchatOnJoin?: boolean;
     showPostUpdateChangelogToast?: boolean;
     updateCheckDisabled?: boolean;
-    onAutoInstallUpdatesOnStartupChange: (checked: boolean) => void;
+    onCheckForUpdates: () => void;
     onAutoLoginDelayEnabledChange: (checked: boolean) => void;
     onBackgroundModeEnabledChange: (checked: boolean) => void;
     onBackgroundModeDelayEnabledChange: (checked: boolean) => void;
@@ -66,7 +81,6 @@ export function SettingsSystemTabContent({
     systemWindowFrame,
     autoLoginDelayEnabled,
     autoLoginDelaySeconds,
-    autoInstallUpdatesOnStartup,
     updateCheckDisabled = false,
     showPostUpdateChangelogToast,
     backgroundModeEnabled,
@@ -86,7 +100,7 @@ export function SettingsSystemTabContent({
     onBackgroundModeEnabledChange,
     onBackgroundModeDelayEnabledChange,
     onPromptBackgroundModeDelayMinutes,
-    onAutoInstallUpdatesOnStartupChange,
+    onCheckForUpdates,
     onPostUpdateChangelogToastChange,
     onProxyEnabledChange,
     onProxySettings,
@@ -98,6 +112,35 @@ export function SettingsSystemTabContent({
     // 机器级偏好：不进 preferencesStore，直接读写配置并广播变更。
     const [showConfirmationOnSwitchAvatar, setShowConfirmationOnSwitchAvatar] =
         useConfigBoolPreference('VRCX_showConfirmationOnSwitchAvatar', false);
+    // 更新下载源与更新对话框共用同一份配置。
+    const [updateSource, setUpdateSource] = useUpdateSource();
+    // 文案也共用同一份实现：知道当前安装包大小且该源有上次实测速度才带预计时间，
+    // 否则不显示时间（不沿用写死的「约 5 分钟」）。
+    const updateSourceSpeeds = useUpdateSourceSpeeds();
+    const latestUpdaterRelease = useRuntimeStore(
+        (state) => state.updateLoop.latestUpdaterRelease
+    );
+    const installerSizeBytes = readInstallerSizeBytes(latestUpdaterRelease);
+    const updateSourceOptions = [
+        {
+            value: 's3',
+            label: formatUpdateSourceLabel(
+                t,
+                's3',
+                installerSizeBytes,
+                updateSourceSpeeds.s3
+            )
+        },
+        {
+            value: 'github',
+            label: formatUpdateSourceLabel(
+                t,
+                'github',
+                installerSizeBytes,
+                updateSourceSpeeds.github
+            )
+        }
+    ];
     const isWindows = hostPlatform === 'windows';
     const startupLabel = isWindows
         ? t('view.settings.general.application.startup')
@@ -362,27 +405,67 @@ export function SettingsSystemTabContent({
                         </Badge>
                     </Field>
                 ) : (
-                    <Field
-                        settingId="system.updates.auto-install"
-                        onReset={() =>
-                            onAutoInstallUpdatesOnStartupChange(
-                                SETTINGS_DEFAULT_VALUES.autoInstallUpdatesOnStartup
-                            )
-                        }
-                        label={t(
-                            'view.settings.general.application.auto_install_updates_on_startup'
-                        )}
-                        description={t(
-                            'view.settings.general.application.auto_install_updates_on_startup_description'
-                        )}
-                    >
-                        <Switch
-                            checked={autoInstallUpdatesOnStartup}
-                            onCheckedChange={
-                                onAutoInstallUpdatesOnStartupChange
-                            }
-                        />
-                    </Field>
+                    <>
+                        <Field
+                            settingId="system.updates.check"
+                            label={t(
+                                'view.settings.general.application.check_for_updates'
+                            )}
+                            description={t(
+                                'view.settings.general.application.check_for_updates_description'
+                            )}
+                        >
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={onCheckForUpdates}
+                            >
+                                {t(
+                                    'view.settings.general.application.check_for_updates'
+                                )}
+                            </Button>
+                        </Field>
+                        <Field
+                            settingId="system.updates.download-source"
+                            label={t('dialog.vrcx_updater.source.label')}
+                            description={t(
+                                'view.settings.general.application.update_source_description'
+                            )}
+                        >
+                            <Select
+                                value={updateSource}
+                                items={updateSourceOptions}
+                                onValueChange={(value) => {
+                                    setUpdateSource(
+                                        normalizeUpdateSource(value)
+                                    );
+                                }}
+                            >
+                                <SelectTrigger
+                                    id="settings-update-source"
+                                    className="w-72"
+                                    aria-label={t(
+                                        'dialog.vrcx_updater.source.label'
+                                    )}
+                                >
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectGroup>
+                                        {updateSourceOptions.map((option) => (
+                                            <SelectItem
+                                                key={option.value}
+                                                value={option.value}
+                                            >
+                                                {option.label}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectGroup>
+                                </SelectContent>
+                            </Select>
+                        </Field>
+                    </>
                 )}
                 <Field
                     settingId="system.updates.changelog-prompt"

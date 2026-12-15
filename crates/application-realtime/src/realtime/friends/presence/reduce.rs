@@ -46,7 +46,7 @@ fn observe(prev: &Phase, evidence: &Evidence, now_ms: i64) -> Phase {
                 platform.clone(),
                 now_ms,
                 !baseline,
-                Some(now_ms),
+                arrival_online_since(evidence, baseline, now_ms),
             ))
         }
         (Phase::Active { changed_ms, .. }, Claim::Active { platform }) => Phase::Active {
@@ -74,31 +74,43 @@ fn observe(prev: &Phase, evidence: &Evidence, now_ms: i64) -> Phase {
             }
             let mut next = observe_place(state, place, evidence.source, now_ms);
             next.platform = platform.clone();
+            backfill_online_since(&mut next, evidence);
             Phase::Online(next)
         }
         (Phase::Online(state), Claim::Place { place }) => {
-            Phase::Online(observe_place(state, place, evidence.source, now_ms))
+            let mut next = observe_place(state, place, evidence.source, now_ms);
+            backfill_online_since(&mut next, evidence);
+            Phase::Online(next)
         }
-        (Phase::Online(state), Claim::Active { platform }) => leave(
-            state,
-            LeaveTarget::Active,
-            platform.clone(),
-            evidence.source,
-            now_ms,
-        ),
-        (Phase::Online(state), Claim::Offline | Claim::NotInGame) => leave(
-            state,
-            LeaveTarget::Offline,
-            String::new(),
-            evidence.source,
-            now_ms,
-        ),
+        (Phase::Online(state), Claim::Active { platform }) => {
+            let mut held = state.clone();
+            backfill_online_since(&mut held, evidence);
+            leave(
+                &held,
+                LeaveTarget::Active,
+                platform.clone(),
+                evidence.source,
+                now_ms,
+            )
+        }
+        (Phase::Online(state), Claim::Offline | Claim::NotInGame) => {
+            let mut held = state.clone();
+            backfill_online_since(&mut held, evidence);
+            leave(
+                &held,
+                LeaveTarget::Offline,
+                String::new(),
+                evidence.source,
+                now_ms,
+            )
+        }
         (Phase::PendingOffline { held, .. }, Claim::Online { place, platform }) => {
             if baseline {
                 return prev.clone();
             }
             let mut next = observe_place(held, place, evidence.source, now_ms);
             next.platform = platform.clone();
+            backfill_online_since(&mut next, evidence);
             Phase::Online(next)
         }
         (
@@ -108,11 +120,15 @@ fn observe(prev: &Phase, evidence: &Evidence, now_ms: i64) -> Phase {
                 deadline_ms,
             },
             Claim::Place { place },
-        ) => Phase::PendingOffline {
-            held: observe_place(held, place, evidence.source, now_ms),
-            target: *target,
-            deadline_ms: *deadline_ms,
-        },
+        ) => {
+            let mut held = observe_place(held, place, evidence.source, now_ms);
+            backfill_online_since(&mut held, evidence);
+            Phase::PendingOffline {
+                held,
+                target: *target,
+                deadline_ms: *deadline_ms,
+            }
+        }
         (
             Phase::PendingOffline { .. },
             Claim::NotInGame | Claim::Active { .. } | Claim::Offline,
@@ -134,6 +150,28 @@ fn leave(
         held: state.clone(),
         target,
         deadline_ms: now_ms + PENDING_OFFLINE_DELAY_MS,
+    }
+}
+
+/// 从「离线 / Active」进入在线时写什么起点。
+///
+/// 实时证据（WS / 可信新增 / 资料重取）用本次事件时间；基线只认库里最近一条
+/// 仍是 `Online` 的事件（可能没有）——基线这一轮的时间不是会话起点，不能冒充。
+fn arrival_online_since(evidence: &Evidence, baseline: bool, now_ms: i64) -> Option<i64> {
+    if baseline {
+        evidence.baseline_online_since_ms
+    } else {
+        Some(now_ms)
+    }
+}
+
+/// 起点回填：只补空位。
+///
+/// 已有起点（实时 WS 上线时写入的本次会话时间）绝不被库里的旧值覆盖；
+/// 没有回填证据时保持原样（未知仍是未知）。
+fn backfill_online_since(state: &mut OnlineState, evidence: &Evidence) {
+    if state.online_since_ms.is_none() {
+        state.online_since_ms = evidence.baseline_online_since_ms;
     }
 }
 

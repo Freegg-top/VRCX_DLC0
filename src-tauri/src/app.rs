@@ -333,6 +333,14 @@ pub fn run_desktop() {
     bootstrap::linux_rendering::apply_webkit_workaround();
 
     let setup_app_data_dir = app_data_dir.clone();
+    // 只有编译期显式配置了公钥才覆盖插件配置；否则让 `tauri-plugin-updater`
+    // 用 `tauri.conf.json` 的 `plugins.updater.pubkey`（开发版没有该环境变量）。
+    let updater_plugin = match bootstrap::updater_public_key() {
+        Some(public_key) => tauri_plugin_updater::Builder::new()
+            .pubkey(public_key)
+            .build(),
+        None => tauri_plugin_updater::Builder::new().build(),
+    };
     let builder = tauri::Builder::default()
         .manage(bootstrap::linux_rendering::LinuxRenderingState::default())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -423,11 +431,7 @@ pub fn run_desktop() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(
-            tauri_plugin_updater::Builder::new()
-                .pubkey(bootstrap::updater_public_key())
-                .build(),
-        )
+        .plugin(updater_plugin)
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(bootstrap::MAIN_WINDOW_STATE_FLAGS)

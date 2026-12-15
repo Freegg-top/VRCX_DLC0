@@ -27,7 +27,6 @@ type SettingsInterfaceDisplayPrefs = Pick<
     | 'isAgeGatedInstancesVisible'
     | 'showMutualFriendsBadge'
     | 'showNewDashboardButton'
-    | 'navPeekOnHover'
     | 'dtHour12'
     | 'dtIsoFormat'
     | 'weekStartsOn'
@@ -41,7 +40,6 @@ type SettingsInterfaceDisplayCardsProps = {
     | 'onAgeGatedInstancesVisibleChange'
     | 'onShowMutualFriendsBadgeChange'
     | 'onShowNewDashboardButtonChange'
-    | 'onNavPeekOnHoverChange'
     | 'onOpenTablePageSizes'
     | 'onOpenTableLimits'
     | 'onHour12Change'
@@ -67,7 +65,6 @@ export function SettingsInterfaceDisplayCards({
     onAgeGatedInstancesVisibleChange,
     onShowMutualFriendsBadgeChange,
     onShowNewDashboardButtonChange,
-    onNavPeekOnHoverChange,
     onOpenTablePageSizes,
     onOpenTableLimits,
     onHour12Change,
@@ -183,41 +180,6 @@ export function SettingsInterfaceDisplayCards({
                     <Switch
                         checked={prefs.showNewDashboardButton}
                         onCheckedChange={onShowNewDashboardButtonChange}
-                    />
-                </Field>
-                <Field
-                    settingId="interface.navigation.collapse-mode"
-                    onReset={() =>
-                        onNavPeekOnHoverChange(
-                            SETTINGS_DEFAULT_VALUES.navPeekOnHover
-                        )
-                    }
-                    label={t(
-                        'view.settings.interface.navigation.collapse_mode'
-                    )}
-                    description={t(
-                        'view.settings.interface.navigation.collapse_mode_description'
-                    )}
-                >
-                    <SegmentedPreference
-                        value={prefs.navPeekOnHover ? 'hover' : 'icons'}
-                        onChange={(value) =>
-                            onNavPeekOnHoverChange(value === 'hover')
-                        }
-                        options={[
-                            {
-                                value: 'hover',
-                                label: t(
-                                    'view.settings.interface.navigation.collapse_mode_hover'
-                                )
-                            },
-                            {
-                                value: 'icons',
-                                label: t(
-                                    'view.settings.interface.navigation.collapse_mode_icons'
-                                )
-                            }
-                        ]}
                     />
                 </Field>
             </SettingsCard>

@@ -37,7 +37,7 @@ describe('shortcut help derivation', () => {
                         keys: ['Mod', '1–9']
                     },
                     {
-                        labelKey: 'nav_tooltip.collapse_nav',
+                        labelKey: 'nav_tooltip.collapse_menu',
                         keys: ['Mod', 'B']
                     },
                     {

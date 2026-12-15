@@ -1065,10 +1065,8 @@
         "charts": "圖表",
         "tools": "工具",
         "settings": "設定",
-        "expand_nav": "展開導覽列",
-        "collapse_nav": "收起導覽列",
-        "pin_nav": "固定導覽列",
-        "unpin_nav": "取消固定導覽列",
+        "expand_menu": "展開選單",
+        "collapse_menu": "收起選單",
         "toggle_theme": "切換主題",
         "explore_instances": "探索實例"
     },
@@ -1078,7 +1076,6 @@
         "update_downloading": "下載中",
         "update_downloaded": "重新啟動",
         "mark_all_read": "全部標記為已讀",
-        "peek_on_hover": "收起後懸停展開",
         "edit_dashboard": "編輯儀錶板",
         "delete_dashboard": "刪除儀錶板",
         "custom_nav": {
@@ -2441,7 +2438,8 @@
                     "sanction": "帳號處分"
                 },
                 "instance": {
-                    "closed": "房間關閉"
+                    "closed": "房間關閉",
+                    "announcement": "房間公告"
                 },
                 "badge": {
                     "earned": "徽章獲取"
@@ -2469,6 +2467,9 @@
                 "votetokick": "投票踢出",
                 "twitchdrop": {
                     "fulfilled": "Twitch Drop 已發放"
+                },
+                "hypetrain": {
+                    "reward": "Hype Train 獎勵"
                 }
             },
             "description": {
@@ -3512,6 +3513,23 @@
                     "keep_up_to_date": "自動更新好友自我介紹",
                     "description": "定期取得好友的公開自我介紹，變更會顯示在好友動態中。更新可能延遲，部分變更可能漏記。"
                 },
+                "friend_number_repair": {
+                    "header": "好友序號",
+                    "label": "依官方好友順序重新編號",
+                    "description": "把目前帳號的好友編號改成 VRChat 官方好友列表裡的順序。",
+                    "target_account": "作用帳號：{account}",
+                    "focus_account_hint": "請先聚焦一個帳號。",
+                    "no_account_hint": "請先登入一個帳號。",
+                    "button": "重新編號",
+                    "running": "正在重新編號…",
+                    "confirm_title": "依官方好友順序重新編號？",
+                    "confirm_description": "「{account}」的好友編號會依 VRChat 官方好友順序重排，既有的編號會變。不會刪除任何好友。",
+                    "success": "共 {total} 位好友，調整了 {changed} 位。",
+                    "refresh_hint": "編號已重排，好友列表重新整理後顯示。",
+                    "failed": "重新編號失敗：{error}",
+                    "failed_unknown": "未知錯誤",
+                    "unavailable": "目前版本還不支援重新編號。"
+                },
                 "hidden_feed": {
                     "header": "在動態中隱藏的好友",
                     "description": "在好友動態中隱藏所選好友的位置變動或全部動態，不會刪除已儲存的資料。",
@@ -3584,11 +3602,7 @@
             "interface": {
                 "navigation": {
                     "header": "導覽",
-                    "show_new_dashboard_button": "顯示新儀表板按鈕",
-                    "collapse_mode": "導覽列收起方式",
-                    "collapse_mode_hover": "懸停展開",
-                    "collapse_mode_icons": "僅圖示",
-                    "collapse_mode_description": "懸停展開：滑鼠停在圖示列上會浮出完整導覽，底部按鈕用來固定或取消固定。僅圖示：只顯示圖示，底部按鈕用來展開或收起導覽。"
+                    "show_new_dashboard_button": "顯示新儀表板按鈕"
                 },
                 "lists_tables": {
                     "header": "清單與表格"
@@ -3718,8 +3732,6 @@
                     "background_mode_delay": "延遲切換至背景模式",
                     "background_mode_delay_description": "VRCX_DLC0 縮到系統匣後，只有在視窗保持未開啟達設定的分鐘數後，才會切換至背景模式。開啟視窗會重設計時器。",
                     "background_mode_delay_button": "設定延遲分鐘數",
-                    "auto_install_updates_on_startup": "啟動時自動更新",
-                    "auto_install_updates_on_startup_description": "啟用時，VRCX_DLC0 會在啟動時檢查更新。\n如果有可安裝的更新，將會自動下載、安裝並重新啟動。",
                     "check_for_updates_and_update": "檢查更新並安裝",
                     "update_check_disabled": "已停用",
                     "update_check_disabled_build_description": "這是已停用更新檢查的特殊版本。請透過套件管理器或聯絡維護者更新 VRCX_DLC0。",
@@ -3729,7 +3741,10 @@
                     "gpu_acceleration_restart_required": "已儲存，但目前視窗尚未套用。重新啟動 VRCX_DLC0 後生效。",
                     "gpu_acceleration_unsupported": "僅 Windows（WebView2）支援。",
                     "disable_vr_overlay_gpu_acceleration": "停用 VR 疊加介面的 GPU 加速",
-                    "vr_overlay_gpu_acceleration_unsupported": "VR 疊加介面使用軟體算繪，該開關僅為相容舊版設定保留，不產生實際影響。"
+                    "vr_overlay_gpu_acceleration_unsupported": "VR 疊加介面使用軟體算繪，該開關僅為相容舊版設定保留，不產生實際影響。",
+                    "check_for_updates": "檢查更新",
+                    "check_for_updates_description": "開啟更新對話框，檢查新版本並手動下載安裝。",
+                    "update_source_description": "更新套件的下載來源。下載失敗時不會自動換源，請手動切換。"
                 },
                 "favorites": {
                     "header": "收藏分組篩選",
@@ -3823,7 +3838,11 @@
                     "sort_instance_users_by": "房間玩家排序規則",
                     "sort_instance_users_by_description": "按字母排序實例與房內玩家；關閉時保持進房先後。",
                     "sort_instance_users_by_time": "時間",
-                    "sort_instance_users_by_alphabet": "字母順序"
+                    "sort_instance_users_by_alphabet": "字母順序",
+                    "vrc_profile_backgrounds": "VRChat 個人檔案背景",
+                    "vrc_profile_backgrounds_description": "在玩家資訊中顯示個人檔案背景，例如漸變或 VRC+ 背景。",
+                    "vrc_profile_backgrounds_opacity": "個人檔案背景不透明度",
+                    "vrc_profile_backgrounds_opacity_description": "較高的值會影響文字的可讀性。"
                 },
                 "display": {
                     "header": "顯示"
@@ -5315,10 +5334,9 @@
             },
             "info": {
                 "header": "資訊",
-                "current_status": "目前狀態",
-                "profile_details": "個人資料詳細資訊",
-                "notes_memo": "備註與本機備註",
-                "activity_summary": "活動摘要",
+                "current_instance": "當前房間",
+                "vrcx_info": "VRCX 資訊",
+                "vrcx_info_tooltip": "VRCX 的資訊可能不準確",
                 "launch_invite_tooltip": "啟動 / 邀請",
                 "self_invite_tooltip": "自我邀請",
                 "refresh_instance_info": "重新整理房間資訊",
@@ -5326,6 +5344,7 @@
                 "note": "備註",
                 "memo": "本機備註",
                 "avatar_info": "角色資訊",
+                "icon_hides_avatar": "模型資訊由資料背景（模型封面）或資料頭像推斷；若兩者均非模型圖片（如自訂相片）則無法顯示。好友動態中的模型變動遵循相同機制",
                 "unknown_avatar": "未知角色",
                 "represented_group": "代表群組",
                 "bio": "自我介紹",
@@ -5333,21 +5352,25 @@
                 "show_original_bio": "顯示原文",
                 "open_bio_link": "開啟{link}",
                 "last_seen": "最後上線",
+                "online_for": "上線時長",
+                "offline_for": "離線時長",
                 "join_count": "加入次數",
+                "open_previous_instance": "開啟過去的房間",
                 "time_together": "一起遊玩時長",
                 "play_time": "遊玩時長",
                 "vrc_credits": "VRChat 點數",
                 "estimated_online_for": "已在線約 {duration}",
                 "last_activity": "最後動態",
+                "last_login": "最後登入",
                 "date_joined": "加入時間",
                 "friended": "好友",
-                "unfriended": "解除好友的時間",
+                "unfriended": "解除好友",
                 "relationship_history": "好友關係紀錄",
                 "avatar_cloning": "角色複製",
                 "booping": "戳一戳功能",
                 "avatar_cloning_allow": "允許",
                 "avatar_cloning_deny": "已拒絕",
-                "home_location": "起始世界",
+                "home_location": "預設世界",
                 "id": "用戶 ID",
                 "url": "VRChat 連結",
                 "username": "用戶名稱",
@@ -7488,6 +7511,28 @@
                 "no_release": "此通道目前沒有可用版本。",
                 "stable_backup_hint": "測試版可能會提前升級資料庫等內容。切換到正式版前，建議先備份資料。",
                 "open_backup_tool": "開啟備份工具"
+            },
+            "up_to_date": "已是最新版本",
+            "new_version_available": "有新版本可用",
+            "download": "下載",
+            "retry": "重試",
+            "retry_with_github_source": "改用 GitHub 源重試",
+            "retry_with_s3_source": "改用本站源重試",
+            "verifying_files": "正在校驗檔案...",
+            "source": {
+                "label": "下載源",
+                "s3": "本站源（國內直連，約 5 分鐘）",
+                "s3_no_eta": "本站源（國內直連）",
+                "s3_eta": "本站源（國內直連，{eta}）",
+                "github": "GitHub 源（需代理，速度更快）",
+                "github_no_eta": "GitHub 源（需代理，速度更快）",
+                "github_eta": "GitHub 源（需代理，速度更快，{eta}）",
+                "actual": "實際來源：{value}"
+            },
+            "eta": {
+                "minutes": "約 {count} 分鐘",
+                "under_minute": "不到 1 分鐘",
+                "hours": "約 {count} 小時"
             }
         },
         "change_log": {
@@ -7505,7 +7550,8 @@
             "versions": "版本",
             "toast_title": "已更新到 {value}",
             "toast_description": "查看此版本的更新內容。",
-            "view_changes": "查看更新內容"
+            "view_changes": "查看更新內容",
+            "download_update": "下載更新"
         },
         "open_source": {
             "header": "第三方聲明",
@@ -7770,9 +7816,7 @@
             "delete_failed": "刪除資料主題失敗",
             "display": {
                 "header": "顯示",
-                "themes": "顯示 VRC+ 資料主題",
-                "background_opacity": "資料背景透明度",
-                "background_opacity_description": "1 = 背景完全透出，0 = 完全被卡片遮住。"
+                "themes": "顯示 VRC+ 資料主題"
             }
         },
         "free_store_item_dialog": {
@@ -7907,7 +7951,9 @@
             "no_downloadable_releases_found": "未找到可下載的版本。",
             "no_releases_found": "未找到版本。",
             "failed_to_load_update_releases": "載入更新版本失敗。",
-            "installing_update": "正在安裝更新。"
+            "installing_update": "正在安裝更新。",
+            "failed_download": "下載更新失敗",
+            "failed_cancel_download": "取消下載失敗"
         },
         "badge": {
             "updated": "徽章已更新"

@@ -1,6 +1,7 @@
 mod baseline;
 mod current_user_snapshot;
 mod entry;
+mod friend_numbers;
 mod profile;
 
 #[cfg(test)]
@@ -41,4 +42,9 @@ pub(crate) use baseline::{
     apply_friend_roster_baseline_sync_outcome, build_friend_roster_baseline,
     persisted_friend_numbers, reconcile_friend_roster_records,
     verify_friend_log_relationship_changes, FriendRosterReconcileOutcome,
+};
+
+pub use friend_numbers::{
+    fetch_official_friend_order, record_friend_number_repair_pending, repair_friend_numbers,
+    resolve_repair_owner, FriendNumberRenumberOutput, FriendNumberRepairOutput,
 };

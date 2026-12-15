@@ -1,7 +1,7 @@
 import { getFeedRowId, normalizeFeedId } from '@/components/feed/feedRows';
 import type { FeedRow } from '@/components/feed/feedTypes';
 import type { FeedCursor } from '@/repositories/feedPersistenceRepository';
-import { FEED_ROW_WINDOW } from '@/shared/constants/pagination';
+import { DEFAULT_SEARCH_LIMIT } from '@/shared/constants/settings';
 
 export const FEED_PAGE_SIZE = 80;
 
@@ -44,16 +44,25 @@ export function isFeedLastPage(pageIndex: number, pageCount: number): boolean {
     return index >= count - 1;
 }
 
-export function retainFeedRowWindow(
-    rows: FeedRow[],
-    edge: 'latest' | 'oldest'
-): FeedRow[] {
-    if (rows.length <= FEED_ROW_WINDOW) {
-        return rows;
-    }
-    return edge === 'latest'
-        ? rows.slice(0, FEED_ROW_WINDOW)
-        : rows.slice(-FEED_ROW_WINDOW);
+/**
+ * 已加载行数是否到了硬上限（设置里的「最大读取记录数」`searchLimit`）。
+ *
+ * 到顶只停自动续拉，**绝不裁剪**已加载的行：滑动裁剪会让页数原地踏步、
+ * 当前页永远是末页，底部哨兵被反复触发成串行死循环（旧 500 条窗口的成因）。
+ */
+export function isFeedLoadedRowLimitReached(
+    loadedRows: number,
+    maxLoadedRows: number
+): boolean {
+    const rows =
+        Number.isFinite(loadedRows) && loadedRows > 0
+            ? Math.floor(loadedRows)
+            : 0;
+    const limit =
+        Number.isFinite(maxLoadedRows) && maxLoadedRows > 0
+            ? Math.floor(maxLoadedRows)
+            : DEFAULT_SEARCH_LIMIT;
+    return rows >= limit;
 }
 
 function resolveFeedCursor(row: FeedRow): FeedCursor | null {

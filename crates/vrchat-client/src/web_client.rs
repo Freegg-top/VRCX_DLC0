@@ -327,6 +327,43 @@ fn retry_after_seconds(headers: &reqwest::header::HeaderMap) -> Option<u64> {
 
 /// 与 `execute_request` 相同，但把 `Retry-After`（秒）一并带回给调用方，
 /// 供 429 全局退避使用。
+/// reqwest 的 `Display` 只有「error sending request for url (…)」，真正的死因
+/// （DNS 解析失败 / 连接被拒 / 证书校验不过 / 超时）在 `source` 链里。这里把整条链
+/// 拼出来，并带上粗分类（timeout / connect / body / decode / request）。
+///
+/// 2026-12-14 真机实测：手机上登录失败只显示一句「error sending request for url
+/// (https://api.vrchat.cloud/api/1/config)」，无从判断是网络、代理还是证书——
+/// 带上死因之后才能对症处理。
+fn transport_error_detail(error: &reqwest::Error) -> String {
+    let kind = if error.is_timeout() {
+        Some("timeout")
+    } else if error.is_connect() {
+        Some("connect")
+    } else if error.is_body() {
+        Some("body")
+    } else if error.is_decode() {
+        Some("decode")
+    } else if error.is_request() {
+        Some("request")
+    } else {
+        None
+    };
+    let mut chain = error.to_string();
+    let mut source = std::error::Error::source(error);
+    while let Some(cause) = source {
+        let message = cause.to_string();
+        if !message.is_empty() && !chain.contains(&message) {
+            chain.push_str(": ");
+            chain.push_str(&message);
+        }
+        source = cause.source();
+    }
+    match kind {
+        Some(kind) => format!("{kind}: {chain}"),
+        None => chain,
+    }
+}
+
 async fn execute_request_with_retry_after(
     client: &Client,
     request: reqwest::Request,
@@ -335,7 +372,7 @@ async fn execute_request_with_retry_after(
     let mut response = client
         .execute(request)
         .await
-        .map_err(|e| Error::Custom(e.to_string()))?;
+        .map_err(|e| Error::Custom(transport_error_detail(&e)))?;
     let status = response.status().as_u16() as i32;
     let retry_after = retry_after_seconds(response.headers());
     let content_type = response
@@ -384,14 +421,14 @@ async fn execute_request_with_retry_after(
         let bytes = response
             .bytes()
             .await
-            .map_err(|e| Error::Custom(e.to_string()))?;
+            .map_err(|e| Error::Custom(transport_error_detail(&e)))?;
         let (status, body) = response_body_from_bytes(status, &content_type, &bytes);
         Ok((status, body, retry_after))
     } else {
         let body = response
             .text()
             .await
-            .map_err(|e| Error::Custom(e.to_string()))?;
+            .map_err(|e| Error::Custom(transport_error_detail(&e)))?;
         Ok((status, body, retry_after))
     }
 }

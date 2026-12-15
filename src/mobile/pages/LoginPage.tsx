@@ -10,7 +10,13 @@ import { Button } from '@/ui/shadcn/button';
 import { Spinner } from '@/ui/shadcn/spinner';
 
 import { MobileTextField } from '../components/MobileTextField';
-import { hasTauriHost, openExternalLink } from '../platform';
+import { SettingsFailure } from '../components/settings/SettingsPrimitives';
+import {
+    MOBILE_WEBVIEW_TARGET_MAJOR,
+    getWebViewMajorVersion,
+    hasTauriHost,
+    openExternalLink
+} from '../platform';
 import {
     cancelMobileAccountAdd,
     exitMobileAccountAddMode,
@@ -27,6 +33,7 @@ import {
     startDeviceLogin,
     submitTwoFactorCode
 } from '../runtime/mobileAuthController';
+import { refreshMobileVrcStatus } from '../runtime/mobileRuntimeBridge';
 import { useMobileAccountAddStore } from '../state/mobileAccountAddStore';
 import { useMobileAuthStore } from '../state/mobileAuthStore';
 
@@ -85,7 +92,26 @@ type DeviceApprovalLike = {
     expiresAt: number;
 };
 
+/**
+ * 网络层失败（请求根本没发出去 / 握手失败）的特征词。
+ *
+ * 后端现在会把死因链一起带回来（`connect: error sending request for url (…): dns error: …`），
+ * 但原文对用户没有意义：这里换成一句人话 + 可展开的原始详情（`SettingsFailure`），
+ * 详情里通常能看出是 DNS / 连接被拒 / 证书 / 超时。
+ */
+const NETWORK_FAILURE_PATTERN =
+    /error sending request|error trying to connect|dns error|tcp connect error|invalid peer certificate|certificate verify|peer certificate|timed out|timeout|Network is unreachable|Connection refused|failed to lookup address/i;
+
 function LoginBanner({ message }: { message: string }) {
+    const { t } = useTranslation('mobile');
+    if (NETWORK_FAILURE_PATTERN.test(message)) {
+        return (
+            <SettingsFailure
+                message={t('login.error_network')}
+                detail={message}
+            />
+        );
+    }
     return (
         <p className="border-destructive/40 bg-destructive/10 text-destructive rounded-xl border px-3 py-2 text-sm">
             {message}
@@ -371,11 +397,23 @@ export function LoginPage() {
 
     const hostAvailable = hasTauriHost();
     const savedAccounts = savedSnapshot?.savedCredentialsList ?? [];
-    const serverStatusLabel = vrcStatus.status
+    const serverStatusKnown = Boolean(vrcStatus.status);
+    const serverStatusLabel = serverStatusKnown
         ? vrcStatus.indicator === 'none'
             ? t('login.server_status_ok')
             : t('login.server_status_degraded')
         : t('login.server_status_unknown');
+    const [statusRetrying, setStatusRetrying] = useState(false);
+    // 系统 WebView 的 Chromium 主版本（读不到为 null）；低于编译目标时给一条更新提示。
+    const webViewMajor = getWebViewMajorVersion();
+
+    const retryServerStatus = () => {
+        if (statusRetrying) {
+            return;
+        }
+        setStatusRetrying(true);
+        void refreshMobileVrcStatus().finally(() => setStatusRetrying(false));
+    };
 
     const handleSubmit = (event: FormEvent) => {
         event.preventDefault();
@@ -636,9 +674,34 @@ export function LoginPage() {
                     </>
                 ) : null}
 
-                <p className="text-muted-foreground mt-auto pt-4 text-center text-xs">
-                    {t('login.server_status', { status: serverStatusLabel })}
-                </p>
+                {serverStatusKnown ? (
+                    <p className="text-muted-foreground mt-auto pt-4 text-center text-xs">
+                        {t('login.server_status', {
+                            status: serverStatusLabel
+                        })}
+                    </p>
+                ) : (
+                    // 拿不到状态（多半是连不上 status.vrchat.com）时不要只写「未知」：
+                    // 给出真相 + 一个能点的重试。
+                    <button
+                        type="button"
+                        disabled={statusRetrying}
+                        onClick={retryServerStatus}
+                        className="text-muted-foreground mt-auto flex min-h-11 w-full items-center justify-center pt-4 text-center text-xs disabled:opacity-60"
+                    >
+                        {statusRetrying
+                            ? t('login.server_status_retrying')
+                            : t('login.server_status_failed')}
+                    </button>
+                )}
+
+                {webViewMajor !== null &&
+                webViewMajor < MOBILE_WEBVIEW_TARGET_MAJOR ? (
+                    // 老内核缺新接口（已用 polyfills 补齐常用的），更新 WebView 才是根治。
+                    <p className="text-muted-foreground pt-1 text-center text-xs leading-relaxed">
+                        {t('login.webview_old', { version: webViewMajor })}
+                    </p>
+                ) : null}
             </div>
         </div>
     );

@@ -42,7 +42,7 @@ import { removeShellMenuNotify } from '@/services/shellNotificationDotService';
 import { useResolvedThemeMode } from '@/services/themeService';
 import { toast } from '@/services/toastService';
 import {
-    openOrInstallLatestAvailableUpdate,
+    openLatestAvailableUpdateDialog,
     shouldShowUpdateUi
 } from '@/services/updateInstallService';
 import {
@@ -643,16 +643,8 @@ export function useTitleBarActions(
             {showUpdateUi ? (
                 <TitleBarUpdateButton
                     onClick={() => {
-                        if (
-                            useRuntimeStore.getState().updateLoop
-                                .autoDownloadState === 'downloading'
-                        ) {
-                            useRuntimeStore
-                                .getState()
-                                .setSystemHostOpen('updaterOpen', true);
-                            return;
-                        }
-                        void openOrInstallLatestAvailableUpdate();
+                        // 入口只负责打开更新对话框，下载 / 安装由用户在里面确认。
+                        openLatestAvailableUpdateDialog();
                     }}
                 />
             ) : null}

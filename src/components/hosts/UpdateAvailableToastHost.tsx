@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from '@/services/toastService';
 import {
     UPDATE_AVAILABLE_TOAST_ID,
-    openOrInstallLatestAvailableUpdate,
+    openLatestAvailableUpdateDialog,
     shouldShowUpdateUi
 } from '@/services/updateInstallService';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -32,23 +32,9 @@ function formatUpdateVersion(version: string) {
     return version.replace(/^v/i, '');
 }
 
-function isDownloadedUpdateReady({
-    latestUpdaterRelease,
-    autoDownloadState,
-    downloadedVersion
-}: {
-    latestUpdaterRelease: UpdateLoopRelease;
-    autoDownloadState: UpdateLoopState['autoDownloadState'];
-    downloadedVersion: UpdateLoopState['downloadedVersion'];
-}) {
-    const latestVersion = latestUpdaterRelease.canonicalVersion;
-    return (
-        autoDownloadState === 'downloaded' &&
-        Boolean(latestVersion) &&
-        downloadedVersion === latestVersion
-    );
-}
-
+/**
+ * 发现新版本只提示：按钮点击 = 打开更新对话框，下载由用户在对话框里确认。
+ */
 export function showUpdateAvailableToast({
     latestUpdaterRelease,
     t,
@@ -60,7 +46,7 @@ export function showUpdateAvailableToast({
 }) {
     toast.add({
         type: 'info',
-        title: t('service.background_maintenance.label.vrcx_update_available'),
+        title: t('dialog.vrcx_updater.new_version_available'),
         id: UPDATE_AVAILABLE_TOAST_ID,
         description: formatUpdateVersion(
             getLatestUpdaterDisplayVersion(latestUpdaterRelease)
@@ -72,35 +58,6 @@ export function showUpdateAvailableToast({
     });
 }
 
-export function showUpdateReadyToast({
-    latestUpdaterRelease,
-    t,
-    onUpdate
-}: {
-    latestUpdaterRelease: UpdateLoopRelease;
-    t: (key: string, values?: Record<string, unknown>) => string;
-    onUpdate: () => void;
-}) {
-    const version = formatUpdateVersion(
-        getLatestUpdaterDisplayVersion(latestUpdaterRelease)
-    );
-    toast.add({
-        type: 'success',
-        title: t('dialog.vrcx_updater.ready_for_update', {
-            value: version
-        }),
-        id: UPDATE_AVAILABLE_TOAST_ID,
-        description: undefined,
-        timeout: 0,
-        position: 'bottom-right',
-        actionProps: {
-            children: t('nav_menu.update'),
-            onClick: onUpdate
-        },
-        data: { closeButton: true }
-    });
-}
-
 export function UpdateAvailableToastHost(): null {
     const { t } = useTranslation();
     const showUpdateUi = useRuntimeStore((state) =>
@@ -109,12 +66,6 @@ export function UpdateAvailableToastHost(): null {
     const latestUpdaterRelease = useRuntimeStore(
         (state) => state.updateLoop.latestUpdaterRelease
     );
-    const autoDownloadState = useRuntimeStore(
-        (state) => state.updateLoop.autoDownloadState
-    );
-    const downloadedVersion = useRuntimeStore(
-        (state) => state.updateLoop.downloadedVersion
-    );
 
     useEffect(() => {
         if (!showUpdateUi || !latestUpdaterRelease) {
@@ -122,32 +73,14 @@ export function UpdateAvailableToastHost(): null {
             return undefined;
         }
 
-        const openLatestUpdate = () => {
-            void openOrInstallLatestAvailableUpdate({
-                toastId: UPDATE_AVAILABLE_TOAST_ID
-            });
-        };
-        const showToast = isDownloadedUpdateReady({
-            latestUpdaterRelease,
-            autoDownloadState,
-            downloadedVersion
-        })
-            ? showUpdateReadyToast
-            : showUpdateAvailableToast;
-        showToast({
+        showUpdateAvailableToast({
             latestUpdaterRelease,
             t,
-            onUpdate: openLatestUpdate
+            onUpdate: openLatestAvailableUpdateDialog
         });
 
         return undefined;
-    }, [
-        autoDownloadState,
-        downloadedVersion,
-        showUpdateUi,
-        latestUpdaterRelease,
-        t
-    ]);
+    }, [showUpdateUi, latestUpdaterRelease, t]);
 
     return null;
 }

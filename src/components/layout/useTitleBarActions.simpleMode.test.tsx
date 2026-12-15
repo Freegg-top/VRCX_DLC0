@@ -54,7 +54,7 @@ vi.mock('@/services/toastService', () => ({
 }));
 
 vi.mock('@/services/updateInstallService', () => ({
-    openOrInstallLatestAvailableUpdate: vi.fn(),
+    openLatestAvailableUpdateDialog: vi.fn(),
     shouldShowUpdateUi: () => false
 }));
 

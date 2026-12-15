@@ -30,6 +30,38 @@ export function isAndroidWebView(): boolean {
     );
 }
 
+/** 移动端构建的编译目标（`vite.mobile.config.mts` 的 `chrome100`）。 */
+export const MOBILE_WEBVIEW_TARGET_MAJOR = 100;
+
+/**
+ * 从 UA 里读 Chromium 主版本（纯函数）。
+ *
+ * 安卓 System WebView 的 UA 形如 `… Chrome/92.0.4515.159 Mobile Safari/537.36 …`。
+ * 读不到返回 `null`（不猜）。
+ */
+export function parseChromiumMajorVersion(userAgent: string): number | null {
+    const match = /Chrom(?:e|ium)\/(\d+)\./.exec(userAgent || '');
+    if (!match) {
+        return null;
+    }
+    const major = Number.parseInt(match[1], 10);
+    return Number.isFinite(major) && major > 0 ? major : null;
+}
+
+/**
+ * 当前 WebView 的 Chromium 主版本（读不到返回 `null`）。
+ *
+ * 低于编译目标时界面只给一条提示：老内核缺 `Object.hasOwn`（93+）、
+ * `Array.prototype.at`（92+）这类运行时接口（`polyfills.ts` 已补齐常用的），
+ * 更新「Android System WebView」才是根治。
+ */
+export function getWebViewMajorVersion(): number | null {
+    if (typeof navigator === 'undefined') {
+        return null;
+    }
+    return parseChromiumMajorVersion(navigator.userAgent || '');
+}
+
 function openInBrowserTab(url: string): void {
     if (typeof window === 'undefined') {
         return;

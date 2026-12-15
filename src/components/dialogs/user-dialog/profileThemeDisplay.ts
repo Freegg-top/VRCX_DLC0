@@ -30,19 +30,17 @@ export function normalizeProfileBackgroundOpacity(value: unknown): number {
 }
 
 /**
- * 背景透明度 → 新版资料背景遮罩强度的换算系数。
+ * 背景不透明度 → 盖在背景上那层平铺遮罩的 alpha（旧版口径）。
  *
- * 旧版：遮罩 alpha = `1 - profileBackgroundOpacity`（暗色 `rgba(0,0,0,α)` /
- * 亮色 `rgba(255,255,255,α)`），平铺在渐变 / 贴图背景之上。
+ * 旧版 `MainDialogContainer.vue`：遮罩 alpha = `1 - profileBackgroundOpacity`
+ * （暗色 `rgba(0,0,0,α)` / 亮色 `rgba(255,255,255,α)`），平铺在渐变 / 贴图背景之上。
  *
- * 新版资料背景自带可读性遮罩（渐变按亮度算 scrim、贴图 55% → 82% 渐变），
- * 直接再叠一层旧版平铺遮罩会把背景压死；这里改成按同一语义缩放现有遮罩：
- * 默认 0.5 → 系数 1（与今天的渲染逐像素一致），1 → 0（背景完全透出），
- * 0 → 2（遮罩加倍，上限由调用方夹到 100%）。
+ * 不透明度 1 → alpha 0：完全没有遮罩，背景原样透出；
+ * 不透明度 0 → alpha 1：背景完全被遮罩盖住。
  */
-export function resolveProfileBackgroundScrimScale(
+export function resolveProfileBackgroundOverlayAlpha(
     profileBackgroundOpacity: number
 ): number {
     const opacity = normalizeProfileBackgroundOpacity(profileBackgroundOpacity);
-    return Math.min(2, Math.max(0, (1 - opacity) / 0.5));
+    return Math.min(1, Math.max(0, 1 - opacity));
 }

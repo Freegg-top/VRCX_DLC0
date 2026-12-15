@@ -27,13 +27,15 @@ import {
 } from './UserDialogDataTabs';
 import { UserDialogFeedTab } from './UserDialogFeedTab';
 import { UserDialogGroupsTab } from './UserDialogGroupsTab';
+import { useHasUserDialogProfileBackground } from './UserDialogInfoCard';
 import {
     UserDialogInfoTab,
     type UserDialogActivitySummarySectionProps,
     type UserDialogBioSectionProps,
+    type UserDialogHomeLocationSectionProps,
     type UserDialogNotesSectionProps,
     type UserDialogPresenceSectionProps,
-    type UserDialogProfileLinksSectionProps
+    type UserDialogProfileInfoSectionProps
 } from './UserDialogInfoTab';
 
 const MemoMutualTab = memo(UserDialogMutualTab);
@@ -45,6 +47,13 @@ const MemoInstanceHistoryTab = memo(UserDialogInstanceHistoryTab);
 const MemoFeedTab = memo(UserDialogFeedTab);
 const MemoActivityTab = memo(UserDialogActivityTab);
 const MemoJsonTab = memo(UserDialogJsonTab);
+
+/**
+ * 有资料页背景时标签栏整行的卡片底色：与资料页其它卡片一致（`bg-card/80`），
+ * 圆角用卡片同款 `rounded-xl`，左右内边距用 `size="sm"` 卡片的内容内边距（12px）。
+ * 留出内边距后首个页签的活动指示条正好落在圆角弧线之后，不会被裁掉。
+ */
+const PROFILE_BACKGROUND_TAB_BAR_CLASS_NAME = 'bg-card/80 rounded-xl px-3';
 
 type MutualTabProps = ComponentProps<typeof UserDialogMutualTab>;
 type GroupsTabProps = ComponentProps<typeof UserDialogGroupsTab>;
@@ -62,13 +71,17 @@ type UserDialogTabsSectionProps = {
             tabCounts: Record<string, unknown>;
             tabs: Array<EntityDialogTab & { hidden?: boolean }>;
         };
-        info: Omit<UserDialogProfileLinksSectionProps, 'openGroupDialog'> &
+        info: Omit<
+            UserDialogProfileInfoSectionProps,
+            'onCopyUserId' | 'onCopyUserUrl' | 'onOpenFeed' | 'onOpenUserUrl'
+        > &
             Omit<UserDialogNotesSectionProps, 'onEditMemo'> &
             Omit<UserDialogBioSectionProps, 'onEditBio'> &
             Omit<
                 UserDialogActivitySummarySectionProps,
-                'onOpenFeed' | 'onOpenInstanceHistory' | 'previousInstances'
-            >;
+                'onOpenInstanceHistory'
+            > &
+            Omit<UserDialogHomeLocationSectionProps, 'isCurrentUser'>;
         presence: Omit<
             UserDialogPresenceSectionProps['presence'],
             'currentUserId' | 'locationInstance'
@@ -139,13 +152,15 @@ type UserDialogTabsSectionProps = {
         > & {
             changeTab: (value: string) => void;
             onBackToInfo: () => void;
+            onCopyUserId: UserDialogProfileInfoSectionProps['onCopyUserId'];
+            onCopyUserUrl: UserDialogProfileInfoSectionProps['onCopyUserUrl'];
             onEditMemo: UserDialogNotesSectionProps['onEditMemo'];
             onEditSelfProfileDetails: () => void;
             onOpenFeed: () => void;
             onOpenInstanceHistory: () => void;
+            onOpenUserUrl: UserDialogProfileInfoSectionProps['onOpenUserUrl'];
             onPreviousInstancesChange: HistoryTabProps['onPreviousInstancesChange'];
             onRefreshLocation: UserDialogPresenceSectionProps['actions']['onRefreshLocation'];
-            openGroupDialog: UserDialogProfileLinksSectionProps['openGroupDialog'];
         };
 };
 
@@ -186,6 +201,7 @@ export function UserDialogTabsSection({
     tabsModel: model,
     tabsCommands: commands
 }: UserDialogTabsSectionProps) {
+    const hasProfileBackground = useHasUserDialogProfileBackground();
     const {
         root,
         info,
@@ -200,21 +216,23 @@ export function UserDialogTabsSection({
     } = model;
     const { activeTab, tabCounts = {}, tabs = [] } = root;
     const {
-        currentAvatarDisplayName,
         hideUserMemos,
         hideUserNotes,
         isCurrentUser,
         isFriend,
+        isOnline,
         lastSeen,
         memo,
         friendedAt,
         relationshipHistory,
+        offlineDurationMs,
+        onlineDurationMs,
+        onlineSinceMs,
         presenceActivityAt,
         profile,
-        representedGroup,
-        representedGroupStatus,
         userJoinCount,
         userTimeSpent,
+        userUrl,
         visibleHomeLocationTarget
     } = info;
     const { remoteData, remoteErrors, remoteStatus, search } = remote;
@@ -263,13 +281,15 @@ export function UserDialogTabsSection({
         changeWorldSort,
         loadTab,
         onBackToInfo,
+        onCopyUserId,
+        onCopyUserUrl,
         onEditMemo,
         onEditSelfProfileDetails,
         onOpenFeed,
         onOpenInstanceHistory,
+        onOpenUserUrl,
         onPreviousInstancesChange,
         onRefreshLocation,
-        openGroupDialog,
         setGroupSort,
         setMutualSort,
         setSearch
@@ -353,27 +373,34 @@ export function UserDialogTabsSection({
         profile,
         onEditBio: isCurrentUser ? onEditSelfProfileDetails : undefined
     };
-    const profileLinksSection: UserDialogProfileLinksSectionProps = {
-        currentAvatarDisplayName,
+    const profileInfoSection: UserDialogProfileInfoSectionProps = {
         isCurrentUser,
-        representedGroupStatus,
-        representedGroup,
-        openGroupDialog,
+        isFriend,
         profile,
-        visibleHomeLocationTarget
+        presenceActivityAt,
+        userUrl,
+        onCopyUserId,
+        onCopyUserUrl,
+        onOpenFeed,
+        onOpenUserUrl
     };
     const activitySummarySection: UserDialogActivitySummarySectionProps = {
         friendedAt,
         relationshipHistory,
         isCurrentUser,
-        isFriend,
+        isOnline,
         lastSeen,
-        onOpenFeed,
+        offlineDurationMs,
+        onlineDurationMs,
+        onlineSinceMs,
         onOpenInstanceHistory,
-        presenceActivityAt,
         profile,
         userTimeSpent,
         userJoinCount
+    };
+    const homeLocationSection: UserDialogHomeLocationSectionProps = {
+        isCurrentUser,
+        visibleHomeLocationTarget
     };
 
     return (
@@ -387,14 +414,20 @@ export function UserDialogTabsSection({
                 onValueChange={changeTab}
                 tabs={tabsWithCounts}
                 keptTabs={visitedTabs}
+                barClassName={
+                    hasProfileBackground
+                        ? PROFILE_BACKGROUND_TAB_BAR_CLASS_NAME
+                        : undefined
+                }
             >
                 <FreezeWhenHidden active={activeTab === 'info'}>
                     <UserDialogInfoTab
                         presenceSection={presenceSection}
                         notesSection={notesSection}
                         bioSection={bioSection}
-                        profileLinksSection={profileLinksSection}
+                        profileInfoSection={profileInfoSection}
                         activitySummarySection={activitySummarySection}
+                        homeLocationSection={homeLocationSection}
                     />
                 </FreezeWhenHidden>
                 <FreezeWhenHidden active={activeTab === 'mutual'}>

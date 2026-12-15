@@ -53,6 +53,19 @@ impl RealtimeStore for PersistenceRealtimeStore {
         )?)
     }
 
+    /// 主基线回填在线起点：与副账号链路复用同一条查询，不另写 SQL。
+    fn friend_online_since_ms(
+        &self,
+        owner: &OwnerId,
+    ) -> crate::Result<std::collections::HashMap<String, i64>> {
+        Ok(
+            vrcx_0_persistence::account_overview::account_friend_online_since_ms(
+                &self.db,
+                owner.as_str(),
+            )?,
+        )
+    }
+
     fn favorite_list(
         &self,
         owner: Option<&OwnerId>,
@@ -91,6 +104,24 @@ impl RealtimeStore for PersistenceRealtimeStore {
             entries,
             options,
         )?)
+    }
+
+    fn friend_log_current_renumber(
+        &self,
+        user_id: &str,
+        ordered_ids: &[String],
+    ) -> crate::Result<vrcx_0_application_realtime::FriendNumberRenumberOutput> {
+        let result = vrcx_0_persistence::friends::friend_log_current_renumber(
+            &self.db,
+            user_id.to_string(),
+            ordered_ids,
+        )?;
+        Ok(vrcx_0_application_realtime::FriendNumberRenumberOutput {
+            total: result.total,
+            renumbered: result.renumbered,
+            appended: result.appended,
+            changed: result.changed,
+        })
     }
 
     fn write_realtime_batch(

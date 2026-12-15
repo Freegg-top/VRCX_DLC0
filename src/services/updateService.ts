@@ -21,6 +21,16 @@ export type {
 } from './update-service/downloadInstall';
 export {
     confirmInstall,
-    getDownloadStatus
+    getDownloadStatus,
+    startDownload
 } from './update-service/downloadInstall';
+export {
+    DEFAULT_UPDATE_SOURCE,
+    UPDATE_SOURCE_CONFIG_KEY,
+    loadUpdateSource,
+    normalizeUpdateSource,
+    saveUpdateSource,
+    useUpdateSource,
+    type UpdateSource
+} from './update-service/updateSource';
 export { formatReleaseDisplayVersion } from '@/shared/utils/releaseVersion';

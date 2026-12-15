@@ -40,12 +40,18 @@ export const authZhCN = {
         error_generic: '登录失败：{message}',
         error_unknown: '未知错误',
         error_cancelled: '登录已取消',
+        error_network:
+            '连不上 VRChat 服务器。请检查网络：手机系统里设置的 HTTP 代理应用会自动使用；其它代理请在「设置 → 网络」里填上地址后重启应用。展开可看具体原因。',
         error_host_unavailable:
             '当前不在安卓宿主内，命令不可用（仅本地预览）。',
         server_status: 'VRChat 服务状态：{status}',
         server_status_ok: '正常',
         server_status_degraded: '异常',
-        server_status_unknown: '未知'
+        server_status_unknown: '未知',
+        server_status_failed: 'VRChat 服务状态：获取失败，点此重试',
+        server_status_retrying: 'VRChat 服务状态：正在获取…',
+        webview_old:
+            '系统浏览器内核较旧（Chromium {version}），可能缺少新接口；建议在应用商店更新「Android System WebView」或 Chrome。'
     }
 };
 
@@ -89,11 +95,18 @@ export const authEn = {
         error_generic: 'Sign-in failed: {message}',
         error_unknown: 'Unknown error',
         error_cancelled: 'Sign-in cancelled',
+        error_network:
+            'Cannot reach the VRChat servers. Check your connection: the app automatically uses the HTTP proxy set in the phone system settings; for any other proxy, enter it under Settings → Network and restart the app. Expand for the exact cause.',
         error_host_unavailable:
             'Not running inside the Android host, commands are unavailable (local preview only).',
         server_status: 'VRChat status: {status}',
         server_status_ok: 'Operational',
         server_status_degraded: 'Degraded',
-        server_status_unknown: 'Unknown'
+        server_status_unknown: 'Unknown',
+        server_status_failed:
+            'VRChat status: could not be fetched, tap to retry',
+        server_status_retrying: 'VRChat status: fetching…',
+        webview_old:
+            'The system browser engine is old (Chromium {version}) and may lack newer APIs; update "Android System WebView" or Chrome from the app store.'
     }
 };

@@ -1,6 +1,7 @@
 mod acting_account;
 mod activity_page;
 mod activity_warmup;
+mod app_update_release_catalog;
 mod auth_credentials;
 mod authenticated_runtime;
 mod authenticated_session_maintenance;
@@ -19,7 +20,6 @@ mod favorite_remote_requests;
 mod favorite_store;
 mod file_cache;
 mod friend_log_names;
-mod github_release_catalog;
 mod group_ban_import;
 mod group_calendar_requests;
 mod image_cache;
@@ -67,6 +67,7 @@ mod ws_event_log;
 pub use acting_account::VrchatActingAccountRemote;
 pub use activity_page::LocalActivityPageStore;
 pub use activity_warmup::{LocalActivityPageWarmupStore, LocalActivitySessionWarmupStore};
+pub use app_update_release_catalog::AppUpdateReleaseCatalogAdapter;
 pub use authenticated_runtime::{
     LocalAuthenticatedRuntimeLifecycleTrail, VrchatAuthenticatedRuntimeAuthProbe,
 };
@@ -88,7 +89,6 @@ pub use favorite_remote_requests::VrchatFavoriteRemote;
 pub use favorite_store::LocalFavoriteStore;
 pub use file_cache::FileCache as LocalFileCacheAdapter;
 pub use friend_log_names::LocalFriendLogNameStore;
-pub use github_release_catalog::GitHubReleaseCatalogAdapter;
 pub use group_ban_import::LocalGroupBanImportActions;
 pub use group_calendar_requests::VrchatGroupCalendarRemote;
 pub use image_cache::LocalImageCacheAdapter;

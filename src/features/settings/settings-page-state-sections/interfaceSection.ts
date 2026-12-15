@@ -263,11 +263,6 @@ export function buildInterfaceSection({
                 setShowNewDashboardButtonPreference(checked)
             );
         },
-        onNavPeekOnHoverChange: (checked: boolean) => {
-            savePreferenceValue('navPeekOnHover', checked, () =>
-                setNavPeekOnHoverPreference(checked)
-            );
-        },
         onOpenTablePageSizes: () => {
             openTablePageSizesDialog();
         },

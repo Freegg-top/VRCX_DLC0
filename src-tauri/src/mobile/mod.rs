@@ -47,6 +47,7 @@ pub(crate) mod notification;
 pub(crate) mod open_link;
 pub(crate) mod secrets_key;
 pub(crate) mod sync_status;
+pub(crate) mod system_proxy;
 pub(crate) mod tls;
 pub(crate) mod update_commands;
 pub(crate) mod updater;

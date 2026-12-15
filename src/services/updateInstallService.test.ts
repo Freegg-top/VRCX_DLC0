@@ -1,24 +1,37 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AppToastOptions } from '@/services/toastService';
 
 const mocks = vi.hoisted(() => ({
     confirmInstall: vi.fn(),
-    openExternalLink: vi.fn(),
+    getDownloadStatus: vi.fn(),
+    startDownload: vi.fn(),
+    cancelDownload: vi.fn(),
+    loadUpdateSource: vi.fn(),
+    saveUpdateSourceSpeed: vi.fn(),
     restartApplication: vi.fn(),
     toastDismiss: vi.fn(),
-    toastError: vi.fn(),
-    toastLoading: vi.fn(),
-    toastSuccess: vi.fn()
+    toastAdd: vi.fn<(options: AppToastOptions) => void>()
 }));
 
 vi.mock('@/services/updateService', () => ({
     confirmInstall: mocks.confirmInstall,
+    getDownloadStatus: mocks.getDownloadStatus,
+    startDownload: mocks.startDownload,
     formatReleaseDisplayVersion: (value: unknown) => String(value || '')
 }));
 
-vi.mock('@/services/entityMediaService', () => ({
-    openExternalLink: mocks.openExternalLink
+// 取消命令 / 速度落库 / 下载源读取走各自的叶子模块。
+vi.mock('@/services/update-service/downloadInstall', () => ({
+    cancelDownload: mocks.cancelDownload
+}));
+
+vi.mock('@/services/update-service/sourceSpeed', () => ({
+    saveUpdateSourceSpeed: mocks.saveUpdateSourceSpeed
+}));
+
+vi.mock('@/services/update-service/updateSource', () => ({
+    loadUpdateSource: mocks.loadUpdateSource
 }));
 
 vi.mock('@/services/shellIntegrationService', () => ({
@@ -34,45 +47,34 @@ vi.mock('@/services/i18nService', () => ({
 
 vi.mock('@/services/toastService', () => ({
     toast: {
-        add: (options: AppToastOptions) => {
-            switch (options.type) {
-                case 'error':
-                    return mocks.toastError(options);
-                case 'loading':
-                    return mocks.toastLoading(options);
-                case 'success':
-                    return mocks.toastSuccess(options);
-                default:
-                    throw new Error('Unhandled toast type: ' + options.type);
-            }
-        },
+        add: mocks.toastAdd,
         close: mocks.toastDismiss
     }
 }));
 
-import { MINUTE_MS } from '@/shared/constants/time';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
 import {
+    cancelUpdateDownload,
+    getUpdateDownloadTotalBytes,
     handleAppUpdateDownloadProgressEvent,
     handleAppUpdateDownloadStatusSnapshot,
     handleAppUpdateInstalledEvent,
-    installUpdateRelease,
-    openOrInstallLatestAvailableUpdate,
-    resetAutoDownloadUiDelay,
-    shouldShowUpdateUi
+    installDownloadedUpdate,
+    markUpdateDownloadFailed,
+    openLatestAvailableUpdateDialog,
+    resetUpdateDownloadState,
+    shouldShowUpdateUi,
+    startUpdateDownload
 } from './updateInstallService';
-
-const AUTO_DOWNLOAD_UI_DELAY_MS = 30 * MINUTE_MS;
 
 function tauriRelease() {
     return {
         updaterType: 'tauri' as const,
-        manifestUrl:
-            'https://github.com/Map1en/VRCX-0/releases/latest/download/latest_windows.json',
+        manifestUrl: 'https://example.test/latest.json',
         target: 'windows-x86_64-stable',
         channel: 'stable' as const,
-        htmlUrl: 'https://github.com/Map1en/VRCX-0/releases/tag/v2.7.0',
+        htmlUrl: 'https://example.test/releases/tag/v2.7.0',
         canonicalVersion: '2.7.0',
         displayVersion: '2.7.0',
         tagName: 'v2.7.0',
@@ -81,151 +83,182 @@ function tauriRelease() {
         currentVersion: '2.6.0',
         latestVersion: '2.7.0',
         publishedAt: '2026-06-22T00:00:00Z',
-        body: ''
+        body: '',
+        source: 's3' as const,
+        alternateManifestUrl: '',
+        installerSizeBytes: null
     };
 }
 
-afterEach(() => {
-    resetAutoDownloadUiDelay();
-    vi.useRealTimers();
+function updateLoop() {
+    return useRuntimeStore.getState().updateLoop;
+}
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    useRuntimeStore.getState().resetRuntimeState();
+    mocks.loadUpdateSource.mockResolvedValue('s3');
+    mocks.saveUpdateSourceSpeed.mockResolvedValue(undefined);
+    mocks.cancelDownload.mockResolvedValue({
+        version: '2.7.0',
+        phase: 'idle',
+        startedAt: null,
+        downloadedBytes: 0,
+        totalBytes: 0,
+        percent: 0,
+        error: null
+    });
+    mocks.startDownload.mockResolvedValue({
+        version: '2.7.0',
+        phase: 'downloading',
+        startedAt: '2026-06-22T00:00:00.000Z',
+        downloadedBytes: 0,
+        totalBytes: 100,
+        percent: 0,
+        error: null
+    });
 });
 
-describe('openOrInstallLatestAvailableUpdate', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        useRuntimeStore.getState().resetRuntimeState();
-        useRuntimeStore.getState().setHostCapabilities({
-            ...useRuntimeStore.getState().hostCapabilities,
-            platform: 'windows',
-            arch: 'x86_64',
-            linuxPackageKind: 'unknown'
-        });
+describe('shouldShowUpdateUi', () => {
+    it('shows the entry for any available update, including Tauri ones', () => {
+        expect(
+            shouldShowUpdateUi({
+                hasAvailableUpdate: true,
+                latestUpdaterRelease: tauriRelease()
+            })
+        ).toBe(true);
+        expect(
+            shouldShowUpdateUi({
+                hasAvailableUpdate: true,
+                latestUpdaterRelease: {
+                    ...tauriRelease(),
+                    updaterType: 'manual'
+                }
+            })
+        ).toBe(true);
     });
 
-    it('opens GitHub for a manual preview update release', async () => {
+    it('hides the entry without an available update', () => {
+        expect(
+            shouldShowUpdateUi({
+                hasAvailableUpdate: false,
+                latestUpdaterRelease: tauriRelease()
+            })
+        ).toBe(false);
+        expect(
+            shouldShowUpdateUi({
+                hasAvailableUpdate: true,
+                latestUpdaterRelease: null
+            })
+        ).toBe(false);
+    });
+});
+
+describe('openLatestAvailableUpdateDialog', () => {
+    it('opens the update dialog and never starts a download', () => {
         useRuntimeStore.getState().setUpdateLoopState({
-            latestUpdaterRelease: {
-                updaterType: 'manual',
-                manifestUrl: '',
-                target: '',
-                htmlUrl: 'https://github.com/Map1en/VRCX-0/releases/tag/v2.7.0',
-                canonicalVersion: '2.7.0',
-                displayVersion: '2.7.0',
-                channel: 'stable',
-                tagName: 'v2.7.0',
-                displayName: 'VRCX_DLC0 2.7.0',
-                publishedAt: '',
-                body: '',
-                title: 'VRCX_DLC0 2.7.0',
-                currentVersion: '2.6.0',
-                latestVersion: '2.7.0'
-            }
+            hasAvailableUpdate: true,
+            latestUpdaterRelease: tauriRelease()
         });
 
-        await openOrInstallLatestAvailableUpdate();
+        openLatestAvailableUpdateDialog();
 
-        expect(mocks.openExternalLink).toHaveBeenCalledWith(
-            'https://github.com/Map1en/VRCX-0/releases/tag/v2.7.0'
-        );
-        expect(mocks.confirmInstall).not.toHaveBeenCalled();
-        expect(mocks.toastError).not.toHaveBeenCalled();
-    });
-
-    it('keeps installing when the latest update has Tauri updater metadata', async () => {
-        useRuntimeStore.getState().setUpdateLoopState({
-            latestUpdaterRelease: {
-                updaterType: 'tauri',
-                manifestUrl:
-                    'https://github.com/Map1en/VRCX-0/releases/latest/download/latest_windows.json',
-                target: 'windows-x86_64-stable',
-                htmlUrl: 'https://github.com/Map1en/VRCX-0/releases/tag/v2.7.0',
-                canonicalVersion: '2.7.0',
-                displayVersion: '2.7.0',
-                channel: 'stable',
-                tagName: 'v2.7.0',
-                displayName: 'VRCX_DLC0 2.7.0',
-                publishedAt: '',
-                body: '',
-                title: 'VRCX_DLC0 2.7.0',
-                currentVersion: '2.6.0',
-                latestVersion: '2.7.0'
-            }
-        });
-        mocks.confirmInstall.mockResolvedValue({});
-
-        await openOrInstallLatestAvailableUpdate();
-
-        expect(mocks.confirmInstall).toHaveBeenCalledWith('2.7.0');
-        expect(mocks.openExternalLink).not.toHaveBeenCalled();
-    });
-
-    it('installs a passed Tauri update release', async () => {
-        mocks.confirmInstall.mockResolvedValue({});
-
-        const installed = await installUpdateRelease(tauriRelease());
-
-        expect(installed).toBe(true);
-        expect(mocks.confirmInstall).toHaveBeenCalledWith('2.7.0');
+        expect(useRuntimeStore.getState().systemHosts.updaterOpen).toBe(true);
         expect(mocks.toastDismiss).toHaveBeenCalledWith(
             'vrcx-update-available'
         );
-        expect(mocks.restartApplication).not.toHaveBeenCalled();
-    });
-
-    it('shows an error toast and resets download state when install fails', async () => {
-        useRuntimeStore.getState().setUpdateLoopState({
-            autoDownloadState: 'downloaded',
-            downloadedVersion: '2.7.0',
-            downloadProgress: 100
-        });
-        mocks.confirmInstall.mockRejectedValue(new Error('access denied'));
-
-        const installed = await installUpdateRelease(tauriRelease());
-
-        expect(installed).toBe(false);
-        expect(useRuntimeStore.getState().updateLoop.autoDownloadState).toBe(
-            'idle'
-        );
-        expect(useRuntimeStore.getState().updateLoop.downloadedVersion).toBe(
-            null
-        );
-        expect(mocks.toastError).toHaveBeenCalled();
-        expect(mocks.restartApplication).not.toHaveBeenCalled();
-    });
-
-    it('rejects a passed manual update release without installing', async () => {
-        const installed = await installUpdateRelease({
-            updaterType: 'manual',
-            channel: 'stable',
-            htmlUrl: 'https://github.com/Map1en/VRCX-0/releases/tag/v2.7.0',
-            canonicalVersion: '2.7.0',
-            displayVersion: '2.7.0',
-            tagName: 'v2.7.0',
-            displayName: 'VRCX_DLC0 2.7.0',
-            publishedAt: '2026-06-22T00:00:00Z',
-            body: ''
-        });
-
-        expect(installed).toBe(false);
+        expect(mocks.startDownload).not.toHaveBeenCalled();
         expect(mocks.confirmInstall).not.toHaveBeenCalled();
-        expect(mocks.restartApplication).not.toHaveBeenCalled();
-        expect(mocks.toastError).toHaveBeenCalledWith(
-            expect.objectContaining({
-                type: 'error',
-                title: 'message.vrcx_updater.no_downloadable_releases_found',
-                position: 'bottom-right'
-            })
-        );
     });
 });
 
-describe('handleAppUpdateDownloadProgressEvent', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        useRuntimeStore.getState().resetRuntimeState();
+describe('download state mirroring', () => {
+    it('mirrors progress events into the runtimeStore updateLoop', () => {
+        const startedAt = new Date().toISOString();
+
+        handleAppUpdateDownloadProgressEvent({
+            version: '2.7.0',
+            phase: 'downloading',
+            startedAt,
+            downloadedBytes: 50,
+            totalBytes: 100,
+            percent: 50
+        });
+
+        expect(updateLoop().downloadState).toBe('downloading');
+        expect(updateLoop().downloadedVersion).toBe('2.7.0');
+        expect(updateLoop().downloadProgress).toBe(50);
+        expect(updateLoop().downloadedBytes).toBe(50);
+        expect(updateLoop().downloadStartedAt).toBe(startedAt);
+        expect(updateLoop().downloadError).toBe(null);
+        expect(getUpdateDownloadTotalBytes()).toBe(100);
     });
 
-    it('mirrors progress into the runtimeStore updateLoop', () => {
+    it('keeps the backend error message on the error phase', () => {
+        handleAppUpdateDownloadStatusSnapshot({
+            version: '2.7.0',
+            phase: 'error',
+            startedAt: null,
+            downloadedBytes: 50,
+            totalBytes: 100,
+            percent: 50,
+            error: 'mirror unreachable'
+        });
+
+        expect(updateLoop().downloadState).toBe('error');
+        expect(updateLoop().downloadError).toBe('mirror unreachable');
+        expect(updateLoop().downloadStartedAt).toBe(null);
+    });
+});
+
+describe('startUpdateDownload', () => {
+    it('switches to the downloading state immediately and asks the backend to download only', async () => {
+        await startUpdateDownload('2.7.0');
+
+        expect(mocks.startDownload).toHaveBeenCalledExactlyOnceWith('2.7.0');
+        expect(mocks.confirmInstall).not.toHaveBeenCalled();
+        expect(updateLoop().downloadState).toBe('downloading');
+        expect(updateLoop().downloadedVersion).toBe('2.7.0');
+    });
+
+    it('records a command failure as a download error for the requested version', () => {
+        useRuntimeStore.getState().setUpdateLoopState({
+            downloadState: 'downloading',
+            downloadedVersion: '2.7.0'
+        });
+
+        markUpdateDownloadFailed('mirror unreachable');
+
+        expect(updateLoop().downloadState).toBe('error');
+        expect(updateLoop().downloadedVersion).toBe('2.7.0');
+        expect(updateLoop().downloadError).toBe('mirror unreachable');
+    });
+});
+
+describe('cancelUpdateDownload', () => {
+    it('asks the backend to stop the download, then returns to the downloadable state', async () => {
+        const startedAt = new Date().toISOString();
+        handleAppUpdateDownloadProgressEvent({
+            version: '2.7.0',
+            phase: 'downloading',
+            startedAt,
+            downloadedBytes: 50,
+            totalBytes: 100,
+            percent: 50
+        });
+
+        await cancelUpdateDownload();
+
+        expect(mocks.cancelDownload).toHaveBeenCalledOnce();
+        expect(updateLoop().downloadState).toBe('idle');
+        expect(updateLoop().downloadedVersion).toBe(null);
+        expect(updateLoop().downloadProgress).toBe(0);
+        expect(updateLoop().downloadError).toBe(null);
+        expect(mocks.confirmInstall).not.toHaveBeenCalled();
+        expect(mocks.toastAdd).not.toHaveBeenCalled();
+    });
+
+    it('ignores the events of the cancelled download', async () => {
         handleAppUpdateDownloadProgressEvent({
             version: '2.7.0',
             phase: 'downloading',
@@ -234,187 +267,50 @@ describe('handleAppUpdateDownloadProgressEvent', () => {
             totalBytes: 100,
             percent: 50
         });
-
-        const updateLoop = useRuntimeStore.getState().updateLoop;
-        expect(updateLoop.autoDownloadState).toBe('downloading');
-        expect(updateLoop.downloadedVersion).toBe('2.7.0');
-        expect(updateLoop.downloadProgress).toBe(50);
-        expect(updateLoop.downloadedBytes).toBe(50);
-    });
-
-    it('keeps a fast background download hidden until restart is ready', () => {
-        vi.useFakeTimers();
-        const startedAt = new Date().toISOString();
-        useRuntimeStore.getState().setUpdateLoopState({
-            hasAvailableUpdate: true,
-            latestUpdaterRelease: tauriRelease()
-        });
+        await cancelUpdateDownload();
 
         handleAppUpdateDownloadProgressEvent({
             version: '2.7.0',
             phase: 'downloading',
-            startedAt,
-            downloadedBytes: 50,
+            startedAt: new Date().toISOString(),
+            downloadedBytes: 80,
             totalBytes: 100,
-            percent: 50
+            percent: 80
         });
-
-        let updateLoop = useRuntimeStore.getState().updateLoop;
-        expect(updateLoop.autoDownloadStartedAt).toBe(startedAt);
-        expect(shouldShowUpdateUi(updateLoop)).toBe(false);
-
-        vi.advanceTimersByTime(AUTO_DOWNLOAD_UI_DELAY_MS - 1);
-        expect(shouldShowUpdateUi(useRuntimeStore.getState().updateLoop)).toBe(
-            false
-        );
-
         handleAppUpdateDownloadProgressEvent({
             version: '2.7.0',
             phase: 'downloaded',
-            startedAt,
+            startedAt: null,
             downloadedBytes: 100,
             totalBytes: 100,
             percent: 100
         });
-
-        updateLoop = useRuntimeStore.getState().updateLoop;
-        expect(updateLoop.autoDownloadStartedAt).toBe(null);
-        expect(shouldShowUpdateUi(updateLoop)).toBe(true);
-    });
-
-    it('reveals update UI immediately when a silent background download fails', () => {
-        vi.useFakeTimers();
-        const startedAt = new Date().toISOString();
-        useRuntimeStore.getState().setUpdateLoopState({
-            hasAvailableUpdate: true,
-            latestUpdaterRelease: tauriRelease()
-        });
-
-        handleAppUpdateDownloadProgressEvent({
-            version: '2.7.0',
-            phase: 'downloading',
-            startedAt,
-            downloadedBytes: 50,
-            totalBytes: 100,
-            percent: 50
-        });
-        vi.advanceTimersByTime(AUTO_DOWNLOAD_UI_DELAY_MS - 1);
-        expect(shouldShowUpdateUi(useRuntimeStore.getState().updateLoop)).toBe(
-            false
-        );
-
-        handleAppUpdateDownloadProgressEvent({
-            version: '2.7.0',
-            phase: 'error',
-            startedAt,
-            downloadedBytes: 50,
-            totalBytes: 100,
-            percent: 50
-        });
-
-        const updateLoop = useRuntimeStore.getState().updateLoop;
-        expect(updateLoop.autoDownloadState).toBe('error');
-        expect(updateLoop.autoDownloadStartedAt).toBe(null);
-        expect(shouldShowUpdateUi(updateLoop)).toBe(true);
-    });
-
-    it('reveals update UI when a background download is still running after 30 minutes', () => {
-        vi.useFakeTimers();
-        const downloadStartedAt = new Date().toISOString();
-        useRuntimeStore.getState().setUpdateLoopState({
-            hasAvailableUpdate: true,
-            latestUpdaterRelease: tauriRelease()
-        });
-
-        handleAppUpdateDownloadProgressEvent({
-            version: '2.7.0',
-            phase: 'downloading',
-            startedAt: downloadStartedAt,
-            downloadedBytes: 50,
-            totalBytes: 100,
-            percent: 50
-        });
-        const startedAt =
-            useRuntimeStore.getState().updateLoop.autoDownloadStartedAt;
-        vi.advanceTimersByTime(AUTO_DOWNLOAD_UI_DELAY_MS / 2);
-        handleAppUpdateDownloadProgressEvent({
-            version: '2.7.0',
-            phase: 'downloading',
-            startedAt: downloadStartedAt,
-            downloadedBytes: 75,
-            totalBytes: 100,
-            percent: 75
-        });
-        expect(
-            useRuntimeStore.getState().updateLoop.autoDownloadStartedAt
-        ).toBe(startedAt);
-        vi.advanceTimersByTime(AUTO_DOWNLOAD_UI_DELAY_MS / 2);
-
-        expect(shouldShowUpdateUi(useRuntimeStore.getState().updateLoop)).toBe(
-            true
-        );
-    });
-
-    it('restores an overdue background download from the backend start time', () => {
-        vi.useFakeTimers();
-        vi.setSystemTime('2026-07-18T02:00:00.000Z');
-        useRuntimeStore.getState().setUpdateLoopState({
-            hasAvailableUpdate: true,
-            latestUpdaterRelease: tauriRelease()
-        });
-
         handleAppUpdateDownloadStatusSnapshot({
             version: '2.7.0',
-            phase: 'downloading',
-            startedAt: '2026-07-18T00:00:00.000Z',
-            downloadedBytes: 75,
+            phase: 'error',
+            startedAt: null,
+            downloadedBytes: 50,
             totalBytes: 100,
-            percent: 75,
-            error: null
+            percent: 50,
+            error: 'download aborted'
         });
-        vi.advanceTimersByTime(0);
 
-        const updateLoop = useRuntimeStore.getState().updateLoop;
-        expect(updateLoop.downloadedBytes).toBe(75);
-        expect(shouldShowUpdateUi(updateLoop)).toBe(true);
+        expect(updateLoop().downloadState).toBe('idle');
+        expect(updateLoop().downloadError).toBe(null);
     });
 
-    it('never shows a toast for the downloading phase, in or out of a direct install', async () => {
-        const startedAt = new Date().toISOString();
+    it('applies events again once the user starts a new download', async () => {
         handleAppUpdateDownloadProgressEvent({
             version: '2.7.0',
             phase: 'downloading',
-            startedAt,
+            startedAt: new Date().toISOString(),
             downloadedBytes: 50,
             totalBytes: 100,
             percent: 50
         });
+        await cancelUpdateDownload();
 
-        expect(mocks.toastLoading).not.toHaveBeenCalled();
-
-        mocks.confirmInstall.mockImplementation(() => new Promise(() => {}));
-        const installPromise = installUpdateRelease(tauriRelease());
-        mocks.toastLoading.mockClear();
-
-        handleAppUpdateDownloadProgressEvent({
-            version: '2.7.0',
-            phase: 'downloading',
-            startedAt,
-            downloadedBytes: 60,
-            totalBytes: 100,
-            percent: 60
-        });
-
-        expect(mocks.toastLoading).not.toHaveBeenCalled();
-
-        void installPromise;
-    });
-
-    it('shows the installing toast once a direct install finishes downloading', () => {
-        mocks.confirmInstall.mockImplementation(() => new Promise(() => {}));
-        const installPromise = installUpdateRelease(tauriRelease());
-        mocks.toastLoading.mockClear();
-
+        await startUpdateDownload('2.7.0');
         handleAppUpdateDownloadProgressEvent({
             version: '2.7.0',
             phase: 'downloaded',
@@ -424,32 +320,130 @@ describe('handleAppUpdateDownloadProgressEvent', () => {
             percent: 100
         });
 
-        expect(mocks.toastLoading).toHaveBeenCalledWith(
-            expect.objectContaining({
-                type: 'loading',
-                title: expect.any(String),
-                id: 'vrcx-update-available'
-            })
-        );
+        expect(updateLoop().downloadState).toBe('downloaded');
+        expect(updateLoop().downloadedVersion).toBe('2.7.0');
+    });
 
-        void installPromise;
+    it('surfaces a failed cancel command and keeps receiving events', async () => {
+        mocks.cancelDownload.mockRejectedValue(new Error('cancel rejected'));
+        handleAppUpdateDownloadProgressEvent({
+            version: '2.7.0',
+            phase: 'downloading',
+            startedAt: new Date().toISOString(),
+            downloadedBytes: 50,
+            totalBytes: 100,
+            percent: 50
+        });
+
+        await expect(cancelUpdateDownload()).rejects.toThrow('cancel rejected');
+
+        // 后端还在下载：不能假装已经取消，后续事件照常接收。
+        handleAppUpdateDownloadProgressEvent({
+            version: '2.7.0',
+            phase: 'downloading',
+            startedAt: new Date().toISOString(),
+            downloadedBytes: 80,
+            totalBytes: 100,
+            percent: 80
+        });
+
+        expect(updateLoop().downloadState).toBe('downloading');
+        expect(updateLoop().downloadedBytes).toBe(80);
+        expect(updateLoop().downloadError).toBe(null);
+    });
+});
+
+describe('measured download speed', () => {
+    it('stores total bytes / elapsed for the source that served the download', async () => {
+        const startedAt = new Date(Date.now() - 10_000).toISOString();
+        mocks.loadUpdateSource.mockResolvedValue('github');
+        await startUpdateDownload('2.7.0');
+
+        handleAppUpdateDownloadProgressEvent({
+            version: '2.7.0',
+            phase: 'downloading',
+            startedAt,
+            downloadedBytes: 500,
+            totalBytes: 1000,
+            percent: 50
+        });
+        handleAppUpdateDownloadStatusSnapshot({
+            version: '2.7.0',
+            phase: 'downloaded',
+            startedAt: null,
+            downloadedBytes: 1000,
+            totalBytes: 1000,
+            percent: 100,
+            error: null
+        });
+
+        expect(mocks.saveUpdateSourceSpeed).toHaveBeenCalledTimes(1);
+        const [source, bytesPerSecond] =
+            mocks.saveUpdateSourceSpeed.mock.calls[0];
+        expect(source).toBe('github');
+        // 1000 字节 ÷ 约 10 秒
+        expect(bytesPerSecond).toBeGreaterThan(90);
+        expect(bytesPerSecond).toBeLessThan(110);
+    });
+
+    it('stores nothing for a cancelled download', async () => {
+        const startedAt = new Date(Date.now() - 10_000).toISOString();
+        await startUpdateDownload('2.7.0');
+        handleAppUpdateDownloadProgressEvent({
+            version: '2.7.0',
+            phase: 'downloading',
+            startedAt,
+            downloadedBytes: 500,
+            totalBytes: 1000,
+            percent: 50
+        });
+        await cancelUpdateDownload();
+
+        handleAppUpdateDownloadStatusSnapshot({
+            version: '2.7.0',
+            phase: 'downloaded',
+            startedAt: null,
+            downloadedBytes: 1000,
+            totalBytes: 1000,
+            percent: 100,
+            error: null
+        });
+
+        expect(mocks.saveUpdateSourceSpeed).not.toHaveBeenCalled();
+    });
+});
+
+describe('installDownloadedUpdate', () => {
+    it('installs the downloaded version and restarts', async () => {
+        mocks.confirmInstall.mockResolvedValue({});
+        mocks.restartApplication.mockResolvedValue(undefined);
+
+        await installDownloadedUpdate('2.7.0');
+
+        expect(mocks.confirmInstall).toHaveBeenCalledExactlyOnceWith('2.7.0');
+        expect(mocks.restartApplication).toHaveBeenCalledOnce();
+    });
+
+    it('does not restart when the install fails', async () => {
+        mocks.confirmInstall.mockRejectedValue(new Error('not downloaded'));
+
+        await expect(installDownloadedUpdate('2.7.0')).rejects.toThrow(
+            'not downloaded'
+        );
+        expect(mocks.restartApplication).not.toHaveBeenCalled();
     });
 });
 
 describe('handleAppUpdateInstalledEvent', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-        useRuntimeStore.getState().resetRuntimeState();
+    it('resets update loop state, shows the ready toast, and restarts', () => {
         useRuntimeStore.getState().setUpdateLoopState({
             hasAvailableUpdate: true,
             latestUpdaterRelease: tauriRelease(),
-            autoDownloadState: 'downloaded',
+            downloadState: 'downloaded',
             downloadedVersion: '2.7.0',
             downloadProgress: 100
         });
-    });
 
-    it('resets update loop state, shows the ready toast, and restarts', () => {
         handleAppUpdateInstalledEvent({
             version: '2.7.0',
             metadata: {
@@ -460,11 +454,30 @@ describe('handleAppUpdateInstalledEvent', () => {
             }
         });
 
-        const updateLoop = useRuntimeStore.getState().updateLoop;
-        expect(updateLoop.hasAvailableUpdate).toBe(false);
-        expect(updateLoop.latestUpdaterRelease).toBe(null);
-        expect(updateLoop.autoDownloadState).toBe('idle');
-        expect(mocks.toastSuccess).toHaveBeenCalled();
+        expect(updateLoop().hasAvailableUpdate).toBe(false);
+        expect(updateLoop().latestUpdaterRelease).toBe(null);
+        expect(updateLoop().downloadState).toBe('idle');
+        expect(updateLoop().downloadedVersion).toBe(null);
+        expect(mocks.toastAdd).toHaveBeenCalled();
         expect(mocks.restartApplication).toHaveBeenCalled();
+    });
+});
+
+describe('resetUpdateDownloadState', () => {
+    it('clears the download state but keeps the available update', () => {
+        useRuntimeStore.getState().setUpdateLoopState({
+            hasAvailableUpdate: true,
+            latestUpdaterRelease: tauriRelease(),
+            downloadState: 'downloaded',
+            downloadedVersion: '2.7.0',
+            downloadProgress: 100
+        });
+
+        resetUpdateDownloadState();
+
+        expect(updateLoop().downloadState).toBe('idle');
+        expect(updateLoop().downloadedVersion).toBe(null);
+        expect(updateLoop().hasAvailableUpdate).toBe(true);
+        expect(updateLoop().latestUpdaterRelease).not.toBe(null);
     });
 });

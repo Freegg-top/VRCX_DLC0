@@ -24,6 +24,7 @@ import {
 } from '@/services/changelogService';
 import { openExternalLink } from '@/services/entityMediaService';
 import { links } from '@/shared/constants/link';
+import { useRuntimeStore } from '@/state/runtimeStore';
 import { Badge } from '@/ui/shadcn/badge';
 import { Button } from '@/ui/shadcn/button';
 import {
@@ -44,6 +45,12 @@ import {
 } from '@/ui/shadcn/select';
 import { Spinner } from '@/ui/shadcn/spinner';
 import { Tabs, TabsList, TabsTrigger } from '@/ui/shadcn/tabs';
+
+import {
+    UpdateDownloadActions,
+    UpdateDownloadStatus
+} from './UpdateDownloadPanel';
+import { useUpdateDownload } from './useUpdateDownload';
 
 function MarkdownLink({
     href,
@@ -221,6 +228,15 @@ export function ChangelogDialog({
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const scrollRef = useRef<HTMLDivElement | null>(null);
+    // 只有「有新版本可用」且支持应用内安装时才给下载入口。
+    const availableUpdateVersion = useRuntimeStore((state) => {
+        const { hasAvailableUpdate, latestUpdaterRelease } = state.updateLoop;
+        return hasAvailableUpdate &&
+            latestUpdaterRelease?.updaterType === 'tauri'
+            ? latestUpdaterRelease.canonicalVersion
+            : null;
+    });
+    const updateDownload = useUpdateDownload(availableUpdateVersion);
 
     useEffect(() => {
         if (!open) {
@@ -416,34 +432,50 @@ export function ChangelogDialog({
                     </div>
                 )}
 
-                <DialogFooter className="flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0 text-left">
-                        <div className="text-sm font-medium">
-                            {t('dialog.change_log.support_title')}
-                        </div>
-                        <div className="text-muted-foreground text-xs leading-relaxed">
-                            {t('dialog.change_log.support_description')}
-                        </div>
-                    </div>
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
-                        <Button
-                            type="button"
-                            onClick={() => {
-                                openExternalLink(links.github);
-                            }}
-                        >
-                            <StarIcon data-icon="inline-start" />
-                            {t('dialog.change_log.star_on_github')}
-                        </Button>
-                        <DialogClose
-                            render={
-                                <Button type="button" variant="outline">
-                                    {t('common.actions.close')}
+                {/* 进度 / 错误整行放在页脚上方；下载相关按钮并进页脚那一行。 */}
+                <div className="flex flex-col gap-3">
+                    {availableUpdateVersion ? (
+                        <UpdateDownloadStatus download={updateDownload} />
+                    ) : null}
+                    <DialogFooter className="flex-col gap-3">
+                        <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="min-w-0 text-left">
+                                <div className="text-sm font-medium">
+                                    {t('dialog.change_log.support_title')}
+                                </div>
+                                <div className="text-muted-foreground text-xs leading-relaxed">
+                                    {t('dialog.change_log.support_description')}
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-end gap-2">
+                                {availableUpdateVersion ? (
+                                    <UpdateDownloadActions
+                                        download={updateDownload}
+                                        downloadLabel={t(
+                                            'dialog.change_log.download_update'
+                                        )}
+                                    />
+                                ) : null}
+                                <Button
+                                    type="button"
+                                    onClick={() => {
+                                        openExternalLink(links.github);
+                                    }}
+                                >
+                                    <StarIcon data-icon="inline-start" />
+                                    {t('dialog.change_log.star_on_github')}
                                 </Button>
-                            }
-                        />
-                    </div>
-                </DialogFooter>
+                                <DialogClose
+                                    render={
+                                        <Button type="button" variant="outline">
+                                            {t('common.actions.close')}
+                                        </Button>
+                                    }
+                                />
+                            </div>
+                        </div>
+                    </DialogFooter>
+                </div>
             </DialogContent>
         </Dialog>
     );

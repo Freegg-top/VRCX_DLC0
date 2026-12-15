@@ -131,6 +131,7 @@ where
     let staging_dir = paths.app_data.join(STAGING_DIRECTORY);
     if staging_dir.join(STAGED_DATABASE_FILE).is_file() {
         install_staged_legacy_vrcx_data(paths, &staging_dir)?;
+        mark_friend_numbers_repair_pending_best_effort(&paths.db_file);
         remove_migration_flag_best_effort(&migration_flag);
         if let Err(error) = std::fs::remove_dir_all(&staging_dir) {
             tracing::warn!(error = %error, "failed to remove completed legacy migration staging directory");
@@ -158,6 +159,7 @@ where
             );
         }
         copy_legacy_vrcx_data(paths, source)?;
+        mark_friend_numbers_repair_pending_best_effort(&paths.db_file);
         tracing::info!("Legacy VRCX data migration completed");
     } else if let Some(reason) = status.reason {
         tracing::warn!(reason, "Legacy VRCX data migration skipped");
@@ -171,6 +173,18 @@ where
 fn remove_migration_flag_best_effort(migration_flag: &Path) {
     if let Err(error) = std::fs::remove_file(migration_flag) {
         tracing::warn!(error = %error, "failed to remove the legacy migration flag");
+    }
+}
+
+/// 导入已经把旧库整份落地后才调用：登记「待按官方好友序重编好友序号」的账号。
+/// 只是打标记，失败也绝不能把已经成功的迁移判成失败（下一轮启动仍可手动修复）。
+fn mark_friend_numbers_repair_pending_best_effort(db_file: &Path) {
+    match crate::legacy_vrcx::mark_friend_numbers_repair_pending(db_file) {
+        Ok(0) => {}
+        Ok(accounts) => tracing::info!(accounts, "friend number repair scheduled after import"),
+        Err(error) => {
+            tracing::warn!(error = %error, "failed to schedule friend number repair after import")
+        }
     }
 }
 

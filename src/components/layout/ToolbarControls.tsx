@@ -524,12 +524,15 @@ function ToolbarMenu({
     icon: Icon,
     label,
     children,
-    contentClassName
+    contentClassName,
+    align = 'end'
 }: {
     icon: LucideIcon;
     label: string;
     children: ReactNode;
     contentClassName?: string;
+    /** 面板相对触发器的对齐；触发器在工具栏左侧时传 `start`，免得面板盖到侧栏上。 */
+    align?: 'start' | 'center' | 'end';
 }) {
     return (
         <DropdownMenu>
@@ -555,7 +558,7 @@ function ToolbarMenu({
                 <TooltipContent>{label}</TooltipContent>
             </Tooltip>
             <DropdownMenuContent
-                align="end"
+                align={align}
                 className={cn(
                     'max-h-96 w-64 overflow-y-auto',
                     contentClassName
@@ -569,10 +572,12 @@ function ToolbarMenu({
 
 export function ToolbarViewMenu({
     children,
-    contentClassName
+    contentClassName,
+    align
 }: {
     children: ReactNode;
     contentClassName?: string;
+    align?: 'start' | 'center' | 'end';
 }) {
     const { t } = useTranslation();
 
@@ -581,6 +586,7 @@ export function ToolbarViewMenu({
             icon={Settings2Icon}
             label={t('common.actions.view_options')}
             contentClassName={cn('w-72', contentClassName)}
+            align={align}
         >
             {children}
         </ToolbarMenu>

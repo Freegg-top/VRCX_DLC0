@@ -14,6 +14,7 @@ const tauriMock = vi.hoisted(() => ({
         appVrchatCurrentUserProfileUpdate: vi.fn(),
         appVrchatFriendStatusGet: vi.fn(),
         appVrchatUserProfileGet: vi.fn(),
+        appVrchatUserProfileSelfGet: vi.fn(),
         appVrchatUserGet: vi.fn(),
         appVrchatCurrentUserBadgeUpdate: vi.fn(),
         appUserMutualFriendsListGet: vi.fn()
@@ -29,6 +30,12 @@ import {
     setCachedQueryData
 } from '@/lib/entityQueryCache';
 import { DEFAULT_VRCHAT_API_ENDPOINT } from '@/shared/vrchatEndpoint';
+import { useRuntimeSessionStateStore } from '@/state/runtimeSessionStateStore';
+import {
+    focusOwnerScopeAccount,
+    resetOwnerScopeStores,
+    seedOwnerScopeAccounts
+} from '@/test/ownerScopeFixtures';
 
 import userProfileRepository from './userProfileRepository';
 
@@ -41,9 +48,12 @@ describe('UserProfileRepository', () => {
         ).mockReset();
         vi.mocked(tauriMock.commands.appVrchatFriendStatusGet).mockReset();
         vi.mocked(tauriMock.commands.appVrchatUserProfileGet).mockReset();
+        vi.mocked(tauriMock.commands.appVrchatUserProfileSelfGet).mockReset();
         tauriMock.commands.appVrchatUserGet.mockReset();
         tauriMock.commands.appVrchatCurrentUserBadgeUpdate.mockReset();
         vi.mocked(tauriMock.commands.appUserMutualFriendsListGet).mockReset();
+        resetOwnerScopeStores();
+        useRuntimeSessionStateStore.getState().resetRuntimeSessionState();
     });
 
     it('stores the normalized mutation result in the shared user query', async () => {
@@ -160,7 +170,7 @@ describe('UserProfileRepository', () => {
                     badges: [{ badgeId: 'bdg_stale' }]
                 })
             });
-            tauriMock.commands.appVrchatUserProfileGet.mockResolvedValue({
+            tauriMock.commands.appVrchatUserProfileSelfGet.mockResolvedValue({
                 status: 200,
                 data: JSON.stringify({ id: 'usr_target', badges })
             });
@@ -177,11 +187,8 @@ describe('UserProfileRepository', () => {
                 badges
             });
             expect(
-                tauriMock.commands.appVrchatUserProfileGet
-            ).toHaveBeenCalledWith({
-                userId: 'usr_target',
-                asSelf: true
-            });
+                tauriMock.commands.appVrchatUserProfileSelfGet
+            ).toHaveBeenCalledWith(null);
         }
     );
 
@@ -298,15 +305,18 @@ describe('UserProfileRepository', () => {
             bannerColor: '2cc968',
             nameplateEffect: ''
         };
-        vi.mocked(tauriMock.commands.appVrchatUserProfileGet)
-            .mockResolvedValueOnce({
-                status: 200,
-                data: JSON.stringify(publicProfile)
-            })
-            .mockResolvedValueOnce({
-                status: 200,
-                data: JSON.stringify(selfProfile)
-            });
+        vi.mocked(
+            tauriMock.commands.appVrchatUserProfileGet
+        ).mockResolvedValueOnce({
+            status: 200,
+            data: JSON.stringify(publicProfile)
+        });
+        vi.mocked(
+            tauriMock.commands.appVrchatUserProfileSelfGet
+        ).mockResolvedValueOnce({
+            status: 200,
+            data: JSON.stringify(selfProfile)
+        });
 
         await expect(
             userProfileRepository.getUserAppearanceProfile({
@@ -320,18 +330,56 @@ describe('UserProfileRepository', () => {
             })
         ).resolves.toEqual(selfProfile);
 
+        // 公开档案走 `profile/{id}`；自己看自己走带 acting 身份的 self 命令。
         expect(
             tauriMock.commands.appVrchatUserProfileGet
-        ).toHaveBeenNthCalledWith(1, {
-            userId: 'usr_target',
-            asSelf: false
+        ).toHaveBeenCalledTimes(1);
+        expect(tauriMock.commands.appVrchatUserProfileGet).toHaveBeenCalledWith(
+            {
+                userId: 'usr_target',
+                asSelf: false
+            }
+        );
+        expect(
+            tauriMock.commands.appVrchatUserProfileSelfGet
+        ).toHaveBeenCalledTimes(1);
+        expect(
+            tauriMock.commands.appVrchatUserProfileSelfGet
+        ).toHaveBeenCalledWith(null);
+    });
+
+    it('reads the self appearance profile as the focused account', async () => {
+        seedOwnerScopeAccounts(['usr_active', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+        vi.mocked(
+            tauriMock.commands.appVrchatUserProfileSelfGet
+        ).mockResolvedValue({
+            status: 200,
+            data: JSON.stringify({
+                id: 'usr_other',
+                backgroundType: 'gradient',
+                backgroundGradientTop: '5D3F86',
+                backgroundGradientBottom: '21385B'
+            })
         });
+
+        await expect(
+            userProfileRepository.getUserAppearanceProfile({
+                userId: 'usr_other',
+                asSelf: true
+            })
+        ).resolves.toMatchObject({
+            id: 'usr_other',
+            backgroundType: 'gradient'
+        });
+
+        // 聚焦副号：必须以该账号身份读它自己的资料，不能用主会话去读。
+        expect(
+            tauriMock.commands.appVrchatUserProfileSelfGet
+        ).toHaveBeenCalledWith('usr_other');
         expect(
             tauriMock.commands.appVrchatUserProfileGet
-        ).toHaveBeenNthCalledWith(2, {
-            userId: 'usr_target',
-            asSelf: true
-        });
+        ).not.toHaveBeenCalled();
     });
 
     it('rejects appearance profile reads without a user id', async () => {
@@ -342,6 +390,9 @@ describe('UserProfileRepository', () => {
         );
         expect(
             tauriMock.commands.appVrchatUserProfileGet
+        ).not.toHaveBeenCalled();
+        expect(
+            tauriMock.commands.appVrchatUserProfileSelfGet
         ).not.toHaveBeenCalled();
     });
 

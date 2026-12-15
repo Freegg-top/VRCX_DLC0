@@ -56,6 +56,9 @@ type ReleaseSnapshotFixture = {
     manifestUrl: string;
     target: string;
     updaterType: AppUpdateDeliveryKind;
+    source: 's3' | 'github';
+    alternateManifestUrl: string;
+    installerSizeBytes: number | null;
 };
 
 const TAURI_RELEASE_SNAPSHOT: ReleaseSnapshotFixture = {
@@ -70,7 +73,10 @@ const TAURI_RELEASE_SNAPSHOT: ReleaseSnapshotFixture = {
     manifestUrl:
         'https://github.com/Map1en/VRCX-0/releases/latest/download/latest_windows.json',
     target: 'windows-x86_64-stable',
-    updaterType: 'tauri'
+    updaterType: 'tauri',
+    source: 's3',
+    alternateManifestUrl: '',
+    installerSizeBytes: null
 };
 
 function toNormalizedRelease(release: ReleaseSnapshotFixture | null) {
@@ -88,7 +94,9 @@ function toNormalizedRelease(release: ReleaseSnapshotFixture | null) {
         displayName: release.displayName,
         publishedAt: release.publishedAt,
         body: release.body,
-        updaterType: release.updaterType === 'tauri' ? 'tauri' : 'manual'
+        updaterType: release.updaterType === 'tauri' ? 'tauri' : 'manual',
+        source: release.source,
+        alternateManifestUrl: release.alternateManifestUrl
     };
 }
 
@@ -102,6 +110,7 @@ function statusSnapshot(
         detail: '',
         error: null,
         release,
+        source: release ? ('s3' as const) : null,
         shouldNotify
     };
 }
@@ -229,6 +238,7 @@ describe('backgroundMaintenanceService update checks', () => {
             detail: '',
             error: 'network failed',
             release: null,
+            source: null,
             shouldNotify: false
         });
 

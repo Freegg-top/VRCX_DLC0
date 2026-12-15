@@ -18,13 +18,6 @@ import {
 } from '@/ui/shadcn/field';
 import { Input } from '@/ui/shadcn/input';
 import {
-    NumberField,
-    NumberFieldDecrement,
-    NumberFieldGroup,
-    NumberFieldIncrement,
-    NumberFieldInput
-} from '@/ui/shadcn/number-field';
-import {
     Select,
     SelectContent,
     SelectGroup,
@@ -35,12 +28,6 @@ import {
 import { Separator } from '@/ui/shadcn/separator';
 import { Switch } from '@/ui/shadcn/switch';
 
-import {
-    normalizeProfileBackgroundOpacity,
-    PROFILE_BACKGROUND_OPACITY_MAX,
-    PROFILE_BACKGROUND_OPACITY_MIN,
-    PROFILE_BACKGROUND_OPACITY_STEP
-} from '../profileThemeDisplay';
 import {
     PROFILE_THEME_NAME_MAX_LENGTH,
     profileThemeColorInputValue,
@@ -100,7 +87,7 @@ function ThemeColorSwatches({
  * 编辑资料面板的「主题」页（旧版 `EditProfileDialog.vue` 的主题段）。
  *
  * 列表 / 新建 / 编辑（改名 + 三个颜色，防抖写回）/ 删除 / 当前主题高亮 /
- * 名称与颜色校验 / 展示开关与背景透明度，全部保留。
+ * 名称与颜色校验 / 展示开关，全部保留（背景不透明度按旧版只在「设置 → 界面」里）。
  * 写操作是账号维度：聚合态禁用并提示「聚焦账号后可用」。
  */
 export function UserDialogProfileThemePanel() {
@@ -109,12 +96,8 @@ export function UserDialogProfileThemePanel() {
     const { locked: accountActionsLocked, lockHint } =
         useAccountBoundActionLock();
     const controller = useUserDialogProfileThemes();
-    const {
-        displayThemes,
-        setDisplayThemes,
-        backgroundOpacity,
-        setBackgroundOpacity
-    } = useProfileThemeDisplayPreferences();
+    const { displayThemes, setDisplayThemes } =
+        useProfileThemeDisplayPreferences();
 
     const busy = controller.loading || controller.saving;
     const writesDisabled = busy || accountActionsLocked;
@@ -362,47 +345,6 @@ export function UserDialogProfileThemePanel() {
                                 defaultValue: 'Show VRC+ profile themes'
                             })}
                         </FieldLabel>
-                    </Field>
-                    <Field>
-                        <FieldLabel htmlFor="profile-background-opacity">
-                            {t(`${I18N}.display.background_opacity`, {
-                                defaultValue: 'Profile background opacity'
-                            })}
-                        </FieldLabel>
-                        <NumberField
-                            id="profile-background-opacity"
-                            min={PROFILE_BACKGROUND_OPACITY_MIN}
-                            max={PROFILE_BACKGROUND_OPACITY_MAX}
-                            step={PROFILE_BACKGROUND_OPACITY_STEP}
-                            format={{ maximumFractionDigits: 2 }}
-                            value={normalizeProfileBackgroundOpacity(
-                                backgroundOpacity
-                            )}
-                            className="w-32"
-                            onValueChange={(value) => {
-                                if (value === null) {
-                                    return;
-                                }
-                                setBackgroundOpacity(
-                                    normalizeProfileBackgroundOpacity(value)
-                                );
-                            }}
-                        >
-                            <NumberFieldGroup>
-                                <NumberFieldDecrement />
-                                <NumberFieldInput />
-                                <NumberFieldIncrement />
-                            </NumberFieldGroup>
-                        </NumberField>
-                        <FieldDescription>
-                            {t(
-                                `${I18N}.display.background_opacity_description`,
-                                {
-                                    defaultValue:
-                                        '1 shows the profile background fully, 0 hides it behind the card.'
-                                }
-                            )}
-                        </FieldDescription>
                     </Field>
                 </FieldGroup>
             </FieldSet>

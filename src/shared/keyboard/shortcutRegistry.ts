@@ -107,7 +107,7 @@ export const SHORTCUT_REGISTRY = [
         allowInTextEntry: true,
         ignoredModifiers: ['Alt'],
         group: 'layout',
-        labelKey: 'nav_tooltip.collapse_nav'
+        labelKey: 'nav_tooltip.collapse_menu'
     },
     {
         id: 'friends-sidebar',

@@ -224,6 +224,7 @@ fn fixed_external_scopes_keep_origin_and_path_restrictions() {
         &policy,
     )
     .is_ok());
+
     assert!(build_web_execute_request_with_policy(
         ExternalHttpRequestInput {
             url: Some("https://api.github.com/repos/Map1en/VRCX-0/releases".into()),
@@ -413,6 +414,54 @@ fn dlcx_scope_requires_https_origins() {
         &policy,
     )
     .is_err());
+}
+
+#[test]
+fn update_release_scope_allows_only_our_mirror_catalog_path() {
+    let policy = ExternalApiPolicy;
+
+    assert!(build_web_execute_request_with_policy(
+        ExternalHttpRequestInput {
+            url: Some("https://s3.freegg.top/vrcx/dlc0-releases.json".into()),
+            ..Default::default()
+        },
+        ExternalApiScope::UpdateRelease,
+        &policy,
+    )
+    .is_ok());
+
+    for rejected in [
+        // 只放开目录文件本身：清单与安装包不该从这条 scope 走。
+        "https://s3.freegg.top/vrcx/manifests/2.38.0/latest_windows.json",
+        "https://s3.freegg.top/vrcx/VRCX_DLC0_2.38.0_x64-setup.exe",
+        // 路径前缀对不上 / 目录文件名的其它位置。
+        "https://s3.freegg.top/dlc0-releases.json",
+        "https://s3.freegg.top/vrcx/other.json",
+        // host 必须精确相等。
+        "https://s3.freegg.top.evil.test/vrcx/dlc0-releases.json",
+        "https://evil.test/vrcx/dlc0-releases.json",
+        // 只允许 https。
+        "http://s3.freegg.top/vrcx/dlc0-releases.json",
+        // 固定 URL 口径：不允许用户名/密码、非默认端口、query、fragment。
+        "https://user@s3.freegg.top/vrcx/dlc0-releases.json",
+        "https://user:pass@s3.freegg.top/vrcx/dlc0-releases.json",
+        "https://s3.freegg.top:8443/vrcx/dlc0-releases.json",
+        "https://s3.freegg.top/vrcx/dlc0-releases.json?x=1",
+        "https://s3.freegg.top/vrcx/dlc0-releases.json#frag",
+    ] {
+        assert!(
+            build_web_execute_request_with_policy(
+                ExternalHttpRequestInput {
+                    url: Some(rejected.into()),
+                    ..Default::default()
+                },
+                ExternalApiScope::UpdateRelease,
+                &policy,
+            )
+            .is_err(),
+            "{rejected} should be rejected for the update release scope"
+        );
+    }
 }
 
 #[test]

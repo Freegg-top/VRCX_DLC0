@@ -108,7 +108,8 @@ export const FeedSearchBox = memo(function FeedSearchBox({
     return (
         <InputGroup
             ref={anchorRef}
-            className="h-auto min-h-8 w-40 shrink-0 sm:w-64"
+            // 宽度由工具栏的弹性槽位决定（老版 VRCX：flex: 0.4），这里只管填满槽位。
+            className="h-auto min-h-8 w-full min-w-0"
         >
             <Combobox
                 multiple

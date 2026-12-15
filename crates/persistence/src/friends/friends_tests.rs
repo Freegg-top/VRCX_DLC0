@@ -946,3 +946,342 @@ fn friend_log_replace_current_appends_after_numbers_held_by_unfriended_users() {
     let dave = rows.iter().find(|row| row.user_id == "usr_dave").unwrap();
     assert_eq!(dave.friend_number, 32);
 }
+
+fn seeded_roster(db: &DatabaseService, user_id: &str, entries: Vec<FriendLogCurrentEntryInput>) {
+    friend_log_replace_current(
+        db,
+        user_id.into(),
+        entries,
+        FriendLogReplaceOptionsInput::default(),
+    )
+    .unwrap();
+}
+
+fn numbers_by_id(db: &DatabaseService, user_id: &str) -> Vec<(String, i64)> {
+    friend_log_current_list(db, user_id.into())
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.user_id, row.friend_number))
+        .collect()
+}
+
+#[test]
+fn renumbering_follows_the_official_friend_order_and_appends_leftovers() {
+    let (_dir, db) = test_db("renumber-order");
+    seeded_roster(
+        &db,
+        "usr_self",
+        vec![
+            current_entry("usr_a", "Alice", Some("Known"), 5),
+            current_entry("usr_b", "Bob", Some("Known"), 9),
+            current_entry("usr_c", "Carol", Some("Known"), 3),
+            current_entry("usr_d", "Dave", Some("Known"), 7),
+        ],
+    );
+
+    let result = friend_log_current_renumber(
+        &db,
+        "usr_self".into(),
+        &[
+            "usr_d".to_string(),
+            // 表里没有的 id 不占号。
+            "usr_missing".to_string(),
+            "usr_a".to_string(),
+        ],
+    )
+    .unwrap();
+
+    assert_eq!(
+        result,
+        RenumberResult {
+            total: 4,
+            renumbered: 2,
+            appended: 2,
+            // d(7→1)、a(5→2)、b(9→4) 被改写；c 追加时正好仍是 3，不算改动。
+            changed: 3,
+        }
+    );
+    // 官方序前两号，随后是库内剩余行：按原 friend_number 保持相对顺序。
+    assert_eq!(
+        numbers_by_id(&db, "usr_self"),
+        vec![
+            ("usr_d".to_string(), 1),
+            ("usr_a".to_string(), 2),
+            ("usr_c".to_string(), 3),
+            ("usr_b".to_string(), 4),
+        ]
+    );
+}
+
+#[test]
+fn renumbering_keeps_display_name_order_for_leftover_rows_with_equal_numbers() {
+    let (_dir, db) = test_db("renumber-name-order");
+    seeded_roster(
+        &db,
+        "usr_self",
+        vec![
+            current_entry("usr_z", "zoe", Some("Known"), 0),
+            current_entry("usr_y", "Amy", Some("Known"), 0),
+            current_entry("usr_x", "Bob", Some("Known"), 0),
+        ],
+    );
+    // 老库迁来的行可能全是同一个（0）号：此时按 display_name 保持相对顺序。
+    db.execute_non_query(
+        "UPDATE usrself_friend_log_current SET friend_number = 0",
+        &Default::default(),
+    )
+    .unwrap();
+
+    let result =
+        friend_log_current_renumber(&db, "usr_self".into(), &["usr_missing".to_string()]).unwrap();
+
+    assert_eq!(result.renumbered, 0);
+    assert_eq!(result.appended, 3);
+    // 全是 0 号行：三行都要重新落号。
+    assert_eq!(result.changed, 3);
+    assert_eq!(
+        numbers_by_id(&db, "usr_self"),
+        vec![
+            ("usr_y".to_string(), 1),
+            ("usr_x".to_string(), 2),
+            ("usr_z".to_string(), 3),
+        ]
+    );
+}
+
+#[test]
+fn renumbering_ignores_duplicate_ids_in_the_official_order() {
+    let (_dir, db) = test_db("renumber-duplicates");
+    seeded_roster(
+        &db,
+        "usr_self",
+        vec![
+            current_entry("usr_a", "Alice", Some("Known"), 2),
+            current_entry("usr_b", "Bob", Some("Known"), 1),
+        ],
+    );
+
+    let result = friend_log_current_renumber(
+        &db,
+        "usr_self".into(),
+        &[
+            "usr_b".to_string(),
+            "usr_b".to_string(),
+            "usr_a".to_string(),
+        ],
+    )
+    .unwrap();
+
+    assert_eq!(result.renumbered, 2);
+    // b=1、a=2 本来就在正确位置，一行都不该被写。
+    assert_eq!(result.changed, 0);
+    assert_eq!(
+        numbers_by_id(&db, "usr_self"),
+        vec![("usr_b".to_string(), 1), ("usr_a".to_string(), 2)]
+    );
+}
+
+#[test]
+fn renumbering_with_an_empty_order_and_empty_roster_is_a_no_op() {
+    let (_dir, db) = test_db("renumber-empty");
+    friend_log_current_list(&db, "usr_self".into()).unwrap();
+
+    let empty = friend_log_current_renumber(&db, "usr_self".into(), &[]).unwrap();
+    assert_eq!(empty, RenumberResult::default());
+
+    seeded_roster(
+        &db,
+        "usr_self",
+        vec![current_entry("usr_a", "Alice", Some("Known"), 1)],
+    );
+    let unchanged = friend_log_current_renumber(&db, "usr_self".into(), &[]).unwrap();
+    assert_eq!(
+        unchanged,
+        RenumberResult {
+            total: 1,
+            renumbered: 0,
+            appended: 1,
+            // 唯一一行本来就是 1 号，空官方序重排后不变。
+            changed: 0,
+        }
+    );
+    assert_eq!(
+        numbers_by_id(&db, "usr_self"),
+        vec![("usr_a".to_string(), 1)]
+    );
+}
+
+#[test]
+fn renumbering_only_touches_the_requested_owner_table() {
+    let (_dir, db) = test_db("renumber-owner-isolation");
+    seeded_roster(
+        &db,
+        "usr_self",
+        vec![
+            current_entry("usr_a", "Alice", Some("Known"), 2),
+            current_entry("usr_b", "Bob", Some("Known"), 1),
+        ],
+    );
+    seeded_roster(
+        &db,
+        "usr_other",
+        vec![
+            current_entry("usr_a", "Alice", Some("Known"), 2),
+            current_entry("usr_b", "Bob", Some("Known"), 1),
+        ],
+    );
+
+    let result =
+        friend_log_current_renumber(&db, "usr_self".into(), &["usr_a".to_string()]).unwrap();
+    assert_eq!(result.changed, 2);
+
+    assert_eq!(
+        numbers_by_id(&db, "usr_self"),
+        vec![("usr_a".to_string(), 1), ("usr_b".to_string(), 2)]
+    );
+    assert_eq!(
+        numbers_by_id(&db, "usr_other"),
+        vec![("usr_b".to_string(), 1), ("usr_a".to_string(), 2)]
+    );
+}
+
+#[test]
+fn renumbering_rejects_a_blank_owner_id() {
+    let (_dir, db) = test_db("renumber-blank-owner");
+
+    assert!(friend_log_current_renumber(&db, "   ".into(), &[]).is_err());
+}
+
+#[test]
+fn renumbering_leaves_display_names_trust_and_history_alone() {
+    let (_dir, db) = test_db("renumber-keeps-metadata");
+    seeded_roster(
+        &db,
+        "usr_self",
+        vec![
+            current_entry("usr_a", "Alice", Some("Trusted"), 2),
+            current_entry("usr_b", "Bob", Some("Known"), 1),
+        ],
+    );
+
+    let result =
+        friend_log_current_renumber(&db, "usr_self".into(), &["usr_b".to_string()]).unwrap();
+    // b=1 已在正确位置，a 追加后仍落在 2：一行都不该被写。
+    assert_eq!(result.renumbered, 1);
+    assert_eq!(result.appended, 1);
+    assert_eq!(result.changed, 0);
+
+    let rows = friend_log_current_list(&db, "usr_self".into()).unwrap();
+    assert_eq!(rows[0].user_id, "usr_b");
+    assert_eq!(rows[0].display_name, "Bob");
+    assert_eq!(rows[0].trust_level, "Known");
+    assert_eq!(rows[1].user_id, "usr_a");
+    assert_eq!(rows[1].trust_level, "Trusted");
+    assert!(all_history(&db).is_empty());
+}
+
+#[test]
+fn renumbering_reports_only_the_rows_that_actually_moved() {
+    let (_dir, db) = test_db("renumber-changed-count");
+    // 大部分号已经是对的（a=1,b=2,c=3），官方序只在尾部交换了 d/e。
+    seeded_roster(
+        &db,
+        "usr_self",
+        vec![
+            current_entry("usr_a", "Alice", Some("Known"), 1),
+            current_entry("usr_b", "Bob", Some("Known"), 2),
+            current_entry("usr_c", "Carol", Some("Known"), 3),
+            current_entry("usr_d", "Dave", Some("Known"), 4),
+            current_entry("usr_e", "Eve", Some("Known"), 5),
+        ],
+    );
+
+    let result = friend_log_current_renumber(
+        &db,
+        "usr_self".into(),
+        &[
+            "usr_a".to_string(),
+            "usr_b".to_string(),
+            "usr_c".to_string(),
+            "usr_e".to_string(),
+            "usr_d".to_string(),
+        ],
+    )
+    .unwrap();
+
+    assert_eq!(
+        result,
+        RenumberResult {
+            total: 5,
+            // 仍然整段落在官方序 1..=N 里。
+            renumbered: 5,
+            appended: 0,
+            // 只有 d、e 两个号被改写。
+            changed: 2,
+        }
+    );
+    assert_eq!(
+        numbers_by_id(&db, "usr_self"),
+        vec![
+            ("usr_a".to_string(), 1),
+            ("usr_b".to_string(), 2),
+            ("usr_c".to_string(), 3),
+            ("usr_e".to_string(), 4),
+            ("usr_d".to_string(), 5),
+        ]
+    );
+}
+
+#[test]
+fn renumbering_a_correct_roster_changes_nothing() {
+    let (_dir, db) = test_db("renumber-already-correct");
+    seeded_roster(
+        &db,
+        "usr_self",
+        vec![
+            current_entry("usr_a", "Alice", Some("Known"), 1),
+            current_entry("usr_b", "Bob", Some("Known"), 2),
+            current_entry("usr_c", "Carol", Some("Known"), 3),
+        ],
+    );
+
+    let result = friend_log_current_renumber(
+        &db,
+        "usr_self".into(),
+        &[
+            "usr_a".to_string(),
+            "usr_b".to_string(),
+            "usr_c".to_string(),
+        ],
+    )
+    .unwrap();
+
+    assert_eq!(result.renumbered, 3);
+    assert_eq!(result.appended, 0);
+    assert_eq!(result.changed, 0);
+}
+
+#[test]
+fn renumbering_reports_leftover_rows_that_moved_after_the_number_run() {
+    let (_dir, db) = test_db("renumber-appended-changed");
+    // 已不在官方好友序里、号也很靠后的旧行：保留但需要被排进紧邻的号段。
+    seeded_roster(
+        &db,
+        "usr_self",
+        vec![
+            current_entry("usr_a", "Alice", Some("Known"), 1),
+            current_entry("usr_old", "Old Friend", Some("Known"), 97),
+        ],
+    );
+
+    let result =
+        friend_log_current_renumber(&db, "usr_self".into(), &["usr_a".to_string()]).unwrap();
+
+    assert_eq!(result.renumbered, 1);
+    assert_eq!(result.appended, 1);
+    assert_eq!(result.changed, 1);
+    assert_eq!(
+        numbers_by_id(&db, "usr_self"),
+        vec![("usr_a".to_string(), 1), ("usr_old".to_string(), 2)]
+    );
+}

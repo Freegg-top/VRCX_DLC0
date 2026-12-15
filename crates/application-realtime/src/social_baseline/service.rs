@@ -182,6 +182,10 @@ pub(crate) use friends::friend_baseline_from_raw;
 pub(crate) use friends::friend_log_relationship_candidates;
 pub use friends::FriendStatusVerdicts;
 use friends::{apply_friend_roster_baseline_sync_outcome, build_friend_roster_baseline};
+pub use friends::{
+    fetch_official_friend_order, record_friend_number_repair_pending, repair_friend_numbers,
+    resolve_repair_owner, FriendNumberRenumberOutput, FriendNumberRepairOutput,
+};
 pub(crate) use friends::{
     persisted_friend_numbers, reconcile_friend_roster_records,
     verify_friend_log_relationship_changes, FriendRosterReconcileOutcome,
@@ -194,6 +198,37 @@ pub struct SyncedFriendRosterBaseline {
     pub friends_by_id: Option<HashMap<String, FriendRecord>>,
 }
 
+/// 给基线的每个好友附上库里已知的「当前这次在线会话起点」。
+///
+/// REST 好友行只说明「现在在线」，不带起点；不带上它，基线写进 realtime 后
+/// `onlineSinceMs` 永远是 `null`。起点来自
+/// [`crate::RealtimeStore::friend_online_since_ms`]：只有该好友最近一条
+/// `{prefix}_feed_online_offline` 事件仍是 `Online` 时才出现，取那条事件的
+/// `created_at`。查询失败 / 好友不在结果里（没有事件、最近一条是 Offline、
+/// 时间戳解析不了）时保持 `None`（起点未知），绝不用当前时间硬造。
+fn attach_friend_online_since(
+    store: &dyn crate::RealtimeStore,
+    owner_user_id: &str,
+    friends_by_id: &mut HashMap<String, vrcx_0_core::friends::FriendBaselineEntry>,
+) {
+    let owner = vrcx_0_core::OwnerId::new(owner_user_id.trim());
+    let online_since = match store.friend_online_since_ms(&owner) {
+        Ok(map) => map,
+        Err(error) => {
+            // 读失败按「起点未知」继续基线：名册本身仍然可用。
+            tracing::warn!(
+                user_id = owner.as_str(),
+                error = %error,
+                "realtime friend online-since baseline read failed"
+            );
+            return;
+        }
+    };
+    for (user_id, entry) in friends_by_id.iter_mut() {
+        entry.presence.online_since_ms = online_since.get(user_id).copied();
+    }
+}
+
 pub async fn build_synced_friend_roster_baseline(
     deps: SocialBaselineDeps,
     runtime: &Arc<RealtimeHostRuntime>,
@@ -204,12 +239,13 @@ pub async fn build_synced_friend_roster_baseline(
     let watermark = runtime.capture_friend_baseline_watermark()?;
     let baseline = build_friend_roster_baseline(deps.clone(), input).await?;
     let mut output = baseline.output;
-    let Some(friends_by_id) = baseline.friends_by_id else {
+    let Some(mut friends_by_id) = baseline.friends_by_id else {
         return Ok(SyncedFriendRosterBaseline {
             output,
             friends_by_id: None,
         });
     };
+    attach_friend_online_since(deps.store.as_ref(), &output.user_id, &mut friends_by_id);
     let verdicts =
         verify_friend_log_relationship_changes(&deps, &endpoint, &output.user_id, &friends_by_id)
             .await;
@@ -231,4 +267,47 @@ pub async fn build_synced_friend_roster_baseline(
         output,
         friends_by_id: Some(friends_by_id),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vrcx_0_core::friends::{FriendBaselineEntry, FriendBaselinePresence, FriendRecord};
+
+    fn baseline_entry(state: &str) -> FriendBaselineEntry {
+        FriendBaselineEntry {
+            record: FriendRecord {
+                id: "usr_friend".into(),
+                display_name: "Friend".into(),
+                ..FriendRecord::default()
+            },
+            presence: FriendBaselinePresence {
+                state: state.into(),
+                location: "wrld_a:1".into(),
+                ..FriendBaselinePresence::default()
+            },
+        }
+    }
+
+    #[test]
+    fn attach_friend_online_since_fills_only_known_online_sessions() {
+        const DB_SINCE: i64 = 1_700_000_000_000;
+        let store = crate::test_store::TestRealtimeStore::default();
+        store.set_friend_online_since_ms("usr_self", "usr_friend", DB_SINCE);
+
+        let mut friends_by_id = HashMap::from([
+            ("usr_friend".to_string(), baseline_entry("online")),
+            // 库里没有仍为 Online 的最近事件：起点保持未知。
+            ("usr_quiet".to_string(), baseline_entry("online")),
+            ("usr_active".to_string(), baseline_entry("active")),
+        ]);
+        attach_friend_online_since(&store, " usr_self ", &mut friends_by_id);
+
+        assert_eq!(
+            friends_by_id["usr_friend"].presence.online_since_ms,
+            Some(DB_SINCE)
+        );
+        assert_eq!(friends_by_id["usr_quiet"].presence.online_since_ms, None);
+        assert_eq!(friends_by_id["usr_active"].presence.online_since_ms, None);
+    }
 }

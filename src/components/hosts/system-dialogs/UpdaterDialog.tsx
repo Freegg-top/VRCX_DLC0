@@ -4,13 +4,16 @@ import { useTranslation } from 'react-i18next';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
 import { commands } from '@/platform/tauri/bindings';
 import { openExternalLink } from '@/services/entityMediaService';
-import { restartApplication } from '@/services/shellIntegrationService';
+import { formatUpdateSourceLabel } from '@/services/update-service/eta';
+import { useUpdateSourceSpeeds } from '@/services/update-service/sourceSpeed';
 import {
-    confirmInstall,
     formatReleaseDisplayVersion,
     getPreviewStableReleaseUpdateMode,
+    normalizeUpdateSource,
     toNormalizedReleaseFromSnapshot,
-    type NormalizedRelease
+    useUpdateSource,
+    type NormalizedRelease,
+    type UpdateSource
 } from '@/services/updateService';
 import { isUpdateCheckDisabledBuild } from '@/shared/buildLabel';
 import { links } from '@/shared/constants/link';
@@ -26,6 +29,16 @@ import {
     DialogTitle
 } from '@/ui/shadcn/dialog';
 import { FieldGroup } from '@/ui/shadcn/field';
+import {
+    Select,
+    SelectContent,
+    SelectGroup,
+    SelectItem,
+    SelectTrigger,
+    SelectValue
+} from '@/ui/shadcn/select';
+
+import { UpdateDownloadPanel } from './UpdateDownloadPanel';
 
 type UpdaterDialogProps = {
     open: boolean;
@@ -36,30 +49,24 @@ export function UpdaterDialog({ open, onOpenChange }: UpdaterDialogProps) {
     const { t } = useTranslation();
     const isPreviewUpdateCheck = getPreviewStableReleaseUpdateMode().enabled;
     const updateCheckDisabled = isUpdateCheckDisabledBuild();
+    const [updateSource, setUpdateSource] = useUpdateSource();
+    const sourceSpeeds = useUpdateSourceSpeeds();
 
     const [latestRelease, setLatestRelease] =
         useState<NormalizedRelease | null>(null);
     const [hasNewerRelease, setHasNewerRelease] = useState(false);
-    const [loading, setLoading] = useState(false);
-    const [downloading, setDownloading] = useState(false);
+    const [checking, setChecking] = useState(false);
     const [detail, setDetail] = useState('');
-    const canInstallUpdate = latestRelease?.updaterType === 'tauri';
-    const autoDownloadState = useRuntimeStore(
-        (state) => state.updateLoop.autoDownloadState
+    const [checkError, setCheckError] = useState('');
+    const [releaseSource, setReleaseSource] = useState<UpdateSource | null>(
+        null
     );
-    const downloadedVersion = useRuntimeStore(
-        (state) => state.updateLoop.downloadedVersion
-    );
-    const downloadProgress = useRuntimeStore(
-        (state) => state.updateLoop.downloadProgress
-    );
-    const hasMatchingDownload =
-        latestRelease?.canonicalVersion === downloadedVersion;
-    const progress = hasMatchingDownload ? downloadProgress : 0;
-    const showDownloadProgress =
-        canInstallUpdate &&
-        (downloading ||
-            (autoDownloadState === 'downloading' && hasMatchingDownload));
+    const canInstallInApp =
+        latestRelease?.updaterType === 'tauri' && !isPreviewUpdateCheck;
+    const downloadVersion =
+        canInstallInApp && hasNewerRelease && latestRelease
+            ? latestRelease.canonicalVersion
+            : null;
     const currentVersionText =
         formatReleaseDisplayVersion(VERSION || '') || '-';
     const latestVersionText =
@@ -69,7 +76,22 @@ export function UpdaterDialog({ open, onOpenChange }: UpdaterDialogProps) {
             : '') ||
         '-';
     const isUpToDate = Boolean(latestRelease && !hasNewerRelease);
+    const installerSizeBytes = latestRelease?.installerSizeBytes ?? null;
 
+    /**
+     * 下载源文案：该源有上次实测速度、且知道当前安装包大小时才带预计时间，
+     * 否则回退到不带时间的版本（不编造时间）。与设置页共用同一份实现。
+     */
+    function sourceLabel(source: UpdateSource) {
+        return formatUpdateSourceLabel(
+            t,
+            source,
+            installerSizeBytes,
+            sourceSpeeds[source]
+        );
+    }
+
+    // 打开 / 换源都只做「检查」：绝不开始下载，下载只由用户点按钮触发。
     useEffect(() => {
         if (!open || updateCheckDisabled) {
             return undefined;
@@ -83,7 +105,9 @@ export function UpdaterDialog({ open, onOpenChange }: UpdaterDialogProps) {
             : null;
         setLatestRelease(knownRelease);
         setHasNewerRelease(knownRelease !== null);
-        setLoading(knownRelease === null);
+        setReleaseSource(latestUpdaterRelease?.source ?? null);
+        setChecking(knownRelease === null);
+        setCheckError('');
         setDetail(
             knownRelease ? '' : t('message.vrcx_updater.checking_update_state')
         );
@@ -91,12 +115,13 @@ export function UpdaterDialog({ open, onOpenChange }: UpdaterDialogProps) {
         commands
             .appAppUpdateCheckRun()
             .then((snapshot) => {
-                if (!active || (snapshot.error && knownRelease)) {
+                if (!active) {
                     return;
                 }
 
                 if (snapshot.error) {
-                    setDetail(
+                    // 检查失败必须看得见：老版静默是坑。
+                    setCheckError(
                         userFacingErrorMessage(
                             snapshot.error,
                             t(
@@ -104,6 +129,10 @@ export function UpdaterDialog({ open, onOpenChange }: UpdaterDialogProps) {
                             )
                         )
                     );
+                    if (knownRelease) {
+                        return;
+                    }
+                    setDetail('');
                     return;
                 }
 
@@ -112,6 +141,7 @@ export function UpdaterDialog({ open, onOpenChange }: UpdaterDialogProps) {
                 );
                 setLatestRelease(nextRelease);
                 setHasNewerRelease(snapshot.hasAvailableUpdate);
+                setReleaseSource(snapshot.source);
                 setDetail(
                     nextRelease
                         ? ''
@@ -123,62 +153,36 @@ export function UpdaterDialog({ open, onOpenChange }: UpdaterDialogProps) {
                 );
             })
             .catch((error: unknown) => {
-                if (active && !knownRelease) {
-                    setDetail(
-                        userFacingErrorMessage(
-                            error,
-                            t(
-                                'message.vrcx_updater.failed_to_load_update_releases'
-                            )
-                        )
-                    );
+                if (!active) {
+                    return;
+                }
+                setCheckError(
+                    userFacingErrorMessage(
+                        error,
+                        t('message.vrcx_updater.failed_to_load_update_releases')
+                    )
+                );
+                if (!knownRelease) {
+                    setDetail('');
                 }
             })
             .finally(() => {
                 if (active) {
-                    setLoading(false);
+                    setChecking(false);
                 }
             });
 
         return () => {
             active = false;
         };
-    }, [isPreviewUpdateCheck, open, t, updateCheckDisabled]);
-
-    async function handleInstallUpdate() {
-        if (
-            !canInstallUpdate ||
-            !latestRelease ||
-            !hasNewerRelease ||
-            loading ||
-            showDownloadProgress
-        ) {
-            return;
-        }
-
-        setDownloading(true);
-        setDetail(
-            t('host.system_dialogs.dynamic.downloading_value', {
-                value: latestVersionText
-            })
-        );
-        try {
-            await confirmInstall(latestRelease.canonicalVersion);
-            await restartApplication();
-        } catch (error) {
-            setDetail(
-                userFacingErrorMessage(
-                    error,
-                    t('message.vrcx_updater.failed_install')
-                )
-            );
-        } finally {
-            setDownloading(false);
-        }
-    }
+    }, [isPreviewUpdateCheck, open, t, updateCheckDisabled, updateSource]);
 
     async function handleOpenReleasePage() {
         await openExternalLink(latestRelease?.htmlUrl || links.releases);
+    }
+
+    function handleClose() {
+        onOpenChange(false);
     }
 
     if (updateCheckDisabled) {
@@ -223,7 +227,7 @@ export function UpdaterDialog({ open, onOpenChange }: UpdaterDialogProps) {
                     </DialogTitle>
                     <DialogDescription>
                         {isUpToDate
-                            ? t('dialog.vrcx_updater.latest_version')
+                            ? t('dialog.vrcx_updater.up_to_date')
                             : t('dialog.system.dynamic.version_summary', {
                                   current: currentVersionText,
                                   latest: latestVersionText
@@ -243,59 +247,93 @@ export function UpdaterDialog({ open, onOpenChange }: UpdaterDialogProps) {
                                 : `${currentVersionText} -> ${latestVersionText}`}
                         </div>
                     </div>
-                    {showDownloadProgress ? (
-                        <div className="flex flex-col gap-2">
-                            <div className="bg-muted h-2 overflow-hidden rounded-full">
-                                <div
-                                    className="bg-primary h-full transition-[width]"
-                                    style={{ width: `${progress}%` }}
-                                />
-                            </div>
+                    <div className="border-input bg-background flex w-full flex-col gap-2 rounded-md border px-3 py-2 text-sm">
+                        <div className="text-muted-foreground text-xs">
+                            {t('dialog.vrcx_updater.source.label')}
+                        </div>
+                        <Select
+                            value={updateSource}
+                            items={[
+                                {
+                                    value: 's3',
+                                    label: sourceLabel('s3')
+                                },
+                                {
+                                    value: 'github',
+                                    label: sourceLabel('github')
+                                }
+                            ]}
+                            onValueChange={(value) => {
+                                setUpdateSource(normalizeUpdateSource(value));
+                            }}
+                        >
+                            <SelectTrigger
+                                className="w-full"
+                                aria-label={t(
+                                    'dialog.vrcx_updater.source.label'
+                                )}
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectGroup>
+                                    <SelectItem value="s3">
+                                        {sourceLabel('s3')}
+                                    </SelectItem>
+                                    <SelectItem value="github">
+                                        {sourceLabel('github')}
+                                    </SelectItem>
+                                </SelectGroup>
+                            </SelectContent>
+                        </Select>
+                        {releaseSource && releaseSource !== updateSource ? (
                             <div className="text-muted-foreground text-xs">
-                                {autoDownloadState === 'downloaded' ||
-                                autoDownloadState === 'installing'
-                                    ? t(
-                                          'message.vrcx_updater.installing_update'
-                                      )
-                                    : `${progress}%`}
+                                {t('dialog.vrcx_updater.source.actual', {
+                                    value: t(
+                                        `dialog.vrcx_updater.source.${releaseSource}_no_eta`
+                                    )
+                                })}
                             </div>
+                        ) : null}
+                    </div>
+                    {checkError ? (
+                        <div className="text-destructive text-sm break-words">
+                            {checkError}
                         </div>
                     ) : null}
                     {detail ? (
                         <div className="text-muted-foreground text-sm">
-                            {userFacingErrorMessage(
-                                detail,
-                                t('message.vrcx_updater.failed_install')
-                            )}
+                            {detail}
                         </div>
                     ) : null}
                 </FieldGroup>
                 <DialogFooter>
-                    {canInstallUpdate && !isPreviewUpdateCheck ? (
-                        <Button
-                            type="button"
-                            disabled={
-                                !latestRelease ||
-                                !hasNewerRelease ||
-                                loading ||
-                                showDownloadProgress
-                            }
-                            onClick={() => {
-                                handleInstallUpdate();
-                            }}
-                        >
-                            {t('dialog.system.action.install_and_restart')}
-                        </Button>
+                    {downloadVersion ? (
+                        <UpdateDownloadPanel
+                            version={downloadVersion}
+                            onCancel={handleClose}
+                        />
                     ) : (
-                        <Button
-                            type="button"
-                            disabled={loading || !latestRelease}
-                            onClick={() => {
-                                handleOpenReleasePage();
-                            }}
-                        >
-                            {t('nav_menu.update')}
-                        </Button>
+                        <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={handleClose}
+                            >
+                                {t('common.actions.cancel')}
+                            </Button>
+                            {!isUpToDate && latestRelease ? (
+                                <Button
+                                    type="button"
+                                    disabled={checking}
+                                    onClick={() => {
+                                        void handleOpenReleasePage();
+                                    }}
+                                >
+                                    {t('nav_menu.update')}
+                                </Button>
+                            ) : null}
+                        </div>
                     )}
                 </DialogFooter>
             </DialogContent>

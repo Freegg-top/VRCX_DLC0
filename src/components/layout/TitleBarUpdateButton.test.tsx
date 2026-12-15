@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
         updaterType: 'manual'
     },
     updateLoop: {
-        autoDownloadState: 'idle',
+        downloadState: 'idle',
         downloadedVersion: null as string | null,
         downloadProgress: 0,
         downloadedBytes: 0
@@ -104,7 +104,7 @@ import { TitleBarUpdateButton } from './TitleBarUpdateButton';
 
 describe('TitleBarUpdateButton', () => {
     beforeEach(() => {
-        mocks.updateLoop.autoDownloadState = 'idle';
+        mocks.updateLoop.downloadState = 'idle';
         mocks.updateLoop.downloadedVersion = null;
         mocks.updateLoop.downloadProgress = 0;
         mocks.updateLoop.downloadedBytes = 0;
@@ -124,7 +124,7 @@ describe('TitleBarUpdateButton', () => {
     });
 
     it('shows the downloaded size and progress while downloading the matching update', () => {
-        mocks.updateLoop.autoDownloadState = 'downloading';
+        mocks.updateLoop.downloadState = 'downloading';
         mocks.updateLoop.downloadedVersion = '2.7.0';
         mocks.updateLoop.downloadProgress = 42;
         mocks.updateLoop.downloadedBytes = 12_500_000;

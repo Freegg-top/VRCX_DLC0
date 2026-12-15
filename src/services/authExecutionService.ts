@@ -149,7 +149,7 @@ function authenticatedLoginResult(
     };
 }
 
-function toAuthUserRecord(
+export function toAuthUserRecord(
     session: AuthenticatedRuntimeSession
 ): AuthUserRecord {
     if (isRecord(session.currentUser)) {
@@ -233,7 +233,7 @@ function resetAccountState() {
     useSessionStore.getState().setTransportStatus('disconnected');
 }
 
-function setCurrentUserRuntimeAuth(
+export function setCurrentUserRuntimeAuth(
     user: AuthUserRecord | null,
     { endpoint = '', websocket = '' }: Record<string, string> = {}
 ) {

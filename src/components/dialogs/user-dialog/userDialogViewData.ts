@@ -97,6 +97,42 @@ function estimatedOnlineDuration(profile: DialogRecord, nowMs?: number) {
     return presenceOnlineForMs(presenceOf(profile), nowMs);
 }
 
+/** 是否在线（在场视图 online / pendingOffline）。 */
+function isPresenceOnline(profile: DialogRecord) {
+    const presence = presenceOf(profile);
+    return presence?.kind === 'online' || presence?.kind === 'pendingOffline';
+}
+
+/** 在线起点（老版 `$online_for`）；不在线或起点未知时为 null。 */
+function onlineSince(profile: DialogRecord) {
+    if (!isPresenceOnline(profile)) {
+        return null;
+    }
+    const presence = presenceOf(profile);
+    return presence?.kind === 'online' || presence?.kind === 'pendingOffline'
+        ? presence.onlineSinceMs
+        : null;
+}
+
+/**
+ * 离线时长：老版的 `$offline_for`（观察到离线的那一刻）我们没有存，
+ * 用「最后见面时间」到现在的间隔顶上；在线时返回 0。
+ */
+function offlineDuration(
+    profile: DialogRecord,
+    lastSeen: string,
+    nowMs?: number
+) {
+    if (typeof nowMs !== 'number' || !Number.isFinite(nowMs)) {
+        return 0;
+    }
+    if (isPresenceOnline(profile)) {
+        return 0;
+    }
+    const lastSeenMs = validTimestampMs(lastSeen);
+    return lastSeenMs > 0 && lastSeenMs <= nowMs ? nowMs - lastSeenMs : 0;
+}
+
 function resolveFriendedAt(profile: DialogRecord) {
     const friendship = record(profile.friendship);
     const relationship = record(profile.relationship);
@@ -439,6 +475,8 @@ export function buildUserDialogProfileSummary({
     const friendNumber =
         Number(profile.$friendNumber ?? profile.friendNumber ?? 0) || 0;
     const estimatedOnlineDurationMs = estimatedOnlineDuration(profile, nowMs);
+    const offlineDurationMs = offlineDuration(profile, lastSeen, nowMs);
+    const onlineSinceMs = onlineSince(profile);
     const presenceActivityAt = validTimestampValue(profile?.last_activity);
     const friendedAt = normalizedText(
         userStats.friendedAt || resolveFriendedAt(profile)
@@ -455,6 +493,10 @@ export function buildUserDialogProfileSummary({
         mutualFriendCount,
         friendNumber,
         estimatedOnlineDurationMs,
+        isOnline: isPresenceOnline(profile),
+        offlineDurationMs,
+        onlineDurationMs: estimatedOnlineDurationMs,
+        onlineSinceMs,
         presenceActivityAt,
         friendedAt,
         relationshipHistory: normalizeUserRelationshipHistory(

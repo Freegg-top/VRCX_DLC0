@@ -26,7 +26,6 @@ import { toast } from '@/services/toastService';
 import { isRecord } from '@/shared/utils/record';
 import { useFavoriteStore } from '@/state/favoriteStore';
 import { useModalStore } from '@/state/modalStore';
-import { badgeVariants } from '@/ui/shadcn/badge';
 import { Button } from '@/ui/shadcn/button';
 import {
     DropdownMenu,
@@ -703,16 +702,18 @@ export function FavoriteBadgeMenu(
                         : menu.favoriteGroupNames.join(', ')
                 }
                 className={cn(
-                    badgeVariants({ variant: 'ghost' }),
-                    'text-muted-foreground hover:text-foreground cursor-pointer gap-2 px-0 font-normal hover:bg-transparent has-data-[icon=inline-start]:pl-0 [&>svg]:size-3.5! [&>svg]:opacity-70'
+                    // 资料头状态排统一成「图标 + 文字」纯样式：不套徽标框，只靠字体颜色区分。
+                    'text-muted-foreground hover:text-foreground inline-flex min-w-0 cursor-pointer items-center gap-1 text-xs',
+                    'focus-visible:ring-ring/50 rounded-sm outline-none focus-visible:ring-[3px]',
+                    'disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50'
                 )}
             >
                 {menu.busy ? (
-                    <Spinner data-icon="inline-start" />
+                    <Spinner className="size-3.5 shrink-0" />
                 ) : (
                     <StarIcon
-                        data-icon="inline-start"
-                        className="fill-current"
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0 fill-current"
                     />
                 )}
                 {menu.triggerLabel}

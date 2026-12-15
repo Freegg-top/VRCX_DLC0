@@ -97,8 +97,8 @@ export function TitleBarUpdateButton({ onClick }: { onClick: () => void }) {
     const latestUpdaterRelease = useRuntimeStore(
         (state) => state.updateLoop.latestUpdaterRelease
     );
-    const autoDownloadState = useRuntimeStore(
-        (state) => state.updateLoop.autoDownloadState
+    const downloadState = useRuntimeStore(
+        (state) => state.updateLoop.downloadState
     );
     const downloadedVersion = useRuntimeStore(
         (state) => state.updateLoop.downloadedVersion
@@ -113,9 +113,9 @@ export function TitleBarUpdateButton({ onClick }: { onClick: () => void }) {
     const hasMatchingDownloadedVersion =
         Boolean(latestVersion) && downloadedVersion === latestVersion;
     const isDownloaded =
-        autoDownloadState === 'downloaded' && hasMatchingDownloadedVersion;
+        downloadState === 'downloaded' && hasMatchingDownloadedVersion;
     const isDownloading =
-        autoDownloadState === 'downloading' && hasMatchingDownloadedVersion;
+        downloadState === 'downloading' && hasMatchingDownloadedVersion;
     const progressPercent = clampUpdateProgress(downloadProgress);
     const pillWidth = useDownloadPillWidth(isDownloading);
 

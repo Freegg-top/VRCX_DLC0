@@ -171,6 +171,8 @@ function CollapsedFolderDropdownEntry({
 const NavMenuFolderItem = memo(function NavMenuFolderItem({
     item,
     isCollapsed,
+    collapsedDropdownOpenId,
+    onCollapsedDropdownOpenChange,
     shortcutHintsVisible,
     shortcutPositionByIndex,
     activeIndex,
@@ -186,6 +188,9 @@ const NavMenuFolderItem = memo(function NavMenuFolderItem({
 }: NavMenuActionHandlers & {
     item: NavMenuItem;
     isCollapsed: boolean;
+    /** 折叠态下拉：当前打开的文件夹 index（同一时刻只开一个，由调用方持有）。 */
+    collapsedDropdownOpenId: string | null;
+    onCollapsedDropdownOpenChange: (id: string | null) => void;
     shortcutHintsVisible: boolean;
     shortcutPositionByIndex: ReadonlyMap<string, number>;
     activeIndex: string;
@@ -228,6 +233,33 @@ const NavMenuFolderItem = memo(function NavMenuFolderItem({
     }, [isActive, item.index, rememberedOpen, setFolderOpen]);
 
     if (isCollapsed) {
+        // 折叠态：文件夹就是一条图标 + 右侧弹出的下拉。老版行为是「同一时刻只开
+        // 一个、点完即关」，所以 open 受控在调用方（AppNavMenuContent）。
+        const dropdownOpen = collapsedDropdownOpenId === item.index;
+        function closeDropdown() {
+            onCollapsedDropdownOpenChange(null);
+        }
+        function selectFromDropdown(entry: NavMenuItem) {
+            closeDropdown();
+            return onSelect(entry);
+        }
+        function editDashboardFromDropdown(entry: NavMenuItem) {
+            closeDropdown();
+            return onEditDashboard(entry);
+        }
+        function deleteDashboardFromDropdown(entry: NavMenuItem) {
+            closeDropdown();
+            return onDeleteDashboard(entry);
+        }
+        function unpinToolFromDropdown(entry: NavMenuItem) {
+            closeDropdown();
+            return onUnpinTool(entry);
+        }
+        function markAllReadFromDropdown() {
+            closeDropdown();
+            return onMarkAllRead();
+        }
+
         return (
             <NavItemContextMenu
                 entry={item}
@@ -239,7 +271,14 @@ const NavMenuFolderItem = memo(function NavMenuFolderItem({
                 onOpenCustomNav={onOpenCustomNav}
             >
                 <SidebarMenuItem>
-                    <DropdownMenu>
+                    <DropdownMenu
+                        open={dropdownOpen}
+                        onOpenChange={(open) =>
+                            onCollapsedDropdownOpenChange(
+                                open ? item.index : null
+                            )
+                        }
+                    >
                         <DropdownMenuTrigger
                             render={
                                 <SidebarMenuButton
@@ -268,11 +307,13 @@ const NavMenuFolderItem = memo(function NavMenuFolderItem({
                                         entry,
                                         notifiedKeys
                                     )}
-                                    onSelect={onSelect}
-                                    onMarkAllRead={onMarkAllRead}
-                                    onEditDashboard={onEditDashboard}
-                                    onDeleteDashboard={onDeleteDashboard}
-                                    onUnpinTool={onUnpinTool}
+                                    onSelect={selectFromDropdown}
+                                    onMarkAllRead={markAllReadFromDropdown}
+                                    onEditDashboard={editDashboardFromDropdown}
+                                    onDeleteDashboard={
+                                        deleteDashboardFromDropdown
+                                    }
+                                    onUnpinTool={unpinToolFromDropdown}
                                 />
                             ))}
                         </DropdownMenuContent>

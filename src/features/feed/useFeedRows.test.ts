@@ -23,14 +23,10 @@ const mocks = vi.hoisted(() => ({
         localFavoriteFriendsGroups: [] as string[],
         feedHiddenUsers: [] as string[],
         feedHiddenUsersHideAll: false,
-        feedPersistenceDisabled: false
+        feedPersistenceDisabled: false,
+        tableLimits: { maxTableSize: 500, searchLimit: 50000 }
     },
     friendLog: { revision: 0 }
-}));
-
-vi.mock('@/shared/constants/pagination', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('@/shared/constants/pagination')>()),
-    FEED_ROW_WINDOW: 100
 }));
 
 vi.mock('@/repositories/feedRepository', async (importOriginal) => ({
@@ -151,6 +147,7 @@ describe('useFeedRows', () => {
         mocks.preferences.feedPersistenceDisabled = false;
         mocks.preferences.feedHiddenUsers = [];
         mocks.preferences.feedHiddenUsersHideAll = false;
+        mocks.preferences.tableLimits.searchLimit = 50000;
         mocks.friendLog.revision = 0;
         useFeedLiveStore.getState().resetFeedLive();
         useAccountRegistryStore.getState().resetAccountRegistry();
@@ -291,13 +288,71 @@ describe('useFeedRows', () => {
         expect(result.current.rows.at(-1)?.userId).toBe('usr_older_79');
     });
 
-    it('caps the latest window and pages from the retained tail', async () => {
+    it('keeps every loaded row past the old 500-row window and pages from the backend cursor', async () => {
+        const rows = Array.from({ length: 480 }, (_, index) => ({
+            created_at: `2026-05-15T00:${String(59 - (index % 60)).padStart(2, '0')}:00.000Z`,
+            rowId: index + 1,
+            sourceRank: 60,
+            type: 'GPS',
+            userId: `usr_base_${index}`
+        }));
+        const olderRows = Array.from({ length: 80 }, (_, index) => ({
+            created_at: `2026-05-14T00:${String(59 - (index % 60)).padStart(2, '0')}:00.000Z`,
+            rowId: 1000 + index,
+            sourceRank: 60,
+            type: 'GPS',
+            userId: `usr_older_${index}`
+        }));
+        mocks.queryFeedLatest.mockResolvedValue({
+            rows,
+            maxSequence: 0,
+            persistedCursor: {
+                createdAt: rows[479].created_at,
+                sourceRank: 60,
+                rowId: 480
+            },
+            persistedHasMore: true
+        });
+        mocks.queryFeedPage.mockResolvedValue(feedPage(olderRows));
+        const { result } = renderFeedRows();
+        await flush();
+
+        act(() => result.current.loadOlder());
+        await flush();
+
+        // 560 > 500：旧的滑动窗口会把最新的 60 行裁掉（页数原地踏步）；
+        // 现在全部保留，游标也直接沿用后端那一页的尾部。
+        expect(result.current.rows).toHaveLength(560);
+        expect(result.current.rows[0].userId).toBe('usr_base_0');
+        expect(result.current.rows.at(-1)?.userId).toBe('usr_older_79');
+        expect(result.current.hasUnloadedLatest).toBe(false);
+        expect(result.current.hasMore).toBe(true);
+        expect(mocks.queryFeedPage).toHaveBeenCalledWith(
+            expect.objectContaining({
+                cursor: {
+                    createdAt: rows[479].created_at,
+                    sourceRank: 60,
+                    rowId: 480
+                }
+            })
+        );
+    });
+
+    it('stops auto-continuation at the configured row limit without trimming', async () => {
+        mocks.preferences.tableLimits.searchLimit = 160;
         const rows = Array.from({ length: 80 }, (_, index) => ({
             created_at: `2026-05-15T00:${String(59 - (index % 60)).padStart(2, '0')}:00.000Z`,
             rowId: index + 1,
             sourceRank: 60,
             type: 'GPS',
             userId: `usr_base_${index}`
+        }));
+        const olderRows = Array.from({ length: 80 }, (_, index) => ({
+            created_at: `2026-05-14T00:${String(59 - (index % 60)).padStart(2, '0')}:00.000Z`,
+            rowId: 1000 + index,
+            sourceRank: 60,
+            type: 'GPS',
+            userId: `usr_older_${index}`
         }));
         mocks.queryFeedLatest.mockResolvedValue({
             rows,
@@ -307,38 +362,28 @@ describe('useFeedRows', () => {
                 sourceRank: 60,
                 rowId: 80
             },
-            persistedHasMore: false
+            persistedHasMore: true
         });
+        mocks.queryFeedPage.mockResolvedValue(feedPage(olderRows));
         const { result } = renderFeedRows();
         await flush();
 
-        for (let index = 0; index < 21; index += 1) {
-            pushLiveEntry(`latest_${index}`);
-        }
-        await act(async () => {
-            vi.advanceTimersByTime(250);
-        });
+        act(() => result.current.loadOlder());
         await flush();
 
-        expect(result.current.rows).toHaveLength(100);
-        expect(result.current.rows[0].userId).toBe('usr_latest_20');
-        expect(result.current.rows.at(-1)?.rowId).toBe(79);
-        expect(result.current.hasMore).toBe(true);
+        // 160 行已到硬上限：后端还有游标（page.hasMore=true），但不再续拉，
+        // 已加载的行一行都不能丢。
+        expect(result.current.rows).toHaveLength(160);
+        expect(result.current.hasMore).toBe(false);
 
         act(() => result.current.loadOlder());
         await flush();
-        expect(mocks.queryFeedPage).toHaveBeenCalledWith(
-            expect.objectContaining({
-                cursor: {
-                    createdAt: rows[78].created_at,
-                    sourceRank: 60,
-                    rowId: 79
-                }
-            })
-        );
+
+        expect(mocks.queryFeedPage).toHaveBeenCalledTimes(1);
+        expect(result.current.rows).toHaveLength(160);
     });
 
-    it('drops newer rows while browsing old pages and reloads latest on demand', async () => {
+    it('keeps newer rows while browsing old pages and reloads latest on demand', async () => {
         const initialRows = Array.from({ length: 80 }, (_, index) => ({
             created_at: `2026-05-15T00:${String(59 - (index % 60)).padStart(2, '0')}:00.000Z`,
             rowId: index + 1,
@@ -379,10 +424,11 @@ describe('useFeedRows', () => {
         });
         await flush();
 
-        expect(result.current.rows).toHaveLength(100);
-        expect(result.current.rows[0].userId).toBe('usr_initial_60');
+        // 续拉只往后追加：最新的行原样留着，没有任何「未加载的最新行」。
+        expect(result.current.rows).toHaveLength(160);
+        expect(result.current.rows[0].userId).toBe('usr_initial_0');
         expect(result.current.rows.at(-1)?.userId).toBe('usr_older_79');
-        expect(result.current.hasUnloadedLatest).toBe(true);
+        expect(result.current.hasUnloadedLatest).toBe(false);
 
         act(() => result.current.reloadLatest());
         await flush();
@@ -1204,7 +1250,7 @@ describe('useFeedRows', () => {
             );
         });
 
-        it('re-derives the global cursor from the retained window', async () => {
+        it('pages merged rows with the backend global cursor and keeps every loaded row', async () => {
             seedAccounts('usr_self', 'usr_other');
             const backend = createMergedFeedBackend({
                 rowsByOwner: {
@@ -1221,11 +1267,14 @@ describe('useFeedRows', () => {
                         '2026-05-15T01:00:00.000Z'
                     )
                 },
-                pageSize: 160
+                pageSize: 80
             });
-            mocks.queryFeedLatest.mockImplementation(() =>
-                Promise.resolve(backend.latest())
-            );
+            const latestPages: ReturnType<typeof backend.latest>[] = [];
+            mocks.queryFeedLatest.mockImplementation(() => {
+                const page = backend.latest();
+                latestPages.push(page);
+                return Promise.resolve(page);
+            });
             mocks.queryFeedPage.mockImplementation(
                 ({ cursor }: { cursor: FeedCursor | null }) =>
                     Promise.resolve(backend.older(cursor))
@@ -1234,23 +1283,19 @@ describe('useFeedRows', () => {
             const { result } = renderFeedRows();
             await flush();
 
-            // 160 行超过窗口（测试里 mock 成 100），只保留最新的一段。
-            expect(result.current.rows).toHaveLength(100);
-            const oldestRetained = result.current.rows.at(-1);
+            expect(result.current.rows).toHaveLength(80);
 
             act(() => result.current.loadOlder());
             await flush();
 
-            // 裁剪后游标按保留集尾部重算（全局编码 id），账号列表保持不变。
+            // 160 行全部保留（旧的 500 条窗口在测试里 mock 成 100，会把较新的行裁掉）；
+            // 游标原样回传后端给的那一份，不再按保留集尾部重算。
+            expect(result.current.rows).toHaveLength(160);
             expect(mocks.queryFeedPage).toHaveBeenCalledTimes(1);
-            expect(mocks.queryFeedPage.mock.calls[0]?.[0]).toMatchObject({
-                ownerUserIds: ['usr_self', 'usr_other'],
-                cursor: {
-                    createdAt: oldestRetained?.created_at,
-                    sourceRank: 60,
-                    rowId: oldestRetained?.rowId
-                }
-            });
+            expect(mocks.queryFeedPage.mock.calls[0]?.[0].cursor).toBe(
+                latestPages[0]?.persistedCursor
+            );
+            expect(result.current.hasUnloadedLatest).toBe(false);
         });
 
         it('resets the aggregate cursor when the account set changes', async () => {

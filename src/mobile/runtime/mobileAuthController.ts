@@ -1,14 +1,19 @@
 import { getLoginErrorMessage } from '@/services/authErrorDisplayService';
 import {
     resetCurrentUserRuntimeAuth,
-    setSignedOutSessionState
+    setCurrentUserRuntimeAuth,
+    setSignedOutSessionState,
+    toAuthUserRecord
 } from '@/services/authExecutionService';
 import i18n from '@/services/i18nService';
+import { useSessionStore } from '@/state/sessionStore';
 
 import {
     commands,
+    type AuthenticatedRuntimeSession,
     type LoginSessionStartInput,
-    type LoginSessionState
+    type LoginSessionState,
+    type SavedAuthSnapshot
 } from '../bindings';
 import { useMobileAuthStore } from '../state/mobileAuthStore';
 import {
@@ -73,12 +78,47 @@ async function refreshSavedSnapshot(): Promise<void> {
     }
 }
 
-async function afterAuthenticated(): Promise<void> {
+/**
+ * 按登录结果把会话立起来（照桌面 `finalizeSuccessfulLogin` →
+ * `setCurrentUserRuntimeAuth` + `bootstrapAuthenticatedSession`）。
+ */
+function applyAuthenticatedSession(session: AuthenticatedRuntimeSession): void {
+    setCurrentUserRuntimeAuth(toAuthUserRecord(session), {
+        endpoint: session.endpoint,
+        websocket: session.websocket
+    });
+    useSessionStore.getState().setSessionState({
+        isLoggedIn: true,
+        isFriendsLoaded: false,
+        isFavoritesLoaded: false,
+        sessionPhase: 'ready'
+    });
+}
+
+/**
+ * 登录成功后的收尾。
+ *
+ * **不能只靠「再取一次后端组合快照」**：登录进行中前端处于 `authenticating` 阶段，
+ * 共享的 `applyAuthenticatedSessionProjection` 在这个阶段会**故意不应用**投影
+ * （它等登录流程自己收尾）。桌面是登录流程自己把 `isLoggedIn` 置真；手机端之前
+ * 没做这一步，于是 2FA 走完后永远停在登录页（2026-12-14 真机实测；无 2FA 的密码
+ * 登录只是因为相位还没切过去才侥幸能用）。所以这里先按登录结果立会话，再补水合。
+ */
+async function afterAuthenticated(
+    session: AuthenticatedRuntimeSession,
+    _snapshot: SavedAuthSnapshot | null | undefined
+): Promise<void> {
+    applyAuthenticatedSession(session);
     try {
         await hydrateMobileRuntime();
     } catch (error) {
         // 会话投影事件仍可能把会话带回来；这里只提示，不把登录判成失败。
         console.warn('[mobile-auth] runtime hydration failed:', error);
+    }
+    if (!useSessionStore.getState().isLoggedIn) {
+        // 快照里的投影若滞后（还没带上会话），上面的水合会把刚立起来的会话打回登出；
+        // 以登录结果为准再立一次。
+        applyAuthenticatedSession(session);
     }
     await refreshSavedSnapshot();
 }
@@ -98,7 +138,7 @@ async function handleLoginState(
             store.setChallenge(null);
             store.setDeviceApproval(null);
             store.setError(null);
-            await afterAuthenticated();
+            await afterAuthenticated(state.session, state.snapshot);
             return;
         case 'challenge':
             store.setDeviceApproval(null);

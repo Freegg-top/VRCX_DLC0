@@ -314,10 +314,17 @@ async function getUserAppearanceProfile({
     }
 
     const requestProfile = async () => {
-        const response = await commands.appVrchatUserProfileGet({
-            userId: normalizedUserId,
-            asSelf
-        });
+        // 自己看自己：走 `appVrchatUserProfileSelfGet(actingUserId)`（后端按 acting
+        // 账号读 `profile/{该账号}?asSelf=true`，聚焦副号时用它的隔离客户端）。
+        // 主会话去读副账号自己的资料会 403 / 读到别人的资料，背景字段就静默没了。
+        const response = asSelf
+            ? await commands.appVrchatUserProfileSelfGet(
+                  resolveActingUserId() ?? null
+              )
+            : await commands.appVrchatUserProfileGet({
+                  userId: normalizedUserId,
+                  asSelf: false
+              });
         const json = unwrapVrchatUserResponse<UserProfileEntity>(
             response,
             `profile/${encodeURIComponent(normalizedUserId)}`

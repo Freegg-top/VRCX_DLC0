@@ -1111,10 +1111,8 @@
         "charts": "Диаграммы",
         "tools": "Инструменты",
         "settings": "Настройки",
-        "expand_nav": "Развернуть навигацию",
-        "collapse_nav": "Свернуть навигацию",
-        "pin_nav": "Закрепить навигацию",
-        "unpin_nav": "Открепить навигацию",
+        "expand_menu": "Развернуть меню",
+        "collapse_menu": "Свернуть меню",
         "toggle_theme": "Тема закладки",
         "explore_instances": "Explore Instances"
     },
@@ -1124,7 +1122,6 @@
         "update_downloading": "Загрузка",
         "update_downloaded": "Перезапустить",
         "mark_all_read": "Отметить всё как прочитанное",
-        "peek_on_hover": "Раскрывать при наведении в свёрнутом виде",
         "edit_dashboard": "Правка Dashboard",
         "delete_dashboard": "Удалить Dashboard",
         "custom_nav": {
@@ -2383,7 +2380,8 @@
                     "sanction": "Санкция модерации"
                 },
                 "instance": {
-                    "closed": "Инстанс закрыт"
+                    "closed": "Инстанс закрыт",
+                    "announcement": "Объявление инстанса"
                 },
                 "badge": {
                     "earned": "Получен значёк"
@@ -2411,6 +2409,9 @@
                 "votetokick": "Голосование за исключение",
                 "twitchdrop": {
                     "fulfilled": "Twitch Drop получен"
+                },
+                "hypetrain": {
+                    "reward": "Награда Hype Train"
                 }
             },
             "description": {
@@ -3415,6 +3416,23 @@
                     "keep_up_to_date": "Обновлять био друзей автоматически",
                     "description": "Периодически загружает публичные био друзей и показывает изменения в Feed. Обновления могут запаздывать, и часть изменений может быть пропущена."
                 },
+                "friend_number_repair": {
+                    "header": "Номера друзей",
+                    "label": "Перенумеровать по официальному порядку друзей",
+                    "description": "Переписывает номера друзей этого аккаунта в соответствии с официальным порядком друзей VRChat.",
+                    "target_account": "Применяется к: {account}",
+                    "focus_account_hint": "Сначала сфокусируйтесь на аккаунте.",
+                    "no_account_hint": "Сначала войдите в аккаунт.",
+                    "button": "Перенумеровать",
+                    "running": "Перенумерация…",
+                    "confirm_title": "Перенумеровать друзей по официальному порядку?",
+                    "confirm_description": "Номера друзей аккаунта {account} будут переставлены в официальном порядке друзей VRChat, поэтому существующие номера изменятся. Друзья не удаляются.",
+                    "success": "Всего друзей: {total}, перенумеровано: {changed}.",
+                    "refresh_hint": "Номера переставлены. Список друзей покажет их после обновления.",
+                    "failed": "Не удалось перенумеровать: {error}",
+                    "failed_unknown": "Неизвестная ошибка",
+                    "unavailable": "В этой версии перенумерация пока недоступна."
+                },
                 "hidden_feed": {
                     "header": "Друзья, скрытые в ленте",
                     "description": "Скрывает в ленте смену местоположения или все события выбранных друзей. Сохранённые данные не удаляются.",
@@ -3487,11 +3505,7 @@
             "interface": {
                 "navigation": {
                     "header": "Навигация",
-                    "show_new_dashboard_button": "Показать новый кнопку Dashboard",
-                    "collapse_mode": "Свёрнутая навигация",
-                    "collapse_mode_hover": "Раскрывать при наведении",
-                    "collapse_mode_icons": "Только значки",
-                    "collapse_mode_description": "Раскрывать при наведении: если задержать курсор на панели значков, появится полная навигация, а нижняя кнопка закрепляет или открепляет её. Только значки: показываются только значки, а нижняя кнопка разворачивает или сворачивает навигацию."
+                    "show_new_dashboard_button": "Показать новый кнопку Dashboard"
                 },
                 "lists_tables": {
                     "header": "Списки и таблицы"
@@ -3621,8 +3635,6 @@
                     "background_mode_delay": "Задержка фонового режима",
                     "background_mode_delay_description": "Подождать перед переключением — если открыть окно в пределах задержки, оно восстановится мгновенно.",
                     "background_mode_delay_button": "Задать задержку в минутах",
-                    "auto_install_updates_on_startup": "Автообновление при запуске",
-                    "auto_install_updates_on_startup_description": "Автоматически загружать и устанавливать обновления при запуске.",
                     "check_for_updates_and_update": "Проверить и установить обновления",
                     "update_check_disabled": "Отключено",
                     "update_check_disabled_build_description": "В этой специальной сборке проверка обновлений отключена. Для обновления VRCX_DLC0 используйте менеджер пакетов или обратитесь к сопровождающему.",
@@ -3632,7 +3644,10 @@
                     "gpu_acceleration_restart_required": "Saved, but not applied to the current window yet. Restart VRCX_DLC0 to apply it.",
                     "gpu_acceleration_unsupported": "Only available on Windows (WebView2).",
                     "disable_vr_overlay_gpu_acceleration": "Disable VR Overlay GPU Acceleration",
-                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect."
+                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect.",
+                    "check_for_updates": "Проверить обновления",
+                    "check_for_updates_description": "Откройте диалог обновления, чтобы проверить новую версию и скачать её вручную.",
+                    "update_source_description": "Откуда загружаются пакеты обновления. После ошибки источник не меняется автоматически."
                 },
                 "favorites": {
                     "header": "Избранные друзья",
@@ -3726,7 +3741,11 @@
                     "sort_instance_users_by": "Sort Users in Instance by",
                     "sort_instance_users_by_description": "Sort instance and in-room players alphabetically; when disabled they keep the order they joined.",
                     "sort_instance_users_by_time": "Time in Instance",
-                    "sort_instance_users_by_alphabet": "Name"
+                    "sort_instance_users_by_alphabet": "Name",
+                    "vrc_profile_backgrounds": "Фоны профиля VRChat",
+                    "vrc_profile_backgrounds_description": "Показывать фоны профиля в окне пользователя, например цветовой градиент или фон VRC+.",
+                    "vrc_profile_backgrounds_opacity": "Непрозрачность фона профиля",
+                    "vrc_profile_backgrounds_opacity_description": "Более высокие значения ухудшат читаемость текста."
                 },
                 "display": {
                     "header": "Показать"
@@ -5230,10 +5249,9 @@
             },
             "info": {
                 "header": "Информация",
-                "current_status": "Текущее положение дел",
-                "profile_details": "Подробности профиля",
-                "notes_memo": "Примечание и локальное примечание",
-                "activity_summary": "Краткое описание деятельности",
+                "current_instance": "Текущий инстанс",
+                "vrcx_info": "Информация VRCX",
+                "vrcx_info_tooltip": "Информация VRCX может быть неточной",
                 "launch_invite_tooltip": "Запустить/Пригласить",
                 "self_invite_tooltip": "Пригласить себя",
                 "refresh_instance_info": "Обновить информацию об инстансе",
@@ -5241,6 +5259,7 @@
                 "note": "Заметка",
                 "memo": "Заметка VRCX_DLC0",
                 "avatar_info": "Информация о аватаре",
+                "icon_hides_avatar": "Avatar info is inferred from the profile background (avatar cover) or the profile icon; if neither is an avatar image (e.g. a custom photo) it cannot be shown. Avatar changes in the feed follow the same mechanism",
                 "unknown_avatar": "Неизвестный Аватар",
                 "represented_group": "Представленная группа",
                 "bio": "Био",
@@ -5248,12 +5267,16 @@
                 "show_original_bio": "Показать оригинальный",
                 "open_bio_link": "Открыть {link}",
                 "last_seen": "Последний раз замечен",
+                "online_for": "В сети",
+                "offline_for": "Не в сети",
                 "join_count": "Счетчик присоединений",
+                "open_previous_instance": "Открыть предыдущий инстанс",
                 "time_together": "Время вместе",
                 "play_time": "Время игры",
                 "vrc_credits": "VRChat Credits",
                 "estimated_online_for": "Онлайн для примерно {duration}",
                 "last_activity": "Последняя активность",
+                "last_login": "Последний вход",
                 "date_joined": "Дата регистрации",
                 "friended": "Подружились",
                 "unfriended": "Удалён из друзей",
@@ -7355,6 +7378,28 @@
                 "no_release": "В этом канале нет доступных версий.",
                 "stable_backup_hint": "Бета-версии могут обновлять базу данных и другие данные раньше стабильных. Перед переходом на стабильную версию сделайте резервную копию данных.",
                 "open_backup_tool": "Открыть инструмент резервного копирования"
+            },
+            "up_to_date": "У вас последняя версия",
+            "new_version_available": "Доступна новая версия",
+            "download": "Скачать",
+            "retry": "Повторить",
+            "retry_with_github_source": "Повторить через источник GitHub",
+            "retry_with_s3_source": "Повторить через источник сайта",
+            "verifying_files": "Проверка файлов...",
+            "source": {
+                "label": "Источник загрузки",
+                "s3": "Источник сайта (прямой доступ из Китая, около 5 минут)",
+                "s3_no_eta": "Источник сайта (прямой доступ из Китая)",
+                "s3_eta": "Источник сайта (прямой доступ из Китая, {eta})",
+                "github": "Источник GitHub (нужен прокси, быстрее)",
+                "github_no_eta": "Источник GitHub (нужен прокси, быстрее)",
+                "github_eta": "Источник GitHub (нужен прокси, быстрее, {eta})",
+                "actual": "Фактический источник: {value}"
+            },
+            "eta": {
+                "minutes": "около {count} минут",
+                "under_minute": "меньше минуты",
+                "hours": "около {count} часов"
             }
         },
         "change_log": {
@@ -7372,7 +7417,8 @@
             "versions": "Версии",
             "toast_title": "Обновленные {value}",
             "toast_description": "Посмотрите, что изменилось в этой версии.",
-            "view_changes": "Изменения просмотра"
+            "view_changes": "Изменения просмотра",
+            "download_update": "Скачать обновление"
         },
         "open_source": {
             "header": "Уведомления о сторонних компонентах",
@@ -7637,9 +7683,7 @@
             "delete_failed": "Failed to delete profile theme",
             "display": {
                 "header": "Display",
-                "themes": "Show VRC+ profile themes",
-                "background_opacity": "Profile background opacity",
-                "background_opacity_description": "1 shows the profile background fully, 0 hides it behind the card."
+                "themes": "Show VRC+ profile themes"
             }
         },
         "free_store_item_dialog": {
@@ -7774,7 +7818,9 @@
             "no_downloadable_releases_found": "Не найдены скачиваемые релизы.",
             "no_releases_found": "Никаких выходов.",
             "failed_to_load_update_releases": "Не удалось загрузить выпуски обновления.",
-            "installing_update": "Установка обновления."
+            "installing_update": "Установка обновления.",
+            "failed_download": "Не удалось скачать обновление",
+            "failed_cancel_download": "Не удалось отменить загрузку"
         },
         "badge": {
             "updated": "Значок обновлен"

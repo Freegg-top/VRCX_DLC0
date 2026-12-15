@@ -9,6 +9,9 @@ pub(super) struct CurrentUserSnapshotView {
     pub(super) user_id: String,
     pub(super) state_by_id: HashMap<String, StateBucket>,
     pub(super) state_order_ids: Vec<String>,
+    /// 纯官方好友序：只有 `friends` 数组（不掺在线 / 离线分类数组）。
+    /// 好友序号重编只认这份顺序。
+    pub(super) friend_ids: Vec<String>,
     pub(super) has_friend_list: bool,
 }
 
@@ -16,6 +19,7 @@ impl CurrentUserSnapshotView {
     pub(super) fn from_raw(snapshot: &Value) -> Self {
         let mut state_by_id = HashMap::new();
         let mut state_order_ids = Vec::new();
+        let mut friend_ids = Vec::new();
         let mut seen = HashSet::new();
         // 好友序只认 `friends`：它是完整好友列表且按添加好友的先后排列
         // （老 VRCX 也只读这一个数组，见 VRCX-src friend.js）。其余三个
@@ -24,6 +28,9 @@ impl CurrentUserSnapshotView {
         for user_id in string_array_field(snapshot, "friends") {
             if user_id.is_empty() {
                 continue;
+            }
+            if !seen.contains(user_id.as_str()) {
+                friend_ids.push(user_id.clone());
             }
             unique_push(&mut state_order_ids, &mut seen, user_id.clone());
             state_by_id.insert(user_id, StateBucket::Offline);
@@ -49,6 +56,7 @@ impl CurrentUserSnapshotView {
             user_id: object_field_string(snapshot, &["id"]),
             state_by_id,
             state_order_ids,
+            friend_ids,
             has_friend_list: object_field(snapshot, "friends").is_some_and(Value::is_array),
         }
     }

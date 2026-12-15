@@ -1,12 +1,12 @@
 use serde_json::json;
-use vrcx_0_core::friends::{FriendBaselinePresence, FriendRecord};
+use vrcx_0_core::friends::{FriendBaselineEntry, FriendBaselinePresence, FriendRecord};
 use vrcx_0_core::presence::{LeaveTarget, Place, PresenceView};
 
 use super::evidence::{Claim, Evidence, FriendEventKind, Source};
 use super::feed::{joining_feed, presence_feed};
 use super::model::{OnlineState, Phase, Stay};
 use super::reduce::{reduce, wake, Step, BASELINE_CONFLICT_WINDOW_MS};
-use super::view::presence_view;
+use super::view::{baseline_friend_view, presence_view};
 use crate::realtime::runtime_types::PENDING_OFFLINE_DELAY_MS;
 
 const T: i64 = 1_800_000_000_000;
@@ -137,7 +137,11 @@ fn the_online_clock_starts_at_the_transition_and_survives_moves_and_pending() {
     )
     .next;
     assert_eq!(online_since(&back), Some(T));
-    let rebuilt = Phase::initial(&seen_online(inst("wrld_a:1")), T, false);
+    let rebuilt = Phase::initial(
+        &ev(Source::Baseline, seen_online(inst("wrld_a:1"))),
+        T,
+        false,
+    );
     assert_eq!(online_since(&rebuilt), None);
 }
 
@@ -751,4 +755,198 @@ fn views_expose_the_held_place_while_pending() {
     assert_eq!(target, LeaveTarget::Active);
     assert_eq!(deadline_ms, T + 100);
     assert_eq!(presence_view(&Phase::offline()), PresenceView::Offline);
+}
+
+/// 库内已知的在线起点（一次真实 WS 上线事件的时间）。
+const DB_ONLINE_SINCE: i64 = T - 3_600_000;
+
+fn baseline_with_since(claim: Claim, since_ms: Option<i64>) -> Evidence {
+    Evidence {
+        baseline_online_since_ms: since_ms,
+        ..ev(Source::Baseline, claim)
+    }
+}
+
+fn online_since(phase: &Phase) -> Option<i64> {
+    phase.online_state().and_then(|state| state.online_since_ms)
+}
+
+#[test]
+fn baseline_online_since_backfills_an_online_state_without_a_live_start() {
+    // 排队基线（无连接 → Phase::initial, live = false）带库内起点。
+    let queued = Phase::initial(
+        &baseline_with_since(seen_online(inst("wrld_a:1")), Some(DB_ONLINE_SINCE)),
+        T,
+        false,
+    );
+    assert_eq!(online_since(&queued), Some(DB_ONLINE_SINCE));
+
+    // 运行中基线：内存里还没这条好友（新建）时同样带上库内起点。
+    let running = reduce(
+        &Phase::offline(),
+        &baseline_with_since(seen_online(inst("wrld_a:1")), Some(DB_ONLINE_SINCE)),
+        T,
+    )
+    .next;
+    assert_eq!(online_since(&running), Some(DB_ONLINE_SINCE));
+    assert_eq!(stay(&running).1, T);
+}
+
+#[test]
+fn baseline_online_since_stays_unknown_without_a_live_online_event() {
+    // 没有事件 / 最近一条是 Offline：起点未知，不许拿基线这一轮的时间冒充。
+    let queued = Phase::initial(&ev(Source::Baseline, seen_online(inst("a:1"))), T, false);
+    assert_eq!(online_since(&queued), None);
+    let running = reduce(
+        &Phase::offline(),
+        &ev(Source::Baseline, seen_online(inst("a:1"))),
+        T,
+    )
+    .next;
+    assert_eq!(online_since(&running), None);
+}
+
+#[test]
+fn queued_baseline_view_carries_the_database_online_since() {
+    let entry = |since_ms| FriendBaselineEntry {
+        record: FriendRecord {
+            id: "usr_friend".into(),
+            display_name: "Friend".into(),
+            ..FriendRecord::default()
+        },
+        presence: FriendBaselinePresence {
+            state: "online".into(),
+            location: "wrld_a:1".into(),
+            online_since_ms: since_ms,
+            ..FriendBaselinePresence::default()
+        },
+    };
+
+    let (_, presence) = baseline_friend_view(&entry(Some(DB_ONLINE_SINCE)));
+    assert_eq!(presence.rev, 0);
+    let PresenceView::Online {
+        online_since_ms, ..
+    } = presence.view
+    else {
+        panic!("queued online view");
+    };
+    assert_eq!(online_since_ms, Some(DB_ONLINE_SINCE));
+
+    // 库里没有仍为 Online 的最近事件：保持 None，而不是 0 / 「现在」。
+    let (_, presence) = baseline_friend_view(&entry(None));
+    let PresenceView::Online {
+        online_since_ms, ..
+    } = presence.view
+    else {
+        panic!("queued online view");
+    };
+    assert_eq!(online_since_ms, None);
+}
+
+#[test]
+fn baseline_online_since_fills_only_an_empty_start() {
+    // 已有实时起点（WS 上线）时，后续带旧库值的基线不得覆盖它。
+    let live = reduce(
+        &Phase::offline(),
+        &ev(Source::Ws, seen_online(inst("wrld_a:1"))),
+        T,
+    )
+    .next;
+    assert_eq!(online_since(&live), Some(T));
+    let merged = reduce(
+        &live,
+        &baseline_with_since(seen_online(inst("wrld_a:1")), Some(DB_ONLINE_SINCE)),
+        T + 1_000,
+    )
+    .next;
+    assert_eq!(online_since(&merged), Some(T));
+
+    // 起点为空时（例如更早一轮基线不知道起点）才用它补空位。
+    let unknown = Phase::initial(&ev(Source::Baseline, seen_online(inst("a:1"))), T, false);
+    assert_eq!(online_since(&unknown), None);
+    let backfilled = reduce(
+        &unknown,
+        &baseline_with_since(seen_online(inst("a:1")), Some(DB_ONLINE_SINCE)),
+        T + 1_000,
+    )
+    .next;
+    assert_eq!(online_since(&backfilled), Some(DB_ONLINE_SINCE));
+}
+
+#[test]
+fn pending_offline_and_location_moves_keep_the_backfilled_start() {
+    let backfilled = reduce(
+        &Phase::offline(),
+        &baseline_with_since(seen_online(inst("wrld_a:1")), Some(DB_ONLINE_SINCE)),
+        T,
+    )
+    .next;
+    let moved = reduce(
+        &backfilled,
+        &ev(
+            Source::Ws,
+            Claim::Place {
+                place: inst("wrld_b:2"),
+            },
+        ),
+        T + 1_000,
+    )
+    .next;
+    assert_eq!(online_since(&moved), Some(DB_ONLINE_SINCE));
+
+    let held = reduce(&moved, &ev(Source::Ws, Claim::Offline), T + 2_000).next;
+    assert!(matches!(held, Phase::PendingOffline { .. }));
+    assert_eq!(online_since(&held), Some(DB_ONLINE_SINCE));
+
+    // pending 期间的基线位置补丁也不许把起点冲掉。
+    let still_held = reduce(
+        &held,
+        &baseline_with_since(
+            Claim::Place {
+                place: inst("wrld_b:2"),
+            },
+            Some(DB_ONLINE_SINCE),
+        ),
+        T + 3_000,
+    )
+    .next;
+    assert_eq!(online_since(&still_held), Some(DB_ONLINE_SINCE));
+
+    // 键位视图也要透出它（前端看的就是这里）。
+    let PresenceView::PendingOffline {
+        online_since_ms, ..
+    } = presence_view(&still_held)
+    else {
+        panic!("pending view");
+    };
+    assert_eq!(online_since_ms, Some(DB_ONLINE_SINCE));
+}
+
+#[test]
+fn a_new_ws_online_session_uses_the_event_time_not_the_old_db_value() {
+    let backfilled = reduce(
+        &Phase::offline(),
+        &baseline_with_since(seen_online(inst("wrld_a:1")), Some(DB_ONLINE_SINCE)),
+        T,
+    )
+    .next;
+    // 真离线（pending 到期）→ 起点清空。
+    let left = reduce(&backfilled, &ev(Source::Ws, Claim::Offline), T + 1_000).next;
+    let offline = wake(&left, T + 1_000 + PENDING_OFFLINE_DELAY_MS).next;
+    assert_eq!(online_since(&offline), None);
+    // 新的 WS 上线用本次事件时间，而不是库里的旧值。
+    let next = reduce(
+        &offline,
+        &ev(Source::Ws, seen_online(inst("wrld_c:3"))),
+        T + 2_000_000,
+    )
+    .next;
+    assert_eq!(online_since(&next), Some(T + 2_000_000));
+    let merged = reduce(
+        &next,
+        &baseline_with_since(seen_online(inst("wrld_c:3")), Some(DB_ONLINE_SINCE)),
+        T + 2_001_000,
+    )
+    .next;
+    assert_eq!(online_since(&merged), Some(T + 2_000_000));
 }

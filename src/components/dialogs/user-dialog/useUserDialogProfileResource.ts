@@ -1,5 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { useMergedFriendRoster } from '@/components/accounts/useMergedFriendRoster';
+import {
+    isSecondaryRosterRow,
+    type FriendRecord
+} from '@/domain/friends/types';
 import userProfileRepository from '@/repositories/userProfileRepository';
 import { enrichEntityDialogHistory } from '@/services/dialogService';
 import { mergeCurrentUserPresenceFields } from '@/shared/utils/currentUserPresence';
@@ -35,6 +40,26 @@ import type {
     UseUserDialogProfileResourceInput
 } from './userDialogProfileTypes';
 import { normalizeUserId } from './userProfileFields';
+
+/**
+ * 合并名册行 → `overlayFriendPresence` 吃的行形状。
+ *
+ * 合并名册的行（主账号富行 / 副账号合成行）字段名与主名册一致，`$presence` 与
+ * `status` 都在行上，**不需要改名**；只有一处要适配：
+ *
+ * - 主账号行：原样透传（`$presence` + `status` 都盖到档案上，与今天一致 ——
+ *   它的 `status` 来自实时投影，比按需拉到的远端档案准）。
+ * - 副账号合成行：只交出 `$presence`。它的 `status` 来自落库快照 / 第二通道，
+ *   按 `SECONDARY_SNAPSHOT_DEFERRED_FIELDS` 的约定只能当开场值（远端有值就以
+ *   远端为准），整块覆盖会把资料卡刚拉到的状态压回旧值。行里的在场则必须盖
+ *   上去 —— 资料卡的在场要跟列表显示的那一份一致。
+ *
+ * 刻意不改 `overlayFriendPresence` 本身的语义（它只有这一处消费方，但语义由
+ * `userDialogProfileSnapshot` 统一维护）。
+ */
+function friendPresenceOverlayOf(row: FriendRecord): Record<string, unknown> {
+    return isSecondaryRosterRow(row) ? { $presence: row.$presence } : row;
+}
 
 export type { UserDialogProfileRecord } from './userDialogProfileTypes';
 export {
@@ -80,11 +105,48 @@ export function useUserDialogProfileResource({
                 : normalizedLocalSnapshot,
         [baseProfile, normalizedLocalSnapshot, normalizedUserId]
     );
-    const friendPresenceSource = useFriendRosterStore((state) =>
-        isFriend && !isTargetCurrentUser
-            ? state.friendsById[normalizedUserId] || null
-            : null
+    const activeRosterUserId = useFriendRosterStore(
+        (state) => state.currentUserId
     );
+    const activeRosterFriendsById = useFriendRosterStore(
+        (state) => state.friendsById
+    );
+    const activeRosterOnlineIds = useFriendRosterStore(
+        (state) => state.onlineIds
+    );
+    const activeRosterActiveIds = useFriendRosterStore(
+        (state) => state.activeIds
+    );
+    const activeRosterOfflineIds = useFriendRosterStore(
+        (state) => state.offlineIds
+    );
+    const activeRosterOrderedIds = useFriendRosterStore(
+        (state) => state.orderedFriendIds
+    );
+    // 好友在场一律读**合并名册**（多账号合流）：仅副账号的好友在主名册里没有行，
+    // 主名册也看不到多账号共有好友里更准的那一份。活跃账号的富行原引用透传，
+    // 所以单账号 / 聚焦活跃账号时与今天完全一致。
+    const mergedRoster = useMergedFriendRoster({
+        activeUserId: activeRosterUserId,
+        friendsById: activeRosterFriendsById,
+        onlineIds: activeRosterOnlineIds,
+        activeIds: activeRosterActiveIds,
+        offlineIds: activeRosterOfflineIds,
+        orderedFriendIds: activeRosterOrderedIds
+    });
+    const mergedRosterRow = mergedRoster.friendsById[normalizedUserId] || null;
+    const activeRosterRow = activeRosterFriendsById[normalizedUserId] || null;
+    const friendPresenceSource = useMemo(() => {
+        // 自账号走它自己的 current-user presence：名册行不能盖它。
+        if (isTargetCurrentUser) {
+            return null;
+        }
+        // 聚焦某个副账号时合并名册只有该账号的行：主账号好友回退主名册行，
+        // 保持今天的行为（合流 / 单账号视角下这份回退永远用不上 —— 主名册的行
+        // 一定在合并名册里）。非好友两边都没有行 → 不硬造，保持未知。
+        const row = mergedRosterRow || activeRosterRow;
+        return row ? friendPresenceOverlayOf(row) : null;
+    }, [activeRosterRow, isTargetCurrentUser, mergedRosterRow]);
     const profile = useMemo(() => {
         const base =
             isTargetCurrentUser && activeBaseProfile
@@ -194,12 +256,47 @@ export function useUserDialogProfileResource({
         setLoadStatus('running');
         setDetail('');
 
-        const appearanceProfileRequest = userProfileRepository
+        // 公开档案 `profile/{id}`：背景（渐变 / 贴图）与 VRC+ 装扮字段只在这里，
+        // `users/{id}` 的返回体里没有。合并进资料页用的那份 profile 记录，背景解析器
+        // 读的就是它；失败 / 无权限 / 字段缺失一律静默（不画背景，不报错）。
+        //
+        // 合并不挂在 `users/{id}` 的 promise 上：档案先到就立刻画背景，远端档案后到时
+        // 再补一次（`preserve` / `retain` 会把已有的装扮字段带过去），两条时序都不丢。
+        let appearanceProfile: unknown = null;
+        const applyAppearanceProfile = () => {
+            if (!active || !appearanceProfile) {
+                return;
+            }
+            setBaseProfile((currentProfile) => {
+                const targetProfile = previousTargetProfile(
+                    currentProfile,
+                    normalizedUserId
+                );
+                if (!targetProfile) {
+                    return currentProfile;
+                }
+                return preserveProfileIdentity(
+                    currentProfile,
+                    mergeUserDialogProfileAppearance(
+                        targetProfile,
+                        appearanceProfile,
+                        normalizedUserId
+                    ),
+                    normalizedUserId
+                );
+            });
+        };
+
+        userProfileRepository
             .getUserAppearanceProfile({
                 userId: normalizedUserId,
                 asSelf: isTargetCurrentUser
             })
-            .catch(() => null);
+            .catch(() => null)
+            .then((resolved) => {
+                appearanceProfile = resolved;
+                applyAppearanceProfile();
+            });
 
         const friendStatusRequest = isTargetCurrentUser
             ? Promise.resolve(null)
@@ -259,30 +356,8 @@ export function useUserDialogProfileResource({
                     )
                 );
                 setLoadStatus('ready');
-
-                appearanceProfileRequest.then((appearanceProfile) => {
-                    if (!active || !appearanceProfile) {
-                        return;
-                    }
-                    setBaseProfile((currentProfile) => {
-                        const targetProfile = previousTargetProfile(
-                            currentProfile,
-                            normalizedUserId
-                        );
-                        if (!targetProfile) {
-                            return currentProfile;
-                        }
-                        return preserveProfileIdentity(
-                            currentProfile,
-                            mergeUserDialogProfileAppearance(
-                                targetProfile,
-                                appearanceProfile,
-                                normalizedUserId
-                            ),
-                            normalizedUserId
-                        );
-                    });
-                });
+                // 档案先于 `users/{id}` 到、当时又还没有可合并的目标记录 → 这里补一次。
+                applyAppearanceProfile();
             })
             .catch((error: unknown) => {
                 if (!active) {
@@ -305,6 +380,8 @@ export function useUserDialogProfileResource({
                             ? error.message
                             : 'Failed to refresh the remote user snapshot.'
                     );
+                    // `users/{id}` 失败但本地快照还在：背景仍然按 `profile/{id}` 画。
+                    applyAppearanceProfile();
                     return;
                 }
 

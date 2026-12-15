@@ -58,6 +58,7 @@ import { groupInviteAutoDeclineOptions } from '../../settingsOptions';
 import { useSettingsPageSection } from '../../SettingsPageStateContext';
 import { Field } from '../SettingsField';
 import { SettingsTabContent } from '../SettingsViewParts';
+import { FriendNumberRepairField } from './FriendNumberRepairField';
 import { MutualFriendsSyncIntervalField } from './MutualFriendsSyncIntervalField';
 import { SettingsAccountsCard } from './SettingsAccountsCard';
 
@@ -303,6 +304,12 @@ export function SettingsSocialTab() {
                         onCheckedChange={onHideUnfriendsChange}
                     />
                 </Field>
+            </SettingsCard>
+            <SettingsCard
+                cardId="social.friend-numbers"
+                title={t('view.settings.social.friend_number_repair.header')}
+            >
+                <FriendNumberRepairField />
             </SettingsCard>
             <SettingsCard
                 cardId="social.friend-bios"

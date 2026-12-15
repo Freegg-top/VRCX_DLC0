@@ -24,8 +24,10 @@ function errorMessage(error: unknown): string {
 /**
  * 网络区块：显式代理。
  *
- * 安卓没有注册表系统代理（VPN 用户两套网络栈一致，不需要这里配置）；
- * 这里只提供与桌面相同的能力：显式代理地址 + 连通性测试，保存后重启生效。
+ * 手机系统里设置的 HTTP 代理（Wi-Fi → 代理）应用会自动读取并使用
+ * （`src-tauri/src/mobile/system_proxy.rs`）；VPN（流量接管）用户两套网络栈一致，
+ * 也不需要这里配置。这里只提供与桌面相同的能力：给应用单独指定一个代理地址 +
+ * 连通性测试，保存后重启生效。
  */
 export function ProxySettingsSection() {
     const { t } = useTranslation('mobile');

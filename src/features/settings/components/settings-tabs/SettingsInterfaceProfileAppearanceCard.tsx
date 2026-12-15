@@ -2,8 +2,23 @@ import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 
+import {
+    normalizeProfileBackgroundOpacity,
+    PROFILE_BACKGROUND_OPACITY_MAX,
+    PROFILE_BACKGROUND_OPACITY_MIN,
+    PROFILE_BACKGROUND_OPACITY_STEP
+} from '@/components/dialogs/user-dialog/profileThemeDisplay';
+import { useProfileThemeDisplayPreferences } from '@/components/dialogs/user-dialog/useProfileThemeDisplayPreferences';
 import { SettingsCard } from '@/components/layout/SettingsCard';
 import { usePreferencesStore } from '@/state/preferencesStore';
+import {
+    NumberField,
+    NumberFieldDecrement,
+    NumberFieldGroup,
+    NumberFieldIncrement,
+    NumberFieldInput
+} from '@/ui/shadcn/number-field';
+import { Switch } from '@/ui/shadcn/switch';
 import {
     ToggleGroup,
     ToggleGroupItem,
@@ -13,18 +28,16 @@ import {
 import { useSettingsPageSection } from '../../SettingsPageStateContext';
 import { Field, FieldGroup, SettingsSectionHeading } from '../SettingsField';
 
-type ProfileDecorationKind =
-    | 'profileBackground'
-    | 'profileEffect'
-    | 'avatarFrame'
-    | 'nameplate';
+type ProfileDecorationKind = 'profileEffect' | 'avatarFrame' | 'nameplate';
 
 const PROFILE_DECORATION_LABEL_KEYS: Record<ProfileDecorationKind, string> = {
-    profileBackground: 'dialog.inventory.background',
     profileEffect: 'dialog.inventory.profile_effect',
     avatarFrame: 'dialog.inventory.icon_frame',
     nameplate: 'dialog.inventory.nameplate_effect'
 };
+
+const PROFILE_BACKGROUND_OPACITY_CONTROL_ID =
+    'settings-profile-background-opacity';
 
 type ProfileDecorationToggle = {
     kind: ProfileDecorationKind;
@@ -82,6 +95,8 @@ function ProfileDecorationField({
 export function SettingsInterfaceProfileAppearanceCard() {
     const { t } = useTranslation();
     const settingsInterface = useSettingsPageSection('interface');
+    const { backgroundOpacity, setBackgroundOpacity } =
+        useProfileThemeDisplayPreferences();
     const prefs = usePreferencesStore(
         useShallow((state) => ({
             showUserDialogProfileBackground:
@@ -132,16 +147,66 @@ export function SettingsInterfaceProfileAppearanceCard() {
             bodyClassName="flex flex-col gap-5"
         >
             <FieldGroup className="gap-0">
+                {/* 旧版 VRCX 的开关口径：标题 + 描述 + 开关（key 同老版）。 */}
+                <Field
+                    settingId="interface.profile-appearance.profile-background"
+                    label={t(
+                        'view.settings.appearance.appearance.vrc_profile_backgrounds'
+                    )}
+                    description={t(
+                        'view.settings.appearance.appearance.vrc_profile_backgrounds_description'
+                    )}
+                >
+                    <Switch
+                        checked={prefs.showUserDialogProfileBackground}
+                        onCheckedChange={
+                            onShowUserDialogProfileBackgroundChange
+                        }
+                    />
+                </Field>
+                {/* 旧版：开关打开时才显示下面的不透明度（InterfaceTab.vue）。 */}
+                {prefs.showUserDialogProfileBackground ? (
+                    <Field
+                        settingId="interface.profile-appearance.profile-background-opacity"
+                        controlId={PROFILE_BACKGROUND_OPACITY_CONTROL_ID}
+                        label={t(
+                            'view.settings.appearance.appearance.vrc_profile_backgrounds_opacity'
+                        )}
+                        description={t(
+                            'view.settings.appearance.appearance.vrc_profile_backgrounds_opacity_description'
+                        )}
+                    >
+                        <NumberField
+                            id={PROFILE_BACKGROUND_OPACITY_CONTROL_ID}
+                            min={PROFILE_BACKGROUND_OPACITY_MIN}
+                            max={PROFILE_BACKGROUND_OPACITY_MAX}
+                            step={PROFILE_BACKGROUND_OPACITY_STEP}
+                            format={{ maximumFractionDigits: 2 }}
+                            value={normalizeProfileBackgroundOpacity(
+                                backgroundOpacity
+                            )}
+                            className="w-32"
+                            onValueChange={(value) => {
+                                if (value === null) {
+                                    return;
+                                }
+                                setBackgroundOpacity(
+                                    normalizeProfileBackgroundOpacity(value)
+                                );
+                            }}
+                        >
+                            <NumberFieldGroup>
+                                <NumberFieldDecrement />
+                                <NumberFieldInput />
+                                <NumberFieldIncrement />
+                            </NumberFieldGroup>
+                        </NumberField>
+                    </Field>
+                ) : null}
                 <ProfileDecorationField
                     settingId="interface.profile-appearance.user-dialog"
                     label={t('view.settings.appearance.user_dialog.header')}
                     toggles={[
-                        {
-                            kind: 'profileBackground',
-                            checked: prefs.showUserDialogProfileBackground,
-                            onCheckedChange:
-                                onShowUserDialogProfileBackgroundChange
-                        },
                         {
                             kind: 'profileEffect',
                             checked: prefs.showUserDialogProfileEffect,

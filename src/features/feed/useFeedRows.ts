@@ -47,7 +47,7 @@ import { subscribeFeedLiveMerge } from './feedLiveMergeScheduler';
 import {
     appendUniqueFeedRows,
     FEED_PAGE_SIZE,
-    retainFeedRowWindow,
+    isFeedLoadedRowLimitReached,
     resolveLastFeedCursor
 } from './feedPaging';
 
@@ -87,6 +87,11 @@ export function useFeedRows({
     } = useFeedHiddenUserFilters();
     const feedPersistenceDisabled = usePreferencesStore(
         (state) => state.feedPersistenceDisabled
+    );
+    // 硬上限：设置里的「最大读取记录数」（与 feedRepository 读同一个 searchLimit 配置）。
+    // 已加载行数到顶后只停续拉、不裁剪 —— 裁剪正是翻页死循环的成因。
+    const maxLoadedRows = usePreferencesStore(
+        (state) => state.tableLimits.searchLimit
     );
     const friendLogRevision = useFriendLogStore((state) => state.revision);
     const backfillRevision = useOfflineRecordStore(
@@ -275,67 +280,45 @@ export function useFeedRows({
         setLatestReloadToken((current) => current + 1);
     }, [updateHasUnloadedLatest]);
 
-    const commitRowsToWindow = useCallback(
-        (nextRows: FeedRow[], edge: 'latest' | 'oldest') => {
-            const retainedRows = retainFeedRowWindow(nextRows, edge);
-            if (retainedRows !== nextRows) {
-                if (edge === 'latest') {
-                    cursorRef.current = resolveLastFeedCursor(retainedRows);
-                    if (
-                        !feedPersistenceDisabled &&
-                        cursorRef.current !== null
-                    ) {
-                        setHasMore(true);
-                    }
-                } else {
-                    updateHasUnloadedLatest(true);
-                }
-            }
-            rowsRef.current = retainedRows;
-            setRows(retainedRows);
-        },
-        [feedPersistenceDisabled, updateHasUnloadedLatest]
-    );
+    /**
+     * 单账号态提交：已加载的行全部保留（不裁剪）。
+     *
+     * 游标 / hasMore 由后端给出的那份直接沿用 —— 旧实现裁剪窗口后要按保留集
+     * 尾部重算游标，页数随之原地踏步，末页永远是末页（串行死循环）。
+     */
+    const commitSingleRows = useCallback((nextRows: FeedRow[]) => {
+        rowsRef.current = nextRows;
+        setRows(nextRows);
+    }, []);
 
     /**
-     * 合流态提交：先按时间归并排序，再走同一套窗口裁剪；
-     * 裁剪发生时全局游标按保留集尾部重算（编码 id 与归并序同构），
-     * 避免游标指向已被裁掉的行。
+     * 合流态提交：按时间归并排序后整批保留；翻页能力只看后端给的全局游标
+     * （`has_more=false` 即停止），不再因裁剪重算游标。
      */
-    const commitScopedRowsToWindow = useCallback(
-        (nextRows: FeedRow[], edge: 'latest' | 'oldest') => {
+    const commitScopedRows = useCallback(
+        (nextRows: FeedRow[]) => {
             const sortedRows = mergeFeedRowsByRecency(nextRows);
-            const retainedRows = retainFeedRowWindow(sortedRows, edge);
-            if (retainedRows !== sortedRows) {
-                if (edge === 'oldest') {
-                    updateHasUnloadedLatest(true);
-                }
-                const cursor = resolveLastFeedCursor(retainedRows);
-                aggregateCursorRef.current = cursor;
-                // 被裁掉的行还能从保留集尾部再翻回来：只要还有游标就允许继续翻页。
-                aggregateHasMoreRef.current = cursor !== null;
-            }
             setHasMore(
                 !feedPersistenceDisabled &&
                     !searchMode &&
                     aggregateHasMoreRef.current &&
                     aggregateCursorRef.current !== null
             );
-            rowsRef.current = retainedRows;
-            setRows(retainedRows);
+            rowsRef.current = sortedRows;
+            setRows(sortedRows);
         },
-        [feedPersistenceDisabled, searchMode, updateHasUnloadedLatest]
+        [feedPersistenceDisabled, searchMode]
     );
 
     const commitRows = useCallback(
-        (nextRows: FeedRow[], edge: 'latest' | 'oldest') => {
+        (nextRows: FeedRow[]) => {
             if (isScopedMulti) {
-                commitScopedRowsToWindow(nextRows, edge);
+                commitScopedRows(nextRows);
                 return;
             }
-            commitRowsToWindow(nextRows, edge);
+            commitSingleRows(nextRows);
         },
-        [commitRowsToWindow, commitScopedRowsToWindow, isScopedMulti]
+        [commitScopedRows, commitSingleRows, isScopedMulti]
     );
 
     useEffect(() => {
@@ -658,7 +641,7 @@ export function useFeedRows({
                     commitResult.maxSequence,
                     liveFeedSequenceAtRequestStart
                 );
-                commitScopedRowsToWindow(commitResult.rows, 'latest');
+                commitScopedRows(commitResult.rows);
                 setLoadStatus('ready');
             })().catch((error: unknown) => {
                 if (requestIdRef.current !== requestId) {
@@ -754,7 +737,7 @@ export function useFeedRows({
                     liveFeedSequenceAtRequestStart
                 );
                 lastLiveFeedSequenceRef.current = maxSequence;
-                commitRowsToWindow(commitResult.rows, 'latest');
+                commitSingleRows(commitResult.rows);
                 setLoadStatus('ready');
             })
             .catch((error: unknown) => {
@@ -768,8 +751,8 @@ export function useFeedRows({
     }, [
         activeFilters,
         backfillRevision,
-        commitRowsToWindow,
-        commitScopedRowsToWindow,
+        commitScopedRows,
+        commitSingleRows,
         createMergeOptionsBuilder,
         currentUserId,
         dateFrom,
@@ -803,7 +786,7 @@ export function useFeedRows({
             liveMergeRequestIdRef.current = mergeRequestId;
             // 多账号范围（合流 / 聚焦其它账号）：各通道 sequence 空间独立，
             // 单一水位会把低水位通道的新增量整批滤掉；合流行按 contentKey 去重 +
-            // 按时间重排（commitScopedRowsToWindow），重放缓冲是幂等的，所以从 0 起。
+            // 按时间重排（commitScopedRows），重放缓冲是幂等的，所以从 0 起。
             const minLiveSequence = isScopedMulti
                 ? 0
                 : lastLiveFeedSequenceRef.current;
@@ -843,10 +826,7 @@ export function useFeedRows({
                             setNewSinceLeftCount((current) => current + added);
                         }
                     }
-                    commitRows(
-                        result.rows,
-                        viewingLatestRef.current ? 'latest' : 'oldest'
-                    );
+                    commitRows(result.rows);
                 })
                 .catch((error: unknown) => {
                     console.error(error);
@@ -874,6 +854,11 @@ export function useFeedRows({
             !hasMore ||
             feedPersistenceDisabled ||
             !currentUserId ||
+            // 硬上限：已加载行数到「最大读取记录数」即停续拉（不裁剪）。
+            isFeedLoadedRowLimitReached(
+                rowsRef.current.length,
+                maxLoadedRows
+            ) ||
             (scope.kind !== 'multi' && !cursor)
         ) {
             return;
@@ -913,9 +898,8 @@ export function useFeedRows({
                     aggregateCursorRef.current = page.cursor;
                     aggregateHasMoreRef.current =
                         page.hasMore && page.cursor !== null;
-                    commitScopedRowsToWindow(
-                        appendUniqueFeedRows(rowsRef.current, page.rows),
-                        'oldest'
+                    commitScopedRows(
+                        appendUniqueFeedRows(rowsRef.current, page.rows)
                     );
                 })
                 .catch((error: unknown) => {
@@ -956,9 +940,8 @@ export function useFeedRows({
                 setHasMore(
                     nextCursor !== null && pageRows.length >= FEED_PAGE_SIZE
                 );
-                commitRowsToWindow(
-                    appendUniqueFeedRows(rowsRef.current, pageRows),
-                    'oldest'
+                commitSingleRows(
+                    appendUniqueFeedRows(rowsRef.current, pageRows)
                 );
             })
             .catch((error: unknown) => {
@@ -976,8 +959,8 @@ export function useFeedRows({
             });
     }, [
         activeFilters,
-        commitRowsToWindow,
-        commitScopedRowsToWindow,
+        commitScopedRows,
+        commitSingleRows,
         currentUserId,
         favoriteUserIds,
         favoritesOnly,
@@ -987,6 +970,7 @@ export function useFeedRows({
         hiddenUserIds,
         loadingOlder,
         loadStatus,
+        maxLoadedRows,
         scope,
         scopeOwnerKey,
         searchMode
@@ -1003,9 +987,16 @@ export function useFeedRows({
         [currentUserId, rows, scope.kind]
     );
 
+    // 已加载行数到硬上限：对外 hasMore 变 false，页面上的 canLoadMore
+    // （= hasMore && isLastPage）随之变 false —— 哨兵与「加载更多」都停止续拉。
+    const loadedRowLimitReached = isFeedLoadedRowLimitReached(
+        rows.length,
+        maxLoadedRows
+    );
+
     return {
         friendLogNamesById,
-        hasMore,
+        hasMore: hasMore && !loadedRowLimitReached,
         hasUnloadedLatest,
         isFavoritesLoaded,
         loadOlder,

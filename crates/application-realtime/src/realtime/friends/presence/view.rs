@@ -7,7 +7,7 @@ use super::model::Phase;
 
 pub(crate) fn baseline_friend_view(entry: &FriendBaselineEntry) -> (FriendRecord, PresenceEntry) {
     let evidence = Evidence::from_baseline(&entry.presence);
-    let view = presence_view(&Phase::initial(&evidence.claim, 0, false));
+    let view = presence_view(&Phase::initial(&evidence, 0, false));
     (entry.record.clone(), PresenceEntry { rev: 0, view })
 }
 

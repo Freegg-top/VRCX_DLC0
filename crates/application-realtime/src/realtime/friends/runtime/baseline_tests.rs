@@ -2,6 +2,7 @@
 mod tests {
     use super::super::presence_test_support::{friend_view, is_pending_offline, location_tag};
     use super::super::*;
+    use vrcx_0_core::presence::PresenceView;
 
     #[test]
     fn roster_revision_reports_the_baseline_identity() {
@@ -723,5 +724,91 @@ mod tests {
         let snapshot = serde_json::to_value(&snapshot).unwrap();
         assert_eq!(snapshot["presenceById"]["usr_friend"], presence);
         assert_eq!(snapshot["generation"], 1);
+    }
+
+    #[test]
+    fn running_baseline_online_since_survives_later_presence_patches() {
+        const DB_SINCE: i64 = 1_800_000_000_000;
+        let mut baseline = single_friend_baseline("online", "wrld_a:1");
+        baseline
+            .friends_by_id
+            .get_mut("usr_friend")
+            .expect("friend baseline")
+            .presence
+            .online_since_ms = Some(DB_SINCE);
+
+        let runtime = RealtimeFriendsRuntime::default();
+        let effects = runtime.set_baseline_with_effects(baseline, 7, 0, None, 1_800_000_100_000);
+        assert!(effects.result.accepted);
+
+        let view = friend_view(&runtime, "usr_friend");
+        let PresenceView::Online {
+            online_since_ms, ..
+        } = view
+        else {
+            panic!("online view");
+        };
+        assert_eq!(online_since_ms, Some(DB_SINCE));
+
+        // WS 换位置：起点写在内部 OnlineState 上，补丁不能把它带回 null。
+        let RealtimeFriendApplyResult::Output(output) =
+            runtime.apply_ws_message(&RealtimeWsMessagePayload {
+                json: json!({
+                    "type": "friend-location",
+                    "content": { "userId": "usr_friend", "location": "wrld_b:2" }
+                }),
+                raw: "{}".into(),
+                received_at: "2026-05-15T00:00:10Z".into(),
+            })
+        else {
+            panic!("friend-location should produce an output");
+        };
+        let presence = serde_json::to_value(&output.projection.patches[0].presence).unwrap();
+        assert_eq!(
+            presence["view"]["onlineSinceMs"],
+            json!(DB_SINCE),
+            "位置补丁不能把回填的在线起点冲成 null"
+        );
+
+        // 进入待定离线也保留起点。
+        let RealtimeFriendApplyResult::Output(output) =
+            runtime.apply_ws_message(&RealtimeWsMessagePayload {
+                json: json!({
+                    "type": "friend-offline",
+                    "content": { "userId": "usr_friend" }
+                }),
+                raw: "{}".into(),
+                received_at: "2026-05-15T00:00:20Z".into(),
+            })
+        else {
+            panic!("friend-offline should produce an output");
+        };
+        let presence = serde_json::to_value(&output.projection.patches[0].presence).unwrap();
+        assert_eq!(presence["view"]["kind"], "pendingOffline");
+        assert_eq!(presence["view"]["onlineSinceMs"], json!(DB_SINCE));
+    }
+
+    #[test]
+    fn running_baseline_without_a_live_online_event_keeps_online_since_unknown() {
+        let runtime = RealtimeFriendsRuntime::default();
+        runtime.set_baseline_with_effects(
+            single_friend_baseline("online", "wrld_a:1"),
+            7,
+            0,
+            None,
+            1_800_000_100_000,
+        );
+
+        let view = friend_view(&runtime, "usr_friend");
+        let PresenceView::Online {
+            online_since_ms, ..
+        } = view
+        else {
+            panic!("online view");
+        };
+        assert_eq!(
+            online_since_ms, None,
+            "库里没有仍为 Online 的事件时，不能拿基线这一轮的时间冒充起点"
+        );
     }
 }

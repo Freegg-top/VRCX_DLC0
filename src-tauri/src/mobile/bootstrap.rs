@@ -35,6 +35,11 @@ pub(crate) fn setup_app(app: &mut tauri::App) -> Result<(), Box<dyn std::error::
     // 初始化成功 / 失败都能在日志里看到。
     crate::mobile::tls::init_platform_certificate_verifier();
 
+    // 1.6 安卓系统代理：把 Wi-Fi 里设置的 HTTP 代理写进本进程环境变量，让 reqwest 的
+    // 系统代理生效（安卓上 reqwest 自己读不到系统代理）。必须早于 `AppState::new`
+    // ——那时才会 build reqwest 客户端。
+    crate::mobile::system_proxy::install_android_system_proxy_env();
+
     // 2. 静态密钥：应用私有目录里的随机密钥文件（跨重启稳定），否则登录态每次启动都丢。
     //    必须在 `AppState::new`（会初始化 secrets-at-rest）之前调用。
     install_secrets_key(&app_data_dir.current_dir);

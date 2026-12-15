@@ -15,6 +15,8 @@ pub mod error_log;
 #[cfg(not(target_os = "android"))]
 pub mod fonts;
 #[cfg(not(target_os = "android"))]
+pub mod friend_numbers;
+#[cfg(not(target_os = "android"))]
 pub mod game;
 // 能力清单类型已迁到 crates/platform；该命令在安卓上返回移动端能力集，
 // 因此模块与命令保持共用。

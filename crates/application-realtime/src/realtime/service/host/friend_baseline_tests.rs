@@ -2953,3 +2953,50 @@ fn friend_projection_flags_history_for_real_delete_only() -> Result<()> {
     .all(|row| row.user_id != "usr_stranger"));
     Ok(())
 }
+
+/// 排队基线（连接尚未建立时缓存的那份快照）要带上库里已知的在线起点，
+/// 否则连接起来的第一帧 `onlineSinceMs` 仍然是 null。
+#[test]
+fn queued_baseline_carries_the_database_online_since() -> Result<()> {
+    const DB_SINCE: i64 = 1_800_000_000_000;
+    let (_dir, runtime, active_session) =
+        runtime_with_active_session("baseline-online-since-queued")?;
+    runtime
+        .runtime()
+        .state
+        .lock()
+        .unwrap()
+        .connection
+        .active_context = None;
+    runtime.runtime().friends.clear();
+
+    let mut friends_by_id = HashMap::new();
+    friends_by_id.insert(
+        "usr_friend".to_string(),
+        FriendBaselineEntry {
+            record: FriendRecord {
+                id: "usr_friend".into(),
+                display_name: "Friend".into(),
+                ..FriendRecord::default()
+            },
+            presence: FriendBaselinePresence {
+                state: "online".into(),
+                location: "wrld_a:1".into(),
+                online_since_ms: Some(DB_SINCE),
+                ..FriendBaselinePresence::default()
+            },
+        },
+    );
+
+    let outcome = runtime.sync_friend_baseline(&active_session, friends_by_id)?;
+    assert!(outcome.result.accepted);
+    let snapshot = outcome.snapshot.expect("queued baseline snapshot");
+    let PresenceView::Online {
+        online_since_ms, ..
+    } = &snapshot.presence_by_id["usr_friend"].view
+    else {
+        panic!("queued friend should be online");
+    };
+    assert_eq!(*online_since_ms, Some(DB_SINCE));
+    Ok(())
+}

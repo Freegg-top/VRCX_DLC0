@@ -1096,10 +1096,8 @@
         "charts": "チャート",
         "tools": "ツール",
         "settings": "設定",
-        "expand_nav": "ナビを展開",
-        "collapse_nav": "ナビを折りたたむ",
-        "pin_nav": "ナビを固定",
-        "unpin_nav": "ナビの固定を解除",
+        "expand_menu": "メニューを展開",
+        "collapse_menu": "メニューを折りたたむ",
         "toggle_theme": "テーマを切り替える",
         "explore_instances": "Explore Instances"
     },
@@ -1109,7 +1107,6 @@
         "update_downloading": "ダウンロード中",
         "update_downloaded": "再起動",
         "mark_all_read": "すべてを既読にする",
-        "peek_on_hover": "折りたたみ時にホバーで展開",
         "edit_dashboard": "ダッシュボードを編集",
         "delete_dashboard": "ダッシュボードを削除",
         "custom_nav": {
@@ -2347,7 +2344,8 @@
                     "sanction": "モデレーション処分"
                 },
                 "instance": {
-                    "closed": "閉じたインスタンス"
+                    "closed": "閉じたインスタンス",
+                    "announcement": "インスタンスのお知らせ"
                 },
                 "badge": {
                     "earned": "獲得したバッジ"
@@ -2375,6 +2373,9 @@
                 "votetokick": "投票キック",
                 "twitchdrop": {
                     "fulfilled": "Twitch ドロップの受け取り"
+                },
+                "hypetrain": {
+                    "reward": "ハイプトレイン報酬"
                 }
             },
             "description": {
@@ -3376,6 +3377,23 @@
                     "keep_up_to_date": "フレンドの自己紹介を自動で取得",
                     "description": "フレンドの公開自己紹介を定期的に取得し、変化をフィードに表示します。反映が遅れたり、一部が抜けたりすることがあります。"
                 },
+                "friend_number_repair": {
+                    "header": "フレンド番号",
+                    "label": "公式のフレンド順で番号を振り直す",
+                    "description": "このアカウントのフレンド番号を、VRChat 公式のフレンド順に合わせて振り直します。",
+                    "target_account": "対象アカウント：{account}",
+                    "focus_account_hint": "先にアカウントにフォーカスしてください。",
+                    "no_account_hint": "先にアカウントにログインしてください。",
+                    "button": "振り直す",
+                    "running": "振り直し中…",
+                    "confirm_title": "公式のフレンド順で番号を振り直しますか？",
+                    "confirm_description": "「{account}」のフレンド番号を VRChat 公式のフレンド順で並べ替えるため、既存の番号は変わります。フレンドが削除されることはありません。",
+                    "success": "フレンド {total} 人のうち、{changed} 人の番号を変更しました。",
+                    "refresh_hint": "番号は振り直されました。フレンド一覧は更新後に反映されます。",
+                    "failed": "番号の振り直しに失敗しました：{error}",
+                    "failed_unknown": "不明なエラー",
+                    "unavailable": "このバージョンでは番号の振り直しはまだ利用できません。"
+                },
                 "hidden_feed": {
                     "header": "フィードで非表示にしたフレンド",
                     "description": "選択したフレンドの現在地の変化、またはすべての更新をフィードから非表示にします。保存済みデータは削除されません。",
@@ -3448,11 +3466,7 @@
             "interface": {
                 "navigation": {
                     "header": "ナビゲーション",
-                    "show_new_dashboard_button": "新しいダッシュボードのボタンを表示",
-                    "collapse_mode": "ナビの折りたたみ方",
-                    "collapse_mode_hover": "ホバーで展開",
-                    "collapse_mode_icons": "アイコンのみ",
-                    "collapse_mode_description": "ホバーで展開：アイコンバーにマウスを乗せるとナビ全体を表示し、下のボタンで固定・固定解除します。アイコンのみ：アイコンだけを表示し、下のボタンでナビを展開・折りたたみます。"
+                    "show_new_dashboard_button": "新しいダッシュボードのボタンを表示"
                 },
                 "lists_tables": {
                     "header": "リストとテーブル"
@@ -3582,8 +3596,6 @@
                     "background_mode_delay": "バックグラウンドモードの遅延",
                     "background_mode_delay_description": "切り替えまで待機します。設定した時間内にウィンドウを開くとそのまま復元されます。",
                     "background_mode_delay_button": "遅延時間を設定（分）",
-                    "auto_install_updates_on_startup": "起動時に自動更新",
-                    "auto_install_updates_on_startup_description": "起動時にアップデートを自動でダウンロード・インストールします。",
                     "check_for_updates_and_update": "アップデートを確認してインストール",
                     "update_check_disabled": "無効",
                     "update_check_disabled_build_description": "この特別版では更新チェックが無効になっています。VRCX_DLC0 の更新にはパッケージマネージャーを使用するか、メンテナーにお問い合わせください。",
@@ -3593,7 +3605,10 @@
                     "gpu_acceleration_restart_required": "Saved, but not applied to the current window yet. Restart VRCX_DLC0 to apply it.",
                     "gpu_acceleration_unsupported": "Only available on Windows (WebView2).",
                     "disable_vr_overlay_gpu_acceleration": "Disable VR Overlay GPU Acceleration",
-                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect."
+                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect.",
+                    "check_for_updates": "アップデートを確認",
+                    "check_for_updates_description": "更新ダイアログを開いて新しいバージョンを確認し、手動でダウンロードします。",
+                    "update_source_description": "更新パッケージのダウンロード元です。失敗しても自動的に切り替わることはありません。"
                 },
                 "favorites": {
                     "header": "お気に入りグループフィルター",
@@ -3687,7 +3702,11 @@
                     "sort_instance_users_by": "Sort Users in Instance by",
                     "sort_instance_users_by_description": "Sort instance and in-room players alphabetically; when disabled they keep the order they joined.",
                     "sort_instance_users_by_time": "Time in Instance",
-                    "sort_instance_users_by_alphabet": "Name"
+                    "sort_instance_users_by_alphabet": "Name",
+                    "vrc_profile_backgrounds": "VRChat プロフィール背景",
+                    "vrc_profile_backgrounds_description": "ユーザー情報にプロフィール背景（グラデーションや VRC+ 背景など）を表示します。",
+                    "vrc_profile_backgrounds_opacity": "プロフィール背景の不透明度",
+                    "vrc_profile_backgrounds_opacity_description": "値が高いほど文字の可読性に影響します。"
                 },
                 "display": {
                     "header": "表示"
@@ -5179,10 +5198,9 @@
             },
             "info": {
                 "header": "情報",
-                "current_status": "現在のステータス",
-                "profile_details": "プロフィール詳細",
-                "notes_memo": "ノートとローカルノート",
-                "activity_summary": "アクティビティ概要",
+                "current_instance": "現在のインスタンス",
+                "vrcx_info": "VRCX 情報",
+                "vrcx_info_tooltip": "VRCX の情報は正確でない可能性があります",
                 "launch_invite_tooltip": "起動/招待",
                 "self_invite_tooltip": "自分を招待",
                 "refresh_instance_info": "インスタンス情報を更新",
@@ -5190,6 +5208,7 @@
                 "note": "ノート",
                 "memo": "ローカルノート",
                 "avatar_info": "アバター情報",
+                "icon_hides_avatar": "Avatar info is inferred from the profile background (avatar cover) or the profile icon; if neither is an avatar image (e.g. a custom photo) it cannot be shown. Avatar changes in the feed follow the same mechanism",
                 "unknown_avatar": "不明なアバター",
                 "represented_group": "ネームプレートに掲示中のグループ",
                 "bio": "自己紹介",
@@ -5197,12 +5216,16 @@
                 "show_original_bio": "原文を表示",
                 "open_bio_link": "{link} を開く",
                 "last_seen": "最後に見た日時",
+                "online_for": "オンライン時間",
+                "offline_for": "オフライン時間",
                 "join_count": "参加した回数",
+                "open_previous_instance": "前回のインスタンスを開く",
                 "time_together": "一緒に居た時間",
                 "play_time": "プレイ時間",
                 "vrc_credits": "VRChat クレジット",
                 "estimated_online_for": "約 {duration} オンライン",
                 "last_activity": "最終活動時間",
+                "last_login": "最終ログイン日",
                 "date_joined": "アカウント作成日",
                 "friended": "フレンドになった日",
                 "unfriended": "フレンド解除日時",
@@ -7338,6 +7361,28 @@
                 "no_release": "このチャンネルにリリースはありません。",
                 "stable_backup_hint": "ベータ版では、データベースなどが正式版より先に更新されることがあります。正式版に切り替える前に、データをバックアップしておくことをおすすめします。",
                 "open_backup_tool": "バックアップツールを開く"
+            },
+            "up_to_date": "最新バージョンです",
+            "new_version_available": "新しいバージョンがあります",
+            "download": "ダウンロード",
+            "retry": "再試行",
+            "retry_with_github_source": "GitHub ソースで再試行",
+            "retry_with_s3_source": "本站ソースで再試行",
+            "verifying_files": "ファイルを検証中...",
+            "source": {
+                "label": "ダウンロード元",
+                "s3": "本站ソース（国内から直接接続、約 5 分）",
+                "s3_no_eta": "本站ソース（国内から直接接続）",
+                "s3_eta": "本站ソース（国内から直接接続、{eta}）",
+                "github": "GitHub ソース（プロキシが必要、高速）",
+                "github_no_eta": "GitHub ソース（プロキシが必要、高速）",
+                "github_eta": "GitHub ソース（プロキシが必要、高速、{eta}）",
+                "actual": "実際の取得元: {value}"
+            },
+            "eta": {
+                "minutes": "約 {count} 分",
+                "under_minute": "1 分未満",
+                "hours": "約 {count} 時間"
             }
         },
         "change_log": {
@@ -7355,7 +7400,8 @@
             "versions": "バージョン",
             "toast_title": "{value} に更新しました",
             "toast_description": "このバージョンの更新内容を確認できます。",
-            "view_changes": "更新内容を見る"
+            "view_changes": "更新内容を見る",
+            "download_update": "アップデートをダウンロード"
         },
         "open_source": {
             "header": "オープンソースライセンス",
@@ -7620,9 +7666,7 @@
             "delete_failed": "Failed to delete profile theme",
             "display": {
                 "header": "Display",
-                "themes": "Show VRC+ profile themes",
-                "background_opacity": "Profile background opacity",
-                "background_opacity_description": "1 shows the profile background fully, 0 hides it behind the card."
+                "themes": "Show VRC+ profile themes"
             }
         },
         "free_store_item_dialog": {
@@ -7757,7 +7801,9 @@
             "no_downloadable_releases_found": "ダウンロード可能なリリースが見つかりません。",
             "no_releases_found": "リリースが見つかりません。",
             "failed_to_load_update_releases": "リリース情報の読み込みに失敗しました。",
-            "installing_update": "アップデートをインストール中です。"
+            "installing_update": "アップデートをインストール中です。",
+            "failed_download": "アップデートのダウンロードに失敗しました",
+            "failed_cancel_download": "ダウンロードのキャンセルに失敗しました"
         },
         "badge": {
             "updated": "バッジが更新されました"

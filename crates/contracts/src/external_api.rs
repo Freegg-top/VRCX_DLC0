@@ -11,6 +11,10 @@ const TRANSLATION_GOOGLE_ORIGIN: &str = "https://translation.googleapis.com";
 const TRANSLATION_DEEPL_FREE_ORIGIN: &str = "https://api-free.deepl.com";
 const TRANSLATION_DEEPL_PRO_ORIGIN: &str = "https://api.deepl.com";
 const BACKGROUND_IMAGE_EPIC_ORIGIN: &str = "https://epic.gsfc.nasa.gov";
+/// 我们自己的更新目录镜像（与 GitHub Releases API 同构）。只放开这一条路径，
+/// 其余 `s3.freegg.top` 地址仍然拒绝。
+const UPDATE_CATALOG_MIRROR_ORIGIN: &str = "https://s3.freegg.top";
+const UPDATE_CATALOG_MIRROR_PATH: &str = "/vrcx/dlc0-releases.json";
 const COMMUNITY_THEME_CATALOG_ORIGIN: &str = "https://raw.githubusercontent.com";
 const COMMUNITY_THEME_STATS_ORIGIN: &str = "https://theme.vrcx-0.dev";
 const COMMUNITY_THEME_CATALOG_PATH_PREFIX: &str = "/Map1en/VRCX-0-Community-Themes/master/themes/";
@@ -391,10 +395,20 @@ fn external_url_allowed(url: &Url, scope: ExternalApiScope, policy: &ExternalApi
         ExternalApiScope::VrcStatus => {
             origin == STATUS_API_ORIGIN && url.path().starts_with("/api/v2/")
         }
+        // 发行目录有两条合法来源：GitHub Releases API，以及我们自己的镜像目录
+        // （同一套 JSON 形状）。镜像只允许「固定 URL」本身：路径全等、不带用户名/
+        // 密码、不带 query/fragment（非默认端口已经由 origin 精确比较拒绝）；
+        // 清单与安装包走 `host_desktop::updater_policy` 的更新器白名单。
         ExternalApiScope::UpdateRelease => {
-            origin == GITHUB_API_ORIGIN
+            (origin == GITHUB_API_ORIGIN
                 && url.path().starts_with("/repos/")
-                && url.path().ends_with("/releases")
+                && url.path().ends_with("/releases"))
+                || (origin == UPDATE_CATALOG_MIRROR_ORIGIN
+                    && url.path() == UPDATE_CATALOG_MIRROR_PATH
+                    && url.username().is_empty()
+                    && url.password().is_none()
+                    && url.query().is_none()
+                    && url.fragment().is_none())
         }
         ExternalApiScope::GithubContributors => {
             origin == GITHUB_API_ORIGIN

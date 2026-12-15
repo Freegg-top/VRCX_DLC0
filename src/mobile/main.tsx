@@ -1,3 +1,6 @@
+// 必须是第一行：老版安卓 WebView 的运行时接口补齐（`Object.hasOwn` / `.at` 等），
+// 要早于任何其它模块的初始化。
+import './polyfills';
 import { createElement, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 

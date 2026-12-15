@@ -20,7 +20,8 @@ export const ConfigKeys = defineConfigKeys({
     appLanguage: { type: 'string', default: null },
     maxTableSize_v2: { type: 'int', default: 500 },
     searchLimit: { type: 'int', default: 50000 },
-    autoInstallUpdatesOnStartup: { type: 'bool', default: true },
+    // 更新下载源：'s3' = 本站源（默认）| 'github'。落库键 config:vrcx_updatesource。
+    updateSource: { type: 'string', default: 's3' },
     id: { type: 'string', default: '' },
     branch: { type: 'string', default: '' },
     telemetryInstallId: { type: 'string', default: null },

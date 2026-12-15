@@ -25,6 +25,26 @@ vi.mock('@/ui/shadcn/switch', () => ({
     )
 }));
 
+vi.mock('@/ui/shadcn/select', () => ({
+    Select: ({ children, value }: ChildrenProps & { value?: string }) => (
+        <div data-select-value={value}>{children}</div>
+    ),
+    SelectContent: ({ children }: ChildrenProps) => <div>{children}</div>,
+    SelectGroup: ({ children }: ChildrenProps) => <div>{children}</div>,
+    SelectItem: ({ children, value }: ChildrenProps & { value: string }) => (
+        <span data-value={value}>{children}</span>
+    ),
+    SelectTrigger: ({ children }: ChildrenProps) => <button>{children}</button>,
+    SelectValue: () => <span>selected</span>
+}));
+
+vi.mock('@/repositories/configRepository', () => ({
+    default: {
+        getString: vi.fn(async () => 's3'),
+        setString: vi.fn(async () => null)
+    }
+}));
+
 vi.mock('../SettingsField', () => ({
     Field: ({
         children,
@@ -56,7 +76,7 @@ import { SettingsSystemTabContent as SettingsSystemTab } from './SettingsSystemT
 function noop() {}
 
 const handlers = {
-    onAutoInstallUpdatesOnStartupChange: noop,
+    onCheckForUpdates: noop,
     onAutoLoginDelayEnabledChange: noop,
     onBackgroundModeDelayEnabledChange: noop,
     onBackgroundModeEnabledChange: noop,
@@ -146,9 +166,21 @@ describe('SettingsSystemTab updater policy', () => {
         expect(html).toContain(
             'view.settings.general.application.update_check_disabled_build_description'
         );
-        expect(html).not.toContain(
-            'view.settings.general.application.auto_install_updates_on_startup'
+        expect(html).not.toContain('dialog.vrcx_updater.source.label');
+    });
+
+    it('offers the update check entry and the download source selector', () => {
+        const html = renderToStaticMarkup(
+            <SettingsSystemTab hostPlatform="windows" {...handlers} />
         );
+
+        expect(html).toContain(
+            'view.settings.general.application.check_for_updates'
+        );
+        expect(html).toContain('dialog.vrcx_updater.source.label');
+        expect(html).toContain('dialog.vrcx_updater.source.s3');
+        expect(html).toContain('dialog.vrcx_updater.source.github');
+        expect(html).toContain('data-select-value="s3"');
     });
 });
 

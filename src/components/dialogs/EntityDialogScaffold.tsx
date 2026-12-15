@@ -157,6 +157,7 @@ function EntityDialogTabs({
     tabs,
     actions,
     keptTabs = EMPTY_KEPT_TABS,
+    barClassName,
     children
 }: {
     value: string;
@@ -164,6 +165,11 @@ function EntityDialogTabs({
     tabs: EntityDialogTab[];
     actions?: ReactNode;
     keptTabs?: ReadonlySet<string>;
+    /**
+     * 整条标签栏的额外类名：带 actions 时加在外层行（页签 + actions 同一段），
+     * 不带 actions 时加在 `TabsList` 本身。不传时与改动前完全一致。
+     */
+    barClassName?: string;
     children?: ReactNode;
 }) {
     const tabList = (
@@ -171,7 +177,7 @@ function EntityDialogTabs({
             variant="underline"
             className={cn(
                 'no-scrollbar relative flex h-11 min-h-11 w-full justify-start overflow-x-auto overflow-y-hidden rounded-none bg-transparent p-0',
-                actions ? 'min-w-0 flex-1' : 'border-b'
+                actions ? 'min-w-0 flex-1' : cn('border-b', barClassName)
             )}
         >
             {tabs.map((tab) => (
@@ -192,7 +198,12 @@ function EntityDialogTabs({
             className="flex min-h-0 flex-1 flex-col gap-0"
         >
             {actions ? (
-                <div className="flex min-w-0 items-center gap-2 border-b">
+                <div
+                    className={cn(
+                        'flex min-w-0 items-center gap-2 border-b',
+                        barClassName
+                    )}
+                >
                     {tabList}
                     <div className="flex shrink-0 items-center gap-1">
                         {actions}

@@ -11,6 +11,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { InventoryItemRecord } from '@/repositories/vrchatMediaRepository';
+import { useFavoriteStore } from '@/state/favoriteStore';
 
 import {
     UserDialogHeaderSection,
@@ -242,7 +243,7 @@ describe('UserDialogHeaderSection facts', () => {
         expect(screen.getByText('x.com')).toBeTruthy();
     });
 
-    it('lists the account creation date with the identity facts', () => {
+    it('keeps the account creation date out of the rail facts', () => {
         const headerModel = createHeaderModel();
         headerModel.profile.date_joined = '2022-04-30';
 
@@ -253,7 +254,9 @@ describe('UserDialogHeaderSection facts', () => {
             />
         );
 
-        expect(screen.getByText('dialog.user.info.date_joined')).toBeTruthy();
+        expect(screen.queryByText('dialog.user.info.date_joined')).toBeNull();
+        expect(screen.queryByText('dialog.user.info.id')).toBeNull();
+        expect(screen.queryByText('dialog.user.info.url')).toBeNull();
     });
 });
 
@@ -297,7 +300,42 @@ describe('UserDialogHeaderSection appearance visibility', () => {
         const card = container.querySelector<HTMLElement>('[data-slot="card"]');
 
         expect(card).not.toBeNull();
+        // 背景图铺在整张资料页上（UserDialogTabbedView），卡片自身不带背景图。
         expect(card?.style.backgroundImage).toBe('');
+        expect(card?.className).not.toContain('bg-transparent');
+    });
+
+    it('gives the header card the 80% card color when a page background is active', () => {
+        const headerModel = createHeaderModel();
+        headerModel.profile.backgroundType = 'gradient';
+        headerModel.profile.backgroundGradientTop = '#ff0000';
+        headerModel.profile.backgroundGradientBottom = '#0000ff';
+
+        const { container } = render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+        const card = container.querySelector<HTMLElement>('[data-slot="card"]');
+
+        expect(card).not.toBeNull();
+        expect(card?.style.backgroundImage).toBe('');
+        expect(card?.className).toContain('bg-card/80');
+        expect(card?.className).not.toContain('bg-transparent');
+    });
+
+    it('keeps the header card opaque without a decoration background', () => {
+        const { container } = render(
+            <UserDialogHeaderSection
+                headerModel={createHeaderModel()}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+        const card = container.querySelector<HTMLElement>('[data-slot="card"]');
+
+        expect(card).not.toBeNull();
+        expect(card?.className).not.toContain('bg-transparent');
     });
 
     it.each([
@@ -666,7 +704,7 @@ describe('UserDialogHeaderSection relationship', () => {
         ).toBeTruthy();
     });
 
-    it('shows the watched badge with the quiet friend styling', () => {
+    it('shows the watched flag as plain icon + text with a quiet colour', () => {
         const headerModel = createHeaderModel();
         headerModel.isCurrentUser = false;
         headerModel.isWatched = true;
@@ -678,12 +716,17 @@ describe('UserDialogHeaderSection relationship', () => {
             />
         );
 
-        const watchedBadge = screen
+        const watchedFlag = screen
             .getByText('dialog.user.relationship.watched')
             .closest('[data-relationship-badge="watched"]');
-        expect(watchedBadge).not.toBeNull();
-        expect(watchedBadge?.className).toContain('bg-transparent');
-        expect(watchedBadge?.className).toContain('px-0');
+        expect(watchedFlag).not.toBeNull();
+        expect(watchedFlag?.className).toContain('inline-flex');
+        expect(watchedFlag?.className).toContain('text-muted-foreground');
+        // 纯样式：不套徽标框。
+        expect(watchedFlag?.closest('[data-slot="badge"]')).toBeNull();
+        expect(
+            watchedFlag?.querySelector('svg')?.getAttribute('class')
+        ).toContain('size-3.5');
     });
 
     it('prefers the friend badge over watched for friends', () => {
@@ -705,6 +748,165 @@ describe('UserDialogHeaderSection relationship', () => {
         expect(
             screen.queryByText('dialog.user.relationship.watched')
         ).toBeNull();
+    });
+});
+
+describe('UserDialogHeaderSection header flags', () => {
+    function renderFlags(headerModel: UserHeaderModel) {
+        return render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+    }
+
+    it('renders every status flag as plain icon + text without a badge frame', () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = false;
+        headerModel.isFriend = true;
+        headerModel.moderationState.block = true;
+        headerModel.moderationState.mute = true;
+        headerModel.avatarOverrideState.hideAvatar = true;
+        headerModel.extendedModerationState.interactOff = true;
+        headerModel.extendedModerationState.muteChat = true;
+        headerModel.profile.$isTroll = true;
+        headerModel.profile.$isProbableTroll = true;
+        headerModel.profile.$isModerator = true;
+        headerModel.profile.$customTag = 'Tag';
+        headerModel.profile.$customTagColour = '#00ff00';
+
+        renderFlags(headerModel);
+
+        const labels = [
+            'dialog.user.relationship.friend',
+            'dialog.user.error.blocked',
+            'dialog.user.label.muted',
+            'dialog.user.relationship.avatar_hidden',
+            'dialog.user.relationship.interaction_off',
+            'dialog.user.relationship.chatbox_muted',
+            'view.settings.appearance.user_colors.trust_levels.nuisance',
+            'view.favorite.avatars.almost_nuisance',
+            'dialog.user.label.moderator',
+            'Tag'
+        ];
+
+        for (const label of labels) {
+            const item = screen.getByText(label);
+            expect(item.tagName).toBe('SPAN');
+            expect(item.className).toContain('inline-flex');
+            expect(item.className).toContain('gap-1');
+            expect(item.closest('[data-slot="badge"]')).toBeNull();
+            expect(item.querySelector('[data-slot="badge"]')).toBeNull();
+            expect(item.querySelector('svg')?.getAttribute('class')).toContain(
+                'size-3.5'
+            );
+        }
+
+        // 语义颜色：弱化灰 / 提醒琥珀 / 负面红。
+        expect(
+            screen.getByText('dialog.user.relationship.friend').className
+        ).toContain('text-muted-foreground');
+        expect(
+            screen.getByText('dialog.user.relationship.avatar_hidden').className
+        ).toContain('text-amber-400');
+        expect(
+            screen.getByText('dialog.user.relationship.interaction_off')
+                .className
+        ).toContain('text-amber-400');
+        expect(
+            screen.getByText('dialog.user.relationship.chatbox_muted').className
+        ).toContain('text-amber-400');
+        expect(
+            screen.getByText('dialog.user.error.blocked').className
+        ).toContain('text-destructive');
+        expect(screen.getByText('dialog.user.label.muted').className).toContain(
+            'text-destructive'
+        );
+
+        // 老版口径：捣乱者 / 疑似捣乱者走 x-tag-troll，管理员走 x-tag-vip（设置里的信誉配色）。
+        const trollColor = 'rgb(120, 47, 47)';
+        expect(
+            screen.getByText(
+                'view.settings.appearance.user_colors.trust_levels.nuisance'
+            ).style.color
+        ).toBe(trollColor);
+        expect(
+            screen.getByText('view.favorite.avatars.almost_nuisance').style
+                .color
+        ).toBe(trollColor);
+        expect(
+            screen.getByText('dialog.user.label.moderator').style.color
+        ).toBe('rgb(255, 38, 38)');
+
+        // 自定义标签走 $customTagColour。
+        expect(screen.getByText('Tag').style.color).toBe('rgb(0, 255, 0)');
+    });
+
+    it('keeps the relationship flag lookup attribute for every key', () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = false;
+        headerModel.isFriend = true;
+        headerModel.moderationState.mute = true;
+
+        renderFlags(headerModel);
+
+        expect(
+            document.querySelector('[data-relationship-badge="friend"]')
+        ).not.toBeNull();
+        expect(
+            document.querySelector('[data-relationship-badge="muted"]')
+        ).not.toBeNull();
+    });
+
+    it('falls back to a quiet colour for a custom tag without a colour', () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = false;
+        headerModel.profile.$customTag = 'Tag';
+
+        renderFlags(headerModel);
+
+        const item = screen.getByText('Tag');
+        expect(item.className).toContain('text-muted-foreground');
+        expect(item.style.color).toBe('');
+    });
+
+    it('renders the favorite flag as plain icon + text when the friend is favorited', async () => {
+        useFavoriteStore.setState({
+            localFriendFavoriteGroups: [
+                { id: 1, kind: 'friend', name: 'Local', shared: false }
+            ],
+            localFriendFavorites: { '1': ['usr_test'] },
+            loadStatus: 'ready'
+        });
+
+        try {
+            const headerModel = createHeaderModel();
+            headerModel.isCurrentUser = false;
+            headerModel.isFriend = true;
+
+            renderFlags(headerModel);
+
+            const trigger = screen.getByTitle('Local');
+            expect(trigger.className).toContain('inline-flex');
+            expect(trigger.className).toContain('text-muted-foreground');
+            expect(trigger.closest('[data-slot="badge"]')).toBeNull();
+            expect(
+                trigger.querySelector('svg')?.getAttribute('class')
+            ).toContain('size-3.5');
+
+            // 菜单行为保持不变：点开仍然是收藏分组菜单。
+            fireEvent.click(trigger);
+            expect(
+                await screen.findByText('view.favorite.worlds.new_group')
+            ).toBeTruthy();
+        } finally {
+            useFavoriteStore.setState({
+                localFriendFavoriteGroups: [],
+                localFriendFavorites: {},
+                loadStatus: 'idle'
+            });
+        }
     });
 });
 
@@ -800,6 +1002,58 @@ describe('UserDialogHeaderSection creator badge', () => {
         expect(
             screen.queryByText('dialog.user.label.economy_creator')
         ).toBeNull();
+    });
+});
+
+describe('UserDialogHeaderSection header attributes', () => {
+    it('renders every attribute as plain icon + text with only a font colour', () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = false;
+        headerModel.isFriend = true;
+        headerModel.friendNumber = 42;
+        headerModel.profile.$trustLevel = 'Trusted User';
+        headerModel.profile.ageVerified = true;
+        headerModel.profile.ageVerificationStatus = '18+';
+        headerModel.profile.isEconomyCreator = true;
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        const items = [
+            screen.getByText('Trusted User'),
+            screen.getByText('18+'),
+            screen.getByText('dialog.user.label.economy_creator'),
+            screen.getByText('PC'),
+            screen.getByText('#42')
+        ];
+
+        for (const item of items) {
+            expect(item.tagName).toBe('SPAN');
+            expect(item.className).toContain('inline-flex');
+            expect(item.className).toContain('gap-1');
+            // 纯样式：不套描边徽标框，也不在徽标框里。
+            expect(item.querySelector('[data-slot="badge"]')).toBeNull();
+            expect(item.closest('[data-slot="badge"]')).toBeNull();
+        }
+
+        // 图标统一 size-3.5（平台项在测试模型里没有图标）。
+        for (const item of [items[0], items[1], items[2], items[4]]) {
+            expect(item.querySelector('svg')?.getAttribute('class')).toContain(
+                'size-3.5'
+            );
+        }
+
+        // 只用字体颜色区分。
+        expect(items[0].style.color).not.toBe('');
+        expect(items[0].style.borderColor).toBe('');
+        expect(items[1].className).toContain('text-[#3b82f6]');
+        expect(items[2].className).toContain('text-[#3b82f6]');
+        expect(items[3].className).toContain('text-platform-pc');
+        expect(items[4].className).toContain('text-amber-400');
     });
 });
 

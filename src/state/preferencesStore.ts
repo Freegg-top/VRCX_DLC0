@@ -377,7 +377,6 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     notificationIconDot: true,
     taskbarIconDot: true,
     showPostUpdateChangelogToast: true,
-    autoInstallUpdatesOnStartup: true,
     desktopToast: 'Never',
     afkDesktopToast: false,
     overlayToast: 'Never',
@@ -607,9 +606,6 @@ export function normalizePreferenceSnapshot(snapshot: unknown = {}) {
         taskbarIconDot: normalizeBool(next.taskbarIconDot),
         showPostUpdateChangelogToast: normalizeBool(
             next.showPostUpdateChangelogToast
-        ),
-        autoInstallUpdatesOnStartup: normalizeBool(
-            next.autoInstallUpdatesOnStartup
         ),
         desktopToast: String(next.desktopToast || 'Never'),
         afkDesktopToast: normalizeBool(next.afkDesktopToast),

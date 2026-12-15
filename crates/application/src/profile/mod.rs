@@ -16,8 +16,8 @@ pub use app_update::{
     AppUpdateBuildInfo, AppUpdateCatalogAsset, AppUpdateCatalogRelease, AppUpdateChannel,
     AppUpdateDownloadPhase, AppUpdateDownloadProgressPayload, AppUpdateDownloadStatusSnapshot,
     AppUpdateInstalledPayload, AppUpdateReleaseCatalogFuture, AppUpdateReleaseCatalogPort,
-    AppUpdateReleaseSnapshot, AppUpdateRuntime, AppUpdateRuntimeDeps, AppUpdateStatusSnapshot,
-    AppUpdateTargetResolver,
+    AppUpdateReleaseSnapshot, AppUpdateRuntime, AppUpdateRuntimeDeps, AppUpdateSource,
+    AppUpdateStatusSnapshot, AppUpdateTargetResolver,
 };
 pub use background_image::{
     BackgroundImageConfigureInput, BackgroundImageCustomSource, BackgroundImageCustomSourceKind,

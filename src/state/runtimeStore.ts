@@ -171,7 +171,7 @@ type RuntimeStore = {
         lastUpdaterCheckAt: string | null;
         lastUpdaterCheckDetail: string;
         latestUpdaterRelease: UpdateLoopRelease | null;
-        autoDownloadState:
+        downloadState:
             | 'idle'
             | 'downloading'
             | 'downloaded'
@@ -180,8 +180,10 @@ type RuntimeStore = {
         downloadedVersion: string | null;
         downloadProgress: number;
         downloadedBytes: number;
-        autoDownloadStartedAt: string | null;
-        autoDownloadUiVisible: boolean;
+        downloadStartedAt: string | null;
+        downloadError: string | null;
+        /** 用户取消掉的版本：其后端事件一律忽略（取消不算失败）。 */
+        cancelledDownloadVersion: string | null;
     };
     mutualGraph: MutualGraphState;
     friendProfileLoad: FriendProfileLoadState;
@@ -584,12 +586,13 @@ const initialState: RuntimeStoreState = {
         lastUpdaterCheckAt: null,
         lastUpdaterCheckDetail: '',
         latestUpdaterRelease: null,
-        autoDownloadState: 'idle',
+        downloadState: 'idle',
         downloadedVersion: null,
         downloadProgress: 0,
         downloadedBytes: 0,
-        autoDownloadStartedAt: null,
-        autoDownloadUiVisible: false
+        downloadStartedAt: null,
+        downloadError: null,
+        cancelledDownloadVersion: null
     },
     mutualGraph: createMutualGraphState(),
     friendProfileLoad: createFriendProfileLoadState(),

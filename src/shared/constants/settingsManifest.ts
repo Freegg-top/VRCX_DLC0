@@ -238,13 +238,18 @@ defineCard(
                 'view.settings.general.application.update_check_disabled_build_description'
         },
         {
-            key: 'auto-install',
+            key: 'check',
             requires: 'update-check-enabled-build',
-            labelKey:
-                'view.settings.general.application.auto_install_updates_on_startup',
+            labelKey: 'view.settings.general.application.check_for_updates',
             descriptionKey:
-                'view.settings.general.application.auto_install_updates_on_startup_description',
-            prefKey: 'autoInstallUpdatesOnStartup'
+                'view.settings.general.application.check_for_updates_description'
+        },
+        {
+            key: 'download-source',
+            requires: 'update-check-enabled-build',
+            labelKey: 'dialog.vrcx_updater.source.label',
+            descriptionKey:
+                'view.settings.general.application.update_source_description'
         },
         {
             key: 'changelog-prompt',
@@ -344,6 +349,22 @@ defineCard(
     'view.settings.appearance.profile_appearance.header',
     [
         {
+            key: 'profile-background',
+            labelKey:
+                'view.settings.appearance.appearance.vrc_profile_backgrounds',
+            descriptionKey:
+                'view.settings.appearance.appearance.vrc_profile_backgrounds_description',
+            prefKey: 'showUserDialogProfileBackground'
+        },
+        {
+            key: 'profile-background-opacity',
+            labelKey:
+                'view.settings.appearance.appearance.vrc_profile_backgrounds_opacity',
+            descriptionKey:
+                'view.settings.appearance.appearance.vrc_profile_backgrounds_opacity_description',
+            dependsOn: 'profile-background'
+        },
+        {
             key: 'user-dialog',
             labelKey: 'view.settings.appearance.user_dialog.header'
         },
@@ -409,13 +430,6 @@ defineCard(
             labelKey:
                 'view.settings.interface.navigation.show_new_dashboard_button',
             prefKey: 'showNewDashboardButton'
-        },
-        {
-            key: 'collapse-mode',
-            labelKey: 'view.settings.interface.navigation.collapse_mode',
-            descriptionKey:
-                'view.settings.interface.navigation.collapse_mode_description',
-            prefKey: 'navPeekOnHover'
         }
     ]
 );

@@ -1,12 +1,10 @@
 import {
     PanelLeftIcon,
-    PinIcon,
-    PinOffIcon,
     SettingsIcon,
     PlusIcon,
     CircleHelpIcon
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ShortcutKey } from '@/components/keyboard/ShortcutHintPanel';
@@ -237,6 +235,18 @@ function AppNavMenuContent({
     hasNotifications: boolean;
     onCreateDashboard: () => void | Promise<void>;
 }) {
+    // 折叠态文件夹下拉：同一时刻只开一个（老版 collapsedDropdownOpenId 的同款语义），
+    // 点条目即关；导航一展开就把 id 归零（老版 watch 同款），下次折叠不会自己弹开。
+    const [collapsedDropdownOpenId, setCollapsedDropdownOpenId] = useState<
+        string | null
+    >(null);
+
+    useEffect(() => {
+        if (!isCollapsed) {
+            setCollapsedDropdownOpenId(null);
+        }
+    }, [isCollapsed]);
+
     return (
         <NavItemContextMenu
             hasNotifications={hasNotifications}
@@ -290,6 +300,12 @@ function AppNavMenuContent({
                                         key={item.index}
                                         item={item}
                                         isCollapsed={isCollapsed}
+                                        collapsedDropdownOpenId={
+                                            collapsedDropdownOpenId
+                                        }
+                                        onCollapsedDropdownOpenChange={
+                                            setCollapsedDropdownOpenId
+                                        }
                                         shortcutHintsVisible={
                                             shortcutHintsVisible
                                         }
@@ -325,30 +341,32 @@ function AppNavMenuContent({
     );
 }
 
-function navToggleLabelKey(sidebarOpen: boolean, pinToggle: boolean) {
-    if (pinToggle) {
-        return sidebarOpen ? 'nav_tooltip.unpin_nav' : 'nav_tooltip.pin_nav';
-    }
-    return sidebarOpen ? 'nav_tooltip.collapse_nav' : 'nav_tooltip.expand_nav';
+/**
+ * 折叠入口的文案：老版 VRCX 的 `nav_tooltip.collapse_menu` / `expand_menu`
+ * （展开时按钮是「折叠菜单」，折叠成图标条后 tooltip 是「展开菜单」）。
+ * 折叠入口只有这一种形态 —— 悬停展开 / 固定（navPeekOnHover）那条路径已去掉。
+ */
+function navToggleLabelKey(sidebarOpen: boolean) {
+    return sidebarOpen
+        ? 'nav_tooltip.collapse_menu'
+        : 'nav_tooltip.expand_menu';
 }
 
 function AppNavFooter({
     sidebarOpen,
-    pinToggle,
     settingsActive,
     shortcutHintsVisible,
     onNavigateSettings,
     onToggleSidebar
 }: {
     sidebarOpen: boolean;
-    pinToggle: boolean;
     settingsActive: boolean;
     shortcutHintsVisible: boolean;
     onNavigateSettings: () => void;
     onToggleSidebar: () => void;
 }) {
     const { t } = useTranslation();
-    const toggleLabel = t(navToggleLabelKey(sidebarOpen, pinToggle));
+    const toggleLabel = t(navToggleLabelKey(sidebarOpen));
 
     return (
         <SidebarFooter className="text-sidebar-foreground/65 px-2 py-3">
@@ -388,13 +406,7 @@ function AppNavFooter({
                             onToggleSidebar();
                         }}
                     >
-                        {!pinToggle ? (
-                            <PanelLeftIcon />
-                        ) : sidebarOpen ? (
-                            <PinOffIcon />
-                        ) : (
-                            <PinIcon />
-                        )}
+                        <PanelLeftIcon />
                         <span>{toggleLabel}</span>
                     </SidebarMenuButton>
                     {shortcutHintsVisible ? (

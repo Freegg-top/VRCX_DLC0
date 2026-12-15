@@ -1,6 +1,7 @@
 import i18n from '@/services/i18nService';
-import { resetAutoDownloadUiDelay } from '@/services/updateInstallService';
+import { resetUpdateDownloadState } from '@/services/updateInstallService';
 import {
+    DEFAULT_UPDATE_SOURCE,
     formatReleaseDisplayVersion,
     toNormalizedReleaseFromSnapshot,
     type AppUpdateStatusSnapshot,
@@ -32,7 +33,10 @@ function toUpdaterReleaseSnapshot(release: UpdaterReleaseSnapshotSource) {
         displayName: release.displayName || '',
         channel: release.channel,
         body: release.body || '',
-        updaterType: release.updaterType || 'manual'
+        updaterType: release.updaterType || 'manual',
+        source: release.source ?? DEFAULT_UPDATE_SOURCE,
+        alternateManifestUrl: release.alternateManifestUrl || '',
+        installerSizeBytes: release.installerSizeBytes ?? null
     };
 }
 
@@ -46,7 +50,8 @@ function setUpdaterCheckResult(
     const nextVersion = release?.canonicalVersion || '';
     const currentVersion = String(currentRelease?.canonicalVersion || '');
     if (!hasAvailableUpdate || nextVersion !== currentVersion) {
-        resetAutoDownloadUiDelay();
+        // 新版本（或没有新版本）出现时，丢掉上一个版本的下载状态。
+        resetUpdateDownloadState();
     }
     useRuntimeStore.getState().setUpdateLoopState({
         hasAvailableUpdate: Boolean(hasAvailableUpdate),

@@ -305,6 +305,15 @@ pub struct FriendBaselinePresence {
     pub location: String,
     pub traveling_to_location: String,
     pub platform: CompactString,
+    /// 内部回填：库里该好友「当前这次在线会话」的起点（epoch 毫秒）。
+    ///
+    /// 不是 VRChat 的原始字段，也不进任何前端契约：基线同步时从
+    /// `{prefix}_feed_online_offline` 读一次（最近一条仍是 `Online` 才有值），
+    /// 附在这里随基线进入 realtime，用来给内部 `OnlineState` 回填起点。
+    /// `None` 表示起点未知（没有事件 / 最近一条是 Offline / 时间戳解析不了），
+    /// 调用方不得用当前时间硬造。
+    #[serde(skip)]
+    pub online_since_ms: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
@@ -687,6 +696,8 @@ mod tests {
                 location: "wrld_a:1".into(),
                 traveling_to_location: "wrld_b:2".into(),
                 platform: "standalonewindows".into(),
+                // `#[serde(skip)]`：从 VRChat 原始 JSON 反序列化出来的基线不带起点。
+                online_since_ms: None,
             }
         );
         assert_eq!(entry.record.last_platform, "android");

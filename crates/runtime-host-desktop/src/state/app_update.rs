@@ -26,6 +26,21 @@ impl DesktopRuntimeHostState {
         self.desktop.app_update.download_status()
     }
 
+    /// 只下载、不安装（用户的「下载」按钮）。
+    pub async fn download_app_update(
+        &self,
+        version: &str,
+    ) -> Result<vrcx_0_application::profile::AppUpdateDownloadStatusSnapshot> {
+        Ok(self.desktop.app_update.start_download(version).await?)
+    }
+
+    /// 取消正在进行的下载：后端真的中止请求，状态复位成 idle（不是错误）。
+    pub fn cancel_app_update_download(
+        &self,
+    ) -> vrcx_0_application::profile::AppUpdateDownloadStatusSnapshot {
+        self.desktop.app_update.cancel_download()
+    }
+
     pub(crate) fn app_update_hydration_snapshot(
         &self,
     ) -> vrcx_0_application::profile::AppUpdateStatusSnapshot {

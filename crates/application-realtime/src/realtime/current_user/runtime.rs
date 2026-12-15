@@ -65,6 +65,9 @@ impl RealtimeCurrentUserRuntime {
         if !preserves_remote_interval {
             state.remote_game_log_interval = None;
             state.remote_location_from_local_game = false;
+            // 换了账号就没有「本次会话」可言；同账号刷新（重连 / 快照对齐）
+            // 保留起点，否则前端刚显示出来的在线时长会被重置。
+            state.online_since_ms = None;
         }
     }
 
@@ -78,6 +81,7 @@ impl RealtimeCurrentUserRuntime {
         state.remote_location_from_local_game = false;
         state.remote_game_log_interval = None;
         state.presence = None;
+        state.online_since_ms = None;
         state.avatar_wear_checkpoint_ms = 0;
     }
 
@@ -340,7 +344,13 @@ impl RealtimeCurrentUserRuntime {
         let mut patch = map_from_json(json!({ "id": state.current_user_id.clone() }));
         insert_avatar_swap_time(&snapshot, &mut patch);
         let mut snapshot_map = snapshot.to_map();
-        insert_presence(&mut state, &game, &mut patch, &mut snapshot_map);
+        insert_presence(
+            &mut state,
+            &game,
+            now.timestamp_ms,
+            &mut patch,
+            &mut snapshot_map,
+        );
         Some(RealtimeCurrentUserOutput {
             owner_user_id: OwnerId::new(state.current_user_id.clone()),
             projection: RealtimeCurrentUserProjection {

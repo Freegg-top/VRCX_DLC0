@@ -46,18 +46,6 @@ describe('preferencesStore normalizers', () => {
         });
     });
 
-    it('keeps startup auto update enabled by default', () => {
-        expect(DEFAULT_PREFERENCES.autoInstallUpdatesOnStartup).toBe(true);
-        expect(
-            normalizePreferenceSnapshot({}).autoInstallUpdatesOnStartup
-        ).toBe(true);
-        expect(
-            normalizePreferenceSnapshot({
-                autoInstallUpdatesOnStartup: false
-            }).autoInstallUpdatesOnStartup
-        ).toBe(false);
-    });
-
     it('keeps background mode delay disabled with a bounded minute default', () => {
         expect(DEFAULT_PREFERENCES.backgroundModeDelayEnabled).toBe(false);
         expect(DEFAULT_PREFERENCES.backgroundModeDelayMinutes).toBe(60);

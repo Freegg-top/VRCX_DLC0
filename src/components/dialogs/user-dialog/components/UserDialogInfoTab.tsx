@@ -1,10 +1,9 @@
 import {
     ChevronRightIcon,
-    CrownIcon,
+    CopyIcon,
+    ExternalLinkIcon,
     ImageIcon,
-    PencilIcon,
-    SparklesIcon,
-    UsersRoundIcon
+    PencilIcon
 } from 'lucide-react';
 import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,9 +11,6 @@ import { shallow } from 'zustand/shallow';
 
 import { formatCredits } from '@/components/economy/economyDisplay';
 import { useEconomyBalance } from '@/components/economy/useEconomyBalance';
-import { AvatarInfoLine } from '@/components/feed/FeedAvatarInfoLine';
-import { useAvatarImageInfo } from '@/components/feed/useAvatarImageInfo';
-import { GroupMemberCount } from '@/components/groups/GroupMemberCount';
 import { InstanceActionBar } from '@/components/instances/InstanceActionBar';
 import { Location } from '@/components/Location';
 import { LocationWorld } from '@/components/LocationWorld';
@@ -31,7 +27,11 @@ import {
 import { TranslatableText } from '@/components/translation/TranslatableText';
 import type { EntityRecord } from '@/domain/entities/shared';
 import type { UserProfileEntity } from '@/domain/entities/user';
-import { formatDateTime, formatRelativeTime } from '@/lib/dateTime';
+import {
+    formatDateFilter,
+    formatDateTime,
+    formatRelativeTime
+} from '@/lib/dateTime';
 import { useWorldSummaries } from '@/lib/useWorldSummaries';
 import { cn } from '@/lib/utils';
 import { openWorldDialog } from '@/services/dialogService';
@@ -45,37 +45,31 @@ import type { UserDialogPreviousInstance } from '@/services/userDialogSessionCac
 import type { UserDialogRelationshipEvent } from '@/services/userDialogSessionCacheService';
 import { parseLocation } from '@/shared/utils/location';
 import { replaceBioSymbols } from '@/shared/utils/string';
-import { useAssistantChatStore } from '@/state/assistantChatStore';
 import {
     useDLCXSettingsStore,
     type DLCXSettingsStoreState
 } from '@/state/dlcxSettingsStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
-import { HintTooltip } from '@/ui/hint-tooltip';
 import { Button } from '@/ui/shadcn/button';
-import {
-    Card,
-    CardAction,
-    CardContent,
-    CardHeader,
-    CardTitle
-} from '@/ui/shadcn/card';
 import {
     Popover,
     PopoverContent,
     PopoverTitle,
     PopoverTrigger
 } from '@/ui/shadcn/popover';
-import { Separator } from '@/ui/shadcn/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/shadcn/tooltip';
 
 import { EntityDialogTabContent } from '../../EntityDialogScaffold';
 import { formatStatsDuration } from '../userDialogRows';
 import { EntityList } from '../UserDialogViewParts';
+import {
+    INFO_DASH,
+    UserDialogInfoCard,
+    UserDialogInfoRow
+} from './UserDialogInfoCard';
 
-type OpenGroupDialog =
-    (typeof import('@/services/dialogService'))['openGroupDialog'];
 type PresenceModel = {
+    presenceLocation?: string;
     visiblePresenceLocation?: string;
     locationInstance?: EntityRecord & {
         capacity?: number;
@@ -91,25 +85,6 @@ type PresenceModel = {
     locationFriendCount?: number;
     previousInstances?: UserDialogPreviousInstance[];
     locationInstanceUsers?: EntityRecord[];
-};
-type RepresentedGroup = NonNullable<
-    Awaited<
-        ReturnType<
-            typeof import('@/repositories/userProfileRepository').default.getRepresentedGroup
-        >
-    >
-> & {
-    id?: string;
-    name?: string;
-    iconUrl?: string;
-    ownerId?: string;
-    memberCount?: number;
-    myMember?: EntityRecord;
-    isRepresenting?: boolean;
-    isSubscribedToAnnouncements?: boolean;
-    visibility?: string;
-    memberVisibility?: string;
-    membershipStatus?: string;
 };
 
 export type UserDialogPresenceSectionProps = {
@@ -133,163 +108,46 @@ export type UserDialogBioSectionProps = {
     onEditBio?: () => void;
 };
 
-export type UserDialogProfileLinksSectionProps = {
-    currentAvatarDisplayName: string;
+export type UserDialogProfileInfoSectionProps = {
     isCurrentUser: boolean;
-    representedGroupStatus: string;
-    representedGroup: RepresentedGroup | null;
-    openGroupDialog: OpenGroupDialog;
+    isFriend: boolean;
     profile: UserProfileEntity;
-    visibleHomeLocationTarget: string;
+    presenceActivityAt: string | null | undefined;
+    userUrl: string;
+    onCopyUserId?: () => void;
+    onCopyUserUrl?: () => void;
+    onOpenFeed?: () => void;
+    onOpenUserUrl?: () => void;
 };
 
 export type UserDialogActivitySummarySectionProps = {
     friendedAt: string | null | undefined;
     relationshipHistory?: UserDialogRelationshipEvent[];
     isCurrentUser: boolean;
-    isFriend: boolean;
+    isOnline: boolean;
     lastSeen: string | null | undefined;
-    onOpenFeed?: () => void;
+    offlineDurationMs: number | null | undefined;
+    onlineDurationMs: number | null | undefined;
+    onlineSinceMs?: number | null;
     onOpenInstanceHistory?: () => void;
-    presenceActivityAt: string | null | undefined;
     profile: UserProfileEntity;
     userTimeSpent: number | null | undefined;
     userJoinCount: number | null | undefined;
+};
+
+export type UserDialogHomeLocationSectionProps = {
+    isCurrentUser: boolean;
+    visibleHomeLocationTarget: string;
 };
 
 export type UserDialogInfoTabProps = {
     presenceSection: UserDialogPresenceSectionProps;
     notesSection: UserDialogNotesSectionProps;
     bioSection: UserDialogBioSectionProps;
-    profileLinksSection: UserDialogProfileLinksSectionProps;
+    profileInfoSection: UserDialogProfileInfoSectionProps;
     activitySummarySection: UserDialogActivitySummarySectionProps;
+    homeLocationSection: UserDialogHomeLocationSectionProps;
 };
-
-function InfoPanel({
-    title,
-    action,
-    children,
-    className,
-    contentClassName
-}: {
-    title: ReactNode;
-    action?: ReactNode;
-    children?: ReactNode;
-    className?: string;
-    contentClassName?: string;
-}) {
-    return (
-        <Card
-            size="sm"
-            className={cn(
-                'bg-card/40 min-w-0 border shadow-none ring-0',
-                className
-            )}
-        >
-            <CardHeader>
-                <CardTitle className="text-foreground min-w-0 truncate text-sm font-semibold">
-                    {title}
-                </CardTitle>
-                {action ? <CardAction>{action}</CardAction> : null}
-            </CardHeader>
-            <CardContent
-                className={cn('flex flex-col gap-3', contentClassName)}
-            >
-                {children}
-            </CardContent>
-        </Card>
-    );
-}
-
-function InfoStat({
-    label,
-    value,
-    children,
-    mono = false,
-    onClick,
-    className
-}: {
-    label?: ReactNode;
-    value?: string;
-    children?: ReactNode;
-    mono?: boolean;
-    onClick?: () => void;
-    className?: string;
-}) {
-    const body = (
-        <>
-            <div className="min-w-0 flex-1">
-                <span className="text-content-tertiary block truncate text-xs leading-snug">
-                    {label}
-                </span>
-                {children || (
-                    <span
-                        className={cn(
-                            'text-content-secondary block truncate text-sm leading-snug',
-                            mono ? 'font-mono text-xs font-normal' : ''
-                        )}
-                    >
-                        {value || '\u2014'}
-                    </span>
-                )}
-            </div>
-            {onClick ? (
-                <ChevronRightIcon
-                    data-icon="inline-end"
-                    className="text-muted-foreground ml-2 shrink-0 opacity-40 transition-[opacity,transform] group-hover/info-stat:translate-x-0.5 group-hover/info-stat:opacity-80 group-focus-visible/info-stat:opacity-80"
-                />
-            ) : null}
-        </>
-    );
-
-    if (onClick) {
-        return (
-            <Button
-                type="button"
-                variant="ghost"
-                className={cn(
-                    'group/info-stat -mx-2 h-auto justify-start px-2 py-1.5 text-left font-normal',
-                    className
-                )}
-                onClick={onClick}
-            >
-                {body}
-            </Button>
-        );
-    }
-
-    return (
-        <div
-            className={cn(
-                '-mx-2 flex min-w-0 items-start px-2 py-1.5',
-                className
-            )}
-        >
-            {body}
-        </div>
-    );
-}
-
-function InfoStatGrid({
-    children,
-    className
-}: {
-    children?: ReactNode;
-    className?: string;
-}) {
-    return (
-        <div
-            className={cn(
-                'grid min-w-0 grid-cols-1 gap-1 sm:grid-cols-2 xl:grid-cols-1',
-                className
-            )}
-        >
-            {children}
-        </div>
-    );
-}
-
-const DASH = '\u2014';
 
 function formatLocalizedActivityDate(
     value: unknown,
@@ -304,9 +162,23 @@ function formatLocalizedActivityDate(
         },
         {
             appLocale: locale || undefined,
-            fallback: DASH
+            fallback: INFO_DASH
         }
     );
+}
+
+/**
+ * 窄列（230px）里的时间行按老版显示相对时间，绝对时间放 tooltip
+ * （`formatDateFilter(..., 'long')`，空值显示 `-`）。
+ */
+function formatRelativeActivityDate(
+    value: unknown,
+    locale: string | null | undefined
+) {
+    return formatRelativeTime(value, {
+        appLocale: locale || undefined,
+        fallback: INFO_DASH
+    });
 }
 
 function TextScroll({
@@ -319,31 +191,23 @@ function TextScroll({
     return (
         <div className={cn('max-h-52 overflow-auto', className)}>
             <pre className="text-muted-foreground m-0 min-w-0 font-sans text-xs whitespace-pre-wrap">
-                {children || '\u2014'}
+                {children || INFO_DASH}
             </pre>
         </div>
     );
 }
 
-function AdaptiveTextBlock({
-    children,
-    className
-}: {
-    children?: ReactNode;
-    className?: string;
-}) {
-    return (
-        <div
-            className={cn(
-                'max-h-40 min-h-7 overflow-auto rounded-md',
-                className
-            )}
-        >
-            <pre className="text-muted-foreground m-0 min-w-0 font-sans text-xs whitespace-pre-wrap">
-                {children || '\u2014'}
-            </pre>
-        </div>
-    );
+function compactUrl(url: string) {
+    if (!url) {
+        return '';
+    }
+
+    const displayUrl = url.replace(/^https?:\/\//, '');
+    if (displayUrl.length <= 18) {
+        return displayUrl;
+    }
+
+    return `${displayUrl.slice(0, 12)}\u2026${displayUrl.slice(-4)}`;
 }
 
 function handlePanelKeyDown(
@@ -357,12 +221,13 @@ function handlePanelKeyDown(
     onClick?.();
 }
 
-function UserDialogPresenceSection({
+export function UserDialogPresenceSection({
     presence,
     actions
 }: UserDialogPresenceSectionProps) {
     const { t } = useTranslation();
     const {
+        presenceLocation = '',
         visiblePresenceLocation = '',
         locationInstance = null,
         locationOwnerId = '',
@@ -386,10 +251,15 @@ function UserDialogPresenceSection({
         256
     );
     const worldTitle = locationWorldTitle || worldSummary?.name || worldId;
-
-    if (!visiblePresenceLocation) {
-        return null;
-    }
+    const normalizedPresenceLocation = presenceLocation.trim().toLowerCase();
+    const presencePlaceholder =
+        !normalizedPresenceLocation || normalizedPresenceLocation === 'offline'
+            ? t('location.offline')
+            : normalizedPresenceLocation === 'private'
+              ? t('location.private')
+              : normalizedPresenceLocation === 'traveling'
+                ? t('location.traveling')
+                : '';
 
     function openPresenceWorld() {
         openWorldDialog({
@@ -399,8 +269,12 @@ function UserDialogPresenceSection({
     }
 
     return (
-        <InfoPanel title={t('dialog.user.info.current_status')}>
-            {isInstanceLocation ? (
+        <UserDialogInfoCard title={t('dialog.user.info.current_instance')}>
+            {!visiblePresenceLocation ? (
+                <span className="text-muted-foreground text-sm">
+                    {presencePlaceholder || INFO_DASH}
+                </span>
+            ) : isInstanceLocation ? (
                 <InstanceActionBar
                     target={{
                         location: visiblePresenceLocation,
@@ -516,11 +390,11 @@ function UserDialogPresenceSection({
                     />
                 </div>
             ) : null}
-        </InfoPanel>
+        </UserDialogInfoCard>
     );
 }
 
-function UserDialogNotesPanel({
+export function UserDialogNotePanel({
     profile,
     hideUserNotes,
     memo,
@@ -528,222 +402,62 @@ function UserDialogNotesPanel({
     onEditMemo
 }: UserDialogNotesSectionProps) {
     const { t } = useTranslation();
-    const showNote = Boolean(profile.note && !hideUserNotes);
-    const showMemo = Boolean(memo && !hideUserMemos);
+    const editLabel = t('dialog.user.actions.edit_note_memo');
+    const panels = [
+        {
+            key: 'note',
+            hidden: hideUserNotes,
+            title: t('dialog.user.info.note'),
+            value: profile.note || ''
+        },
+        {
+            key: 'memo',
+            hidden: hideUserMemos,
+            title: t('dialog.user.info.memo'),
+            value: memo || ''
+        }
+    ].filter((panel) => !panel.hidden);
 
-    if (!showNote && !showMemo) {
+    if (!panels.length) {
         return null;
     }
 
-    const showBoth = showNote && showMemo;
-    const title = showBoth
-        ? t('dialog.user.info.notes_memo')
-        : showNote
-          ? t('dialog.user.info.note')
-          : t('dialog.user.info.memo');
-
     return (
-        <InfoPanel title={title}>
-            <div
-                role="button"
-                tabIndex={0}
-                className="focus-visible:border-ring focus-visible:ring-ring/50 -mx-2 rounded-md p-2 text-left transition-colors outline-none hover:bg-(--state-hover-surface) focus-visible:ring-3"
-                onClick={onEditMemo}
-                onKeyDown={(event) => handlePanelKeyDown(event, onEditMemo)}
-            >
-                <div className="flex min-w-0 flex-col gap-3">
-                    {showNote ? (
-                        <div className="min-w-0">
-                            {showBoth ? (
-                                <span className="text-content-tertiary mb-1 block truncate text-xs">
-                                    {t('dialog.user.info.note')}
-                                </span>
-                            ) : null}
-                            <AdaptiveTextBlock>
-                                {profile.note}
-                            </AdaptiveTextBlock>
-                        </div>
-                    ) : null}
-                    {showBoth ? <Separator /> : null}
-                    {showMemo ? (
-                        <div className="min-w-0">
-                            {showBoth ? (
-                                <span className="text-content-tertiary mb-1 block truncate text-xs">
-                                    {t('dialog.user.info.memo')}
-                                </span>
-                            ) : null}
-                            <AdaptiveTextBlock>{memo}</AdaptiveTextBlock>
-                        </div>
-                    ) : null}
-                </div>
-            </div>
-        </InfoPanel>
-    );
-}
-
-function buildRepresentedGroupSeedData(representedGroup: RepresentedGroup) {
-    return {
-        ...representedGroup,
-        $memberId: representedGroup.id,
-        id: representedGroup.groupId,
-        myMember: {
-            ...representedGroup.myMember,
-            id: representedGroup.id,
-            groupId: representedGroup.groupId,
-            isRepresenting: Boolean(representedGroup.isRepresenting),
-            isSubscribedToAnnouncements: Boolean(
-                representedGroup.isSubscribedToAnnouncements
-            ),
-            visibility:
-                representedGroup.visibility ||
-                representedGroup.memberVisibility ||
-                'visible',
-            membershipStatus: representedGroup.membershipStatus || ''
-        }
-    };
-}
-
-function UserDialogProfileLinksPanel({
-    currentAvatarDisplayName,
-    isCurrentUser,
-    representedGroupStatus,
-    representedGroup,
-    openGroupDialog,
-    profile,
-    visibleHomeLocationTarget
-}: UserDialogProfileLinksSectionProps) {
-    const { t } = useTranslation();
-    const iconInfo = useAvatarImageInfo({
-        imageUrl: isCurrentUser ? '' : profile?.iconUrl
-    });
-    const avatarInfo = isCurrentUser
-        ? {
-              avatarName: currentAvatarDisplayName,
-              avatarTags: profile?.currentAvatarTags,
-              imageUrl:
-                  profile?.currentAvatarImageUrl ||
-                  profile?.currentAvatarThumbnailImageUrl
-          }
-        : iconInfo.status === 'ready' && iconInfo.avatarName
-          ? {
-                avatarName: iconInfo.avatarName,
-                ownerId: iconInfo.ownerId,
-                imageUrl: profile?.iconUrl
-            }
-          : null;
-
-    const representedGroupIconFallback = (
-        <span className="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-md">
-            <UsersRoundIcon aria-hidden="true" className="size-5" />
-        </span>
-    );
-
-    return (
-        <InfoPanel title={t('dialog.user.info.profile_details')}>
-            {avatarInfo ? (
-                <>
-                    <InfoStat label={t('dialog.user.info.avatar_info')}>
-                        <AvatarInfoLine
-                            {...avatarInfo}
-                            compact
-                            userId={profile?.id}
-                        />
-                    </InfoStat>
-                </>
-            ) : null}
-            {isCurrentUser ? null : (
-                <InfoStat
-                    label={t('dialog.user.info.avatar_cloning')}
-                    value={t(
-                        profile.allowAvatarCopying
-                            ? 'dialog.user.info.avatar_cloning_allow'
-                            : 'dialog.user.info.avatar_cloning_deny'
-                    )}
-                />
-            )}
-            {avatarInfo || !isCurrentUser ? <Separator /> : null}
-
-            <InfoStat label={t('dialog.user.info.represented_group')}>
-                {representedGroupStatus === 'running' ? (
-                    <span className="text-muted-foreground block text-xs">
-                        {t('dialog.user.loading.loading')}
-                    </span>
-                ) : representedGroup?.isRepresenting ? (
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        className="hover:text-foreground h-auto max-w-full justify-start gap-2 p-0 text-left text-xs font-normal whitespace-normal text-inherit hover:bg-transparent"
-                        onClick={() =>
-                            openGroupDialog({
-                                groupId: representedGroup.groupId,
-                                title: representedGroup.name || undefined,
-                                seedData:
-                                    buildRepresentedGroupSeedData(
-                                        representedGroup
-                                    )
-                            })
+        <>
+            {panels.map((panel) => (
+                <UserDialogInfoCard
+                    key={panel.key}
+                    title={panel.title}
+                    contentClassName="gap-0"
+                    action={
+                        <Button
+                            type="button"
+                            size="icon-xs"
+                            variant="ghost"
+                            className="text-muted-foreground"
+                            aria-label={editLabel}
+                            onClick={onEditMemo}
+                        >
+                            <PencilIcon data-icon="inline-start" />
+                        </Button>
+                    }
+                >
+                    <div
+                        role="button"
+                        tabIndex={0}
+                        className="focus-visible:border-ring focus-visible:ring-ring/50 -mx-2 rounded-md p-2 text-left transition-colors outline-none hover:bg-(--state-hover-surface) focus-visible:ring-3"
+                        onClick={onEditMemo}
+                        onKeyDown={(event) =>
+                            handlePanelKeyDown(event, onEditMemo)
                         }
                     >
-                        {representedGroup.iconUrl ? (
-                            <FadeInImage
-                                src={convertFileUrlToImageUrl(
-                                    representedGroup.iconUrl,
-                                    128
-                                )}
-                                alt=""
-                                className="size-10 shrink-0 rounded-md object-cover"
-                                fallback={representedGroupIconFallback}
-                            />
-                        ) : (
-                            representedGroupIconFallback
-                        )}
-                        <span className="min-w-0">
-                            <span className="flex min-w-0 items-center gap-1.5">
-                                {representedGroup.ownerId === profile.id && (
-                                    <HintTooltip
-                                        label={t('dialog.group.label.owner_2')}
-                                    >
-                                        <span
-                                            role="img"
-                                            className="inline-flex shrink-0"
-                                        >
-                                            <CrownIcon className="text-muted-foreground size-3.5 shrink-0" />
-                                        </span>
-                                    </HintTooltip>
-                                )}
-                                <span className="text-foreground truncate text-sm font-medium">
-                                    {representedGroup.name || 'Group'}
-                                </span>
-                            </span>
-                            {representedGroup.memberCount ? (
-                                <GroupMemberCount
-                                    count={representedGroup.memberCount}
-                                    className="text-content-tertiary flex"
-                                />
-                            ) : null}
-                        </span>
-                    </Button>
-                ) : (
-                    <span className="text-muted-foreground block text-xs">
-                        {'\u2014'}
-                    </span>
-                )}
-            </InfoStat>
-
-            {visibleHomeLocationTarget ? (
-                <>
-                    <Separator />
-                    <InfoStat label={t('dialog.user.info.home_location')}>
-                        <Location
-                            location={visibleHomeLocationTarget}
-                            disableTooltip
-                            enableContextMenu
-                            showLaunchActions
-                        />
-                    </InfoStat>
-                </>
-            ) : null}
-        </InfoPanel>
+                        <TextScroll className="min-w-0">
+                            {panel.value}
+                        </TextScroll>
+                    </div>
+                </UserDialogInfoCard>
+            ))}
+        </>
     );
 }
 
@@ -754,10 +468,6 @@ export function UserDialogBioPanel({
     const { t } = useTranslation();
     const editLabel = t('dialog.user.actions.edit_profile');
 
-    if (!profile.bio?.trim() && !onEditBio) {
-        return null;
-    }
-
     return (
         <TranslatableText
             source={replaceBioSymbols(profile.bio)}
@@ -765,7 +475,7 @@ export function UserDialogBioPanel({
             density="button"
         >
             {({ action, meta, error, text }) => (
-                <InfoPanel
+                <UserDialogInfoCard
                     title={t('dialog.user.info.bio')}
                     action={
                         onEditBio ? (
@@ -799,7 +509,7 @@ export function UserDialogBioPanel({
                         <TextScroll className="min-w-0">{text}</TextScroll>
                         {error}
                     </div>
-                </InfoPanel>
+                </UserDialogInfoCard>
             )}
         </TranslatableText>
     );
@@ -815,38 +525,36 @@ function UserRelationshipStat({
     const { i18n, t } = useTranslation();
     const locale = i18n.resolvedLanguage || i18n.language;
     const latest = history[0];
-    const dateText = formatLocalizedActivityDate(
+    const dateText = formatRelativeActivityDate(
         latest?.created_at || friendedAt,
         locale
     );
-    if (dateText === DASH) {
-        return null;
-    }
-    const stat = (
-        <InfoStat
-            label={t(
-                latest?.type === 'Unfriend'
-                    ? 'dialog.user.info.unfriended'
-                    : 'dialog.user.info.friended'
-            )}
-            value={dateText}
-            className={latest ? 'mx-0' : undefined}
-        />
+    const label = t(
+        latest?.type === 'Unfriend'
+            ? 'dialog.user.info.unfriended'
+            : 'dialog.user.info.friended'
     );
     if (!latest) {
-        return stat;
+        return <UserDialogInfoRow label={label} value={dateText} />;
     }
     return (
         <Popover>
             <PopoverTrigger
                 render={
                     <Button
+                        type="button"
                         variant="ghost"
                         className="group/info-stat -mx-2 h-auto justify-start p-0 text-left font-normal"
                     />
                 }
             >
-                <div className="min-w-0 flex-1">{stat}</div>
+                <div className="min-w-0 flex-1">
+                    <UserDialogInfoRow
+                        label={label}
+                        value={dateText}
+                        className="mx-0"
+                    />
+                </div>
                 <ChevronRightIcon
                     aria-hidden="true"
                     className="text-muted-foreground mr-2 shrink-0 opacity-40 transition-[opacity,transform] group-hover/info-stat:translate-x-0.5 group-hover/info-stat:opacity-80 group-focus-visible/info-stat:opacity-80 group-aria-expanded/info-stat:opacity-80"
@@ -900,7 +608,7 @@ function UserCreditsStat({ userId }: { userId: string }) {
     const balance = useEconomyBalance(userId, true);
 
     return (
-        <InfoStat
+        <UserDialogInfoRow
             label={t('dialog.user.info.vrc_credits')}
             value={
                 typeof balance.data === 'number'
@@ -982,142 +690,238 @@ function UserCloudObservationStat({ userId }: { userId: string }) {
         : t('dialog.user.info.cloud_observation_none');
 
     return (
-        <Tooltip>
-            <TooltipTrigger
-                render={
-                    <div className="min-w-0">
-                        <InfoStat
-                            label={t('dialog.user.info.cloud_observation')}
-                            value={
-                                lastLabel
-                                    ? t(
-                                          'dialog.user.info.cloud_observation_last',
-                                          { last: lastLabel }
-                                      )
-                                    : ''
-                            }
-                        />
-                    </div>
-                }
-            />
-            <TooltipContent side="right">{tooltip}</TooltipContent>
-        </Tooltip>
+        <UserDialogInfoRow
+            label={t('dialog.user.info.cloud_observation')}
+            value={
+                lastLabel
+                    ? t('dialog.user.info.cloud_observation_last', {
+                          last: lastLabel
+                      })
+                    : ''
+            }
+            tooltip={tooltip}
+        />
     );
 }
 
+/** 窄列第 1 张：VRCX 信息（老版「活动摘要」）。 */
 export function UserDialogActivitySummaryPanel({
     friendedAt,
     relationshipHistory = [],
     isCurrentUser,
-    isFriend,
+    isOnline,
     lastSeen,
-    onOpenFeed,
+    offlineDurationMs,
+    onlineDurationMs,
+    onlineSinceMs,
     onOpenInstanceHistory,
-    presenceActivityAt,
     profile,
     userTimeSpent,
     userJoinCount
 }: UserDialogActivitySummarySectionProps) {
     const { i18n, t } = useTranslation();
     const dateLocale = i18n.resolvedLanguage || i18n.language;
-    const lastSeenText = formatLocalizedActivityDate(lastSeen, dateLocale);
-    const lastActivityText = formatLocalizedActivityDate(
-        presenceActivityAt,
-        dateLocale
-    );
+    const lastSeenText = formatRelativeActivityDate(lastSeen, dateLocale);
+    const lastSeenAbsoluteText = formatDateFilter(lastSeen, 'long');
     const timeSpentText = formatStatsDuration(userTimeSpent);
+    const presenceStartText = isOnline
+        ? formatDateFilter(onlineSinceMs, 'long')
+        : lastSeenAbsoluteText;
 
     return (
-        <InfoPanel
-            title={t('dialog.user.info.activity_summary')}
+        <UserDialogInfoCard
+            title={t('dialog.user.info.vrcx_info')}
             contentClassName="gap-1"
-            action={
-                !isCurrentUser && profile.id ? (
-                    <Tooltip>
-                        <TooltipTrigger
-                            render={
-                                <Button
-                                    type="button"
-                                    size="icon-xs"
-                                    variant="ghost"
-                                    className="text-muted-foreground"
-                                    aria-label={t('assistant.title')}
-                                    onClick={() =>
-                                        useAssistantChatStore
-                                            .getState()
-                                            .startAssistantDraft({
-                                                topic: 'profile',
-                                                target: {
-                                                    kind: 'user',
-                                                    id: profile.id ?? '',
-                                                    name:
-                                                        profile.displayName ||
-                                                        profile.id ||
-                                                        ''
-                                                }
-                                            })
-                                    }
-                                >
-                                    <SparklesIcon data-icon="inline-start" />
-                                </Button>
-                            }
-                        />
-                        <TooltipContent>{t('assistant.title')}</TooltipContent>
-                    </Tooltip>
-                ) : null
-            }
         >
-            <InfoStatGrid className="sm:grid-cols-1">
-                {!isCurrentUser ? (
-                    <InfoStat
+            <UserDialogInfoRow
+                label={t(
+                    isOnline
+                        ? 'dialog.user.info.online_for'
+                        : 'dialog.user.info.offline_for'
+                )}
+                value={formatStatsDuration(
+                    isOnline ? onlineDurationMs : offlineDurationMs
+                )}
+                tooltip={presenceStartText}
+            />
+            {isCurrentUser ? (
+                <UserDialogInfoRow
+                    label={t('dialog.user.info.play_time')}
+                    value={timeSpentText}
+                    onClick={onOpenInstanceHistory}
+                    tooltip={t('dialog.user.info.open_previous_instance')}
+                />
+            ) : (
+                <>
+                    <UserDialogInfoRow
                         label={t('dialog.user.info.last_seen')}
                         value={lastSeenText}
+                        tooltip={lastSeenAbsoluteText}
                     />
-                ) : null}
-                {lastActivityText !== DASH ? (
-                    <InfoStat
-                        label={t('dialog.user.info.last_activity')}
-                        value={lastActivityText}
-                        onClick={isFriend ? onOpenFeed : undefined}
+                    <UserRelationshipStat
+                        friendedAt={friendedAt}
+                        history={relationshipHistory}
                     />
-                ) : null}
-                {isCurrentUser ? (
-                    timeSpentText !== DASH ? (
-                        <InfoStat
-                            label={t('dialog.user.info.play_time')}
-                            value={timeSpentText}
-                            onClick={onOpenInstanceHistory}
-                        />
-                    ) : null
-                ) : (
-                    <>
-                        <InfoStat
-                            label={t('dialog.user.info.join_count')}
-                            value={userJoinCount ? String(userJoinCount) : DASH}
-                            onClick={
-                                userJoinCount
-                                    ? onOpenInstanceHistory
-                                    : undefined
-                            }
-                        />
-                        <InfoStat
-                            label={t('dialog.user.info.time_together')}
-                            value={timeSpentText}
-                        />
-                        {profile.id ? (
-                            <UserCloudObservationStat userId={profile.id} />
-                        ) : null}
-                        <UserRelationshipStat
-                            friendedAt={friendedAt}
-                            history={relationshipHistory}
-                        />
-                    </>
-                )}
-                {isCurrentUser && profile.id ? (
-                    <UserCreditsStat userId={profile.id} />
-                ) : null}
-            </InfoStatGrid>
-        </InfoPanel>
+                    <UserDialogInfoRow
+                        label={t('dialog.user.info.time_together')}
+                        value={timeSpentText}
+                    />
+                    {profile.id ? (
+                        <UserCloudObservationStat userId={profile.id} />
+                    ) : null}
+                    <UserDialogInfoRow
+                        label={t('dialog.user.info.join_count')}
+                        value={
+                            typeof userJoinCount === 'number' && userJoinCount
+                                ? String(userJoinCount)
+                                : INFO_DASH
+                        }
+                        onClick={onOpenInstanceHistory}
+                        tooltip={t('dialog.user.info.open_previous_instance')}
+                    />
+                </>
+            )}
+        </UserDialogInfoCard>
+    );
+}
+
+/** 窄列第 2 张：信息（老版「个人资料详情」）。 */
+export function UserDialogProfileInfoPanel({
+    isCurrentUser,
+    isFriend,
+    profile,
+    presenceActivityAt,
+    userUrl,
+    onCopyUserId,
+    onCopyUserUrl,
+    onOpenFeed,
+    onOpenUserUrl
+}: UserDialogProfileInfoSectionProps) {
+    const { i18n, t } = useTranslation();
+    const locale = i18n.resolvedLanguage || i18n.language;
+    const lastActivityText = formatRelativeActivityDate(
+        presenceActivityAt,
+        locale
+    );
+    const dateJoinedText = formatLocalizedActivityDate(
+        profile.date_joined,
+        locale,
+        true
+    );
+    const lastLoginText = formatDateFilter(profile.last_login, 'long');
+    const lastActivityLongText = formatDateFilter(presenceActivityAt, 'long');
+
+    return (
+        <UserDialogInfoCard
+            title={t('dialog.user.info.header')}
+            contentClassName="gap-1"
+        >
+            <UserDialogInfoRow
+                label={t('dialog.user.info.last_activity')}
+                value={lastActivityText}
+                onClick={isFriend ? onOpenFeed : undefined}
+                tooltip={
+                    <span className="block">
+                        <span className="block">
+                            {t('dialog.user.info.last_login')} {lastLoginText}
+                        </span>
+                        <span className="block">
+                            {t('dialog.user.info.last_activity')}{' '}
+                            {lastActivityLongText}
+                        </span>
+                    </span>
+                }
+            />
+            <UserDialogInfoRow
+                label={t('dialog.user.info.date_joined')}
+                value={dateJoinedText}
+            />
+            {isCurrentUser && profile.id ? (
+                <UserCreditsStat userId={profile.id} />
+            ) : null}
+            {isCurrentUser ? null : (
+                <UserDialogInfoRow
+                    label={t('dialog.user.info.avatar_cloning')}
+                    value={t(
+                        profile.allowAvatarCopying
+                            ? 'dialog.user.info.avatar_cloning_allow'
+                            : 'dialog.user.info.avatar_cloning_deny'
+                    )}
+                />
+            )}
+            <UserDialogInfoRow label={t('dialog.user.info.id')}>
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="text-muted-foreground -ml-1.5 h-5 gap-1 px-1.5 text-xs font-normal has-[>svg]:px-1.5"
+                    onClick={onCopyUserId}
+                >
+                    <CopyIcon data-icon="inline-start" className="size-3" />
+                    {t('dialog.user.info.copy_id')}
+                </Button>
+            </UserDialogInfoRow>
+            <UserDialogInfoRow label={t('dialog.user.info.url')}>
+                <span className="flex min-w-0 items-center gap-1">
+                    <span
+                        className="text-content-secondary min-w-0 truncate text-sm leading-snug"
+                        title={userUrl}
+                    >
+                        {compactUrl(userUrl) || INFO_DASH}
+                    </span>
+                    <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="ghost"
+                        className="text-muted-foreground size-5 shrink-0"
+                        aria-label={t('common.actions.open_link')}
+                        disabled={!userUrl}
+                        onClick={onOpenUserUrl}
+                    >
+                        <ExternalLinkIcon />
+                    </Button>
+                    <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="ghost"
+                        className="text-muted-foreground size-5 shrink-0"
+                        aria-label={t('dialog.user.info.copy_url')}
+                        disabled={!userUrl}
+                        onClick={onCopyUserUrl}
+                    >
+                        <CopyIcon />
+                    </Button>
+                </span>
+            </UserDialogInfoRow>
+        </UserDialogInfoCard>
+    );
+}
+
+/** 窄列第 3 张：出生点（仅自己且设了出生点时出现）。 */
+function UserDialogHomeLocationPanel({
+    isCurrentUser,
+    visibleHomeLocationTarget
+}: UserDialogHomeLocationSectionProps) {
+    const { t } = useTranslation();
+
+    if (!isCurrentUser || !visibleHomeLocationTarget) {
+        return null;
+    }
+
+    return (
+        <UserDialogInfoCard
+            title={t('dialog.user.info.home_location')}
+            contentClassName="gap-0"
+        >
+            <div className="flex min-w-0 items-center justify-between gap-2 text-xs">
+                <Location
+                    location={visibleHomeLocationTarget}
+                    disableTooltip
+                    enableContextMenu
+                    showLaunchActions
+                />
+            </div>
+        </UserDialogInfoCard>
     );
 }
 
@@ -1127,72 +931,84 @@ const MemoPresenceSection = memo(
         shallow(prev.presence, next.presence) &&
         shallow(prev.actions, next.actions)
 );
-const MemoNotesPanel = memo(UserDialogNotesPanel);
+const MemoNotesPanel = memo(UserDialogNotePanel);
 const MemoBioPanel = memo(UserDialogBioPanel);
-const MemoProfileLinksPanel = memo(UserDialogProfileLinksPanel);
+const MemoProfileInfoPanel = memo(UserDialogProfileInfoPanel);
 const MemoActivitySummaryPanel = memo(UserDialogActivitySummaryPanel);
+const MemoHomeLocationPanel = memo(UserDialogHomeLocationPanel);
 
 export function UserDialogInfoTab({
     presenceSection,
     notesSection,
     bioSection,
-    profileLinksSection,
-    activitySummarySection
+    profileInfoSection,
+    activitySummarySection,
+    homeLocationSection
 }: UserDialogInfoTabProps) {
     const { profile, onEditBio } = bioSection;
 
     return (
         <EntityDialogTabContent value="info" className="pt-3">
-            <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
-                <div className="flex min-w-0 flex-col gap-4">
-                    <MemoPresenceSection
-                        presence={presenceSection.presence}
-                        actions={presenceSection.actions}
-                    />
-                    <MemoNotesPanel
-                        profile={notesSection.profile}
-                        hideUserNotes={notesSection.hideUserNotes}
-                        memo={notesSection.memo}
-                        hideUserMemos={notesSection.hideUserMemos}
-                        onEditMemo={notesSection.onEditMemo}
-                    />
-                    <MemoBioPanel profile={profile} onEditBio={onEditBio} />
-                </div>
-                <div className="flex min-w-0 flex-col gap-4">
-                    <MemoProfileLinksPanel
-                        currentAvatarDisplayName={
-                            profileLinksSection.currentAvatarDisplayName
-                        }
-                        isCurrentUser={profileLinksSection.isCurrentUser}
-                        representedGroupStatus={
-                            profileLinksSection.representedGroupStatus
-                        }
-                        representedGroup={profileLinksSection.representedGroup}
-                        openGroupDialog={profileLinksSection.openGroupDialog}
-                        profile={profileLinksSection.profile}
-                        visibleHomeLocationTarget={
-                            profileLinksSection.visibleHomeLocationTarget
-                        }
-                    />
-                    <MemoActivitySummaryPanel
-                        friendedAt={activitySummarySection.friendedAt}
-                        relationshipHistory={
-                            activitySummarySection.relationshipHistory
-                        }
-                        isCurrentUser={activitySummarySection.isCurrentUser}
-                        isFriend={activitySummarySection.isFriend}
-                        lastSeen={activitySummarySection.lastSeen}
-                        onOpenFeed={activitySummarySection.onOpenFeed}
-                        onOpenInstanceHistory={
-                            activitySummarySection.onOpenInstanceHistory
-                        }
-                        presenceActivityAt={
-                            activitySummarySection.presenceActivityAt
-                        }
-                        profile={activitySummarySection.profile}
-                        userTimeSpent={activitySummarySection.userTimeSpent}
-                        userJoinCount={activitySummarySection.userJoinCount}
-                    />
+            <div className="@container/info">
+                <div className="grid grid-cols-1 items-start gap-2.5 @min-[560px]/info:grid-cols-[minmax(0,1fr)_230px]">
+                    <div className="flex min-w-0 flex-col gap-2.5">
+                        {/* 当前房间属于主列：排在个人简介上方，不横跨到右侧窄列。 */}
+                        <MemoPresenceSection
+                            presence={presenceSection.presence}
+                            actions={presenceSection.actions}
+                        />
+                        <MemoBioPanel profile={profile} onEditBio={onEditBio} />
+                        <MemoNotesPanel
+                            profile={notesSection.profile}
+                            hideUserNotes={notesSection.hideUserNotes}
+                            memo={notesSection.memo}
+                            hideUserMemos={notesSection.hideUserMemos}
+                            onEditMemo={notesSection.onEditMemo}
+                        />
+                    </div>
+                    <div className="flex min-w-0 flex-col gap-2.5">
+                        <MemoActivitySummaryPanel
+                            friendedAt={activitySummarySection.friendedAt}
+                            relationshipHistory={
+                                activitySummarySection.relationshipHistory
+                            }
+                            isCurrentUser={activitySummarySection.isCurrentUser}
+                            isOnline={activitySummarySection.isOnline}
+                            lastSeen={activitySummarySection.lastSeen}
+                            offlineDurationMs={
+                                activitySummarySection.offlineDurationMs
+                            }
+                            onlineDurationMs={
+                                activitySummarySection.onlineDurationMs
+                            }
+                            onlineSinceMs={activitySummarySection.onlineSinceMs}
+                            onOpenInstanceHistory={
+                                activitySummarySection.onOpenInstanceHistory
+                            }
+                            profile={activitySummarySection.profile}
+                            userTimeSpent={activitySummarySection.userTimeSpent}
+                            userJoinCount={activitySummarySection.userJoinCount}
+                        />
+                        <MemoProfileInfoPanel
+                            isCurrentUser={profileInfoSection.isCurrentUser}
+                            isFriend={profileInfoSection.isFriend}
+                            profile={profileInfoSection.profile}
+                            presenceActivityAt={
+                                profileInfoSection.presenceActivityAt
+                            }
+                            userUrl={profileInfoSection.userUrl}
+                            onCopyUserId={profileInfoSection.onCopyUserId}
+                            onCopyUserUrl={profileInfoSection.onCopyUserUrl}
+                            onOpenFeed={profileInfoSection.onOpenFeed}
+                            onOpenUserUrl={profileInfoSection.onOpenUserUrl}
+                        />
+                        <MemoHomeLocationPanel
+                            isCurrentUser={homeLocationSection.isCurrentUser}
+                            visibleHomeLocationTarget={
+                                homeLocationSection.visibleHomeLocationTarget
+                            }
+                        />
+                    </div>
                 </div>
             </div>
         </EntityDialogTabContent>

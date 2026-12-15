@@ -27,6 +27,11 @@ pub(crate) struct Evidence {
     pub(crate) source: Source,
     pub(crate) claim: Claim,
     pub(crate) refetch_hint: bool,
+    /// 基线随身带来的在线起点回填（库内最近一条 `Online` 事件的 `created_at`）。
+    ///
+    /// 只有 [`Evidence::from_baseline`] 会填它，且仅当库里确认该好友当前会话
+    /// 仍在进行；`None` 表示起点未知，调用方不得用当前时间硬造。
+    pub(crate) baseline_online_since_ms: Option<i64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,6 +66,7 @@ impl Evidence {
             source,
             claim,
             refetch_hint: false,
+            baseline_online_since_ms: None,
         }
     }
 
@@ -113,7 +119,10 @@ impl Evidence {
             Some(StateBucket::Active) => Claim::Active { platform },
             _ => Claim::Offline,
         };
-        Self::new(Source::Baseline, claim)
+        Evidence {
+            baseline_online_since_ms: presence.online_since_ms,
+            ..Self::new(Source::Baseline, claim)
+        }
     }
 }
 
@@ -142,6 +151,7 @@ fn location_evidence(content: &Value, platform: String) -> Evidence {
         source: Source::Ws,
         claim,
         refetch_hint: has_user && !online_proof,
+        baseline_online_since_ms: None,
     }
 }
 

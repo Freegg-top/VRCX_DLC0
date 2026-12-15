@@ -1100,10 +1100,8 @@
         "charts": "차트",
         "tools": "도구",
         "settings": "설정",
-        "expand_nav": "내비게이션 펼치기",
-        "collapse_nav": "내비게이션 접기",
-        "pin_nav": "내비게이션 고정",
-        "unpin_nav": "내비게이션 고정 해제",
+        "expand_menu": "메뉴 펼치기",
+        "collapse_menu": "메뉴 접기",
         "toggle_theme": "테마 전환",
         "explore_instances": "Explore Instances"
     },
@@ -1113,7 +1111,6 @@
         "update_downloading": "다운로드 중",
         "update_downloaded": "다시 시작",
         "mark_all_read": "모두 읽음으로 표시",
-        "peek_on_hover": "접혀 있을 때 마우스를 올리면 펼치기",
         "edit_dashboard": "대시보드 편집",
         "delete_dashboard": "대시보드 삭제",
         "custom_nav": {
@@ -2287,7 +2284,8 @@
                     "sanction": "제재 조치"
                 },
                 "instance": {
-                    "closed": "인스턴스 종료"
+                    "closed": "인스턴스 종료",
+                    "announcement": "인스턴스 공지"
                 },
                 "badge": {
                     "earned": "배지 획득"
@@ -2315,6 +2313,9 @@
                 "votetokick": "투표 추방",
                 "twitchdrop": {
                     "fulfilled": "Twitch 드롭 지급"
+                },
+                "hypetrain": {
+                    "reward": "하이프 트레인 보상"
                 }
             },
             "description": {
@@ -3316,6 +3317,23 @@
                     "keep_up_to_date": "친구 자기소개 자동 업데이트",
                     "description": "친구의 공개 자기소개를 주기적으로 가져와 변경 사항을 피드에 표시합니다. 업데이트가 지연되거나 일부 누락될 수 있습니다."
                 },
+                "friend_number_repair": {
+                    "header": "친구 번호",
+                    "label": "공식 친구 순서로 번호 다시 매기기",
+                    "description": "현재 계정의 친구 번호를 VRChat 공식 친구 순서에 맞춰 다시 매깁니다.",
+                    "target_account": "적용 계정: {account}",
+                    "focus_account_hint": "먼저 계정에 포커스하세요.",
+                    "no_account_hint": "먼저 계정에 로그인하세요.",
+                    "button": "다시 매기기",
+                    "running": "다시 매기는 중…",
+                    "confirm_title": "공식 친구 순서로 번호를 다시 매길까요?",
+                    "confirm_description": "{account} 계정의 친구 번호를 VRChat 공식 친구 순서로 다시 매기므로 기존 번호가 바뀝니다. 친구가 삭제되지는 않습니다.",
+                    "success": "친구 {total}명 중 {changed}명의 번호를 바꿨습니다.",
+                    "refresh_hint": "번호를 다시 매겼습니다. 친구 목록은 새로고침 후 표시됩니다.",
+                    "failed": "번호 다시 매기기 실패: {error}",
+                    "failed_unknown": "알 수 없는 오류",
+                    "unavailable": "이 버전에서는 번호 다시 매기기를 아직 지원하지 않습니다."
+                },
                 "hidden_feed": {
                     "header": "피드에서 숨긴 친구",
                     "description": "선택한 친구의 위치 변경 또는 모든 소식을 피드에서 숨깁니다. 저장된 데이터는 삭제되지 않습니다.",
@@ -3388,11 +3406,7 @@
             "interface": {
                 "navigation": {
                     "header": "내비게이션",
-                    "show_new_dashboard_button": "새 대시보드 버튼 표시",
-                    "collapse_mode": "내비게이션 접기 방식",
-                    "collapse_mode_hover": "마우스를 올리면 펼치기",
-                    "collapse_mode_icons": "아이콘만",
-                    "collapse_mode_description": "마우스를 올리면 펼치기: 아이콘 바에 마우스를 올려 두면 전체 내비게이션이 나타나고, 아래 버튼으로 고정하거나 고정을 해제합니다. 아이콘만: 아이콘만 표시하고, 아래 버튼으로 내비게이션을 펼치거나 접습니다."
+                    "show_new_dashboard_button": "새 대시보드 버튼 표시"
                 },
                 "lists_tables": {
                     "header": "목록 및 테이블"
@@ -3522,8 +3536,6 @@
                     "background_mode_delay": "백그라운드 모드 지연",
                     "background_mode_delay_description": "전환 전에 대기합니다. 설정한 시간 내에 창을 다시 열면 즉시 복원됩니다.",
                     "background_mode_delay_button": "지연 시간(분) 설정",
-                    "auto_install_updates_on_startup": "시작 시 자동 업데이트",
-                    "auto_install_updates_on_startup_description": "앱 시작 시 업데이트를 자동으로 다운로드하고 설치합니다.",
                     "check_for_updates_and_update": "업데이트 확인 및 설치",
                     "update_check_disabled": "비활성화됨",
                     "update_check_disabled_build_description": "이 특별 빌드에서는 업데이트 확인이 비활성화되어 있습니다. 패키지 관리자를 사용하거나 유지관리 담당자에게 문의하여 VRCX_DLC0을 업데이트하세요.",
@@ -3533,7 +3545,10 @@
                     "gpu_acceleration_restart_required": "Saved, but not applied to the current window yet. Restart VRCX_DLC0 to apply it.",
                     "gpu_acceleration_unsupported": "Only available on Windows (WebView2).",
                     "disable_vr_overlay_gpu_acceleration": "Disable VR Overlay GPU Acceleration",
-                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect."
+                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect.",
+                    "check_for_updates": "업데이트 확인",
+                    "check_for_updates_description": "업데이트 대화상자를 열어 새 버전을 확인하고 직접 다운로드하세요.",
+                    "update_source_description": "업데이트 패키지를 내려받는 위치입니다. 실패해도 자동으로 바뀌지 않습니다."
                 },
                 "favorites": {
                     "header": "즐겨찾기 그룹 필터",
@@ -3627,7 +3642,11 @@
                     "sort_instance_users_by": "Sort Users in Instance by",
                     "sort_instance_users_by_description": "Sort instance and in-room players alphabetically; when disabled they keep the order they joined.",
                     "sort_instance_users_by_time": "Time in Instance",
-                    "sort_instance_users_by_alphabet": "Name"
+                    "sort_instance_users_by_alphabet": "Name",
+                    "vrc_profile_backgrounds": "VRChat 프로필 배경",
+                    "vrc_profile_backgrounds_description": "사용자 정보 창에 프로필 배경(색상 그라데이션 또는 VRC+ 배경 등)을 표시합니다.",
+                    "vrc_profile_backgrounds_opacity": "프로필 배경 불투명도",
+                    "vrc_profile_backgrounds_opacity_description": "값이 높을수록 텍스트 가독성에 영향을 줍니다."
                 },
                 "display": {
                     "header": "디스플레이"
@@ -5119,10 +5138,9 @@
             },
             "info": {
                 "header": "정보",
-                "current_status": "현재 상태",
-                "profile_details": "프로필 세부정보",
-                "notes_memo": "메모 및 로컬 메모",
-                "activity_summary": "활동 요약",
+                "current_instance": "현재 인스턴스",
+                "vrcx_info": "VRCX 정보",
+                "vrcx_info_tooltip": "VRCX 정보는 정확하지 않을 수 있습니다",
                 "launch_invite_tooltip": "VRChat 실행/초대",
                 "self_invite_tooltip": "셀프 초대 보내기",
                 "refresh_instance_info": "인스턴스 정보 새로고침",
@@ -5130,6 +5148,7 @@
                 "note": "VRChat 메모",
                 "memo": "VRCX_DLC0 메모",
                 "avatar_info": "아바타 정보",
+                "icon_hides_avatar": "Avatar info is inferred from the profile background (avatar cover) or the profile icon; if neither is an avatar image (e.g. a custom photo) it cannot be shown. Avatar changes in the feed follow the same mechanism",
                 "unknown_avatar": "알 수 없는 아바타",
                 "represented_group": "이름표에 표시 중인 그룹",
                 "bio": "자기소개",
@@ -5137,12 +5156,16 @@
                 "show_original_bio": "원본 표시",
                 "open_bio_link": "{link} 열기",
                 "last_seen": "마지막으로 본 시간",
+                "online_for": "온라인 시간",
+                "offline_for": "오프라인 시간",
                 "join_count": "방문 횟수",
+                "open_previous_instance": "이전 인스턴스 열기",
                 "time_together": "함께한 시간",
                 "play_time": "플레이 시간",
                 "vrc_credits": "VRChat 크레딧",
                 "estimated_online_for": "온라인 시간 약 {duration}",
                 "last_activity": "마지막 활동",
+                "last_login": "마지막 로그인",
                 "date_joined": "계정 생성일",
                 "friended": "친구 추가 일시",
                 "unfriended": "친구 삭제 일시",
@@ -7279,6 +7302,28 @@
                 "no_release": "이 채널에는 사용 가능한 릴리스가 없습니다.",
                 "stable_backup_hint": "베타 버전은 데이터베이스 등을 정식 버전보다 먼저 업그레이드할 수 있습니다. 정식 버전으로 전환하기 전에 데이터를 백업하는 것을 권장합니다.",
                 "open_backup_tool": "백업 도구 열기"
+            },
+            "up_to_date": "최신 버전입니다",
+            "new_version_available": "새 버전이 있습니다",
+            "download": "다운로드",
+            "retry": "다시 시도",
+            "retry_with_github_source": "GitHub 소스로 다시 시도",
+            "retry_with_s3_source": "이 사이트 소스로 다시 시도",
+            "verifying_files": "파일을 확인하는 중...",
+            "source": {
+                "label": "다운로드 소스",
+                "s3": "이 사이트 소스(국내 직결, 약 5분)",
+                "s3_no_eta": "이 사이트 소스(국내 직결)",
+                "s3_eta": "이 사이트 소스(국내 직결, {eta})",
+                "github": "GitHub 소스(프록시 필요, 더 빠름)",
+                "github_no_eta": "GitHub 소스(프록시 필요, 더 빠름)",
+                "github_eta": "GitHub 소스(프록시 필요, 더 빠름, {eta})",
+                "actual": "실제 소스: {value}"
+            },
+            "eta": {
+                "minutes": "약 {count}분",
+                "under_minute": "1분 미만",
+                "hours": "약 {count}시간"
             }
         },
         "change_log": {
@@ -7296,7 +7341,8 @@
             "versions": "버전",
             "toast_title": "{value}(으)로 업데이트됨",
             "toast_description": "이번 버전에서 변경된 내용을 확인하세요.",
-            "view_changes": "변경 사항 보기"
+            "view_changes": "변경 사항 보기",
+            "download_update": "업데이트 다운로드"
         },
         "open_source": {
             "header": "오픈 소스 소프트웨어 안내",
@@ -7561,9 +7607,7 @@
             "delete_failed": "Failed to delete profile theme",
             "display": {
                 "header": "Display",
-                "themes": "Show VRC+ profile themes",
-                "background_opacity": "Profile background opacity",
-                "background_opacity_description": "1 shows the profile background fully, 0 hides it behind the card."
+                "themes": "Show VRC+ profile themes"
             }
         },
         "free_store_item_dialog": {
@@ -7698,7 +7742,9 @@
             "no_downloadable_releases_found": "다운로드 가능한 릴리스가 없습니다.",
             "no_releases_found": "릴리스를 찾을 수 없습니다.",
             "failed_to_load_update_releases": "업데이트 릴리스를 불러오지 못했습니다.",
-            "installing_update": "업데이트를 설치 중입니다."
+            "installing_update": "업데이트를 설치 중입니다.",
+            "failed_download": "업데이트 다운로드에 실패했습니다",
+            "failed_cancel_download": "다운로드 취소에 실패했습니다"
         },
         "badge": {
             "updated": "배지가 업데이트되었습니다."

@@ -19,6 +19,7 @@ use super::super::{
 };
 use super::current_user_snapshot::CurrentUserSnapshotView;
 use super::entry::{build_fast_roster_records, infer_state_from_platform};
+use super::friend_numbers::consume_pending_friend_number_repair;
 use super::profile::{fetch_all_friends, insert_fetched_friend, RemoteFriendProfile};
 use vrcx_0_core::OwnerId;
 
@@ -208,6 +209,7 @@ pub(crate) async fn build_friend_roster_baseline(
     let CurrentUserSnapshotView {
         mut state_by_id,
         state_order_ids,
+        friend_ids,
         has_friend_list,
         ..
     } = current_user;
@@ -218,6 +220,18 @@ pub(crate) async fn build_friend_roster_baseline(
         });
     }
     let expected_ids = state_order_ids;
+
+    // 旧库导入后被历史版本冲掉的号不会自己长回来：只有该账号在「待修复列表」
+    // 里（导入完成时登记）才按官方好友序重编一次，随后清掉标记。
+    // 没有标记绝不动号——已有序号可能是正确的，用户认的就是它。
+    // 必须赶在下面的名册核对之前做：核对读到的就是重编后的号，后续所有
+    // 「保号」路径（首次初始化 / 整表 replace / 实时 upsert）都会沿用它们。
+    consume_pending_friend_number_repair(
+        deps.store.as_ref(),
+        deps.config.as_ref(),
+        &user_id,
+        &friend_ids,
+    );
 
     let online_friends = fetch_all_friends(&deps, &input.endpoint, false).await?;
     let offline_friends = fetch_all_friends(&deps, &input.endpoint, true).await?;

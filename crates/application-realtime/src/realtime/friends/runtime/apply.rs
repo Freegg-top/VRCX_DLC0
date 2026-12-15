@@ -230,7 +230,7 @@ fn create_entry(
     if event_kind == FriendEventKind::Location && !matches!(evidence.claim, Claim::Online { .. }) {
         return None;
     }
-    let presence = Phase::initial(&evidence.claim, now.timestamp_ms, true);
+    let presence = Phase::initial(evidence, now.timestamp_ms, true);
     let record = merge_profile(None, user_id, patch);
     if event_kind == FriendEventKind::Add {
         output

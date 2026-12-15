@@ -1067,10 +1067,8 @@
         "charts": "Charts",
         "tools": "Tools",
         "settings": "Settings",
-        "expand_nav": "Expand Navigation",
-        "collapse_nav": "Collapse Navigation",
-        "pin_nav": "Pin Navigation",
-        "unpin_nav": "Unpin Navigation",
+        "expand_menu": "Expand Menu",
+        "collapse_menu": "Collapse Menu",
         "toggle_theme": "Toggle Theme",
         "explore_instances": "Explore Instances"
     },
@@ -1080,7 +1078,6 @@
         "update_downloading": "Downloading",
         "update_downloaded": "Restart",
         "mark_all_read": "Mark All as Read",
-        "peek_on_hover": "Expand on Hover When Collapsed",
         "edit_dashboard": "Edit Dashboard",
         "delete_dashboard": "Delete Dashboard",
         "custom_nav": {
@@ -2453,7 +2450,8 @@
                     "sanction": "Moderation Sanction"
                 },
                 "instance": {
-                    "closed": "Instance Closed"
+                    "closed": "Instance Closed",
+                    "announcement": "Instance Announcement"
                 },
                 "badge": {
                     "earned": "Badge Earned"
@@ -2481,6 +2479,9 @@
                 "votetokick": "Vote to Kick",
                 "twitchdrop": {
                     "fulfilled": "Twitch Drop Fulfilled"
+                },
+                "hypetrain": {
+                    "reward": "Hype Train Reward"
                 }
             },
             "description": {
@@ -3523,6 +3524,23 @@
                     "keep_up_to_date": "Keep friend bios up to date",
                     "description": "Periodically fetches friends' public bios and shows changes in the feed. Updates may be delayed, and some changes may go unrecorded."
                 },
+                "friend_number_repair": {
+                    "header": "Friend numbers",
+                    "label": "Renumber by official friend order",
+                    "description": "Rewrites this account's friend numbers to follow VRChat's official friend order.",
+                    "target_account": "Applies to: {account}",
+                    "focus_account_hint": "Focus an account first.",
+                    "no_account_hint": "Log in to an account first.",
+                    "button": "Renumber",
+                    "running": "Renumbering…",
+                    "confirm_title": "Renumber friends by official order?",
+                    "confirm_description": "Friend numbers for {account} will be reordered to match VRChat's official friend order, so existing numbers will change. No friends are removed.",
+                    "success": "{total} friends in total, {changed} renumbered.",
+                    "refresh_hint": "Numbers have been reordered. The friend list will show them after it refreshes.",
+                    "failed": "Renumbering failed: {error}",
+                    "failed_unknown": "Unknown error",
+                    "unavailable": "This version doesn't support renumbering yet."
+                },
                 "hidden_feed": {
                     "header": "Friends hidden from the feed",
                     "description": "Hide the selected friends' location changes, or all of their updates, from the feed. Saved data isn't deleted.",
@@ -3595,11 +3613,7 @@
             "interface": {
                 "navigation": {
                     "header": "Navigation",
-                    "show_new_dashboard_button": "Show New Dashboard Button",
-                    "collapse_mode": "Collapsed Navigation",
-                    "collapse_mode_hover": "Expand on Hover",
-                    "collapse_mode_icons": "Icons Only",
-                    "collapse_mode_description": "Expand on Hover: resting the pointer on the icon bar shows the full navigation, and the bottom button pins or unpins it. Icons Only: only icons are shown, and the bottom button expands or collapses the navigation."
+                    "show_new_dashboard_button": "Show New Dashboard Button"
                 },
                 "lists_tables": {
                     "header": "Lists & Tables"
@@ -3729,8 +3743,6 @@
                     "background_mode_delay": "Delay Background Mode",
                     "background_mode_delay_description": "Wait before switching — if you reopen the window within the delay, it resumes instantly.",
                     "background_mode_delay_button": "Set Delay (Minutes)",
-                    "auto_install_updates_on_startup": "Auto-Update on Startup",
-                    "auto_install_updates_on_startup_description": "Automatically download and install updates when the app starts.",
                     "check_for_updates_and_update": "Check for Updates and Update",
                     "update_check_disabled": "Disabled",
                     "update_check_disabled_build_description": "This special build has update checks disabled. Use your package manager or contact the maintainer to update VRCX_DLC0.",
@@ -3740,7 +3752,10 @@
                     "gpu_acceleration_restart_required": "Saved, but not applied to the current window yet. Restart VRCX_DLC0 to apply it.",
                     "gpu_acceleration_unsupported": "Only available on Windows (WebView2).",
                     "disable_vr_overlay_gpu_acceleration": "Disable VR Overlay GPU Acceleration",
-                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect."
+                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect.",
+                    "check_for_updates": "Check for Updates",
+                    "check_for_updates_description": "Open the update dialog to check for a new version and download it manually.",
+                    "update_source_description": "Where update packages are downloaded from. The source is never switched automatically after a failure."
                 },
                 "favorites": {
                     "header": "Favorite Groups Filter",
@@ -3834,7 +3849,11 @@
                     "sort_instance_users_by": "Sort Users in Instance by",
                     "sort_instance_users_by_description": "Sort instance and in-room players alphabetically; when disabled they keep the order they joined.",
                     "sort_instance_users_by_time": "Time in Instance",
-                    "sort_instance_users_by_alphabet": "Name"
+                    "sort_instance_users_by_alphabet": "Name",
+                    "vrc_profile_backgrounds": "VRChat Profile Backgrounds",
+                    "vrc_profile_backgrounds_description": "Show profile backgrounds in user dialog, e.g. color gradient or VRC+ background.",
+                    "vrc_profile_backgrounds_opacity": "Profile Background Opacity",
+                    "vrc_profile_backgrounds_opacity_description": "Higher values will impact text readability."
                 },
                 "display": {
                     "header": "Display"
@@ -5332,10 +5351,9 @@
             },
             "info": {
                 "header": "Info",
-                "current_status": "Current Status",
-                "profile_details": "Profile Details",
-                "notes_memo": "Note & Local Note",
-                "activity_summary": "Activity Summary",
+                "current_instance": "Current Instance",
+                "vrcx_info": "VRCX Info",
+                "vrcx_info_tooltip": "VRCX info may be inaccurate",
                 "launch_invite_tooltip": "Launch/Invite",
                 "self_invite_tooltip": "Invite Yourself",
                 "refresh_instance_info": "Refresh Instance Info",
@@ -5343,6 +5361,7 @@
                 "note": "Note",
                 "memo": "Local Note",
                 "avatar_info": "Avatar Info",
+                "icon_hides_avatar": "Avatar info is inferred from the profile background (avatar cover) or the profile icon; if neither is an avatar image (e.g. a custom photo) it cannot be shown. Avatar changes in the feed follow the same mechanism",
                 "unknown_avatar": "Unknown Avatar",
                 "represented_group": "Represented Group",
                 "bio": "Bio",
@@ -5350,12 +5369,16 @@
                 "show_original_bio": "Show Original",
                 "open_bio_link": "Open {link}",
                 "last_seen": "Last Seen",
+                "online_for": "Online For",
+                "offline_for": "Offline For",
                 "join_count": "Join Count",
+                "open_previous_instance": "Open Previous Instances",
                 "time_together": "Time Together",
                 "play_time": "Play Time",
                 "vrc_credits": "VRChat Credits",
                 "estimated_online_for": "Online for about {duration}",
                 "last_activity": "Last Activity",
+                "last_login": "Last Login",
                 "date_joined": "Date Joined",
                 "friended": "Friended",
                 "unfriended": "Unfriended",
@@ -7515,6 +7538,28 @@
                 "no_release": "No release is available in this channel.",
                 "stable_backup_hint": "Beta builds may update the database and other data ahead of stable releases. Back up your data before switching to stable.",
                 "open_backup_tool": "Open backup tool"
+            },
+            "up_to_date": "You are up to date",
+            "new_version_available": "A new version is available",
+            "download": "Download",
+            "retry": "Retry",
+            "retry_with_github_source": "Retry with the GitHub source",
+            "retry_with_s3_source": "Retry with the site source",
+            "verifying_files": "Verifying files...",
+            "source": {
+                "label": "Download source",
+                "s3": "This site (direct in China, about 5 minutes)",
+                "s3_no_eta": "This site (direct in China)",
+                "s3_eta": "This site (direct in China, {eta})",
+                "github": "GitHub (proxy required, faster)",
+                "github_no_eta": "GitHub (proxy required, faster)",
+                "github_eta": "GitHub (proxy required, faster, {eta})",
+                "actual": "Actual source: {value}"
+            },
+            "eta": {
+                "minutes": "about {count} minutes",
+                "under_minute": "less than a minute",
+                "hours": "about {count} hours"
             }
         },
         "change_log": {
@@ -7532,7 +7577,8 @@
             "versions": "Versions",
             "toast_title": "Updated to {value}",
             "toast_description": "Review what changed in this version.",
-            "view_changes": "View changes"
+            "view_changes": "View changes",
+            "download_update": "Download update"
         },
         "open_source": {
             "header": "Third-Party Notices",
@@ -7797,9 +7843,7 @@
             "delete_failed": "Failed to delete profile theme",
             "display": {
                 "header": "Display",
-                "themes": "Show VRC+ profile themes",
-                "background_opacity": "Profile background opacity",
-                "background_opacity_description": "1 shows the profile background fully, 0 hides it behind the card."
+                "themes": "Show VRC+ profile themes"
             }
         },
         "free_store_item_dialog": {
@@ -7934,7 +7978,9 @@
             "no_downloadable_releases_found": "No downloadable releases found.",
             "no_releases_found": "No releases found.",
             "failed_to_load_update_releases": "Failed to load update releases.",
-            "installing_update": "Installing update."
+            "installing_update": "Installing update.",
+            "failed_download": "Failed to download update",
+            "failed_cancel_download": "Failed to cancel the download"
         },
         "badge": {
             "updated": "Badge updated"

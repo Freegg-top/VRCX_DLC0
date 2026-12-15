@@ -3021,9 +3021,41 @@ export const commands = {
         __TAURI_INVOKE<AppUpdateDownloadStatusSnapshot>(
             'app__app_update_download_status_get'
         ),
+    /**
+     *  只下载、不安装：用户的「下载」按钮。下载完成后等
+     *  `app__app_update_install_confirm` 安装。
+     */
+    appAppUpdateDownloadStart: (version: string) =>
+        __TAURI_INVOKE<AppUpdateDownloadStatusSnapshot>(
+            'app__app_update_download_start',
+            { version }
+        ),
+    /**
+     *  取消正在进行的下载：真的中止后端请求，下载状态复位成 idle（不是错误）。
+     *  没有在下载时是幂等的空操作。
+     */
+    appAppUpdateDownloadCancel: () =>
+        __TAURI_INVOKE<AppUpdateDownloadStatusSnapshot>(
+            'app__app_update_download_cancel'
+        ),
     appAppUpdateInstallConfirm: (version: string) =>
         __TAURI_INVOKE<UpdaterMetadata>('app__app_update_install_confirm', {
             version
+        }),
+    /**
+     *  按 VRChat 官方好友序（`currentUser.friends` 的顺序）重编好友序号。
+     *
+     *  - 只能修「自己的账号」：没有活跃会话直接拒绝（`NoActiveSession`）；账号 id
+     *    拿不到时同样拒绝（`resolve_repair_owner`）；
+     *  - `actingUserId` 为空 / 与活跃账号相同 → 修活跃账号；指向另一个已保存账号
+     *    → 以该账号的隔离凭据取官方好友序并修它自己的名册（未保存 / 凭据缺失的
+     *    账号会被动作身份适配器拒绝，不会误改别人的数据）；
+     *  - 拿不到完整的官方好友序（请求失败、`friends` 缺失或为空）整体报错，不做
+     *    部分重编；成功返回 `{ total, renumbered, appended, orderedCount }`。
+     */
+    appFriendNumbersRepair: (actingUserId: string) =>
+        __TAURI_INVOKE<FriendNumberRepairOutput>('app__friend_numbers_repair', {
+            actingUserId
         }),
     appGetLegacyVrcxForceMigrationStatus: () =>
         __TAURI_INVOKE<LegacyVrcxMigrationStatus>(
@@ -4518,10 +4550,25 @@ export type AppUpdateReleaseSnapshot = {
     canonicalVersion: string;
     displayVersion: string;
     channel: AppUpdateChannel;
+    /**  这次生效的清单地址（由 `updateSource` 决定）。 */
     manifestUrl: string;
+    /**  另一条渠道的清单地址；没有时为空串。前端切源时不必重新拉目录。 */
+    alternateManifestUrl: string;
     target: string;
+    /**  安装包大小（字节）：目录条目里不是清单的那个资产的大小；拿不到时为 `None`。 */
+    installerSizeBytes: number | null;
     updaterType: AppUpdateDeliveryKind;
+    /**  生效清单所属的源：`s3` 或 `github`。 */
+    source: AppUpdateSource;
 };
+
+/**
+ *  更新来源：服务器镜像（`s3.freegg.top`）或 GitHub。
+ *
+ *  配置项 `updateSource` 用它来决定下载用哪份清单；状态快照里的 `source` 用它表示
+ *  这次实际生效的源。
+ */
+export type AppUpdateSource = 's3' | 'github';
 
 export type AppUpdateStatusSnapshot = {
     hasAvailableUpdate: boolean;
@@ -4529,6 +4576,8 @@ export type AppUpdateStatusSnapshot = {
     detail: string;
     error: string | null;
     release: AppUpdateReleaseSnapshot | null;
+    /**  本次检查实际使用的源（没有发行版信息时为 `null`）。 */
+    source: AppUpdateSource | null;
     shouldNotify: boolean;
 };
 
@@ -6737,6 +6786,23 @@ export type FriendNetworkMetUserOutput = {
     joinCount: number;
     /**  最近一次同房的 ISO-8601 时间戳。 */
     lastSeen: string;
+};
+
+/**  一次好友序号修复的结果（命令返回值，前端要拿到它渲染结果提示）。 */
+export type FriendNumberRepairOutput = {
+    /**  名册总行数。 */
+    total: number;
+    /**
+     *  落在官方好友序 `1..=N` 段里的行数（=N，通常等于好友总数）。
+     *  这是「官方序号段的行数」，不是改动行数。
+     */
+    renumbered: number;
+    /**  不在官方好友序里、保留并接在 N 之后的行数。 */
+    appended: number;
+    /**  序号真正被调整的行数：前端「调整了 N 位」应显示这个值。 */
+    changed: number;
+    /**  本次拿到的官方好友序长度（`currentUser.friends` 的条目数）。 */
+    orderedCount: number;
 };
 
 export type FriendProfileBulkLoadStatus =

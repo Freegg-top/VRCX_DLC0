@@ -35,6 +35,7 @@ vi.mock('@/state/dlcxSettingsStore', () => ({
 
 vi.mock('@/lib/dateTime', () => ({
     formatDateTime: () => 'formatted date',
+    formatDateFilter: () => 'formatted long date',
     formatRelativeTime: (value: unknown) => (value ? 'relative date' : '')
 }));
 
@@ -46,9 +47,10 @@ function renderPanel(overrides: { isCurrentUser?: boolean } = {}) {
             friendedAt={undefined}
             relationshipHistory={[]}
             isCurrentUser={overrides.isCurrentUser ?? false}
-            isFriend={false}
+            isOnline={false}
             lastSeen={undefined}
-            presenceActivityAt={undefined}
+            offlineDurationMs={0}
+            onlineDurationMs={0}
             profile={{ id: 'usr_target' }}
             userTimeSpent={0}
             userJoinCount={0}

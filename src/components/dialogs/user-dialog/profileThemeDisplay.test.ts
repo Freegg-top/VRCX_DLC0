@@ -4,7 +4,7 @@ import {
     DEFAULT_PROFILE_BACKGROUND_OPACITY,
     normalizeProfileBackgroundOpacity,
     PROFILE_THEME_DISPLAY_CONFIG_KEYS,
-    resolveProfileBackgroundScrimScale
+    resolveProfileBackgroundOverlayAlpha
 } from './profileThemeDisplay';
 
 describe('profileThemeDisplay', () => {
@@ -25,10 +25,14 @@ describe('profileThemeDisplay', () => {
         );
     });
 
-    it('maps the opacity to the scrim scale', () => {
-        expect(resolveProfileBackgroundScrimScale(0.5)).toBe(1);
-        expect(resolveProfileBackgroundScrimScale(1)).toBe(0);
-        expect(resolveProfileBackgroundScrimScale(0)).toBe(2);
-        expect(resolveProfileBackgroundScrimScale(0.75)).toBeCloseTo(0.5, 5);
+    it('maps the opacity to the legacy overlay alpha', () => {
+        // 旧版：遮罩 alpha = 1 - 不透明度；1 = 完全透出，0 = 完全被盖住。
+        expect(resolveProfileBackgroundOverlayAlpha(0.5)).toBe(0.5);
+        expect(resolveProfileBackgroundOverlayAlpha(1)).toBe(0);
+        expect(resolveProfileBackgroundOverlayAlpha(0)).toBe(1);
+        expect(resolveProfileBackgroundOverlayAlpha(0.75)).toBeCloseTo(0.25, 5);
+        // 越界值先被夹到 [0, 1]，alpha 始终落在 [0, 1]。
+        expect(resolveProfileBackgroundOverlayAlpha(5)).toBe(0);
+        expect(resolveProfileBackgroundOverlayAlpha(-3)).toBe(1);
     });
 });

@@ -63,12 +63,24 @@ pub fn init_tls_crypto_provider() {
 
 // 桌面只给 `tauri-plugin-updater` 用；移动端第 1 波做 APK 更新校验时也会用
 // （见 `mobile::updater`），所以函数本身保留在两套目标里，只是移动端暂未引用。
+//
+// 编译期没有配置公钥时必须返回 `None`：`tauri-plugin-updater` 在没被显式覆盖时
+// 会用 `tauri.conf.json` 的 `plugins.updater.pubkey`，而以前退回的占位串会让
+// base64 解码在安装校验时失败（`Invalid symbol 95, offset 5`）。
 #[cfg_attr(mobile, allow(dead_code))]
-pub fn updater_public_key() -> String {
-    match option_env!("TAURI_UPDATER_PUBLIC_KEY") {
-        Some(value) if !value.trim().is_empty() => value.to_string(),
-        _ => "TAURI_UPDATER_PUBLIC_KEY_NOT_CONFIGURED".to_string(),
+pub fn updater_public_key() -> Option<String> {
+    configured_updater_public_key(option_env!("TAURI_UPDATER_PUBLIC_KEY"))
+}
+
+/// 历史占位串：曾经被当作公钥传给更新器插件，现在一律视为「未配置」。
+const UPDATER_PUBLIC_KEY_PLACEHOLDER: &str = "TAURI_UPDATER_PUBLIC_KEY_NOT_CONFIGURED";
+
+fn configured_updater_public_key(raw: Option<&str>) -> Option<String> {
+    let value = raw?.trim();
+    if value.is_empty() || value == UPDATER_PUBLIC_KEY_PLACEHOLDER {
+        return None;
     }
+    Some(value.to_string())
 }
 
 pub fn app_update_build_label() -> String {
@@ -91,8 +103,37 @@ pub fn app_update_check_disabled() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::should_capture_gui_error;
+    use super::{configured_updater_public_key, should_capture_gui_error};
     use tracing::Level;
+
+    #[test]
+    fn a_missing_updater_public_key_falls_back_to_the_plugin_configuration() {
+        assert_eq!(configured_updater_public_key(None), None);
+        assert_eq!(configured_updater_public_key(Some("")), None);
+        assert_eq!(configured_updater_public_key(Some("   \n\t")), None);
+        // 旧占位串绝不能再被当成公钥（那正是安装校验失败的根因）。
+        assert_eq!(
+            configured_updater_public_key(Some("TAURI_UPDATER_PUBLIC_KEY_NOT_CONFIGURED")),
+            None
+        );
+        assert_eq!(
+            configured_updater_public_key(Some("  TAURI_UPDATER_PUBLIC_KEY_NOT_CONFIGURED  ")),
+            None
+        );
+    }
+
+    #[test]
+    fn a_configured_updater_public_key_is_trimmed_and_returned() {
+        let key = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERFNTJGOEE3N0RGMkQyOTEK";
+        assert_eq!(
+            configured_updater_public_key(Some(key)).as_deref(),
+            Some(key)
+        );
+        assert_eq!(
+            configured_updater_public_key(Some(&format!(" {key} "))).as_deref(),
+            Some(key)
+        );
+    }
 
     #[test]
     fn gui_error_log_captures_only_own_error_targets() {

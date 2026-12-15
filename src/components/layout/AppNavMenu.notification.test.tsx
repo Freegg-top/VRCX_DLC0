@@ -20,7 +20,6 @@ const mocks = vi.hoisted(() => {
         notificationLayout: 'notification-center',
         simpleMode: false,
         showNewDashboardButton: false,
-        navPeekOnHover: false,
         friendLogNotificationDot: true
     };
     const createStoreMock = (state: Record<string, unknown>) => {

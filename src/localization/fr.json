@@ -922,8 +922,8 @@
         "charts": "Graphiques",
         "tools": "Outils",
         "settings": "Paramètres",
-        "expand_nav": "Déployer la navigation",
-        "collapse_nav": "Réduire la navigation",
+        "expand_menu": "Agrandir le menu",
+        "collapse_menu": "Réduire le menu",
         "toggle_theme": "Changer le thème",
         "explore_instances": "Explore Instances"
     },
@@ -2145,7 +2145,8 @@
                     "sanction": "Sanction de modération"
                 },
                 "instance": {
-                    "closed": "Instance fermée"
+                    "closed": "Instance fermée",
+                    "announcement": "Annonce d'instance"
                 },
                 "badge": {
                     "earned": "Badge reçu"
@@ -2173,6 +2174,9 @@
                 "votetokick": "Vote pour expulser",
                 "twitchdrop": {
                     "fulfilled": "Drop twitch reçu"
+                },
+                "hypetrain": {
+                    "reward": "Récompense Hype Train"
                 }
             },
             "description": {
@@ -2866,6 +2870,23 @@
                     "keep_up_to_date": "Maintenir les biographies d'amis à jour",
                     "description": "Récupère périodiquement les biographies publiques des amis et affiche les changements dans le flux. Les mises à jour peuvent être retardées et certaines modifications non comptabilisées."
                 },
+                "friend_number_repair": {
+                    "header": "Numéros d'amis",
+                    "label": "Renuméroter selon l'ordre officiel des amis",
+                    "description": "Réécrit les numéros d'amis de ce compte pour suivre l'ordre officiel des amis de VRChat.",
+                    "target_account": "S'applique à : {account}",
+                    "focus_account_hint": "Ciblez d'abord un compte.",
+                    "no_account_hint": "Connectez-vous d'abord à un compte.",
+                    "button": "Renuméroter",
+                    "running": "Renumérotation…",
+                    "confirm_title": "Renuméroter les amis selon l'ordre officiel ?",
+                    "confirm_description": "Les numéros d'amis de {account} seront réordonnés selon l'ordre officiel des amis de VRChat ; les numéros existants changeront. Aucun ami n'est supprimé.",
+                    "success": "{total} amis au total, {changed} renumérotés.",
+                    "refresh_hint": "Les numéros ont été réordonnés. La liste d'amis les affichera après son actualisation.",
+                    "failed": "Échec de la renumérotation : {error}",
+                    "failed_unknown": "Erreur inconnue",
+                    "unavailable": "Cette version ne prend pas encore en charge la renumérotation."
+                },
                 "hidden_feed": {
                     "header": "Amis masqués du flux",
                     "description": "Masque les utilisateurs sélectionnés du flux sans supprimer les données enregistrées.",
@@ -3052,8 +3073,6 @@
                     "background_mode_delay": "Délai avant le passage en arrière-plan",
                     "background_mode_delay_description": "Patientez avant de passer en arrière-plan - Réouvrir avant le délais relance le processus.",
                     "background_mode_delay_button": "Définir le délai en minutes",
-                    "auto_install_updates_on_startup": "Mise à jour automatique au démarrage",
-                    "auto_install_updates_on_startup_description": "Télécharge automatiquement les mises à jour et les installe au démarrage.",
                     "check_for_updates_and_update": "Rechercher et installer les mises à jour",
                     "update_check_disabled": "Désactivé",
                     "update_check_disabled_build_description": "La recherche de mises à jour est désactivée dans cette version spéciale. Utilisez votre gestionnaire de paquets ou contactez le responsable de la maintenance pour mettre à jour VRCX_DLC0.",
@@ -3063,7 +3082,10 @@
                     "gpu_acceleration_restart_required": "Saved, but not applied to the current window yet. Restart VRCX_DLC0 to apply it.",
                     "gpu_acceleration_unsupported": "Only available on Windows (WebView2).",
                     "disable_vr_overlay_gpu_acceleration": "Disable VR Overlay GPU Acceleration",
-                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect."
+                    "vr_overlay_gpu_acceleration_unsupported": "The VR overlay uses software rendering, so this switch is kept only for legacy settings and has no effect.",
+                    "check_for_updates": "Rechercher des mises à jour",
+                    "check_for_updates_description": "Ouvre la boîte de dialogue de mise à jour pour vérifier la nouvelle version et la télécharger manuellement.",
+                    "update_source_description": "Emplacement de téléchargement des paquets de mise à jour. La source n'est pas changée automatiquement après un échec."
                 },
                 "favorites": {
                     "header": "Filtre des groupes favoris",
@@ -3155,7 +3177,11 @@
                     "sort_instance_users_by": "Sort Users in Instance by",
                     "sort_instance_users_by_description": "Sort instance and in-room players alphabetically; when disabled they keep the order they joined.",
                     "sort_instance_users_by_time": "Time in Instance",
-                    "sort_instance_users_by_alphabet": "Name"
+                    "sort_instance_users_by_alphabet": "Name",
+                    "vrc_profile_backgrounds": "Arrière-plans de profil VRChat",
+                    "vrc_profile_backgrounds_description": "Afficher les arrière-plans de profil dans la fenêtre utilisateur, p. ex. dégradé de couleurs ou arrière-plan VRC+.",
+                    "vrc_profile_backgrounds_opacity": "Opacité de l'arrière-plan du profil",
+                    "vrc_profile_backgrounds_opacity_description": "Des valeurs plus élevées affecteront la lisibilité du texte."
                 },
                 "display": {
                     "header": "Affichage"
@@ -4625,10 +4651,9 @@
             },
             "info": {
                 "header": "Infos",
-                "current_status": "Statut actuel",
-                "profile_details": "Détails du profil",
-                "notes_memo": "Note et note locale",
-                "activity_summary": "Résumé d'activité",
+                "current_instance": "Instance actuelle",
+                "vrcx_info": "Infos VRCX",
+                "vrcx_info_tooltip": "Les informations VRCX peuvent être inexactes",
                 "launch_invite_tooltip": "Lancer / inviter",
                 "self_invite_tooltip": "S'inviter",
                 "refresh_instance_info": "Actualiser les informations sur l'instance",
@@ -4636,6 +4661,7 @@
                 "note": "Note",
                 "memo": "Note locale",
                 "avatar_info": "Informations de l'avatar",
+                "icon_hides_avatar": "Avatar info is inferred from the profile background (avatar cover) or the profile icon; if neither is an avatar image (e.g. a custom photo) it cannot be shown. Avatar changes in the feed follow the same mechanism",
                 "unknown_avatar": "Avatar inconnu",
                 "represented_group": "Groupe représenté",
                 "bio": "Bio",
@@ -4643,12 +4669,16 @@
                 "show_original_bio": "Afficher l'originel",
                 "open_bio_link": "Ouvrir {link}",
                 "last_seen": "Ensemble (date)",
+                "online_for": "En ligne depuis",
+                "offline_for": "Hors ligne depuis",
                 "join_count": "Ensemble (nombre)",
+                "open_previous_instance": "Ouvrir les instances précédentes",
                 "time_together": "Ensemble (temps)",
                 "play_time": "Temps de jeu",
                 "vrc_credits": "Crédits VRChat",
                 "estimated_online_for": "En ligne depuis environ {duration}",
                 "last_activity": "Dernière activité",
+                "last_login": "Dernière connexion",
                 "date_joined": "Date d'inscription",
                 "friended": "Amis depuis",
                 "unfriended": "Retiré des amis depuis",
@@ -6612,6 +6642,28 @@
                 "download_stable": "Télécharger la dernière version stable",
                 "download_beta": "Télécharger la dernière version beta",
                 "no_release": "Aucune version disponible dans ce canal."
+            },
+            "up_to_date": "Vous êtes à jour",
+            "new_version_available": "Une nouvelle version est disponible",
+            "download": "Télécharger",
+            "retry": "Réessayer",
+            "retry_with_github_source": "Réessayer avec la source GitHub",
+            "retry_with_s3_source": "Réessayer avec la source du site",
+            "verifying_files": "Vérification des fichiers...",
+            "source": {
+                "label": "Source de téléchargement",
+                "s3": "Source du site (accès direct en Chine, environ 5 minutes)",
+                "s3_no_eta": "Source du site (accès direct en Chine)",
+                "s3_eta": "Source du site (accès direct en Chine, {eta})",
+                "github": "Source GitHub (proxy requis, plus rapide)",
+                "github_no_eta": "Source GitHub (proxy requis, plus rapide)",
+                "github_eta": "Source GitHub (proxy requis, plus rapide, {eta})",
+                "actual": "Source réelle : {value}"
+            },
+            "eta": {
+                "minutes": "environ {count} minutes",
+                "under_minute": "moins d'une minute",
+                "hours": "environ {count} heures"
             }
         },
         "change_log": {
@@ -6625,7 +6677,8 @@
             "empty": "Aucun journal des modifications n'est disponible pour cette version.",
             "toast_title": "Mis à jour vers {value}",
             "toast_description": "Découvrez les nouveautés de cette version.",
-            "view_changes": "Voir les modifications"
+            "view_changes": "Voir les modifications",
+            "download_update": "Télécharger la mise à jour"
         },
         "open_source": {
             "header": "Mentions relatives aux logiciels libres",
@@ -6890,9 +6943,7 @@
             "delete_failed": "Failed to delete profile theme",
             "display": {
                 "header": "Display",
-                "themes": "Show VRC+ profile themes",
-                "background_opacity": "Profile background opacity",
-                "background_opacity_description": "1 shows the profile background fully, 0 hides it behind the card."
+                "themes": "Show VRC+ profile themes"
             }
         },
         "free_store_item_dialog": {
@@ -7027,7 +7078,9 @@
             "no_downloadable_releases_found": "Aucune version téléchargeable trouvée.",
             "no_releases_found": "Aucune version trouvée.",
             "failed_to_load_update_releases": "Échec du chargement des versions de mise à jour.",
-            "installing_update": "Installation de la mise à jour."
+            "installing_update": "Installation de la mise à jour.",
+            "failed_download": "Échec du téléchargement de la mise à jour",
+            "failed_cancel_download": "Échec de l'annulation du téléchargement"
         },
         "badge": {
             "updated": "Badge mis à jour"

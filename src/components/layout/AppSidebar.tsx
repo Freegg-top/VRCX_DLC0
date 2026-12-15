@@ -21,7 +21,6 @@ import {
     useDelayedNavMenuCollapsed,
     useSidebarInstantTransition
 } from './navMenuCollapse';
-import { useNavHoverPeek } from './useNavHoverPeek';
 
 function NavSidebarShortcut({
     onDesktopToggle
@@ -51,11 +50,8 @@ export function AppSidebar({
     const reducedMotionAndBlur = usePreferencesStore(
         (state) => state.reducedMotionAndBlur
     );
-    const navPeekOnHover = usePreferencesStore((state) => state.navPeekOnHover);
-    const navPeek = useNavHoverPeek(
-        navPeekOnHover && !sidebarOpen && !sidebarWindowMode
-    );
-    const navVisuallyOpen = sidebarOpen || navPeek.peeking;
+    // 折叠态就是一条 48px 的图标条（老版行为）：不再有「悬停临时展开 / 固定」
+    // （navPeekOnHover）这条路径，折叠后只能靠 Ctrl/⌘+B 或底部按钮再展开。
     const resizeCleanupRef = useRef<(() => void) | null>(null);
     const keyboardSidebarToggleCleanupRef = useRef<(() => void) | null>(null);
     const [
@@ -69,7 +65,7 @@ export function AppSidebar({
         reducedMotionAndBlur
     );
     const navMenuCollapsed = useDelayedNavMenuCollapsed(
-        navVisuallyOpen,
+        sidebarOpen,
         instantSidebarTransition
     );
 
@@ -81,10 +77,10 @@ export function AppSidebar({
     }, []);
 
     useEffect(() => {
-        if (!navVisuallyOpen) {
+        if (!sidebarOpen) {
             resizeCleanupRef.current?.();
         }
-    }, [navVisuallyOpen]);
+    }, [sidebarOpen]);
 
     useEffect(() => {
         if (keyboardSidebarToggleTargetOpen === null) {
@@ -113,7 +109,7 @@ export function AppSidebar({
     }
 
     function startNavResize(event: React.PointerEvent<HTMLDivElement>) {
-        if (!navVisuallyOpen) {
+        if (!sidebarOpen) {
             return;
         }
 
@@ -130,7 +126,6 @@ export function AppSidebar({
         const previousCursor = document.body.style.cursor;
         document.body.style.userSelect = 'none';
         document.body.style.cursor = 'col-resize';
-        navPeek.setResizing(true);
         let cleanedUp = false;
         let latestWidth = normalizeNavWidth(event.clientX);
 
@@ -165,7 +160,6 @@ export function AppSidebar({
                 return;
             }
             cleanedUp = true;
-            navPeek.setResizing(false);
             document.body.style.userSelect = previousUserSelect;
             document.body.style.cursor = previousCursor;
             window.removeEventListener('pointermove', handleMove);
@@ -200,7 +194,6 @@ export function AppSidebar({
             className="vrcx-0-sidebar-layout relative h-full min-h-0 w-full overflow-hidden"
             style={{ '--sidebar-width': `${navWidth}px` }}
             instantSidebarTransition={instantSidebarTransition}
-            peek={navPeek.peeking}
             onOpenChange={(open) => {
                 if (sidebarWindowMode) {
                     return;
@@ -221,13 +214,11 @@ export function AppSidebar({
                     collapsible="icon"
                     data-vrcx-0-surface="sidebar"
                     className="absolute h-auto"
-                    ref={navPeek.containerRef}
-                    {...navPeek.containerProps}
                 >
                     <AppNavMenu isCollapsed={navMenuCollapsed} />
                 </Sidebar>
             )}
-            {!sidebarWindowMode && navVisuallyOpen ? (
+            {!sidebarWindowMode && sidebarOpen ? (
                 <div
                     data-vrcx-0-resize="nav"
                     className="absolute top-0 bottom-0 z-30 w-(--vrcx-0-main-content-gutter) cursor-ew-resize bg-transparent select-none"

@@ -1014,3 +1014,102 @@ fn an_avatar_wear_checkpoint_that_was_not_stored_is_counted_again_by_the_next_on
         failed.ended_at_ms - failed.time_spent
     );
 }
+
+fn received_at_ms(value: &str) -> i64 {
+    chrono::DateTime::parse_from_rfc3339(value)
+        .expect("rfc3339 timestamp")
+        .timestamp_millis()
+}
+
+#[test]
+fn current_user_online_since_starts_at_the_first_confirmed_online_and_stays() {
+    let runtime = RealtimeCurrentUserRuntime::new();
+    runtime.set_snapshot(
+        "usr_self".into(),
+        7,
+        json!({ "id": "usr_self", "last_platform": "standalonewindows" }),
+    );
+    let first_online_at = received_at_ms("2026-05-15T00:00:00Z");
+
+    let first = runtime
+        .apply_ws_message(
+            7,
+            &current_user_location_message("wrld_a:1", "", "2026-05-15T00:00:00Z"),
+            game_not_running(false),
+        )
+        .expect("first online output");
+    assert_eq!(presence_of(&first)["onlineSinceMs"], json!(first_online_at));
+    assert_eq!(
+        first.snapshot["$presence"]["onlineSinceMs"],
+        json!(first_online_at)
+    );
+
+    // 换位置（同一段在线会话）不改起点。
+    let moved = runtime
+        .apply_ws_message(
+            7,
+            &current_user_location_message("wrld_b:2", "", "2026-05-15T00:05:00Z"),
+            game_not_running(false),
+        )
+        .expect("location move output");
+    assert_eq!(presence_of(&moved)["onlineSinceMs"], json!(first_online_at));
+
+    // 本地游戏接管 / 回到远端都不丢这段会话。
+    let local = runtime
+        .refresh_local_presence(7, game_running_at("wrld_c:3", "Local"))
+        .expect("local game output");
+    assert_eq!(presence_of(&local)["onlineSinceMs"], json!(first_online_at));
+    let remote = runtime
+        .refresh_local_presence(7, game_not_running(true))
+        .expect("back to remote output");
+    assert_eq!(
+        presence_of(&remote)["onlineSinceMs"],
+        json!(first_online_at)
+    );
+}
+
+#[test]
+fn current_user_online_since_resets_after_confirming_offline() {
+    let runtime = RealtimeCurrentUserRuntime::new();
+    runtime.set_snapshot(
+        "usr_self".into(),
+        7,
+        json!({ "id": "usr_self", "last_platform": "standalonewindows" }),
+    );
+    let first = runtime
+        .apply_ws_message(
+            7,
+            &current_user_location_message("wrld_a:1", "", "2026-05-15T00:00:00Z"),
+            game_not_running(false),
+        )
+        .expect("first online output");
+    assert_eq!(
+        presence_of(&first)["onlineSinceMs"],
+        json!(received_at_ms("2026-05-15T00:00:00Z"))
+    );
+
+    let confirmed_offline = runtime
+        .apply_refreshed_snapshot_if_sequence(
+            7,
+            runtime.snapshot_sequence(7).expect("sequence"),
+            json!({ "id": "usr_self" }),
+            json!({ "location": "offline" }),
+            game_not_running(false),
+        )
+        .expect("refreshed output");
+    assert_eq!(presence_of(&confirmed_offline)["kind"], "active");
+    assert!(presence_of(&confirmed_offline)["onlineSinceMs"].is_null());
+
+    // 再次上线是新的一段会话，起点从这次确认在线重新记。
+    let second = runtime
+        .apply_ws_message(
+            7,
+            &current_user_location_message("wrld_a:1", "", "2026-05-15T01:00:00Z"),
+            game_not_running(false),
+        )
+        .expect("second online output");
+    assert_eq!(
+        presence_of(&second)["onlineSinceMs"],
+        json!(received_at_ms("2026-05-15T01:00:00Z"))
+    );
+}

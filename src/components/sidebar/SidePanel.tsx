@@ -1,5 +1,6 @@
 import {
     EyeOffIcon,
+    RefreshCwIcon,
     SearchIcon,
     SlidersHorizontalIcon,
     XIcon
@@ -43,6 +44,7 @@ import {
     InputGroupButton,
     InputGroupInput
 } from '@/ui/shadcn/input-group';
+import { Spinner } from '@/ui/shadcn/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/shadcn/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/shadcn/tooltip';
 
@@ -634,6 +636,33 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                                 );
                             })}
                         </TabsList>
+                        {/* 「刷新好友列表」：老版在右栏顶部搜索行右侧（[刷新][铃铛][设置]）。
+                            我们没有那条搜索行，rail 又是 40px 竖排（两颗 icon-sm 并排放不下），
+                            所以按老版的先后顺序紧贴在「配置页签」按钮上方。
+                            行为完全走下面的 refreshFriends()：冷却提示 / 无账号提示 / 成功失败
+                            toast 都是它自己的逻辑，这里只管图标与刷新中的禁用态。 */}
+                        <HintTooltip
+                            label={t('side_panel.refresh_tooltip')}
+                            side="left"
+                        >
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                className="text-muted-foreground shrink-0 rounded-full"
+                                aria-label={t('side_panel.refresh_tooltip')}
+                                disabled={isRefreshing}
+                                onClick={() => {
+                                    refreshFriends();
+                                }}
+                            >
+                                {isRefreshing ? (
+                                    <Spinner data-icon="icon" />
+                                ) : (
+                                    <RefreshCwIcon data-icon="icon" />
+                                )}
+                            </Button>
+                        </HintTooltip>
                         {simpleMode ? null : (
                             <HintTooltip
                                 label={t(

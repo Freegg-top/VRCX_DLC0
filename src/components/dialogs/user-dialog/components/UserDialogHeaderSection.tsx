@@ -22,7 +22,6 @@ import { useTranslation } from 'react-i18next';
 import { useLanguageNames } from '@/components/language/useLanguageNames';
 import { UserStatusDot } from '@/components/UserStatusDot';
 import type { UserBadgeRecord } from '@/domain/entities/user';
-import { formatDateTime } from '@/lib/dateTime';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
 import { cn } from '@/lib/utils';
 import type { RecentActionType } from '@/services/recentActionService';
@@ -42,7 +41,6 @@ import {
     EntityOverviewCard
 } from '../../EntityDialogScaffold';
 import { resolveProfileThemeColors } from '../profileThemeColors';
-import { resolveProfileBackgroundScrimScale } from '../profileThemeDisplay';
 import { useProfileThemeDisplayPreferences } from '../useProfileThemeDisplayPreferences';
 import type {
     resolveFriendRequestState,
@@ -50,8 +48,6 @@ import type {
 } from '../userDialogContentHelpers';
 import {
     normalizeProfileAppearanceColor,
-    resolveProfileGradientScrimAlpha,
-    resolveUserDialogBackgroundTextureUrl,
     resolveProfileDecorationAssetUrls,
     type UserDialogProfileAppearance,
     type UserDialogProfileAppearanceVisibility
@@ -67,6 +63,7 @@ import type {
     ExtendedModerationState,
     ModerationState
 } from '../useUserDialogModerationState';
+import { useUserDialogProfileBackground } from '../useUserDialogProfileBackground';
 import type { UserDialogProfileRecord } from '../useUserDialogProfileResource';
 import type {
     AvatarOverrideType,
@@ -145,60 +142,6 @@ function linearGradientStyle(
     return {
         backgroundImage: `linear-gradient(${angle}deg, ${start}, ${end})`
     };
-}
-
-function resolveProfileBackgroundStyle(
-    profile: UserDialogProfileRecord,
-    isDarkTheme: boolean,
-    scrimScale = 1
-): CSSProperties | undefined {
-    if (profile.backgroundType === 'gradient') {
-        const start = normalizeProfileAppearanceColor(
-            profile.backgroundGradientTop
-        );
-        const end = normalizeProfileAppearanceColor(
-            profile.backgroundGradientBottom
-        );
-        if (!start || !end) {
-            return undefined;
-        }
-        const gradient = `linear-gradient(180deg, ${start}, ${end})`;
-        const scrimPercent = Math.min(
-            100,
-            Math.round(
-                resolveProfileGradientScrimAlpha(start, end, isDarkTheme) *
-                    scrimScale *
-                    100
-            )
-        );
-        if (!scrimPercent) {
-            return { backgroundImage: gradient };
-        }
-        const overlay = `color-mix(in oklch, var(--card) ${scrimPercent}%, transparent)`;
-        return {
-            backgroundImage: `linear-gradient(${overlay}, ${overlay}), ${gradient}`
-        };
-    }
-    if (profile.backgroundType === 'texture') {
-        const url = resolveUserDialogBackgroundTextureUrl(profile);
-        if (url) {
-            const overlay = `color-mix(in oklch, var(--card) ${Math.min(
-                100,
-                Math.round(55 * scrimScale)
-            )}%, transparent)`;
-            const lowerOverlay = `color-mix(in oklch, var(--card) ${Math.min(
-                100,
-                Math.round(82 * scrimScale)
-            )}%, transparent)`;
-            return {
-                backgroundImage: `linear-gradient(${overlay} 0, ${overlay} 20rem, ${lowerOverlay} 34rem), url("${url}")`,
-                backgroundPosition: 'top center',
-                backgroundRepeat: 'no-repeat',
-                backgroundSize: 'cover'
-            };
-        }
-    }
-    return undefined;
 }
 
 export interface UserHeaderModel {
@@ -371,81 +314,39 @@ function HeaderPreferenceRow({
     );
 }
 
-function compactUserId(userId: string) {
-    if (!userId || userId.length <= 18) {
-        return userId || '';
-    }
-    return `${userId.slice(0, 12)}\u2026${userId.slice(-4)}`;
-}
-
-function compactUrl(url: string) {
-    if (!url) {
-        return '';
-    }
-
-    const displayUrl = url.replace(/^https?:\/\//, '');
-    if (displayUrl.length <= 18) {
-        return displayUrl;
-    }
-
-    return `${displayUrl.slice(0, 12)}\u2026${displayUrl.slice(-4)}`;
-}
-
 function UserDialogHeaderFacts({
     factsModel: model,
     factsCommands: commands
 }: {
     factsModel: Pick<
         UserHeaderModel,
-        | 'actionStatus'
-        | 'bioLinks'
-        | 'isCurrentUser'
-        | 'profile'
-        | 'username'
-        | 'userUrl'
+        'actionStatus' | 'bioLinks' | 'isCurrentUser' | 'profile' | 'username'
     >;
     factsCommands: Pick<
         UserHeaderCommands,
-        | 'onCopyUserId'
         | 'onCopyUsername'
-        | 'onCopyUserUrl'
         | 'onCopyLink'
         | 'onOpenLink'
         | 'onOpenDiscordProfile'
-        | 'onOpenUserUrl'
         | 'onToggleSelfAvatarCopying'
         | 'onToggleSelfBooping'
         | 'onToggleSelfDiscordConnections'
         | 'onToggleSelfSharedConnections'
     >;
 }) {
-    const { i18n, t } = useTranslation();
+    const { t } = useTranslation();
     const {
         actionStatus = 'idle',
         bioLinks,
         isCurrentUser,
         profile = {},
-        username,
-        userUrl
+        username
     } = model;
-    const dateJoined = profile.date_joined
-        ? formatDateTime(
-              profile.date_joined,
-              { dateStyle: 'medium' },
-              {
-                  appLocale: i18n.resolvedLanguage || i18n.language,
-                  fallback: ''
-              }
-          )
-        : '';
     const {
-        onCopyUserId,
         onCopyUsername,
-        onCopyUserUrl,
         onCopyLink,
         onOpenLink,
         onOpenDiscordProfile,
-        onOpenUserUrl,
         onToggleSelfAvatarCopying,
         onToggleSelfBooping,
         onToggleSelfDiscordConnections,
@@ -498,45 +399,6 @@ function UserDialogHeaderFacts({
                     </EntityFactValue>
                 </EntityFactRow>
             ) : null}
-            {profile.id ? (
-                <EntityFactRow label={t('dialog.user.info.id')}>
-                    <EntityFactValue
-                        display={compactUserId(profile.id)}
-                        title={profile.id}
-                    >
-                        <EntityFactAction
-                            label={t('dialog.user.info.copy_id')}
-                            icon={CopyIcon}
-                            onClick={onCopyUserId}
-                        />
-                    </EntityFactValue>
-                </EntityFactRow>
-            ) : null}
-            {userUrl ? (
-                <EntityFactRow label={t('dialog.user.info.url')}>
-                    <EntityFactValue
-                        display={compactUrl(userUrl)}
-                        title={userUrl}
-                    >
-                        <EntityFactAction
-                            label={t('common.actions.open_link')}
-                            icon={ExternalLinkIcon}
-                            onClick={onOpenUserUrl}
-                        />
-                        <EntityFactAction
-                            label={t('dialog.user.info.copy_url')}
-                            icon={CopyIcon}
-                            onClick={onCopyUserUrl}
-                        />
-                    </EntityFactValue>
-                </EntityFactRow>
-            ) : null}
-            {dateJoined ? (
-                <EntityFactRow
-                    label={t('dialog.user.info.date_joined')}
-                    value={dateJoined}
-                />
-            ) : null}
             {discordId ? (
                 <EntityFactRow label="Discord">
                     <EntityFactValue
@@ -573,9 +435,8 @@ export function UserDialogHeaderSection({
     const { t } = useTranslation();
     const { languageName, languageDetail } = useLanguageNames();
     const resolvedThemeMode = useResolvedThemeMode();
-    // 机器级展示偏好：VRC+ 资料主题配色开关 + 资料背景透明度（旧版在「设置 → 界面」）。
-    const { displayThemes, backgroundOpacity } =
-        useProfileThemeDisplayPreferences();
+    // 机器级展示偏好：VRC+ 资料主题配色开关（旧版在「设置 → 界面」）。
+    const { displayThemes } = useProfileThemeDisplayPreferences();
     const isDarkTheme = resolvedThemeMode === 'dark';
     const {
         actionStatus = 'idle',
@@ -613,16 +474,13 @@ export function UserDialogHeaderSection({
         recentDialogShortcut,
         statusDotClassName,
         statusStateText,
-        username,
-        userUrl
+        username
     } = model;
     const {
         onAvatarOverride,
         onBoop,
         onCopyDisplayName,
-        onCopyUserId,
         onCopyUsername,
-        onCopyUserUrl,
         onCopyLink,
         onOpenLink,
         onEditMemo,
@@ -642,7 +500,6 @@ export function UserDialogHeaderSection({
         onOpenFallbackAvatar,
         onOpenImagePreview,
         onOpenUserIcon,
-        onOpenUserUrl,
         onRefresh,
         onReportUser,
         onShowVrchatAccount,
@@ -705,17 +562,13 @@ export function UserDialogHeaderSection({
         bioLinks,
         isCurrentUser,
         profile,
-        username,
-        userUrl
+        username
     };
     const factsCommands = {
-        onCopyUserId,
         onCopyUsername,
-        onCopyUserUrl,
         onCopyLink,
         onOpenLink,
         onOpenDiscordProfile,
-        onOpenUserUrl,
         onToggleSelfAvatarCopying,
         onToggleSelfBooping,
         onToggleSelfDiscordConnections,
@@ -730,13 +583,12 @@ export function UserDialogHeaderSection({
         : '';
     const hasProfileBadges = hasRenderableUserProfileBadges(profile);
     const isOwner = profile.id === OWNER_USER_ID;
-    const profileBackgroundStyle = appearanceVisibility.profileBackground
-        ? resolveProfileBackgroundStyle(
-              profile,
-              isDarkTheme,
-              resolveProfileBackgroundScrimScale(backgroundOpacity)
-          )
-        : undefined;
+    // 背景铺在整张资料页上（UserDialogTabbedView），这里只取同一份结果决定卡片底色
+    // （有背景 → 80% 卡片底色；无背景 → 组件默认的实底）。
+    const profileBackgroundStyle = useUserDialogProfileBackground(
+        profile,
+        appearanceVisibility.profileBackground
+    );
     // 旧版：displayVRCProfileThemes 关闭时完全不套用主题配色（保持默认外观）。
     const profileThemeColors = displayThemes
         ? resolveProfileThemeColors(profile, isDarkTheme)
@@ -789,10 +641,11 @@ export function UserDialogHeaderSection({
     const fallbackInitial = Array.from(copyableDisplayName)[0] ?? '';
     return (
         <EntityOverviewCard
-            style={profileBackgroundStyle}
             className={cn(
                 'relative isolate overflow-hidden',
-                profileBackgroundStyle && 'bg-transparent'
+                // 有背景时按老版 `--profile-card` 口径用 80% 卡片底色（与资料页其它卡片一致），
+                // 不用透明：资料头这几行文字直接压在背景上会读不清。
+                profileBackgroundStyle && 'bg-card/80'
             )}
             media={
                 <UserDialogHeaderMedia

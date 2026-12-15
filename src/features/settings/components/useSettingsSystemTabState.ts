@@ -28,7 +28,6 @@ export function useSettingsSystemTabState() {
             systemWindowFrame: state.systemWindowFrame,
             autoLoginDelayEnabled: state.autoLoginDelayEnabled,
             autoLoginDelaySeconds: state.autoLoginDelaySeconds,
-            autoInstallUpdatesOnStartup: state.autoInstallUpdatesOnStartup,
             showPostUpdateChangelogToast: state.showPostUpdateChangelogToast,
             backgroundModeEnabled: state.backgroundModeEnabled,
             backgroundModeDelayEnabled: state.backgroundModeDelayEnabled,
@@ -60,7 +59,6 @@ export function useSettingsSystemTabState() {
         systemWindowFrame: prefs.systemWindowFrame,
         autoLoginDelayEnabled: prefs.autoLoginDelayEnabled,
         autoLoginDelaySeconds: prefs.autoLoginDelaySeconds,
-        autoInstallUpdatesOnStartup: prefs.autoInstallUpdatesOnStartup,
         updateCheckDisabled: isUpdateCheckDisabledBuild(),
         showPostUpdateChangelogToast: prefs.showPostUpdateChangelogToast,
         backgroundModeEnabled: prefs.backgroundModeEnabled,
@@ -130,12 +128,9 @@ export function useSettingsSystemTabState() {
                 enabled
             );
         },
-        onAutoInstallUpdatesOnStartupChange: (enabled: boolean) => {
-            saveBoolPreference(
-                'autoInstallUpdatesOnStartup',
-                'autoInstallUpdatesOnStartup',
-                enabled
-            );
+        onCheckForUpdates: () => {
+            // 只打开更新对话框：检查由对话框自己做，下载由用户在里面确认。
+            setSystemHostOpen('updaterOpen', true);
         },
         onPostUpdateChangelogToastChange: (enabled: boolean) => {
             saveBoolPreference(

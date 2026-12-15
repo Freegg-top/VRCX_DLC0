@@ -1,12 +1,15 @@
 import {
-    BadgeCheckIcon,
     EyeIcon,
     EyeOffIcon,
+    IdCardIcon,
     PaletteIcon,
+    ShieldAlertIcon,
     ShieldCheckIcon,
+    ShieldQuestionIcon,
+    TagIcon,
     UserRoundCheckIcon
 } from 'lucide-react';
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FavoriteBadgeMenu } from '@/components/favorites/FavoriteActionMenu';
@@ -15,7 +18,9 @@ import type { UserBadgeRecord } from '@/domain/entities/user';
 import { cn } from '@/lib/utils';
 import { convertFileUrlToImageUrl } from '@/services/entityMediaService';
 import { isRecord } from '@/shared/utils/record';
+import { getTrustColor } from '@/shared/utils/trustColors';
 import { useFavoriteStore } from '@/state/favoriteStore';
+import { usePreferencesStore } from '@/state/preferencesStore';
 import { Badge } from '@/ui/shadcn/badge';
 import { Button } from '@/ui/shadcn/button';
 import {
@@ -91,6 +96,7 @@ export function UserDialogHeaderFlags({
     relationshipBadges: readonly UserRelationshipBadgeKey[];
 }) {
     const { t } = useTranslation();
+    const trustColor = usePreferencesStore((state) => state.trustColor);
     const customTag =
         typeof profile.$customTag === 'string' ? profile.$customTag : '';
     const customTagColour =
@@ -115,8 +121,13 @@ export function UserDialogHeaderFlags({
         return null;
     }
 
+    // 老版口径：捣乱者 / 疑似捣乱者走 x-tag-troll，管理员走 x-tag-vip，
+    // 两者都是设置里的信誉配色（默认 #782F2F / #FF2626），这里照抄。
+    const trollColor = getTrustColor({ $isTroll: true }, trustColor);
+    const vipColor = getTrustColor({ $isModerator: true }, trustColor);
+
     return (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
             <UserRelationshipBadges badges={relationshipBadges} />
             {showFavorite && profile.id ? (
                 <FavoriteBadgeMenu
@@ -127,42 +138,65 @@ export function UserDialogHeaderFlags({
                 />
             ) : null}
             {profile.$isTroll ? (
-                <Badge variant="destructive">
+                <span
+                    className="inline-flex min-w-0 cursor-default items-center gap-1"
+                    style={{ color: trollColor }}
+                >
+                    <ShieldAlertIcon
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0"
+                    />
                     {t(
                         'view.settings.appearance.user_colors.trust_levels.nuisance'
                     )}
-                </Badge>
+                </span>
             ) : null}
             {profile.$isProbableTroll ? (
-                <Badge variant="outline">
+                <span
+                    className="inline-flex min-w-0 cursor-default items-center gap-1"
+                    style={{ color: trollColor }}
+                >
+                    <ShieldQuestionIcon
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0"
+                    />
                     {t('view.favorite.avatars.almost_nuisance')}
-                </Badge>
+                </span>
             ) : null}
             {profile.$isModerator ? (
-                <Badge variant="secondary">
-                    <ShieldCheckIcon data-icon="inline-start" />
+                <span
+                    className="inline-flex min-w-0 cursor-default items-center gap-1"
+                    style={{ color: vipColor }}
+                >
+                    <ShieldCheckIcon
+                        aria-hidden="true"
+                        className="size-3.5 shrink-0"
+                    />
                     {t('dialog.user.label.moderator')}
-                </Badge>
+                </span>
             ) : null}
             {customTag ? (
-                <Badge
-                    variant="outline"
+                <span
+                    className={cn(
+                        'inline-flex min-w-0 cursor-default items-center gap-1',
+                        customTagColour ? '' : 'text-muted-foreground'
+                    )}
                     style={
-                        customTagColour
-                            ? {
-                                  color: customTagColour,
-                                  borderColor: customTagColour
-                              }
-                            : undefined
+                        customTagColour ? { color: customTagColour } : undefined
                     }
                 >
+                    <TagIcon aria-hidden="true" className="size-3.5 shrink-0" />
                     {customTag}
-                </Badge>
+                </span>
             ) : null}
         </div>
     );
 }
 
+/**
+ * 资料头属性排：VRCX-0 原样的「图标 + 文字」纯样式（无边框 / 无底色 / 无内边距），
+ * 只用字体颜色区分，图标走 currentColor 跟着文字走。每项都保留悬停提示。
+ */
 export function UserDialogHeaderAttributes({
     profile,
     friendNumber,
@@ -172,109 +206,122 @@ export function UserDialogHeaderAttributes({
     profile: UserDialogProfileRecord;
     friendNumber?: number | string;
     platform: UserHeaderModel['platform'];
-    PlatformIcon: ComponentType | null;
+    PlatformIcon: ComponentType<{ className?: string }> | null;
 }) {
     const { t } = useTranslation();
+    const trustColor = usePreferencesStore((state) => state.trustColor);
     const trustLevel =
         typeof profile.$trustLevel === 'string'
             ? profile.$trustLevel
             : 'Visitor';
-    const items: { key: string; hint: string; node: ReactNode }[] = [
-        {
-            key: 'trust',
-            hint: t('dialog.user.label.trust_level'),
-            node: (
-                <span className="flex min-w-0 items-center gap-2">
-                    <span className="flex size-4 shrink-0 items-center justify-center opacity-70 [&_svg]:size-3.5">
-                        <ShieldCheckIcon aria-hidden="true" />
-                    </span>
-                    <span className="min-w-0 truncate">{trustLevel}</span>
-                </span>
-            )
-        }
-    ];
-
-    if (profile.ageVerified && profile.ageVerificationStatus) {
-        items.push({
-            key: 'age-verified',
-            hint: t('dialog.user.label.age_verified'),
-            node: (
-                <span className="inline-flex shrink-0 items-center gap-1">
-                    <BadgeCheckIcon
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0"
-                    />
-                    {profile.ageVerificationStatus === '18+' ? '18+' : null}
-                </span>
-            )
-        });
-    }
-
-    if (profile.isEconomyCreator) {
-        items.push({
-            key: 'economy-creator',
-            hint: t('dialog.user.label.economy_creator_hint'),
-            node: (
-                <span className="inline-flex shrink-0 items-center gap-1">
-                    <PaletteIcon
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0"
-                    />
-                    {t('dialog.user.label.economy_creator')}
-                </span>
-            )
-        });
-    }
-
-    items.push({
-        key: 'platform',
-        hint: t('dialog.user.label.platform'),
-        node: (
-            <span className="inline-flex shrink-0 items-center gap-1 [&_svg]:size-3.5">
-                {PlatformIcon ? <PlatformIcon /> : null}
-                {platform.label}
-            </span>
-        )
-    });
-
-    if (friendNumber) {
-        items.push({
-            key: 'friend-number',
-            hint: t('dialog.user.label.friend_number'),
-            node: (
-                <span className="inline-flex shrink-0 items-center gap-1">
-                    <UserRoundCheckIcon
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0"
-                    />
-                    {`#${friendNumber}`}
-                </span>
-            )
-        });
-    }
+    // 信誉等级颜色走用户设置里的信誉配色（好友侧栏 / 悬停卡同一套）。
+    const trustBadgeColor = getTrustColor(profile, trustColor);
+    const platformClassName =
+        platform.label === 'PC'
+            ? 'text-platform-pc'
+            : platform.label === 'Android'
+              ? 'text-platform-quest'
+              : platform.label === 'iOS'
+                ? 'text-platform-ios'
+                : 'text-muted-foreground';
 
     return (
         <>
-            {items.map((item, index) => (
-                <span
-                    key={item.key}
-                    className="inline-flex min-w-0 items-center"
-                >
-                    <Tooltip>
-                        <TooltipTrigger
-                            render={
-                                <span className="inline-flex min-w-0 cursor-default items-center">
-                                    {item.node}
-                                </span>
-                            }
-                        />
-                        <TooltipContent>{item.hint}</TooltipContent>
-                    </Tooltip>
-                    {index < items.length - 1 ? (
-                        <span className="mx-1 opacity-50">·</span>
-                    ) : null}
-                </span>
-            ))}
+            <Tooltip>
+                <TooltipTrigger
+                    render={
+                        <span
+                            className="inline-flex min-w-0 cursor-default items-center gap-1"
+                            style={{ color: trustBadgeColor }}
+                        >
+                            <ShieldCheckIcon
+                                aria-hidden="true"
+                                className="size-3.5 shrink-0"
+                            />
+                            {trustLevel}
+                        </span>
+                    }
+                />
+                <TooltipContent>
+                    {t('dialog.user.label.trust_level')}
+                </TooltipContent>
+            </Tooltip>
+            {profile.ageVerified && profile.ageVerificationStatus ? (
+                <Tooltip>
+                    <TooltipTrigger
+                        render={
+                            <span className="inline-flex min-w-0 cursor-default items-center gap-1 text-[#3b82f6]">
+                                <IdCardIcon
+                                    aria-hidden="true"
+                                    className="size-3.5 shrink-0"
+                                />
+                                {profile.ageVerificationStatus === '18+'
+                                    ? '18+'
+                                    : null}
+                            </span>
+                        }
+                    />
+                    <TooltipContent>
+                        {t('dialog.user.label.age_verified')}
+                    </TooltipContent>
+                </Tooltip>
+            ) : null}
+            {profile.isEconomyCreator ? (
+                <Tooltip>
+                    <TooltipTrigger
+                        render={
+                            <span className="inline-flex min-w-0 cursor-default items-center gap-1 text-[#3b82f6]">
+                                <PaletteIcon
+                                    aria-hidden="true"
+                                    className="size-3.5 shrink-0"
+                                />
+                                {t('dialog.user.label.economy_creator')}
+                            </span>
+                        }
+                    />
+                    <TooltipContent>
+                        {t('dialog.user.label.economy_creator_hint')}
+                    </TooltipContent>
+                </Tooltip>
+            ) : null}
+            <Tooltip>
+                <TooltipTrigger
+                    render={
+                        <span
+                            className={cn(
+                                'inline-flex min-w-0 cursor-default items-center gap-1',
+                                platformClassName
+                            )}
+                        >
+                            {PlatformIcon ? (
+                                <PlatformIcon className="size-3.5 shrink-0" />
+                            ) : null}
+                            {platform.label}
+                        </span>
+                    }
+                />
+                <TooltipContent>
+                    {t('dialog.user.label.platform')}
+                </TooltipContent>
+            </Tooltip>
+            {friendNumber ? (
+                <Tooltip>
+                    <TooltipTrigger
+                        render={
+                            <span className="inline-flex min-w-0 cursor-default items-center gap-1 text-amber-400">
+                                <UserRoundCheckIcon
+                                    aria-hidden="true"
+                                    className="size-3.5 shrink-0"
+                                />
+                                {`#${friendNumber}`}
+                            </span>
+                        }
+                    />
+                    <TooltipContent>
+                        {t('dialog.user.label.friend_number')}
+                    </TooltipContent>
+                </Tooltip>
+            ) : null}
         </>
     );
 }
