@@ -145,6 +145,10 @@ export type UserProfileEntity = EntityRecord & {
     travelingToWorld?: string;
     themeId?: string;
     themes?: unknown[];
+    /** 公开档案（`profile/{userId}`）里 VRC+ 主题的三个颜色（不带 `#`）。 */
+    themeButtonColor?: string;
+    themeIconColor?: string;
+    themeSubtextColor?: string;
     trustLevel?: string;
     temporaryExpiryDate?: string | null;
     twoFactorAuthEnabled?: boolean;

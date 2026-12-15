@@ -124,6 +124,18 @@ impl RealtimeStore for PersistenceRealtimeStore {
         })
     }
 
+    fn friend_log_latest_friend_event_times(
+        &self,
+        user_id: &str,
+    ) -> crate::Result<std::collections::HashMap<String, String>> {
+        Ok(
+            vrcx_0_persistence::friends::friend_log_latest_friend_event_times(
+                &self.db,
+                user_id.to_string(),
+            )?,
+        )
+    }
+
     fn write_realtime_batch(
         &self,
         owner: &OwnerId,

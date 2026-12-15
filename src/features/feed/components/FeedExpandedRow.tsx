@@ -31,8 +31,10 @@ type FeedExpandedRowProps = {
 };
 
 function ExpandedRowShell({ children }: { children: ReactNode }) {
+    // 展开内容必须可选中：整个动态列表被右键菜单触发器（ContextMenuTrigger）套了
+    // `select-none`，`user-select` 会继承下来，不在这里显式打开就拖选不了。
     return (
-        <div className="animate-in fade-in border-border ml-2.5 border-l-2 py-3 pl-7 text-sm duration-150">
+        <div className="animate-in fade-in border-border ml-2.5 border-l-2 py-3 pl-7 text-sm duration-150 select-text">
             {children}
         </div>
     );
@@ -223,19 +225,20 @@ function FeedExpandedRow({
     }
 
     if (row?.type === 'Status') {
+        // 老版口径：状态变更是「旧的一块（图标 + 签名）→ 新的一块」，不是红绿差异。
         return (
             <ExpandedRowShell>
                 <div className="flex max-w-2xl items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex min-w-0 items-center gap-1.5">
                         <FeedStatusBadge status={row.previousStatus} />
-                        <span className="bg-destructive/10 text-destructive rounded px-0.5 line-through">
+                        <span className="min-w-0 cursor-text break-words">
                             {row.previousStatusDescription || ''}
                         </span>
                     </span>
                     <ArrowRightIcon className="text-muted-foreground size-4 shrink-0" />
-                    <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex min-w-0 items-center gap-1.5">
                         <FeedStatusBadge status={row.status} />
-                        <span className="bg-primary/10 text-primary rounded px-0.5">
+                        <span className="min-w-0 cursor-text break-words">
                             {row.statusDescription || ''}
                         </span>
                     </span>
@@ -309,7 +312,7 @@ function FeedExpandedRow({
         return (
             <ExpandedRowShell>
                 <pre
-                    className="font-inherit max-w-prose text-sm leading-6 whitespace-pre-wrap"
+                    className="font-inherit max-w-prose cursor-text text-sm leading-6 whitespace-pre-wrap"
                     dangerouslySetInnerHTML={{
                         __html: formatDifferenceHtml(
                             replaceBioSymbols(row.previousBio),

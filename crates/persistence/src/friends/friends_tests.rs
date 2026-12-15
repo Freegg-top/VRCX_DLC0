@@ -947,6 +947,37 @@ fn friend_log_replace_current_appends_after_numbers_held_by_unfriended_users() {
     assert_eq!(dave.friend_number, 32);
 }
 
+#[test]
+fn latest_friend_event_times_keeps_the_most_recent_friend_event_per_friend() {
+    let (_dir, db) = test_db("latest-friend-event-times");
+    let mut entries = Vec::new();
+    for (user_id, kind, created_at) in [
+        ("usr_a", "Friend", "2025-01-01T00:00:00.000Z"),
+        ("usr_b", "Friend", "2025-01-01T00:00:00.000Z"),
+        ("usr_b", "Unfriend", "2025-02-01T00:00:00.000Z"),
+        ("usr_b", "Friend", "2025-03-01T00:00:00.000Z"),
+        ("usr_c", "TrustLevel", "2025-04-01T00:00:00.000Z"),
+    ] {
+        let mut entry = history_entry(user_id, kind);
+        entry.created_at = created_at.into();
+        entries.push(entry);
+    }
+    friend_log_history_add(&db, "usr_self".into(), entries).unwrap();
+
+    let latest = friend_log_latest_friend_event_times(&db, "usr_self".into()).unwrap();
+
+    assert_eq!(
+        latest.get("usr_a").map(String::as_str),
+        Some("2025-01-01T00:00:00.000Z")
+    );
+    // 被删过又重新加回：取最近一次 Friend 事件，忽略 Unfriend 事件。
+    assert_eq!(
+        latest.get("usr_b").map(String::as_str),
+        Some("2025-03-01T00:00:00.000Z")
+    );
+    assert!(!latest.contains_key("usr_c"));
+}
+
 fn seeded_roster(db: &DatabaseService, user_id: &str, entries: Vec<FriendLogCurrentEntryInput>) {
     friend_log_replace_current(
         db,

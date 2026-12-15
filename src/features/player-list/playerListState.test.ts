@@ -46,18 +46,17 @@ describe('playerListState', () => {
         expect(sanitizePlayerListColumnOrder(null)).toEqual(
             PLAYER_LIST_COLUMN_IDS
         );
-        expect(sanitizePlayerListColumnVisibility(null)).toEqual({
-            groupRoles: false
-        });
+        expect(sanitizePlayerListColumnVisibility(null)).toEqual({});
     });
 
-    it('hides the group roles column until the user turns it on', () => {
-        expect(sanitizePlayerListColumnVisibility({})).toEqual({
-            groupRoles: false
-        });
+    it('drops saved visibility for columns that no longer exist', () => {
+        expect(sanitizePlayerListColumnVisibility({})).toEqual({});
         expect(
-            sanitizePlayerListColumnVisibility({ groupRoles: true })
-        ).toEqual({ groupRoles: true });
+            sanitizePlayerListColumnVisibility({
+                groupRoles: true,
+                mutualFriends: true
+            })
+        ).toEqual({});
     });
 
     it('keeps valid saved table choices and drops unknown columns', () => {
@@ -84,9 +83,10 @@ describe('playerListState', () => {
                 timer: true,
                 unknown: false,
                 displayName: 'yes',
-                mutualFriends: true
+                mutualFriends: true,
+                groupRoles: true
             })
-        ).toEqual({ avatar: false, groupRoles: false, timer: true });
+        ).toEqual({ avatar: false, timer: true });
 
         expect(
             sanitizePlayerListColumnOrder(['note', 'unknown', 'avatar', 'note'])
@@ -95,9 +95,7 @@ describe('playerListState', () => {
             'avatar',
             'timer',
             'displayName',
-            'mutualFriends',
             'rank',
-            'groupRoles',
             'status',
             'icon',
             'platform',
@@ -108,9 +106,7 @@ describe('playerListState', () => {
             sanitizePlayerListColumnOrder(['displayName', 'timer', 'avatar'])
         ).toEqual([
             'displayName',
-            'mutualFriends',
             'rank',
-            'groupRoles',
             'status',
             'icon',
             'platform',

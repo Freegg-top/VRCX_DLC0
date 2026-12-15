@@ -432,6 +432,34 @@ impl crate::RealtimeStore for TestRealtimeStore {
         })
     }
 
+    fn friend_log_latest_friend_event_times(
+        &self,
+        user_id: &str,
+    ) -> Result<HashMap<String, String>> {
+        let state = self.state.lock().expect("test store lock");
+        let mut latest = HashMap::new();
+        for row in state.history.get(user_id).into_iter().flatten() {
+            if row.r#type != "Friend" {
+                continue;
+            }
+            let friend_id = row.user_id.trim();
+            if friend_id.is_empty() {
+                continue;
+            }
+            match latest.get_mut(friend_id) {
+                Some(existing) => {
+                    if row.created_at > *existing {
+                        *existing = row.created_at.clone();
+                    }
+                }
+                None => {
+                    latest.insert(friend_id.to_string(), row.created_at.clone());
+                }
+            }
+        }
+        Ok(latest)
+    }
+
     fn write_realtime_batch(
         &self,
         owner: &OwnerId,

@@ -42,9 +42,12 @@ describe('i18nService', () => {
         expect(getTimeUnitLabels().h).toBe('시간');
     });
 
-    it('renders intentionally empty translations as empty text instead of the key', () => {
-        expect(i18n.t('view.player_list.mutual_friends.circles_suffix')).toBe(
-            ''
-        );
+    it('renders intentionally empty translations as empty text instead of the key', async () => {
+        mocks.loadLocaleMessages.mockResolvedValue({
+            view: { player_list: { label: { intentionally_empty: '' } } }
+        });
+        await setI18nLanguage('cs');
+
+        expect(i18n.t('view.player_list.label.intentionally_empty')).toBe('');
     });
 });

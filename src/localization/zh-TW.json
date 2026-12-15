@@ -3515,15 +3515,15 @@
                 },
                 "friend_number_repair": {
                     "header": "好友序號",
-                    "label": "依官方好友順序重新編號",
-                    "description": "把目前帳號的好友編號改成 VRChat 官方好友列表裡的順序。",
+                    "label": "依加入好友先後重新編號",
+                    "description": "把目前帳號的好友編號改成加入好友的先後順序（以本應用記錄的「成為好友」時間為準；沒記錄到的好友依 VRChat 回傳的好友陣列順序排）。既有的編號會變。",
                     "target_account": "作用帳號：{account}",
                     "focus_account_hint": "請先聚焦一個帳號。",
                     "no_account_hint": "請先登入一個帳號。",
                     "button": "重新編號",
                     "running": "正在重新編號…",
-                    "confirm_title": "依官方好友順序重新編號？",
-                    "confirm_description": "「{account}」的好友編號會依 VRChat 官方好友順序重排，既有的編號會變。不會刪除任何好友。",
+                    "confirm_title": "依加入好友先後重新編號？",
+                    "confirm_description": "「{account}」的好友編號會依加入好友的先後重排，既有的編號會變。不會刪除任何好友。",
                     "success": "共 {total} 位好友，調整了 {changed} 位。",
                     "refresh_hint": "編號已重排，好友列表重新整理後顯示。",
                     "failed": "重新編號失敗：{error}",
@@ -3925,8 +3925,8 @@
                     "show_notification_dot": "顯示好友紀錄通知紅點"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "顯示共同群組徽章",
-                    "show_mutual_friends_badge_description": "在目前房間的玩家列表中顯示與你的共同群組數量。查詢已限速並快取。"
+                    "show_mutual_friends_badge": "顯示共同好友 / 共同群組徽章",
+                    "show_mutual_friends_badge_description": "在目前房間的玩家列表中顯示與你的共同好友和共同群組數量。查詢已限速並快取。"
                 }
             },
             "notifications": {
@@ -4567,12 +4567,6 @@
             }
         },
         "player_list": {
-            "group_roles": {
-                "automatic": "目前房間的群組（自動）",
-                "group": "身分組所屬群組",
-                "placeholder": "搜尋群組或輸入群組 ID",
-                "refresh": "重新整理群組身分組"
-            },
             "success": {
                 "last_updated": "上次更新",
                 "created": "建立時間"
@@ -4610,18 +4604,6 @@
             },
             "toast": {
                 "failed_to_look_up_this_player": "尋找這個用戶失敗"
-            },
-            "mutual_friends": {
-                "query": "查詢共同好友",
-                "graph_fetch_running": "共同好友關係圖正在取得中，完成後再查詢",
-                "summary": "{count} 人與你有共同好友",
-                "circles_prefix": "主要來自",
-                "circles_suffix": "的社群",
-                "cell_tooltip": "{names} 等 {count} 位共同好友",
-                "cell_tooltip_circle": "{names} 等 {count} 位共同好友 · 主要來自{circle}的社群",
-                "requery": "再次查詢",
-                "show": "顯示結果",
-                "hide": "隱藏"
             },
             "mutual_badges": {
                 "mutual_groups": "{count} 個共同群組"
@@ -7519,6 +7501,8 @@
             "retry_with_github_source": "改用 GitHub 源重試",
             "retry_with_s3_source": "改用本站源重試",
             "verifying_files": "正在校驗檔案...",
+            "view_update": "查看更新",
+            "open_release_page": "前往發布頁下載",
             "source": {
                 "label": "下載源",
                 "s3": "本站源（國內直連，約 5 分鐘）",
@@ -8004,10 +7988,12 @@
             "preserved_work_database": "升級失敗時保留的資料庫副本",
             "database_upload_warning": "此資料庫可能包含帳號及活動等私人資料，請勿上傳至 GitHub。",
             "use_new_database": "改用新資料庫",
+            "update_target_version": "將更新到 {value}",
+            "update_not_downloaded": "更新還沒有下載完成，請先下載完成後再安裝。",
+            "update_no_in_app_release": "沒有找到可以在應用內安裝的新版本，請前往發布頁下載。",
+            "update_check_failed": "檢查更新失敗：{value}",
             "newer_schema_title": "這個資料庫來自較新的版本",
             "update_to_latest": "更新到最新版",
-            "updating_to_latest": "正在更新…",
-            "update_opened_download_page": "無法在應用程式內更新，已在瀏覽器中開啟下載頁面。",
             "fresh_start_confirm_title": "要改用新的資料庫嗎？",
             "fresh_start_confirm_description": "VRCX_DLC0 會將目前的資料庫與升級失敗檔案保留在復原資料夾中，然後使用新的空白資料庫重新啟動。新的資料庫不會保留設定、本機歷史紀錄與已儲存的帳號資料。",
             "fresh_start_restarting": "正在封存目前的資料庫並重新啟動 VRCX_DLC0",
@@ -8224,7 +8210,6 @@
             "action": "動作"
         },
         "playerList": {
-            "groupRoles": "群組身分組",
             "avatar": "角色",
             "timer": "時長",
             "icon": "圖示",
@@ -8237,7 +8222,7 @@
             "note": "備註",
             "user": "用戶",
             "location": "位置",
-            "mutualFriends": "共同好友"
+            "mutual_friends": "{count} 位共同好友"
         },
         "friendLog": {
             "date": "時間",

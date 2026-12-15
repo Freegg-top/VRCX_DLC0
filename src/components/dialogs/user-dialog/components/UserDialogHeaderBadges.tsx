@@ -139,13 +139,15 @@ export function UserDialogHeaderFlags({
             ) : null}
             {profile.$isTroll ? (
                 <span
-                    className="inline-flex min-w-0 cursor-default items-center gap-1"
+                    className="inline-flex min-w-0 cursor-default items-center gap-2"
                     style={{ color: trollColor }}
                 >
-                    <ShieldAlertIcon
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0"
-                    />
+                    <span className="flex size-4 shrink-0 items-center justify-center">
+                        <ShieldAlertIcon
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0"
+                        />
+                    </span>
                     {t(
                         'view.settings.appearance.user_colors.trust_levels.nuisance'
                     )}
@@ -153,39 +155,48 @@ export function UserDialogHeaderFlags({
             ) : null}
             {profile.$isProbableTroll ? (
                 <span
-                    className="inline-flex min-w-0 cursor-default items-center gap-1"
+                    className="inline-flex min-w-0 cursor-default items-center gap-2"
                     style={{ color: trollColor }}
                 >
-                    <ShieldQuestionIcon
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0"
-                    />
+                    <span className="flex size-4 shrink-0 items-center justify-center">
+                        <ShieldQuestionIcon
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0"
+                        />
+                    </span>
                     {t('view.favorite.avatars.almost_nuisance')}
                 </span>
             ) : null}
             {profile.$isModerator ? (
                 <span
-                    className="inline-flex min-w-0 cursor-default items-center gap-1"
+                    className="inline-flex min-w-0 cursor-default items-center gap-2"
                     style={{ color: vipColor }}
                 >
-                    <ShieldCheckIcon
-                        aria-hidden="true"
-                        className="size-3.5 shrink-0"
-                    />
+                    <span className="flex size-4 shrink-0 items-center justify-center">
+                        <ShieldCheckIcon
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0"
+                        />
+                    </span>
                     {t('dialog.user.label.moderator')}
                 </span>
             ) : null}
             {customTag ? (
                 <span
                     className={cn(
-                        'inline-flex min-w-0 cursor-default items-center gap-1',
+                        'inline-flex min-w-0 cursor-default items-center gap-2',
                         customTagColour ? '' : 'text-muted-foreground'
                     )}
                     style={
                         customTagColour ? { color: customTagColour } : undefined
                     }
                 >
-                    <TagIcon aria-hidden="true" className="size-3.5 shrink-0" />
+                    <span className="flex size-4 shrink-0 items-center justify-center">
+                        <TagIcon
+                            aria-hidden="true"
+                            className="size-3.5 shrink-0"
+                        />
+                    </span>
                     {customTag}
                 </span>
             ) : null}

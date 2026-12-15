@@ -9,10 +9,9 @@ import {
 import configRepository from '@/repositories/configRepository';
 import i18n from '@/services/i18nService';
 import { confirmLegacyVrcxProcessState } from '@/services/legacyVrcxMigrationService';
-import {
-    openExternalLink,
-    restartApplication
-} from '@/services/shellIntegrationService';
+import { openExternalLink } from '@/services/shellIntegrationService';
+import { installDownloadedUpdate } from '@/services/updateInstallService';
+import { getDownloadStatus } from '@/services/updateService';
 import { isUpdateCheckDisabledBuild } from '@/shared/buildLabel';
 import { links } from '@/shared/constants/link';
 import { compareReleaseVersions } from '@/shared/utils/releaseVersion';
@@ -418,25 +417,40 @@ async function latestInstallableRelease(): Promise<AppUpdateReleaseSnapshot | nu
     return latest;
 }
 
-export async function updateAppForNewerDatabase(): Promise<
-    'installing' | 'opened-download-page'
+/**
+ * 解析「更新到最新版」要装的那个版本号：**只检查，不下载、不安装**。
+ *
+ * 没有任何可在应用内安装的新版本（或这个构建禁用了更新检查）时返回 `null`；
+ * 检查命令失败时把错误抛出去，由界面显示——不再静默回退到打开发布页。
+ */
+export async function resolveNewerDatabaseUpdateVersion(): Promise<
+    string | null
 > {
-    if (!isUpdateCheckDisabledBuild()) {
-        try {
-            const release = await latestInstallableRelease();
-            if (release) {
-                await commands.appAppUpdateInstallConfirm(
-                    release.canonicalVersion
-                );
-                await restartApplication();
-                return 'installing';
-            }
-        } catch (error) {
-            console.error('In-app update for a newer database failed:', error);
-        }
+    if (isUpdateCheckDisabledBuild()) {
+        return null;
     }
+    const release = await latestInstallableRelease();
+    return release?.canonicalVersion ?? null;
+}
+
+/**
+ * 安装「更新到最新版」：必须**已经下载好**才会调安装命令。
+ *
+ * 没下完 / 已取消 / 下的是别的版本时直接抛错（界面看得见），不会去碰安装命令。
+ */
+export async function installNewerDatabaseUpdate(
+    version: string
+): Promise<void> {
+    const status = await getDownloadStatus();
+    if (status.phase !== 'downloaded' || status.version !== version) {
+        throw new Error(i18n.t('message.database.update_not_downloaded'));
+    }
+    await installDownloadedUpdate(version);
+}
+
+/** 用户自己点「前往发布页下载」时打开发布页（不是失败后的静默回退）。 */
+export async function openNewerDatabaseReleasePage(): Promise<void> {
     await openExternalLink(links.releases);
-    return 'opened-download-page';
 }
 
 export async function startFreshDatabaseAfterUpgradeFailure(): Promise<boolean> {

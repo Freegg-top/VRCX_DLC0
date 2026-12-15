@@ -3526,15 +3526,15 @@
                 },
                 "friend_number_repair": {
                     "header": "Friend numbers",
-                    "label": "Renumber by official friend order",
-                    "description": "Rewrites this account's friend numbers to follow VRChat's official friend order.",
+                    "label": "Renumber by the order friends were added",
+                    "description": "Rewrites this account's friend numbers to follow the order friends were added (based on the \"became friends\" time this app recorded; friends without a record fall back to the order VRChat returns them in). Existing numbers will change.",
                     "target_account": "Applies to: {account}",
                     "focus_account_hint": "Focus an account first.",
                     "no_account_hint": "Log in to an account first.",
                     "button": "Renumber",
                     "running": "Renumbering…",
-                    "confirm_title": "Renumber friends by official order?",
-                    "confirm_description": "Friend numbers for {account} will be reordered to match VRChat's official friend order, so existing numbers will change. No friends are removed.",
+                    "confirm_title": "Renumber friends by the order they were added?",
+                    "confirm_description": "Friend numbers for {account} will be reordered by the order friends were added, so existing numbers will change. No friends are removed.",
                     "success": "{total} friends in total, {changed} renumbered.",
                     "refresh_hint": "Numbers have been reordered. The friend list will show them after it refreshes.",
                     "failed": "Renumbering failed: {error}",
@@ -3936,8 +3936,8 @@
                     "show_notification_dot": "Show Friend History Notification Dot"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "Show mutual groups badge",
-                    "show_mutual_friends_badge_description": "Show how many mutual groups you share with players in the current instance. Requests are rate-limited and cached."
+                    "show_mutual_friends_badge": "Show mutual friends / groups badge",
+                    "show_mutual_friends_badge_description": "Show how many mutual friends and mutual groups you share with players in the current instance. Requests are rate-limited and cached."
                 }
             },
             "notifications": {
@@ -4580,12 +4580,6 @@
             }
         },
         "player_list": {
-            "group_roles": {
-                "automatic": "Instance group (automatic)",
-                "group": "Group for roles",
-                "placeholder": "Search groups or enter a group ID",
-                "refresh": "Refresh group roles"
-            },
             "success": {
                 "last_updated": "Last updated",
                 "created": "Created"
@@ -4623,18 +4617,6 @@
             },
             "toast": {
                 "failed_to_look_up_this_player": "Failed to look up this player"
-            },
-            "mutual_friends": {
-                "query": "Check mutual friends",
-                "graph_fetch_running": "The mutual friend graph is being fetched. Check again when it finishes.",
-                "summary": "{count} players share friends with you",
-                "circles_prefix": "mostly from the communities of",
-                "circles_suffix": "",
-                "cell_tooltip": "{names} · {count} mutual friends",
-                "cell_tooltip_circle": "{names} · {count} mutual friends · mostly from {circle}'s community",
-                "requery": "Check again",
-                "show": "Show results",
-                "hide": "Hide"
             },
             "mutual_badges": {
                 "mutual_groups": "{count} mutual groups"
@@ -7546,6 +7528,8 @@
             "retry_with_github_source": "Retry with the GitHub source",
             "retry_with_s3_source": "Retry with the site source",
             "verifying_files": "Verifying files...",
+            "view_update": "View update",
+            "open_release_page": "Download from the release page",
             "source": {
                 "label": "Download source",
                 "s3": "This site (direct in China, about 5 minutes)",
@@ -8031,10 +8015,12 @@
             "preserved_work_database": "Database copy from the failed upgrade",
             "database_upload_warning": "This database may contain private account and activity data. Do not upload it to GitHub.",
             "use_new_database": "Start with new database",
+            "update_target_version": "Updating to version {value}",
+            "update_not_downloaded": "The update has not finished downloading. Download it before installing.",
+            "update_no_in_app_release": "No newer version can be installed in the app. Download it from the release page.",
+            "update_check_failed": "Failed to check for updates: {value}",
             "newer_schema_title": "This database is from a newer VRCX_DLC0",
             "update_to_latest": "Update to latest version",
-            "updating_to_latest": "Updating…",
-            "update_opened_download_page": "Couldn't update in the app. The download page has been opened in your browser.",
             "fresh_start_confirm_title": "Start with a new database?",
             "fresh_start_confirm_description": "VRCX_DLC0 will keep the current database and failed upgrade files in a recovery folder, then restart with a new empty database. Settings, local history, and saved account data will not appear in the new database.",
             "fresh_start_restarting": "Archiving the current database and restarting VRCX_DLC0",
@@ -8251,7 +8237,6 @@
             "action": "Action"
         },
         "playerList": {
-            "groupRoles": "Group Roles",
             "avatar": "Avatar",
             "timer": "Timer",
             "icon": "Icons",
@@ -8264,7 +8249,7 @@
             "note": "Note",
             "user": "User",
             "location": "Location",
-            "mutualFriends": "Mutual Friends"
+            "mutual_friends": "{count} mutual friends"
         },
         "friendLog": {
             "date": "Date",

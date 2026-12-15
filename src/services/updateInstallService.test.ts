@@ -435,7 +435,7 @@ describe('installDownloadedUpdate', () => {
 });
 
 describe('handleAppUpdateInstalledEvent', () => {
-    it('resets update loop state, shows the ready toast, and restarts', () => {
+    it('resets update loop state and shows the ready toast without restarting', () => {
         useRuntimeStore.getState().setUpdateLoopState({
             hasAvailableUpdate: true,
             latestUpdaterRelease: tauriRelease(),
@@ -459,7 +459,8 @@ describe('handleAppUpdateInstalledEvent', () => {
         expect(updateLoop().downloadState).toBe('idle');
         expect(updateLoop().downloadedVersion).toBe(null);
         expect(mocks.toastAdd).toHaveBeenCalled();
-        expect(mocks.restartApplication).toHaveBeenCalled();
+        // 重启只由发起安装的一方负责（installDownloadedUpdate），这里不能再重启一次。
+        expect(mocks.restartApplication).not.toHaveBeenCalled();
     });
 });
 

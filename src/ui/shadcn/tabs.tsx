@@ -37,10 +37,13 @@ export function TabsList({
     size = 'default',
     className,
     children,
+    indicatorStyle,
     ...props
 }: TabsPrimitive.List.Props & {
     size?: TabsSize;
     variant?: TabsVariant;
+    /** 活动指示条的内联样式（资料页用它套玩家的主题色）。 */
+    indicatorStyle?: React.CSSProperties;
 }): React.ReactElement {
     return (
         <TabsPrimitive.List
@@ -60,6 +63,7 @@ export function TabsList({
                 {children}
             </TabsListContext.Provider>
             <TabsPrimitive.Indicator
+                style={indicatorStyle}
                 className={cn(
                     'absolute bottom-0 left-0 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) -translate-y-(--active-tab-bottom) transition-[width,translate] duration-200 ease-in-out',
                     variant === 'underline'

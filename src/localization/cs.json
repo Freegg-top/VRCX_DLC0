@@ -3420,15 +3420,15 @@
                 },
                 "friend_number_repair": {
                     "header": "Čísla přátel",
-                    "label": "Přečíslovat podle oficiálního pořadí přátel",
-                    "description": "Přepíše čísla přátel tohoto účtu tak, aby odpovídala oficiálnímu pořadí přátel ve VRChatu.",
+                    "label": "Přečíslovat podle pořadí přidání přátel",
+                    "description": "Přepíše čísla přátel tohoto účtu tak, aby odpovídala pořadí, ve kterém byli přátelé přidáni (podle času „stali se přáteli“, který si aplikace zaznamenala; přátelé bez záznamu se řadí podle pořadí, které vrací VRChat). Stávající čísla se změní.",
                     "target_account": "Platí pro: {account}",
                     "focus_account_hint": "Nejprve se zaměřte na účet.",
                     "no_account_hint": "Nejprve se přihlaste k účtu.",
                     "button": "Přečíslovat",
                     "running": "Probíhá přečíslování…",
-                    "confirm_title": "Přečíslovat přátele podle oficiálního pořadí?",
-                    "confirm_description": "Čísla přátel účtu {account} se přeuspořádají podle oficiálního pořadí přátel ve VRChatu, takže stávající čísla se změní. Žádný přítel se neodstraní.",
+                    "confirm_title": "Přečíslovat přátele podle pořadí přidání?",
+                    "confirm_description": "Čísla přátel účtu {account} se přeuspořádají podle pořadí, ve kterém byli přátelé přidáni, takže stávající čísla se změní. Žádný přítel se neodstraní.",
                     "success": "Celkem přátel: {total}, přečíslováno: {changed}.",
                     "refresh_hint": "Čísla byla přeuspořádána. Seznam přátel je zobrazí po obnovení.",
                     "failed": "Přečíslování selhalo: {error}",
@@ -3829,8 +3829,8 @@
                     "show_notification_dot": "Zobrazit oznamovací tečku záznamu přátel"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "Zobrazit odznak společných skupin",
-                    "show_mutual_friends_badge_description": "Zobrazuje, kolik společných skupin máte s hráči v aktuální instanci. Požadavky jsou omezeny rychlostí a ukládány do mezipaměti."
+                    "show_mutual_friends_badge": "Zobrazit odznak společných přátel / skupin",
+                    "show_mutual_friends_badge_description": "Zobrazuje, kolik společných přátel a skupin máte s hráči v aktuální instanci. Požadavky jsou omezeny rychlostí a ukládány do mezipaměti."
                 }
             },
             "notifications": {
@@ -4471,12 +4471,6 @@
             }
         },
         "player_list": {
-            "group_roles": {
-                "automatic": "Skupina instance (automaticky)",
-                "group": "Skupina pro role",
-                "placeholder": "Hledat skupiny nebo zadat ID skupiny",
-                "refresh": "Obnovit role ve skupině"
-            },
             "success": {
                 "last_updated": "Naposledy aktualizováno",
                 "created": "Vytvořeno"
@@ -4514,18 +4508,6 @@
             },
             "toast": {
                 "failed_to_look_up_this_player": "Nepodařilo se vyhledat tohoto hráče"
-            },
-            "mutual_friends": {
-                "query": "Zjistit společné přátele",
-                "graph_fetch_running": "Právě se načítá graf společných přátel. Zjistěte to po dokončení.",
-                "summary": "Hráči se společnými přáteli: {count}",
-                "circles_prefix": "hlavně z komunit",
-                "circles_suffix": "",
-                "cell_tooltip": "{names} · společní přátelé: {count}",
-                "cell_tooltip_circle": "{names} · společní přátelé: {count} · hlavně z komunity {circle}",
-                "requery": "Zjistit znovu",
-                "show": "Zobrazit výsledky",
-                "hide": "Skrýt"
             },
             "mutual_badges": {
                 "mutual_groups": "{count} společných skupin"
@@ -7391,6 +7373,8 @@
             "retry_with_github_source": "Zkusit znovu se zdrojem GitHub",
             "retry_with_s3_source": "Zkusit znovu se zdrojem webu",
             "verifying_files": "Ověřování souborů...",
+            "view_update": "Zobrazit aktualizaci",
+            "open_release_page": "Stáhnout ze stránky vydání",
             "source": {
                 "label": "Zdroj stahování",
                 "s3": "Zdroj webu (přímé připojení v Číně, asi 5 minut)",
@@ -7876,10 +7860,12 @@
             "preserved_work_database": "Zachovaná pracovní databáze aktualizace",
             "database_upload_warning": "Tato databáze může obsahovat soukromé údaje o účtu a aktivitě. Nenahrávejte ji na GitHub.",
             "use_new_database": "Použít novou databázi",
+            "update_target_version": "Aktualizace na verzi {value}",
+            "update_not_downloaded": "Stahování aktualizace ještě neskončilo. Před instalací ji nejprve stáhněte.",
+            "update_no_in_app_release": "V aplikaci nelze nainstalovat žádnou novější verzi. Stáhněte ji ze stránky vydání.",
+            "update_check_failed": "Kontrola aktualizací selhala: {value}",
             "newer_schema_title": "Tato databáze pochází z novější verze VRCX_DLC0",
             "update_to_latest": "Aktualizovat na nejnovější verzi",
-            "updating_to_latest": "Aktualizace…",
-            "update_opened_download_page": "Aktualizace v aplikaci se nezdařila. Stránka ke stažení byla otevřena v prohlížeči.",
             "fresh_start_confirm_title": "Použít novou databázi?",
             "fresh_start_confirm_description": "VRCX_DLC0 zachová současnou databázi a soubory neúspěšné aktualizace ve složce pro obnovení a poté se restartuje s novou prázdnou databází. Nastavení, místní historie a uložené údaje účtů se do nové databáze nepřenesou.",
             "fresh_start_restarting": "Současná databáze se archivuje a VRCX_DLC0 se restartuje",
@@ -8067,7 +8053,6 @@
             "action": "Akce"
         },
         "playerList": {
-            "groupRoles": "Role ve skupině",
             "avatar": "Avatar",
             "timer": "Časovač",
             "icon": "Ikony",
@@ -8080,7 +8065,7 @@
             "note": "Poznámka",
             "user": "Uživatel",
             "location": "Lokace",
-            "mutualFriends": "Společní přátelé"
+            "mutual_friends": "Společní přátelé: {count}"
         },
         "friendLog": {
             "date": "Datum",

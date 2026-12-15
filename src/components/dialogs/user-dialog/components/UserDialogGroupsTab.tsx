@@ -6,19 +6,18 @@ import { ToolbarIconButton } from '@/components/layout/ToolbarControls';
 import { recordToolOpen } from '@/services/telemetry/telemetryToolUsage';
 import { useDialogStore } from '@/state/dialogStore';
 
-import {
-    EntityBlank,
-    EntityDialogTabContent
-} from '../../EntityDialogScaffold';
+import { EntityDialogTabContent } from '../../EntityDialogScaffold';
 import { groupIdForRow } from '../userDialogGroupRows';
 import { userDialogGroupSortingOptions } from '../userDialogListOptions';
 import type { buildUserDialogGroupSummary } from '../userDialogViewData';
 import { EntityList, UserGroupSection } from '../UserDialogViewParts';
 import type { useUserDialogTabData } from '../useUserDialogTabData';
+import { EntityListState } from './UserDialogEntityListState';
 import {
     UserDialogSearchHeader,
     UserDialogSortSelect
 } from './UserDialogSearchHeader';
+import { UserDialogTabCard } from './UserDialogTabCard';
 
 type UserTabData = ReturnType<typeof useUserDialogTabData>;
 type GroupSummary = ReturnType<typeof buildUserDialogGroupSummary>;
@@ -63,88 +62,92 @@ export function UserDialogGroupsTab({
     const closeDialog = useDialogStore((state) => state.closeDialog);
 
     return (
-        <EntityDialogTabContent
-            value="groups"
-            className="flex max-h-[50rem] flex-col gap-2"
-        >
-            <UserDialogSearchHeader
-                searchKey="groups"
-                tab="groups"
-                rows={profileGroups}
-                filteredRows={filteredProfileGroups}
-                placeholder={t('dialog.user.action.search_groups')}
-                remoteStatus={remoteStatus}
-                loadTab={loadTab}
-                search={search}
-                setSearch={setSearch}
-                views={
-                    <UserDialogSortSelect
-                        value={effectiveGroupSort}
-                        options={userDialogGroupSortingOptions}
-                        onValueChange={setGroupSort}
-                        disabled={remoteStatus.groups === 'running'}
-                        isOptionDisabled={(value) =>
-                            value === 'inGame' && !isCurrentUser
+        <EntityDialogTabContent value="groups" frame>
+            <UserDialogTabCard
+                toolbar={
+                    <UserDialogSearchHeader
+                        searchKey="groups"
+                        tab="groups"
+                        rows={profileGroups}
+                        filteredRows={filteredProfileGroups}
+                        placeholder={t('dialog.user.action.search_groups')}
+                        remoteStatus={remoteStatus}
+                        loadTab={loadTab}
+                        search={search}
+                        setSearch={setSearch}
+                        views={
+                            <UserDialogSortSelect
+                                value={effectiveGroupSort}
+                                options={userDialogGroupSortingOptions}
+                                onValueChange={setGroupSort}
+                                disabled={remoteStatus.groups === 'running'}
+                                isOptionDisabled={(value) =>
+                                    value === 'inGame' && !isCurrentUser
+                                }
+                            />
+                        }
+                        actions={
+                            isCurrentUser ? (
+                                <ToolbarIconButton
+                                    icon={Settings2Icon}
+                                    label={t('dialog.user.groups.manage')}
+                                    onClick={() => {
+                                        recordToolOpen('my-groups');
+                                        closeDialog();
+                                        navigate('/tools/my-groups');
+                                    }}
+                                />
+                            ) : undefined
                         }
                     />
                 }
-                actions={
-                    isCurrentUser ? (
-                        <ToolbarIconButton
-                            icon={Settings2Icon}
-                            label={t('dialog.user.groups.manage')}
-                            onClick={() => {
-                                recordToolOpen('my-groups');
-                                closeDialog();
-                                navigate('/tools/my-groups');
-                            }}
+            >
+                {(remoteStatus.groups === 'running' && !profileGroups.length) ||
+                remoteErrors.groups ? (
+                    <EntityList
+                        rows={filteredProfileGroups}
+                        kind="group"
+                        loading={remoteStatus.groups === 'running'}
+                        error={remoteErrors.groups}
+                    />
+                ) : groupSearchActive ? (
+                    <EntityList
+                        rows={filteredProfileGroups}
+                        kind="group"
+                        groupMarkers={{
+                            own: new Set(
+                                userGroupSections.ownGroups.map(groupIdForRow)
+                            ),
+                            mutual: new Set(
+                                userGroupSections.mutualGroups.map(
+                                    groupIdForRow
+                                )
+                            )
+                        }}
+                    />
+                ) : userGroupSections.ownGroups.length ||
+                  userGroupSections.mutualGroups.length ||
+                  userGroupSections.remainingGroups.length ? (
+                    <div className="flex flex-col gap-3">
+                        <UserGroupSection
+                            title={t('dialog.user.groups.own_groups')}
+                            rows={userGroupSections.ownGroups}
+                            countText={ownGroupCountText}
                         />
-                    ) : undefined
-                }
-            />
-            {(remoteStatus.groups === 'running' && !profileGroups.length) ||
-            remoteErrors.groups ? (
-                <EntityList
-                    rows={filteredProfileGroups}
-                    kind="group"
-                    loading={remoteStatus.groups === 'running'}
-                    error={remoteErrors.groups}
-                />
-            ) : groupSearchActive ? (
-                <EntityList
-                    rows={filteredProfileGroups}
-                    kind="group"
-                    groupMarkers={{
-                        own: new Set(
-                            userGroupSections.ownGroups.map(groupIdForRow)
-                        ),
-                        mutual: new Set(
-                            userGroupSections.mutualGroups.map(groupIdForRow)
-                        )
-                    }}
-                />
-            ) : userGroupSections.ownGroups.length ||
-              userGroupSections.mutualGroups.length ||
-              userGroupSections.remainingGroups.length ? (
-                <div className="flex flex-col gap-4">
-                    <UserGroupSection
-                        title={t('dialog.user.groups.own_groups')}
-                        rows={userGroupSections.ownGroups}
-                        countText={ownGroupCountText}
-                    />
-                    <UserGroupSection
-                        title={t('dialog.user.groups.mutual_groups')}
-                        rows={userGroupSections.mutualGroups}
-                    />
-                    <UserGroupSection
-                        title={t('dialog.user.groups.groups')}
-                        rows={userGroupSections.remainingGroups}
-                        countText={remainingGroupCountText}
-                    />
-                </div>
-            ) : (
-                <EntityBlank />
-            )}
+                        <UserGroupSection
+                            title={t('dialog.user.groups.mutual_groups')}
+                            rows={userGroupSections.mutualGroups}
+                        />
+                        <UserGroupSection
+                            title={t('dialog.user.groups.groups')}
+                            rows={userGroupSections.remainingGroups}
+                            countText={remainingGroupCountText}
+                        />
+                    </div>
+                ) : (
+                    <EntityListState kind="group" />
+                )}
+            </UserDialogTabCard>
         </EntityDialogTabContent>
     );
 }

@@ -100,7 +100,7 @@ export function DialogHost() {
             <DialogContent
                 showCloseButton={false}
                 className={cn(
-                    'flex max-h-[90vh] w-[calc(100vw-2rem)] !max-w-[calc(100vw-2rem)] flex-col overflow-hidden',
+                    'flex max-h-[85vh] w-[calc(100vw-2rem)] !max-w-[calc(100vw-2rem)] flex-col overflow-hidden',
                     isUserDialog ||
                         isWorldDialog ||
                         isGroupDialog ||

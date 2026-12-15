@@ -27,7 +27,7 @@ pub trait RealtimeStore: Send + Sync {
         entries: Vec<FriendLogCurrentEntryInput>,
         options: FriendLogReplaceOptionsInput,
     ) -> Result<FriendLogMutationResult>;
-    /// 按官方好友序（`currentUser.friends` 的顺序）重编一个账号的好友序号。
+    /// 按传入的好友添加先后顺序重编一个账号的好友序号。
     ///
     /// 实现必须在一个写事务里完成，且只动该账号自己的名册表：命中的 id 按出现
     /// 顺序赋 `1..=N`，没有命中的旧行保留并接在 N 之后（按原号保持相对顺序）。
@@ -37,6 +37,15 @@ pub trait RealtimeStore: Send + Sync {
         user_id: &str,
         ordered_ids: &[String],
     ) -> Result<crate::social_baseline::FriendNumberRenumberOutput>;
+    /// 每个好友最近一次 `Friend` 事件的时间（`user_id → created_at`）。
+    ///
+    /// 只包含好友日志历史表里有 `Friend` 事件的好友；同一好友被删过又重新
+    /// 加回时取最近一次事件时间。没有记录的好友不出现在结果里，由调用方
+    /// 按 `currentUser.friends` 数组顺序兜底。
+    fn friend_log_latest_friend_event_times(
+        &self,
+        user_id: &str,
+    ) -> Result<HashMap<String, String>>;
     fn favorite_list(
         &self,
         owner: Option<&OwnerId>,

@@ -3392,15 +3392,15 @@
                 },
                 "friend_number_repair": {
                     "header": "Freundesnummern",
-                    "label": "Nach offizieller Freundesreihenfolge neu nummerieren",
-                    "description": "Schreibt die Freundesnummern dieses Kontos neu, sodass sie der offiziellen Freundesreihenfolge von VRChat folgen.",
+                    "label": "Nach Reihenfolge des Hinzufügens neu nummerieren",
+                    "description": "Schreibt die Freundesnummern dieses Kontos so neu, dass sie der Reihenfolge folgen, in der die Freunde hinzugefügt wurden (nach der von dieser App aufgezeichneten Zeit „wurde befreundet“; Freunde ohne Aufzeichnung werden in der Reihenfolge sortiert, die VRChat zurückgibt). Bestehende Nummern ändern sich.",
                     "target_account": "Gilt für: {account}",
                     "focus_account_hint": "Fokussiere zuerst ein Konto.",
                     "no_account_hint": "Melde dich zuerst bei einem Konto an.",
                     "button": "Neu nummerieren",
                     "running": "Wird neu nummeriert…",
-                    "confirm_title": "Freunde nach offizieller Reihenfolge neu nummerieren?",
-                    "confirm_description": "Die Freundesnummern von {account} werden an die offizielle Freundesreihenfolge von VRChat angepasst, bestehende Nummern ändern sich also. Es werden keine Freunde entfernt.",
+                    "confirm_title": "Freunde nach Reihenfolge des Hinzufügens neu nummerieren?",
+                    "confirm_description": "Die Freundesnummern von {account} werden nach der Reihenfolge des Hinzufügens neu geordnet, bestehende Nummern ändern sich also. Es werden keine Freunde entfernt.",
                     "success": "{total} Freunde insgesamt, {changed} neu nummeriert.",
                     "refresh_hint": "Die Nummern wurden neu geordnet. Die Freundesliste zeigt sie nach der Aktualisierung.",
                     "failed": "Neunummerierung fehlgeschlagen: {error}",
@@ -3802,8 +3802,8 @@
                     "show_notification_dot": "Benachrichtigungspunkt für Freundesverlauf anzeigen"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "Abzeichen für gemeinsame Gruppen anzeigen",
-                    "show_mutual_friends_badge_description": "Zeigt an, wie viele gemeinsame Gruppen du mit den Spielern der aktuellen Instanz teilst. Anfragen sind ratenlimitiert und werden zwischengespeichert."
+                    "show_mutual_friends_badge": "Abzeichen für gemeinsame Freunde / Gruppen anzeigen",
+                    "show_mutual_friends_badge_description": "Zeigt an, wie viele gemeinsame Freunde und Gruppen du mit den Spielern der aktuellen Instanz teilst. Anfragen sind ratenlimitiert und werden zwischengespeichert."
                 }
             },
             "notifications": {
@@ -4444,12 +4444,6 @@
             }
         },
         "player_list": {
-            "group_roles": {
-                "automatic": "Instanzgruppe (automatisch)",
-                "group": "Gruppe für Rollen",
-                "placeholder": "Gruppen suchen oder Gruppen-ID eingeben",
-                "refresh": "Gruppenrollen aktualisieren"
-            },
             "success": {
                 "last_updated": "Zuletzt aktualisiert",
                 "created": "Erstellt"
@@ -4487,18 +4481,6 @@
             },
             "toast": {
                 "failed_to_look_up_this_player": "Dieser Spieler konnte nicht gesucht werden"
-            },
-            "mutual_friends": {
-                "query": "Gemeinsame Freunde abfragen",
-                "graph_fetch_running": "Der Gemeinsame-Freunde-Graph wird gerade abgerufen. Danach erneut abfragen.",
-                "summary": "{count} Spieler haben gemeinsame Freunde mit dir",
-                "circles_prefix": "vor allem aus den Communitys von",
-                "circles_suffix": "",
-                "cell_tooltip": "{names} · {count} gemeinsame Freunde",
-                "cell_tooltip_circle": "{names} · {count} gemeinsame Freunde · vor allem aus der Community von {circle}",
-                "requery": "Erneut abfragen",
-                "show": "Ergebnisse anzeigen",
-                "hide": "Ausblenden"
             },
             "mutual_badges": {
                 "mutual_groups": "{count} gemeinsame Gruppen"
@@ -7351,6 +7333,8 @@
             "retry_with_github_source": "Mit GitHub-Quelle erneut versuchen",
             "retry_with_s3_source": "Mit Website-Quelle erneut versuchen",
             "verifying_files": "Dateien werden geprüft...",
+            "view_update": "Update ansehen",
+            "open_release_page": "Von der Release-Seite herunterladen",
             "source": {
                 "label": "Download-Quelle",
                 "s3": "Website-Quelle (direkt in China, ca. 5 Minuten)",
@@ -7836,10 +7820,12 @@
             "preserved_work_database": "Gesicherte Arbeitsdatenbank des Upgrades",
             "database_upload_warning": "Diese Datenbank kann private Konto- und Aktivitätsdaten enthalten. Lade sie nicht auf GitHub hoch.",
             "use_new_database": "Neue Datenbank verwenden",
+            "update_target_version": "Update auf Version {value}",
+            "update_not_downloaded": "Das Update wurde noch nicht vollständig heruntergeladen. Lade es vor der Installation herunter.",
+            "update_no_in_app_release": "In der App lässt sich keine neuere Version installieren. Lade sie von der Release-Seite herunter.",
+            "update_check_failed": "Suche nach Updates fehlgeschlagen: {value}",
             "newer_schema_title": "Diese Datenbank stammt von einer neueren VRCX_DLC0-Version",
             "update_to_latest": "Auf neueste Version aktualisieren",
-            "updating_to_latest": "Wird aktualisiert…",
-            "update_opened_download_page": "Die Aktualisierung in der App ist fehlgeschlagen. Die Download-Seite wurde im Browser geöffnet.",
             "fresh_start_confirm_title": "Eine neue Datenbank verwenden?",
             "fresh_start_confirm_description": "VRCX_DLC0 bewahrt die aktuelle Datenbank und die Dateien des fehlgeschlagenen Upgrades in einem Wiederherstellungsordner auf und startet dann mit einer neuen, leeren Datenbank neu. Einstellungen, lokaler Verlauf und gespeicherte Kontodaten werden nicht in die neue Datenbank übernommen.",
             "fresh_start_restarting": "Die aktuelle Datenbank wird archiviert und VRCX_DLC0 neu gestartet",
@@ -8027,7 +8013,6 @@
             "action": "Aktion"
         },
         "playerList": {
-            "groupRoles": "Gruppenrollen",
             "avatar": "Avatar",
             "timer": "Timer",
             "icon": "Symbole",
@@ -8040,7 +8025,7 @@
             "note": "Notiz",
             "user": "Nutzer",
             "location": "Standort",
-            "mutualFriends": "Gemeinsame Freunde"
+            "mutual_friends": "{count} gemeinsame Freunde"
         },
         "friendLog": {
             "date": "Datum",

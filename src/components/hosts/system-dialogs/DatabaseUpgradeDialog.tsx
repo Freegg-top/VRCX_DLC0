@@ -3,17 +3,20 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { IndeterminateProgress } from '@/components/IndeterminateProgress';
+import { userFacingErrorMessage } from '@/lib/errorDisplay';
 import { useCriticalTask } from '@/lib/useCriticalTask';
 import { useDelayedFlag } from '@/lib/useDelayedFlag';
 import type { DatabaseUpgradeStage } from '@/platform/tauri/bindings';
 import {
     confirmLegacyDatabaseMigration,
     createDatabaseUpgradeGitHubIssue,
+    installNewerDatabaseUpdate,
     openDatabaseUpgradeFailureLogFolder,
+    openNewerDatabaseReleasePage,
+    resolveNewerDatabaseUpdateVersion,
     retryDatabaseUpgrade,
     startFreshDatabaseAfterUpgradeFailure,
-    skipLegacyDatabaseMigration,
-    updateAppForNewerDatabase
+    skipLegacyDatabaseMigration
 } from '@/services/databaseUpgradeService';
 import { restartApplication } from '@/services/shellIntegrationService';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -26,6 +29,12 @@ import {
     DialogHeader,
     DialogTitle
 } from '@/ui/shadcn/dialog';
+
+import {
+    UpdateDownloadActions,
+    UpdateDownloadStatus
+} from './UpdateDownloadPanel';
+import { useUpdateDownload } from './useUpdateDownload';
 
 const STAGE_DETAIL_REVEAL_MS = 8000;
 
@@ -182,8 +191,15 @@ function DatabaseUpgradeFailureView({
 export function DatabaseUpgradeDialog({ open }: { open: boolean }) {
     const { t } = useTranslation();
     const [legacyChoicePending, setLegacyChoicePending] = useState(false);
-    const [updating, setUpdating] = useState(false);
+    const [resolvingUpdate, setResolvingUpdate] = useState(false);
+    const [updateVersion, setUpdateVersion] = useState<string | null>(null);
     const [updateNotice, setUpdateNotice] = useState('');
+    const [updateError, setUpdateError] = useState('');
+    // 「更新到最新版」走和更新对话框同一套「先下载、下载完成再安装」的状态机：
+    // 进度 / 取消 / 失败 / 重试都在这个阻塞弹窗里看得见。
+    const updateDownload = useUpdateDownload(updateVersion, {
+        installUpdate: installNewerDatabaseUpdate
+    });
 
     const databaseUpgrade = useRuntimeStore((state) => state.databaseUpgrade);
     const setDatabaseUpgradeState = useRuntimeStore(
@@ -204,6 +220,41 @@ export function DatabaseUpgradeDialog({ open }: { open: boolean }) {
         STAGE_DETAIL_REVEAL_MS
     );
     useCriticalTask('databaseUpgrade', open && (isBusy || isBlockingFailure));
+
+    /**
+     * 只解析要更新的版本；下载由用户点「下载」开始，安装要等下载完成。
+     *
+     * 找不到可在应用内安装的版本、或检查失败时把原因显示出来，并给出「前往发布页下载」
+     * 这个**用户自己点**的出口——不再静默回退到打开发布页。
+     */
+    function handleUpdateToLatest() {
+        setResolvingUpdate(true);
+        setUpdateNotice('');
+        setUpdateError('');
+        void (async () => {
+            try {
+                const version = await resolveNewerDatabaseUpdateVersion();
+                if (version) {
+                    setUpdateVersion(version);
+                    return;
+                }
+                setUpdateNotice(t('message.database.update_no_in_app_release'));
+            } catch (error) {
+                setUpdateError(
+                    t('message.database.update_check_failed', {
+                        value: userFacingErrorMessage(
+                            error,
+                            t(
+                                'message.vrcx_updater.failed_to_load_update_releases'
+                            )
+                        )
+                    })
+                );
+            } finally {
+                setResolvingUpdate(false);
+            }
+        })();
+    }
 
     return (
         <Dialog
@@ -238,6 +289,21 @@ export function DatabaseUpgradeDialog({ open }: { open: boolean }) {
                     {isNewerSchema && updateNotice ? (
                         <p className="text-muted-foreground text-sm">
                             {updateNotice}
+                        </p>
+                    ) : null}
+                    {isNewerSchema && updateError ? (
+                        <p
+                            className="text-destructive text-sm break-words"
+                            role="alert"
+                        >
+                            {updateError}
+                        </p>
+                    ) : null}
+                    {isNewerSchema && updateVersion ? (
+                        <p className="text-muted-foreground text-sm">
+                            {t('message.database.update_target_version', {
+                                value: updateVersion
+                            })}
                         </p>
                     ) : null}
                 </DialogHeader>
@@ -285,48 +351,64 @@ export function DatabaseUpgradeDialog({ open }: { open: boolean }) {
                             </Button>
                         </>
                     ) : isNewerSchema ? (
-                        <>
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                className="text-muted-foreground hover:text-foreground text-xs sm:mr-auto"
-                                disabled={updating}
-                                onClick={() => {
-                                    void startFreshDatabaseAfterUpgradeFailure();
-                                }}
-                            >
-                                {t('message.database.use_new_database')}
-                            </Button>
-                            <Button
-                                type="button"
-                                disabled={updating}
-                                onClick={() => {
-                                    setUpdating(true);
-                                    setUpdateNotice('');
-                                    void updateAppForNewerDatabase()
-                                        .then((outcome) => {
-                                            if (
-                                                outcome ===
-                                                'opened-download-page'
-                                            ) {
-                                                setUpdateNotice(
-                                                    t(
-                                                        'message.database.update_opened_download_page'
-                                                    )
-                                                );
-                                            }
-                                        })
-                                        .finally(() => {
-                                            setUpdating(false);
-                                        });
-                                }}
-                            >
-                                {updating
-                                    ? t('message.database.updating_to_latest')
-                                    : t('message.database.update_to_latest')}
-                            </Button>
-                        </>
+                        updateVersion ? (
+                            <div className="flex w-full flex-col gap-3">
+                                <UpdateDownloadStatus
+                                    download={updateDownload}
+                                />
+                                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+                                    <UpdateDownloadActions
+                                        download={updateDownload}
+                                        onCancel={() => {
+                                            // 不在下载 / 安装中时「取消」= 回到上一步；
+                                            // 这个弹窗是阻塞的，不会被关掉。
+                                            setUpdateVersion(null);
+                                        }}
+                                    />
+                                </div>
+                            </div>
+                        ) : (
+                            <>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="text-muted-foreground hover:text-foreground text-xs sm:mr-auto"
+                                    disabled={resolvingUpdate}
+                                    onClick={() => {
+                                        void startFreshDatabaseAfterUpgradeFailure();
+                                    }}
+                                >
+                                    {t('message.database.use_new_database')}
+                                </Button>
+                                {updateNotice || updateError ? (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => {
+                                            void openNewerDatabaseReleasePage();
+                                        }}
+                                    >
+                                        {t(
+                                            'dialog.vrcx_updater.open_release_page'
+                                        )}
+                                    </Button>
+                                ) : null}
+                                <Button
+                                    type="button"
+                                    disabled={resolvingUpdate}
+                                    onClick={handleUpdateToLatest}
+                                >
+                                    {resolvingUpdate
+                                        ? t(
+                                              'message.vrcx_updater.checking_update_state'
+                                          )
+                                        : t(
+                                              'message.database.update_to_latest'
+                                          )}
+                                </Button>
+                            </>
+                        )
                     ) : isError ? (
                         <>
                             {databaseUpgrade.freshStartAvailable ? (

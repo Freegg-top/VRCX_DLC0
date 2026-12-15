@@ -6,7 +6,8 @@ import {
     useEffectEvent,
     useMemo,
     useState,
-    type ComponentType
+    type ComponentType,
+    type CSSProperties
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
@@ -26,6 +27,7 @@ import {
     openExternalLink
 } from '@/services/entityMediaService';
 import { isActionRecent } from '@/services/recentActionService';
+import { useResolvedThemeMode } from '@/services/themeService';
 import { MINUTE_MS } from '@/shared/constants/time';
 import { vrchatUserUrl } from '@/shared/constants/vrchatWebUrls';
 import { parseLocation } from '@/shared/utils/location';
@@ -43,6 +45,8 @@ import { UserDialogProfileBackgroundLayer } from './user-dialog/components/UserD
 import { UserDialogProfileEditPanel } from './user-dialog/components/UserDialogProfileEditPanel';
 import { MemoUserDialogRailCards } from './user-dialog/components/UserDialogRailCards';
 import { UserDialogTabsSection } from './user-dialog/components/UserDialogTabsSection';
+import { resolveProfileThemeColors } from './user-dialog/profileThemeColors';
+import { useProfileThemeDisplayPreferences } from './user-dialog/useProfileThemeDisplayPreferences';
 import type {
     resolveFriendRequestState,
     resolvePlatformMeta
@@ -58,6 +62,7 @@ import {
     normalizedText
 } from './user-dialog/userDialogRows';
 import type { UserDialogLoadStatus } from './user-dialog/userDialogTabService';
+import { UserDialogThemeColorsProvider } from './user-dialog/userDialogThemeContext';
 import {
     buildUserDialogGroupSummary,
     buildUserDialogProfileSummary
@@ -271,6 +276,29 @@ export function UserDialogTabbedView({
     const profilePageBackgroundStyle = useUserDialogProfileBackground(
         profile,
         appearanceVisibility.profileBackground
+    );
+    // 玩家 VRC+ 主题配色：跟随「显示 VRC+ 资料主题」开关，标签栏 / 「…」/ 信息页 /
+    // 滚动条都从这里的上下文取色（没有主题色时为 null，全部保持默认外观）。
+    const { displayThemes } = useProfileThemeDisplayPreferences();
+    const resolvedThemeMode = useResolvedThemeMode();
+    const profileThemeColors = useMemo(
+        () =>
+            displayThemes
+                ? resolveProfileThemeColors(
+                      profile,
+                      resolvedThemeMode === 'dark'
+                  )
+                : null,
+        [displayThemes, profile, resolvedThemeMode]
+    );
+    const userDialogScrollbarStyle = useMemo(
+        () =>
+            profileThemeColors?.buttonColor
+                ? ({
+                      '--user-dialog-scrollbar-thumb': `color-mix(in oklab, ${profileThemeColors.buttonColor} 50%, transparent)`
+                  } as CSSProperties)
+                : undefined,
+        [profileThemeColors]
     );
     const activeSelfPanel: SelfPanel = relationship.isCurrentUser
         ? selfPanel
@@ -892,7 +920,10 @@ export function UserDialogTabbedView({
     };
 
     return (
-        <EntityDialogScaffold className="gap-3">
+        <EntityDialogScaffold
+            className="user-dialog-scrollbars gap-3"
+            style={userDialogScrollbarStyle}
+        >
             {/* 背景层只属于用户资料页：共享的两列布局本身不改。 */}
             {/* 背景层自己会 portal 到对话框内容元素里（铺满整个资料框）；这层隔离容器留给兜底 */}
             {/* （找不到对话框内容元素时背景层退回渲染在这里），以及有背景时的卡片底色上下文。 */}
@@ -900,60 +931,63 @@ export function UserDialogTabbedView({
             <UserDialogProfileBackgroundProvider
                 active={Boolean(profilePageBackgroundStyle)}
             >
-                <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
-                    <UserDialogProfileBackgroundLayer
-                        style={profilePageBackgroundStyle}
-                    />
-                    <EntityDialogTwoColumnLayout
-                        railWidth="19.25rem"
-                        rail={
-                            <>
-                                <MemoUserDialogHeaderSection
-                                    headerModel={headerModel}
-                                    headerCommands={headerCommands}
-                                />
-                                <MemoUserDialogRailCards
+                <UserDialogThemeColorsProvider colors={profileThemeColors}>
+                    <div className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col">
+                        <UserDialogProfileBackgroundLayer
+                            style={profilePageBackgroundStyle}
+                        />
+                        <EntityDialogTwoColumnLayout
+                            railWidth="19.25rem"
+                            rail={
+                                <>
+                                    <MemoUserDialogHeaderSection
+                                        headerModel={headerModel}
+                                        headerCommands={headerCommands}
+                                    />
+                                    <MemoUserDialogRailCards
+                                        profile={profile}
+                                        profileId={profile.id}
+                                        currentAvatarDisplayName={
+                                            currentAvatarDisplayName
+                                        }
+                                        isCurrentUser={isCurrentUser}
+                                        onOpenImagePreview={openImagePreview}
+                                        representedGroup={representedGroup}
+                                        representedGroupStatus={
+                                            representedGroupStatus
+                                        }
+                                        openGroupDialog={openGroupDialog}
+                                    />
+                                </>
+                            }
+                        >
+                            {activeSelfPanel === 'profile-edit' ? (
+                                <UserDialogProfileEditPanel
                                     profile={profile}
-                                    profileId={profile.id}
-                                    currentAvatarDisplayName={
-                                        currentAvatarDisplayName
+                                    isVrcPlus={isLocalUserVrcPlusSupporter}
+                                    busy={actionStatus !== 'idle'}
+                                    details={selfProfileDetails}
+                                    decorations={profileDecorations}
+                                    statusDotClassName={statusDotClassName}
+                                    statusText={
+                                        normalizedText(
+                                            profile.statusDescription
+                                        ) || statusStateText
                                     }
-                                    isCurrentUser={isCurrentUser}
-                                    onOpenImagePreview={openImagePreview}
-                                    representedGroup={representedGroup}
-                                    representedGroupStatus={
-                                        representedGroupStatus
-                                    }
-                                    openGroupDialog={openGroupDialog}
+                                    onBack={() => setSelfPanel('')}
+                                    onEditStatus={onEditSelfStatus}
+                                    onSetMediaFile={onSetSelfProfileMediaField}
+                                    onSetBannerColor={onSetSelfBannerColor}
                                 />
-                            </>
-                        }
-                    >
-                        {activeSelfPanel === 'profile-edit' ? (
-                            <UserDialogProfileEditPanel
-                                profile={profile}
-                                isVrcPlus={isLocalUserVrcPlusSupporter}
-                                busy={actionStatus !== 'idle'}
-                                details={selfProfileDetails}
-                                decorations={profileDecorations}
-                                statusDotClassName={statusDotClassName}
-                                statusText={
-                                    normalizedText(profile.statusDescription) ||
-                                    statusStateText
-                                }
-                                onBack={() => setSelfPanel('')}
-                                onEditStatus={onEditSelfStatus}
-                                onSetMediaFile={onSetSelfProfileMediaField}
-                                onSetBannerColor={onSetSelfBannerColor}
-                            />
-                        ) : (
-                            <MemoUserDialogTabsSection
-                                tabsModel={tabsModel}
-                                tabsCommands={tabsCommands}
-                            />
-                        )}
-                    </EntityDialogTwoColumnLayout>
-                </div>
+                            ) : (
+                                <MemoUserDialogTabsSection
+                                    tabsModel={tabsModel}
+                                    tabsCommands={tabsCommands}
+                                />
+                            )}
+                        </EntityDialogTwoColumnLayout>
+                    </div>
+                </UserDialogThemeColorsProvider>
             </UserDialogProfileBackgroundProvider>
         </EntityDialogScaffold>
     );

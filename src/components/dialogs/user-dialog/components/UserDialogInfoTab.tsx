@@ -61,6 +61,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/shadcn/tooltip';
 
 import { EntityDialogTabContent } from '../../EntityDialogScaffold';
 import { formatStatsDuration } from '../userDialogRows';
+import { useUserDialogThemeColors } from '../userDialogThemeContext';
 import { EntityList } from '../UserDialogViewParts';
 import {
     INFO_DASH,
@@ -402,6 +403,11 @@ export function UserDialogNotePanel({
     onEditMemo
 }: UserDialogNotesSectionProps) {
     const { t } = useTranslation();
+    // 老版信息页里的小图标用玩家主题的 iconColor（没有主题色时保持默认）。
+    const themeColors = useUserDialogThemeColors();
+    const themedIconStyle = themeColors?.iconColor
+        ? { color: themeColors.iconColor }
+        : undefined;
     const editLabel = t('dialog.user.actions.edit_note_memo');
     const panels = [
         {
@@ -438,7 +444,10 @@ export function UserDialogNotePanel({
                             aria-label={editLabel}
                             onClick={onEditMemo}
                         >
-                            <PencilIcon data-icon="inline-start" />
+                            <PencilIcon
+                                data-icon="inline-start"
+                                style={themedIconStyle}
+                            />
                         </Button>
                     }
                 >
@@ -466,6 +475,11 @@ export function UserDialogBioPanel({
     onEditBio
 }: UserDialogBioSectionProps) {
     const { t } = useTranslation();
+    // 老版信息页里的小图标用玩家主题的 iconColor（没有主题色时保持默认）。
+    const themeColors = useUserDialogThemeColors();
+    const themedIconStyle = themeColors?.iconColor
+        ? { color: themeColors.iconColor }
+        : undefined;
     const editLabel = t('dialog.user.actions.edit_profile');
 
     return (
@@ -492,7 +506,10 @@ export function UserDialogBioPanel({
                                                 aria-label={editLabel}
                                                 onClick={onEditBio}
                                             >
-                                                <PencilIcon data-icon="inline-start" />
+                                                <PencilIcon
+                                                    data-icon="inline-start"
+                                                    style={themedIconStyle}
+                                                />
                                             </Button>
                                         }
                                     />

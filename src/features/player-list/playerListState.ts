@@ -16,9 +16,7 @@ export const PLAYER_LIST_COLUMN_IDS = [
     'avatar',
     'timer',
     'displayName',
-    'mutualFriends',
     'rank',
-    'groupRoles',
     'status',
     'icon',
     'platform',
@@ -28,8 +26,6 @@ export const PLAYER_LIST_COLUMN_IDS = [
 ];
 
 const PLAYER_LIST_SORTABLE_COLUMN_IDS = [
-    'mutualFriends',
-    'groupRoles',
     'timer',
     'displayName',
     'rank',
@@ -37,8 +33,6 @@ const PLAYER_LIST_SORTABLE_COLUMN_IDS = [
     'icon'
 ];
 
-export const PLAYER_LIST_MUTUAL_FRIENDS_COLUMN_ID = 'mutualFriends';
-export const PLAYER_LIST_GROUP_ROLES_COLUMN_ID = 'groupRoles';
 export const PLAYER_LIST_ICON_COLUMN_ID = 'icon';
 
 // 迁移原版：列表默认按图标权重排序（共同好友数多→少，好友优先级更高）
@@ -112,17 +106,12 @@ export function sanitizePlayerListSorting(
 export function sanitizePlayerListColumnVisibility(
     value: unknown
 ): ColumnVisibilityState {
-    const visibility: ColumnVisibilityState = {
-        [PLAYER_LIST_GROUP_ROLES_COLUMN_ID]: false
-    };
+    const visibility: ColumnVisibilityState = {};
     if (!isRecord(value)) {
         return visibility;
     }
     for (const columnId of PLAYER_LIST_COLUMN_IDS) {
-        if (
-            columnId !== PLAYER_LIST_MUTUAL_FRIENDS_COLUMN_ID &&
-            typeof value[columnId] === 'boolean'
-        ) {
+        if (typeof value[columnId] === 'boolean') {
             visibility[columnId] = value[columnId];
         }
     }

@@ -45,6 +45,6 @@ pub(crate) use baseline::{
 };
 
 pub use friend_numbers::{
-    fetch_official_friend_order, record_friend_number_repair_pending, repair_friend_numbers,
-    resolve_repair_owner, FriendNumberRenumberOutput, FriendNumberRepairOutput,
+    fetch_official_friend_order, repair_friend_numbers, resolve_repair_owner,
+    FriendNumberRenumberOutput, FriendNumberRepairOutput,
 };

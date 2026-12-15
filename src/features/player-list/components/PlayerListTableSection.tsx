@@ -12,18 +12,10 @@ import {
     filterPlayerListRows,
     type PlayerListFilterScope
 } from '../playerListFilters';
-import {
-    PLAYER_LIST_GROUP_ROLES_COLUMN_ID,
-    PLAYER_LIST_MUTUAL_FRIENDS_COLUMN_ID
-} from '../playerListState';
 import type { PlayerListRow, PlayerListSourceRow } from '../playerListTypes';
-import { usePlayerListGroupRoles } from '../usePlayerListGroupRoles';
-import { usePlayerListMutuals } from '../usePlayerListMutuals';
 import { usePlayerListTableState } from '../usePlayerListTableState';
 import { useRoomMutualBadges } from '../useRoomMutualBadges';
 import { usePlayerListColumns } from './PlayerListColumns';
-import { PlayerListGroupSelector } from './PlayerListGroupSelector';
-import { PlayerListMutualScan } from './PlayerListMutualScan';
 import { PlayerListToolbar } from './PlayerListToolbar';
 import {
     PlayerListEmptyState,
@@ -120,32 +112,23 @@ export function PlayerListTableSection({
 }) {
     const { t } = useTranslation();
     const tableState = usePlayerListTableState();
-    const groupRolesVisible =
-        tableState.columnVisibility[PLAYER_LIST_GROUP_ROLES_COLUMN_ID] !==
-        false;
-    const groupRoles = usePlayerListGroupRoles(
-        filterContextKey,
-        filteredRows,
-        isGameRunning && groupRolesVisible
-    );
-    const mutuals = usePlayerListMutuals(filterContextKey, groupRoles.rows);
     // 房内共同好友/共同群组角标（限速/TTL/失败不缓存在 Rust 侧）
     const mutualBadgesById = useRoomMutualBadges(
         filterContextKey,
-        mutuals.rows
+        filteredRows
     );
     const rowsWithBadges = useMemo(
         () =>
-            mutuals.rows.map((row) => ({
+            filteredRows.map((row) => ({
                 ...row,
                 mutualBadges:
                     !row.isCurrentUser && !row.isFriend
                         ? (mutualBadgesById?.get(row.userId) ?? null)
                         : null
             })),
-        [mutualBadgesById, mutuals.rows]
+        [filteredRows, mutualBadgesById]
     );
-    const tableColumns = usePlayerListColumns();
+    const columns = usePlayerListColumns();
     const [query, setQuery] = useState('');
     const [filterScope, setFilterScope] =
         useState<PlayerListFilterScope>('all');
@@ -163,27 +146,6 @@ export function PlayerListTableSection({
         () => filterPlayerListRows(rowsWithBadges, query, filterScope),
         [filterScope, query, rowsWithBadges]
     );
-    const mutualsVisible = mutuals.scan.visible;
-    const columns = useMemo(
-        () =>
-            mutualsVisible
-                ? tableColumns
-                : tableColumns.filter(
-                      (column) =>
-                          column.id !== PLAYER_LIST_MUTUAL_FRIENDS_COLUMN_ID
-                  ),
-        [mutualsVisible, tableColumns]
-    );
-    const sorting = useMemo(
-        () =>
-            mutualsVisible
-                ? tableState.sorting
-                : tableState.sorting.filter(
-                      (entry) =>
-                          entry.id !== PLAYER_LIST_MUTUAL_FRIENDS_COLUMN_ID
-                  ),
-        [mutualsVisible, tableState.sorting]
-    );
     const table = useAppTable<PlayerListRow>({
         data: visibleRows,
         columns,
@@ -191,7 +153,7 @@ export function PlayerListTableSection({
             columnOrder: tableState.columnOrder,
             columnSizing: tableState.columnSizing,
             columnVisibility: tableState.columnVisibility,
-            sorting
+            sorting: tableState.sorting
         },
         onSortingChange: tableState.setSorting,
         onColumnVisibilityChange: tableState.setColumnVisibility,
@@ -258,28 +220,6 @@ export function PlayerListTableSection({
                     className="flex min-h-0 flex-1 flex-col gap-0"
                 >
                     <PlayerListToolbar
-                        mutualScan={
-                            <PlayerListMutualScan scan={mutuals.scan} />
-                        }
-                        groupSelector={
-                            <PlayerListGroupSelector
-                                active={groupRolesVisible}
-                                onActiveChange={(active) =>
-                                    tableState.setColumnVisibility(
-                                        (visibility) => ({
-                                            ...visibility,
-                                            [PLAYER_LIST_GROUP_ROLES_COLUMN_ID]:
-                                                active
-                                        })
-                                    )
-                                }
-                                value={groupRoles.selectedGroup}
-                                groupId={groupRoles.groupId}
-                                instanceGroupId={groupRoles.instanceGroupId}
-                                onChange={groupRoles.selectGroup}
-                                onRefresh={groupRoles.refresh}
-                            />
-                        }
                         counts={scopeCounts}
                         onQueryChange={setQuery}
                         onResetLayout={tableState.resetLayout}

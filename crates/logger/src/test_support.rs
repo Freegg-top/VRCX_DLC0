@@ -25,11 +25,21 @@ use crate::store::{KeyCheck, Store, STORAGE_SALT};
 pub const PASSWORD: &str = "a long logger password";
 pub const ACCOUNT: &str = "usr_desktop";
 
+/// 每个测试一个独立的数据目录。
+///
+/// 名字里带进程号 + 进程内计数 + 纳秒时间戳：测试**不会**清理自己建的目录，
+/// 而 Windows 会很快复用进程号——只靠「进程号 + 计数」时，新一轮测试可能
+/// 拿到和上一轮相同的名字，撞上没删掉的旧目录，「全新数据目录」的断言就假失败。
 pub fn temp_dir() -> PathBuf {
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    let started_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos())
+        .unwrap_or_default();
     std::env::temp_dir().join(format!(
-        "vrcx0-logger-test-{}-{}",
+        "vrcx0-logger-test-{}-{}-{}",
         std::process::id(),
+        started_at,
         NEXT.fetch_add(1, Ordering::Relaxed)
     ))
 }

@@ -183,8 +183,8 @@ pub(crate) use friends::friend_log_relationship_candidates;
 pub use friends::FriendStatusVerdicts;
 use friends::{apply_friend_roster_baseline_sync_outcome, build_friend_roster_baseline};
 pub use friends::{
-    fetch_official_friend_order, record_friend_number_repair_pending, repair_friend_numbers,
-    resolve_repair_owner, FriendNumberRenumberOutput, FriendNumberRepairOutput,
+    fetch_official_friend_order, repair_friend_numbers, resolve_repair_owner,
+    FriendNumberRenumberOutput, FriendNumberRepairOutput,
 };
 pub(crate) use friends::{
     persisted_friend_numbers, reconcile_friend_roster_records,

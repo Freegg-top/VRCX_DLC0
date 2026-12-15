@@ -34,7 +34,12 @@ const PROFILE_ENDPOINT_FIELDS = [
     'nameplateEffect',
     'profileEffect',
     'pronouns',
+    // 老版从公开档案（`profile/{userId}`）读这三个主题色；用户资料对象里没有，
+    // 不并进来的话 `resolveProfileThemeColors` 永远拿不到值。
+    'themeButtonColor',
+    'themeIconColor',
     'themeId',
+    'themeSubtextColor',
     'themes',
     'userIcon'
 ] as const satisfies readonly (keyof UserProfileEntity)[];

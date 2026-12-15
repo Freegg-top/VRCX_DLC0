@@ -19,7 +19,6 @@ use super::super::{
 };
 use super::current_user_snapshot::CurrentUserSnapshotView;
 use super::entry::{build_fast_roster_records, infer_state_from_platform};
-use super::friend_numbers::consume_pending_friend_number_repair;
 use super::profile::{fetch_all_friends, insert_fetched_friend, RemoteFriendProfile};
 use vrcx_0_core::OwnerId;
 
@@ -209,7 +208,6 @@ pub(crate) async fn build_friend_roster_baseline(
     let CurrentUserSnapshotView {
         mut state_by_id,
         state_order_ids,
-        friend_ids,
         has_friend_list,
         ..
     } = current_user;
@@ -220,18 +218,6 @@ pub(crate) async fn build_friend_roster_baseline(
         });
     }
     let expected_ids = state_order_ids;
-
-    // 旧库导入后被历史版本冲掉的号不会自己长回来：只有该账号在「待修复列表」
-    // 里（导入完成时登记）才按官方好友序重编一次，随后清掉标记。
-    // 没有标记绝不动号——已有序号可能是正确的，用户认的就是它。
-    // 必须赶在下面的名册核对之前做：核对读到的就是重编后的号，后续所有
-    // 「保号」路径（首次初始化 / 整表 replace / 实时 upsert）都会沿用它们。
-    consume_pending_friend_number_repair(
-        deps.store.as_ref(),
-        deps.config.as_ref(),
-        &user_id,
-        &friend_ids,
-    );
 
     let online_friends = fetch_all_friends(&deps, &input.endpoint, false).await?;
     let offline_friends = fetch_all_friends(&deps, &input.endpoint, true).await?;
@@ -408,8 +394,8 @@ fn init_friend_roster_records(
         .filter(|friend_id| friend_id.as_str() != user_id)
         .collect();
     match roster_order {
-        // `roster_order` 是官方好友序（`currentUser.friends` 的顺序），新行
-        // 按它依次追加。
+        // `roster_order` 是名册顺序（本轮好友记录的序号提示），新行按它
+        // 依次追加。
         Some(order) => {
             let position: HashMap<&str, usize> = order
                 .iter()
@@ -536,6 +522,37 @@ fn init_friend_roster_records(
     }
 }
 
+/// 已初始化名册增量核对的遍历顺序：优先按 `roster_order`（名册顺序），
+/// 不在其中的 id 再按 user_id 排序兜底。
+///
+/// 持久层按 upsert 顺序逐行调用 `next_friend_number()` 给新好友分号；直接
+/// 遍历 `HashMap` 会让同批新增多个好友拿到的号随机，这里必须稳定。
+fn ordered_friend_ids<'a>(
+    friends_by_id: &'a HashMap<String, FriendRecord>,
+    roster_order: Option<&[String]>,
+) -> Vec<&'a str> {
+    let mut ordered = Vec::with_capacity(friends_by_id.len());
+    let mut seen = HashSet::with_capacity(friends_by_id.len());
+    if let Some(order) = roster_order {
+        for friend_id in order {
+            let Some((key, _)) = friends_by_id.get_key_value(friend_id.as_str()) else {
+                continue;
+            };
+            if seen.insert(key.as_str()) {
+                ordered.push(key.as_str());
+            }
+        }
+    }
+    let mut remaining: Vec<&str> = friends_by_id
+        .keys()
+        .filter(|friend_id| !seen.contains(friend_id.as_str()))
+        .map(String::as_str)
+        .collect();
+    remaining.sort_unstable();
+    ordered.extend(remaining);
+    ordered
+}
+
 pub(crate) fn reconcile_friend_roster_records(
     store: &dyn crate::RealtimeStore,
     config: &dyn ConfigStore,
@@ -567,7 +584,10 @@ pub(crate) fn reconcile_friend_roster_records(
     let created_at = chrono::Utc::now().to_rfc3339();
     let mut batch = RealtimePersistenceBatch::default();
 
-    for (friend_id, entry) in friends_by_id {
+    for friend_id in ordered_friend_ids(friends_by_id, roster_order) {
+        let Some(entry) = friends_by_id.get(friend_id) else {
+            continue;
+        };
         if friend_id == user_id {
             continue;
         }
@@ -580,7 +600,7 @@ pub(crate) fn reconcile_friend_roster_records(
             .or_else(|| entry.extra.get("trustLevel"))
             .map(value_as_string)
             .unwrap_or_default();
-        let existing_row = existing_by_id.get(friend_id.as_str()).copied();
+        let existing_row = existing_by_id.get(friend_id).copied();
         if existing_row.is_none() && !verdicts.confirms_friend(friend_id) {
             continue;
         }
@@ -622,7 +642,7 @@ pub(crate) fn reconcile_friend_roster_records(
         };
         let friend_number = existing_row.map(|row| row.friend_number).unwrap_or(0);
         batch.friend_log_upserts.push(FriendLogUpsert {
-            target_user_id: friend_id.clone(),
+            target_user_id: friend_id.to_string(),
             display_name: display_name.clone(),
             trust_level: trust_level.clone(),
             friend_number,

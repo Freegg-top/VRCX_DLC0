@@ -3392,15 +3392,15 @@
                 },
                 "friend_number_repair": {
                     "header": "Números de amizade",
-                    "label": "Renumerar pela ordem oficial de amigos",
-                    "description": "Reescreve os números de amizade desta conta para seguir a ordem oficial de amigos do VRChat.",
+                    "label": "Renumerar pela ordem em que os amigos foram adicionados",
+                    "description": "Reescreve os números de amizade desta conta para seguir a ordem em que os amigos foram adicionados (com base no horário de «tornaram-se amigos» registrado por este aplicativo; amigos sem registro seguem a ordem retornada pelo VRChat). Os números existentes mudarão.",
                     "target_account": "Aplica-se a: {account}",
                     "focus_account_hint": "Primeiro, foque em uma conta.",
                     "no_account_hint": "Primeiro, entre em uma conta.",
                     "button": "Renumerar",
                     "running": "Renumerando…",
-                    "confirm_title": "Renumerar os amigos pela ordem oficial?",
-                    "confirm_description": "Os números de amizade de {account} serão reordenados conforme a ordem oficial de amigos do VRChat, portanto os números existentes mudarão. Nenhum amigo é removido.",
+                    "confirm_title": "Renumerar os amigos pela ordem em que foram adicionados?",
+                    "confirm_description": "Os números de amizade de {account} serão reordenados conforme a ordem em que os amigos foram adicionados, portanto os números existentes mudarão. Nenhum amigo é removido.",
                     "success": "{total} amigos no total, {changed} renumerados.",
                     "refresh_hint": "Os números foram reordenados. A lista de amigos os mostrará após ser atualizada.",
                     "failed": "Falha ao renumerar: {error}",
@@ -3802,8 +3802,8 @@
                     "show_notification_dot": "Mostrar ponto de notificação do Log de Amigos"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "Mostrar distintivo de grupos em comum",
-                    "show_mutual_friends_badge_description": "Mostra quantos grupos em comum você compartilha com os jogadores da instância atual. As consultas são limitadas e armazenadas em cache."
+                    "show_mutual_friends_badge": "Mostrar distintivo de amigos mútuos / grupos em comum",
+                    "show_mutual_friends_badge_description": "Mostra quantos amigos mútuos e grupos em comum você compartilha com os jogadores da instância atual. As consultas são limitadas e armazenadas em cache."
                 }
             },
             "notifications": {
@@ -4444,12 +4444,6 @@
             }
         },
         "player_list": {
-            "group_roles": {
-                "automatic": "Grupo da instância (automático)",
-                "group": "Grupo dos cargos",
-                "placeholder": "Pesquisar grupos ou inserir um ID de grupo",
-                "refresh": "Atualizar cargos do grupo"
-            },
             "success": {
                 "last_updated": "Última atualização",
                 "created": "Criado"
@@ -4487,18 +4481,6 @@
             },
             "toast": {
                 "failed_to_look_up_this_player": "Falha ao buscar este jogador"
-            },
-            "mutual_friends": {
-                "query": "Consultar amigos mútuos",
-                "graph_fetch_running": "O grafo de amigos mútuos está sendo obtido. Consulte quando terminar.",
-                "summary": "{count} jogadores têm amigos mútuos com você",
-                "circles_prefix": "principalmente das comunidades de",
-                "circles_suffix": "",
-                "cell_tooltip": "{names} · {count} amigos mútuos",
-                "cell_tooltip_circle": "{names} · {count} amigos mútuos · principalmente da comunidade de {circle}",
-                "requery": "Consultar novamente",
-                "show": "Mostrar resultados",
-                "hide": "Ocultar"
             },
             "mutual_badges": {
                 "mutual_groups": "{count} grupos em comum"
@@ -7356,6 +7338,8 @@
             "retry_with_github_source": "Tentar novamente com a fonte do GitHub",
             "retry_with_s3_source": "Tentar novamente com a fonte do site",
             "verifying_files": "Verificando arquivos...",
+            "view_update": "Ver atualização",
+            "open_release_page": "Baixar na página de lançamentos",
             "source": {
                 "label": "Fonte de download",
                 "s3": "Fonte do site (direto na China, cerca de 5 minutos)",
@@ -7841,10 +7825,12 @@
             "preserved_work_database": "Banco de trabalho da atualização preservado",
             "database_upload_warning": "Este banco de dados pode conter dados privados da conta e de atividades. Não o envie ao GitHub.",
             "use_new_database": "Usar novo banco de dados",
+            "update_target_version": "Atualizando para a versão {value}",
+            "update_not_downloaded": "A atualização ainda não terminou de baixar. Baixe-a antes de instalar.",
+            "update_no_in_app_release": "Nenhuma versão mais recente pode ser instalada no aplicativo. Baixe-a na página de lançamentos.",
+            "update_check_failed": "Falha ao verificar atualizações: {value}",
             "newer_schema_title": "Este banco de dados é de uma versão mais recente do VRCX_DLC0",
             "update_to_latest": "Atualizar para a versão mais recente",
-            "updating_to_latest": "Atualizando…",
-            "update_opened_download_page": "Não foi possível atualizar pelo aplicativo. A página de download foi aberta no navegador.",
             "fresh_start_confirm_title": "Usar um novo banco de dados?",
             "fresh_start_confirm_description": "O VRCX_DLC0 manterá o banco atual e os arquivos da falha em uma pasta de recuperação e reiniciará com um novo banco vazio. As configurações, o histórico local e os dados de contas salvas não serão transferidos para o novo banco.",
             "fresh_start_restarting": "Arquivando o banco atual e reiniciando o VRCX_DLC0",
@@ -8032,7 +8018,6 @@
             "action": "Ação"
         },
         "playerList": {
-            "groupRoles": "Cargos do grupo",
             "avatar": "Avatar",
             "timer": "Temporizador",
             "icon": "Ícones",
@@ -8045,7 +8030,7 @@
             "note": "Nota",
             "user": "Usuário",
             "location": "Localização",
-            "mutualFriends": "Amigos mútuos"
+            "mutual_friends": "{count} amigos mútuos"
         },
         "friendLog": {
             "date": "Data",

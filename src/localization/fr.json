@@ -2872,15 +2872,15 @@
                 },
                 "friend_number_repair": {
                     "header": "Numéros d'amis",
-                    "label": "Renuméroter selon l'ordre officiel des amis",
-                    "description": "Réécrit les numéros d'amis de ce compte pour suivre l'ordre officiel des amis de VRChat.",
+                    "label": "Renuméroter selon l'ordre d'ajout des amis",
+                    "description": "Réécrit les numéros d'amis de ce compte pour suivre l'ordre dans lequel les amis ont été ajoutés (d'après l'heure « devenus amis » enregistrée par cette application ; les amis sans enregistrement suivent l'ordre renvoyé par VRChat). Les numéros existants changeront.",
                     "target_account": "S'applique à : {account}",
                     "focus_account_hint": "Ciblez d'abord un compte.",
                     "no_account_hint": "Connectez-vous d'abord à un compte.",
                     "button": "Renuméroter",
                     "running": "Renumérotation…",
-                    "confirm_title": "Renuméroter les amis selon l'ordre officiel ?",
-                    "confirm_description": "Les numéros d'amis de {account} seront réordonnés selon l'ordre officiel des amis de VRChat ; les numéros existants changeront. Aucun ami n'est supprimé.",
+                    "confirm_title": "Renuméroter les amis selon l'ordre d'ajout ?",
+                    "confirm_description": "Les numéros d'amis de {account} seront réordonnés selon l'ordre dans lequel les amis ont été ajoutés ; les numéros existants changeront. Aucun ami n'est supprimé.",
                     "success": "{total} amis au total, {changed} renumérotés.",
                     "refresh_hint": "Les numéros ont été réordonnés. La liste d'amis les affichera après son actualisation.",
                     "failed": "Échec de la renumérotation : {error}",
@@ -3264,8 +3264,8 @@
                     "show_notification_dot": "Afficher le point de notification de l'historique des amis"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "Afficher le badge de groupes en commun",
-                    "show_mutual_friends_badge_description": "Affiche le nombre de groupes en commun avec les joueurs de l'instance actuelle. Les requêtes sont limitées et mises en cache."
+                    "show_mutual_friends_badge": "Afficher le badge d'amis / groupes en commun",
+                    "show_mutual_friends_badge_description": "Affiche le nombre d'amis et de groupes en commun avec les joueurs de l'instance actuelle. Les requêtes sont limitées et mises en cache."
                 }
             },
             "notifications": {
@@ -3895,12 +3895,6 @@
             }
         },
         "player_list": {
-            "group_roles": {
-                "automatic": "Instance de groupe (automatique)",
-                "group": "Grouper par rôle",
-                "placeholder": "Rechercher des groupes ou saisir une ID de groupe",
-                "refresh": "Actualiser les rôles de groupe"
-            },
             "success": {
                 "last_updated": "Dernière mise à jour",
                 "created": "Créé"
@@ -3938,18 +3932,6 @@
             },
             "toast": {
                 "failed_to_look_up_this_player": "Échec de la recherche de cet utilisateur"
-            },
-            "mutual_friends": {
-                "query": "Vérifier les amis en commun",
-                "graph_fetch_running": "Le graphe des amis en commun est en cours de récupération. Veuillez vérifier à nouveau une fois l'opération terminée.",
-                "summary": "{count} utilisateurs partagent des amis avec vous",
-                "circles_prefix": "principalement provenant des communautés de",
-                "circles_suffix": "",
-                "cell_tooltip": "{names} · {count} amis en commun",
-                "cell_tooltip_circle": "{names} · {count} amis en commun · principalement provenant de la communauté de {circle}",
-                "requery": "Vérifier à nouveau",
-                "show": "Afficher les résultats",
-                "hide": "Masquer"
             },
             "mutual_badges": {
                 "mutual_groups": "{count} groupes en commun"
@@ -6650,6 +6632,8 @@
             "retry_with_github_source": "Réessayer avec la source GitHub",
             "retry_with_s3_source": "Réessayer avec la source du site",
             "verifying_files": "Vérification des fichiers...",
+            "view_update": "Voir la mise à jour",
+            "open_release_page": "Télécharger depuis la page des versions",
             "source": {
                 "label": "Source de téléchargement",
                 "s3": "Source du site (accès direct en Chine, environ 5 minutes)",
@@ -7131,6 +7115,10 @@
             "preserved_work_database": "Base de travail de la mise à niveau conservée",
             "database_upload_warning": "Cette base de données peut contenir des données privées de compte et d’activité. Ne la téléversez pas sur GitHub.",
             "use_new_database": "Utiliser une nouvelle base",
+            "update_target_version": "Mise à jour vers la version {value}",
+            "update_not_downloaded": "La mise à jour n'est pas encore téléchargée. Téléchargez-la avant de l'installer.",
+            "update_no_in_app_release": "Aucune version plus récente ne peut être installée dans l'application. Téléchargez-la depuis la page des versions.",
+            "update_check_failed": "Échec de la recherche de mises à jour : {value}",
             "fresh_start_confirm_title": "Utiliser une nouvelle base de données ?",
             "fresh_start_confirm_description": "VRCX_DLC0 conservera la base actuelle et les fichiers de l’échec dans un dossier de récupération, puis redémarrera avec une nouvelle base vide. Les paramètres, l’historique local et les données de compte enregistrées ne seront pas transférés vers la nouvelle base.",
             "fresh_start_restarting": "Archivage de la base actuelle et redémarrage de VRCX_DLC0...",
@@ -7320,7 +7308,6 @@
             "action": "Action"
         },
         "playerList": {
-            "groupRoles": "Rôles de groupe",
             "avatar": "Avatar",
             "timer": "Depuis",
             "icon": "Icônes",
@@ -7333,7 +7320,7 @@
             "note": "Note",
             "user": "Utilisateur",
             "location": "Emplacement",
-            "mutualFriends": "Amis en commun"
+            "mutual_friends": "{count} amis en commun"
         },
         "friendLog": {
             "date": "Date",

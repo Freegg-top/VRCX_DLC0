@@ -296,5 +296,6 @@ export function handleAppUpdateInstalledEvent(
         timeout: UPDATE_READY_TOAST_DURATION_MS,
         position: 'bottom-right'
     });
-    void restartApplication();
+    // 重启只由发起安装的那一方负责（`installDownloadedUpdate` 等安装命令返回后重启一次）。
+    // 后端安装完会先吐这个事件、命令才返回，两边都重启就会重启两次。
 }

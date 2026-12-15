@@ -514,6 +514,45 @@ fn completed_legacy_migration_is_idempotent_without_pending_flag() {
 }
 
 #[test]
+fn legacy_import_preserves_friend_numbers_without_scheduling_repair() {
+    let dir = TestDir::new("legacy-keeps-friend-numbers");
+    let paths = dir.app_paths();
+    let legacy_db = dir.path.join("VRCX").join("VRCX.sqlite3");
+    let source_connection = open_test_database(&legacy_db);
+    create_configs(&source_connection);
+    source_connection
+        .execute_batch(
+            "CREATE TABLE usrself_friend_log_current (user_id TEXT PRIMARY KEY, display_name TEXT, trust_level TEXT, friend_number INTEGER, avatar_url TEXT, profile_json TEXT);
+             INSERT INTO usrself_friend_log_current (user_id, display_name, trust_level, friend_number) VALUES ('usr_a', 'Alice', 'Known', 7), ('usr_b', 'Bob', 'Known', 3);",
+        )
+        .unwrap();
+    drop(source_connection);
+    prepare_legacy_migration(&paths, &source(legacy_db, None), |_| {}).unwrap();
+
+    consume_pending_legacy_migration_with_discovery(&paths, || {
+        LegacyVrcxDiscovery::without_source(LegacyVrcxMigrationStatus::unavailable())
+    })
+    .unwrap();
+
+    let connection = Connection::open(&paths.db_file).unwrap();
+    let rows: Vec<(String, i64)> = connection
+        .prepare("SELECT user_id, friend_number FROM usrself_friend_log_current ORDER BY user_id")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .unwrap();
+    assert_eq!(
+        rows,
+        vec![("usr_a".to_string(), 7), ("usr_b".to_string(), 3)]
+    );
+    assert_eq!(
+        read_config(&paths.db_file, "config:vrcx_friendnumberrepairpendingusers"),
+        None
+    );
+}
+
+#[test]
 fn request_legacy_migration_writes_durable_staged_flag() {
     let dir = TestDir::new("legacy-request-flag");
     let paths = dir.app_paths();

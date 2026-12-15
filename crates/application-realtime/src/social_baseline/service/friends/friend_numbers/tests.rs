@@ -1,11 +1,14 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 
+use serde_json::Value;
 use vrcx_0_application_core::{ConfigStore, MemoryConfigStore, NoopWebClientPort, WebClient};
-use vrcx_0_contracts::friend_log::FriendLogCurrentEntryInput;
+use vrcx_0_contracts::friend_log::{FriendLogCurrentEntryInput, FriendLogHistoryEntryInput};
 use vrcx_0_contracts::vrchat_api::{VrchatRequest, VrchatResponse, VrchatScope};
 
 use super::*;
 use crate::test_store::TestRealtimeStore;
+use crate::RealtimeStore;
 
 fn test_deps() -> (
     SocialBaselineDeps,
@@ -180,6 +183,35 @@ fn seed_roster(store: &TestRealtimeStore, user_id: &str, rows: &[(&str, &str, i6
     .unwrap();
 }
 
+fn seed_friend_event(store: &TestRealtimeStore, user_id: &str, friend_id: &str, created_at: &str) {
+    seed_friend_log_event(store, user_id, friend_id, "Friend", created_at);
+}
+
+fn seed_friend_log_event(
+    store: &TestRealtimeStore,
+    user_id: &str,
+    friend_id: &str,
+    entry_type: &str,
+    created_at: &str,
+) {
+    <TestRealtimeStore as crate::SocialMutationStore>::add_friend_history(
+        store,
+        user_id,
+        vec![FriendLogHistoryEntryInput {
+            row_id: Value::Null,
+            created_at: created_at.to_string(),
+            r#type: entry_type.to_string(),
+            user_id: friend_id.to_string(),
+            display_name: String::new(),
+            previous_display_name: String::new(),
+            trust_level: String::new(),
+            previous_trust_level: String::new(),
+            friend_number: Value::Null,
+        }],
+    )
+    .unwrap();
+}
+
 fn numbers(store: &TestRealtimeStore, user_id: &str) -> Vec<(String, i64)> {
     <TestRealtimeStore as RealtimeStore>::friend_log_current_list(store, user_id)
         .unwrap()
@@ -195,29 +227,8 @@ fn sorted_numbers(store: &TestRealtimeStore, user_id: &str) -> Vec<(String, i64)
     rows
 }
 
-fn pending_list(config: &MemoryConfigStore) -> Vec<String> {
-    <MemoryConfigStore as ConfigStore>::get_json(
-        config,
-        FRIEND_NUMBER_REPAIR_PENDING_CONFIG_KEY,
-        Value::Array(Vec::new()),
-    )
-    .unwrap()
-    .as_array()
-    .map(|values| {
-        values
-            .iter()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect()
-    })
-    .unwrap_or_default()
-}
-
-#[test]
-fn table_prefix_matches_the_persistence_rule() {
-    assert_eq!(user_friend_table_prefix(" usr_self "), "usrself");
-    assert_eq!(user_friend_table_prefix("usr-abc"), "usrabc");
-    assert_eq!(user_friend_table_prefix("1abc"), "_1abc");
+fn numbers_by_id(store: &TestRealtimeStore, user_id: &str) -> HashMap<String, i64> {
+    numbers(store, user_id).into_iter().collect()
 }
 
 #[test]
@@ -238,140 +249,8 @@ fn snapshot_view_exposes_only_the_friends_array_order() {
     assert!(view.state_order_ids.contains(&"usr_online".to_string()));
 }
 
-#[test]
-fn pending_flag_is_scoped_per_account_and_idempotent() {
-    let config = MemoryConfigStore::default();
-    assert!(!friend_number_repair_pending(&config, "usr_self"));
-
-    record_friend_number_repair_pending(&config, "usr_self").unwrap();
-    record_friend_number_repair_pending(&config, "usr_self").unwrap();
-    record_friend_number_repair_pending(&config, "usr_other").unwrap();
-
-    assert!(friend_number_repair_pending(&config, "usr_self"));
-    assert!(friend_number_repair_pending(&config, "usr_other"));
-    assert_eq!(
-        pending_list(&config),
-        vec!["usrother".to_string(), "usrself".to_string()]
-    );
-
-    clear_friend_number_repair_pending(&config, "usr_self").unwrap();
-    assert!(!friend_number_repair_pending(&config, "usr_self"));
-    assert!(friend_number_repair_pending(&config, "usr_other"));
-
-    clear_friend_number_repair_pending(&config, "usr_other").unwrap();
-    assert!(pending_list(&config).is_empty());
-}
-
-#[test]
-fn recording_a_blank_account_is_rejected() {
-    let config = MemoryConfigStore::default();
-
-    assert!(record_friend_number_repair_pending(&config, "   ").is_err());
-    assert!(pending_list(&config).is_empty());
-}
-
-#[test]
-fn consume_without_the_flag_never_touches_numbers() {
-    let (deps, store, config) = test_deps();
-    seed_roster(
-        &store,
-        "usr_self",
-        &[("usr_a", "Alice", 7), ("usr_b", "Bob", 3)],
-    );
-
-    consume_pending_friend_number_repair(
-        deps.store.as_ref(),
-        deps.config.as_ref(),
-        "usr_self",
-        &["usr_a".to_string(), "usr_b".to_string()],
-    );
-
-    assert_eq!(
-        numbers(&store, "usr_self"),
-        sorted_numbers(&store, "usr_self")
-    );
-    assert!(!friend_number_repair_pending(config.as_ref(), "usr_self"));
-}
-
-#[test]
-fn consume_with_the_flag_repairs_and_clears_it() {
-    let (deps, store, config) = test_deps();
-    seed_roster(
-        &store,
-        "usr_self",
-        &[("usr_a", "Alice", 7), ("usr_b", "Bob", 3)],
-    );
-    record_friend_number_repair_pending(config.as_ref(), "usr_self").unwrap();
-
-    consume_pending_friend_number_repair(
-        deps.store.as_ref(),
-        deps.config.as_ref(),
-        "usr_self",
-        &["usr_a".to_string(), "usr_b".to_string()],
-    );
-
-    assert_eq!(
-        numbers(&store, "usr_self"),
-        vec![("usr_a".to_string(), 1), ("usr_b".to_string(), 2)]
-    );
-    assert!(!friend_number_repair_pending(config.as_ref(), "usr_self"));
-}
-
-#[test]
-fn consume_for_another_account_leaves_this_account_alone() {
-    let (deps, store, config) = test_deps();
-    seed_roster(
-        &store,
-        "usr_self",
-        &[("usr_a", "Alice", 7), ("usr_b", "Bob", 3)],
-    );
-    record_friend_number_repair_pending(config.as_ref(), "usr_other").unwrap();
-
-    consume_pending_friend_number_repair(
-        deps.store.as_ref(),
-        deps.config.as_ref(),
-        "usr_self",
-        &["usr_a".to_string(), "usr_b".to_string()],
-    );
-
-    assert_eq!(
-        numbers(&store, "usr_self"),
-        sorted_numbers(&store, "usr_self")
-    );
-    assert!(friend_number_repair_pending(config.as_ref(), "usr_other"));
-}
-
-#[test]
-fn a_failed_repair_keeps_the_flag_for_a_later_retry() {
-    let (deps, store, config) = test_deps();
-    seed_roster(
-        &store,
-        "usr_self",
-        &[("usr_a", "Alice", 7), ("usr_b", "Bob", 3)],
-    );
-    record_friend_number_repair_pending(config.as_ref(), "usr_self").unwrap();
-    store.set_fail_writes(true);
-
-    consume_pending_friend_number_repair(
-        deps.store.as_ref(),
-        deps.config.as_ref(),
-        "usr_self",
-        &["usr_a".to_string(), "usr_b".to_string()],
-    );
-    store.set_fail_writes(false);
-
-    assert_eq!(
-        numbers(&store, "usr_self"),
-        sorted_numbers(&store, "usr_self")
-    );
-    assert!(
-        friend_number_repair_pending(config.as_ref(), "usr_self"),
-        "a failed repair must keep the pending flag"
-    );
-}
-
 #[tokio::test]
-async fn manual_repair_renumbers_to_the_official_order_and_appends_leftovers() {
+async fn manual_repair_renumbers_by_added_order_and_appends_leftovers() {
     let (deps, store, _config) = test_deps();
     seed_roster(
         &store,
@@ -382,7 +261,10 @@ async fn manual_repair_renumbers_to_the_official_order_and_appends_leftovers() {
             ("usr_c", "Carol", 3),
         ],
     );
-    let send = current_user_sender(current_user_payload("usr_self", &["usr_c", "usr_b"]));
+    // 好友数组兜底顺序故意与事件时间相反：主序应取最近一次 Friend 事件时间。
+    seed_friend_event(&store, "usr_self", "usr_c", "2026-01-01T00:00:00.000Z");
+    seed_friend_event(&store, "usr_self", "usr_b", "2026-02-01T00:00:00.000Z");
+    let send = current_user_sender(current_user_payload("usr_self", &["usr_b", "usr_c"]));
 
     let output = repair_friend_numbers(
         &deps,
@@ -415,14 +297,78 @@ async fn manual_repair_renumbers_to_the_official_order_and_appends_leftovers() {
 }
 
 #[tokio::test]
-async fn manual_repair_clears_a_leftover_pending_flag() {
-    let (deps, store, config) = test_deps();
+async fn manual_repair_uses_latest_friend_event_and_falls_back_to_friends_array_order() {
+    let (deps, store, _config) = test_deps();
     seed_roster(
         &store,
         "usr_self",
-        &[("usr_a", "Alice", 7), ("usr_b", "Bob", 3)],
+        &[
+            ("usr_newest", "Newest", 4),
+            ("usr_no_event", "NoEvent", 3),
+            ("usr_oldest", "Oldest", 2),
+            ("usr_readded", "Readded", 1),
+        ],
     );
-    record_friend_number_repair_pending(config.as_ref(), "usr_self").unwrap();
+    // 被删过又重新加回：必须看「最近一次」Friend 事件（2025-06-01），不是旧的。
+    seed_friend_event(
+        &store,
+        "usr_self",
+        "usr_readded",
+        "2024-01-01T00:00:00.000Z",
+    );
+    seed_friend_log_event(
+        &store,
+        "usr_self",
+        "usr_readded",
+        "Unfriend",
+        "2024-06-01T00:00:00.000Z",
+    );
+    seed_friend_event(
+        &store,
+        "usr_self",
+        "usr_readded",
+        "2025-06-01T00:00:00.000Z",
+    );
+    seed_friend_event(&store, "usr_self", "usr_oldest", "2025-01-01T00:00:00.000Z");
+    seed_friend_event(&store, "usr_self", "usr_newest", "2026-01-01T00:00:00.000Z");
+    let send = current_user_sender(current_user_payload(
+        "usr_self",
+        &["usr_newest", "usr_no_event", "usr_oldest", "usr_readded"],
+    ));
+
+    repair_friend_numbers(
+        &deps,
+        "usr_self",
+        "https://api.vrchat.cloud/api/1",
+        Some(send),
+    )
+    .await
+    .unwrap();
+
+    // 有时刻的好友按时间排（oldest < readded < newest），填进它们在 friends
+    // 数组里的位置；没有事件记录的 usr_no_event 留在数组原来的位置兜底。
+    assert_eq!(
+        numbers_by_id(&store, "usr_self"),
+        HashMap::from([
+            ("usr_oldest".to_string(), 1),
+            ("usr_no_event".to_string(), 2),
+            ("usr_readded".to_string(), 3),
+            ("usr_newest".to_string(), 4),
+        ])
+    );
+}
+
+#[tokio::test]
+async fn manual_repair_breaks_equal_friend_event_times_by_friends_array_order() {
+    let (deps, store, _config) = test_deps();
+    seed_roster(
+        &store,
+        "usr_self",
+        &[("usr_a", "Alpha", 1), ("usr_b", "Beta", 2)],
+    );
+    // 同一批迁移留下的相同时间戳：按 friends 数组顺序稳定兜底，不看 user_id 字典序。
+    seed_friend_event(&store, "usr_self", "usr_a", "2026-07-07T12:00:00.000Z");
+    seed_friend_event(&store, "usr_self", "usr_b", "2026-07-07T12:00:00.000Z");
     let send = current_user_sender(current_user_payload("usr_self", &["usr_b", "usr_a"]));
 
     repair_friend_numbers(
@@ -434,7 +380,10 @@ async fn manual_repair_clears_a_leftover_pending_flag() {
     .await
     .unwrap();
 
-    assert!(!friend_number_repair_pending(config.as_ref(), "usr_self"));
+    assert_eq!(
+        numbers(&store, "usr_self"),
+        vec![("usr_b".to_string(), 1), ("usr_a".to_string(), 2)]
+    );
 }
 
 #[tokio::test]
@@ -533,37 +482,15 @@ fn roster_reconciliation_keeps_the_repaired_numbers() {
         &store,
         "usr_self",
         &[
-            ("usr_a", "Alice", 5),
-            ("usr_b", "Bob", 9),
-            ("usr_c", "Carol", 3),
+            ("usr_b", "Bob", 1),
+            ("usr_c", "Carol", 2),
+            ("usr_a", "Alice", 3),
         ],
     );
-    record_friend_number_repair_pending(config.as_ref(), "usr_self").unwrap();
-    consume_pending_friend_number_repair(
-        deps.store.as_ref(),
-        deps.config.as_ref(),
-        "usr_self",
-        &[
-            "usr_b".to_string(),
-            "usr_c".to_string(),
-            "usr_a".to_string(),
-        ],
-    );
-    assert_eq!(
-        numbers(&store, "usr_self"),
-        vec![
-            ("usr_b".to_string(), 1),
-            ("usr_c".to_string(), 2),
-            ("usr_a".to_string(), 3),
-        ]
-    );
-
-    // 基线随后的名册核对：改名那一行的 upsert 也必须沿用重编后的号，
-    // 不能被「保号」之外的新号分配改掉。
     config
         .set_bool("friendLogInit_usr_self", true)
         .expect("init flag");
-    let friends_by_id = std::collections::HashMap::from([
+    let friends_by_id = HashMap::from([
         ("usr_a".to_string(), friend_record("usr_a", "Alice")),
         ("usr_b".to_string(), friend_record("usr_b", "Bob Renamed")),
         ("usr_c".to_string(), friend_record("usr_c", "Carol")),
@@ -594,22 +521,15 @@ fn roster_reconciliation_keeps_the_repaired_numbers() {
 
 #[test]
 fn first_time_roster_init_keeps_the_repaired_numbers() {
-    let (deps, store, config) = test_deps();
+    let (deps, store, _config) = test_deps();
     seed_roster(
         &store,
         "usr_self",
-        &[("usr_a", "Alice", 5), ("usr_b", "Bob", 9)],
-    );
-    record_friend_number_repair_pending(config.as_ref(), "usr_self").unwrap();
-    consume_pending_friend_number_repair(
-        deps.store.as_ref(),
-        deps.config.as_ref(),
-        "usr_self",
-        &["usr_b".to_string(), "usr_a".to_string()],
+        &[("usr_b", "Bob", 1), ("usr_a", "Alice", 2)],
     );
 
     // 没有初始化键 → 走首次初始化（整表 replace）也必须保号。
-    let friends_by_id = std::collections::HashMap::from([
+    let friends_by_id = HashMap::from([
         ("usr_a".to_string(), friend_record("usr_a", "Alice")),
         ("usr_b".to_string(), friend_record("usr_b", "Bob")),
         ("usr_new".to_string(), friend_record("usr_new", "Newcomer")),
@@ -640,6 +560,57 @@ fn first_time_roster_init_keeps_the_repaired_numbers() {
 }
 
 #[test]
+fn initialized_roster_assigns_new_friends_in_roster_order() {
+    let (deps, store, config) = test_deps();
+    seed_roster(&store, "usr_self", &[("usr_existing", "Existing", 1)]);
+    config
+        .set_bool("friendLogInit_usr_self", true)
+        .expect("init flag");
+    let friends_by_id = HashMap::from([
+        (
+            "usr_existing".to_string(),
+            friend_record("usr_existing", "Existing"),
+        ),
+        ("usr_a".to_string(), friend_record("usr_a", "Alpha")),
+        ("usr_b".to_string(), friend_record("usr_b", "Beta")),
+        ("usr_c".to_string(), friend_record("usr_c", "Carol")),
+    ]);
+    let verdicts =
+        crate::social_baseline::service::friends::FriendStatusVerdicts::from(HashMap::from([
+            ("usr_a".to_string(), true),
+            ("usr_b".to_string(), true),
+            ("usr_c".to_string(), true),
+        ]));
+
+    crate::social_baseline::service::friends::baseline::reconcile_friend_roster_records(
+        deps.store.as_ref(),
+        deps.config.as_ref(),
+        "usr_self",
+        &friends_by_id,
+        Some(&[
+            "usr_existing".to_string(),
+            "usr_c".to_string(),
+            "usr_a".to_string(),
+            "usr_b".to_string(),
+        ]),
+        true,
+        &verdicts,
+    );
+
+    // 同批新增多个好友时分到的号必须按 roster_order 递增（c→2、a→3、b→4），
+    // 不能跟着 HashMap 遍历顺序随机排。
+    assert_eq!(
+        numbers_by_id(&store, "usr_self"),
+        HashMap::from([
+            ("usr_existing".to_string(), 1),
+            ("usr_c".to_string(), 2),
+            ("usr_a".to_string(), 3),
+            ("usr_b".to_string(), 4),
+        ])
+    );
+}
+
+#[test]
 fn repair_owner_resolution_prefers_the_acting_account_and_rejects_missing_ids() {
     // 不指定动作身份：修活跃账号。
     let owner = resolve_repair_owner("usr_active", "").unwrap();
@@ -660,7 +631,7 @@ fn repair_owner_resolution_prefers_the_acting_account_and_rejects_missing_ids() 
 #[tokio::test]
 async fn manual_repair_reports_only_the_rows_that_actually_moved() {
     let (deps, store, _config) = test_deps();
-    // 大部分号已经正确，官方序只在尾部把 d/e 换了位置。
+    // 大部分号已经正确，好友数组顺序只在尾部把 d/e 换了位置。
     seed_roster(
         &store,
         "usr_self",

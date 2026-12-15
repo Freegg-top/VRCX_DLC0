@@ -97,7 +97,7 @@ async function refreshActiveFriendRoster(userId: string): Promise<boolean> {
 }
 
 /**
- * 「按官方好友序重新编号」设置项（社交页）。
+ * 「按添加好友先后重新编号」设置项（社交页）。
  *
  * 命令按 **acting 账号**执行，所以界面必须把「作用账号」写明：
  * - 多账号 UI 可见 → 只认当前聚焦账号；聚合态（没聚焦）禁用并提示先聚焦账号；

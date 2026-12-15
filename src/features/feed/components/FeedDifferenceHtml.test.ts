@@ -19,6 +19,12 @@ describe('FeedDifferenceHtml', () => {
         ).toBe('hello <del>old</del> <ins>new</ins> world');
     });
 
+    it('marks removed and added words with the VRCX diff classes by default', () => {
+        expect(formatDifferenceHtml('hello old world', 'hello new world')).toBe(
+            'hello <span class="x-text-removed">old</span> <span class="x-text-added">new</span> world'
+        );
+    });
+
     it('escapes changed bio content before wrapping diff markers', () => {
         expect(
             formatDifferenceHtml(

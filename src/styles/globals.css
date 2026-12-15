@@ -1826,3 +1826,37 @@ html[data-magicui-theme-vt='active']::view-transition-new(root) {
     animation: none;
     mix-blend-mode: normal;
 }
+
+/*
+ * 新旧差异标记（老版 VRCX 的 `x-text-removed` / `x-text-added`）。
+ * 好友动态的词级差异由 `FeedDifferenceHtml` 以 `<span class="x-text-*">` 注入，
+ * 颜色 / 删除线 / 底色 / 内边距 / 圆角只在这里定义一处，组件里不要散着写。
+ */
+.x-text-removed {
+    text-decoration: line-through;
+    color: #ff0000;
+    background-color: rgba(255, 0, 0, 0.2);
+    padding: 2px 2px;
+    border-radius: 4px;
+}
+
+.x-text-added {
+    color: rgb(35, 188, 35);
+    background-color: rgba(76, 255, 80, 0.2);
+    padding: 2px 2px;
+    border-radius: 4px;
+}
+
+/*
+ * 用户资料页滚动条（老版 `.user-dialog-scrollbars`）：滑块颜色取玩家 VRC+ 主题的
+ * buttonColor（`--user-dialog-scrollbar-thumb`，在 UserDialogTabbedView 上设）；
+ * 没有主题色时不设这个变量，滑块保持全局默认的 `--border`。
+ */
+.user-dialog-scrollbars * {
+    scrollbar-color: var(--user-dialog-scrollbar-thumb, var(--border))
+        transparent;
+}
+
+.user-dialog-scrollbars *::-webkit-scrollbar-thumb {
+    background-color: var(--user-dialog-scrollbar-thumb, var(--border));
+}

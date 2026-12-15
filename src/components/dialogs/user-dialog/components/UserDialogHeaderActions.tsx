@@ -40,6 +40,7 @@ import {
     EntityActionSeparator,
     EntityActionSub
 } from '../../EntityDialogScaffold';
+import { useUserDialogThemeColors } from '../userDialogThemeContext';
 import type {
     UserHeaderCommands,
     UserHeaderModel
@@ -162,6 +163,11 @@ export function UserDialogHeaderActions({
     const lockedTitle = lockHint || undefined;
     const hasAvatarOverride =
         avatarOverrideState.hideAvatar || avatarOverrideState.showAvatar;
+    // 老版「…」按钮是描边图标按钮：图标色取玩家主题的 iconColor（没有主题色时保持默认）。
+    const themeColors = useUserDialogThemeColors();
+    const triggerStyle = themeColors?.iconColor
+        ? { color: themeColors.iconColor }
+        : undefined;
 
     return (
         <>
@@ -173,6 +179,7 @@ export function UserDialogHeaderActions({
                     friendRequestState.outgoing ||
                     accountStandingAlert
                 }
+                triggerStyle={triggerStyle}
             >
                 {accountActionsLocked ? (
                     <div

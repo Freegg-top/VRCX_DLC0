@@ -104,10 +104,57 @@ describe('UpdateAvailableToastHost', () => {
             timeout: 0,
             position: 'bottom-right'
         });
+        // 按钮只说「查看更新」：点了不会开始更新。
+        expect(options.actionProps?.children).toBe(
+            'dialog.vrcx_updater.view_update'
+        );
         options.actionProps?.onClick?.(
             new MouseEvent('click') as unknown as ToastActionClickEvent
         );
         expect(mocks.openDialog).toHaveBeenCalledOnce();
+    });
+
+    it('does not bring the toast back when a later check reports the same version', () => {
+        useRuntimeStore.getState().setUpdateLoopState({
+            hasAvailableUpdate: true,
+            latestUpdaterRelease: updateRelease()
+        });
+
+        render(<UpdateAvailableToastHost />);
+        expect(mocks.toastAdd).toHaveBeenCalledOnce();
+
+        // 后台每次检查都会给一个新对象，但版本没变：用户关掉 / 点掉之后不能再弹回来。
+        act(() => {
+            useRuntimeStore.getState().setUpdateLoopState({
+                hasAvailableUpdate: true,
+                latestUpdaterRelease: updateRelease()
+            });
+        });
+
+        expect(mocks.toastAdd).toHaveBeenCalledOnce();
+    });
+
+    it('shows the toast again for a newer version', () => {
+        useRuntimeStore.getState().setUpdateLoopState({
+            hasAvailableUpdate: true,
+            latestUpdaterRelease: updateRelease()
+        });
+
+        render(<UpdateAvailableToastHost />);
+        expect(mocks.toastAdd).toHaveBeenCalledOnce();
+
+        act(() => {
+            useRuntimeStore.getState().setUpdateLoopState({
+                hasAvailableUpdate: true,
+                latestUpdaterRelease: updateRelease({
+                    canonicalVersion: '2.8.0',
+                    latestVersion: 'v2.8.0'
+                })
+            });
+        });
+
+        expect(mocks.toastAdd).toHaveBeenCalledTimes(2);
+        expect(lastToast().description).toBe('2.8.0');
     });
 
     it('keeps the same notify-only toast for a Tauri update that is already downloaded', () => {

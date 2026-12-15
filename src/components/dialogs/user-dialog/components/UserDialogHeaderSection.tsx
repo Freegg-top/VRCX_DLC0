@@ -5,7 +5,6 @@ import {
     ExternalLinkIcon,
     GemIcon,
     GlobeIcon,
-    PencilIcon,
     UserPlusIcon,
     UserRoundIcon
 } from 'lucide-react';
@@ -263,14 +262,25 @@ function HeaderRowIcon({
 function HeaderMetaRow({
     icon,
     iconColor,
+    align = 'start',
     children
 }: {
     icon?: ReactNode;
     iconColor?: string;
+    /**
+     * `start`（默认）：图标槽对齐第一行文字，内容换行时图标不会跑到两行中间；
+     * `center`：内容本身是带内边距的徽标（曾用名）时用，图标跟徽标居中。
+     */
+    align?: 'start' | 'center';
     children: ReactNode;
 }) {
     return (
-        <div className="flex min-w-0 items-center gap-2">
+        <div
+            className={cn(
+                'flex min-w-0 gap-2',
+                align === 'center' ? 'items-center' : 'items-start'
+            )}
+        >
             {icon ? <HeaderRowIcon icon={icon} color={iconColor} /> : null}
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-0.5">
                 {children}
@@ -575,9 +585,15 @@ export function UserDialogHeaderSection({
         onToggleSelfSharedConnections
     };
     const hasTitleMeta = Boolean(profileLanguages?.length);
-    const hasIdentityMeta = Boolean(
-        pronounsText || previousDisplayNames.length
-    );
+    // 代词已经挪到名字正下方（老版位置），身份行只剩曾用名。
+    const hasIdentityMeta = previousDisplayNames.length > 0;
+    const statusDescriptionText =
+        typeof profile.statusDescription === 'string'
+            ? profile.statusDescription
+            : '';
+    // 社交状态行（老版口径）：有状态签名显示签名，没有就显示状态文字。
+    const statusLineText = statusDescriptionText || statusStateText;
+    const canEditSelfStatus = Boolean(isCurrentUser && onEditSelfStatus);
     const estimatedOnlineForText = estimatedOnlineDurationMs
         ? formatStatsDuration(estimatedOnlineDurationMs)
         : '';
@@ -595,6 +611,10 @@ export function UserDialogHeaderSection({
         : null;
     const profileSubtextColor = profileThemeColors?.subtextColor || undefined;
     const profileIconColor = profileThemeColors?.iconColor || undefined;
+    // 代词 / 社交状态行不在弱化色容器里，主题副文字色要自己套。
+    const subtextStyle = profileSubtextColor
+        ? { color: profileSubtextColor }
+        : undefined;
     const nameplateEffect = appearanceVisibility.nameplateEffect
         ? profileAppearance.nameplateEffect
         : undefined;
@@ -677,7 +697,10 @@ export function UserDialogHeaderSection({
                 className="absolute inset-x-0 top-0 z-20 aspect-[4/5] overflow-hidden rounded-t-lg"
                 imageClassName="object-cover"
             />
-            <div className="flex min-w-0 flex-col gap-2.5">
+            {/* 身份块：名字行 → 代词 → 社交状态行（老版 UserSummaryHeader 的顺序）。 */}
+            {/* 名字之后的每一行统一 6px 行距；状态圆点 / 关系徽标 / 属性排 / 曾用名 / */}
+            {/* 语言都走同一个图标槽（16px + 8px），文字左边界对齐。 */}
+            <div className="flex min-w-0 flex-col gap-1.5">
                 <div className="flex min-w-0 items-center gap-2">
                     <div
                         style={nameplateStyle}
@@ -694,16 +717,6 @@ export function UserDialogHeaderSection({
                                 hasNameplateAppearance && 'text-white'
                             )}
                         >
-                            <span className="flex size-4 shrink-0 items-center justify-center">
-                                <UserStatusDot
-                                    aria-label={statusStateText || undefined}
-                                    role={statusStateText ? 'img' : undefined}
-                                    title={statusStateText || undefined}
-                                    statusDotClassName={statusDotClassName}
-                                    className="inline-block size-2.5 shrink-0 align-middle"
-                                    variant="inline"
-                                />
-                            </span>
                             {copyableDisplayName ? (
                                 <Tooltip>
                                     <TooltipTrigger
@@ -771,6 +784,97 @@ export function UserDialogHeaderSection({
                         />
                     </div>
                 </div>
+                {pronounsText ? (
+                    <Tooltip>
+                        <TooltipTrigger
+                            render={
+                                <span
+                                    className="text-muted-foreground w-fit max-w-full cursor-default truncate font-mono text-xs leading-snug"
+                                    style={subtextStyle}
+                                >
+                                    {pronounsText}
+                                </span>
+                            }
+                        />
+                        <TooltipContent>
+                            {t('dialog.user.pronouns')}
+                        </TooltipContent>
+                    </Tooltip>
+                ) : null}
+                {statusLineText ? (
+                    <Tooltip>
+                        <TooltipTrigger
+                            render={
+                                canEditSelfStatus ? (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        className="text-muted-foreground hover:text-foreground h-auto w-full min-w-0 items-start justify-start gap-2 p-0 text-left text-xs font-normal whitespace-normal hover:bg-transparent"
+                                        onClick={onEditSelfStatus}
+                                    >
+                                        <span className="flex size-4 shrink-0 items-center justify-center">
+                                            <UserStatusDot
+                                                aria-label={
+                                                    statusStateText || undefined
+                                                }
+                                                role={
+                                                    statusStateText
+                                                        ? 'img'
+                                                        : undefined
+                                                }
+                                                statusDotClassName={
+                                                    statusDotClassName
+                                                }
+                                                className="size-2.5 shrink-0"
+                                                variant="inline"
+                                            />
+                                        </span>
+                                        <span
+                                            className="min-w-0 break-words whitespace-pre-wrap"
+                                            style={subtextStyle}
+                                        >
+                                            {statusLineText}
+                                        </span>
+                                    </Button>
+                                ) : (
+                                    <div className="text-muted-foreground flex min-w-0 items-start gap-2 text-xs">
+                                        <span className="flex size-4 shrink-0 items-center justify-center">
+                                            <UserStatusDot
+                                                aria-label={
+                                                    statusStateText || undefined
+                                                }
+                                                role={
+                                                    statusStateText
+                                                        ? 'img'
+                                                        : undefined
+                                                }
+                                                statusDotClassName={
+                                                    statusDotClassName
+                                                }
+                                                className="size-2.5 shrink-0"
+                                                variant="inline"
+                                            />
+                                        </span>
+                                        <span
+                                            className="min-w-0 break-words whitespace-pre-wrap"
+                                            style={subtextStyle}
+                                        >
+                                            {statusLineText}
+                                        </span>
+                                    </div>
+                                )
+                            }
+                        />
+                        <TooltipContent>
+                            {statusStateText || statusLineText}
+                            {canEditSelfStatus ? (
+                                <span className="text-muted-foreground block">
+                                    {t('dialog.user.actions.edit_status')}
+                                </span>
+                            ) : null}
+                        </TooltipContent>
+                    </Tooltip>
+                ) : null}
                 {showIncomingRequestBanner ? (
                     <div
                         role="group"
@@ -844,29 +948,10 @@ export function UserDialogHeaderSection({
                     </HeaderMetaRow>
                     {hasIdentityMeta ? (
                         <HeaderMetaRow
-                            icon={pronounsText ? undefined : <UserRoundIcon />}
+                            icon={<UserRoundIcon />}
                             iconColor={profileIconColor}
+                            align="center"
                         >
-                            {pronounsText ? (
-                                <Tooltip>
-                                    <TooltipTrigger
-                                        render={
-                                            <span className="flex min-w-0 cursor-default items-center gap-2">
-                                                <HeaderRowIcon
-                                                    icon={<UserRoundIcon />}
-                                                    color={profileIconColor}
-                                                />
-                                                <span className="min-w-0 truncate">
-                                                    {pronounsText}
-                                                </span>
-                                            </span>
-                                        }
-                                    />
-                                    <TooltipContent>
-                                        {t('dialog.user.pronouns')}
-                                    </TooltipContent>
-                                </Tooltip>
-                            ) : null}
                             <PreviousDisplayNamesBadge
                                 names={previousDisplayNames}
                                 onCopyName={onCopyDisplayName}
@@ -928,62 +1013,6 @@ export function UserDialogHeaderSection({
                             onToggleBadgeShowcased={onToggleBadgeShowcased}
                         />
                     </div>
-                </>
-            ) : null}
-
-            {profile.statusDescription ? (
-                <>
-                    <Separator />
-                    {isCurrentUser && onEditSelfStatus ? (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            className="text-muted-foreground hover:text-foreground h-auto max-h-24 w-full min-w-0 justify-start overflow-auto p-0 text-left text-sm whitespace-pre-wrap hover:bg-transparent"
-                            title={t('dialog.user.actions.edit_status')}
-                            onClick={onEditSelfStatus}
-                        >
-                            <span
-                                className="flex min-w-0 items-start gap-2"
-                                style={
-                                    profileSubtextColor
-                                        ? { color: profileSubtextColor }
-                                        : undefined
-                                }
-                            >
-                                <HeaderRowIcon
-                                    icon={<PencilIcon />}
-                                    className="mt-0.5"
-                                    color={profileIconColor}
-                                />
-                                <span className="min-w-0">
-                                    {typeof profile.statusDescription ===
-                                    'string'
-                                        ? profile.statusDescription
-                                        : ''}
-                                </span>
-                            </span>
-                        </Button>
-                    ) : (
-                        <div
-                            className="text-muted-foreground flex max-h-24 min-w-0 items-start gap-2 overflow-auto text-sm whitespace-pre-wrap"
-                            style={
-                                profileSubtextColor
-                                    ? { color: profileSubtextColor }
-                                    : undefined
-                            }
-                        >
-                            <HeaderRowIcon
-                                icon={<PencilIcon />}
-                                className="mt-0.5"
-                                color={profileIconColor}
-                            />
-                            <span className="min-w-0">
-                                {typeof profile.statusDescription === 'string'
-                                    ? profile.statusDescription
-                                    : ''}
-                            </span>
-                        </div>
-                    )}
                 </>
             ) : null}
 

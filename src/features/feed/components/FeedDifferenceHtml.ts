@@ -8,11 +8,23 @@ function escapeHtml(value: unknown): string {
         .replaceAll(/\n/g, '<br>');
 }
 
+/**
+ * Builds an HTML-escaped word diff of two strings, wrapping removed and added words in the given markers.
+ *
+ * 默认标记是老版 VRCX 的红绿差异（`.x-text-removed` / `.x-text-added`，
+ * 颜色 / 删除线 / 底色定义在 `src/styles/globals.css`）。
+ *
+ * @param {unknown} oldValue
+ * @param {unknown} newValue
+ * @param {string} [markerAddition] HTML template for added words; `{{text}}` is replaced with the words
+ * @param {string} [markerDeletion] HTML template for removed words; `{{text}}` is replaced with the words
+ * @returns {string} HTML string with newlines converted to `<br>`
+ */
 function formatDifferenceHtml(
     oldValue: unknown,
     newValue: unknown,
-    markerAddition = '<span class="rounded bg-primary/10 px-0.5 text-primary">{{text}}</span>',
-    markerDeletion = '<span class="rounded bg-destructive/10 px-0.5 text-destructive line-through">{{text}}</span>'
+    markerAddition = '<span class="x-text-added">{{text}}</span>',
+    markerDeletion = '<span class="x-text-removed">{{text}}</span>'
 ): string {
     const oldWords = escapeHtml(oldValue)
         .split(/\s+/)

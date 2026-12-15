@@ -105,6 +105,102 @@ describe('EntityDialogTabContent', () => {
         expect(screen.getByText('info panel')).not.toBeNull();
         expect(screen.getByText('groups panel')).not.toBeNull();
     });
+
+    it('renders the panel as a non-scrolling frame when frame is set', () => {
+        render(
+            <EntityDialogTabs
+                value="groups"
+                onValueChange={vi.fn()}
+                tabs={[
+                    { value: 'info', label: 'Info' },
+                    { value: 'groups', label: 'Groups' }
+                ]}
+                keptTabs={new Set(['info', 'groups'])}
+            >
+                <EntityDialogTabContent value="info">
+                    <span>info panel</span>
+                </EntityDialogTabContent>
+                <EntityDialogTabContent value="groups" frame>
+                    <span>groups panel</span>
+                </EntityDialogTabContent>
+            </EntityDialogTabs>
+        );
+
+        const infoPanel = screen
+            .getByText('info panel')
+            .closest('[data-slot="tabs-content"]');
+        const groupsPanel = screen
+            .getByText('groups panel')
+            .closest('[data-slot="tabs-content"]');
+
+        // 默认面板自己滚动；frame 面板只留 8px 顶距，滚动交给卡片内部。
+        expect(infoPanel?.className).toContain('overflow-auto');
+        expect(infoPanel?.className).toContain('px-1');
+        expect(groupsPanel?.className).toContain('overflow-hidden');
+        expect(groupsPanel?.className).toContain('pt-2');
+        expect(groupsPanel?.className).not.toContain('overflow-auto');
+        expect(groupsPanel?.className).not.toContain('px-1');
+    });
+});
+
+describe('EntityDialogTabs activeColor', () => {
+    afterEach(() => {
+        cleanup();
+    });
+
+    it('colors only the active tab trigger and the indicator with the theme color', () => {
+        render(
+            <EntityDialogTabs
+                value="info"
+                onValueChange={vi.fn()}
+                tabs={[
+                    { value: 'info', label: 'Info' },
+                    { value: 'groups', label: 'Groups' }
+                ]}
+                activeColor="#12ab34"
+            >
+                <EntityDialogTabContent value="info">
+                    <span>info panel</span>
+                </EntityDialogTabContent>
+            </EntityDialogTabs>
+        );
+
+        const triggers = [
+            ...document.querySelectorAll<HTMLElement>('[data-slot="tabs-tab"]')
+        ];
+        expect(triggers).toHaveLength(2);
+        // 老版口径：只有激活的页签带主题色，未选中的保持默认。
+        expect(triggers[0].style.color).toBe('rgb(18, 171, 52)');
+        expect(triggers[1].style.color).toBe('');
+
+        const indicator = document.querySelector<HTMLElement>(
+            '[data-slot="tab-indicator"]'
+        );
+        expect(indicator?.style.backgroundColor).toBe('rgb(18, 171, 52)');
+    });
+
+    it('keeps the default colors when no theme color is given', () => {
+        render(
+            <EntityDialogTabs
+                value="info"
+                onValueChange={vi.fn()}
+                tabs={[{ value: 'info', label: 'Info' }]}
+            >
+                <EntityDialogTabContent value="info">
+                    <span>info panel</span>
+                </EntityDialogTabContent>
+            </EntityDialogTabs>
+        );
+
+        const trigger = document.querySelector<HTMLElement>(
+            '[data-slot="tabs-tab"]'
+        );
+        const indicator = document.querySelector<HTMLElement>(
+            '[data-slot="tab-indicator"]'
+        );
+        expect(trigger?.style.color).toBe('');
+        expect(indicator?.style.backgroundColor).toBe('');
+    });
 });
 
 describe('EntityDialogTabs barClassName', () => {

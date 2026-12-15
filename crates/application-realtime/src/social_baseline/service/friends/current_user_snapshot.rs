@@ -9,8 +9,9 @@ pub(super) struct CurrentUserSnapshotView {
     pub(super) user_id: String,
     pub(super) state_by_id: HashMap<String, StateBucket>,
     pub(super) state_order_ids: Vec<String>,
-    /// 纯官方好友序：只有 `friends` 数组（不掺在线 / 离线分类数组）。
-    /// 好友序号重编只认这份顺序。
+    /// 官方好友集合的 `friends` 数组顺序（去重，不掺在线 / 离线分类数组）。
+    /// 好友序号重编用它做好友集合校验，以及没有 `Friend` 事件记录时的
+    /// 兜底顺序。
     pub(super) friend_ids: Vec<String>,
     pub(super) has_friend_list: bool,
 }
@@ -21,10 +22,9 @@ impl CurrentUserSnapshotView {
         let mut state_order_ids = Vec::new();
         let mut friend_ids = Vec::new();
         let mut seen = HashSet::new();
-        // 好友序只认 `friends`：它是完整好友列表且按添加好友的先后排列
-        // （老 VRCX 也只读这一个数组，见 VRCX-src friend.js）。其余三个
-        // 数组只是它的子集 / 在线分类，拿来拼顺序会让好友序号随在线状态
-        // 漂移；它们只用来补充 / 覆盖在场档。
+        // `friends` 是完整的官方好友集合（其余三个数组只是它的子集 / 在线
+        // 分类，拿来拼顺序会让名册顺序随在线状态漂移）；这里保留它的数组
+        // 顺序，作为好友序号重编的兜底顺序。分类数组只补充 / 覆盖在场档。
         for user_id in string_array_field(snapshot, "friends") {
             if user_id.is_empty() {
                 continue;

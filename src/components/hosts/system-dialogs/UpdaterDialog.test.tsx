@@ -653,7 +653,7 @@ describe('UpdaterDialog', () => {
 
         const updateButton = await screen.findByRole<HTMLButtonElement>(
             'button',
-            { name: 'nav_menu.update' }
+            { name: 'dialog.vrcx_updater.open_release_page' }
         );
         await waitFor(() => {
             expect(updateButton.disabled).toBe(false);
@@ -670,7 +670,7 @@ describe('UpdaterDialog', () => {
 
         const updateButton = await screen.findByRole<HTMLButtonElement>(
             'button',
-            { name: 'nav_menu.update' }
+            { name: 'dialog.vrcx_updater.open_release_page' }
         );
         await waitFor(() => {
             expect(updateButton.disabled).toBe(false);

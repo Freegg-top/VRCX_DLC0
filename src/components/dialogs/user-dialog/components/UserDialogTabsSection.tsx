@@ -15,6 +15,7 @@ import {
     EntityDialogTabs,
     type EntityDialogTab
 } from '../../EntityDialogScaffold';
+import { useUserDialogThemeColors } from '../userDialogThemeContext';
 import { formatUserDialogTabCount } from '../userDialogViewData';
 import {
     UserDialogActivityTab,
@@ -179,8 +180,13 @@ function useTabScrollMemory(activeTab: string, resetKey: string) {
         const panel = containerRef.current?.querySelector<HTMLElement>(
             '[data-slot="tabs-content"]:not([hidden]):not([hidden] *)'
         );
-        if (panel) {
-            panel.scrollTop = positionsRef.current.get(activeTab) ?? 0;
+        // 列表类页签的滚动区在信息框内部（`UserDialogTabCard`），信息页仍是面板自己滚。
+        const scroller =
+            panel?.querySelector<HTMLElement>(
+                '[data-user-dialog-tab-scroll]'
+            ) ?? panel;
+        if (scroller) {
+            scroller.scrollTop = positionsRef.current.get(activeTab) ?? 0;
         }
     }, [activeTab, resetKey]);
 
@@ -188,7 +194,8 @@ function useTabScrollMemory(activeTab: string, resetKey: string) {
         const target = event.target;
         if (
             target instanceof HTMLElement &&
-            target.dataset.slot === 'tabs-content'
+            (target.dataset.slot === 'tabs-content' ||
+                target.dataset.userDialogTabScroll !== undefined)
         ) {
             positionsRef.current.set(activeTabRef.current, target.scrollTop);
         }
@@ -202,6 +209,9 @@ export function UserDialogTabsSection({
     tabsCommands: commands
 }: UserDialogTabsSectionProps) {
     const hasProfileBackground = useHasUserDialogProfileBackground();
+    // 页签颜色（老版口径）：有玩家 VRC+ 主题色就用主题色，没有就统一用 `var(--primary)`；
+    // 所有页签文字 + 活动指示条同色，激活态只靠指示条区分。
+    const themeColors = useUserDialogThemeColors();
     const {
         root,
         info,
@@ -419,6 +429,7 @@ export function UserDialogTabsSection({
                         ? PROFILE_BACKGROUND_TAB_BAR_CLASS_NAME
                         : undefined
                 }
+                activeColor={themeColors?.buttonColor || 'var(--primary)'}
             >
                 <FreezeWhenHidden active={activeTab === 'info'}>
                     <UserDialogInfoTab

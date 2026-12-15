@@ -46,13 +46,18 @@ type ClassNameAndChildren = {
     children?: ReactNode;
 };
 
-function EntityDialogScaffold({ className, children }: ClassNameAndChildren) {
+function EntityDialogScaffold({
+    className,
+    style,
+    children
+}: ClassNameAndChildren & { style?: CSSProperties }) {
     return (
         <div
             className={cn(
                 'flex min-h-0 w-full min-w-0 flex-1 flex-col gap-4',
                 className
             )}
+            style={style}
         >
             {children}
         </div>
@@ -158,6 +163,7 @@ function EntityDialogTabs({
     actions,
     keptTabs = EMPTY_KEPT_TABS,
     barClassName,
+    activeColor,
     children
 }: {
     value: string;
@@ -170,6 +176,12 @@ function EntityDialogTabs({
      * 不带 actions 时加在 `TabsList` 本身。不传时与改动前完全一致。
      */
     barClassName?: string;
+    /**
+     * 页签主题色（老版 `TabsUnderline` 的 `activeColor`）：**只有激活的页签**文字
+     * 用这个色（老版 `:style="innerValue === it.value ? triggerStyle : undefined"`），
+     * 活动指示条的底色也用它；未选中的页签保持默认。不传时与改动前完全一致。
+     */
+    activeColor?: string;
     children?: ReactNode;
 }) {
     const tabList = (
@@ -179,11 +191,19 @@ function EntityDialogTabs({
                 'no-scrollbar relative flex h-11 min-h-11 w-full justify-start overflow-x-auto overflow-y-hidden rounded-none bg-transparent p-0',
                 actions ? 'min-w-0 flex-1' : cn('border-b', barClassName)
             )}
+            indicatorStyle={
+                activeColor ? { backgroundColor: activeColor } : undefined
+            }
         >
             {tabs.map((tab) => (
                 <TabsTrigger
                     key={tab.value}
                     value={tab.value}
+                    style={
+                        activeColor && tab.value === value
+                            ? { color: activeColor }
+                            : undefined
+                    }
                     className="text-muted-foreground hover:text-foreground h-11 flex-none rounded-none border-0 bg-transparent px-2.5 shadow-none after:hidden data-active:bg-transparent data-active:shadow-none"
                 >
                     {tab.label}
@@ -223,10 +243,16 @@ function EntityDialogTabContent({
     value,
     className,
     children,
-    forceMount = false
+    forceMount = false,
+    frame = false
 }: ClassNameAndChildren & {
     value: string;
     forceMount?: boolean;
+    /**
+     * `true` 时页签面板只当外框（不滚动、不加左右 / 底部内边距，只留 8px 顶距），
+     * 由内容自己铺一张撑满的卡片并在卡片内部滚动；`false` 保持原样（面板自己滚动）。
+     */
+    frame?: boolean;
 }) {
     const keptTabs = use(EntityDialogKeptTabsContext);
     return (
@@ -234,7 +260,9 @@ function EntityDialogTabContent({
             value={value}
             keepMounted={forceMount || keptTabs.has(value) || undefined}
             className={cn(
-                'm-0 min-h-0 flex-1 overflow-auto px-1 pt-4 pb-1 data-hidden:hidden',
+                frame
+                    ? 'm-0 flex min-h-0 flex-1 flex-col overflow-hidden pt-2 data-hidden:hidden'
+                    : 'm-0 min-h-0 flex-1 overflow-auto px-1 pt-4 pb-1 data-hidden:hidden',
                 className
             )}
         >
@@ -307,12 +335,15 @@ function EntityActionDropdown({
     children,
     busy = false,
     dangerous = false,
-    indicator = false
+    indicator = false,
+    triggerStyle
 }: {
     children?: ReactNode;
     busy?: boolean;
     dangerous?: boolean;
     indicator?: boolean;
+    /** 触发按钮的内联样式（资料页用它套玩家的主题图标色）。 */
+    triggerStyle?: CSSProperties;
 }) {
     const { t } = useTranslation();
     return (
@@ -325,6 +356,7 @@ function EntityActionDropdown({
                             size="icon-lg"
                             variant={dangerous ? 'destructive' : 'outline'}
                             className="relative"
+                            style={triggerStyle}
                         >
                             {busy ? (
                                 <Spinner data-icon="inline-start" />
@@ -420,6 +452,11 @@ function EntityActionSub({
 
 type EntityRawJsonProps = {
     value: Record<string, unknown>;
+    /**
+     * `true` 时 JSON 框撑满外层给的高度并自己滚动（复制按钮留在顶部不跟着滚）；
+     * 不传时保持原样（55vh 封顶）。
+     */
+    fill?: boolean;
 };
 
 const entityJsonViewStyles = {
@@ -442,15 +479,20 @@ const entityJsonViewStyles = {
     stringifyStringValues: true
 };
 
-function EntityRawJson({ value }: EntityRawJsonProps) {
+function EntityRawJson({ value, fill = false }: EntityRawJsonProps) {
     const { t } = useTranslation();
     const rawValue = Object.fromEntries(
         Object.entries(value).filter(([key]) => !key.startsWith('$'))
     );
 
     return (
-        <div className="flex flex-col gap-2">
-            <div className="flex justify-end">
+        <div
+            className={cn(
+                'flex min-h-0 min-w-0 flex-col gap-2',
+                fill && 'flex-1'
+            )}
+        >
+            <div className="flex shrink-0 justify-end">
                 <Button
                     type="button"
                     size="sm"
@@ -465,7 +507,17 @@ function EntityRawJson({ value }: EntityRawJsonProps) {
                     {t('common.actions.copy')}
                 </Button>
             </div>
-            <div className="bg-muted/20 max-h-[55vh] overflow-auto rounded-md border p-3 text-xs">
+            <div
+                className={cn(
+                    'bg-muted/20 overflow-auto rounded-md border p-3 text-xs',
+                    // fill：撑满外层给的剩余高度。`contain-[size]` 让 JSON 全文不再参与
+                    // 外层的固有高度计算（否则切到 JSON 页签会把整个对话框顶高），
+                    // `min-h-[12rem]` 兜底：外层高度不定时至少保留一块可滚动的区域。
+                    fill
+                        ? 'min-h-[12rem] flex-1 contain-[size]'
+                        : 'max-h-[55vh]'
+                )}
+            >
                 <JsonView
                     data={rawValue}
                     style={entityJsonViewStyles}

@@ -23,6 +23,15 @@ export type UpdateDownloadStage =
 type FailedStage = 'download' | 'install';
 type PendingStage = 'download' | 'install';
 
+type UseUpdateDownloadOptions = {
+    /**
+     * 安装入口；默认走 `installDownloadedUpdate`。
+     *
+     * 数据库升级弹窗用它换成「必须已经下载好才安装」的入口。
+     */
+    installUpdate?: (version: string) => Promise<void>;
+};
+
 export type UpdateDownloadController = {
     stage: UpdateDownloadStage;
     percent: number;
@@ -55,7 +64,7 @@ function clampPercent(value: number) {
 }
 
 /**
- * 更新对话框与更新日志对话框共用的下载 / 安装状态机。
+ * 更新对话框、更新日志对话框与数据库升级弹窗共用的下载 / 安装状态机。
  *
  * 状态来自 `useRuntimeStore.updateLoop`（后端进度事件写入），本 hook 只补
  * 「命令直接失败」与「取消」两种本地态：
@@ -66,9 +75,11 @@ function clampPercent(value: number) {
  * 剩余时间只用实测速度（最近几秒的滑动平均）算，算不出来就不显示。
  */
 export function useUpdateDownload(
-    version: string | null
+    version: string | null,
+    options: UseUpdateDownloadOptions = {}
 ): UpdateDownloadController {
     const { t } = useTranslation();
+    const { installUpdate = installDownloadedUpdate } = options;
     const downloadState = useRuntimeStore(
         (state) => state.updateLoop.downloadState
     );
@@ -226,7 +237,7 @@ export function useUpdateDownload(
         setPending('install');
         void (async () => {
             try {
-                await installDownloadedUpdate(version);
+                await installUpdate(version);
             } catch (nextError) {
                 if (runTokenRef.current !== token) {
                     return;
@@ -244,7 +255,7 @@ export function useUpdateDownload(
                 }
             }
         })();
-    }, [t, version]);
+    }, [installUpdate, t, version]);
 
     const retry = useCallback(() => {
         if (failedStage === 'install') {

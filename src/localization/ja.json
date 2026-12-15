@@ -3379,15 +3379,15 @@
                 },
                 "friend_number_repair": {
                     "header": "フレンド番号",
-                    "label": "公式のフレンド順で番号を振り直す",
-                    "description": "このアカウントのフレンド番号を、VRChat 公式のフレンド順に合わせて振り直します。",
+                    "label": "フレンド追加順で番号を振り直す",
+                    "description": "このアカウントのフレンド番号を、フレンドを追加した順番に振り直します（本アプリが記録した「フレンドになった」時刻を基準にします。記録のないフレンドは VRChat が返す好友配列の順序を使います）。既存の番号は変わります。",
                     "target_account": "対象アカウント：{account}",
                     "focus_account_hint": "先にアカウントにフォーカスしてください。",
                     "no_account_hint": "先にアカウントにログインしてください。",
                     "button": "振り直す",
                     "running": "振り直し中…",
-                    "confirm_title": "公式のフレンド順で番号を振り直しますか？",
-                    "confirm_description": "「{account}」のフレンド番号を VRChat 公式のフレンド順で並べ替えるため、既存の番号は変わります。フレンドが削除されることはありません。",
+                    "confirm_title": "フレンド追加順で番号を振り直しますか？",
+                    "confirm_description": "「{account}」のフレンド番号をフレンドを追加した順番で並べ替えるため、既存の番号は変わります。フレンドが削除されることはありません。",
                     "success": "フレンド {total} 人のうち、{changed} 人の番号を変更しました。",
                     "refresh_hint": "番号は振り直されました。フレンド一覧は更新後に反映されます。",
                     "failed": "番号の振り直しに失敗しました：{error}",
@@ -3789,8 +3789,8 @@
                     "show_notification_dot": "フレンドログの通知ドットを表示"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "共通グループのバッジを表示",
-                    "show_mutual_friends_badge_description": "現在のインスタンスのプレイヤーと共有する共通グループ数を表示します。リクエストはレート制限されキャッシュされます。"
+                    "show_mutual_friends_badge": "共通のフレンド / グループのバッジを表示",
+                    "show_mutual_friends_badge_description": "現在のインスタンスのプレイヤーと共有する共通のフレンド数と共通グループ数を表示します。リクエストはレート制限されキャッシュされます。"
                 }
             },
             "notifications": {
@@ -4431,12 +4431,6 @@
             }
         },
         "player_list": {
-            "group_roles": {
-                "automatic": "現在のインスタンスのグループ（自動）",
-                "group": "ロールを表示するグループ",
-                "placeholder": "グループを検索、またはグループ ID を入力",
-                "refresh": "グループロールを更新"
-            },
             "success": {
                 "last_updated": "最終更新",
                 "created": "作成日"
@@ -4474,18 +4468,6 @@
             },
             "toast": {
                 "failed_to_look_up_this_player": "このプレイヤーの検索に失敗しました"
-            },
-            "mutual_friends": {
-                "query": "共通のフレンドを確認",
-                "graph_fetch_running": "共通のフレンドのグラフを取得中です。完了後に確認してください",
-                "summary": "{count} 人と共通のフレンドがいます",
-                "circles_prefix": "主に",
-                "circles_suffix": "のコミュニティ",
-                "cell_tooltip": "{names} など共通のフレンド {count} 人",
-                "cell_tooltip_circle": "{names} など共通のフレンド {count} 人 · 主に {circle} のコミュニティ",
-                "requery": "もう一度確認",
-                "show": "結果を表示",
-                "hide": "非表示"
             },
             "mutual_badges": {
                 "mutual_groups": "共通のグループ {count} 個"
@@ -7369,6 +7351,8 @@
             "retry_with_github_source": "GitHub ソースで再試行",
             "retry_with_s3_source": "本站ソースで再試行",
             "verifying_files": "ファイルを検証中...",
+            "view_update": "更新を確認",
+            "open_release_page": "リリースページからダウンロード",
             "source": {
                 "label": "ダウンロード元",
                 "s3": "本站ソース（国内から直接接続、約 5 分）",
@@ -7854,10 +7838,12 @@
             "preserved_work_database": "アップグレードに失敗したデータベースのコピー",
             "database_upload_warning": "このデータベースには、アカウントやアクティビティに関する個人情報が含まれる場合があります。GitHub にはアップロードしないでください。",
             "use_new_database": "新しいデータベースを使用",
+            "update_target_version": "バージョン {value} に更新します",
+            "update_not_downloaded": "アップデートのダウンロードが完了していません。ダウンロードしてからインストールしてください。",
+            "update_no_in_app_release": "アプリ内でインストールできる新しいバージョンが見つかりませんでした。リリースページからダウンロードしてください。",
+            "update_check_failed": "更新の確認に失敗しました：{value}",
             "newer_schema_title": "新しいバージョンで使われたデータベースです",
             "update_to_latest": "最新版にアップデート",
-            "updating_to_latest": "アップデート中…",
-            "update_opened_download_page": "アプリ内でアップデートできなかったため、ブラウザでダウンロードページを開きました。",
             "fresh_start_confirm_title": "新しいデータベースを使用しますか？",
             "fresh_start_confirm_description": "VRCX_DLC0 は現在のデータベースとアップグレード失敗時のファイルを復旧フォルダに保存し、新しい空のデータベースで再起動します。新しいデータベースには設定、ローカル履歴、保存済みアカウント情報は引き継がれません。",
             "fresh_start_restarting": "現在のデータベースを保存して VRCX_DLC0 を再起動しています",
@@ -8074,7 +8060,6 @@
             "action": "アクション"
         },
         "playerList": {
-            "groupRoles": "グループロール",
             "avatar": "アバター",
             "timer": "時間",
             "icon": "アイコン",
@@ -8087,7 +8072,7 @@
             "note": "ノート",
             "user": "ユーザー",
             "location": "場所",
-            "mutualFriends": "共通のフレンド"
+            "mutual_friends": "共通のフレンド {count} 人"
         },
         "friendLog": {
             "date": "日付",

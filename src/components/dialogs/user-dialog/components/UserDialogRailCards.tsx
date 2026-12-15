@@ -12,6 +12,7 @@ import { convertFileUrlToImageUrl } from '@/services/entityMediaService';
 import { Button } from '@/ui/shadcn/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/shadcn/tooltip';
 
+import { useUserDialogThemeColors } from '../userDialogThemeContext';
 import { INFO_DASH, UserDialogInfoCard } from './UserDialogInfoCard';
 
 type OpenGroupDialog =
@@ -98,6 +99,11 @@ export function UserDialogCurrentAvatarCard({
             : null
         : inferredAvatar;
     const showInferredHint = !isCurrentUser && !inferredAvatar;
+    // 老版「头像会盖住模型」提示图标用玩家主题的 iconColor（没有主题色时保持默认）。
+    const themeColors = useUserDialogThemeColors();
+    const themedIconStyle = themeColors?.iconColor
+        ? { color: themeColors.iconColor }
+        : undefined;
 
     return (
         <UserDialogInfoCard
@@ -111,7 +117,10 @@ export function UserDialogCurrentAvatarCard({
                             <TooltipTrigger
                                 render={
                                     <span className="inline-flex shrink-0 items-center">
-                                        <InfoIcon className="size-3" />
+                                        <InfoIcon
+                                            className="size-3"
+                                            style={themedIconStyle}
+                                        />
                                     </span>
                                 }
                             />

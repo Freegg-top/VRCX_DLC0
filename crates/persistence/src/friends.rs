@@ -224,6 +224,38 @@ pub fn friend_display_names(
     Ok(names)
 }
 
+/// 每个好友最近一次 `Friend` 事件的时间（`user_id → created_at`）。
+///
+/// 只包含历史表里出现过 `Friend` 事件的好友；同一好友被删过又重新加回时
+/// `MAX(created_at)` 取最近一次事件时间（当前这段好友关系的建立时间）。
+/// 没有 `Friend` 事件的好友不在结果里，由调用方按好友数组顺序兜底。
+pub fn friend_log_latest_friend_event_times(
+    db: &DatabaseService,
+    user_id: String,
+) -> Result<HashMap<String, String>, Error> {
+    let user_id = normalize_text(user_id);
+    if user_id.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let user_prefix = normalize_user_table_prefix(&user_id)?;
+    ensure_realtime_tables(db, &user_prefix)?;
+    Ok(db
+        .execute(
+            &format!(
+                "SELECT user_id, MAX(created_at) FROM {user_prefix}_friend_log_history WHERE type = 'Friend' AND TRIM(user_id) <> '' GROUP BY user_id"
+            ),
+            &Default::default(),
+        )?
+        .into_iter()
+        .filter_map(|row| {
+            let friend_id = normalize_text(row_string(&row, 0));
+            let created_at = normalize_text(row_string(&row, 1));
+            (!friend_id.is_empty() && !created_at.is_empty())
+                .then_some((friend_id, created_at))
+        })
+        .collect())
+}
+
 pub fn friend_log_history_query(
     db: &DatabaseService,
     query: FriendLogHistoryQueryInput,

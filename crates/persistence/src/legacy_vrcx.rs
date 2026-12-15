@@ -2,27 +2,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
-use serde_json::Value;
 pub use vrcx_0_contracts::{LegacyVrcxDiscovery, LegacyVrcxMigrationStatus, LegacyVrcxSource};
-
-use crate::database::DatabaseService;
-use crate::Error;
-
-/// 「好友序号待按官方好友序重编」的账号列表（机器级配置）。
-///
-/// 旧版 VRCX 迁过来的行会被历史版本从头重编过一遍，官方好友序已经丢了；
-/// 导入完成时把旧库里存在好友名册的账号登记到这份列表里，等社交基线拿到
-/// 官方好友序（`currentUser.friends` 的顺序）后再按序重编一次。
-///
-/// 列表里存的是**账号表前缀**（`{prefix}_friend_log_current` 的 prefix）而不是
-/// user id：导入拿到的是整个旧库文件，表名是 `normalize_user_table_prefix`
-/// 去掉 `-` / `_` 之后的形态、不可逆，逐账号 id 无从可靠还原。消费方
-/// （`application-realtime` 的社交基线）按同一套规则算出当前账号的前缀再匹配，
-/// 所以这里必须与 `crate::realtime::normalize_user_table_prefix` 保持一致。
-pub const FRIEND_NUMBER_REPAIR_PENDING_CONFIG_KEY: &str =
-    "config:vrcx_friendnumberrepairpendingusers";
-
-const FRIEND_LOG_CURRENT_TABLE_SUFFIX: &str = "_friend_log_current";
 
 // Highest upstream VRCX schema generation VRCX-0 knows how to import directly.
 // This is intentionally separate from VRCX-0's own schema generation (see
@@ -93,66 +73,6 @@ fn import_from_upstream_version(version: i64) -> Result<(), String> {
     Err(format!(
         "Legacy VRCX database version {version} is newer than the highest importable version {MAX_IMPORTABLE_UPSTREAM_VERSION}; importing it is not supported yet."
     ))
-}
-
-/// 旧库数据落地后调用：把旧库里存在好友名册（`{prefix}_friend_log_current`）的
-/// 账号登记到「待重编好友序号」列表，返回登记后列表里的账号数。
-///
-/// 只写配置，不改任何好友行：真正的重编由社交基线在拿到官方好友序之后做，
-/// 拿不到官方好友序时列表原样保留、下一轮基线再试。
-pub fn mark_friend_numbers_repair_pending(db_path: &Path) -> Result<usize, Error> {
-    let db = DatabaseService::new(db_path)?;
-    let rows = db.execute(
-        "SELECT name FROM sqlite_schema WHERE type = 'table' AND name LIKE '%\\_friend\\_log\\_current' ESCAPE '\\'",
-        &Default::default(),
-    )?;
-    let mut imported: Vec<String> = rows
-        .iter()
-        .filter_map(|row| row.first())
-        .filter_map(Value::as_str)
-        .filter_map(|name| name.strip_suffix(FRIEND_LOG_CURRENT_TABLE_SUFFIX))
-        .map(str::trim)
-        .filter(|prefix| !prefix.is_empty())
-        .map(str::to_string)
-        .collect();
-    imported.sort();
-    imported.dedup();
-    if imported.is_empty() {
-        return Ok(0);
-    }
-
-    let mut pending: Vec<String> = crate::config::get_json(
-        &db,
-        FRIEND_NUMBER_REPAIR_PENDING_CONFIG_KEY,
-        Value::Array(Vec::new()),
-    )?
-    .as_array()
-    .map(|values| {
-        values
-            .iter()
-            .filter_map(Value::as_str)
-            .map(str::to_string)
-            .collect()
-    })
-    .unwrap_or_default();
-    for prefix in imported {
-        if !pending.iter().any(|existing| existing == &prefix) {
-            pending.push(prefix);
-        }
-    }
-    pending.sort();
-    pending.dedup();
-    let count = pending.len();
-    crate::config::set_json(
-        &db,
-        FRIEND_NUMBER_REPAIR_PENDING_CONFIG_KEY,
-        &Value::Array(pending.into_iter().map(Value::String).collect()),
-    )?;
-    tracing::info!(
-        accounts = count,
-        "legacy import marked accounts for friend number repair"
-    );
-    Ok(count)
 }
 
 fn discover_legacy_source() -> Result<Option<LegacyVrcxSource>, String> {

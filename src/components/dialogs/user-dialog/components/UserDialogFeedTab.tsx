@@ -29,6 +29,7 @@ import { Spinner } from '@/ui/shadcn/spinner';
 
 import { EntityDialogTabContent } from '../../EntityDialogScaffold';
 import type { UserDialogProfileRecord } from '../useUserDialogProfileResource';
+import { UserDialogTabCard } from './UserDialogTabCard';
 
 export const USER_DIALOG_FEED_LIMIT = 50;
 
@@ -212,14 +213,17 @@ export function UserDialogFeedTab({
     }
 
     return (
-        <EntityDialogTabContent value="feed" className="flex min-h-0 flex-col">
-            <UserDialogFeedPanel
-                active={active}
-                currentUserId={currentUserId}
-                onBack={onBack}
-                onOpenFullFeed={openFullFeed}
-                targetUserId={targetUserId}
-            />
+        <EntityDialogTabContent value="feed" frame>
+            {/* 隐藏页签（从信息页「动态」按钮进来）：与其它页签同一套信息框，列表自己滚。 */}
+            <UserDialogTabCard scroll={false}>
+                <UserDialogFeedPanel
+                    active={active}
+                    currentUserId={currentUserId}
+                    onBack={onBack}
+                    onOpenFullFeed={openFullFeed}
+                    targetUserId={targetUserId}
+                />
+            </UserDialogTabCard>
         </EntityDialogTabContent>
     );
 }

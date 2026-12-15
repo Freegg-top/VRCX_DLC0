@@ -228,6 +228,118 @@ describe('UserDialogHeaderSection nameplate', () => {
     });
 });
 
+describe('UserDialogHeaderSection identity lines', () => {
+    it('puts the pronouns directly under the display name', () => {
+        const headerModel = createHeaderModel();
+        headerModel.pronounsText = 'she/her';
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        const pronouns = screen.getByText('she/her');
+        expect(pronouns.className).toContain('font-mono');
+        expect(pronouns.className).toContain('text-xs');
+        expect(pronouns.className).toContain('text-muted-foreground');
+
+        // 代词排在名字之后（名字正下方），不再落在属性 / 曾用名那一列。
+        const nameButton = screen.getByText('Map1en_').closest('button');
+        expect(nameButton).not.toBeNull();
+        expect(
+            Boolean(
+                (nameButton as HTMLButtonElement).compareDocumentPosition(
+                    pronouns
+                ) & Node.DOCUMENT_POSITION_FOLLOWING
+            )
+        ).toBe(true);
+    });
+
+    it('shows the social status line with the status dot right after the name', () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = false;
+        headerModel.pronounsText = 'she/her';
+        headerModel.statusDotClassName = 'bg-status-online';
+        headerModel.statusStateText = 'online / active';
+
+        const { container } = render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        const pronouns = screen.getByText('she/her');
+        const statusText = screen.getByText('online / active');
+        expect(statusText).toBeTruthy();
+        // 状态圆点复用传进来的 statusDotClassName，不新造一套颜色。
+        expect(container.querySelector('.bg-status-online')).not.toBeNull();
+        // 顺序：名字 → 代词 → 状态行。
+        expect(
+            Boolean(
+                pronouns.compareDocumentPosition(statusText) &
+                Node.DOCUMENT_POSITION_FOLLOWING
+            )
+        ).toBe(true);
+    });
+
+    it('prefers the status signature over the state text and keeps the state as tooltip', () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = false;
+        headerModel.statusDotClassName = 'bg-status-online';
+        headerModel.statusStateText = 'online / active';
+        headerModel.profile.statusDescription = '在摸鱼';
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        expect(screen.getAllByText('在摸鱼')).toHaveLength(1);
+        expect(screen.queryByText('online / active')).toBeNull();
+    });
+
+    it('opens the status editor from the status line for the current user', () => {
+        const headerModel = createHeaderModel();
+        headerModel.statusDotClassName = 'bg-status-online';
+        headerModel.statusStateText = 'online / active';
+        const headerCommands = createHeaderCommands();
+        headerCommands.onEditSelfStatus = vi.fn();
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={headerCommands}
+            />
+        );
+
+        fireEvent.click(screen.getByText('online / active'));
+
+        expect(headerCommands.onEditSelfStatus).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the previous names in the identity row', () => {
+        const headerModel = createHeaderModel();
+        headerModel.isCurrentUser = false;
+        headerModel.previousDisplayNames = [
+            { displayName: 'OldName', updated_at: '' }
+        ];
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        expect(screen.getByText('OldName')).toBeTruthy();
+    });
+});
+
 describe('UserDialogHeaderSection facts', () => {
     it('lists bio links as rail rows', () => {
         const headerModel = createHeaderModel();
@@ -795,12 +907,14 @@ describe('UserDialogHeaderSection header flags', () => {
             const item = screen.getByText(label);
             expect(item.tagName).toBe('SPAN');
             expect(item.className).toContain('inline-flex');
-            expect(item.className).toContain('gap-1');
+            // 图标槽与资料头其它行一致：16px 槽 + 8px 间距，文字左边界对齐。
+            expect(item.className).toContain('gap-2');
             expect(item.closest('[data-slot="badge"]')).toBeNull();
             expect(item.querySelector('[data-slot="badge"]')).toBeNull();
             expect(item.querySelector('svg')?.getAttribute('class')).toContain(
                 'size-3.5'
             );
+            expect(item.firstElementChild?.className).toContain('size-4');
         }
 
         // 语义颜色：弱化灰 / 提醒琥珀 / 负面红。

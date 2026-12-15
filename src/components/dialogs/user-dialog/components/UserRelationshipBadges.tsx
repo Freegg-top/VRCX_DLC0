@@ -98,11 +98,15 @@ export function UserRelationshipBadges({
                 key={key}
                 data-relationship-badge={key}
                 className={cn(
-                    'inline-flex min-w-0 cursor-default items-center gap-1 text-xs',
+                    // 图标占位与资料头其它行（状态圆点 / 属性排 / 曾用名 / 语言）一致：
+                    // 16px 图标槽 + 8px 间距，文字左边界对齐。
+                    'inline-flex min-w-0 cursor-default items-center gap-2 text-xs',
                     TONE_CLASS_NAME[tone]
                 )}
             >
-                <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+                <span className="flex size-4 shrink-0 items-center justify-center">
+                    <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+                </span>
                 {t(labelKey)}
             </span>
         );

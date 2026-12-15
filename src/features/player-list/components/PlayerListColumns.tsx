@@ -6,12 +6,12 @@ import {
     HandIcon,
     HeartIcon,
     IdCardIcon,
-    LockIcon,
     MessageSquareXIcon,
     ShieldCheckIcon,
     StarIcon,
     TimerOffIcon,
     UserIcon,
+    UsersIcon,
     VolumeXIcon,
     type LucideIcon
 } from 'lucide-react';
@@ -21,7 +21,6 @@ import { useTranslation } from 'react-i18next';
 
 import type { AppColumnDef, AppRow } from '@/components/data-table/appTable';
 import { DataTableHeaderLabel } from '@/components/data-table/DataTableSortButton';
-import { DATA_TABLE_EMPTY_VALUE } from '@/components/data-table/dataTableStyles';
 import {
     DATA_TABLE_CONTROL_CELL_CLASS_NAME,
     DATA_TABLE_NUMERIC_CELL_CLASS_NAME,
@@ -32,7 +31,6 @@ import { useFavoriteFriendGroupNames } from '@/components/favorites/useFavoriteF
 import { LanguageCodeBadge } from '@/components/language/LanguageCodeBadge';
 import { BioLinkFavicon } from '@/components/media/BioLinkFavicon';
 import { FadeInImage } from '@/components/media/FadeInImage';
-import { MutualFriendAvatars } from '@/components/mutual-friends/MutualFriendAvatars';
 import { UserHoverCard } from '@/components/user-hover-card/UserHoverCard';
 import { UserStatusDot } from '@/components/UserStatusDot';
 import { timeToText } from '@/lib/dateTime';
@@ -43,10 +41,8 @@ import type { UserNameColourStyle } from '@/shared/utils/entityMedia';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { HintTooltip, IntentTooltip } from '@/ui/hint-tooltip';
 import { Button } from '@/ui/shadcn/button';
-import { Spinner } from '@/ui/shadcn/spinner';
 
 import { resolvePlatformMode, resolveStatusMeta } from '../playerListDisplay';
-import { playerGroupRoleOrder } from '../playerListGroupRoles';
 import { playerListMutualBadgeWeight } from '../playerListState';
 import type { PlayerListRow } from '../playerListTypes';
 import { SortButton } from './PlayerListViewParts';
@@ -109,69 +105,6 @@ function DisplayNameCell({
                 {row.original.displayName}
             </span>
         </UserHoverCard>
-    );
-}
-
-function MutualFriendsCell({ row }: { row: AppRow<PlayerListRow> }) {
-    const { t } = useTranslation();
-    const mutuals = row.original.mutuals;
-    if (!mutuals) {
-        return null;
-    }
-    if (mutuals.status === 'idle') {
-        return (
-            <span className="text-muted-foreground">
-                {DATA_TABLE_EMPTY_VALUE}
-            </span>
-        );
-    }
-    if (mutuals.status === 'loading') {
-        return <Spinner className="text-muted-foreground size-3.5" />;
-    }
-    if (mutuals.status !== 'ready') {
-        return (
-            <PlayerFlag
-                Icon={LockIcon}
-                label={t('view.charts.mutual_friend.label.mutuals_unavailable')}
-                className="text-muted-foreground"
-                iconClassName="size-3.5"
-            />
-        );
-    }
-    if (!mutuals.count) {
-        return null;
-    }
-    const names = mutuals.friends
-        .map((friend) => friend.displayName)
-        .join(t('user_hover_card.name_separator'));
-    return (
-        <IntentTooltip
-            content={
-                mutuals.community
-                    ? t('view.player_list.mutual_friends.cell_tooltip_circle', {
-                          names,
-                          count: mutuals.count,
-                          circle: mutuals.community.label
-                      })
-                    : t('view.player_list.mutual_friends.cell_tooltip', {
-                          names,
-                          count: mutuals.count
-                      })
-            }
-        >
-            <span className="flex min-w-0 items-center gap-1.5">
-                <MutualFriendAvatars friends={mutuals.friends} />
-                {mutuals.community ? (
-                    <span
-                        className="size-2 shrink-0 rounded-full"
-                        style={{
-                            backgroundColor: mutuals.community.color
-                        }}
-                    />
-                ) : null}
-                <span className="text-sm tabular-nums">{mutuals.count}</span>
-            </span>
-        </IntentTooltip>
     );
 }
 
@@ -262,6 +195,33 @@ export function playerListIconWeight(row: PlayerListRow): number {
         value += 5;
     }
     return value;
+}
+
+/**
+ * 共同好友角标（老版 VRCX-DLC：图标列里的人数角标，悬停提示「{count} 位共同好友」）。
+ * 与共同群组角标同款样式，仅在数量 > 0 时显示。
+ */
+function MutualFriendsBadge({ row }: { row: AppRow<PlayerListRow> }) {
+    const { t } = useTranslation();
+    const badge = row.original.mutualBadges;
+    if (!badge || badge.friends <= 0) {
+        return null;
+    }
+    return (
+        <PlayerFlag
+            Icon={UsersIcon}
+            label={t('table.playerList.mutual_friends', {
+                count: badge.friends
+            })}
+            className="text-muted-foreground"
+            iconClassName="size-3.5"
+            suffix={
+                <span className="font-mono text-[10px] leading-none tabular-nums">
+                    {badge.friends}
+                </span>
+            }
+        />
+    );
 }
 
 function MutualGroupsBadge({ row }: { row: AppRow<PlayerListRow> }) {
@@ -373,7 +333,12 @@ function PlayerIconCell({ row }: { row: AppRow<PlayerListRow> }) {
                     filled
                 />
             ) : null}
-            {!row.original.isFriend ? <MutualGroupsBadge row={row} /> : null}
+            {!row.original.isFriend ? (
+                <>
+                    <MutualFriendsBadge row={row} />
+                    <MutualGroupsBadge row={row} />
+                </>
+            ) : null}
             {row.original.ageVerified ? (
                 <PlayerFlag
                     Icon={IdCardIcon}
@@ -574,51 +539,6 @@ export function usePlayerListColumns(): AppColumnDef<PlayerListRow>[] {
                             {trustEntry
                                 ? t(trustEntry.labelKey)
                                 : row.original.trustLevel || ''}
-                        </span>
-                    );
-                }
-            },
-            {
-                id: 'mutualFriends',
-                size: 140,
-                enableHiding: false,
-                meta: { label: t('table.playerList.mutualFriends') },
-                accessorFn: (row) =>
-                    row.mutuals?.status === 'ready'
-                        ? row.mutuals.count
-                        : undefined,
-                sortUndefined: 'last',
-                sortDescFirst: true,
-                header: ({ column }) => (
-                    <SortButton
-                        column={column}
-                        label={t('table.playerList.mutualFriends')}
-                    />
-                ),
-                cell: ({ row }) => <MutualFriendsCell row={row} />
-            },
-            {
-                id: 'groupRoles',
-                size: 180,
-                meta: { label: t('table.playerList.groupRoles') },
-                accessorFn: (row) => playerGroupRoleOrder(row.groupRoles),
-                sortUndefined: 'last',
-                sortDescFirst: false,
-                header: ({ column }) => (
-                    <SortButton
-                        column={column}
-                        label={t('table.playerList.groupRoles')}
-                    />
-                ),
-                cell: ({ row }) => {
-                    const roles = row.original.groupRoles;
-                    if (!roles) return <span>{DATA_TABLE_EMPTY_VALUE}</span>;
-                    const label = roles.length
-                        ? roles.map((role) => role.name).join(' · ')
-                        : t('dialog.group.role_name.everyone');
-                    return (
-                        <span className="block truncate text-sm" title={label}>
-                            {label}
                         </span>
                     );
                 }

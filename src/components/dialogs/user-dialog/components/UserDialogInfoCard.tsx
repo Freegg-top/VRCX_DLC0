@@ -12,6 +12,8 @@ import {
 } from '@/ui/shadcn/card';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/shadcn/tooltip';
 
+import { useUserDialogThemeColors } from '../userDialogThemeContext';
+
 /** 空值统一显示破折号（U+2014，不是连字符）。 */
 export const INFO_DASH = '\u2014';
 
@@ -61,6 +63,11 @@ export function UserDialogInfoCard({
     contentClassName?: string;
 }) {
     const hasProfileBackground = useHasUserDialogProfileBackground();
+    // 老版信息页的分区标题用玩家主题的 subtextColor（没有主题色时保持默认）。
+    const themeColors = useUserDialogThemeColors();
+    const titleStyle = themeColors?.subtextColor
+        ? { color: themeColors.subtextColor }
+        : undefined;
     return (
         <Card
             size="sm"
@@ -71,7 +78,10 @@ export function UserDialogInfoCard({
             )}
         >
             <CardHeader>
-                <CardTitle className="text-foreground min-w-0 truncate text-sm font-semibold">
+                <CardTitle
+                    style={titleStyle}
+                    className="text-foreground min-w-0 truncate text-sm font-semibold"
+                >
                     {title}
                 </CardTitle>
                 {action ? <CardAction>{action}</CardAction> : null}
@@ -108,10 +118,18 @@ export function UserDialogInfoRow({
     tooltipSide?: 'top' | 'right' | 'bottom' | 'left';
     className?: string;
 }) {
+    // 老版信息页的标签文字用玩家主题的 subtextColor（没有主题色时保持默认）。
+    const themeColors = useUserDialogThemeColors();
+    const labelStyle = themeColors?.subtextColor
+        ? { color: themeColors.subtextColor }
+        : undefined;
     const body = (
         <>
             <div className="min-w-0 flex-1">
-                <span className="text-content-tertiary block truncate text-xs leading-snug">
+                <span
+                    style={labelStyle}
+                    className="text-content-tertiary block truncate text-xs leading-snug"
+                >
                     {label}
                 </span>
                 {children || (

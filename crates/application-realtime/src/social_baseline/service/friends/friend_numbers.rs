@@ -1,36 +1,28 @@
-//! 好友序号（`friend_number`）按官方好友序重编 / 修复。
+//! 好友序号（`friend_number`）按添加好友先后重编 / 修复。
 //!
-//! 官方好友序 = `currentUser.friends` 数组的顺序（按添加好友先后），与
-//! `CurrentUserSnapshotView::friend_ids` 完全同源。持久层只负责「给我一串
-//! 有序 id，我把号改成 1..=N 并把名册里多出来的行接在后面」；这里负责
-//! 拿官方序、决定什么时候可以动号。
+//! 「添加先后」以应用记录的好友事件时间为准：取 `{prefix}_friend_log_history`
+//! 里每个好友**最近一次** `Friend` 事件的 `created_at` 升序（被删过又重新
+//! 加回时取最近一次，即当前这段好友关系的建立时间）。没有 `Friend` 事件
+//! 记录的好友拿不到添加时间，用 `GET /auth/user` 的 `friends` 数组顺序兜底
+//! （保留它们在好友数组里的相对位置）。
 //!
-//! 什么时候可以动号（非常重要）：
+//! 持久层只负责「给我一串有序 id，我把号改成 1..=N 并把名册里多出来的行接
+//! 在后面」；这里负责拿好友集合、排出添加先后顺序后交给持久层。
 //!
-//! - 手动修复命令：用户在界面上明确要求重编，直接做；
-//! - 自动修复：**只有**该账号在「待修复列表」里才做（旧库导入时由持久层的
-//!   `legacy_vrcx::mark_friend_numbers_repair_pending` 登记）。
-//!
-//! 没有标记的账号绝不重编：库里的号可能是用户自己认得的正确序号，历史版本
-//! 冲掉号的事故已经证明「无条件整表重编」会毁数据。
+//! 只有手动修复命令会动号（用户在界面上明确要求重编）：旧库导入不再登记
+//! 待修复、增量基线也不再自动重编——库里的号可能是用户自己认得的正确序号，
+//! 历史版本冲掉号的事故已经证明「无条件整表重编」会毁数据。
+
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use vrcx_0_application_core::{ConfigStore, Error, Result};
+use vrcx_0_application_core::{Error, Result};
 
 use super::super::{
     execute_vrchat_json_request, normalize_text, ActingBaselineContext, BaselineActingSend,
     SocialBaselineDeps,
 };
 use super::current_user_snapshot::CurrentUserSnapshotView;
-use crate::RealtimeStore;
-
-/// 待修复账号列表：机器级配置，值是账号表前缀的 JSON 数组。
-///
-/// 与持久层 `legacy_vrcx` 里的 `FRIEND_NUMBER_REPAIR_PENDING_CONFIG_KEY`
-/// 指向同一行（`config:vrcx_friendnumberrepairpendingusers`）；这里用不带
-/// `config:` 前缀的写法，走配置仓储默认的 `vrcx_` 归一化。
-pub(crate) const FRIEND_NUMBER_REPAIR_PENDING_CONFIG_KEY: &str = "friendNumberRepairPendingUsers";
 
 /// 持久层重编的计数回执（不做序列化，只在层间传递）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -56,7 +48,7 @@ pub struct FriendNumberRepairOutput {
     pub appended: i64,
     /// 序号真正被调整的行数：前端「调整了 N 位」应显示这个值。
     pub changed: i64,
-    /// 本次拿到的官方好友序长度（`currentUser.friends` 的条目数）。
+    /// 本次拿到的官方好友集合长度（`currentUser.friends` 去重后的条目数）。
     pub ordered_count: i64,
 }
 
@@ -83,135 +75,67 @@ pub fn resolve_repair_owner(
     Ok(vrcx_0_core::OwnerId::new(owner))
 }
 
-/// 账号的好友名册表前缀，规则与持久层 `normalize_user_table_prefix` 一致：
-/// 去掉 `-` / `_`，数字开头时补一个 `_`。旧库导入登记的就是这个形态。
-pub(crate) fn user_friend_table_prefix(user_id: &str) -> String {
-    let mut prefix = user_id.trim().replace(['-', '_'], "");
-    if prefix
-        .chars()
-        .next()
-        .map(|ch| ch.is_ascii_digit())
-        .unwrap_or(false)
-    {
-        prefix = format!("_{prefix}");
-    }
-    prefix
-}
-
-fn read_pending_prefixes(config: &dyn ConfigStore) -> Vec<String> {
-    match config.get_json(
-        FRIEND_NUMBER_REPAIR_PENDING_CONFIG_KEY,
-        Value::Array(Vec::new()),
-    ) {
-        Ok(value) => value
-            .as_array()
-            .map(|values| {
-                values
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(|prefix| prefix.trim().to_string())
-                    .filter(|prefix| !prefix.is_empty())
-                    .collect()
-            })
-            .unwrap_or_default(),
-        Err(error) => {
-            tracing::warn!("friend number repair pending list read failed: {error}");
-            Vec::new()
-        }
-    }
-}
-
-fn write_pending_prefixes(config: &dyn ConfigStore, prefixes: Vec<String>) -> Result<()> {
-    if prefixes.is_empty() {
-        return config.remove(FRIEND_NUMBER_REPAIR_PENDING_CONFIG_KEY);
-    }
-    config.set_json(
-        FRIEND_NUMBER_REPAIR_PENDING_CONFIG_KEY,
-        &Value::Array(prefixes.into_iter().map(Value::String).collect()),
-    )
-}
-
-/// 该账号是否在「待按官方好友序重编」名单里。
-pub(crate) fn friend_number_repair_pending(config: &dyn ConfigStore, user_id: &str) -> bool {
-    let prefix = user_friend_table_prefix(user_id);
-    !prefix.is_empty()
-        && read_pending_prefixes(config)
-            .iter()
-            .any(|pending| pending == &prefix)
-}
-
-/// 登记一个待修复账号（旧库导入外的入口：测试与未来的一次性维护任务）。
-pub fn record_friend_number_repair_pending(config: &dyn ConfigStore, user_id: &str) -> Result<()> {
-    let prefix = user_friend_table_prefix(user_id);
-    if prefix.is_empty() {
-        return Err(Error::Custom(
-            "Friend number repair requires an owner user id.".into(),
-        ));
-    }
-    let mut prefixes = read_pending_prefixes(config);
-    if !prefixes.iter().any(|pending| pending == &prefix) {
-        prefixes.push(prefix);
-        prefixes.sort();
-        write_pending_prefixes(config, prefixes)?;
-    }
-    Ok(())
-}
-
-/// 消费掉该账号的待修复标记（重编成功后调用）。
-pub(crate) fn clear_friend_number_repair_pending(
-    config: &dyn ConfigStore,
-    user_id: &str,
-) -> Result<()> {
-    let prefix = user_friend_table_prefix(user_id);
-    if prefix.is_empty() {
-        return Ok(());
-    }
-    let mut prefixes = read_pending_prefixes(config);
-    let before = prefixes.len();
-    prefixes.retain(|pending| pending != &prefix);
-    if prefixes.len() == before {
-        return Ok(());
-    }
-    write_pending_prefixes(config, prefixes)
-}
-
-/// 基线里消费待修复标记：有标记才重编，成功才清标记。
+/// 按「添加好友先后」排序。
 ///
-/// 失败只记日志、保留标记：下一轮基线（或用户手动修复）还会再试，
-/// 绝不因为一次写库失败把「号已经乱了」的事实忘掉。
-pub(crate) fn consume_pending_friend_number_repair(
-    store: &dyn RealtimeStore,
-    config: &dyn ConfigStore,
-    user_id: &str,
-    official_ids: &[String],
-) {
-    if official_ids.is_empty() || !friend_number_repair_pending(config, user_id) {
-        return;
-    }
-    match store.friend_log_current_renumber(user_id, official_ids) {
-        Ok(result) => {
-            tracing::info!(
-                user_id,
-                total = result.total,
-                renumbered = result.renumbered,
-                appended = result.appended,
-                changed = result.changed,
-                "friend numbers repaired to the official friend order"
-            );
-            if let Err(error) = clear_friend_number_repair_pending(config, user_id) {
-                tracing::warn!("friend number repair flag clear failed: {error}");
+/// - 主序：`latest_friend_event_times` 是每个好友最近一次 `Friend` 事件时间；
+///   有时间的好友按时间升序排，同一时间按 `/auth/user` 的 `friends` 数组位置
+///   稳定排。
+/// - 兜底：没有 Friend 事件（拿不到添加时间）的好友保留它们在 `friends`
+///   数组里的相对位置，不把旧好友硬挪到队尾；全部拿不到时结果就是
+///   `friends` 数组顺序。
+fn order_by_friend_added_events(
+    fallback_ids: &[String],
+    latest_friend_event_times: &HashMap<String, String>,
+) -> Vec<String> {
+    let fallback_position: HashMap<&str, usize> = fallback_ids
+        .iter()
+        .enumerate()
+        .map(|(index, friend_id)| (friend_id.as_str(), index))
+        .collect();
+    let mut timed: Vec<&String> = fallback_ids
+        .iter()
+        .filter(|friend_id| latest_friend_event_times.contains_key(friend_id.as_str()))
+        .collect();
+    timed.sort_by(|left, right| {
+        let left_time = latest_friend_event_times
+            .get(left.as_str())
+            .map(String::as_str)
+            .unwrap_or_default();
+        let right_time = latest_friend_event_times
+            .get(right.as_str())
+            .map(String::as_str)
+            .unwrap_or_default();
+        left_time.cmp(right_time).then_with(|| {
+            let left_position = fallback_position
+                .get(left.as_str())
+                .copied()
+                .unwrap_or(usize::MAX);
+            let right_position = fallback_position
+                .get(right.as_str())
+                .copied()
+                .unwrap_or(usize::MAX);
+            left_position.cmp(&right_position)
+        })
+    });
+
+    let mut timed_iter = timed.into_iter();
+    let mut ordered = Vec::with_capacity(fallback_ids.len());
+    for friend_id in fallback_ids {
+        if latest_friend_event_times.contains_key(friend_id.as_str()) {
+            if let Some(next) = timed_iter.next() {
+                ordered.push(next.clone());
             }
-        }
-        Err(error) => {
-            tracing::warn!("friend number repair failed, flag kept for a later retry: {error}")
+        } else {
+            ordered.push(friend_id.clone());
         }
     }
+    ordered
 }
 
-/// 拿 `currentUser` 的官方好友序（`friends` 数组顺序）。
+/// 拿好友集合与兜底顺序：`currentUser.friends` 数组。
 ///
-/// 与好友名册基线同一个 remote request + 同一套快照解析；`friends` 缺失
-/// （载荷不完整）时报错——官方序不完整时重编会把号钉到错的顺序上。
+/// `friends` 缺失（载荷不完整）或为空时整体报错——官方好友集合不完整时
+/// 重编会把号钉到错的顺序上。
 pub async fn fetch_official_friend_order(
     deps: &SocialBaselineDeps,
     endpoint: &str,
@@ -239,10 +163,13 @@ pub async fn fetch_official_friend_order(
     Ok((view.user_id, view.friend_ids))
 }
 
-/// 手动修复入口：按官方好友序重编 `user_id` 名册里的好友序号。
+/// 手动修复入口：按添加好友先后（以应用记录的好友事件时间为准）重编
+/// `user_id` 名册里的好友序号。
 ///
-/// 拿不到官方好友序（请求失败 / `friends` 缺失 / 空列表）就整体报错，
-/// 绝不做「部分重编」；账号 id 对不上（拿回来的是别的账号）同样拒绝。
+/// 官方好友集合（`/auth/user` 的 `friends`）缺失 / 为空 / 账号 id 对不上
+/// 就整体报错，绝不做「部分重编」；主序取应用记录里每个好友最近一次
+/// `Friend` 事件的时间，拿不到该来源的行用 `friends` 数组顺序兜底。
+/// 库里多出来的行由持久层接在官方序之后。
 pub async fn repair_friend_numbers(
     deps: &SocialBaselineDeps,
     user_id: &str,
@@ -255,7 +182,7 @@ pub async fn repair_friend_numbers(
             "Friend number repair requires an owner user id.".into(),
         ));
     }
-    let (current_user_id, official_ids) =
+    let (current_user_id, fallback_ids) =
         fetch_official_friend_order(deps, endpoint, acting).await?;
     let current_user_id = normalize_text(current_user_id);
     if !current_user_id.is_empty() && current_user_id != user_id {
@@ -264,20 +191,27 @@ pub async fn repair_friend_numbers(
         )));
     }
 
+    let latest_friend_event_times = match deps.store.friend_log_latest_friend_event_times(&user_id)
+    {
+        Ok(times) => times,
+        Err(error) => {
+            tracing::warn!(
+                "friend log event times read failed; falling back to the currentUser friends order: {error}"
+            );
+            HashMap::new()
+        }
+    };
+    let ordered_ids = order_by_friend_added_events(&fallback_ids, &latest_friend_event_times);
+
     let renumbered = deps
         .store
-        .friend_log_current_renumber(&user_id, &official_ids)?;
-    // 手动修复成功即视为已修复：把可能残留的自动修复标记一并清掉，
-    // 免得下一轮基线再重编一次。
-    if let Err(error) = clear_friend_number_repair_pending(deps.config.as_ref(), &user_id) {
-        tracing::warn!("friend number repair flag clear failed: {error}");
-    }
+        .friend_log_current_renumber(&user_id, &ordered_ids)?;
     Ok(FriendNumberRepairOutput {
         total: renumbered.total,
         renumbered: renumbered.renumbered,
         appended: renumbered.appended,
         changed: renumbered.changed,
-        ordered_count: official_ids.len() as i64,
+        ordered_count: ordered_ids.len() as i64,
     })
 }
 

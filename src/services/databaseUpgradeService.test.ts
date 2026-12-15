@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
     appRequestLegacyMigration: vi.fn(),
     appAppUpdateReleaseGet: vi.fn(),
     appAppUpdateInstallConfirm: vi.fn(),
+    getDownloadStatus: vi.fn(),
+    installDownloadedUpdate: vi.fn(),
     openExternalLink: vi.fn(),
     restartApplication: vi.fn(),
     isUpdateCheckDisabledBuild: vi.fn(),
@@ -41,6 +43,14 @@ vi.mock('@/platform/tauri/bindings', () => ({
 vi.mock('@/services/shellIntegrationService', () => ({
     openExternalLink: mocks.openExternalLink,
     restartApplication: mocks.restartApplication
+}));
+
+vi.mock('@/services/updateService', () => ({
+    getDownloadStatus: mocks.getDownloadStatus
+}));
+
+vi.mock('@/services/updateInstallService', () => ({
+    installDownloadedUpdate: mocks.installDownloadedUpdate
 }));
 
 vi.mock('@/shared/buildLabel', () => ({
@@ -82,10 +92,12 @@ import { useSessionStore } from '@/state/sessionStore';
 import {
     confirmLegacyDatabaseMigration,
     initializeDatabaseUpgradeFlow,
+    installNewerDatabaseUpdate,
+    openNewerDatabaseReleasePage,
+    resolveNewerDatabaseUpdateVersion,
     retryDatabaseUpgrade,
     startFreshDatabaseAfterUpgradeFailure,
-    skipLegacyDatabaseMigration,
-    updateAppForNewerDatabase
+    skipLegacyDatabaseMigration
 } from './databaseUpgradeService';
 
 function unavailableLegacyStatus() {
@@ -501,7 +513,7 @@ describe('databaseUpgradeService', () => {
         });
     });
 
-    it('installs the newest release across channels for a newer database', async () => {
+    it('resolves the newest release across channels for a newer database without installing', async () => {
         vi.stubGlobal('VERSION', '2.33.0-beta.6');
         mocks.isUpdateCheckDisabledBuild.mockReturnValue(false);
         mocks.appAppUpdateReleaseGet.mockImplementation(
@@ -513,19 +525,21 @@ describe('databaseUpgradeService', () => {
                           updaterType: 'tauri'
                       }
         );
-        mocks.appAppUpdateInstallConfirm.mockResolvedValue({});
 
-        await expect(updateAppForNewerDatabase()).resolves.toBe('installing');
-
-        expect(mocks.appAppUpdateInstallConfirm).toHaveBeenCalledWith(
+        await expect(resolveNewerDatabaseUpdateVersion()).resolves.toBe(
             '2.36.0-beta.5'
         );
-        expect(mocks.restartApplication).toHaveBeenCalledTimes(1);
+
+        // 只检查：既不下载也不安装，更不会自己重启或打开浏览器。
+        expect(mocks.getDownloadStatus).not.toHaveBeenCalled();
+        expect(mocks.installDownloadedUpdate).not.toHaveBeenCalled();
+        expect(mocks.appAppUpdateInstallConfirm).not.toHaveBeenCalled();
+        expect(mocks.restartApplication).not.toHaveBeenCalled();
         expect(mocks.openExternalLink).not.toHaveBeenCalled();
         vi.unstubAllGlobals();
     });
 
-    it('opens the download page when no newer release can be installed in the app', async () => {
+    it('resolves no version when no newer release can be installed in the app', async () => {
         vi.stubGlobal('VERSION', '2.36.0-beta.5');
         mocks.isUpdateCheckDisabledBuild.mockReturnValue(false);
         mocks.appAppUpdateReleaseGet.mockImplementation(
@@ -538,38 +552,124 @@ describe('databaseUpgradeService', () => {
                       }
         );
 
-        await expect(updateAppForNewerDatabase()).resolves.toBe(
-            'opened-download-page'
-        );
+        await expect(resolveNewerDatabaseUpdateVersion()).resolves.toBeNull();
 
+        expect(mocks.installDownloadedUpdate).not.toHaveBeenCalled();
         expect(mocks.appAppUpdateInstallConfirm).not.toHaveBeenCalled();
-        expect(mocks.openExternalLink).toHaveBeenCalledWith(
-            'https://github.com/Freegg-top/VRCX_DLC0/releases'
-        );
+        // 找不到版本时不再静默打开浏览器：发布页由用户自己点。
+        expect(mocks.openExternalLink).not.toHaveBeenCalled();
         vi.unstubAllGlobals();
     });
 
-    it('opens the download page when the in-app install fails', async () => {
+    it('resolves no version when this build has update checks disabled', async () => {
+        vi.stubGlobal('VERSION', '2.33.0-beta.6');
+        mocks.isUpdateCheckDisabledBuild.mockReturnValue(true);
+
+        await expect(resolveNewerDatabaseUpdateVersion()).resolves.toBeNull();
+
+        expect(mocks.appAppUpdateReleaseGet).not.toHaveBeenCalled();
+        expect(mocks.installDownloadedUpdate).not.toHaveBeenCalled();
+        expect(mocks.openExternalLink).not.toHaveBeenCalled();
+        vi.unstubAllGlobals();
+    });
+
+    it('surfaces a failed release lookup instead of falling back to the download page', async () => {
         vi.stubGlobal('VERSION', '2.33.0-beta.6');
         mocks.isUpdateCheckDisabledBuild.mockReturnValue(false);
-        mocks.appAppUpdateReleaseGet.mockResolvedValue({
-            canonicalVersion: '2.36.0-beta.5',
-            updaterType: 'tauri'
-        });
-        mocks.appAppUpdateInstallConfirm.mockRejectedValue(
+        mocks.appAppUpdateReleaseGet.mockRejectedValue(
             new Error('network down')
         );
-        vi.spyOn(console, 'error').mockImplementation(() => {});
 
-        await expect(updateAppForNewerDatabase()).resolves.toBe(
-            'opened-download-page'
+        await expect(resolveNewerDatabaseUpdateVersion()).rejects.toThrow(
+            'network down'
         );
 
-        expect(mocks.restartApplication).not.toHaveBeenCalled();
-        expect(mocks.openExternalLink).toHaveBeenCalledWith(
+        expect(mocks.installDownloadedUpdate).not.toHaveBeenCalled();
+        expect(mocks.openExternalLink).not.toHaveBeenCalled();
+        vi.unstubAllGlobals();
+    });
+
+    it.each([
+        ['has never been downloaded', 'idle', '2.36.0-beta.5'],
+        ['is still downloading', 'downloading', '2.36.0-beta.5'],
+        ['was cancelled', 'idle', '2.36.0-beta.5'],
+        ['failed to download', 'error', '2.36.0-beta.5'],
+        ['finished downloading another version', 'downloaded', '2.35.0']
+    ])(
+        'never calls install when the update %s',
+        async (_case, phase, downloadedVersion) => {
+            mocks.getDownloadStatus.mockResolvedValue({
+                version: downloadedVersion,
+                phase,
+                startedAt: null,
+                downloadedBytes: 0,
+                totalBytes: 0,
+                percent: phase === 'downloaded' ? 100 : 0,
+                error: null
+            });
+
+            await expect(
+                installNewerDatabaseUpdate('2.36.0-beta.5')
+            ).rejects.toThrow('message.database.update_not_downloaded');
+
+            expect(mocks.installDownloadedUpdate).not.toHaveBeenCalled();
+            expect(mocks.appAppUpdateInstallConfirm).not.toHaveBeenCalled();
+            expect(mocks.restartApplication).not.toHaveBeenCalled();
+        }
+    );
+
+    it('installs the update once it has been downloaded', async () => {
+        mocks.getDownloadStatus.mockResolvedValue({
+            version: '2.36.0-beta.5',
+            phase: 'downloaded',
+            startedAt: '2026-07-18T00:00:00.000Z',
+            downloadedBytes: 100,
+            totalBytes: 100,
+            percent: 100,
+            error: null
+        });
+        mocks.installDownloadedUpdate.mockResolvedValue(undefined);
+
+        await expect(
+            installNewerDatabaseUpdate('2.36.0-beta.5')
+        ).resolves.toBeUndefined();
+
+        expect(mocks.installDownloadedUpdate).toHaveBeenCalledExactlyOnceWith(
+            '2.36.0-beta.5'
+        );
+        expect(mocks.appAppUpdateInstallConfirm).not.toHaveBeenCalled();
+    });
+
+    it('surfaces a failed install so the dialog can show it', async () => {
+        mocks.getDownloadStatus.mockResolvedValue({
+            version: '2.36.0-beta.5',
+            phase: 'downloaded',
+            startedAt: '2026-07-18T00:00:00.000Z',
+            downloadedBytes: 100,
+            totalBytes: 100,
+            percent: 100,
+            error: null
+        });
+        mocks.installDownloadedUpdate.mockRejectedValue(
+            new Error('installer failed')
+        );
+
+        await expect(
+            installNewerDatabaseUpdate('2.36.0-beta.5')
+        ).rejects.toThrow('installer failed');
+
+        // 失败不能被吞掉后回退到打开发布页。
+        expect(mocks.openExternalLink).not.toHaveBeenCalled();
+    });
+
+    it('opens the release page only when the user asks for it', async () => {
+        mocks.openExternalLink.mockResolvedValue(undefined);
+
+        await expect(openNewerDatabaseReleasePage()).resolves.toBeUndefined();
+
+        expect(mocks.openExternalLink).toHaveBeenCalledExactlyOnceWith(
             'https://github.com/Freegg-top/VRCX_DLC0/releases'
         );
-        vi.unstubAllGlobals();
     });
 
     it('archives a failed database and requests a fresh-start restart after confirmation', async () => {

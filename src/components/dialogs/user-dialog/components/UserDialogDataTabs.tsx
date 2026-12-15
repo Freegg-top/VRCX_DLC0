@@ -46,6 +46,7 @@ import {
     UserDialogSearchHeader,
     UserDialogSortSelect
 } from './UserDialogSearchHeader';
+import { UserDialogTabCard } from './UserDialogTabCard';
 
 type UserTabData = ReturnType<typeof useUserDialogTabData>;
 type SupplementalData = ReturnType<typeof useUserDialogSupplementalData>;
@@ -132,104 +133,112 @@ export function UserDialogMutualTab({
         !mutualOfficialUnavailable || visibleMutualFriends.length > 0;
 
     return (
-        <EntityDialogTabContent
-            value="mutual"
-            className="flex min-h-0 flex-col gap-2"
-        >
-            <UserDialogSearchHeader
-                searchKey="mutual"
-                tab="mutual"
-                rows={mutualFriends}
-                filteredRows={filteredMutualFriends}
-                placeholder={t('dialog.user.action.search_mutual_friends')}
-                remoteStatus={remoteStatus}
-                loadTab={loadTab}
-                search={search}
-                setSearch={setSearch}
-                views={
-                    <>
-                        <ToolbarSegmented
-                            iconOnly
-                            value={view}
-                            options={viewOptions}
-                            onValueChange={(nextView) => {
-                                setView(nextView);
-                                writeUserDialogMutualView(nextView);
-                            }}
-                        />
-                        {view === 'graph' ? null : (
-                            <UserDialogSortSelect
-                                value={mutualSort}
-                                options={userDialogMutualFriendSortingOptions}
-                                onValueChange={setMutualSort}
-                                disabled={remoteStatus.mutual === 'running'}
-                            />
+        <EntityDialogTabContent value="mutual" frame>
+            <UserDialogTabCard
+                toolbar={
+                    <UserDialogSearchHeader
+                        searchKey="mutual"
+                        tab="mutual"
+                        rows={mutualFriends}
+                        filteredRows={filteredMutualFriends}
+                        placeholder={t(
+                            'dialog.user.action.search_mutual_friends'
                         )}
-                    </>
-                }
-            />
-            {showGraph ? (
-                <UserDialogMutualGraph rows={filteredMutualFriends} />
-            ) : (
-                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-                    {mutualOfficialUnavailable ? (
-                        <div
-                            role="note"
-                            className="text-muted-foreground flex flex-col gap-1 text-xs"
-                        >
-                            <span>
-                                {t(
-                                    'dialog.user.mutual_friends.official_unavailable_notice'
+                        remoteStatus={remoteStatus}
+                        loadTab={loadTab}
+                        search={search}
+                        setSearch={setSearch}
+                        views={
+                            <>
+                                <ToolbarSegmented
+                                    iconOnly
+                                    value={view}
+                                    options={viewOptions}
+                                    onValueChange={(nextView) => {
+                                        setView(nextView);
+                                        writeUserDialogMutualView(nextView);
+                                    }}
+                                />
+                                {view === 'graph' ? null : (
+                                    <UserDialogSortSelect
+                                        value={mutualSort}
+                                        options={
+                                            userDialogMutualFriendSortingOptions
+                                        }
+                                        onValueChange={setMutualSort}
+                                        disabled={
+                                            remoteStatus.mutual === 'running'
+                                        }
+                                    />
                                 )}
-                            </span>
-                            {cloudMutualStatus === 'running' ? (
-                                <span>{t('common.loading')}</span>
-                            ) : null}
-                            {cloudMutualStatus === 'unavailable' ? (
+                            </>
+                        }
+                    />
+                }
+            >
+                {showGraph ? (
+                    <UserDialogMutualGraph rows={filteredMutualFriends} />
+                ) : (
+                    <>
+                        {mutualOfficialUnavailable ? (
+                            <div
+                                role="note"
+                                className="text-muted-foreground flex flex-col gap-1 text-xs"
+                            >
                                 <span>
                                     {t(
-                                        'dialog.user.mutual_friends.cloud_unavailable_notice'
+                                        'dialog.user.mutual_friends.official_unavailable_notice'
                                     )}
                                 </span>
-                            ) : null}
-                        </div>
-                    ) : null}
-                    {showOfficialList ? (
-                        <section className="flex flex-col gap-2">
-                            {hasCloudRows ? (
+                                {cloudMutualStatus === 'running' ? (
+                                    <span>{t('common.loading')}</span>
+                                ) : null}
+                                {cloudMutualStatus === 'unavailable' ? (
+                                    <span>
+                                        {t(
+                                            'dialog.user.mutual_friends.cloud_unavailable_notice'
+                                        )}
+                                    </span>
+                                ) : null}
+                            </div>
+                        ) : null}
+                        {showOfficialList ? (
+                            <section className="flex flex-col gap-2">
+                                {hasCloudRows ? (
+                                    <MutualSourceHeader
+                                        hint={t(
+                                            'dialog.user.mutual_friends.official_source_hint'
+                                        )}
+                                        badge={t(
+                                            'dialog.user.mutual_friends.official_badge'
+                                        )}
+                                        official
+                                    />
+                                ) : null}
+                                <EntityList
+                                    rows={visibleMutualFriends}
+                                    kind="user"
+                                    loading={officialLoading}
+                                    error={remoteErrors.mutual}
+                                />
+                            </section>
+                        ) : null}
+                        {hasCloudRows ? (
+                            <section className="flex flex-col gap-2">
                                 <MutualSourceHeader
                                     hint={t(
-                                        'dialog.user.mutual_friends.official_source_hint'
+                                        'dialog.user.mutual_friends.cloud_fallback_hint'
                                     )}
                                     badge={t(
-                                        'dialog.user.mutual_friends.official_badge'
+                                        'dialog.user.mutual_friends.cloud_badge'
                                     )}
-                                    official
                                 />
-                            ) : null}
-                            <EntityList
-                                rows={visibleMutualFriends}
-                                kind="user"
-                                loading={officialLoading}
-                                error={remoteErrors.mutual}
-                            />
-                        </section>
-                    ) : null}
-                    {hasCloudRows ? (
-                        <section className="flex flex-col gap-2">
-                            <MutualSourceHeader
-                                hint={t(
-                                    'dialog.user.mutual_friends.cloud_fallback_hint'
-                                )}
-                                badge={t(
-                                    'dialog.user.mutual_friends.cloud_badge'
-                                )}
-                            />
-                            <EntityList rows={cloudRows} kind="user" />
-                        </section>
-                    ) : null}
-                </div>
-            )}
+                                <EntityList rows={cloudRows} kind="user" />
+                            </section>
+                        ) : null}
+                    </>
+                )}
+            </UserDialogTabCard>
         </EntityDialogTabContent>
     );
 }
@@ -245,8 +254,8 @@ function MutualSourceHeader({
     official?: boolean;
 }) {
     return (
-        <div className="flex flex-wrap items-center gap-2">
-            <span className="text-muted-foreground text-sm">{hint}</span>
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span className="text-sm font-semibold">{hint}</span>
             <Badge
                 variant={official ? 'outline' : 'secondary'}
                 className="shrink-0 text-[10px]"
@@ -282,54 +291,59 @@ export function UserDialogWorldsTab({
     const { t } = useTranslation();
 
     return (
-        <EntityDialogTabContent value="worlds" className="flex flex-col gap-2">
-            <UserDialogSearchHeader
-                searchKey="worlds"
-                tab="worlds"
-                rows={profileWorlds}
-                filteredRows={filteredProfileWorlds}
-                placeholder={t('dialog.user.action.search_worlds')}
-                remoteStatus={remoteStatus}
-                loadTab={loadTab}
-                search={search}
-                setSearch={setSearch}
-                views={
-                    <>
-                        <UserDialogSortSelect
-                            value={worldSort}
-                            options={userDialogWorldSortingOptions}
-                            onValueChange={changeWorldSort}
-                            disabled={remoteStatus.worlds === 'running'}
-                        />
-                        <ToolbarIconButton
-                            icon={
-                                worldOrder === 'descending'
-                                    ? ArrowDownWideNarrowIcon
-                                    : ArrowUpNarrowWideIcon
-                            }
-                            label={t(
-                                worldOrder === 'descending'
-                                    ? 'dialog.user.worlds.order.descending'
-                                    : 'dialog.user.worlds.order.ascending'
-                            )}
-                            disabled={remoteStatus.worlds === 'running'}
-                            onClick={() =>
-                                changeWorldOrder(
-                                    worldOrder === 'descending'
-                                        ? 'ascending'
-                                        : 'descending'
-                                )
-                            }
-                        />
-                    </>
+        <EntityDialogTabContent value="worlds" frame>
+            <UserDialogTabCard
+                toolbar={
+                    <UserDialogSearchHeader
+                        searchKey="worlds"
+                        tab="worlds"
+                        rows={profileWorlds}
+                        filteredRows={filteredProfileWorlds}
+                        placeholder={t('dialog.user.action.search_worlds')}
+                        remoteStatus={remoteStatus}
+                        loadTab={loadTab}
+                        search={search}
+                        setSearch={setSearch}
+                        views={
+                            <>
+                                <UserDialogSortSelect
+                                    value={worldSort}
+                                    options={userDialogWorldSortingOptions}
+                                    onValueChange={changeWorldSort}
+                                    disabled={remoteStatus.worlds === 'running'}
+                                />
+                                <ToolbarIconButton
+                                    icon={
+                                        worldOrder === 'descending'
+                                            ? ArrowDownWideNarrowIcon
+                                            : ArrowUpNarrowWideIcon
+                                    }
+                                    label={t(
+                                        worldOrder === 'descending'
+                                            ? 'dialog.user.worlds.order.descending'
+                                            : 'dialog.user.worlds.order.ascending'
+                                    )}
+                                    disabled={remoteStatus.worlds === 'running'}
+                                    onClick={() =>
+                                        changeWorldOrder(
+                                            worldOrder === 'descending'
+                                                ? 'ascending'
+                                                : 'descending'
+                                        )
+                                    }
+                                />
+                            </>
+                        }
+                    />
                 }
-            />
-            <EntityList
-                rows={filteredProfileWorlds}
-                kind="world"
-                loading={remoteStatus.worlds === 'running'}
-                error={remoteErrors.worlds}
-            />
+            >
+                <EntityList
+                    rows={filteredProfileWorlds}
+                    kind="world"
+                    loading={remoteStatus.worlds === 'running'}
+                    error={remoteErrors.worlds}
+                />
+            </UserDialogTabCard>
         </EntityDialogTabContent>
     );
 }
@@ -351,10 +365,7 @@ export function UserDialogFavoriteWorldsTab({
     const { t } = useTranslation();
 
     return (
-        <EntityDialogTabContent
-            value="favorite-worlds"
-            className="flex flex-col gap-2"
-        >
+        <EntityDialogTabContent value="favorite-worlds" frame>
             <FavoriteWorldGroups
                 groups={remoteData.favoriteWorldGroups}
                 rows={favoriteWorlds}
@@ -378,7 +389,13 @@ export function UserDialogFavoriteWorldsTab({
                         views={groupTabs}
                     />
                 )}
-            />
+            >
+                {({ toolbar, content }) => (
+                    <UserDialogTabCard toolbar={toolbar}>
+                        {content}
+                    </UserDialogTabCard>
+                )}
+            </FavoriteWorldGroups>
         </EntityDialogTabContent>
     );
 }
@@ -421,44 +438,55 @@ export function UserDialogAvatarsTab({
     );
 
     return (
-        <EntityDialogTabContent value="avatars" className="flex flex-col gap-2">
-            <UserDialogSearchHeader
-                searchKey="avatars"
-                tab="avatars"
-                rows={profileAvatars}
-                filteredRows={visibleProfileAvatars}
-                placeholder={t('dialog.user.action.search_avatars')}
-                remoteStatus={remoteStatus}
-                loadTab={loadTab}
-                search={search}
-                setSearch={setSearch}
-                views={
-                    isCurrentUser ? (
-                        <>
-                            <UserDialogSortSelect
-                                value={avatarSort}
-                                options={userDialogAvatarSortingOptions}
-                                onValueChange={changeAvatarSort}
-                                disabled={remoteStatus.avatars === 'running'}
-                            />
-                            <ToolbarSegmented
-                                value={avatarReleaseStatus}
-                                options={releaseStatusOptions.map((option) => ({
-                                    value: option.value,
-                                    label: t(option.name)
-                                }))}
-                                onValueChange={changeAvatarReleaseStatus}
-                            />
-                        </>
-                    ) : undefined
+        <EntityDialogTabContent value="avatars" frame>
+            <UserDialogTabCard
+                toolbar={
+                    <UserDialogSearchHeader
+                        searchKey="avatars"
+                        tab="avatars"
+                        rows={profileAvatars}
+                        filteredRows={visibleProfileAvatars}
+                        placeholder={t('dialog.user.action.search_avatars')}
+                        remoteStatus={remoteStatus}
+                        loadTab={loadTab}
+                        search={search}
+                        setSearch={setSearch}
+                        views={
+                            isCurrentUser ? (
+                                <>
+                                    <UserDialogSortSelect
+                                        value={avatarSort}
+                                        options={userDialogAvatarSortingOptions}
+                                        onValueChange={changeAvatarSort}
+                                        disabled={
+                                            remoteStatus.avatars === 'running'
+                                        }
+                                    />
+                                    <ToolbarSegmented
+                                        value={avatarReleaseStatus}
+                                        options={releaseStatusOptions.map(
+                                            (option) => ({
+                                                value: option.value,
+                                                label: t(option.name)
+                                            })
+                                        )}
+                                        onValueChange={
+                                            changeAvatarReleaseStatus
+                                        }
+                                    />
+                                </>
+                            ) : undefined
+                        }
+                    />
                 }
-            />
-            <EntityList
-                rows={visibleProfileAvatars}
-                kind="avatar"
-                loading={remoteStatus.avatars === 'running'}
-                error={remoteErrors.avatars}
-            />
+            >
+                <EntityList
+                    rows={visibleProfileAvatars}
+                    kind="avatar"
+                    loading={remoteStatus.avatars === 'running'}
+                    error={remoteErrors.avatars}
+                />
+            </UserDialogTabCard>
         </EntityDialogTabContent>
     );
 }
@@ -493,33 +521,32 @@ export function UserDialogInstanceHistoryTab({
     }
 
     return (
-        <EntityDialogTabContent
-            value="instance-history"
-            className="flex min-h-0 flex-col"
-        >
-            {previousInstancesStatus === 'running' ? (
-                <div className="text-muted-foreground flex min-h-52 flex-1 items-center justify-center gap-2 text-sm">
-                    <Spinner className="size-4" />
-                    {t('common.loading')}
-                </div>
-            ) : previousInstancesStatus === 'error' ? (
-                <DialogErrorState>
-                    {previousInstancesError ||
-                        t(
-                            'view.instance_history.toast.failed_to_load_instance_history'
-                        )}
-                </DialogErrorState>
-            ) : (
-                <DialogInstanceHistoryList
-                    instances={previousInstances}
-                    variant="user"
-                    truncatedLimit={DIALOG_INSTANCE_HISTORY_LIMIT}
-                    onRowsChange={onPreviousInstancesChange}
-                    onOpenFullHistory={userId ? openFullHistory : null}
-                    onBack={onBack}
-                    className="flex-1"
-                />
-            )}
+        <EntityDialogTabContent value="instance-history" frame>
+            <UserDialogTabCard scroll={false}>
+                {previousInstancesStatus === 'running' ? (
+                    <div className="text-muted-foreground flex min-h-52 flex-1 items-center justify-center gap-2 text-sm">
+                        <Spinner className="size-4" />
+                        {t('common.loading')}
+                    </div>
+                ) : previousInstancesStatus === 'error' ? (
+                    <DialogErrorState>
+                        {previousInstancesError ||
+                            t(
+                                'view.instance_history.toast.failed_to_load_instance_history'
+                            )}
+                    </DialogErrorState>
+                ) : (
+                    <DialogInstanceHistoryList
+                        instances={previousInstances}
+                        variant="user"
+                        truncatedLimit={DIALOG_INSTANCE_HISTORY_LIMIT}
+                        onRowsChange={onPreviousInstancesChange}
+                        onOpenFullHistory={userId ? openFullHistory : null}
+                        onBack={onBack}
+                        className="min-h-0 flex-1"
+                    />
+                )}
+            </UserDialogTabCard>
         </EntityDialogTabContent>
     );
 }
@@ -532,19 +559,20 @@ export function UserDialogActivityTab({
     active: boolean;
 }) {
     return (
-        <EntityDialogTabContent
-            value="activity"
-            className="flex flex-col gap-4"
-        >
-            <UserActivityPanel profile={profile} active={active} />
+        <EntityDialogTabContent value="activity" frame>
+            <UserDialogTabCard>
+                <UserActivityPanel profile={profile} active={active} />
+            </UserDialogTabCard>
         </EntityDialogTabContent>
     );
 }
 
 export function UserDialogJsonTab({ profile }: { profile: UserProfileEntity }) {
     return (
-        <EntityDialogTabContent value="json">
-            <EntityRawJson value={profile} />
+        <EntityDialogTabContent value="json" frame>
+            <UserDialogTabCard scroll={false}>
+                <EntityRawJson value={profile} fill />
+            </UserDialogTabCard>
         </EntityDialogTabContent>
     );
 }

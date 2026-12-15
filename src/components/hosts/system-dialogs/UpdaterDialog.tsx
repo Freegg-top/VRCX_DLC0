@@ -330,7 +330,7 @@ export function UpdaterDialog({ open, onOpenChange }: UpdaterDialogProps) {
                                         void handleOpenReleasePage();
                                     }}
                                 >
-                                    {t('nav_menu.update')}
+                                    {t('dialog.vrcx_updater.open_release_page')}
                                 </Button>
                             ) : null}
                         </div>

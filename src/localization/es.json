@@ -3396,15 +3396,15 @@
                 },
                 "friend_number_repair": {
                     "header": "Números de amistad",
-                    "label": "Renumerar según el orden oficial de amigos",
-                    "description": "Reescribe los números de amistad de esta cuenta para seguir el orden oficial de amigos de VRChat.",
+                    "label": "Renumerar según el orden en que se añadieron los amigos",
+                    "description": "Reescribe los números de amistad de esta cuenta para seguir el orden en que se añadieron los amigos (según la hora de «se hicieron amigos» que registró esta aplicación; los amigos sin registro siguen el orden que devuelve VRChat). Los números existentes cambiarán.",
                     "target_account": "Se aplica a: {account}",
                     "focus_account_hint": "Primero enfoca una cuenta.",
                     "no_account_hint": "Primero inicia sesión en una cuenta.",
                     "button": "Renumerar",
                     "running": "Renumerando…",
-                    "confirm_title": "¿Renumerar los amigos según el orden oficial?",
-                    "confirm_description": "Los números de amistad de {account} se reordenarán según el orden oficial de amigos de VRChat, por lo que los números existentes cambiarán. No se elimina ningún amigo.",
+                    "confirm_title": "¿Renumerar los amigos según el orden en que se añadieron?",
+                    "confirm_description": "Los números de amistad de {account} se reordenarán según el orden en que se añadieron los amigos, por lo que los números existentes cambiarán. No se elimina ningún amigo.",
                     "success": "{total} amigos en total, {changed} renumerados.",
                     "refresh_hint": "Los números se han reordenado. La lista de amigos los mostrará tras actualizarse.",
                     "failed": "No se pudo renumerar: {error}",
@@ -3806,8 +3806,8 @@
                     "show_notification_dot": "Mostrar punto de notificación del historial de amigos"
                 },
                 "player_list": {
-                    "show_mutual_friends_badge": "Mostrar insignia de grupos en común",
-                    "show_mutual_friends_badge_description": "Muestra cuántos grupos en común compartes con los jugadores de la instancia actual. Las consultas están limitadas y en caché."
+                    "show_mutual_friends_badge": "Mostrar insignia de amigos / grupos en común",
+                    "show_mutual_friends_badge_description": "Muestra cuántos amigos y grupos en común compartes con los jugadores de la instancia actual. Las consultas están limitadas y en caché."
                 }
             },
             "notifications": {
@@ -4448,12 +4448,6 @@
             }
         },
         "player_list": {
-            "group_roles": {
-                "automatic": "Grupo de la instancia (automático)",
-                "group": "Grupo de los roles",
-                "placeholder": "Buscar grupos o introducir un ID de grupo",
-                "refresh": "Actualizar roles del grupo"
-            },
             "success": {
                 "last_updated": "Última actualización",
                 "created": "Creado"
@@ -4491,18 +4485,6 @@
             },
             "toast": {
                 "failed_to_look_up_this_player": "No se pudo buscar este jugador"
-            },
-            "mutual_friends": {
-                "query": "Consultar amigos en común",
-                "graph_fetch_running": "Se está obteniendo el grafo de amigos en común. Vuelve a consultar cuando termine.",
-                "summary": "{count} jugadores tienen amigos en común contigo",
-                "circles_prefix": "sobre todo de las comunidades de",
-                "circles_suffix": "",
-                "cell_tooltip": "{names} · {count} amigos en común",
-                "cell_tooltip_circle": "{names} · {count} amigos en común · sobre todo de la comunidad de {circle}",
-                "requery": "Consultar de nuevo",
-                "show": "Mostrar resultados",
-                "hide": "Ocultar"
             },
             "mutual_badges": {
                 "mutual_groups": "{count} grupos en común"
@@ -7404,6 +7386,8 @@
             "retry_with_github_source": "Reintentar con la fuente de GitHub",
             "retry_with_s3_source": "Reintentar con la fuente del sitio",
             "verifying_files": "Verificando archivos...",
+            "view_update": "Ver actualización",
+            "open_release_page": "Descargar desde la página de lanzamientos",
             "source": {
                 "label": "Fuente de descarga",
                 "s3": "Fuente del sitio (directa en China, unos 5 minutos)",
@@ -7889,10 +7873,12 @@
             "preserved_work_database": "Copia de la base de datos de la actualización fallida",
             "database_upload_warning": "Esta base de datos puede contener datos privados de la cuenta y la actividad. No la subas a GitHub.",
             "use_new_database": "Usar una base de datos nueva",
+            "update_target_version": "Se actualizará a la versión {value}",
+            "update_not_downloaded": "La actualización aún no se ha descargado por completo. Descárgala antes de instalarla.",
+            "update_no_in_app_release": "No hay ninguna versión más reciente que se pueda instalar en la aplicación. Descárgala desde la página de lanzamientos.",
+            "update_check_failed": "No se pudo comprobar si hay actualizaciones: {value}",
             "newer_schema_title": "Esta base de datos es de una versión más reciente de VRCX_DLC0",
             "update_to_latest": "Actualizar a la última versión",
-            "updating_to_latest": "Actualizando…",
-            "update_opened_download_page": "No se pudo actualizar desde la aplicación. Se abrió la página de descarga en el navegador.",
             "fresh_start_confirm_title": "¿Usar una nueva base de datos?",
             "fresh_start_confirm_description": "VRCX_DLC0 conservará la base de datos actual y los archivos del fallo en una carpeta de recuperación y después se reiniciará con una base de datos nueva y vacía. La configuración, el historial local y los datos de cuentas guardados no se transferirán a la nueva base de datos.",
             "fresh_start_restarting": "Archivando la base de datos actual y reiniciando VRCX_DLC0",
@@ -8088,7 +8074,6 @@
             "action": "Acción"
         },
         "playerList": {
-            "groupRoles": "Roles del grupo",
             "avatar": "Avatar",
             "timer": "Temporizador",
             "icon": "Iconos",
@@ -8101,7 +8086,7 @@
             "note": "Nota",
             "user": "Usuario",
             "location": "Ubicación",
-            "mutualFriends": "Amigos en común"
+            "mutual_friends": "{count} amigos en común"
         },
         "friendLog": {
             "date": "Fecha",

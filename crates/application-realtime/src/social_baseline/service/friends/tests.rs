@@ -556,7 +556,7 @@ fn canonical_friend_log_init_key_wins_over_the_legacy_one() {
 fn current_user_snapshot_orders_friends_by_the_official_friends_list() {
     let snapshot = json!({
         "id": "usr_self",
-        // 官方好友序：添加好友的先后（不是字典序，也不是分类数组顺序）。
+        // `/auth/user` 的 `friends` 数组顺序（不是字典序，也不是分类数组顺序）。
         "friends": ["usr_c", "usr_a", "usr_b"],
         "offlineFriends": ["usr_a"],
         "activeFriends": ["usr_b"],
