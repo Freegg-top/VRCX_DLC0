@@ -14,12 +14,10 @@ import { useShallow } from 'zustand/react/shallow';
 import { shallow } from 'zustand/shallow';
 
 import { resolveSidebarStatusDotClassName } from '@/components/friends/friendStatusModel';
-import {
-    createRemappedFriendNumbers,
-    getRemappedFriendNumber
-} from '@/domain/friends/friendNumberRemap';
+import { getRemappedFriendNumber } from '@/domain/friends/friendNumberRemap';
 import type { FriendRosterById } from '@/domain/friends/types';
 import type { InstanceRosterRow } from '@/domain/instances/instanceRoster';
+import { useFriendNumberRemap } from '@/lib/useRemappedFriendNumbers';
 import { useStableCommands } from '@/lib/useStableCommands';
 import { openAvatarDialog, openGroupDialog } from '@/services/dialogService';
 import {
@@ -32,7 +30,7 @@ import { MINUTE_MS } from '@/shared/constants/time';
 import { vrchatUserUrl } from '@/shared/constants/vrchatWebUrls';
 import { parseLocation } from '@/shared/utils/location';
 import { replaceBioSymbols } from '@/shared/utils/string';
-import { useFriendNumberRemapStore } from '@/state/friendNumberRemapStore';
+import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { usePreferencesStore } from '@/state/preferencesStore';
 
 import {
@@ -554,17 +552,17 @@ export function UserDialogTabbedView({
             vrchatConfigConstants
         ]
     );
-    // 好友序号重编排：开启后好友的序号徽章改显压缩序号（1..N，按官方顺序）。
-    const friendNumberRemap = useFriendNumberRemapStore(
-        (state) => state.friendNumberRemap
+    // 好友序号「重编序号」：开关与映射都按**当前会话账号**取，映射建在它的完整好友
+    // 名册上 —— 与好友列表页同一个 hook、同一份名册、同一个排序规则，号码必然一致。
+    // （不能用 relationship.friendsById：目标在真实实例里时它只剩同实例的好友。）
+    const rosterOwnerUserId = useFriendRosterStore(
+        (state) => state.currentUserId
     );
-    const remappedFriendNumbers = useMemo(
-        () =>
-            friendNumberRemap
-                ? createRemappedFriendNumbers(Object.values(friendsById ?? {}))
-                : null,
-        [friendNumberRemap, friendsById]
+    const rosterFriendsById = useFriendRosterStore(
+        (state) => state.friendsById
     );
+    const { enabled: friendNumberRemap, remappedFriendNumbers } =
+        useFriendNumberRemap(rosterOwnerUserId, rosterFriendsById);
     const displayedFriendNumber = isFriend
         ? getRemappedFriendNumber(
               remappedFriendNumbers,
@@ -721,6 +719,7 @@ export function UserDialogTabbedView({
         extendedModerationState,
         fallbackAvatarTarget,
         friendNumber: displayedFriendNumber,
+        friendNumberRemap,
         friendRequestState,
         bannerColor: resolveUserDialogBannerColor(profile),
         bannerFallbackUrl,

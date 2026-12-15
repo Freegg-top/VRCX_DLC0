@@ -159,6 +159,8 @@ export interface UserHeaderModel {
     fallbackAvatarTarget: string;
     estimatedOnlineDurationMs?: number;
     friendNumber?: number | string;
+    /** 「重编序号」开关（当前会话账号）：决定 #N 徽标的悬停提示。 */
+    friendNumberRemap: boolean;
     friendRequestState: ReturnType<typeof resolveFriendRequestState>;
     imageUrl: string;
     isCurrentUser: boolean;
@@ -464,6 +466,7 @@ export function UserDialogHeaderSection({
         fallbackAvatarTarget,
         estimatedOnlineDurationMs,
         friendNumber,
+        friendNumberRemap,
         friendRequestState,
         imageUrl,
         isCurrentUser,
@@ -942,6 +945,7 @@ export function UserDialogHeaderSection({
                         <UserDialogHeaderAttributes
                             profile={profile}
                             friendNumber={isFriend ? friendNumber : undefined}
+                            friendNumberRemap={friendNumberRemap}
                             platform={platform}
                             PlatformIcon={PlatformIcon}
                         />

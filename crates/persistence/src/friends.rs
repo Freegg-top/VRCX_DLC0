@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use serde_json::Value;
 pub use vrcx_0_contracts::friend_log::{
@@ -53,142 +53,6 @@ pub fn friend_log_current_list(
         .collect())
 }
 
-/// 按官方好友序重编好友序号的结果。
-///
-/// - `total`：该账号名册表里的总行数；
-/// - `renumbered`：命中官方好友序、拿到 `1..=N` 的行数（=N）。这是「落在
-///   官方序号段里的行数」，**不是**改动行数；
-/// - `appended`：没有出现在官方好友序里、被保留并接在 N 之后的旧行数；
-/// - `changed`：序号真正被 UPDATE 的行数（含 `appended` 段里被重排的行）。
-///   「序号已经正确」的行不计入——前端「调整了 N 位」应该显示这个值。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct RenumberResult {
-    pub total: i64,
-    pub renumbered: i64,
-    pub appended: i64,
-    pub changed: i64,
-}
-
-/// 按官方好友序（`currentUser.friends` 的数组顺序）重编一个账号的好友序号。
-///
-/// 只动该账号自己的 `{prefix}_friend_log_current` 表，一个写事务内完成：
-///
-/// 1. `ordered_ids` 里**存在于表中**的 id：按出现顺序赋 `friend_number = 1..=N`
-///    （重复 id 只取第一次出现的位置）；
-/// 2. 表里**不在** `ordered_ids` 的行：保留，编号接在 N 之后，按它们当前的
-///    `friend_number`（再按 `display_name`、`user_id`）保持相对顺序；
-/// 3. 只更新序号真正变化的行，展示名 / 头像 / 档案一律不碰。
-///
-/// 空 `ordered_ids` 不报错：整表按现有顺序追加为 `1..=total`（结果与现状一致）。
-/// 空的账号 id 直接拒绝——宁可不写也不能动到别的账号的表。
-pub fn friend_log_current_renumber(
-    db: &DatabaseService,
-    user_id: String,
-    ordered_ids: &[String],
-) -> Result<RenumberResult, Error> {
-    let owner_user_id = normalize_text(user_id);
-    if owner_user_id.is_empty() {
-        return Err(Error::Database(
-            "Friend number repair requires an owner user id.".into(),
-        ));
-    }
-    let user_prefix = normalize_user_table_prefix(&owner_user_id)?;
-    ensure_realtime_tables(db, &user_prefix)?;
-    db.write_transaction(|tx| {
-        let rows = tx.execute(
-            &format!(
-                "SELECT user_id, display_name, friend_number FROM {user_prefix}_friend_log_current"
-            ),
-            &Default::default(),
-        )?;
-        let mut existing: HashMap<String, (String, i64)> = HashMap::with_capacity(rows.len());
-        for row in &rows {
-            let friend_id = normalize_text(row_string(row, 0));
-            if friend_id.is_empty() {
-                continue;
-            }
-            existing.insert(friend_id, (row_string(row, 1), row_i64(row, 2)));
-        }
-        let total = existing.len() as i64;
-
-        // 官方好友序里「确实在表中」的 id，按出现顺序去重。
-        let mut ordered: Vec<&str> = Vec::with_capacity(ordered_ids.len());
-        let mut ordered_seen: HashSet<&str> = HashSet::with_capacity(ordered_ids.len());
-        for friend_id in ordered_ids {
-            let friend_id = friend_id.trim();
-            if friend_id.is_empty() || !existing.contains_key(friend_id) {
-                continue;
-            }
-            if ordered_seen.insert(friend_id) {
-                ordered.push(friend_id);
-            }
-        }
-        let renumbered = ordered.len() as i64;
-
-        // 表里有、官方序里没有的行：保号但排到队尾，相对顺序按库内
-        // friend_number → display_name（忽略大小写）→ user_id。
-        let mut appended: Vec<&str> = existing
-            .keys()
-            .filter(|friend_id| !ordered_seen.contains(friend_id.as_str()))
-            .map(String::as_str)
-            .collect();
-        appended.sort_by(|left, right| {
-            let (left_name, left_number) = &existing[*left];
-            let (right_name, right_number) = &existing[*right];
-            left_number
-                .cmp(right_number)
-                .then_with(|| left_name.to_lowercase().cmp(&right_name.to_lowercase()))
-                .then_with(|| left.cmp(right))
-        });
-
-        let mut changed = 0i64;
-        for (index, friend_id) in ordered.iter().enumerate() {
-            let target = index as i64 + 1;
-            if existing[*friend_id].1 != target {
-                update_friend_number(tx, &user_prefix, friend_id, target)?;
-                changed += 1;
-            }
-        }
-        for (offset, friend_id) in appended.iter().enumerate() {
-            let target = renumbered + offset as i64 + 1;
-            if existing[*friend_id].1 != target {
-                update_friend_number(tx, &user_prefix, friend_id, target)?;
-                changed += 1;
-            }
-        }
-        tracing::info!(
-            user_id = %owner_user_id,
-            total,
-            renumbered,
-            appended = appended.len(),
-            changed,
-            "friend numbers renumbered to the official friend order"
-        );
-        Ok(RenumberResult {
-            total,
-            renumbered,
-            appended: appended.len() as i64,
-            changed,
-        })
-    })
-}
-
-fn update_friend_number(
-    tx: &mut DatabaseWriteTransaction<'_>,
-    user_prefix: &str,
-    friend_id: &str,
-    friend_number: i64,
-) -> Result<(), Error> {
-    tx.execute_non_query(
-        &format!("UPDATE {user_prefix}_friend_log_current SET friend_number = @friend_number WHERE user_id = @user_id"),
-        &ParamsBuilder::new()
-            .set("friend_number", friend_number)
-            .set("user_id", friend_id)
-            .build(),
-    )?;
-    Ok(())
-}
-
 /// Current display names for a specific set of friend user ids. Scoped to the
 /// requested ids so callers that only need to relabel a handful of rows do not
 /// load and materialize the entire friend roster.
@@ -222,38 +86,6 @@ pub fn friend_display_names(
         }
     }
     Ok(names)
-}
-
-/// 每个好友最近一次 `Friend` 事件的时间（`user_id → created_at`）。
-///
-/// 只包含历史表里出现过 `Friend` 事件的好友；同一好友被删过又重新加回时
-/// `MAX(created_at)` 取最近一次事件时间（当前这段好友关系的建立时间）。
-/// 没有 `Friend` 事件的好友不在结果里，由调用方按好友数组顺序兜底。
-pub fn friend_log_latest_friend_event_times(
-    db: &DatabaseService,
-    user_id: String,
-) -> Result<HashMap<String, String>, Error> {
-    let user_id = normalize_text(user_id);
-    if user_id.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let user_prefix = normalize_user_table_prefix(&user_id)?;
-    ensure_realtime_tables(db, &user_prefix)?;
-    Ok(db
-        .execute(
-            &format!(
-                "SELECT user_id, MAX(created_at) FROM {user_prefix}_friend_log_history WHERE type = 'Friend' AND TRIM(user_id) <> '' GROUP BY user_id"
-            ),
-            &Default::default(),
-        )?
-        .into_iter()
-        .filter_map(|row| {
-            let friend_id = normalize_text(row_string(&row, 0));
-            let created_at = normalize_text(row_string(&row, 1));
-            (!friend_id.is_empty() && !created_at.is_empty())
-                .then_some((friend_id, created_at))
-        })
-        .collect())
 }
 
 pub fn friend_log_history_query(
@@ -350,6 +182,7 @@ pub fn friend_log_replace_current(
     let owner_user_id = normalize_text(&user_id);
     let user_prefix = normalize_user_table_prefix(&owner_user_id)?;
     ensure_realtime_tables(db, &user_prefix)?;
+    crate::config::ensure_config_table(db)?;
     let history_count = db.write_transaction(|tx| {
         let existing_numbers = existing_friend_numbers(tx, &user_prefix)?;
         let mut written_history_count = 0;
@@ -384,8 +217,8 @@ pub fn friend_log_replace_current(
         // 号段保护：整表 replace 是「重建名册」，不是「重排序号」。
         // 老库迁来的行必须保留库内 friend_number（用户看到的好友序号就是
         // 按它排的），只有新行才分配新号——与实时写入路径同一个
-        // `next_friend_number()`（MAX(current, history) + 1，单调递增）。
-        let mut next_number = next_friend_number(tx, &user_prefix)?;
+        // `next_friend_number()`（MAX(counter, current, history) + 1，单调递增，
+        // 并在同一写事务里推进 `VRCX_friendNumber_<userId>` 计数器）。
         tx.execute_non_query(
             &format!("DELETE FROM {user_prefix}_friend_log_current"),
             &Default::default(),
@@ -409,9 +242,7 @@ pub fn friend_log_replace_current(
                     if incoming > 0 && !existing_numbers.contains_key(&target_user_id) {
                         incoming
                     } else {
-                        let allocated = next_number;
-                        next_number = next_number.saturating_add(1);
-                        allocated
+                        next_friend_number(tx, &owner_user_id, &user_prefix)?
                     }
                 }
             };
@@ -521,9 +352,11 @@ pub fn friend_log_upsert_current(
     }
     let user_prefix = normalize_user_table_prefix(&owner_user_id)?;
     ensure_realtime_tables(db, &user_prefix)?;
+    crate::config::ensure_config_table(db)?;
     let result = db.write_transaction(|tx| {
         let Some(written) = write_friend_log_current(
             tx,
+            &owner_user_id,
             &user_prefix,
             FriendLogUpsertInput {
                 target_user_id: &target_user_id,
@@ -682,6 +515,7 @@ pub(crate) struct FriendLogWriteCounts {
 
 pub(crate) fn write_friend_log_current(
     tx: &mut DatabaseWriteTransaction<'_>,
+    owner_user_id: &str,
     user_prefix: &str,
     entry: FriendLogUpsertInput<'_>,
 ) -> Result<Option<WrittenFriendLogCurrent>, Error> {
@@ -707,7 +541,7 @@ pub(crate) fn write_friend_log_current(
             avatar_url: &existing.avatar_url,
             profile_json: existing.profile_json.as_deref(),
         }),
-        || next_friend_number(tx, user_prefix),
+        || next_friend_number(tx, owner_user_id, user_prefix),
     )?
     else {
         return Ok(None);
@@ -748,6 +582,7 @@ pub(crate) fn write_friend_log_current(
 
 pub(crate) fn upsert_friend_log_current(
     tx: &mut DatabaseWriteTransaction<'_>,
+    owner_user_id: &str,
     user_prefix: &str,
     entry: &FriendLogUpsert,
 ) -> Result<FriendLogWriteCounts, Error> {
@@ -755,6 +590,7 @@ pub(crate) fn upsert_friend_log_current(
         plan, mut affected, ..
     }) = write_friend_log_current(
         tx,
+        owner_user_id,
         user_prefix,
         FriendLogUpsertInput {
             target_user_id: &entry.target_user_id,
@@ -896,8 +732,10 @@ fn existing_friend_numbers(
 
 fn next_friend_number(
     tx: &mut DatabaseWriteTransaction<'_>,
+    owner_user_id: &str,
     user_prefix: &str,
 ) -> Result<i64, Error> {
+    let counter = crate::config::read_friend_number_counter_in_transaction(tx, owner_user_id)?;
     let rows = tx.execute(
         &format!(
             "SELECT MAX(COALESCE((SELECT MAX(friend_number) FROM {user_prefix}_friend_log_current), 0), COALESCE((SELECT MAX(friend_number) FROM {user_prefix}_friend_log_history), 0)), (SELECT COUNT(*) FROM {user_prefix}_friend_log_current)"
@@ -908,17 +746,26 @@ fn next_friend_number(
         .first()
         .and_then(|row| row.first())
         .and_then(value_to_i64)
-        .unwrap_or(0);
+        .unwrap_or(0)
+        .max(0);
     let count = rows
         .first()
         .and_then(|row| row.get(1))
         .and_then(value_to_i64)
         .unwrap_or(0);
-    Ok(if max_number > 0 {
-        max_number + 1
+    // 配置计数器是老版 VRCX 的历史序号（删好友也留空号），优先作为第三个下限：
+    // MAX(counter, current, history) + 1；三者都没有正号时退回「名册行数 + 1」。
+    let floor = max_number.max(counter);
+    let allocated = if floor > 0 {
+        floor.saturating_add(1)
     } else {
-        count + 1
-    })
+        count.saturating_add(1)
+    };
+    // 与分配同一个写事务：计数器推进到实际分配的值（只增不减）。
+    if allocated > counter {
+        crate::config::write_friend_number_counter_in_transaction(tx, owner_user_id, allocated)?;
+    }
+    Ok(allocated)
 }
 
 fn existing_friend_log_row(row: &[Value]) -> FriendLogCurrentOutput {

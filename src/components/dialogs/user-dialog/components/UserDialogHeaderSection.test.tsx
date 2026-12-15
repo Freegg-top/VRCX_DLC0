@@ -97,6 +97,7 @@ function createHeaderModel(effect?: InventoryItemRecord): UserHeaderModel {
             muteChat: false
         },
         fallbackAvatarTarget: '',
+        friendNumberRemap: false,
         friendRequestState: {
             incoming: false,
             outgoing: false

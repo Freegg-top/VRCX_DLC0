@@ -50,6 +50,8 @@ pub struct SecondaryRosterEntry {
     pub user_id: String,
     pub display_name: String,
     pub trust_level: String,
+    /// 本地名册落库的好友序号（正数；0 表示无序号）。
+    pub friend_number: i64,
     /// 本地名册里落库的档案子集 JSON（`friend_log_current.profile_json`）。
     ///
     /// 基线记录带上它，WS 局部补丁（常常只带变化字段）合并后仍能拿到
@@ -410,6 +412,12 @@ impl SecondaryRealtimeChannel {
                     record.extra.extend(profile.extra);
                 }
             }
+            if entry.friend_number > 0 {
+                record.extra.insert(
+                    derived_keys::FRIEND_NUMBER.to_string(),
+                    json!(entry.friend_number),
+                );
+            }
             friends_by_id.insert(
                 user_id.to_string(),
                 FriendBaselineEntry {
@@ -432,6 +440,14 @@ impl SecondaryRealtimeChannel {
             chrono::Utc::now().timestamp_millis(),
         );
         effects.schedules
+    }
+
+    /// 好友序号被外部改写（老库恢复）后，把最新序号回灌第二通道内存名册。
+    pub fn apply_friend_numbers(
+        &mut self,
+        numbers: &HashMap<String, i64>,
+    ) -> Vec<crate::realtime::FriendProjectionPatch> {
+        self.friends.apply_friend_numbers(numbers)
     }
 
     /// 应用一条 WS 消息。
@@ -649,6 +665,7 @@ mod tests {
             user_id: "usr_friend".into(),
             display_name: "Old Name".into(),
             trust_level: "Known User".into(),
+            friend_number: 0,
             profile_json: None,
         }]
     }
@@ -708,6 +725,7 @@ mod tests {
                 user_id: "usr_friend".into(),
                 display_name: "Friend".into(),
                 trust_level: "Known User".into(),
+                friend_number: 0,
                 // 温备 / 上一通道留下的档案快照。
                 profile_json: Some(
                     serde_json::json!({
@@ -761,6 +779,7 @@ mod tests {
                 user_id: "usr_friend".into(),
                 display_name: "Friend".into(),
                 trust_level: "Known User".into(),
+                friend_number: 0,
                 profile_json: Some(
                     json!({
                         "statusDescription": "old signature",

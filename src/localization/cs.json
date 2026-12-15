@@ -2539,7 +2539,9 @@
             "bulk_selected": "Vybráno: {count}",
             "friend_number_toggle": "Přepnout režim čísla přítele",
             "friend_number_label_official": "Oficiální číslo",
-            "friend_number_label_remapped": "Komprimované číslo",
+            "friend_number_label_remapped": "Přečíslované číslo",
+            "friend_number_mode_official": "Oficiální číslo přítele",
+            "friend_number_mode_remapped": "Zachová oficiální pořadí, pouze přečísluje zobrazení postupně od 1",
             "search_scope": "Hledat v"
         },
         "charts": {
@@ -3418,22 +3420,8 @@
                     "keep_up_to_date": "Udržovat bio přátel aktuální",
                     "description": "Pravidelně načítá veřejná bio přátel a změny zobrazuje ve Feedu. Aktualizace se mohou zpozdit a některé změny mohou být vynechány."
                 },
-                "friend_number_repair": {
-                    "header": "Čísla přátel",
-                    "label": "Přečíslovat podle pořadí přidání přátel",
-                    "description": "Přepíše čísla přátel tohoto účtu tak, aby odpovídala pořadí, ve kterém byli přátelé přidáni (podle času „stali se přáteli“, který si aplikace zaznamenala; přátelé bez záznamu se řadí podle pořadí, které vrací VRChat). Stávající čísla se změní.",
-                    "target_account": "Platí pro: {account}",
-                    "focus_account_hint": "Nejprve se zaměřte na účet.",
-                    "no_account_hint": "Nejprve se přihlaste k účtu.",
-                    "button": "Přečíslovat",
-                    "running": "Probíhá přečíslování…",
-                    "confirm_title": "Přečíslovat přátele podle pořadí přidání?",
-                    "confirm_description": "Čísla přátel účtu {account} se přeuspořádají podle pořadí, ve kterém byli přátelé přidáni, takže stávající čísla se změní. Žádný přítel se neodstraní.",
-                    "success": "Celkem přátel: {total}, přečíslováno: {changed}.",
-                    "refresh_hint": "Čísla byla přeuspořádána. Seznam přátel je zobrazí po obnovení.",
-                    "failed": "Přečíslování selhalo: {error}",
-                    "failed_unknown": "Neznámá chyba",
-                    "unavailable": "Tato verze přečíslování zatím nepodporuje."
+                "friend_number_legacy_restore": {
+                    "header": "Čísla přátel"
                 },
                 "hidden_feed": {
                     "header": "Přátelé skrytí ve Feedu",
@@ -5451,7 +5439,6 @@
                 "trust_level": "Úroveň důvěry",
                 "age_verified": "Věk ověřen",
                 "platform": "Naposledy použitá platforma",
-                "friend_number": "Pořadové číslo přítele",
                 "economy_creator": "Tvůrce",
                 "economy_creator_hint": "Prodává obsah na VRChat Marketplace"
             },

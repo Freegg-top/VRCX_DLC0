@@ -2513,7 +2513,9 @@
             "bulk_selected": "{count} selecionados",
             "friend_number_toggle": "Alternar o modo do número de amizade",
             "friend_number_label_official": "Número oficial",
-            "friend_number_label_remapped": "Número compactado",
+            "friend_number_label_remapped": "Número renumerado",
+            "friend_number_mode_official": "Número oficial de amigo",
+            "friend_number_mode_remapped": "Mantém a ordem oficial e apenas renumera a exibição sequencialmente a partir de 1",
             "search_scope": "Pesquisar em"
         },
         "charts": {
@@ -3390,22 +3392,8 @@
                     "keep_up_to_date": "Manter biografias de amigos atualizadas",
                     "description": "Obtém periodicamente as biografias públicas dos amigos e mostra as alterações no Feed. As atualizações podem atrasar e algumas alterações podem não ser registadas."
                 },
-                "friend_number_repair": {
-                    "header": "Números de amizade",
-                    "label": "Renumerar pela ordem em que os amigos foram adicionados",
-                    "description": "Reescreve os números de amizade desta conta para seguir a ordem em que os amigos foram adicionados (com base no horário de «tornaram-se amigos» registrado por este aplicativo; amigos sem registro seguem a ordem retornada pelo VRChat). Os números existentes mudarão.",
-                    "target_account": "Aplica-se a: {account}",
-                    "focus_account_hint": "Primeiro, foque em uma conta.",
-                    "no_account_hint": "Primeiro, entre em uma conta.",
-                    "button": "Renumerar",
-                    "running": "Renumerando…",
-                    "confirm_title": "Renumerar os amigos pela ordem em que foram adicionados?",
-                    "confirm_description": "Os números de amizade de {account} serão reordenados conforme a ordem em que os amigos foram adicionados, portanto os números existentes mudarão. Nenhum amigo é removido.",
-                    "success": "{total} amigos no total, {changed} renumerados.",
-                    "refresh_hint": "Os números foram reordenados. A lista de amigos os mostrará após ser atualizada.",
-                    "failed": "Falha ao renumerar: {error}",
-                    "failed_unknown": "Erro desconhecido",
-                    "unavailable": "Esta versão ainda não oferece suporte à renumeração."
+                "friend_number_legacy_restore": {
+                    "header": "Números de amizade"
                 },
                 "hidden_feed": {
                     "header": "Amigos ocultos no Feed",
@@ -5412,7 +5400,6 @@
                 "trust_level": "Nível de confiança",
                 "age_verified": "Idade verificada",
                 "platform": "Última plataforma usada",
-                "friend_number": "Número de ordem de amizade",
                 "economy_creator": "Criador",
                 "economy_creator_hint": "Vende conteúdo no VRChat Marketplace"
             },

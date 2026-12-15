@@ -3043,20 +3043,27 @@ export const commands = {
             version
         }),
     /**
-     *  按 VRChat 官方好友序（`currentUser.friends` 的顺序）重编好友序号。
-     *
-     *  - 只能修「自己的账号」：没有活跃会话直接拒绝（`NoActiveSession`）；账号 id
-     *    拿不到时同样拒绝（`resolve_repair_owner`）；
-     *  - `actingUserId` 为空 / 与活跃账号相同 → 修活跃账号；指向另一个已保存账号
-     *    → 以该账号的隔离凭据取官方好友序并修它自己的名册（未保存 / 凭据缺失的
-     *    账号会被动作身份适配器拒绝，不会误改别人的数据）；
-     *  - 拿不到完整的官方好友序（请求失败、`friends` 缺失或为空）整体报错，不做
-     *    部分重编；成功返回 `{ total, renumbered, appended, orderedCount }`。
+     *  预览「从老版 VRCX 数据库恢复原始好友序号」：只读老库与目标名册，不写库、
+     *  不自动执行。`actingUserId` 为空 = 活跃账号；其他账号必须是已保存凭据；
+     *  聚合态没有归属账号时拒绝。
      */
-    appFriendNumbersRepair: (actingUserId: string) =>
-        __TAURI_INVOKE<FriendNumberRepairOutput>('app__friend_numbers_repair', {
-            actingUserId
-        }),
+    appFriendNumbersLegacyRestorePreview: (actingUserId: string) =>
+        __TAURI_INVOKE<FriendNumberLegacyRestorePreview>(
+            'app__friend_numbers_legacy_restore_preview',
+            { actingUserId }
+        ),
+    /**
+     *  从老版 VRCX 数据库恢复某个账号的原始好友序号（显式动作）。
+     *
+     *  先在线备份目标新库，再在单个写事务里只改匹配行的 `friend_number`、只增
+     *  不减地推进计数器；老库不可用时直接报错，不复活老库独有好友、不改元数据与
+     *  历史表。成功后刷新该账号（含副账号通道）的名册投影。
+     */
+    appFriendNumbersLegacyRestoreApply: (actingUserId: string) =>
+        __TAURI_INVOKE<FriendNumberLegacyRestoreResult>(
+            'app__friend_numbers_legacy_restore_apply',
+            { actingUserId }
+        ),
     appGetLegacyVrcxForceMigrationStatus: () =>
         __TAURI_INVOKE<LegacyVrcxMigrationStatus>(
             'app__get_legacy_vrcx_force_migration_status'
@@ -6788,21 +6795,38 @@ export type FriendNetworkMetUserOutput = {
     lastSeen: string;
 };
 
-/**  一次好友序号修复的结果（命令返回值，前端要拿到它渲染结果提示）。 */
-export type FriendNumberRepairOutput = {
-    /**  名册总行数。 */
+/**  从老版 VRCX 数据库恢复原始好友序号的预览结果（命令返回值）。 */
+export type FriendNumberLegacyRestorePreview = {
+    available: boolean;
+    reason: string | null;
+    legacyDbPath: string | null;
+    /**  老库当前名册里 user_id 与目标当前名册精确匹配的行数。 */
+    matched: number;
+    /**  其中老库序号有效且与目标当前序号不同的行数。 */
+    toChange: number;
+    /**  其中老库序号有效且与目标当前序号相同的行数。 */
+    unchanged: number;
+    /**  目标有、老库没有（导入后新加的好友）。 */
+    targetOnly: number;
+    /**  老库有、目标没有（已删好友，不复活）。 */
+    legacyOnly: number;
+    /**  老库里序号为空 / ≤0 / 非整数的行数。 */
+    invalidSource: number;
+    /**  按老号恢复后会出现重复正序号的行数。 */
+    conflicts: number;
+    currentMax: number;
+    legacyMax: number;
+    historyMax: number;
+    counter: number;
+};
+
+/**  从老版 VRCX 数据库恢复原始好友序号的结果（命令返回值）。 */
+export type FriendNumberLegacyRestoreResult = {
     total: number;
-    /**
-     *  落在官方好友序 `1..=N` 段里的行数（=N，通常等于好友总数）。
-     *  这是「官方序号段的行数」，不是改动行数。
-     */
-    renumbered: number;
-    /**  不在官方好友序里、保留并接在 N 之后的行数。 */
-    appended: number;
-    /**  序号真正被调整的行数：前端「调整了 N 位」应显示这个值。 */
     changed: number;
-    /**  本次拿到的官方好友序长度（`currentUser.friends` 的条目数）。 */
-    orderedCount: number;
+    keptTargetOnly: number;
+    reassigned: number;
+    backupPath: string | null;
 };
 
 export type FriendProfileBulkLoadStatus =

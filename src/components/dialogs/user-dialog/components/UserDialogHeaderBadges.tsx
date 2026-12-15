@@ -211,11 +211,14 @@ export function UserDialogHeaderFlags({
 export function UserDialogHeaderAttributes({
     profile,
     friendNumber,
+    friendNumberRemap,
     platform,
     PlatformIcon
 }: {
     profile: UserDialogProfileRecord;
     friendNumber?: number | string;
+    /** 「重编序号」开关（当前会话账号）：只决定 #N 徽标的悬停提示。 */
+    friendNumberRemap: boolean;
     platform: UserHeaderModel['platform'];
     PlatformIcon: ComponentType<{ className?: string }> | null;
 }) {
@@ -329,7 +332,11 @@ export function UserDialogHeaderAttributes({
                         }
                     />
                     <TooltipContent>
-                        {t('dialog.user.label.friend_number')}
+                        {t(
+                            friendNumberRemap
+                                ? 'view.friend_list.friend_number_mode_remapped'
+                                : 'view.friend_list.friend_number_mode_official'
+                        )}
                     </TooltipContent>
                 </Tooltip>
             ) : null}

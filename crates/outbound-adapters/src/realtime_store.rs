@@ -106,33 +106,46 @@ impl RealtimeStore for PersistenceRealtimeStore {
         )?)
     }
 
-    fn friend_log_current_renumber(
+    fn friend_number_legacy_restore_preview(
         &self,
         user_id: &str,
-        ordered_ids: &[String],
-    ) -> crate::Result<vrcx_0_application_realtime::FriendNumberRenumberOutput> {
-        let result = vrcx_0_persistence::friends::friend_log_current_renumber(
-            &self.db,
-            user_id.to_string(),
-            ordered_ids,
-        )?;
-        Ok(vrcx_0_application_realtime::FriendNumberRenumberOutput {
-            total: result.total,
-            renumbered: result.renumbered,
-            appended: result.appended,
-            changed: result.changed,
-        })
+    ) -> crate::Result<vrcx_0_application_realtime::FriendNumberLegacyRestorePreview> {
+        let preview =
+            vrcx_0_persistence::friend_number_restore::legacy_restore_preview(&self.db, user_id)?;
+        Ok(
+            vrcx_0_application_realtime::FriendNumberLegacyRestorePreview {
+                available: preview.available,
+                reason: preview.reason,
+                legacy_db_path: preview.legacy_db_path,
+                matched: preview.matched,
+                to_change: preview.to_change,
+                unchanged: preview.unchanged,
+                target_only: preview.target_only,
+                legacy_only: preview.legacy_only,
+                invalid_source: preview.invalid_source,
+                conflicts: preview.conflicts,
+                current_max: preview.current_max,
+                legacy_max: preview.legacy_max,
+                history_max: preview.history_max,
+                counter: preview.counter,
+            },
+        )
     }
 
-    fn friend_log_latest_friend_event_times(
+    fn friend_number_legacy_restore_apply(
         &self,
         user_id: &str,
-    ) -> crate::Result<std::collections::HashMap<String, String>> {
+    ) -> crate::Result<vrcx_0_application_realtime::FriendNumberLegacyRestoreResult> {
+        let result =
+            vrcx_0_persistence::friend_number_restore::legacy_restore_apply(&self.db, user_id)?;
         Ok(
-            vrcx_0_persistence::friends::friend_log_latest_friend_event_times(
-                &self.db,
-                user_id.to_string(),
-            )?,
+            vrcx_0_application_realtime::FriendNumberLegacyRestoreResult {
+                total: result.total,
+                changed: result.changed,
+                kept_target_only: result.kept_target_only,
+                reassigned: result.reassigned,
+                backup_path: result.backup_path,
+            },
         )
     }
 

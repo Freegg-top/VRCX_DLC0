@@ -1,34 +1,57 @@
 #![allow(non_snake_case)]
 
 use tauri::State;
-use vrcx_0_application_realtime::{resolve_repair_owner, FriendNumberRepairOutput};
+use vrcx_0_application_realtime::{
+    resolve_repair_owner, FriendNumberLegacyRestorePreview, FriendNumberLegacyRestoreResult,
+};
 
+use crate::commands::blocking::run_blocking;
 use crate::error::AppError;
 use crate::state::AppState;
 
-/// 按 VRChat 官方好友序（`currentUser.friends` 的顺序）重编好友序号。
-///
-/// - 只能修「自己的账号」：没有活跃会话直接拒绝（`NoActiveSession`）；账号 id
-///   拿不到时同样拒绝（`resolve_repair_owner`）；
-/// - `actingUserId` 为空 / 与活跃账号相同 → 修活跃账号；指向另一个已保存账号
-///   → 以该账号的隔离凭据取官方好友序并修它自己的名册（未保存 / 凭据缺失的
-///   账号会被动作身份适配器拒绝，不会误改别人的数据）；
-/// - 拿不到完整的官方好友序（请求失败、`friends` 缺失或为空）整体报错，不做
-///   部分重编；成功返回 `{ total, renumbered, appended, orderedCount }`。
+/// 预览「从老版 VRCX 数据库恢复原始好友序号」：只读老库与目标名册，不写库、
+/// 不自动执行。`actingUserId` 为空 = 活跃账号；其他账号必须是已保存凭据；
+/// 聚合态没有归属账号时拒绝。
 #[tauri::command]
 #[specta::specta]
-pub async fn app__friend_numbers_repair(
+pub async fn app__friend_numbers_legacy_restore_preview(
     state: State<'_, AppState>,
     acting_user_id: String,
-) -> Result<FriendNumberRepairOutput, AppError> {
-    // owner 缺失就拒绝：没有活跃会话时不需要（也不能）猜一个账号去改号。
+) -> Result<FriendNumberLegacyRestorePreview, AppError> {
     let scope = state
         .runtime_host()
-        .require_active_scope("Repairing friend numbers")?;
+        .require_active_scope("Previewing legacy friend number restore")?;
     let owner = resolve_repair_owner(&scope.current_user_id, &acting_user_id)?;
-    Ok(state
+    let social = state.runtime_host().social().clone();
+    run_blocking("friend numbers legacy restore preview", move || {
+        social.friend_numbers_legacy_restore_preview(Some(owner))
+    })
+    .await
+}
+
+/// 从老版 VRCX 数据库恢复某个账号的原始好友序号（显式动作）。
+///
+/// 先在线备份目标新库，再在单个写事务里只改匹配行的 `friend_number`、只增
+/// 不减地推进计数器；老库不可用时直接报错，不复活老库独有好友、不改元数据与
+/// 历史表。成功后刷新该账号（含副账号通道）的名册投影。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__friend_numbers_legacy_restore_apply(
+    state: State<'_, AppState>,
+    acting_user_id: String,
+) -> Result<FriendNumberLegacyRestoreResult, AppError> {
+    let scope = state
         .runtime_host()
-        .social()
-        .friend_numbers_repair(Some(owner))
-        .await?)
+        .require_active_scope("Restoring legacy friend numbers")?;
+    let owner = resolve_repair_owner(&scope.current_user_id, &acting_user_id)?;
+    let refresh_owner = owner.clone();
+    let social = state.runtime_host().social().clone();
+    let result = run_blocking("friend numbers legacy restore apply", move || {
+        social.friend_numbers_legacy_restore_apply(Some(owner))
+    })
+    .await?;
+    state
+        .runtime_host()
+        .refresh_friend_number_projections(refresh_owner.as_str());
+    Ok(result)
 }

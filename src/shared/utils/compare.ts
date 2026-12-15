@@ -206,6 +206,28 @@ function compareByLocationAt(
     return 0;
 }
 
+/**
+ * 「位置起点」数值的比较：新的在前（降序）—— 老版
+ * `compareByTimeInInstance` 的 `b.ref.$location_at - a.ref.$location_at`
+ * （compare.js:245）。任一侧未知（undefined）时老版相减得 NaN，排序按 0
+ * 处理，这里直接返回 0；两侧都已知时只返回 -1 / 0 / 1。
+ */
+function compareByLocationAtValues(
+    aLocationAtMs?: number,
+    bLocationAtMs?: number
+): number {
+    if (aLocationAtMs === undefined || bLocationAtMs === undefined) {
+        return 0;
+    }
+    if (aLocationAtMs > bLocationAtMs) {
+        return -1;
+    }
+    if (aLocationAtMs < bLocationAtMs) {
+        return 1;
+    }
+    return 0;
+}
+
 function compareByLocation(a: ComparableRecord, b: ComparableRecord): number {
     if (!isOnlineRecord(a) || !isOnlineRecord(b)) {
         return 0;
@@ -233,6 +255,7 @@ export {
     compareByLastActive,
     compareByLastSeen,
     compareByLocationAt,
+    compareByLocationAtValues,
     compareByLocation,
     compareByFriendOrder
 };

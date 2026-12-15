@@ -3,7 +3,7 @@ use std::convert::Infallible;
 use std::sync::Mutex;
 
 use serde_json::{json, Value};
-use vrcx_0_application_core::{Error, MemoryConfigStore, Result};
+use vrcx_0_application_core::{ConfigStore, Error, MemoryConfigStore, Result};
 use vrcx_0_contracts::feed_live::FeedLiveEntry;
 
 use vrcx_0_contracts::feed::{
@@ -202,6 +202,22 @@ impl TestRealtimeStore {
         rows.sort_by_key(|row| row.row_id);
         Ok(rows)
     }
+
+    pub fn friend_number_counter(&self, owner_user_id: &str) -> i64 {
+        self.config
+            .get_raw(&format!("VRCX_friendNumber_{owner_user_id}"))
+            .ok()
+            .flatten()
+            .map(|value| parse_friend_number_counter(&value))
+            .unwrap_or(0)
+    }
+
+    pub fn set_friend_number_counter(&self, owner_user_id: &str, value: i64) {
+        let _ = self.config.set_string(
+            &format!("VRCX_friendNumber_{owner_user_id}"),
+            &value.to_string(),
+        );
+    }
 }
 
 impl crate::RealtimeStore for TestRealtimeStore {
@@ -279,9 +295,11 @@ impl crate::RealtimeStore for TestRealtimeStore {
         if !is_valid_test_owner(user_id) {
             return Err(Error::Custom("invalid test owner id".into()));
         }
+        let mut counter = self.friend_number_counter(user_id);
+        let initial_counter = counter;
         let mut state = self.lock()?;
         // 与持久层同一套号段语义：已有行保留库内序号，只有新行分配新号
-        // （MAX(current, history) + 1）。
+        // （MAX(counter, current, history) + 1，并推进计数器）。
         let existing_numbers = state
             .current
             .get(user_id)
@@ -297,13 +315,18 @@ impl crate::RealtimeStore for TestRealtimeStore {
             .map(|row| row.friend_number)
             .max()
             .unwrap_or(0);
-        let mut next_number = existing_numbers
+        let floor = existing_numbers
             .values()
             .copied()
             .max()
             .unwrap_or(0)
             .max(history_max)
-            + 1;
+            .max(counter);
+        let mut next_number = if floor > 0 {
+            floor + 1
+        } else {
+            existing_numbers.len() as i64 + 1
+        };
         let rows = entries
             .into_iter()
             .filter(|entry| !entry.user_id.trim().is_empty())
@@ -322,6 +345,7 @@ impl crate::RealtimeStore for TestRealtimeStore {
                         } else {
                             let allocated = next_number;
                             next_number += 1;
+                            counter = counter.max(allocated);
                             allocated
                         }
                     }
@@ -341,6 +365,9 @@ impl crate::RealtimeStore for TestRealtimeStore {
             .collect::<Vec<_>>();
         let count = rows.len() as i64;
         state.current.insert(user_id.to_string(), rows);
+        if counter != initial_counter {
+            self.set_friend_number_counter(user_id, counter);
+        }
         let history_count = append_input_history(
             &mut state,
             user_id,
@@ -358,106 +385,24 @@ impl crate::RealtimeStore for TestRealtimeStore {
         })
     }
 
-    fn friend_log_current_renumber(
+    fn friend_number_legacy_restore_preview(
         &self,
-        user_id: &str,
-        ordered_ids: &[String],
-    ) -> Result<crate::social_baseline::FriendNumberRenumberOutput> {
-        if !is_valid_test_owner(user_id) {
-            return Err(Error::Custom("invalid test owner id".into()));
-        }
-        let mut state = self.lock()?;
-        // 与持久层同一个口径：官方序命中的 id 赋 1..=N，其余旧行按原号
-        // （再按 display_name、user_id）接在后面。
-        let Some(rows) = state.current.get_mut(user_id) else {
-            return Ok(crate::social_baseline::FriendNumberRenumberOutput::default());
-        };
-        let total = rows.len() as i64;
-        let mut ordered: Vec<String> = Vec::new();
-        for friend_id in ordered_ids {
-            let friend_id = friend_id.trim();
-            if friend_id.is_empty()
-                || ordered.iter().any(|known| known == friend_id)
-                || !rows.iter().any(|row| row.user_id == friend_id)
-            {
-                continue;
-            }
-            ordered.push(friend_id.to_string());
-        }
-        let renumbered = ordered.len() as i64;
-        let mut appended: Vec<(String, i64, String)> = rows
-            .iter()
-            .filter(|row| !ordered.iter().any(|known| known == &row.user_id))
-            .map(|row| {
-                (
-                    row.user_id.clone(),
-                    row.friend_number,
-                    row.display_name.to_lowercase(),
-                )
-            })
-            .collect();
-        appended.sort_by(|left, right| {
-            left.1
-                .cmp(&right.1)
-                .then_with(|| left.2.cmp(&right.2))
-                .then_with(|| left.0.cmp(&right.0))
-        });
-        let appended_count = appended.len() as i64;
-        let numbers: HashMap<String, i64> = ordered
-            .into_iter()
-            .enumerate()
-            .map(|(index, friend_id)| (friend_id, index as i64 + 1))
-            .chain(
-                appended
-                    .into_iter()
-                    .enumerate()
-                    .map(|(offset, (friend_id, _, _))| (friend_id, renumbered + offset as i64 + 1)),
-            )
-            .collect();
-        let mut changed = 0i64;
-        for row in rows.iter_mut() {
-            if let Some(number) = numbers.get(&row.user_id) {
-                if row.friend_number != *number {
-                    row.friend_number = *number;
-                    changed += 1;
-                }
-            }
-        }
-        rows.sort_by_key(|row| row.friend_number);
-        Ok(crate::social_baseline::FriendNumberRenumberOutput {
-            total,
-            renumbered,
-            appended: appended_count,
-            changed,
+        _user_id: &str,
+    ) -> Result<crate::social_baseline::FriendNumberLegacyRestorePreview> {
+        Ok(crate::social_baseline::FriendNumberLegacyRestorePreview {
+            available: false,
+            reason: Some("未找到老版 VRCX 数据库".into()),
+            ..Default::default()
         })
     }
 
-    fn friend_log_latest_friend_event_times(
+    fn friend_number_legacy_restore_apply(
         &self,
-        user_id: &str,
-    ) -> Result<HashMap<String, String>> {
-        let state = self.state.lock().expect("test store lock");
-        let mut latest = HashMap::new();
-        for row in state.history.get(user_id).into_iter().flatten() {
-            if row.r#type != "Friend" {
-                continue;
-            }
-            let friend_id = row.user_id.trim();
-            if friend_id.is_empty() {
-                continue;
-            }
-            match latest.get_mut(friend_id) {
-                Some(existing) => {
-                    if row.created_at > *existing {
-                        *existing = row.created_at.clone();
-                    }
-                }
-                None => {
-                    latest.insert(friend_id.to_string(), row.created_at.clone());
-                }
-            }
-        }
-        Ok(latest)
+        _user_id: &str,
+    ) -> Result<crate::social_baseline::FriendNumberLegacyRestoreResult> {
+        Err(Error::Custom(
+            "legacy friend number restore is not available in TestRealtimeStore".into(),
+        ))
     }
 
     fn write_realtime_batch(
@@ -484,7 +429,7 @@ impl crate::RealtimeStore for TestRealtimeStore {
         let mut affected = 0u64;
         let mut friend_log_history_count = 0u64;
         for entry in &batch.friend_log_upserts {
-            let written = apply_friend_upsert(&mut state, &owner_id, entry);
+            let written = apply_friend_upsert(&mut state, &owner_id, entry, &self.config);
             affected = affected.saturating_add(written.affected);
             friend_log_history_count = friend_log_history_count.saturating_add(written.history);
         }
@@ -796,10 +741,21 @@ struct TestFriendLogWriteCounts {
     history: u64,
 }
 
+fn parse_friend_number_counter(raw: &str) -> i64 {
+    raw.trim()
+        .trim_matches('"')
+        .trim()
+        .parse::<i64>()
+        .ok()
+        .filter(|value| *value > 0)
+        .unwrap_or(0)
+}
+
 fn apply_friend_upsert(
     state: &mut TestRealtimeStoreState,
     owner: &str,
     entry: &FriendLogUpsert,
+    config: &MemoryConfigStore,
 ) -> TestFriendLogWriteCounts {
     let history_max = state
         .history
@@ -809,17 +765,24 @@ fn apply_friend_upsert(
         .map(|row| row.friend_number)
         .max()
         .unwrap_or(0);
+    let counter = config
+        .get_raw(&format!("VRCX_friendNumber_{owner}"))
+        .ok()
+        .flatten()
+        .map(|value| parse_friend_number_counter(&value))
+        .unwrap_or(0);
     let rows = state.current.entry(owner.to_string()).or_default();
     let index = rows
         .iter()
         .position(|row| row.user_id == entry.target_user_id.trim());
-    let next_friend_number = rows
-        .iter()
-        .map(|row| row.friend_number)
-        .max()
-        .unwrap_or(0)
-        .max(history_max)
-        + 1;
+    let current_max = rows.iter().map(|row| row.friend_number).max().unwrap_or(0);
+    let floor = current_max.max(history_max).max(counter);
+    let mut next_friend_number = if floor > 0 {
+        floor + 1
+    } else {
+        rows.len() as i64 + 1
+    };
+    let mut allocated_number: Option<i64> = None;
     let Ok(Some(plan)) = plan_friend_log_upsert(
         FriendLogUpsertInput {
             target_user_id: &entry.target_user_id,
@@ -837,13 +800,26 @@ fn apply_friend_upsert(
             avatar_url: &rows[index].avatar_url,
             profile_json: rows[index].profile_json.as_deref(),
         }),
-        || Ok::<i64, Infallible>(next_friend_number),
+        || {
+            let allocated = next_friend_number;
+            next_friend_number += 1;
+            allocated_number = Some(allocated);
+            Ok::<i64, Infallible>(allocated)
+        },
     ) else {
         return TestFriendLogWriteCounts {
             affected: 0,
             history: 0,
         };
     };
+    if let Some(allocated) = allocated_number {
+        if allocated > counter {
+            let _ = config.set_string(
+                &format!("VRCX_friendNumber_{owner}"),
+                &allocated.to_string(),
+            );
+        }
+    }
     let current = FriendLogCurrentOutput {
         user_id: plan.user_id.clone(),
         display_name: plan.display_name.clone(),

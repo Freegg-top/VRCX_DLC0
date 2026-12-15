@@ -17,6 +17,7 @@ pub mod feed;
 pub mod files;
 pub mod friend_groups;
 pub mod friend_network;
+pub mod friend_number_restore;
 pub mod friends;
 pub mod game_log;
 pub mod hot_worlds;

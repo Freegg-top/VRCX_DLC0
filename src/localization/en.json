@@ -2609,6 +2609,8 @@
             "friend_number_toggle": "Switch friend number mode",
             "friend_number_label_official": "Official Number",
             "friend_number_label_remapped": "Remapped Number",
+            "friend_number_mode_official": "Official friend number",
+            "friend_number_mode_remapped": "Keeps official order, only renumbers display sequentially from 1",
             "search_scope": "Search in"
         },
         "charts": {
@@ -3524,22 +3526,32 @@
                     "keep_up_to_date": "Keep friend bios up to date",
                     "description": "Periodically fetches friends' public bios and shows changes in the feed. Updates may be delayed, and some changes may go unrecorded."
                 },
-                "friend_number_repair": {
+                "friend_number_legacy_restore": {
                     "header": "Friend numbers",
-                    "label": "Renumber by the order friends were added",
-                    "description": "Rewrites this account's friend numbers to follow the order friends were added (based on the \"became friends\" time this app recorded; friends without a record fall back to the order VRChat returns them in). Existing numbers will change.",
+                    "label": "Restore friend numbers from legacy data",
+                    "description": "Restores this account's friend numbers to the original numbers saved by the legacy VRCX-DLC (the old numbers, gaps included). The legacy data folder must still exist. No friends are removed and no other profile data is changed.",
                     "target_account": "Applies to: {account}",
                     "focus_account_hint": "Focus an account first.",
                     "no_account_hint": "Log in to an account first.",
-                    "button": "Renumber",
-                    "running": "Renumbering…",
-                    "confirm_title": "Renumber friends by the order they were added?",
-                    "confirm_description": "Friend numbers for {account} will be reordered by the order friends were added, so existing numbers will change. No friends are removed.",
-                    "success": "{total} friends in total, {changed} renumbered.",
-                    "refresh_hint": "Numbers have been reordered. The friend list will show them after it refreshes.",
-                    "failed": "Renumbering failed: {error}",
-                    "failed_unknown": "Unknown error",
-                    "unavailable": "This version doesn't support renumbering yet."
+                    "check_button": "Check restorable numbers",
+                    "checking": "Checking…",
+                    "restore_button": "Restore",
+                    "restoring": "Restoring…",
+                    "preview_to_change": "Can be restored: {value}",
+                    "preview_unchanged": "Already on the original number: {value}",
+                    "preview_target_only": "Friends added after the import (kept): {value}",
+                    "preview_legacy_only": "No longer friends in this account (not restored): {value}",
+                    "preview_conflicts": "Conflicts: {value}",
+                    "preview_unavailable": "Cannot restore: {reason}",
+                    "preview_unavailable_unknown": "The legacy data is unavailable.",
+                    "confirm_title": "Restore friend numbers from legacy data?",
+                    "confirm_description": "Friend numbers for {account} will be restored to the original numbers saved by the legacy VRCX-DLC. The database is backed up automatically first, and this can only be done for the focused account. No friends are removed.",
+                    "success": "{total} friends in total, {changed} restored, {keptTargetOnly} new friends kept, {reassigned} reassigned.",
+                    "backup_path": "Backup: {path}",
+                    "refresh_hint": "Numbers have been restored. The friend list will show them after it refreshes.",
+                    "check_failed": "Check failed: {error}",
+                    "failed": "Restore failed: {error}",
+                    "failed_unknown": "Unknown error"
                 },
                 "hidden_feed": {
                     "header": "Friends hidden from the feed",
@@ -5548,7 +5560,6 @@
                 "trust_level": "Trust level",
                 "age_verified": "Age verified",
                 "platform": "Last used platform",
-                "friend_number": "Friend order number",
                 "economy_creator": "Creator",
                 "economy_creator_hint": "Sells content in the VRChat Marketplace"
             },

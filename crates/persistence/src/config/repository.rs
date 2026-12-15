@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::common::ParamsBuilder;
-use crate::database::DatabaseService;
+use crate::database::{DatabaseService, DatabaseWriteTransaction};
 use crate::Error;
 
 use super::obfuscation::{decode_config_value, encode_config_value};
@@ -151,6 +151,88 @@ pub fn remove(db: &DatabaseService, key: &str) -> Result<(), Error> {
     db.execute_non_query(&delete_value_sql(), &args)?;
     db.bump_config_generation();
     Ok(())
+}
+
+pub(crate) fn get_raw_in_transaction(
+    tx: &mut DatabaseWriteTransaction<'_>,
+    key: &str,
+) -> Result<Option<String>, Error> {
+    let key = resolve_config_key(key);
+    let args = ParamsBuilder::new().set(COL_KEY, key.clone()).build();
+    let rows = tx.execute("SELECT value FROM configs WHERE key = @key LIMIT 1", &args)?;
+    let Some(value) = rows
+        .first()
+        .and_then(|row| row.first())
+        .and_then(|value| value.as_str())
+    else {
+        return Ok(None);
+    };
+    Ok(Some(decode_config_value(&key, value.to_string())))
+}
+
+pub(crate) fn set_raw_in_transaction(
+    tx: &mut DatabaseWriteTransaction<'_>,
+    key: &str,
+    value: &str,
+) -> Result<(), Error> {
+    let key = resolve_config_key(key);
+    let args = ParamsBuilder::new()
+        .set(COL_KEY, key.clone())
+        .set(COL_VALUE, encode_config_value(&key, value))
+        .build();
+    tx.execute_non_query(
+        "INSERT OR REPLACE INTO configs (key, value) VALUES (@key, @value)",
+        &args,
+    )?;
+    Ok(())
+}
+
+/// 好友序号计数器 `VRCX_friendNumber_<userId>` 的配置键（未归一化）。
+pub(crate) fn friend_number_counter_key(owner_user_id: &str) -> String {
+    format!("VRCX_friendNumber_{}", owner_user_id.trim())
+}
+
+pub(crate) fn parse_friend_number_counter(raw: &str) -> i64 {
+    raw.trim()
+        .trim_matches('"')
+        .trim()
+        .parse::<i64>()
+        .ok()
+        .filter(|value| *value > 0)
+        .unwrap_or(0)
+}
+
+pub(crate) fn read_friend_number_counter(
+    db: &DatabaseService,
+    owner_user_id: &str,
+) -> Result<i64, Error> {
+    ensure_config_table(db)?;
+    let value = get_raw(db, &friend_number_counter_key(owner_user_id))?;
+    Ok(parse_friend_number_counter(
+        value.as_deref().unwrap_or_default(),
+    ))
+}
+
+pub(crate) fn read_friend_number_counter_in_transaction(
+    tx: &mut DatabaseWriteTransaction<'_>,
+    owner_user_id: &str,
+) -> Result<i64, Error> {
+    let value = get_raw_in_transaction(tx, &friend_number_counter_key(owner_user_id))?;
+    Ok(parse_friend_number_counter(
+        value.as_deref().unwrap_or_default(),
+    ))
+}
+
+pub(crate) fn write_friend_number_counter_in_transaction(
+    tx: &mut DatabaseWriteTransaction<'_>,
+    owner_user_id: &str,
+    value: i64,
+) -> Result<(), Error> {
+    set_raw_in_transaction(
+        tx,
+        &friend_number_counter_key(owner_user_id),
+        &value.to_string(),
+    )
 }
 
 fn parse_bool_config(value: &str) -> Option<bool> {

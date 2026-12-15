@@ -2501,7 +2501,9 @@
             "bulk_selected": "{count} 件選択中",
             "friend_number_toggle": "フレンド番号のモードを切り替え",
             "friend_number_label_official": "公式番号",
-            "friend_number_label_remapped": "圧縮番号",
+            "friend_number_label_remapped": "再割り当て番号",
+            "friend_number_mode_official": "公式のフレンド番号",
+            "friend_number_mode_remapped": "公式の順序を保ち、表示番号のみ1から連番で振り直します",
             "search_scope": "検索対象"
         },
         "charts": {
@@ -3377,22 +3379,8 @@
                     "keep_up_to_date": "フレンドの自己紹介を自動で取得",
                     "description": "フレンドの公開自己紹介を定期的に取得し、変化をフィードに表示します。反映が遅れたり、一部が抜けたりすることがあります。"
                 },
-                "friend_number_repair": {
-                    "header": "フレンド番号",
-                    "label": "フレンド追加順で番号を振り直す",
-                    "description": "このアカウントのフレンド番号を、フレンドを追加した順番に振り直します（本アプリが記録した「フレンドになった」時刻を基準にします。記録のないフレンドは VRChat が返す好友配列の順序を使います）。既存の番号は変わります。",
-                    "target_account": "対象アカウント：{account}",
-                    "focus_account_hint": "先にアカウントにフォーカスしてください。",
-                    "no_account_hint": "先にアカウントにログインしてください。",
-                    "button": "振り直す",
-                    "running": "振り直し中…",
-                    "confirm_title": "フレンド追加順で番号を振り直しますか？",
-                    "confirm_description": "「{account}」のフレンド番号をフレンドを追加した順番で並べ替えるため、既存の番号は変わります。フレンドが削除されることはありません。",
-                    "success": "フレンド {total} 人のうち、{changed} 人の番号を変更しました。",
-                    "refresh_hint": "番号は振り直されました。フレンド一覧は更新後に反映されます。",
-                    "failed": "番号の振り直しに失敗しました：{error}",
-                    "failed_unknown": "不明なエラー",
-                    "unavailable": "このバージョンでは番号の振り直しはまだ利用できません。"
+                "friend_number_legacy_restore": {
+                    "header": "フレンド番号"
                 },
                 "hidden_feed": {
                     "header": "フィードで非表示にしたフレンド",
@@ -5395,7 +5383,6 @@
                 "trust_level": "トラストランク",
                 "age_verified": "年齢確認済み",
                 "platform": "最後に使用したプラットフォーム",
-                "friend_number": "フレンド登録順の番号",
                 "economy_creator": "クリエイター",
                 "economy_creator_hint": "VRChat Marketplace で商品を販売しています"
             },

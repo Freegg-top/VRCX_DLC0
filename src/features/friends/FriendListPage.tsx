@@ -37,9 +37,7 @@ function FriendListPageContent({ embedded }: { embedded: boolean }) {
         table,
         tableState
     } = useFriendListPageController();
-    const friendNumberRemap = useFriendNumberRemapStore(
-        (state) => state.friendNumberRemap
-    );
+    const friendNumberRemap = rows.friendNumberRemap;
     const setFriendNumberRemap = useFriendNumberRemapStore(
         (state) => state.setFriendNumberRemap
     );
@@ -85,7 +83,13 @@ function FriendListPageContent({ embedded }: { embedded: boolean }) {
                         filters.setFavoritesOnly(
                             (current: boolean) => !current
                         ),
-                    onToggleFriendNumberRemap: setFriendNumberRemap
+                    // 开关按**当前视角账号**写：聚焦副号时列表是它的名册，
+                    // 不能把开关写到另一个账号的配置键上。
+                    onToggleFriendNumberRemap: (value: boolean) =>
+                        setFriendNumberRemap(
+                            rows.friendNumberOwnerUserId,
+                            value
+                        )
                 }}
             />
 

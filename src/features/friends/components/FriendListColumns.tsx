@@ -62,7 +62,7 @@ type FriendListColumnsOptions = {
     randomUserColours: boolean;
     randomUserColourStyle: UserNameColourStyle;
     /**
-     * 好友序号重编排映射（用户 ID → 1..N 压缩序号）；
+     * 好友序号「重编序号」映射（用户 ID → 1..N）；
      * 为 null 表示开关关闭，继续显示官方好友号。
      */
     remappedFriendNumbers: ReadonlyMap<string, number> | null;
@@ -264,13 +264,28 @@ export function useFriendListColumns({
                     tableHeadClassName: DATA_TABLE_NUMERIC_HEADER_CLASS_NAME,
                     tableCellClassName: DATA_TABLE_NUMERIC_CELL_CLASS_NAME
                 },
-                // 开启重编排时按压缩序号取值/排序，顺序仍完全跟随官方号顺序。
+                // 取值 / 排序一律按官方好友号：重编序号不改顺序，按官方号排出来的
+                // 就是重编后的顺序（同号 / 无效号按用户 ID 兜底，与映射的平局规则一致）。
+                // 显示值不用 row.getValue：TanStack v9 按行缓存 accessor 结果，只换列
+                // 定义不会让行重算，开关切换后 #N 会停在旧值上，所以 cell 直接按映射现算。
                 accessorFn: (row) =>
-                    getRemappedFriendNumber(
-                        remappedFriendNumbers,
-                        normalizeId(row?.id)
-                    ) ||
                     parseListNumber(row?.$friendNumber ?? row?.friendNumber),
+                sortFn: (rowA, rowB) => {
+                    const left = parseListNumber(
+                        rowA.original?.$friendNumber ??
+                            rowA.original?.friendNumber
+                    );
+                    const right = parseListNumber(
+                        rowB.original?.$friendNumber ??
+                            rowB.original?.friendNumber
+                    );
+                    if (left !== right) {
+                        return left - right;
+                    }
+                    return normalizeId(rowA.original?.id).localeCompare(
+                        normalizeId(rowB.original?.id)
+                    );
+                },
                 header: ({ column }) => (
                     <SortButton
                         column={column}
@@ -279,11 +294,21 @@ export function useFriendListColumns({
                         className="ml-auto"
                     />
                 ),
-                cell: ({ row }) => (
-                    <span className="tabular-nums">
-                        {parseListNumber(row.getValue('friendNumber')) || ''}
-                    </span>
-                )
+                cell: ({ row }) => {
+                    const official = parseListNumber(
+                        row.original?.$friendNumber ??
+                            row.original?.friendNumber
+                    );
+                    // 开启重编序号时显示 1..N 的连续序号，关闭时显示库里存的原号（带空号）。
+                    const displayed =
+                        getRemappedFriendNumber(
+                            remappedFriendNumbers,
+                            normalizeId(row.original?.id)
+                        ) || official;
+                    return (
+                        <span className="tabular-nums">{displayed || ''}</span>
+                    );
+                }
             },
             {
                 id: 'avatar',

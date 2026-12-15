@@ -3,7 +3,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useFriendNumberRemapStore } from '@/state/friendNumberRemapStore';
+import {
+    selectFriendNumberRemap,
+    useFriendNumberRemapStore
+} from '@/state/friendNumberRemapStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import {
     focusOwnerScopeAccount,
@@ -147,20 +150,18 @@ describe('useFriendNumberRemapStore 与工具栏联动（开关行为）', () =>
     });
 
     it('切换开关后 store 状态翻转（列表页据此重建列）', () => {
-        useFriendNumberRemapStore.setState({
-            hydratedUserId: 'usr_owner',
-            friendNumberRemap: false
-        });
+        const setFriendNumberRemap =
+            useFriendNumberRemapStore.getState().setFriendNumberRemap;
+        const enabledFor = (userId: string) =>
+            selectFriendNumberRemap(userId)(
+                useFriendNumberRemapStore.getState()
+            );
 
-        useFriendNumberRemapStore.getState().setFriendNumberRemap(true);
-        expect(useFriendNumberRemapStore.getState().friendNumberRemap).toBe(
-            true
-        );
+        setFriendNumberRemap('usr_owner', true);
+        expect(enabledFor('usr_owner')).toBe(true);
 
-        useFriendNumberRemapStore.getState().setFriendNumberRemap(false);
-        expect(useFriendNumberRemapStore.getState().friendNumberRemap).toBe(
-            false
-        );
+        setFriendNumberRemap('usr_owner', false);
+        expect(enabledFor('usr_owner')).toBe(false);
     });
 });
 

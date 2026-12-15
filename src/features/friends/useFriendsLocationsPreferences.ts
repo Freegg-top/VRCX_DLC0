@@ -6,6 +6,7 @@ import {
     writeStoredText
 } from '@/lib/browserStorage';
 import configRepository from '@/repositories/configRepository';
+import { loadSidebarSortMethods } from '@/services/sidebarSortMethodService';
 import { onPreferenceChanged } from '@/shared/events/preferenceEvents';
 
 import { parseConfigArray } from './friendsLocationsConfig';
@@ -52,9 +53,9 @@ export function useFriendsLocationsPreferences() {
             groupOrder: []
         });
     const [sidebarSortMethods, setSidebarSortMethods] = useState<string[]>([
-        'Sort by Status',
-        'Sort Alphabetically',
-        ''
+        'Sort Private to Bottom',
+        'Sort by Time in Instance',
+        'Sort by Last Active'
     ]);
 
     useEffect(() => {
@@ -73,12 +74,7 @@ export function useFriendsLocationsPreferences() {
             configRepository.getBool('isSidebarDivideByFriendGroup', false),
             configRepository.getString('sidebarFavoriteGroups', '[]'),
             configRepository.getString('sidebarFavoriteGroupOrder', '[]'),
-            configRepository.getString('sidebarSortMethod1', 'Sort by Status'),
-            configRepository.getString(
-                'sidebarSortMethod2',
-                'Sort Alphabetically'
-            ),
-            configRepository.getString('sidebarSortMethod3', '')
+            loadSidebarSortMethods()
         ])
             .then(
                 ([
@@ -88,9 +84,7 @@ export function useFriendsLocationsPreferences() {
                     nextDivideByGroup,
                     nextSelectedGroups,
                     nextGroupOrder,
-                    nextSortMethod1,
-                    nextSortMethod2,
-                    nextSortMethod3
+                    nextSidebarSortMethods
                 ]) => {
                     if (!active) {
                         return;
@@ -104,11 +98,7 @@ export function useFriendsLocationsPreferences() {
                         selectedGroups: parseConfigArray(nextSelectedGroups),
                         groupOrder: parseConfigArray(nextGroupOrder)
                     });
-                    setSidebarSortMethods([
-                        nextSortMethod1 || '',
-                        nextSortMethod2 || '',
-                        nextSortMethod3 || ''
-                    ]);
+                    setSidebarSortMethods(nextSidebarSortMethods);
                     setPreferencesReady(true);
                 }
             )
@@ -140,9 +130,7 @@ export function useFriendsLocationsPreferences() {
                         nextDivideByGroup,
                         nextSelectedGroups,
                         nextGroupOrder,
-                        nextSortMethod1,
-                        nextSortMethod2,
-                        nextSortMethod3
+                        nextSidebarSortMethods
                     ] = await Promise.all([
                         configRepository.getBool(
                             'isSidebarDivideByFriendGroup',
@@ -156,15 +144,7 @@ export function useFriendsLocationsPreferences() {
                             'sidebarFavoriteGroupOrder',
                             '[]'
                         ),
-                        configRepository.getString(
-                            'sidebarSortMethod1',
-                            'Sort by Status'
-                        ),
-                        configRepository.getString(
-                            'sidebarSortMethod2',
-                            'Sort Alphabetically'
-                        ),
-                        configRepository.getString('sidebarSortMethod3', '')
+                        loadSidebarSortMethods()
                     ]);
                     if (active) {
                         setSidebarFavoritePrefs({
@@ -173,11 +153,7 @@ export function useFriendsLocationsPreferences() {
                                 parseConfigArray(nextSelectedGroups),
                             groupOrder: parseConfigArray(nextGroupOrder)
                         });
-                        setSidebarSortMethods([
-                            nextSortMethod1 || '',
-                            nextSortMethod2 || '',
-                            nextSortMethod3 || ''
-                        ]);
+                        setSidebarSortMethods(nextSidebarSortMethods);
                     }
                 } catch {
                     // no-op

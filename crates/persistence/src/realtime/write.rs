@@ -36,6 +36,10 @@ pub fn write_realtime_batch(
     validate_friend_log_backed_feed_entries(batch)?;
     let user_prefix = normalize_user_table_prefix(owner_user_id.as_str())?;
     ensure_realtime_tables(db, &user_prefix)?;
+    if !batch.friend_log_upserts.is_empty() {
+        // 新好友分配序号要读写 `VRCX_friendNumber_<userId>` 计数器（同一写事务）。
+        crate::config::ensure_config_table(db)?;
+    }
     let has_game_log_writes =
         !batch.game_log_locations.is_empty() || !batch.game_log_location_time_updates.is_empty();
     if has_game_log_writes {
@@ -49,7 +53,8 @@ pub fn write_realtime_batch(
     db.write_transaction(|tx| {
         let mut counts = RealtimeWriteCounts::default();
         for entry in &batch.friend_log_upserts {
-            let written = upsert_friend_log_current(tx, &user_prefix, entry)?;
+            let written =
+                upsert_friend_log_current(tx, owner_user_id.as_str(), &user_prefix, entry)?;
             counts.add_realtime_rows(written.affected);
             counts.add_friend_log_history_rows(written.history);
         }

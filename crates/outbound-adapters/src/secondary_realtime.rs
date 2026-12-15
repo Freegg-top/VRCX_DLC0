@@ -502,6 +502,7 @@ impl SecondaryRealtimeStore for LocalSecondaryRealtimeStore {
                 user_id: row.user_id,
                 display_name: row.display_name,
                 trust_level: row.trust_level,
+                friend_number: row.friend_number,
                 profile_json: row.profile_json,
             })
             .collect())

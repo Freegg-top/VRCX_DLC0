@@ -93,6 +93,42 @@ impl RealtimeHostRuntime {
             .unwrap_or_default()
     }
 
+    /// 好友序号被外部（老库恢复）改写后，把库内最新序号回灌当前活跃名册并
+    /// 推一次好友投影；只刷新该账号自己的活跃名册，其他 owner 直接忽略。
+    pub fn refresh_persisted_friend_numbers(&self, user_id: &str) -> usize {
+        let _owner = self.lock_friend_owner();
+        let Some(scope) = self.friends.roster_scope() else {
+            return 0;
+        };
+        if scope.current_user_id.trim() != user_id.trim() {
+            return 0;
+        }
+        let numbers = match self.deps.store.friend_log_current_list(user_id) {
+            Ok(rows) => rows
+                .into_iter()
+                .map(|row| (row.user_id, row.friend_number))
+                .collect::<HashMap<String, i64>>(),
+            Err(error) => {
+                tracing::warn!(
+                    user_id = user_id.trim(),
+                    error = %error,
+                    "realtime friend numbers refresh read failed"
+                );
+                return 0;
+            }
+        };
+        let patches = self.friends.apply_friend_numbers(&numbers);
+        if patches.is_empty() {
+            return 0;
+        }
+        let count = patches.len();
+        let mut projection = FriendProjection::new(scope.generation, scope.baseline_revision)
+            .with_owner_user_id(user_id);
+        projection.patches = patches;
+        self.emit_friend_projection(projection);
+        count
+    }
+
     pub fn set_reconnect_backfill_check(&self, check: ReconnectBackfillCheck) {
         *self
             .reconnect_backfill_check

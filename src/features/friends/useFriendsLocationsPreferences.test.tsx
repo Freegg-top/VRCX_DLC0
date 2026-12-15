@@ -9,8 +9,10 @@ const mocks = vi.hoisted(() => ({
     getCachedString: vi.fn(),
     getBool: vi.fn(),
     getString: vi.fn(),
+    getRawValue: vi.fn(),
     setBool: vi.fn(),
-    setString: vi.fn()
+    setString: vi.fn(),
+    setMany: vi.fn()
 }));
 
 vi.mock('@/repositories/configRepository', () => ({
@@ -18,8 +20,10 @@ vi.mock('@/repositories/configRepository', () => ({
         getCachedString: mocks.getCachedString,
         getBool: mocks.getBool,
         getString: mocks.getString,
+        getRawValue: mocks.getRawValue,
         setBool: mocks.setBool,
-        setString: mocks.setString
+        setString: mocks.setString,
+        setMany: mocks.setMany
     }
 }));
 
@@ -51,8 +55,16 @@ describe('useFriendsLocationsPreferences', () => {
                 async (key: string, fallback = '') =>
                     mocks.stringValues.get(key) ?? String(fallback)
             );
+        mocks.getRawValue
+            .mockReset()
+            .mockImplementation(async (key: string) =>
+                mocks.stringValues.has(key)
+                    ? mocks.stringValues.get(key)!
+                    : null
+            );
         mocks.setBool.mockReset().mockResolvedValue(undefined);
         mocks.setString.mockReset().mockResolvedValue(undefined);
+        mocks.setMany.mockReset().mockResolvedValue(undefined);
     });
 
     it('loads persisted preferences and writes changes back', async () => {
@@ -72,9 +84,9 @@ describe('useFriendsLocationsPreferences', () => {
             'group_a'
         ]);
         expect(result.current.sidebarSortMethods).toEqual([
-            'Sort by Status',
-            'Sort Alphabetically',
-            'Sort by Time'
+            'Sort Private to Bottom',
+            'Sort by Time in Instance',
+            ''
         ]);
 
         act(() => {
@@ -96,6 +108,27 @@ describe('useFriendsLocationsPreferences', () => {
             'FriendLocationViewMode',
             'people'
         );
+    });
+
+    it('inherits the legacy sort chain when the new keys were never stored', async () => {
+        mocks.stringValues.set(
+            'VRCX_sidebarSortMethods',
+            '["Sort by Last Seen","Sort by Location",""]'
+        );
+
+        const { result } = renderHook(() => useFriendsLocationsPreferences());
+
+        await waitFor(() => expect(result.current.preferencesReady).toBe(true));
+        expect(result.current.sidebarSortMethods).toEqual([
+            'Sort by Last Seen',
+            'Sort by Location',
+            ''
+        ]);
+        expect(mocks.setMany).toHaveBeenCalledWith([
+            ['sidebarSortMethod1', 'Sort by Last Seen'],
+            ['sidebarSortMethod2', 'Sort by Location'],
+            ['sidebarSortMethod3', '']
+        ]);
     });
 
     it('shows same-instance and favorite friends in online by default', async () => {

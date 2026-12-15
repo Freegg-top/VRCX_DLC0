@@ -30,10 +30,12 @@ const rosterRows: FriendListRow[] = [
 
 function Harness({
     rows,
-    remappedFriendNumbers
+    remappedFriendNumbers,
+    sortByNumber = false
 }: {
     rows: FriendListRow[];
     remappedFriendNumbers: ReadonlyMap<string, number> | null;
+    sortByNumber?: boolean;
 }) {
     const [selectedFriendIds] = useState<Set<string>>(() => new Set());
     const [deletingFriendIds] = useState<Set<string>>(() => new Set());
@@ -50,7 +52,10 @@ function Harness({
     const table = useAppTable({
         data: rows,
         columns,
-        getRowId: (row) => String(row.id)
+        getRowId: (row) => String(row.id),
+        ...(sortByNumber
+            ? { state: { sorting: [{ id: 'friendNumber', desc: false }] } }
+            : {})
     });
 
     return (
@@ -63,7 +68,13 @@ function Harness({
                             .filter((cell) => cell.column.id === 'friendNumber')
                             .map((cell) => (
                                 <tr key={row.id} data-testid={row.id}>
-                                    <td>{cell.getValue() as number}</td>
+                                    {/* 渲染真实单元格（用户看到的就是它），不是 accessor 取值。 */}
+                                    <td>
+                                        {flexRender(
+                                            cell.column.columnDef.cell,
+                                            cell.getContext()
+                                        )}
+                                    </td>
                                 </tr>
                             ))
                     )}
@@ -75,7 +86,7 @@ function Harness({
 
 afterEach(cleanup);
 
-describe('FriendListColumns friendNumber（好友序号重编排）', () => {
+describe('FriendListColumns friendNumber（好友序号「重编序号」）', () => {
     it('开关关闭时显示官方好友号', () => {
         render(<Harness rows={rosterRows} remappedFriendNumbers={null} />);
 
@@ -84,7 +95,7 @@ describe('FriendListColumns friendNumber（好友序号重编排）', () => {
         expect(screen.getByTestId('usr_old').textContent).toBe('9');
     });
 
-    it('开关开启时按官方顺序压缩为 1..N 连续序号（纯显示层）', () => {
+    it('开关开启时按官方顺序重编为 1..N 连续序号（纯显示层）', () => {
         const remapped = new Map<string, number>([
             ['usr_new', 1],
             ['usr_middle', 2],
@@ -103,22 +114,54 @@ describe('FriendListColumns friendNumber（好友序号重编排）', () => {
         ]);
     });
 
-    it('开启时按压缩序号排序（顺序跟随官方号）', () => {
-        // 官方顺序：new(1) → middle(4) → old(9)；压缩后 1、2、3。
+    it('同一批行只切换开关就立刻换显示（不依赖行重建）', () => {
+        // TanStack v9 按行缓存 accessor 结果：行引用不变时只换列定义，
+        // #N 必须仍然跟着开关走，否则切换后列表会停在旧号上。
         const remapped = new Map<string, number>([
             ['usr_new', 1],
             ['usr_middle', 2],
             ['usr_old', 3]
         ]);
-        // 传入乱序行，靠 accessorFn 的压缩序号参与排序还原官方顺序。
-        const shuffled = [rosterRows[2], rosterRows[0], rosterRows[1]];
-        render(<Harness rows={shuffled} remappedFriendNumbers={remapped} />);
-
-        const values = shuffled.map((row) =>
-            // 取每行在列定义里的取值（压缩序号），应与官方顺序一致。
-            remapped.get(row.id as string)
+        const view = render(
+            <Harness rows={rosterRows} remappedFriendNumbers={null} />
         );
-        expect(values).toEqual([3, 1, 2]);
+        expect(screen.getByTestId('usr_middle').textContent).toBe('4');
+
+        view.rerender(
+            <Harness rows={rosterRows} remappedFriendNumbers={remapped} />
+        );
+        expect(screen.getByTestId('usr_middle').textContent).toBe('2');
+
+        view.rerender(
+            <Harness rows={rosterRows} remappedFriendNumbers={null} />
+        );
+        expect(screen.getByTestId('usr_middle').textContent).toBe('4');
+    });
+
+    it('开启时按序号排序仍还原官方顺序（重编不改顺序）', () => {
+        const remapped = new Map<string, number>([
+            ['usr_new', 1],
+            ['usr_middle', 2],
+            ['usr_old', 3]
+        ]);
+        // 传入乱序行，靠列排序还原官方顺序：new(1) → middle(4) → old(9)。
+        const shuffled = [rosterRows[2], rosterRows[0], rosterRows[1]];
+        render(
+            <Harness
+                rows={shuffled}
+                remappedFriendNumbers={remapped}
+                sortByNumber
+            />
+        );
+
+        expect(
+            screen
+                .getAllByRole('row')
+                .map((row) => row.getAttribute('data-testid'))
+        ).toEqual(['usr_new', 'usr_middle', 'usr_old']);
+        expect(screen.getByTestId('usr_new').textContent).toBe('1');
+        expect(screen.getByTestId('usr_middle').textContent).toBe('2');
+        expect(screen.getByTestId('usr_old').textContent).toBe('3');
     });
 });
 

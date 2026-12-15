@@ -72,10 +72,11 @@ pub use secondary::{
 };
 pub use social_baseline::{
     build_favorites_baseline, build_favorites_baseline_from_friend_ids,
-    build_synced_friend_roster_baseline, fetch_official_friend_order, repair_friend_numbers,
-    resolve_repair_owner, BaselineActingSend, FavoriteBaselineSnapshot, FriendNumberRenumberOutput,
-    FriendNumberRepairOutput, SocialBaselineDeps, SocialFavoritesBaselineInput,
-    SocialFavoritesBaselineOutput, SocialFavoritesBaselineRequest, SocialFriendRosterBaselineInput,
+    build_synced_friend_roster_baseline, preview_legacy_friend_number_restore,
+    resolve_repair_owner, restore_legacy_friend_numbers, BaselineActingSend,
+    FavoriteBaselineSnapshot, FriendNumberLegacyRestorePreview, FriendNumberLegacyRestoreResult,
+    SocialBaselineDeps, SocialFavoritesBaselineInput, SocialFavoritesBaselineOutput,
+    SocialFavoritesBaselineRequest, SocialFriendRosterBaselineInput,
     SocialFriendRosterBaselineOutput,
 };
 pub use watched_users::{WatchedUserDiff, WatchedUserMonitor, WatchedUserRefreshSummary};

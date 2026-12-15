@@ -2,6 +2,7 @@ import type { FavoriteGroupMap } from '@/domain/favorites/types';
 import {
     compareByActiveStatus,
     getFriendsSortFunction,
+    toFriendSortMethod,
     type FriendSortContext
 } from '@/shared/utils/friend';
 import type { FriendSortMethod } from '@/shared/utils/friend';
@@ -76,19 +77,8 @@ type BuildFriendSectionsInput<
     t?: TranslationFn | null;
 };
 
-const FRIEND_SORT_METHODS = new Set<string>([
-    'Sort Alphabetically',
-    'Sort Private to Bottom',
-    'Sort by Status',
-    'Sort by Last Active',
-    'Sort by Last Seen',
-    'Sort by Time in Instance',
-    'Sort by Location',
-    'None'
-]);
-
 function isFriendSortMethod(value: unknown): value is FriendSortMethod {
-    return typeof value === 'string' && FRIEND_SORT_METHODS.has(value);
+    return toFriendSortMethod(value) !== '';
 }
 
 function interpolateFallback(
@@ -205,11 +195,13 @@ export function sortFriendsBySidebarPrefs<TFriend extends FriendLocationFriend>(
     sortContext?: FriendSortContext
 ) {
     const methods = [...(sortMethods ?? [])].filter(isFriendSortMethod);
-    if (!methods.length) {
-        return friends;
-    }
-
-    const sort = getFriendsSortFunction(methods, sortContext);
+    // 老版 getFriendsSortFunction（friend.js:26-44）永远在链尾追加按显示名排序：
+    // 所有排序方式都分不出先后时按名字定序，一个排序方式都没选时就是纯字母序。
+    // 好友位置页（FriendsLocations.vue:417）用的就是它，这里补齐同一条链尾。
+    const sort = getFriendsSortFunction(
+        [...methods, 'Sort Alphabetically'],
+        sortContext
+    );
     return [...friends].sort(sort);
 }
 

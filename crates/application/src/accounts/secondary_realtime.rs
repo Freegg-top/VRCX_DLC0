@@ -507,6 +507,8 @@ pub struct SecondaryRealtimeRosterRow {
     pub user_id: String,
     pub display_name: String,
     pub trust_level: String,
+    /// 名册落库的好友序号（0 表示无序号）。
+    pub friend_number: i64,
     /// 本地名册的档案子集 JSON（好友行离线渲染 + WS 补丁合并的底档）。
     pub profile_json: Option<String>,
 }
@@ -994,6 +996,64 @@ impl SecondaryRealtimeRuntime {
             .unwrap_or(false)
     }
 
+    /// 好友序号被外部改写（老库恢复）后，把最新库值回灌该账号第二通道的
+    /// 内存名册并推一次好友投影。通道未启动 / 不在运行时不报错（前端名册
+    /// 会在重新水合或下一次事件时拿到新值）。
+    pub fn refresh_friend_numbers(&self, owner_user_id: &str) {
+        let owner_user_id = owner_user_id.trim();
+        if owner_user_id.is_empty() {
+            return;
+        }
+        let rows = match self.store.friend_roster(owner_user_id) {
+            Ok(rows) => rows,
+            Err(error) => {
+                tracing::warn!(
+                    user_id = %owner_user_id,
+                    error = %error,
+                    "secondary friend numbers refresh roster read failed"
+                );
+                return;
+            }
+        };
+        let numbers: HashMap<String, i64> = rows
+            .into_iter()
+            .filter(|row| row.friend_number > 0)
+            .map(|row| (row.user_id, row.friend_number))
+            .collect();
+        if numbers.is_empty() {
+            return;
+        }
+        let (generation, context) = {
+            let live = match self.live.lock() {
+                Ok(live) => live,
+                Err(error) => {
+                    tracing::warn!("secondary realtime live lock failed: {error}");
+                    return;
+                }
+            };
+            let Some(handle) = live.channels.get(owner_user_id) else {
+                return;
+            };
+            (handle.generation, Arc::clone(&handle.context))
+        };
+        let patches = {
+            let mut channel = match context.channel.lock() {
+                Ok(channel) => channel,
+                Err(error) => {
+                    tracing::warn!("secondary realtime channel lock failed: {error}");
+                    return;
+                }
+            };
+            channel.apply_friend_numbers(&numbers)
+        };
+        if patches.is_empty() {
+            return;
+        }
+        let mut projection = FriendProjection::new(generation, 0).with_owner_user_id(owner_user_id);
+        projection.patches = patches;
+        self.event_bus.emit(projection);
+    }
+
     /// 按开关与活跃会话对账：
     /// - 多账号总开关关闭 → 停掉全部通道（不启动任何新通道）；
     /// - `active_user_id == None`（登出 / 无活跃会话）→ 全部停止；
@@ -1154,6 +1214,7 @@ impl SecondaryRealtimeRuntime {
                         user_id: row.user_id,
                         display_name: row.display_name,
                         trust_level: row.trust_level,
+                        friend_number: row.friend_number,
                         profile_json: row.profile_json,
                     })
                     .collect(),

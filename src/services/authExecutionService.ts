@@ -194,7 +194,7 @@ function resetCurrentUserRuntimeCaches() {
     useAssistantChatStore.getState().resetAssistantChatState();
     useFriendRosterStore.getState().resetRoster();
     useFriendLocationTimeStore.getState().reset();
-    // 好友序号重编排开关按账号隔离：登出/切换账号时复位，避免残留到下一个账号。
+    // 好友序号「重编序号」开关按账号隔离：登出/切换账号时复位，避免残留到下一个账号。
     useFriendNumberRemapStore.getState().resetFriendNumberRemap();
     // 关注列表按账号隔离，登出/切换账号时必须清空，避免残留到下一个账号。
     useWatchedUsersStore.getState().resetWatchedUsers();

@@ -738,6 +738,7 @@ async fn friend_event_is_persisted_for_the_owner_and_projected_with_owner() {
             user_id: "usr_friend".into(),
             display_name: "Friend".into(),
             trust_level: "Known User".into(),
+            friend_number: 0,
             profile_json: None,
         }],
     );
@@ -830,6 +831,7 @@ async fn friend_projection_is_emitted_with_owner_and_channel_generation() {
             user_id: "usr_friend".into(),
             display_name: "Friend".into(),
             trust_level: "Known User".into(),
+            friend_number: 0,
             profile_json: None,
         }],
     );
@@ -1315,6 +1317,7 @@ fn roster_row(profile_json: Option<String>) -> SecondaryRealtimeRosterRow {
         user_id: "usr_friend".into(),
         display_name: "Friend".into(),
         trust_level: "Known User".into(),
+        friend_number: 0,
         profile_json,
     }
 }
@@ -2051,6 +2054,7 @@ async fn ws_presence_changes_are_written_into_the_presence_snapshot() {
             user_id: "usr_friend".into(),
             display_name: "Friend".into(),
             trust_level: "Known User".into(),
+            friend_number: 0,
             profile_json: None,
         }],
     );

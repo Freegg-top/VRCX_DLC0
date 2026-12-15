@@ -182,13 +182,13 @@ pub(crate) use friends::friend_baseline_from_raw;
 pub(crate) use friends::friend_log_relationship_candidates;
 pub use friends::FriendStatusVerdicts;
 use friends::{apply_friend_roster_baseline_sync_outcome, build_friend_roster_baseline};
-pub use friends::{
-    fetch_official_friend_order, repair_friend_numbers, resolve_repair_owner,
-    FriendNumberRenumberOutput, FriendNumberRepairOutput,
-};
 pub(crate) use friends::{
     persisted_friend_numbers, reconcile_friend_roster_records,
     verify_friend_log_relationship_changes, FriendRosterReconcileOutcome,
+};
+pub use friends::{
+    preview_legacy_friend_number_restore, resolve_repair_owner, restore_legacy_friend_numbers,
+    FriendNumberLegacyRestorePreview, FriendNumberLegacyRestoreResult,
 };
 pub(crate) use remote::{execute_vrchat_json_request, refetch_users_concurrent};
 use remote::{fetch_friend_statuses_concurrent, fetch_paged_array};

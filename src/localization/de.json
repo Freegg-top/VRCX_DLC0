@@ -2513,7 +2513,9 @@
             "bulk_selected": "{count} ausgewählt",
             "friend_number_toggle": "Modus der Freundesnummer wechseln",
             "friend_number_label_official": "Offizielle Nummer",
-            "friend_number_label_remapped": "Komprimierte Nummer",
+            "friend_number_label_remapped": "Neu zugewiesene Nummer",
+            "friend_number_mode_official": "Offizielle Freundesnummer",
+            "friend_number_mode_remapped": "Behält die offizielle Reihenfolge bei und nummeriert nur die Anzeige fortlaufend ab 1 neu",
             "search_scope": "Suchen in"
         },
         "charts": {
@@ -3390,22 +3392,8 @@
                     "keep_up_to_date": "Bios von Freunden aktuell halten",
                     "description": "Ruft regelmäßig die öffentlichen Bios von Freunden ab und zeigt Änderungen im Feed. Aktualisierungen können sich verzögern, und einzelne Änderungen können unbemerkt bleiben."
                 },
-                "friend_number_repair": {
-                    "header": "Freundesnummern",
-                    "label": "Nach Reihenfolge des Hinzufügens neu nummerieren",
-                    "description": "Schreibt die Freundesnummern dieses Kontos so neu, dass sie der Reihenfolge folgen, in der die Freunde hinzugefügt wurden (nach der von dieser App aufgezeichneten Zeit „wurde befreundet“; Freunde ohne Aufzeichnung werden in der Reihenfolge sortiert, die VRChat zurückgibt). Bestehende Nummern ändern sich.",
-                    "target_account": "Gilt für: {account}",
-                    "focus_account_hint": "Fokussiere zuerst ein Konto.",
-                    "no_account_hint": "Melde dich zuerst bei einem Konto an.",
-                    "button": "Neu nummerieren",
-                    "running": "Wird neu nummeriert…",
-                    "confirm_title": "Freunde nach Reihenfolge des Hinzufügens neu nummerieren?",
-                    "confirm_description": "Die Freundesnummern von {account} werden nach der Reihenfolge des Hinzufügens neu geordnet, bestehende Nummern ändern sich also. Es werden keine Freunde entfernt.",
-                    "success": "{total} Freunde insgesamt, {changed} neu nummeriert.",
-                    "refresh_hint": "Die Nummern wurden neu geordnet. Die Freundesliste zeigt sie nach der Aktualisierung.",
-                    "failed": "Neunummerierung fehlgeschlagen: {error}",
-                    "failed_unknown": "Unbekannter Fehler",
-                    "unavailable": "Diese Version unterstützt das Neunummerieren noch nicht."
+                "friend_number_legacy_restore": {
+                    "header": "Freundesnummern"
                 },
                 "hidden_feed": {
                     "header": "Im Feed ausgeblendete Freunde",
@@ -5412,7 +5400,6 @@
                 "trust_level": "Vertrauensstufe",
                 "age_verified": "Alter verifiziert",
                 "platform": "Zuletzt genutzte Plattform",
-                "friend_number": "Nummer in der Freundesreihenfolge",
                 "economy_creator": "Creator",
                 "economy_creator_hint": "Verkauft Inhalte im VRChat Marketplace"
             },

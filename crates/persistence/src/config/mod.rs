@@ -16,4 +16,8 @@ pub use repository::{
     ensure_config_table, get_bool, get_json, get_raw, get_string, remove, set_bool, set_json,
     set_string, ConfigRepository,
 };
+pub(crate) use repository::{
+    friend_number_counter_key, parse_friend_number_counter, read_friend_number_counter,
+    read_friend_number_counter_in_transaction, write_friend_number_counter_in_transaction,
+};
 pub use types::{resolve_config_key, ConfigKey, ConfigMutation, ConfigReadEntry, ConfigWriteEntry};

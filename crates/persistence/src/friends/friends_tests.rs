@@ -947,37 +947,6 @@ fn friend_log_replace_current_appends_after_numbers_held_by_unfriended_users() {
     assert_eq!(dave.friend_number, 32);
 }
 
-#[test]
-fn latest_friend_event_times_keeps_the_most_recent_friend_event_per_friend() {
-    let (_dir, db) = test_db("latest-friend-event-times");
-    let mut entries = Vec::new();
-    for (user_id, kind, created_at) in [
-        ("usr_a", "Friend", "2025-01-01T00:00:00.000Z"),
-        ("usr_b", "Friend", "2025-01-01T00:00:00.000Z"),
-        ("usr_b", "Unfriend", "2025-02-01T00:00:00.000Z"),
-        ("usr_b", "Friend", "2025-03-01T00:00:00.000Z"),
-        ("usr_c", "TrustLevel", "2025-04-01T00:00:00.000Z"),
-    ] {
-        let mut entry = history_entry(user_id, kind);
-        entry.created_at = created_at.into();
-        entries.push(entry);
-    }
-    friend_log_history_add(&db, "usr_self".into(), entries).unwrap();
-
-    let latest = friend_log_latest_friend_event_times(&db, "usr_self".into()).unwrap();
-
-    assert_eq!(
-        latest.get("usr_a").map(String::as_str),
-        Some("2025-01-01T00:00:00.000Z")
-    );
-    // 被删过又重新加回：取最近一次 Friend 事件，忽略 Unfriend 事件。
-    assert_eq!(
-        latest.get("usr_b").map(String::as_str),
-        Some("2025-03-01T00:00:00.000Z")
-    );
-    assert!(!latest.contains_key("usr_c"));
-}
-
 fn seeded_roster(db: &DatabaseService, user_id: &str, entries: Vec<FriendLogCurrentEntryInput>) {
     friend_log_replace_current(
         db,
@@ -988,331 +957,172 @@ fn seeded_roster(db: &DatabaseService, user_id: &str, entries: Vec<FriendLogCurr
     .unwrap();
 }
 
-fn numbers_by_id(db: &DatabaseService, user_id: &str) -> Vec<(String, i64)> {
-    friend_log_current_list(db, user_id.into())
+fn config_friend_number_counter(db: &DatabaseService, owner_user_id: &str) -> i64 {
+    crate::config::get_string(db, &format!("VRCX_friendNumber_{owner_user_id}"), "")
         .unwrap()
-        .into_iter()
-        .map(|row| (row.user_id, row.friend_number))
-        .collect()
+        .trim()
+        .parse::<i64>()
+        .unwrap_or(0)
+}
+
+fn set_config_friend_number_counter(db: &DatabaseService, owner_user_id: &str, value: i64) {
+    crate::config::set_string(
+        db,
+        &format!("VRCX_friendNumber_{owner_user_id}"),
+        &value.to_string(),
+    )
+    .unwrap();
 }
 
 #[test]
-fn renumbering_follows_the_official_friend_order_and_appends_leftovers() {
-    let (_dir, db) = test_db("renumber-order");
-    seeded_roster(
-        &db,
-        "usr_self",
-        vec![
-            current_entry("usr_a", "Alice", Some("Known"), 5),
-            current_entry("usr_b", "Bob", Some("Known"), 9),
-            current_entry("usr_c", "Carol", Some("Known"), 3),
-            current_entry("usr_d", "Dave", Some("Known"), 7),
-        ],
-    );
-
-    let result = friend_log_current_renumber(
+fn new_friend_number_uses_the_config_counter_when_it_is_higher_than_roster_and_history() {
+    let (_dir, db) = test_db("counter-higher");
+    friend_log_upsert_current(
         &db,
         "usr_self".into(),
-        &[
-            "usr_d".to_string(),
-            // 表里没有的 id 不占号。
-            "usr_missing".to_string(),
-            "usr_a".to_string(),
-        ],
+        current_entry("usr_alice", "Alice", Some("Known"), 5),
+        FriendLogUpsertOptionsInput::default(),
     )
     .unwrap();
+    set_config_friend_number_counter(&db, "usr_self", 40);
 
-    assert_eq!(
-        result,
-        RenumberResult {
-            total: 4,
-            renumbered: 2,
-            appended: 2,
-            // d(7→1)、a(5→2)、b(9→4) 被改写；c 追加时正好仍是 3，不算改动。
-            changed: 3,
-        }
-    );
-    // 官方序前两号，随后是库内剩余行：按原 friend_number 保持相对顺序。
-    assert_eq!(
-        numbers_by_id(&db, "usr_self"),
-        vec![
-            ("usr_d".to_string(), 1),
-            ("usr_a".to_string(), 2),
-            ("usr_c".to_string(), 3),
-            ("usr_b".to_string(), 4),
-        ]
-    );
-}
-
-#[test]
-fn renumbering_keeps_display_name_order_for_leftover_rows_with_equal_numbers() {
-    let (_dir, db) = test_db("renumber-name-order");
-    seeded_roster(
-        &db,
-        "usr_self",
-        vec![
-            current_entry("usr_z", "zoe", Some("Known"), 0),
-            current_entry("usr_y", "Amy", Some("Known"), 0),
-            current_entry("usr_x", "Bob", Some("Known"), 0),
-        ],
-    );
-    // 老库迁来的行可能全是同一个（0）号：此时按 display_name 保持相对顺序。
-    db.execute_non_query(
-        "UPDATE usrself_friend_log_current SET friend_number = 0",
-        &Default::default(),
-    )
-    .unwrap();
-
-    let result =
-        friend_log_current_renumber(&db, "usr_self".into(), &["usr_missing".to_string()]).unwrap();
-
-    assert_eq!(result.renumbered, 0);
-    assert_eq!(result.appended, 3);
-    // 全是 0 号行：三行都要重新落号。
-    assert_eq!(result.changed, 3);
-    assert_eq!(
-        numbers_by_id(&db, "usr_self"),
-        vec![
-            ("usr_y".to_string(), 1),
-            ("usr_x".to_string(), 2),
-            ("usr_z".to_string(), 3),
-        ]
-    );
-}
-
-#[test]
-fn renumbering_ignores_duplicate_ids_in_the_official_order() {
-    let (_dir, db) = test_db("renumber-duplicates");
-    seeded_roster(
-        &db,
-        "usr_self",
-        vec![
-            current_entry("usr_a", "Alice", Some("Known"), 2),
-            current_entry("usr_b", "Bob", Some("Known"), 1),
-        ],
-    );
-
-    let result = friend_log_current_renumber(
+    friend_log_upsert_current(
         &db,
         "usr_self".into(),
-        &[
-            "usr_b".to_string(),
-            "usr_b".to_string(),
-            "usr_a".to_string(),
-        ],
+        current_entry("usr_bob", "Bob", None, 0),
+        FriendLogUpsertOptionsInput::default(),
     )
     .unwrap();
-
-    assert_eq!(result.renumbered, 2);
-    // b=1、a=2 本来就在正确位置，一行都不该被写。
-    assert_eq!(result.changed, 0);
-    assert_eq!(
-        numbers_by_id(&db, "usr_self"),
-        vec![("usr_b".to_string(), 1), ("usr_a".to_string(), 2)]
-    );
-}
-
-#[test]
-fn renumbering_with_an_empty_order_and_empty_roster_is_a_no_op() {
-    let (_dir, db) = test_db("renumber-empty");
-    friend_log_current_list(&db, "usr_self".into()).unwrap();
-
-    let empty = friend_log_current_renumber(&db, "usr_self".into(), &[]).unwrap();
-    assert_eq!(empty, RenumberResult::default());
-
-    seeded_roster(
-        &db,
-        "usr_self",
-        vec![current_entry("usr_a", "Alice", Some("Known"), 1)],
-    );
-    let unchanged = friend_log_current_renumber(&db, "usr_self".into(), &[]).unwrap();
-    assert_eq!(
-        unchanged,
-        RenumberResult {
-            total: 1,
-            renumbered: 0,
-            appended: 1,
-            // 唯一一行本来就是 1 号，空官方序重排后不变。
-            changed: 0,
-        }
-    );
-    assert_eq!(
-        numbers_by_id(&db, "usr_self"),
-        vec![("usr_a".to_string(), 1)]
-    );
-}
-
-#[test]
-fn renumbering_only_touches_the_requested_owner_table() {
-    let (_dir, db) = test_db("renumber-owner-isolation");
-    seeded_roster(
-        &db,
-        "usr_self",
-        vec![
-            current_entry("usr_a", "Alice", Some("Known"), 2),
-            current_entry("usr_b", "Bob", Some("Known"), 1),
-        ],
-    );
-    seeded_roster(
-        &db,
-        "usr_other",
-        vec![
-            current_entry("usr_a", "Alice", Some("Known"), 2),
-            current_entry("usr_b", "Bob", Some("Known"), 1),
-        ],
-    );
-
-    let result =
-        friend_log_current_renumber(&db, "usr_self".into(), &["usr_a".to_string()]).unwrap();
-    assert_eq!(result.changed, 2);
-
-    assert_eq!(
-        numbers_by_id(&db, "usr_self"),
-        vec![("usr_a".to_string(), 1), ("usr_b".to_string(), 2)]
-    );
-    assert_eq!(
-        numbers_by_id(&db, "usr_other"),
-        vec![("usr_b".to_string(), 1), ("usr_a".to_string(), 2)]
-    );
-}
-
-#[test]
-fn renumbering_rejects_a_blank_owner_id() {
-    let (_dir, db) = test_db("renumber-blank-owner");
-
-    assert!(friend_log_current_renumber(&db, "   ".into(), &[]).is_err());
-}
-
-#[test]
-fn renumbering_leaves_display_names_trust_and_history_alone() {
-    let (_dir, db) = test_db("renumber-keeps-metadata");
-    seeded_roster(
-        &db,
-        "usr_self",
-        vec![
-            current_entry("usr_a", "Alice", Some("Trusted"), 2),
-            current_entry("usr_b", "Bob", Some("Known"), 1),
-        ],
-    );
-
-    let result =
-        friend_log_current_renumber(&db, "usr_self".into(), &["usr_b".to_string()]).unwrap();
-    // b=1 已在正确位置，a 追加后仍落在 2：一行都不该被写。
-    assert_eq!(result.renumbered, 1);
-    assert_eq!(result.appended, 1);
-    assert_eq!(result.changed, 0);
 
     let rows = friend_log_current_list(&db, "usr_self".into()).unwrap();
-    assert_eq!(rows[0].user_id, "usr_b");
-    assert_eq!(rows[0].display_name, "Bob");
-    assert_eq!(rows[0].trust_level, "Known");
-    assert_eq!(rows[1].user_id, "usr_a");
-    assert_eq!(rows[1].trust_level, "Trusted");
-    assert!(all_history(&db).is_empty());
+    let bob = rows.iter().find(|row| row.user_id == "usr_bob").unwrap();
+    assert_eq!(bob.friend_number, 41);
+    assert_eq!(config_friend_number_counter(&db, "usr_self"), 41);
 }
 
 #[test]
-fn renumbering_reports_only_the_rows_that_actually_moved() {
-    let (_dir, db) = test_db("renumber-changed-count");
-    // 大部分号已经是对的（a=1,b=2,c=3），官方序只在尾部交换了 d/e。
-    seeded_roster(
-        &db,
-        "usr_self",
-        vec![
-            current_entry("usr_a", "Alice", Some("Known"), 1),
-            current_entry("usr_b", "Bob", Some("Known"), 2),
-            current_entry("usr_c", "Carol", Some("Known"), 3),
-            current_entry("usr_d", "Dave", Some("Known"), 4),
-            current_entry("usr_e", "Eve", Some("Known"), 5),
-        ],
-    );
-
-    let result = friend_log_current_renumber(
+fn new_friend_number_allocates_from_roster_and_history_when_the_config_counter_is_missing() {
+    let (_dir, db) = test_db("counter-missing");
+    friend_log_upsert_current(
         &db,
         "usr_self".into(),
-        &[
-            "usr_a".to_string(),
-            "usr_b".to_string(),
-            "usr_c".to_string(),
-            "usr_e".to_string(),
-            "usr_d".to_string(),
-        ],
+        current_entry("usr_alice", "Alice", Some("Known"), 5),
+        FriendLogUpsertOptionsInput::default(),
     )
     .unwrap();
 
-    assert_eq!(
-        result,
-        RenumberResult {
-            total: 5,
-            // 仍然整段落在官方序 1..=N 里。
-            renumbered: 5,
-            appended: 0,
-            // 只有 d、e 两个号被改写。
-            changed: 2,
-        }
-    );
-    assert_eq!(
-        numbers_by_id(&db, "usr_self"),
-        vec![
-            ("usr_a".to_string(), 1),
-            ("usr_b".to_string(), 2),
-            ("usr_c".to_string(), 3),
-            ("usr_e".to_string(), 4),
-            ("usr_d".to_string(), 5),
-        ]
-    );
-}
-
-#[test]
-fn renumbering_a_correct_roster_changes_nothing() {
-    let (_dir, db) = test_db("renumber-already-correct");
-    seeded_roster(
-        &db,
-        "usr_self",
-        vec![
-            current_entry("usr_a", "Alice", Some("Known"), 1),
-            current_entry("usr_b", "Bob", Some("Known"), 2),
-            current_entry("usr_c", "Carol", Some("Known"), 3),
-        ],
-    );
-
-    let result = friend_log_current_renumber(
+    assert_eq!(config_friend_number_counter(&db, "usr_self"), 0);
+    friend_log_upsert_current(
         &db,
         "usr_self".into(),
-        &[
-            "usr_a".to_string(),
-            "usr_b".to_string(),
-            "usr_c".to_string(),
-        ],
+        current_entry("usr_bob", "Bob", None, 0),
+        FriendLogUpsertOptionsInput::default(),
     )
     .unwrap();
 
-    assert_eq!(result.renumbered, 3);
-    assert_eq!(result.appended, 0);
-    assert_eq!(result.changed, 0);
+    let rows = friend_log_current_list(&db, "usr_self".into()).unwrap();
+    let bob = rows.iter().find(|row| row.user_id == "usr_bob").unwrap();
+    assert_eq!(bob.friend_number, 6);
+    assert_eq!(config_friend_number_counter(&db, "usr_self"), 6);
 }
 
 #[test]
-fn renumbering_reports_leftover_rows_that_moved_after_the_number_run() {
-    let (_dir, db) = test_db("renumber-appended-changed");
-    // 已不在官方好友序里、号也很靠后的旧行：保留但需要被排进紧邻的号段。
+fn new_friend_number_ignores_a_lower_config_counter_and_advances_it() {
+    let (_dir, db) = test_db("counter-lower");
+    friend_log_upsert_current(
+        &db,
+        "usr_self".into(),
+        current_entry("usr_alice", "Alice", Some("Known"), 3),
+        FriendLogUpsertOptionsInput::default(),
+    )
+    .unwrap();
+    friend_log_upsert_current(
+        &db,
+        "usr_self".into(),
+        current_entry("usr_carol", "Carol", Some("Known"), 8),
+        FriendLogUpsertOptionsInput::default(),
+    )
+    .unwrap();
+    db.write_transaction(|tx| {
+        delete_friend_log_current(
+            tx,
+            "usrself",
+            &FriendLogDelete {
+                target_user_id: "usr_carol".into(),
+                created_at: "2026-06-01T00:00:00Z".into(),
+            },
+        )
+    })
+    .unwrap();
+    set_config_friend_number_counter(&db, "usr_self", 4);
+
+    friend_log_upsert_current(
+        &db,
+        "usr_self".into(),
+        current_entry("usr_bob", "Bob", None, 0),
+        FriendLogUpsertOptionsInput::default(),
+    )
+    .unwrap();
+
+    let rows = friend_log_current_list(&db, "usr_self".into()).unwrap();
+    let bob = rows.iter().find(|row| row.user_id == "usr_bob").unwrap();
+    // 历史表最大号 8 > 当前名册 3、计数器 4 → 分配 9 并推进计数器。
+    assert_eq!(bob.friend_number, 9);
+    assert_eq!(config_friend_number_counter(&db, "usr_self"), 9);
+}
+
+#[test]
+fn replace_current_allocates_new_friends_from_the_config_counter() {
+    let (_dir, db) = test_db("counter-replace-current");
     seeded_roster(
         &db,
         "usr_self",
         vec![
-            current_entry("usr_a", "Alice", Some("Known"), 1),
-            current_entry("usr_old", "Old Friend", Some("Known"), 97),
+            current_entry("usr_alice", "Alice", Some("Known"), 1),
+            current_entry("usr_bob", "Bob", Some("Known"), 2),
         ],
     );
+    set_config_friend_number_counter(&db, "usr_self", 50);
 
-    let result =
-        friend_log_current_renumber(&db, "usr_self".into(), &["usr_a".to_string()]).unwrap();
+    friend_log_replace_current(
+        &db,
+        "usr_self".into(),
+        vec![
+            current_entry("usr_alice", "Alice", Some("Known"), 0),
+            current_entry("usr_bob", "Bob", Some("Known"), 0),
+            current_entry("usr_carol", "Carol", Some("Known"), 0),
+        ],
+        FriendLogReplaceOptionsInput::default(),
+    )
+    .unwrap();
 
-    assert_eq!(result.renumbered, 1);
-    assert_eq!(result.appended, 1);
-    assert_eq!(result.changed, 1);
-    assert_eq!(
-        numbers_by_id(&db, "usr_self"),
-        vec![("usr_a".to_string(), 1), ("usr_old".to_string(), 2)]
-    );
+    let rows = friend_log_current_list(&db, "usr_self".into()).unwrap();
+    let carol = rows.iter().find(|row| row.user_id == "usr_carol").unwrap();
+    assert_eq!(carol.friend_number, 51);
+    assert_eq!(config_friend_number_counter(&db, "usr_self"), 51);
+}
+
+#[test]
+fn realtime_batch_allocates_new_friends_from_the_owner_config_counter() {
+    let (_dir, db) = test_db("counter-realtime-batch");
+    set_config_friend_number_counter(&db, "usr_self", 70);
+    let batch = vrcx_0_contracts::realtime::RealtimePersistenceBatch {
+        friend_log_upserts: vec![FriendLogUpsert {
+            target_user_id: "usr_new".into(),
+            display_name: "New".into(),
+            trust_level: "Visitor".into(),
+            friend_number: 0,
+            created_at: "2026-06-01T00:00:00Z".into(),
+            avatar_url: String::new(),
+            profile_json: None,
+            force_history: false,
+        }],
+        ..Default::default()
+    };
+
+    crate::realtime::write_realtime_batch(&db, &OwnerId::new("usr_self"), &batch).unwrap();
+
+    let rows = friend_log_current_list(&db, "usr_self".into()).unwrap();
+    assert_eq!(rows[0].friend_number, 71);
+    assert_eq!(config_friend_number_counter(&db, "usr_self"), 71);
 }

@@ -2598,7 +2598,9 @@
             "bulk_selected": "已选 {count} 项",
             "friend_number_toggle": "切换好友序号模式",
             "friend_number_label_official": "官方序号",
-            "friend_number_label_remapped": "压缩序号",
+            "friend_number_label_remapped": "重编序号",
+            "friend_number_mode_official": "官方好友序号",
+            "friend_number_mode_remapped": "保持官方顺序，仅把显示编号连续重编为1起",
             "search_scope": "搜索范围"
         },
         "charts": {
@@ -3513,22 +3515,32 @@
                     "keep_up_to_date": "自动更新好友简介",
                     "description": "定期获取好友的公开简介，变化会显示在好友动态中。更新可能延迟，部分变化可能漏记。"
                 },
-                "friend_number_repair": {
+                "friend_number_legacy_restore": {
                     "header": "好友序号",
-                    "label": "按添加好友先后重新编号",
-                    "description": "把当前账号的好友编号改成添加好友的先后顺序（以本应用记录的「成为好友」时间为准；没记录到的好友按 VRChat 返回的好友数组顺序排）。已有编号会变。",
+                    "label": "从老版数据恢复好友序号",
+                    "description": "把当前账号的好友编号恢复成老版 VRCX-DLC 里保存的原始序号（带空号的老号）。需要老版的数据目录还在。不会删除任何好友，也不会改其它资料。",
                     "target_account": "作用账号：{account}",
                     "focus_account_hint": "先聚焦一个账号。",
                     "no_account_hint": "请先登录一个账号。",
-                    "button": "重新编号",
-                    "running": "正在重新编号…",
-                    "confirm_title": "按添加好友先后重新编号？",
-                    "confirm_description": "「{account}」的好友编号会按添加好友的先后重排，已有的编号会变。不会删除任何好友。",
-                    "success": "共 {total} 位好友，调整了 {changed} 位。",
-                    "refresh_hint": "编号已重排，好友列表刷新后显示。",
-                    "failed": "重新编号失败：{error}",
-                    "failed_unknown": "未知错误",
-                    "unavailable": "当前版本还不支持重新编号。"
+                    "check_button": "检查可恢复项",
+                    "checking": "正在检查…",
+                    "restore_button": "恢复",
+                    "restoring": "正在恢复…",
+                    "preview_to_change": "可恢复 {value} 位",
+                    "preview_unchanged": "已是原号 {value} 位",
+                    "preview_target_only": "导入后新加的好友 {value} 位（会保留）",
+                    "preview_legacy_only": "老库里已不是好友 {value} 位（不会恢复）",
+                    "preview_conflicts": "冲突 {value} 位",
+                    "preview_unavailable": "无法恢复：{reason}",
+                    "preview_unavailable_unknown": "老版数据不可用。",
+                    "confirm_title": "从老版数据恢复好友序号？",
+                    "confirm_description": "「{account}」的好友编号会恢复成老版 VRCX-DLC 里保存的原始序号。会先自动备份数据库；只能对当前聚焦账号执行。不会删除任何好友。",
+                    "success": "共 {total} 位好友，恢复了 {changed} 位，保留 {keptTargetOnly} 位新好友，重新分配 {reassigned} 位。",
+                    "backup_path": "备份：{path}",
+                    "refresh_hint": "编号已恢复，好友列表刷新后显示。",
+                    "check_failed": "检查失败：{error}",
+                    "failed": "恢复失败：{error}",
+                    "failed_unknown": "未知错误"
                 },
                 "hidden_feed": {
                     "header": "在动态中隐藏的好友",
@@ -5531,7 +5543,6 @@
                 "trust_level": "信誉等级",
                 "age_verified": "已通过年龄验证",
                 "platform": "最近使用的平台",
-                "friend_number": "好友添加顺序编号",
                 "economy_creator": "创作者",
                 "economy_creator_hint": "在 VRChat Marketplace 出售内容"
             },

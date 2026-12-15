@@ -14,6 +14,17 @@ impl DesktopRuntimeHostState {
         self.runtime.secondary_realtime_handle()
     }
 
+    /// 好友序号被恢复后刷新当前活跃账号（主通道）与聚焦副账号（第二通道）
+    /// 的名册投影；不影响「官方 / 重编」显示开关。
+    pub fn refresh_friend_number_projections(&self, owner_user_id: &str) {
+        self.runtime
+            .realtime_runtime()
+            .refresh_persisted_friend_numbers(owner_user_id);
+        if let Some(secondary) = self.secondary_realtime_handle() {
+            secondary.refresh_friend_numbers(owner_user_id);
+        }
+    }
+
     pub fn account_realtime_settings(
         &self,
         owner_user_id: &str,

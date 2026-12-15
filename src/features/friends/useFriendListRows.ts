@@ -3,18 +3,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMergedFriendRoster } from '@/components/accounts/useMergedFriendRoster';
 import { useMultiAccountUi } from '@/components/accounts/useMultiAccountMode';
 import { buildFavoriteIdSet } from '@/domain/favorites/favoriteIdSet';
-import { createRemappedFriendNumbers } from '@/domain/friends/friendNumberRemap';
 import { applyFactDerivedFields } from '@/domain/friends/friendRosterFacts';
 import {
     useFriendStatsById,
     useFriendStatsHydration
 } from '@/lib/useFriendStats';
 import { useKnownUserFacts } from '@/lib/useKnownUser';
+import { useFriendNumberRemap } from '@/lib/useRemappedFriendNumbers';
 import { commands, type ProfileBioOutput } from '@/platform/tauri/bindings';
 import memoPersistenceRepository from '@/repositories/memoPersistenceRepository';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useFavoriteStore } from '@/state/favoriteStore';
-import { useFriendNumberRemapStore } from '@/state/friendNumberRemapStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSessionStore } from '@/state/sessionStore';
@@ -87,6 +86,12 @@ export function useFriendListRows({
     );
     const notesOwnerUserId =
         (multiAccountUi ? scopeFocusedUserId : null) || currentUserId;
+    // 「重编序号」开关与映射都按**当前视角账号**（名册归属者）取：
+    // 聚焦副号时看的是它自己的名册，开关也必须是它自己的（按账号存的那个键）。
+    const friendNumberOwnerUserId =
+        roster.scope === 'focused' ? scopeFocusedUserId : rosterUserId;
+    const { enabled: friendNumberRemap, remappedFriendNumbers } =
+        useFriendNumberRemap(friendNumberOwnerUserId, roster.friendsById);
     const remoteFavoriteFriendIds = useFavoriteStore(
         (state) => state.favoriteFriendIds
     );
@@ -106,16 +111,6 @@ export function useFriendListRows({
         () => buildFavoriteIdSet(remoteFavoriteFriendIds, localFriendFavorites),
         [localFriendFavorites, remoteFavoriteFriendIds]
     );
-    // 好友序号重编排：按账号加载持久化开关（默认关闭）。
-    const friendNumberRemap = useFriendNumberRemapStore(
-        (state) => state.friendNumberRemap
-    );
-    const loadFriendNumberRemap = useFriendNumberRemapStore(
-        (state) => state.loadFriendNumberRemap
-    );
-    useEffect(() => {
-        loadFriendNumberRemap(currentUserId);
-    }, [currentUserId, loadFriendNumberRemap]);
     const factsById = useKnownUserFacts(orderedFriendIds);
     // 好友统计（加入次数 / 同玩时长 / 最后见到 / 共同好友）只有活跃账号这一份：
     // 聚焦非活跃账号时不水合、不展示，避免把另一个账号的数字挂到当前行上。
@@ -151,12 +146,6 @@ export function useFriendListRows({
                 })
                 .filter(isPresent),
         [friendsById, orderedFriendIds, factsById, profileBioById, statsById]
-    );
-    // 压缩序号映射：按官方好友号顺序分配 1..N，纯显示层，不写回好友数据。
-    const remappedFriendNumbers = useMemo(
-        () =>
-            friendNumberRemap ? createRemappedFriendNumbers(rosterRows) : null,
-        [friendNumberRemap, rosterRows]
     );
     const filteredRows = useMemo(() => {
         return filterFriendListRows({
@@ -248,6 +237,7 @@ export function useFriendListRows({
         filteredRows,
         friendDetail,
         friendLoadStatus,
+        friendNumberOwnerUserId,
         friendNumberRemap,
         friendsById,
         isFavoritesLoaded,

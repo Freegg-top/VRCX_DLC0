@@ -1,6 +1,6 @@
 [package]
 name = "vrcx-0"
-version = "2.39.1"
+version = "2.39.2"
 edition = "2021"
 license.workspace = true
 description = "VRCX_DLC0 desktop shell"

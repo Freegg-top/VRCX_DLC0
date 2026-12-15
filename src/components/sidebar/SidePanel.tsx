@@ -12,6 +12,7 @@ import { getNavIconComponent } from '@/components/layout/navIconRegistry';
 import { cn } from '@/lib/utils';
 import configRepository from '@/repositories/configRepository';
 import { refreshFriendAndFavoriteSnapshots } from '@/services/backgroundMaintenanceService';
+import { loadSidebarSortMethods } from '@/services/sidebarSortMethodService';
 import {
     hydrateSidebarTabLayout,
     saveSidebarTabLayout
@@ -55,10 +56,7 @@ import { SidePanelCustomTabsDialog } from './side-panel/SidePanelCustomTabsDialo
 import { SidePanelFavoriteGroupOrderDialog } from './side-panel/SidePanelFavoriteGroupOrderDialog';
 import { SidePanelSelfHeader } from './side-panel/SidePanelSelfHeader';
 import { SidePanelSettingsPopover } from './side-panel/SidePanelSettingsPopover';
-import type {
-    SidePanelPreferences,
-    SidePanelSortMethod
-} from './side-panel/sidePanelTypes';
+import type { SidePanelPreferences } from './side-panel/sidePanelTypes';
 import { useSidePanelActiveTab } from './side-panel/useSidePanelActiveTab';
 import { useSidePanelSettingsState } from './useSidePanelSettingsState';
 import { useSidePanelTabData } from './useSidePanelTabData';
@@ -71,9 +69,9 @@ const defaultPrefs: SidePanelPreferences = {
     isSameInstanceAboveFavorites: false,
     isSidebarDivideByFriendGroup: false,
     sidebarCompactRows: false,
-    sidebarSortMethod1: 'Sort by Status',
-    sidebarSortMethod2: 'Sort Alphabetically',
-    sidebarSortMethod3: '',
+    sidebarSortMethod1: 'Sort Private to Bottom',
+    sidebarSortMethod2: 'Sort by Time in Instance',
+    sidebarSortMethod3: 'Sort by Last Active',
     sidebarFavoriteGroups: [],
     sidebarFavoriteGroupOrder: []
 };
@@ -104,22 +102,6 @@ function parseConfigArray(value: unknown): string[] {
             : [];
     } catch {
         return [];
-    }
-}
-
-function toSidePanelSortMethod(value: string): SidePanelSortMethod {
-    switch (value) {
-        case 'Sort Alphabetically':
-        case 'Sort Private to Bottom':
-        case 'Sort by Status':
-        case 'Sort by Last Active':
-        case 'Sort by Last Seen':
-        case 'Sort by Time in Instance':
-        case 'Sort by Location':
-        case 'None':
-            return value;
-        default:
-            return '';
     }
 }
 
@@ -171,18 +153,7 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                     'sidebarCompactRows',
                     defaultPrefs.sidebarCompactRows
                 ),
-                configRepository.getString(
-                    'sidebarSortMethod1',
-                    defaultPrefs.sidebarSortMethod1
-                ),
-                configRepository.getString(
-                    'sidebarSortMethod2',
-                    defaultPrefs.sidebarSortMethod2
-                ),
-                configRepository.getString(
-                    'sidebarSortMethod3',
-                    defaultPrefs.sidebarSortMethod3
-                ),
+                loadSidebarSortMethods(),
                 configRepository.getString('sidebarFavoriteGroups', '[]'),
                 configRepository.getString('sidebarFavoriteGroupOrder', '[]')
             ])
@@ -193,9 +164,7 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                         isSameInstanceAboveFavorites,
                         isSidebarDivideByFriendGroup,
                         sidebarCompactRows,
-                        sidebarSortMethod1,
-                        sidebarSortMethod2,
-                        sidebarSortMethod3,
+                        sidebarSortMethods,
                         sidebarFavoriteGroups,
                         sidebarFavoriteGroupOrder
                     ]) => {
@@ -216,15 +185,9 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                                 isSidebarDivideByFriendGroup
                             ),
                             sidebarCompactRows: Boolean(sidebarCompactRows),
-                            sidebarSortMethod1: toSidePanelSortMethod(
-                                sidebarSortMethod1 || ''
-                            ),
-                            sidebarSortMethod2: toSidePanelSortMethod(
-                                sidebarSortMethod2 || ''
-                            ),
-                            sidebarSortMethod3: toSidePanelSortMethod(
-                                sidebarSortMethod3 || ''
-                            ),
+                            sidebarSortMethod1: sidebarSortMethods[0],
+                            sidebarSortMethod2: sidebarSortMethods[1],
+                            sidebarSortMethod3: sidebarSortMethods[2],
                             sidebarFavoriteGroups: parseConfigArray(
                                 sidebarFavoriteGroups
                             ),

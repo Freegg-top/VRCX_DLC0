@@ -58,7 +58,7 @@ import { groupInviteAutoDeclineOptions } from '../../settingsOptions';
 import { useSettingsPageSection } from '../../SettingsPageStateContext';
 import { Field } from '../SettingsField';
 import { SettingsTabContent } from '../SettingsViewParts';
-import { FriendNumberRepairField } from './FriendNumberRepairField';
+import { FriendNumberLegacyRestoreField } from './FriendNumberLegacyRestoreField';
 import { MutualFriendsSyncIntervalField } from './MutualFriendsSyncIntervalField';
 import { SettingsAccountsCard } from './SettingsAccountsCard';
 
@@ -307,9 +307,11 @@ export function SettingsSocialTab() {
             </SettingsCard>
             <SettingsCard
                 cardId="social.friend-numbers"
-                title={t('view.settings.social.friend_number_repair.header')}
+                title={t(
+                    'view.settings.social.friend_number_legacy_restore.header'
+                )}
             >
-                <FriendNumberRepairField />
+                <FriendNumberLegacyRestoreField />
             </SettingsCard>
             <SettingsCard
                 cardId="social.friend-bios"

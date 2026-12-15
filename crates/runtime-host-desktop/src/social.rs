@@ -264,42 +264,76 @@ impl DesktopSocialRuntime {
         Ok(result?)
     }
 
-    /// 按 VRChat 官方好友序（`currentUser.friends` 的顺序）重编某个账号的好友序号。
+    /// 解析老库序号恢复的目标账号。
     ///
-    /// 动作身份：`actingUserId` 指向另一个已保存账号时用该账号的隔离客户端取
-    /// `currentUser`，否则走主会话。只动目标账号自己的名册表。拿不到完整的官方
-    /// 好友序整体报错，不做部分重编。
-    pub async fn friend_numbers_repair(
+    /// 空 / 与活跃账号相同走主会话；其他账号必须是已保存凭据（`acting.endpoint`
+    /// 校验）——聚合态没有归属账号时直接拒绝。
+    fn resolve_friend_number_restore_owner(
+        &self,
+        acting_user_id: Option<&vrcx_0_core::OwnerId>,
+    ) -> Result<vrcx_0_core::OwnerId> {
+        let scope = self.auth_scope.snapshot();
+        let acting = acting_user_id.map(|owner| owner.as_str()).unwrap_or("");
+        let owner =
+            vrcx_0_application_realtime::resolve_repair_owner(&scope.current_user_id, acting)?;
+        if owner.as_str() != scope.current_user_id.trim() {
+            let _ = self.acting.endpoint(&owner)?;
+        }
+        Ok(owner)
+    }
+
+    /// 预览「从老版 VRCX 数据库恢复原始好友序号」：只读本地目标库与老库。
+    pub fn friend_numbers_legacy_restore_preview(
         &self,
         acting_user_id: Option<vrcx_0_core::OwnerId>,
-    ) -> Result<vrcx_0_application_realtime::FriendNumberRepairOutput> {
-        let command = "app__friend_numbers_repair";
+    ) -> Result<vrcx_0_application_realtime::FriendNumberLegacyRestorePreview> {
+        let owner = self.resolve_friend_number_restore_owner(acting_user_id.as_ref())?;
+        let deps = self.authenticated.social_baseline_deps();
+        Ok(
+            vrcx_0_application_realtime::preview_legacy_friend_number_restore(
+                &deps,
+                owner.as_str(),
+            )?,
+        )
+    }
+
+    /// 应用「从老版 VRCX 数据库恢复原始好友序号」：先备份目标库，再在单个
+    /// 写事务里只改匹配行的 `friend_number` 并推进只增不减的计数器。
+    pub fn friend_numbers_legacy_restore_apply(
+        &self,
+        acting_user_id: Option<vrcx_0_core::OwnerId>,
+    ) -> Result<vrcx_0_application_realtime::FriendNumberLegacyRestoreResult> {
+        let command = "app__friend_numbers_legacy_restore_apply";
         self.diagnostics.record_command(
             command,
             RuntimeOperationStatus::Running,
-            "Friend number repair started.",
+            "Friend number legacy restore started.",
         );
-        let result = self.repair_friend_numbers(acting_user_id).await;
+        let result =
+            (|| -> Result<vrcx_0_application_realtime::FriendNumberLegacyRestoreResult> {
+                let owner = self.resolve_friend_number_restore_owner(acting_user_id.as_ref())?;
+                let deps = self.authenticated.social_baseline_deps();
+                Ok(vrcx_0_application_realtime::restore_legacy_friend_numbers(
+                    &deps,
+                    owner.as_str(),
+                )?)
+            })();
         match &result {
             Ok(output) => {
                 self.diagnostics.record_command(
                     command,
                     RuntimeOperationStatus::Ok,
                     format!(
-                        "total={} renumbered={} appended={} changed={} ordered={}",
-                        output.total,
-                        output.renumbered,
-                        output.appended,
-                        output.changed,
-                        output.ordered_count
+                        "total={} changed={} keptTargetOnly={} reassigned={}",
+                        output.total, output.changed, output.kept_target_only, output.reassigned
                     ),
                 );
                 self.sync.record(
                     "friends",
                     RuntimeOperationStatus::Ready,
                     format!(
-                        "Friend numbers repaired: {} changed, {} appended.",
-                        output.changed, output.appended
+                        "Friend numbers restored from legacy database: {} changed, {} reassigned.",
+                        output.changed, output.reassigned
                     ),
                     0,
                 );
@@ -313,63 +347,7 @@ impl DesktopSocialRuntime {
                 self.sync.record_failure("friends", error.to_string());
             }
         }
-        Ok(result?)
-    }
-
-    async fn repair_friend_numbers(
-        &self,
-        acting_user_id: Option<vrcx_0_core::OwnerId>,
-    ) -> Result<vrcx_0_application_realtime::FriendNumberRepairOutput> {
-        let scope = self.auth_scope.snapshot();
-        let acting = match self.acting_identity(acting_user_id.as_ref()) {
-            Some(owner) => {
-                let endpoint = self.acting.endpoint(owner)?;
-                let client = Arc::clone(&self.acting);
-                let send_owner = owner.clone();
-                let send: BaselineActingSend = Arc::new(
-                    move |request: vrcx_0_contracts::vrchat_api::VrchatRequest,
-                          scope: vrcx_0_contracts::vrchat_api::VrchatScope|
-                          -> std::pin::Pin<
-                        Box<
-                            dyn std::future::Future<
-                                    Output = vrcx_0_application_core::Result<
-                                        vrcx_0_contracts::vrchat_api::VrchatResponse,
-                                    >,
-                                > + Send,
-                        >,
-                    > {
-                        let client = Arc::clone(&client);
-                        let owner = send_owner.clone();
-                        Box::pin(async move { client.send(&owner, request, scope).await })
-                    },
-                );
-                Some((owner.clone(), endpoint, send))
-            }
-            None => None,
-        };
-        let (owner, endpoint, send) = match acting {
-            Some((owner, endpoint, send)) => (owner, endpoint, Some(send)),
-            // 主会话：用当前会话的账号与端点（与好友名册基线一致）。
-            None => (
-                vrcx_0_core::OwnerId::new(scope.current_user_id.clone()),
-                scope.endpoint.clone(),
-                None,
-            ),
-        };
-        if owner.is_empty() {
-            return Err(vrcx_0_application_core::Error::Custom(
-                "Friend number repair requires an authenticated account.".into(),
-            )
-            .into());
-        }
-        vrcx_0_application_realtime::repair_friend_numbers(
-            &self.authenticated.social_baseline_deps(),
-            owner.as_str(),
-            &endpoint,
-            send,
-        )
-        .await
-        .map_err(Into::into)
+        result
     }
 
     pub async fn friend_roster_baseline(

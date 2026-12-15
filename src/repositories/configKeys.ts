@@ -48,9 +48,15 @@ export const ConfigKeys = defineConfigKeys({
     isSidebarDivideByFriendGroup: { type: 'bool', default: false },
     sidebarCompactRows: { type: 'bool', default: false },
     rightSidebarOpen: { type: 'bool', default: true },
-    sidebarSortMethod1: { type: 'string', default: 'Sort by Status' },
-    sidebarSortMethod2: { type: 'string', default: 'Sort Alphabetically' },
-    sidebarSortMethod3: { type: 'string', default: '' },
+    // 排序链默认值 = 老版 appearance.js:80-83 的默认链。新装用户与「没有任何
+    // 排序配置」时用它；已落库的新键不受影响，老链的继承见
+    // services/sidebarSortMethodService.ts。
+    sidebarSortMethod1: { type: 'string', default: 'Sort Private to Bottom' },
+    sidebarSortMethod2: {
+        type: 'string',
+        default: 'Sort by Time in Instance'
+    },
+    sidebarSortMethod3: { type: 'string', default: 'Sort by Last Active' },
     sidebarFavoriteGroupOrder: { type: 'string', default: null },
     sidebarTabLayout: { type: 'string', default: null },
 
