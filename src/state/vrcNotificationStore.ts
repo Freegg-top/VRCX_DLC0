@@ -472,6 +472,32 @@ export function selectCanMarkAllSeen(
 }
 
 /**
+ * 「全部已读」入口的**可见性**口径：只认真正还有未读的行。
+ *
+ * 与 `selectCanMarkAllSeen` 的差别：
+ * - 不看 `recentDismissibleCount`（最近可忽略的行早已读过），否则导航栏会常驻一颗
+ *   点了也没变化的按钮；
+ * - 不看 `markAllSeenProgress`：进行中的转圈由调用方自己的 pending 状态负责，
+ *   这样按钮不会在「开始收集行」之前就消失。
+ */
+export function selectHasUnreadToMark(
+    state: Pick<
+        VrcNotificationStore,
+        | 'unseenCount'
+        | 'unreadInviteCount'
+        | 'viewScope'
+        | 'backendUnreadByOwner'
+        | 'backendUnreadTotal'
+    >
+): boolean {
+    return (
+        state.unseenCount > 0 ||
+        state.unreadInviteCount > 0 ||
+        selectBackendUnreadCount(state) > 0
+    );
+}
+
+/**
  * 当前视图范围内的后端未读数：合流 = 全部账号合计；聚焦 / 单账号 = 该账号自己。
  *
  * 范围必须与「全部已读」实际标记的范围一致（聚合态跨全部账号，聚焦态只标聚焦账号），

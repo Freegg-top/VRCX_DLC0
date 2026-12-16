@@ -18,7 +18,8 @@ export function SidebarUserRowContent({
     avatarFrame,
     displayName,
     nameStyle,
-    subline
+    subline,
+    trailing
 }: {
     compact?: boolean;
     imageUrl?: string;
@@ -27,6 +28,8 @@ export function SidebarUserRowContent({
     displayName: ReactNode;
     nameStyle?: CSSProperties;
     subline?: ReactNode;
+    /** 名称行尾的附加内容（如房间人数）；缺省时名称行结构保持原样。 */
+    trailing?: ReactNode;
 }) {
     return (
         <>
@@ -37,15 +40,33 @@ export function SidebarUserRowContent({
                 frame={avatarFrame}
             />
             <span className="min-w-0 flex-1 overflow-hidden">
-                <span
-                    className={cn(
-                        'block truncate font-medium',
-                        compact ? 'text-[13px] leading-[18px]' : 'leading-5'
-                    )}
-                    style={nameStyle}
-                >
-                    {displayName}
-                </span>
+                {trailing ? (
+                    // 名称与尾标同行：名称仍可截断，尾标不参与压缩。
+                    <span className="flex min-w-0 items-center gap-1">
+                        <span
+                            className={cn(
+                                'min-w-0 flex-1 truncate font-medium',
+                                compact
+                                    ? 'text-[13px] leading-[18px]'
+                                    : 'leading-5'
+                            )}
+                            style={nameStyle}
+                        >
+                            {displayName}
+                        </span>
+                        {trailing}
+                    </span>
+                ) : (
+                    <span
+                        className={cn(
+                            'block truncate font-medium',
+                            compact ? 'text-[13px] leading-[18px]' : 'leading-5'
+                        )}
+                        style={nameStyle}
+                    >
+                        {displayName}
+                    </span>
+                )}
                 {subline ? (
                     <span
                         className={cn(

@@ -79,11 +79,12 @@ use vrcx_0_application_core::{
     ConfigStore, Error, FileCache, Result, RuntimeEventBus, TaskSpawnOutcome, TaskSupervisor,
 };
 use vrcx_0_application_realtime::{
-    resolve_secondary_avatar_feed_entry, FriendIconChange, FriendProjection, FriendProjectionPatch,
-    FriendWake, InstanceDwellRegistry, RealtimeFeedProjection, RealtimeFeedUpsert,
-    RealtimeFriendOutput, RealtimeMessageSink, RealtimeNotificationOutput, RealtimeSessionContext,
-    RealtimeTransportTermination, RealtimeWsMessagePayload, RealtimeWsStatus,
-    SecondaryPresenceSnapshot, SecondaryRealtimeChannel, SecondaryRosterEntry,
+    resolve_secondary_avatar_feed_entry, self_profile_bio_observation, FriendIconChange,
+    FriendProjection, FriendProjectionPatch, FriendWake, InstanceDwellRegistry,
+    RealtimeFeedProjection, RealtimeFeedUpsert, RealtimeFriendOutput, RealtimeMessageSink,
+    RealtimeNotificationOutput, RealtimeSessionContext, RealtimeTransportTermination,
+    RealtimeWsMessagePayload, RealtimeWsStatus, SecondaryPresenceSnapshot,
+    SecondaryRealtimeChannel, SecondaryRosterEntry,
 };
 use vrcx_0_contracts::account::{AccountRealtimeSettings, AccountSyncStatus};
 use vrcx_0_contracts::feed_live::FeedLiveEntry;
@@ -1721,6 +1722,22 @@ impl SecondaryRealtimeRuntime {
                 "secondary realtime self profile fetch returned a different user"
             );
             return;
+        }
+        // 自身 bio 变更历史：与主通道 `append_self_profile_observations` 同口径，
+        // 记到该账号自己的 `{prefix}_self_profile_log`（owner = 本通道账号）。
+        if let Some(observation) = self_profile_bio_observation(&profile, &Utc::now().to_rfc3339())
+        {
+            let batch = RealtimePersistenceBatch {
+                self_profile_observations: vec![observation],
+                ..RealtimePersistenceBatch::default()
+            };
+            if let Err(error) = self.store.write_batch(&owner_user_id, &batch) {
+                tracing::warn!(
+                    user_id = %user_id,
+                    error = %error,
+                    "secondary realtime self profile bio persistence failed"
+                );
+            }
         }
         let snapshot = {
             let channel = context

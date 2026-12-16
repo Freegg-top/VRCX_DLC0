@@ -16,6 +16,10 @@ vi.mock('@/components/economy/useEconomyBalance', () => ({
     useEconomyBalance: () => ({ data: 2450, refetch: vi.fn() })
 }));
 
+vi.mock('@/repositories/selfProfileRepository', () => ({
+    default: { getSelfProfileBioHistory: vi.fn().mockResolvedValue([]) }
+}));
+
 import { useAssistantChatStore } from '@/state/assistantChatStore';
 
 import { EntityDialogTabs } from '../../EntityDialogScaffold';
@@ -429,7 +433,7 @@ describe('UserDialogInfoTab layout', () => {
         );
     }
 
-    function renderInfoTab() {
+    function renderInfoTab(bioHistoryUserId?: string) {
         return render(
             <EntityDialogTabs
                 value="info"
@@ -451,6 +455,11 @@ describe('UserDialogInfoTab layout', () => {
                         hideUserMemos: false
                     }}
                     bioSection={{ profile: { id: 'usr_test', bio: 'hello' } }}
+                    bioHistorySection={
+                        bioHistoryUserId
+                            ? { userId: bioHistoryUserId }
+                            : undefined
+                    }
                     profileInfoSection={{
                         isCurrentUser: false,
                         isFriend: false,
@@ -502,6 +511,25 @@ describe('UserDialogInfoTab layout', () => {
         expect(cardTitles(sideColumn)).toEqual([
             'dialog.user.info.vrcx_info',
             'dialog.user.info.header'
+        ]);
+    });
+
+    it('puts the bio history card directly below the bio', () => {
+        const { container } = renderInfoTab('usr_self');
+
+        const grid = container.querySelector('.grid');
+        expect(grid).not.toBeNull();
+        const [mainColumn] = [
+            ...(grid as HTMLElement).children
+        ] as HTMLElement[];
+
+        // 主列：简介变更历史紧跟简介卡片，排在备注卡片之前。
+        expect(cardTitles(mainColumn)).toEqual([
+            'dialog.user.info.current_instance',
+            'dialog.user.info.bio',
+            'dialog.user.info.bio_history_title',
+            'dialog.user.info.note',
+            'dialog.user.info.memo'
         ]);
     });
 });

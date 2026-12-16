@@ -149,6 +149,8 @@ export function WorldDialogContentWorkflow({
     const worldDialogShortName = isInstanceLocation
         ? parseLocation(normalizedWorldId).shortName
         : '';
+    // 从实例链接进入时，点进来的那间房在房间列表里永远置顶。
+    const pinnedInstanceLocation = isInstanceLocation ? normalizedWorldId : '';
     const isHomeWorld =
         normalizeString(currentHomeLocation) === normalizeString(world?.id);
     const canUpdateHome = Boolean(currentUserId && world?.id);
@@ -363,6 +365,7 @@ export function WorldDialogContentWorkflow({
                 permissions={{
                     isInstanceLocation,
                     worldDialogShortName,
+                    pinnedInstanceLocation,
                     isHomeWorld,
                     isGameRunning,
                     canUpdateHome,

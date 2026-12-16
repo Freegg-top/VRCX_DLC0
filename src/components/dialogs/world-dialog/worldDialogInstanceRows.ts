@@ -71,6 +71,7 @@ type BuildWorldDialogDisplayInstanceRowsInput = {
     instanceRows: EntityRecord[];
     isInstanceLocation: boolean;
     normalizedWorldId: string;
+    pinnedInstanceLocation?: string;
     viewer: WorldDialogInstanceViewer;
     world: Pick<WorldProfileRecord, 'id' | 'capacity'>;
     worldDialogShortName?: string;
@@ -168,6 +169,7 @@ export function buildWorldDialogDisplayInstanceRows({
     instanceRows,
     isInstanceLocation,
     normalizedWorldId,
+    pinnedInstanceLocation = '',
     viewer,
     world,
     worldDialogShortName
@@ -190,6 +192,29 @@ export function buildWorldDialogDisplayInstanceRows({
     const parsedCurrentInstanceLocation = isInstanceLocation
         ? parseLocation(normalizedWorldId)
         : null;
+    // 从实例链接点进来的那个房间：按 worldId + instanceId 归一比对，
+    // 这样 tag 形态（shortName / 启动链接）不同也能认出同一间房。
+    const parsedPinnedLocation = pinnedInstanceLocation
+        ? parseLocation(pinnedInstanceLocation)
+        : null;
+    const pinnedWorldId = parsedPinnedLocation?.worldId ?? '';
+    const pinnedInstanceId = parsedPinnedLocation?.instanceId ?? '';
+    const isPinnedInstance = (instance: WorldDialogInstanceRow) => {
+        if (!pinnedWorldId || !pinnedInstanceId) {
+            return false;
+        }
+        const parsedRowLocation = parseLocation(
+            firstText(
+                resolveLaunchLocation(world, instance),
+                instance.location,
+                instance.tag
+            )
+        );
+        return Boolean(
+            parsedRowLocation.worldId === pinnedWorldId &&
+            parsedRowLocation.instanceId === pinnedInstanceId
+        );
+    };
     const emptyInstanceDetails: CurrentInstanceDetails = {
         location: '',
         instance: null,
@@ -486,6 +511,7 @@ export function buildWorldDialogDisplayInstanceRows({
         .map((instance, index) => ({
             instance,
             index,
+            pinned: isPinnedInstance(instance),
             friends: friendCount(instance),
             blocked: isBlocked(instance),
             language: languageMatch(instance),
@@ -493,6 +519,8 @@ export function buildWorldDialogDisplayInstanceRows({
         }))
         .sort(
             (left, right) =>
+                // 点进来的房间永远排第一，排在「自己所在房间」之前。
+                Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)) ||
                 Number(Boolean(right.instance.isCurrentInstance)) -
                     Number(Boolean(left.instance.isCurrentInstance)) ||
                 right.friends - left.friends ||

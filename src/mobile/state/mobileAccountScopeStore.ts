@@ -191,7 +191,8 @@ export function buildMobileRosterSlice(
             rowsById[userId] = {
                 userId,
                 displayName: userId,
-                avatarUrl: ''
+                avatarUrl: '',
+                friendNumber: 0
             };
         }
     }

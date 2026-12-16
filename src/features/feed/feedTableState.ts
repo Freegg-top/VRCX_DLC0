@@ -25,9 +25,15 @@ const FEED_DATA_COLUMN_IDS = [
     'owner'
 ];
 
-/** 来源列（账号归属）：28px 固定、不可调、不可排序，钉在 expander 之后。 */
+/**
+ * 来源列（账号归属）宽度：固定、不可调、不可排序，钉在 expander 之后。
+ *
+ * 单账号一枚 14px 纹章时 28px 足够，但跨账号归并的行要并排两枚
+ * （14 + 2 + 14 = 30px）；单元格按内边距盒裁切，28px 会把外侧两枚纹章的
+ * 描边各裁掉 1px，所以取两枚的宽度加余量。
+ */
 export const FEED_OWNER_COLUMN_ID = 'owner';
-export const FEED_OWNER_COLUMN_WIDTH = 28;
+export const FEED_OWNER_COLUMN_WIDTH = 34;
 
 /**
  * 来源列可见性三态：

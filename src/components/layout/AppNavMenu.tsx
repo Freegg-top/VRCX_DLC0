@@ -290,11 +290,18 @@ function useAppNavNotifications({
     }, [activeIndex]);
 
     async function markAllRead() {
-        await markAllNotificationsSeenWithFeedback(
+        const outcome = await markAllNotificationsSeenWithFeedback(
             t(
                 'component.app_nav_menu.toast.failed_to_mark_notifications_as_seen'
             )
         );
+        // 部分失败 / 整体失败已由 service 自己弹提示，只有全成功才报「已读」。
+        if (outcome === 'success') {
+            toast.add({
+                type: 'success',
+                title: t('nav_menu.mark_all_read_success')
+            });
+        }
         removeShellMenuNotify('notification');
     }
 

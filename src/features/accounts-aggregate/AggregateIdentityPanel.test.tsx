@@ -108,7 +108,7 @@ describe('AggregateIdentityPanel', () => {
         useMultiAccountStore.getState().resetMultiAccountSettings();
         useAccountScopeStore.getState().restoreMergedView();
         useAggregateIdentityPanelStore.getState().setOpen(false);
-        // 字符流冻结：断言可复现。
+        // 聚合动效冻结：断言可复现。
         usePreferencesStore.setState({ reducedMotionAndBlur: true });
     });
 
@@ -130,7 +130,7 @@ describe('AggregateIdentityPanel', () => {
         expect(screen.queryByRole('dialog')).toBeNull();
     });
 
-    it('lists every account as mark + masked stream, never as a real id or name', () => {
+    it('lists every account as mark + real name, with no masking stream', () => {
         seedRegistry([
             record('usr_a', { displayName: 'Alice', username: 'alice' }),
             record('usr_b', { displayName: 'Bob', username: 'bob' })
@@ -146,23 +146,45 @@ describe('AggregateIdentityPanel', () => {
         expect(dialog.textContent).toContain(
             'accounts.aggregate.panel.subtitle'
         );
-        // 每行一枚标识 + 一段字符流。
+        // 每行一枚标识 + 一个真实显示名。
         expect(
             panel.querySelectorAll('[data-account-mark-variant]')
         ).toHaveLength(2);
-        expect(panel.querySelectorAll('[data-aggregate-member]')).toHaveLength(
-            2
+        const rows = panel.querySelectorAll('[data-aggregate-member]');
+        expect(rows).toHaveLength(2);
+        expect(rows[0].textContent).toContain('Alice');
+        expect(rows[1].textContent).toContain('Bob');
+        // 标题下是全部账号的显示名。
+        expect(dialog.textContent).toContain('Alice · Bob');
+        // 变动字符流整体下线。
+        expect(panel.querySelectorAll('[data-aggregate-stream]')).toHaveLength(
+            0
         );
-        expect(
-            panel.querySelectorAll('[data-aggregate-stream]').length
-        ).toBeGreaterThanOrEqual(3);
-        // 真实身份不出现。
+        // 显示名优先于用户名；真实 ID 仍不进 DOM（data 属性只放哈希）。
         const html = document.body.innerHTML;
-        expect(html).not.toContain('Alice');
         expect(html).not.toContain('alice');
+        expect(html).not.toContain('bob');
         expect(html).not.toContain('usr_a');
         expect(html).not.toContain('usr_b');
         expect(container.innerHTML).toBe('');
+    });
+
+    it('falls back to username and then user id when the display name is empty', () => {
+        seedRegistry([
+            record('usr_a', { displayName: '', username: 'alice' }),
+            record('usr_b', { displayName: '', username: '' })
+        ]);
+        useAggregateIdentityPanelStore.getState().setOpen(true);
+
+        render(<AggregateIdentityPanel />);
+        const panel = document.body;
+        const rows = panel.querySelectorAll('[data-aggregate-member]');
+
+        expect(rows[0].textContent).toContain('alice');
+        expect(rows[1].textContent).toContain('usr_b');
+        expect(panel.querySelectorAll('[data-aggregate-stream]')).toHaveLength(
+            0
+        );
     });
 
     it('sums the merged data into the stat cells', () => {

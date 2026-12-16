@@ -502,6 +502,11 @@ impl DesktopRuntimeHostState {
         &self.external_api
     }
 
+    /// 共享的带代理 HTTP 客户端：外部网站 API（如 freegg）复用同一出口。
+    pub fn web_client(&self) -> &Arc<vrcx_0_application_core::WebClient> {
+        self.runtime.web_client()
+    }
+
     /// DLCX 云端观测流 (SSE): 全局单例, 不属于任何 VRChat 账号。
     pub fn dlcx_watch(&self) -> &vrcx_0_application::dlcx_watch::DlcxWatchService {
         &self.dlcx_watch

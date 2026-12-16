@@ -12,6 +12,7 @@ use vrcx_0_contracts::hot_worlds::{HotWorldFriendDetailOutput, HotWorldOutput};
 use vrcx_0_contracts::local_moderation::LocalModerationOutput;
 use vrcx_0_contracts::mutual_graph::MutualGraphSnapshotOutput;
 use vrcx_0_contracts::profile_bio::ProfileBioOutput;
+use vrcx_0_contracts::realtime::SelfProfileBioHistoryRow;
 use vrcx_0_contracts::social_aggregates::{FriendWorldsOutput, FriendWorldsSort};
 use vrcx_0_contracts::watched_users::WatchedUser;
 use vrcx_0_core::OwnerId;
@@ -174,6 +175,19 @@ impl LocalDataStore {
         Ok(vrcx_0_persistence::profile_bio::profile_bio_list(
             self.db.as_ref(),
             &owner_user_id,
+        )?)
+    }
+
+    /// 自身 bio 变更历史（按账号分表，最新在前）。
+    pub fn self_profile_bio_history(
+        &self,
+        owner_user_id: OwnerId,
+        limit: i64,
+    ) -> Result<Vec<SelfProfileBioHistoryRow>> {
+        Ok(vrcx_0_persistence::realtime::self_profile_bio_history(
+            self.db.as_ref(),
+            owner_user_id.as_str(),
+            limit,
         )?)
     }
 

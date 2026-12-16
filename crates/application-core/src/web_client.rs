@@ -28,6 +28,16 @@ pub trait WebClientPort: Send + Sync {
     fn set_cookies(&self, b64: &str) -> Result<()>;
     async fn execute(&self, request: WebExecuteRequest) -> Result<(i32, String)>;
     async fn execute_external(&self, request: ExternalWebExecuteRequest) -> Result<(i32, String)>;
+
+    /// 执行外部请求并带回响应里的 `Set-Cookie` 头值（第三方网站登录会话刷新用）。
+    /// 默认实现退化为普通 `execute_external`，不要求所有传输实现都暴露响应头。
+    async fn execute_external_with_set_cookies(
+        &self,
+        request: ExternalWebExecuteRequest,
+    ) -> Result<(i32, String, Vec<String>)> {
+        let (status, data) = self.execute_external(request).await?;
+        Ok((status, data, Vec::new()))
+    }
     async fn execute_api(&self, input: VrchatRequest, scope: VrchatScope)
         -> Result<VrchatResponse>;
     fn vrchat_config_snapshot(&self, endpoint: &str) -> Option<VrchatResponse>;
@@ -138,6 +148,13 @@ impl WebClient {
         request: ExternalWebExecuteRequest,
     ) -> Result<(i32, String)> {
         self.inner.execute_external(request).await
+    }
+
+    pub async fn execute_external_with_set_cookies(
+        &self,
+        request: ExternalWebExecuteRequest,
+    ) -> Result<(i32, String, Vec<String>)> {
+        self.inner.execute_external_with_set_cookies(request).await
     }
 
     pub async fn execute_api(

@@ -124,7 +124,7 @@ export function useFeedColumns(
                 cell: ({ row }) => <ExpanderCell row={row} />
             },
             {
-                // 来源列：28px 固定、不可调、不可排序；可见性由三态控制（enableHiding: false）。
+                // 来源列：固定宽、不可调、不可排序；可见性由三态控制（enableHiding: false）。
                 id: FEED_OWNER_COLUMN_ID,
                 size: FEED_OWNER_COLUMN_WIDTH,
                 minSize: FEED_OWNER_COLUMN_WIDTH,

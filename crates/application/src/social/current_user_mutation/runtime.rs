@@ -15,6 +15,7 @@ use super::types::{
     VrchatCurrentUserUpdateInput,
 };
 use crate::accounts::{acting_client_unavailable, acting_target, ActingAccountClient};
+use crate::social::ProfileBioStore;
 use vrcx_0_contracts::vrchat_requests::{
     CurrentUserProfileUpdateRequest, CurrentUserUpdateRequest,
 };
@@ -58,6 +59,9 @@ pub struct CurrentUserMutationRuntime {
     /// 动作身份端口（多账号）：`update_user` 的 `actingUserId` 走它。
     /// 缺省为 None，行为与引入动作身份前完全一致。
     acting: Option<Arc<dyn ActingAccountClient>>,
+    /// 自身 bio 观察存储：保存资料后把 bio 记入自身资料变更日志。
+    /// 缺省为 None（测试 / 精简宿主不记录），不影响既有行为。
+    profile_bio: Option<Arc<dyn ProfileBioStore>>,
 }
 
 impl CurrentUserMutationRuntime {
@@ -71,6 +75,7 @@ impl CurrentUserMutationRuntime {
             remote_mutations,
             port,
             acting: None,
+            profile_bio: None,
         }
     }
 
@@ -80,16 +85,40 @@ impl CurrentUserMutationRuntime {
         self
     }
 
+    /// 装配自身 bio 观察存储（生产接线；测试可省略）。
+    pub fn with_profile_bio(mut self, profile_bio: Arc<dyn ProfileBioStore>) -> Self {
+        self.profile_bio = Some(profile_bio);
+        self
+    }
+
     pub async fn update_profile(
         &self,
         input: VrchatCurrentUserProfileUpdateInput,
     ) -> Result<VrchatResponse> {
-        self.execute(
-            "Current-user profile mutation",
-            CurrentUserMutationRequest::Profile(input.params),
-            true,
-        )
-        .await
+        let bio = input.params.bio.clone();
+        let response = self
+            .execute(
+                "Current-user profile mutation",
+                CurrentUserMutationRequest::Profile(input.params),
+                true,
+            )
+            .await?;
+        if (200..300).contains(&response.status) {
+            if let Some(bio) = bio {
+                let owner = OwnerId::new(self.auth_scope.snapshot().current_user_id);
+                if let Some(store) = self.profile_bio.as_ref() {
+                    let observed_at = vrcx_0_core::time::now_iso();
+                    if let Err(error) = store.observe_self_bio(&owner, &bio, &observed_at) {
+                        tracing::warn!(
+                            owner_user_id = owner.as_str(),
+                            error = %error,
+                            "failed to observe the self profile bio"
+                        );
+                    }
+                }
+            }
+        }
+        Ok(response)
     }
 
     pub async fn update_user(&self, input: VrchatCurrentUserUpdateInput) -> Result<VrchatResponse> {

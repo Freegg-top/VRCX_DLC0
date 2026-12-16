@@ -9,11 +9,7 @@ import {
 } from '@/components/accounts/AccountSigil';
 import { AggregateAvatar } from '@/components/accounts/AggregateAvatar';
 import { useAggregateIdentityPanelStore } from '@/components/accounts/aggregateIdentityPanelStore';
-import { AggregateStream } from '@/components/accounts/AggregateStream';
-import {
-    aggregateStreamSeedFromIds,
-    hashAggregateStreamSeed
-} from '@/components/accounts/aggregateStreamFrame';
+import { hashAggregateStreamSeed } from '@/components/accounts/aggregateStreamFrame';
 import { useAccountPresences } from '@/components/accounts/useAccountPresences';
 import { useAccounts } from '@/components/accounts/useAccounts';
 import { useMultiAccountUi } from '@/components/accounts/useMultiAccountMode';
@@ -46,26 +42,30 @@ type AggregateStatCell = {
     action?: { label: string; onClick: () => void };
 };
 
-/** 一行成员的流种子：与聚合卡同一套哈希，不把真实 ID 写进 DOM。 */
-function memberSeed(userId: string): string {
-    return `mem-${hashAggregateStreamSeed(userId).toString(36)}`;
-}
-
 /**
  * 成员行的 DOM 标记键（测试 / 调试用）。
  *
- * 同样只放哈希：面板是「不展示真实 ID」的地方，data 属性也不能把 ID 漏出去。
+ * 只放哈希：面板是合流视图，data 属性不把真实 ID 漏进 DOM。
  */
 export function aggregateMemberKey(userId: string): string {
     return hashAggregateStreamSeed(`member|${userId}`).toString(36);
+}
+
+/** 账号的可见名：显示名 → 用户名 → userId（注册表记录可能只有 ID）。 */
+function accountName(account: {
+    displayName?: string | null;
+    username?: string | null;
+    userId: string;
+}): string {
+    return account.displayName || account.username || account.userId;
 }
 
 /**
  * 「聚合身份」面板：聚合卡头像 / 标题点开的合流视图。
  *
  * 面板只回答三件事：现在合流了哪些身份、它们各自的在场状态、合流后的数据量。
- * 账号一律以「标识 + 变动字符流」出现 —— 不展示显示名 / 用户名 / 真实 ID，
- * 聚合态的匿名感从卡片一直延续到这里。
+ * 账号以「标识 + 真实显示名」出现 —— 合流后要能一眼认出是谁，
+ * 真实 ID 仍不外泄（data 属性只放哈希）。
  */
 export function AggregateIdentityPanel() {
     const { t } = useTranslation();
@@ -93,10 +93,6 @@ export function AggregateIdentityPanel() {
                 (account) => identitiesById[account.userId]?.slot ?? 1
             ),
         [identitiesById, onlineAccounts]
-    );
-    const seed = useMemo(
-        () => aggregateStreamSeedFromIds(accounts.map((a) => a.userId)),
-        [accounts]
     );
     const stats = useMemo(
         () => ({
@@ -173,7 +169,7 @@ export function AggregateIdentityPanel() {
                             })}
                         </DialogDescription>
                         <div className="text-content-primary pt-0.5 text-xs">
-                            <AggregateStream seed={seed} length={16} />
+                            {accounts.map(accountName).join(' · ')}
                         </div>
                     </div>
                 </div>
@@ -224,12 +220,8 @@ export function AggregateIdentityPanel() {
                                 ) : (
                                     <span className="size-4 shrink-0" />
                                 )}
-                                <span className="text-content-primary shrink-0 text-xs">
-                                    <AggregateStream
-                                        seed={memberSeed(account.userId)}
-                                        length={8}
-                                        groupSize={4}
-                                    />
+                                <span className="text-content-primary min-w-0 shrink-0 truncate text-xs">
+                                    {accountName(account)}
                                 </span>
                                 <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
                                     {stateText}

@@ -20,6 +20,24 @@ pub fn ensure_realtime_tables(db: &DatabaseService, user_prefix: &str) -> Result
             )?;
         }
         add_column_if_missing(db, &notification_v1_table, "location", "TEXT")?;
+        // 没有编号的 v1 旧通知（老库里 id 为空的群组身份变更等）：所有已读写入都按 id
+        // 定位，这样的行既没法在通知中心里标记，也没法发给 VRChat ——「全部已读」只能
+        // 跳过它们。不处理的话它们一直是未读，聚合卡片的「未读 N」就永远清不掉，
+        // 这里按账号一次性把它们标成已读（数据保留，只是不再算未读）。
+        db.execute_non_query(
+            &format!(
+                "UPDATE {notification_v1_table} SET seen = 1 WHERE (id IS NULL OR trim(id) = '') AND COALESCE(seen, 0) = 0"
+            ),
+            &Default::default(),
+        )?;
+        // 自身资料日志的旧值是否已知：首次观察记 0，区分「首次见到」与
+        // 「曾经有值、后来清空」。旧库没有这一列，历史行按默认值 1 处理。
+        add_column_if_missing(
+            db,
+            &format!("{user_prefix}_self_profile_log"),
+            "previous_known",
+            "INTEGER NOT NULL DEFAULT 1",
+        )?;
         // 名册头像（多账号合流简行渲染好友头像；温备/实时通道写入，2026-12-09）
         let roster_table = format!("{user_prefix}_friend_log_current");
         add_column_if_missing(db, &roster_table, "avatar_url", "TEXT")?;

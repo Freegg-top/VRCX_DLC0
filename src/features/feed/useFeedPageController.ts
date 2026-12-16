@@ -11,6 +11,7 @@ import {
 } from '@/repositories/feedRepository';
 
 import { useFeedColumns } from './components/FeedColumns';
+import { mergeFeedRowsAcrossOwners } from './feedOwnerMerge';
 import {
     isFeedLastPage,
     resolveFeedPageCount,
@@ -132,7 +133,12 @@ export function useFeedPageController({
     });
     // 行归属由 Rust 侧的 owner_user_id 直接给出：聚焦态只查聚焦账号、
     // 合流态每账号查询后客户端归并，这里不再做客户端过滤。
-    const rows = feedRows.rows;
+    // 合流态的跨账号重复（两个账号都加了这个好友 → 同一件事记了两行）在这一层
+    // 合成一行，来源列画两枚纹章；单账号 / 无重复时原样返回同一个引用。
+    const rows = useMemo(
+        () => mergeFeedRowsAcrossOwners(feedRows.rows),
+        [feedRows.rows]
+    );
     const previousInstancesDialog = useFeedPreviousInstancesDialog();
     const friendActions = useFeedFriendActions();
     const feedTableMeta = useFeedTableMeta({

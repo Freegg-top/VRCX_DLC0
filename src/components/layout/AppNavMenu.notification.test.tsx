@@ -120,6 +120,7 @@ vi.mock('@/state/shellStore', () => ({
 
 vi.mock('@/state/vrcNotificationStore', () => ({
     selectCanMarkAllSeen: () => false,
+    selectHasUnreadToMark: () => false,
     useVrcNotificationStore: mocks.createStoreMock({
         unseenCount: 0,
         markAllSeenProgress: null

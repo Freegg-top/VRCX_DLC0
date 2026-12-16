@@ -17,6 +17,7 @@ import {
 } from '../../EntityDialogScaffold';
 import { useUserDialogThemeColors } from '../userDialogThemeContext';
 import { formatUserDialogTabCount } from '../userDialogViewData';
+import type { UserDialogBioHistorySectionProps } from './UserDialogBioHistoryPanel';
 import {
     UserDialogActivityTab,
     UserDialogAvatarsTab,
@@ -383,6 +384,9 @@ export function UserDialogTabsSection({
         profile,
         onEditBio: isCurrentUser ? onEditSelfProfileDetails : undefined
     };
+    // 简介变更历史只给自己看：后端按 owner 账号分表，读的就是资料页上这个账号。
+    const bioHistorySection: UserDialogBioHistorySectionProps | undefined =
+        isCurrentUser && profile?.id ? { userId: profile.id } : undefined;
     const profileInfoSection: UserDialogProfileInfoSectionProps = {
         isCurrentUser,
         isFriend,
@@ -436,6 +440,7 @@ export function UserDialogTabsSection({
                         presenceSection={presenceSection}
                         notesSection={notesSection}
                         bioSection={bioSection}
+                        bioHistorySection={bioHistorySection}
                         profileInfoSection={profileInfoSection}
                         activitySummarySection={activitySummarySection}
                         homeLocationSection={homeLocationSection}

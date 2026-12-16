@@ -284,6 +284,15 @@ fn normalize_execute_result_with_retry_after(
     }
 }
 
+fn normalize_execute_result_with_set_cookies(
+    result: Result<(i32, String, Vec<String>)>,
+) -> Result<(i32, String, Vec<String>)> {
+    match result {
+        Ok(values) => Ok(values),
+        Err(error) => Ok((-1, error.to_string(), Vec::new())),
+    }
+}
+
 fn response_body_from_bytes(status: i32, content_type: &str, bytes: &[u8]) -> (i32, String) {
     if content_type.starts_with("image/") {
         return (
@@ -310,6 +319,15 @@ async fn execute_request(
     let (status, body, _retry_after) =
         execute_request_with_retry_after(client, request, response_body_limit).await?;
     Ok((status, body))
+}
+
+/// 收集响应里的所有 `Set-Cookie` 头值（一个响应可能下发多条 cookie）。
+fn set_cookie_values(headers: &reqwest::header::HeaderMap) -> Vec<String> {
+    headers
+        .get_all(reqwest::header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok().map(ToOwned::to_owned))
+        .collect()
 }
 
 /// 从响应头读取 `Retry-After`（秒）。
@@ -369,12 +387,23 @@ async fn execute_request_with_retry_after(
     request: reqwest::Request,
     response_body_limit: Option<usize>,
 ) -> Result<(i32, String, Option<u64>)> {
+    let (status, body, retry_after, _set_cookies) =
+        execute_request_with_headers(client, request, response_body_limit).await?;
+    Ok((status, body, retry_after))
+}
+
+async fn execute_request_with_headers(
+    client: &Client,
+    request: reqwest::Request,
+    response_body_limit: Option<usize>,
+) -> Result<(i32, String, Option<u64>, Vec<String>)> {
     let mut response = client
         .execute(request)
         .await
         .map_err(|e| Error::Custom(transport_error_detail(&e)))?;
     let status = response.status().as_u16() as i32;
     let retry_after = retry_after_seconds(response.headers());
+    let set_cookies = set_cookie_values(response.headers());
     let content_type = response
         .headers()
         .get(CONTENT_TYPE)
@@ -414,7 +443,7 @@ async fn execute_request_with_retry_after(
             bytes.extend_from_slice(&chunk);
         }
         let (status, body) = response_body_from_bytes(status, &content_type, &bytes);
-        return Ok((status, body, retry_after));
+        return Ok((status, body, retry_after, set_cookies));
     }
 
     if content_type.starts_with("image/") || content_type == "application/octet-stream" {
@@ -423,13 +452,13 @@ async fn execute_request_with_retry_after(
             .await
             .map_err(|e| Error::Custom(transport_error_detail(&e)))?;
         let (status, body) = response_body_from_bytes(status, &content_type, &bytes);
-        Ok((status, body, retry_after))
+        Ok((status, body, retry_after, set_cookies))
     } else {
         let body = response
             .text()
             .await
             .map_err(|e| Error::Custom(transport_error_detail(&e)))?;
-        Ok((status, body, retry_after))
+        Ok((status, body, retry_after, set_cookies))
     }
 }
 
@@ -583,11 +612,38 @@ impl WebClient {
         normalize_execute_result(result)
     }
 
+    /// 与 `execute_external` 相同，但把响应头里的 `Set-Cookie` 一并带回。
+    ///
+    /// 第三方网站 API 的登录会话靠它刷新；在隔离客户端上调用可避免
+    /// 这些 cookie 混进 VRChat 共享 cookie jar。
+    pub async fn execute_external_with_set_cookies(
+        &self,
+        request: WebExecuteRequest,
+        follow_redirects: bool,
+    ) -> Result<(i32, String, Vec<String>)> {
+        let result = self
+            .do_execute_external_with_set_cookies(request, follow_redirects)
+            .await;
+
+        normalize_execute_result_with_set_cookies(result)
+    }
+
     async fn do_execute_external(
+        &self,
+        request: WebExecuteRequest,
+        follow_redirects: bool,
+    ) -> Result<(i32, String)> {
+        let (status, body, _set_cookies) = self
+            .do_execute_external_with_set_cookies(request, follow_redirects)
+            .await?;
+        Ok((status, body))
+    }
+
+    async fn do_execute_external_with_set_cookies(
         &self,
         mut request: WebExecuteRequest,
         follow_redirects: bool,
-    ) -> Result<(i32, String)> {
+    ) -> Result<(i32, String, Vec<String>)> {
         if !matches!(&request.upload, WebUploadMode::None) {
             return Err(Error::Custom(
                 "external HTTP execution does not support uploads".into(),
@@ -610,7 +666,9 @@ impl WebClient {
         http_request
             .headers_mut()
             .insert(USER_AGENT, HeaderValue::from_static(EXTERNAL_USER_AGENT));
-        execute_request(client, http_request, response_body_limit).await
+        let (status, body, _retry_after, set_cookies) =
+            execute_request_with_headers(client, http_request, response_body_limit).await?;
+        Ok((status, body, set_cookies))
     }
 
     pub async fn execute_fresh_standard(

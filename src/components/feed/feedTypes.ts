@@ -14,7 +14,14 @@ import type { FeedRowOutput } from '@/platform/tauri/bindings';
 import type { FeedFilterType } from '@/repositories/feedRepository';
 import type { GameLogPreviousInstanceWorldRow } from '@/repositories/gameLogRepository';
 
-export type FeedRow = FeedRowOutput;
+/**
+ * 动态行。
+ *
+ * `ownerUserIds` 是合流态的客户端归并结果（见 `mergeFeedRowsAcrossOwners`）：
+ * 两个账号各自记下的同一件事合成一行，来源列把两个账号的纹章都画出来。
+ * 未归并的行没有这个字段，行为与后端输出完全一致。
+ */
+export type FeedRow = FeedRowOutput & { ownerUserIds?: string[] };
 
 export type FeedLoadStatus = LoadStatus;
 

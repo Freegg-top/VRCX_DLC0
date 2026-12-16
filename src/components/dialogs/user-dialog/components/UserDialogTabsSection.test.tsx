@@ -2,11 +2,15 @@
 
 import { cleanup, render } from '@testing-library/react';
 import type { ComponentProps } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { UserDialogProfileBackgroundProvider } from './UserDialogInfoCard';
 
-// 各页签面板与本用例无关：只关心标签栏本身传了什么类名。
+const mocks = vi.hoisted(() => ({
+    infoTabProps: [] as Array<Record<string, unknown>>
+}));
+
+// 各页签面板与本用例无关：信息页只记录收到的 props，其余面板直接空渲染。
 vi.mock('./UserDialogDataTabs', () => {
     const stub = () => null;
     return {
@@ -21,7 +25,12 @@ vi.mock('./UserDialogDataTabs', () => {
 });
 vi.mock('./UserDialogFeedTab', () => ({ UserDialogFeedTab: () => null }));
 vi.mock('./UserDialogGroupsTab', () => ({ UserDialogGroupsTab: () => null }));
-vi.mock('./UserDialogInfoTab', () => ({ UserDialogInfoTab: () => null }));
+vi.mock('./UserDialogInfoTab', () => ({
+    UserDialogInfoTab: (props: Record<string, unknown>) => {
+        mocks.infoTabProps.push(props);
+        return null;
+    }
+}));
 
 import { UserDialogTabsSection } from './UserDialogTabsSection';
 
@@ -29,7 +38,7 @@ afterEach(cleanup);
 
 type TabsSectionProps = ComponentProps<typeof UserDialogTabsSection>;
 
-function createProps(): TabsSectionProps {
+function createProps(info: Record<string, unknown> = {}): TabsSectionProps {
     return {
         tabsModel: {
             root: {
@@ -37,7 +46,7 @@ function createProps(): TabsSectionProps {
                 tabCounts: {},
                 tabs: [{ value: 'info', label: 'Info' }]
             },
-            info: {},
+            info,
             presence: {},
             remote: {},
             mutual: {},
@@ -51,10 +60,13 @@ function createProps(): TabsSectionProps {
     } as unknown as TabsSectionProps;
 }
 
-function renderTabsSection(hasProfileBackground: boolean) {
+function renderTabsSection(
+    hasProfileBackground: boolean,
+    info: Record<string, unknown> = {}
+) {
     return render(
         <UserDialogProfileBackgroundProvider active={hasProfileBackground}>
-            <UserDialogTabsSection {...createProps()} />
+            <UserDialogTabsSection {...createProps(info)} />
         </UserDialogProfileBackgroundProvider>
     );
 }
@@ -84,5 +96,31 @@ describe('UserDialogTabsSection tab bar surface', () => {
         expect(list?.className).toContain('px-3');
         expect(list?.className).not.toContain('bg-transparent');
         expect(list?.className).not.toContain('rounded-none');
+    });
+});
+
+describe('UserDialogTabsSection bio history', () => {
+    beforeEach(() => {
+        mocks.infoTabProps.length = 0;
+    });
+
+    it('loads the bio history of the profile owner for the current user', () => {
+        renderTabsSection(false, {
+            isCurrentUser: true,
+            profile: { id: 'usr_self' }
+        });
+
+        expect(mocks.infoTabProps.at(-1)?.bioHistorySection).toEqual({
+            userId: 'usr_self'
+        });
+    });
+
+    it('leaves the bio history out for other users', () => {
+        renderTabsSection(false, {
+            isCurrentUser: false,
+            profile: { id: 'usr_other' }
+        });
+
+        expect(mocks.infoTabProps.at(-1)?.bioHistorySection).toBeUndefined();
     });
 });

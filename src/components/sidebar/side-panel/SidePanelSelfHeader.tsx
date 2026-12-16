@@ -3,8 +3,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useAccountBoundActionLock } from '@/components/accounts/accountBoundActionLock';
-import { accountPresenceLine } from '@/components/accounts/accountPresenceLine';
-import { AccountSigil } from '@/components/accounts/AccountSigil';
 import { accountSyncStatusText } from '@/components/accounts/accountSyncStatus';
 import { useAccountPresences } from '@/components/accounts/useAccountPresences';
 import { useAccounts } from '@/components/accounts/useAccounts';
@@ -45,6 +43,7 @@ import {
     isAccountPresenceOnline
 } from '@/shared/accounts/multiAccountMode';
 import { MINUTE_MS } from '@/shared/constants/time';
+import { isRealInstance } from '@/shared/utils/location';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useAccountScopeStore } from '@/state/accountScopeStore';
 import { useModalStore } from '@/state/modalStore';
@@ -99,6 +98,10 @@ const DROPDOWN_MENU_SLOTS = {
 
 export function SidePanelSelfHeader() {
     const { t } = useTranslation();
+    // 签名副行按钮的无障碍名：聚焦卡与普通自卡共用同一句。
+    const editDescriptionLabel = t(
+        'component.friends_sidebar.modal.edit_status_description'
+    );
     const [isEditingDescription, setIsEditingDescription] = useState(false);
     const [descriptionDraft, setDescriptionDraft] = useState('');
     const decorationHover = useDecorationHover();
@@ -140,9 +143,6 @@ export function SidePanelSelfHeader() {
     const focusedUserId = multiAccountUi ? scopeFocusedUserId : null;
     const focusedAccount = useAccountRegistryStore((state) =>
         focusedUserId ? (state.accountsById[focusedUserId] ?? null) : null
-    );
-    const focusedIdentity = useAccountRegistryStore((state) =>
-        focusedUserId ? (state.identitiesById[focusedUserId] ?? null) : null
     );
     // 注册表由本组件自己水合：账号区（SidePanelAccountArea）已随侧栏常驻挂载，
     // 两种窗口模式下都在，不需要再依赖标题栏（标题栏账号区已迁到侧栏）。
@@ -287,7 +287,8 @@ export function SidePanelSelfHeader() {
 
     // —— 聚焦非活跃账号：以聚焦账号视角渲染自账号卡（任务 4）——
     // 聚焦账号不在注册表（未水合）或聚焦的是活跃账号自己时，走下方原有渲染，零回归。
-    // 副行优先显示聚焦账号的实时在场（B 线 presence 契约）；缺失时回退同步状态文案。
+    // 副行与普通自卡同构：在线时是「签名（空 → 编辑占位）+ 位置行」，
+    // 离线时回退「用户名 · 同步状态」。
     // 动作身份：聚焦非活跃账号时所有自账号动作带 `actingUserId = focusedUserId`，
     // 合流态 / 聚焦活跃账号不带该字段（主会话原路径）。
     if (focusedAccount && focusedUserId !== currentUserId && focusedSelfRow) {
@@ -296,7 +297,7 @@ export function SidePanelSelfHeader() {
             focusedAccount.displayName ||
             focusedAccount.username ||
             focusedAccount.userId;
-        // 同步状态副行（presence 缺失时的回退）：温备三态文案
+        // 同步状态副行（离线账号的回退）：温备三态文案
         // （idle → accountSyncStatusText「同步于 N 分钟前」，其余兜底「离线 · 仅历史数据」）。
         // realtime 必须排在 active 之前：resolveWarmSessionState 会把 realtime 推导成
         // session='active'，否则会被「实时会话」文案吞掉。
@@ -311,9 +312,36 @@ export function SidePanelSelfHeader() {
                     : focusedAccount.syncStatus === 'syncing'
                       ? t('accounts.sync.syncing')
                       : t('accounts.status.offline_history');
-        // 实时在场副行（位置 / 状态描述），与真实单账号卡的副行同构。
+        // 实时在场（B 线 presence 契约）：签名 / 位置 / 头像都取这份快照。
         const focusedPresence = presences[focusedAccount.userId] ?? null;
-        const focusedPresenceText = accountPresenceLine(t, focusedPresence);
+        // 在线判定：真正连着通道才算（设为在线 / 实时会话 / 第二通道在场）。
+        // 温备后台同步的账号不算 —— 它保留「用户名 · 同步于 N 分钟前」更有信息量，
+        // 也避免给一个没真正在线的账号摆出「编辑社交状态」。
+        // 在线 → 副行照普通自卡渲染；离线 → 保留「用户名 · 同步状态」回退。
+        const focusedOnline =
+            focusedAccount.session === 'active' ||
+            focusedAccount.syncStatus === 'realtime' ||
+            isAccountPresenceOnline(focusedPresence);
+        // 签名副行：与普通自卡同款，空签名落到「编辑社交状态」占位。
+        const focusedDescription = String(
+            focusedSelfRow.statusDescription || ''
+        );
+        // 位置行：只有真实实例才出（offline / private / traveling 等引导期瞬态不是地点）。
+        const focusedLocation = isRealInstance(focusedPresence?.location)
+            ? (focusedPresence?.location ?? '')
+            : '';
+        // 在线圆点：presence 契约不带 VRChat 状态（自账号行 status 留空是为了菜单不预选），
+        // 这里只为圆点折算成 active —— 离线账号不出圆点。
+        const focusedStatusDotClassName = focusedOnline
+            ? resolveSidebarStatusDotClassName(
+                  {
+                      ...focusedSelfRow,
+                      status: 'active',
+                      $presence: { kind: 'active', platform: '' }
+                  },
+                  { hideNonFriend: false }
+              )
+            : '';
         // 个性装扮与活跃自卡同款：头像框 / 铭牌同样受侧栏装扮开关控制。
         const focusedIconFrameId = showSidebarAvatarFrame
             ? focusedSelfRow.iconFrame?.trim()
@@ -360,8 +388,8 @@ export function SidePanelSelfHeader() {
                         render={
                             <div
                                 data-self-focus-view={focusedAccount.userId}
-                                data-self-focus-presence={
-                                    focusedPresenceText ? '' : undefined
+                                data-self-focus-online={
+                                    focusedOnline ? '' : undefined
                                 }
                                 className="relative isolate mr-1.5 flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1.5"
                             >
@@ -382,6 +410,9 @@ export function SidePanelSelfHeader() {
                                     <UserStatusAvatar
                                         size="lg"
                                         imageUrl={focusedImageUrl}
+                                        statusDotClassName={
+                                            focusedStatusDotClassName
+                                        }
                                         frame={
                                             focusedIconFrameId ? (
                                                 <ProfileAvatarFrame
@@ -398,14 +429,6 @@ export function SidePanelSelfHeader() {
                                 </button>
                                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                                     <div className="flex min-w-0 items-center gap-1.5">
-                                        {/* 聚焦账号纹章：视觉线索「正在以该账号视角查看」 */}
-                                        {focusedIdentity ? (
-                                            <AccountSigil
-                                                identity={focusedIdentity}
-                                                size={14}
-                                                label={focusedName}
-                                            />
-                                        ) : null}
                                         <DropdownMenu>
                                             <DropdownMenuTrigger
                                                 render={
@@ -437,15 +460,62 @@ export function SidePanelSelfHeader() {
                                             </DropdownMenuContent>
                                         </DropdownMenu>
                                     </div>
-                                    {focusedPresenceText ? (
-                                        /* 副行：实时在场（状态描述 · 位置） */
-                                        <div className="text-content-secondary flex h-4 min-w-0 items-center text-xs leading-4">
-                                            <span className="min-w-0 truncate">
-                                                {focusedPresenceText}
-                                            </span>
-                                        </div>
+                                    {focusedOnline ? (
+                                        /* 副行：与普通自卡同构 —— 签名（空 → 编辑占位）+ 位置行 */
+                                        <>
+                                            <Tooltip>
+                                                <TooltipTrigger
+                                                    render={
+                                                        <button
+                                                            type="button"
+                                                            aria-label={
+                                                                editDescriptionLabel
+                                                            }
+                                                            className={cn(
+                                                                'focus-visible:ring-ring -mx-1 h-4 min-w-0 cursor-text truncate rounded-md px-1 text-left text-xs leading-4 outline-none focus-visible:ring-2',
+                                                                focusedDescription
+                                                                    ? 'text-content-secondary'
+                                                                    : 'text-content-disabled hover:text-content-tertiary'
+                                                            )}
+                                                            onClick={() =>
+                                                                editCurrentUserSocialStatus()
+                                                            }
+                                                        >
+                                                            {focusedDescription ||
+                                                                t(
+                                                                    'dialog.user.action.edit_social_status'
+                                                                )}
+                                                        </button>
+                                                    }
+                                                />
+                                                <TooltipContent>
+                                                    {focusedDescription ||
+                                                        t(
+                                                            'dialog.user.action.edit_social_status'
+                                                        )}
+                                                </TooltipContent>
+                                            </Tooltip>
+                                            {focusedLocation ? (
+                                                <div
+                                                    className="text-content-secondary flex h-4 min-w-0 items-center text-xs leading-4"
+                                                    onContextMenu={(event) =>
+                                                        event.stopPropagation()
+                                                    }
+                                                >
+                                                    <StaticSidebarLocation
+                                                        location={
+                                                            focusedLocation
+                                                        }
+                                                        hint={
+                                                            focusedPresence?.worldName
+                                                        }
+                                                        link
+                                                    />
+                                                </div>
+                                            ) : null}
+                                        </>
                                     ) : (
-                                        /* 副行：用户名 + 同步状态（该账号无在场数据时的回退） */
+                                        /* 副行：用户名 + 同步状态（该账号离线时的回退） */
                                         <div className="text-content-secondary flex h-4 min-w-0 items-center text-xs leading-4">
                                             <span className="min-w-0 truncate">
                                                 {focusedAccount.username ||
@@ -491,9 +561,6 @@ export function SidePanelSelfHeader() {
         isGroupByInstance: false,
         locationTime: null
     });
-    const editDescriptionLabel = t(
-        'component.friends_sidebar.modal.edit_status_description'
-    );
     const statusLabel = t(resolveCurrentUserStatusLabelKey(statusValue));
     const iconFrameId = showSidebarAvatarFrame ? selfRow.iconFrame?.trim() : '';
     const nameplateId = showSidebarNameplate

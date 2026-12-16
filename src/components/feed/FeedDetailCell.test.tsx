@@ -38,12 +38,14 @@ describe('GroupChange feed rendering', () => {
         vi.clearAllMocks();
     });
 
-    it('renders the joined badge and opens the clicked group', () => {
-        render(<FeedDetailCell row={groupChangeRow()} />);
+    it('renders the joined sentence and opens the clicked group', () => {
+        const view = render(<FeedDetailCell row={groupChangeRow()} />);
 
-        expect(
-            screen.getByText('view.feed.group_change.joined')
-        ).not.toBeNull();
+        // 老项目是一句话：谓语 + 空格 + 群组名，没有状态点徽标。
+        expect(view.container.textContent).toBe(
+            'view.feed.group_change_joined Test Group'
+        );
+        expect(view.container.querySelectorAll('button')).toHaveLength(1);
         fireEvent.click(screen.getByRole('button', { name: 'Test Group' }));
 
         expect(mocks.openGroupDialog).toHaveBeenCalledWith({
@@ -52,10 +54,51 @@ describe('GroupChange feed rendering', () => {
         });
     });
 
-    it('renders the left badge', () => {
-        render(<FeedDetailCell row={groupChangeRow({ changeType: 'left' })} />);
+    it('renders the left sentence', () => {
+        const view = render(
+            <FeedDetailCell row={groupChangeRow({ changeType: 'left' })} />
+        );
 
-        expect(screen.getByText('view.feed.group_change.left')).not.toBeNull();
+        expect(view.container.textContent).toBe(
+            'view.feed.group_change_left Test Group'
+        );
+    });
+
+    it('falls back to joined for an unknown change type', () => {
+        const view = render(
+            <FeedDetailCell row={groupChangeRow({ changeType: 'whatever' })} />
+        );
+
+        expect(view.container.textContent).toBe(
+            'view.feed.group_change_joined Test Group'
+        );
+    });
+
+    it('keeps the group name as plain text when the id is not a group id', () => {
+        const view = render(
+            <FeedDetailCell
+                row={groupChangeRow({
+                    location: '',
+                    groupName: 'Legacy Group'
+                })}
+            />
+        );
+
+        expect(view.container.textContent).toBe(
+            'view.feed.group_change_joined Legacy Group'
+        );
+        expect(view.container.querySelector('button')).toBeNull();
+        expect(mocks.openGroupDialog).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the group id when the row has no group name', () => {
+        const view = render(
+            <FeedDetailCell row={groupChangeRow({ groupName: null })} />
+        );
+
+        expect(view.container.textContent).toBe(
+            'view.feed.group_change_joined grp_test'
+        );
     });
 
     it('renders the group change type icon', () => {

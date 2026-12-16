@@ -79,10 +79,12 @@ function FeedLocationLink({
                         : undefined
                 }
                 className={cn(
-                    'text-muted-foreground [&_button:hover]:text-foreground max-w-full text-sm',
+                    // 悬停目标色对齐「玩家」列的名字链接（`hover:text-content-primary`）：
+                    // 房间性质继承触发器的悬停色，世界名自己带 `group-hover/location:` 跟上。
+                    'text-muted-foreground [&_button:hover]:text-content-primary max-w-full text-sm',
                     className
                 )}
-                worldNameClassName="text-foreground/85 font-normal"
+                worldNameClassName="text-foreground/85 font-normal group-hover/location:text-content-primary"
             />
         </span>
     );

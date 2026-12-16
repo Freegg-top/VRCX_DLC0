@@ -122,7 +122,9 @@ export function LocationDisplay({
                                       tabIndex: isLocationLink ? 0 : undefined
                                   })}
                             className={cn(
-                                'x-location inline-flex max-w-full min-w-0 flex-nowrap items-center truncate overflow-hidden text-left',
+                                // 命名组只给调用方的 `group-hover/location:` 用（feed 的
+                                // 世界名要跟着整行一起提亮），自身不产生任何样式。
+                                'x-location group/location inline-flex max-w-full min-w-0 flex-nowrap items-center truncate overflow-hidden text-left',
                                 isLocationLink
                                     ? 'hover:text-foreground cursor-pointer text-inherit'
                                     : 'cursor-default'

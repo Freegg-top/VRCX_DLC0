@@ -78,7 +78,12 @@ function hydrateScope(
         {
             rowsById: Record<
                 string,
-                { userId: string; displayName: string; avatarUrl: string }
+                {
+                    userId: string;
+                    displayName: string;
+                    avatarUrl: string;
+                    friendNumber: number;
+                }
             >;
         }
     > = {}
@@ -339,7 +344,8 @@ describe('FriendAvatarsPage', () => {
                         usr_friend2: {
                             userId: 'usr_friend2',
                             displayName: 'Other Friend',
-                            avatarUrl: ''
+                            avatarUrl: '',
+                            friendNumber: 0
                         }
                     }
                 }

@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use specta::Type;
 
 use crate::feed_live::FeedLiveEntry;
 use crate::game_log::{GameLogLocationEntry, GameLogLocationTimeUpdate};
@@ -61,6 +62,20 @@ pub struct SelfProfileObservation {
     pub observed_at: String,
     pub field: SelfProfileField,
     pub value: String,
+}
+
+/// 自身 bio 变更历史的一行（`{prefix}_self_profile_log` 的只读投影）。
+///
+/// `previous_known = false` 表示这是该字段的第一条记录：没有可比对的旧值，
+/// 与「曾经有值、后来被清空」（`previous_value = ""` 且 `previous_known = true`）区分开。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SelfProfileBioHistoryRow {
+    pub id: i64,
+    pub created_at: String,
+    pub value: String,
+    pub previous_value: String,
+    pub previous_known: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

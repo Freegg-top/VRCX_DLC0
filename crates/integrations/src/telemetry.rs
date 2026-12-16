@@ -3,7 +3,13 @@ use std::time::Duration;
 use reqwest::Client;
 use serde::Serialize;
 
-const DEFAULT_PRODUCTION_ENDPOINT: &str = "https://stats.vrcx-0.dev";
+/// 没有显式配置时使用的接收端：VRCX_DLC0 自己的反馈服务。
+///
+/// 上游这里默认指向原作者的服务器（`stats.vrcx-0.dev`）；改版后反馈要发到
+/// 我们自己的接收端，而且**开发版也要能用**——用户日常跑的就是开发版，
+/// 以前开发版只在启动时专门设了环境变量才开启反馈通道，否则点「发送反馈」
+/// 直接报「反馈通道未启用」。
+const DEFAULT_ENDPOINT: &str = "https://api.freegg.top";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, thiserror::Error)]
@@ -59,30 +65,25 @@ impl TelemetryClient {
 }
 
 pub fn resolve_endpoint() -> String {
-    if cfg!(debug_assertions) {
-        resolve_endpoint_for(
-            true,
-            std::env::var("VRCX_0_TELEMETRY_ENDPOINT").ok().as_deref(),
-            option_env!("VRCX_0_TELEMETRY_ENDPOINT"),
-        )
-    } else {
-        resolve_endpoint_for(
-            false,
-            std::env::var("VRCX_0_TELEMETRY_ENDPOINT").ok().as_deref(),
-            option_env!("VRCX_0_TELEMETRY_ENDPOINT"),
-        )
-    }
+    resolve_endpoint_for(
+        cfg!(debug_assertions),
+        std::env::var("VRCX_0_TELEMETRY_ENDPOINT").ok().as_deref(),
+        option_env!("VRCX_0_TELEMETRY_ENDPOINT"),
+    )
 }
 
+/// 接收端地址的优先级（开发版与正式版一致）：运行期环境变量 → 编译期环境变量
+/// → 内置默认值。调试版优先认运行期变量，方便把反馈指到本地测试服务。
 pub fn resolve_endpoint_for(
     debug_assertions: bool,
     runtime_env: Option<&str>,
     compile_env: Option<&str>,
 ) -> String {
-    if debug_assertions {
-        return normalize_endpoint(runtime_env.unwrap_or_default());
+    let runtime = normalize_endpoint(runtime_env.unwrap_or_default());
+    if debug_assertions && !runtime.is_empty() {
+        return runtime;
     }
-    normalize_endpoint(compile_env.unwrap_or(DEFAULT_PRODUCTION_ENDPOINT))
+    normalize_endpoint(compile_env.unwrap_or(DEFAULT_ENDPOINT))
 }
 
 fn normalize_endpoint(value: &str) -> String {

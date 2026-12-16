@@ -971,6 +971,12 @@ export const commands = {
         __TAURI_INVOKE<ProfileBioOutput[]>('app__friend_profile_bio_list', {
             ownerUserId
         }),
+    /**  自身 bio 变更历史（按 owner 账号分表；`limit` 缺省 50，持久化层夹在 1..=200）。 */
+    appSelfProfileBioHistory: (ownerUserId: OwnerId, limit: number | null) =>
+        __TAURI_INVOKE<SelfProfileBioHistoryRow[]>(
+            'app__self_profile_bio_history',
+            { ownerUserId, limit }
+        ),
     appNotificationListQuery: (query: NotificationListQueryInput) =>
         __TAURI_INVOKE<NotificationListPageOutput>(
             'app__notification_list_query',
@@ -2446,6 +2452,14 @@ export type AccountFriendEntry = {
     /**  名册头像 URL（缩略图尺寸）；空串表示该账号未记录过头像。 */
     avatarUrl: string;
     /**
+     *  该账号名册里的好友序号（`{prefix}_friend_log_current.friend_number`，
+     *  与主窗口「好友序号」同一来源、同一语义：添加好友时分配，库值优先）。
+     *
+     *  0 表示这一行没有序号（旧库 / 尚未初始化），前端按「未知」处理，
+     *  不要当成第一个好友。
+     */
+    friendNumber: number;
+    /**
      *  最后已知信任等级（`Trusted User` / `Known User` / `User` /
      *  `New User` / `Visitor`，与 VRChat 用户档案的 `trustLevel` 同一词表）。
      *
@@ -3035,10 +3049,25 @@ export type AppUpdateReleaseSnapshot = {
     canonicalVersion: string;
     displayVersion: string;
     channel: AppUpdateChannel;
+    /**  这次生效的清单地址（由 `updateSource` 决定）。 */
     manifestUrl: string;
+    /**  另一条渠道的清单地址；没有时为空串。前端切源时不必重新拉目录。 */
+    alternateManifestUrl: string;
     target: string;
+    /**  安装包大小（字节）：目录条目里不是清单的那个资产的大小；拿不到时为 `None`。 */
+    installerSizeBytes: number | null;
     updaterType: AppUpdateDeliveryKind;
+    /**  生效清单所属的源：`s3` 或 `github`。 */
+    source: AppUpdateSource;
 };
+
+/**
+ *  更新来源：服务器镜像（`s3.freegg.top`）或 GitHub。
+ *
+ *  配置项 `updateSource` 用它来决定下载用哪份清单；状态快照里的 `source` 用它表示
+ *  这次实际生效的源。
+ */
+export type AppUpdateSource = 's3' | 'github';
 
 export type AppUpdateStatusSnapshot = {
     hasAvailableUpdate: boolean;
@@ -3046,6 +3075,8 @@ export type AppUpdateStatusSnapshot = {
     detail: string;
     error: string | null;
     release: AppUpdateReleaseSnapshot | null;
+    /**  本次检查实际使用的源（没有发行版信息时为 `null`）。 */
+    source: AppUpdateSource | null;
     shouldNotify: boolean;
 };
 
@@ -7261,6 +7292,20 @@ export type SecondarySelfUpdateProjection = {
     trustLevel?: string | null;
     /**  产生本投影的时间（RFC3339）。 */
     updatedAt: string;
+};
+
+/**
+ *  自身 bio 变更历史的一行（`{prefix}_self_profile_log` 的只读投影）。
+ *
+ *  `previous_known = false` 表示这是该字段的第一条记录：没有可比对的旧值，
+ *  与「曾经有值、后来被清空」（`previous_value = ""` 且 `previous_known = true`）区分开。
+ */
+export type SelfProfileBioHistoryRow = {
+    id: number;
+    createdAt: string;
+    value: string;
+    previousValue: string;
+    previousKnown: boolean;
 };
 
 export type ShareCollectionCreateInput = {

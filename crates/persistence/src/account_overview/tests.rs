@@ -178,6 +178,50 @@ fn overview_get_is_scoped_to_the_requested_account() -> Result<(), Error> {
 }
 
 #[test]
+fn unidentified_v1_notifications_never_count_as_unread() -> Result<(), Error> {
+    let dir = TestDir::new("account-overview-unidentified");
+    let db_path = dir.path.join("VRCX_DLC0.sqlite3");
+    let db = DatabaseService::new(&db_path)?;
+    seed_account_one(&db, "usr_account_one")?;
+    let prefix = normalize_user_table_prefix("usr_account_one")?;
+    // 老库遗留：没有编号、未读也未过期的 v1 行（群组身份变更）。
+    for (index, created_at) in ["2026-07-01T00:00:00Z", "2026-10-03T00:00:00Z"]
+        .into_iter()
+        .enumerate()
+    {
+        let id = if index == 0 { "NULL" } else { "'   '" };
+        db.execute_non_query(
+            &format!(
+                "INSERT INTO {prefix}_notifications (id, created_at, type, expired, seen) VALUES ({id}, '{created_at}', 'groupChange', 0, 0)"
+            ),
+            &Default::default(),
+        )?;
+    }
+
+    // 计数口径：有编号的未读才算（v1 一条 + v2 一条）。
+    let before = account_overview_get(&db, "usr_account_one")?;
+    assert_eq!(before.unread_notification_count, 2);
+
+    // 新进程：建表钩子把没有编号的行一次性标成已读，有编号的行原样保留。
+    let reopened = DatabaseService::new(&db_path)?;
+    let after = account_overview_get(&reopened, "usr_account_one")?;
+    assert_eq!(after.unread_notification_count, 2);
+    let remaining = reopened.execute(
+        &format!(
+            "SELECT COUNT(*) FROM {prefix}_notifications WHERE (id IS NULL OR trim(id) = '') AND COALESCE(seen, 0) = 0"
+        ),
+        &Default::default(),
+    )?;
+    assert_eq!(crate::common::row_i64(&remaining[0], 0), 0);
+    let identified_unread = reopened.execute(
+        &format!("SELECT COUNT(*) FROM {prefix}_notifications WHERE id = 'v1_unread' AND seen = 0"),
+        &Default::default(),
+    )?;
+    assert_eq!(crate::common::row_i64(&identified_unread[0], 0), 1);
+    Ok(())
+}
+
+#[test]
 fn roster_rows_carry_the_stored_avatar_urls() -> Result<(), Error> {
     let dir = TestDir::new("account-roster-avatars");
     let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;

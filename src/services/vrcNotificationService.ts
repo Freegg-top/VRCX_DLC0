@@ -802,6 +802,58 @@ export async function markVrcNotificationRead(
 }
 
 /**
+ * 一次把多行标为已读（与单行 `markVrcNotificationRead` 同一通道）。
+ *
+ * 按行所属账号分组、每组各发一批：不同账号绝不混进同一个 batch。
+ * 某个账号失败（凭据过期 / stale 等）只记一条 warn，其余账号照常发 ——
+ * 这里是关面板时的静默收尾，不能因为一个账号把其它账号的已读也卡掉。
+ */
+export async function markVrcNotificationsRead(
+    notifications: readonly NotificationRow[]
+): Promise<void> {
+    const scope = captureNotificationScope();
+    if (!scope) {
+        return;
+    }
+    const itemsByOwner = new Map<string, NotificationMarkSeenBatchItem[]>();
+    for (const notification of notifications) {
+        if (!notification || !canMarkNotificationRead(notification)) {
+            continue;
+        }
+        const item = notificationMarkSeenBatchItem(notification);
+        const ownerUserId = ownerUserIdOf(notification);
+        if (!item || !ownerUserId) {
+            // 归属不明的行直接拒绝：绝不以活跃账号代劳。
+            continue;
+        }
+        const items = itemsByOwner.get(ownerUserId) ?? [];
+        items.push(item);
+        itemsByOwner.set(ownerUserId, items);
+    }
+    if (!itemsByOwner.size) {
+        return;
+    }
+    try {
+        for (const [ownerUserId, items] of itemsByOwner) {
+            if (!isCurrentNotificationScope(scope)) {
+                // 作用域已切换（切账号 / reset）：剩下的账号不能再以旧会话身份发。
+                break;
+            }
+            try {
+                await runMarkReadBatch(scope, items, ownerUserId);
+            } catch (error) {
+                console.warn(
+                    `Failed to mark notifications read for ${ownerUserId}:`,
+                    error
+                );
+            }
+        }
+    } finally {
+        await refreshBackendUnreadCounts(scope);
+    }
+}
+
+/**
  * 后端 `app__notification_mark_seen_batch` 的单批上限
  * （Rust `NOTIFICATION_MARK_SEEN_MAX_ITEMS`）：超限整批被拒，所以补拉出来的
  * 大批量必须按账号切片再发，不能把一个账号的全部未读塞进一个 batch。

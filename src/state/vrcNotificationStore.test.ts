@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
     selectBackendUnreadCount,
     selectCanMarkAllSeen,
+    selectHasUnreadToMark,
     useVrcNotificationStore
 } from './vrcNotificationStore';
 
@@ -74,6 +75,109 @@ describe('selectCanMarkAllSeen（后端口径对齐）', () => {
 
         expect(useVrcNotificationStore.getState().backendUnreadByOwner).toBe(
             before
+        );
+    });
+});
+
+describe('selectHasUnreadToMark（按钮可见性：只认真未读）', () => {
+    beforeEach(() => {
+        useVrcNotificationStore.getState().reset();
+        useVrcNotificationStore.getState().setViewScope({ kind: 'all' });
+        useVrcNotificationStore.getState().setBackendUnreadCounts({});
+    });
+
+    it('is hidden when nothing is loaded and the backend reports no unread rows', () => {
+        expect(selectHasUnreadToMark(useVrcNotificationStore.getState())).toBe(
+            false
+        );
+    });
+
+    it('is visible when the backend still reports unread rows', () => {
+        useVrcNotificationStore
+            .getState()
+            .setBackendUnreadCounts({ usr_me: 3 });
+
+        expect(selectHasUnreadToMark(useVrcNotificationStore.getState())).toBe(
+            true
+        );
+    });
+
+    it('stays hidden for recent dismissible rows that are already read', () => {
+        // 按钮常驻的根因：已读的可忽略行也算「可标」，但点了没有任何变化。
+        useVrcNotificationStore.getState().setLoadedRowsForOwner(
+            'usr_me',
+            [
+                {
+                    id: 'notif_recent_read',
+                    type: 'invite',
+                    seen: true,
+                    createdAt: new Date().toISOString(),
+                    responses: [{ type: 'delete', text: 'Decline' }]
+                }
+            ],
+            null,
+            500
+        );
+        const state = useVrcNotificationStore.getState();
+
+        expect(state.recentDismissibleCount).toBe(1);
+        expect(selectCanMarkAllSeen(state)).toBe(true);
+        expect(selectHasUnreadToMark(state)).toBe(false);
+    });
+
+    it('is visible for unread invites and unseen rows', () => {
+        useVrcNotificationStore.getState().setLoadedRowsForOwner(
+            'usr_me',
+            [
+                {
+                    id: 'notif_invite',
+                    type: 'invite',
+                    seen: false,
+                    createdAt: new Date().toISOString()
+                },
+                {
+                    id: 'notif_friend_request',
+                    type: 'friendRequest',
+                    seen: false,
+                    createdAt: new Date().toISOString()
+                }
+            ],
+            null,
+            500
+        );
+        const state = useVrcNotificationStore.getState();
+
+        expect(state.unreadInviteCount).toBe(1);
+        expect(state.unseenCount).toBe(1);
+        expect(selectHasUnreadToMark(state)).toBe(true);
+    });
+
+    it('follows the focused account for backend unread rows', () => {
+        useVrcNotificationStore
+            .getState()
+            .setBackendUnreadCounts({ usr_me: 1, usr_other: 0 });
+        useVrcNotificationStore
+            .getState()
+            .setViewScope({ kind: 'owner', ownerUserId: 'usr_other' });
+
+        expect(selectHasUnreadToMark(useVrcNotificationStore.getState())).toBe(
+            false
+        );
+    });
+
+    it('ignores the in-flight progress (the caller keeps the button spinning itself)', () => {
+        useVrcNotificationStore
+            .getState()
+            .setBackendUnreadCounts({ usr_me: 3 });
+        useVrcNotificationStore.getState().startMarkAllSeen({
+            total: 3,
+            done: 0,
+            activeId: '',
+            queuedIds: []
+        });
+
+        expect(selectHasUnreadToMark(useVrcNotificationStore.getState())).toBe(
+            true
         );
     });
 });

@@ -30,16 +30,18 @@ describe('markAllNotificationsSeenWithFeedback', () => {
     it('stays quiet when every notification is marked', async () => {
         mocks.markAllSeen.mockResolvedValue({ failedCount: 0 });
 
-        await markAllNotificationsSeenWithFeedback('Failed');
+        const outcome = await markAllNotificationsSeenWithFeedback('Failed');
 
+        expect(outcome).toBe('success');
         expect(mocks.toastAdd).not.toHaveBeenCalled();
     });
 
     it('summarizes rows that stayed local in one warning toast', async () => {
         mocks.markAllSeen.mockResolvedValueOnce({ failedCount: 2 });
 
-        await markAllNotificationsSeenWithFeedback('Failed');
+        const outcome = await markAllNotificationsSeenWithFeedback('Failed');
 
+        expect(outcome).toBe('partial');
         expect(mocks.toastAdd).toHaveBeenCalledTimes(1);
         const options: AppToastOptions = mocks.toastAdd.mock.calls[0][0];
         expect(options).toEqual({
@@ -51,8 +53,9 @@ describe('markAllNotificationsSeenWithFeedback', () => {
     it('shows the error when mark-all-seen fails outright', async () => {
         mocks.markAllSeen.mockRejectedValue(new Error('IPC failed'));
 
-        await markAllNotificationsSeenWithFeedback('Failed');
+        const outcome = await markAllNotificationsSeenWithFeedback('Failed');
 
+        expect(outcome).toBe('error');
         expect(mocks.toastAdd).toHaveBeenCalledWith({
             type: 'error',
             title: 'IPC failed'

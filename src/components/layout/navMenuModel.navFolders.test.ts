@@ -246,7 +246,9 @@ describe('default layout folders', () => {
             'friend-worlds',
             'friend-groups',
             'watched-users',
-            'cloud-lookup'
+            'cloud-lookup',
+            'video-live-parse',
+            'music-parse'
         ]);
         // 每个 key 在默认布局里只出现一次（净化按出现顺序去重）。
         const keys = collectLayoutKeys(layout);
@@ -284,7 +286,9 @@ describe('folder migration for stored layouts', () => {
             'friend-worlds',
             'friend-groups',
             'watched-users',
-            'cloud-lookup'
+            'cloud-lookup',
+            'video-live-parse',
+            'music-parse'
         ]);
         expect(folderItemKeys(chartsFolder)).toEqual([
             'charts-friend-activity',
@@ -371,6 +375,8 @@ describe('folder migration for stored layouts', () => {
                 'friend-groups',
                 'watched-users',
                 'cloud-lookup',
+                'video-live-parse',
+                'music-parse',
                 'charts-friend-activity',
                 'charts-mutual',
                 'charts-hot-worlds'
@@ -535,7 +541,9 @@ describe('this machine stored layout', () => {
                             'charts-friend-activity',
                             'friend-groups',
                             'watched-users',
-                            'cloud-lookup'
+                            'cloud-lookup',
+                            'video-live-parse',
+                            'music-parse'
                         ]
                     },
                     { type: 'item', key: 'direct-access' }
@@ -570,7 +578,9 @@ describe('this machine stored layout', () => {
             'friend-worlds',
             'friend-groups',
             'watched-users',
-            'cloud-lookup'
+            'cloud-lookup',
+            'video-live-parse',
+            'music-parse'
         ]);
         // 缺的群组收藏补进收藏文件夹（friends 之后），不再被追加到侧栏最底部。
         expect(

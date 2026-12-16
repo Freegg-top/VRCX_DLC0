@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{json, Map, Value};
 use vrcx_0_application_core::FileCache;
 use vrcx_0_contracts::feed_live::FeedLiveEntry;
+use vrcx_0_contracts::realtime::{SelfProfileField, SelfProfileObservation};
 use vrcx_0_core::derived_keys;
 use vrcx_0_core::friends::{
     normalize_user_id, FriendBaselineEntry, FriendBaselinePresence, FriendRecord,
@@ -628,6 +629,22 @@ impl SecondaryRealtimeChannel {
     pub fn endpoint(&self) -> &str {
         &self.endpoint
     }
+}
+
+/// 从自身完整档案载荷提取 bio 观察（仅字符串 bio；与主通道自卡观察同口径）。
+///
+/// 第二通道的档案补拉拿到的是该账号自己的完整档案，应用层据此把 bio 记入
+/// 该账号自己的 `{prefix}_self_profile_log`（owner = 本通道账号）。
+pub fn self_profile_bio_observation(
+    profile: &Value,
+    observed_at: &str,
+) -> Option<SelfProfileObservation> {
+    let value = profile.get("bio").and_then(Value::as_str)?;
+    Some(SelfProfileObservation {
+        observed_at: observed_at.to_string(),
+        field: SelfProfileField::Bio,
+        value: value.to_string(),
+    })
 }
 
 /// 解析换模 / 头像变更对应的 feed entry（主通道 `resolve_avatar_feed_entry`

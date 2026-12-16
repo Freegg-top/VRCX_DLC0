@@ -173,6 +173,8 @@ type WorldDialogTabbedViewProps = {
     permissions: {
         isInstanceLocation: boolean;
         worldDialogShortName?: string;
+        /** 从实例链接进入时点进来的房间：房间列表里永远置顶。 */
+        pinnedInstanceLocation?: string;
         isHomeWorld: boolean;
         isGameRunning: boolean;
         canUpdateHome: boolean;
@@ -224,6 +226,7 @@ export function WorldDialogTabbedView({
     const {
         isInstanceLocation,
         worldDialogShortName = '',
+        pinnedInstanceLocation = '',
         isHomeWorld,
         isGameRunning,
         canUpdateHome,
@@ -401,6 +404,7 @@ export function WorldDialogTabbedView({
             instanceRows: hydratedInstanceRows,
             isInstanceLocation,
             normalizedWorldId,
+            pinnedInstanceLocation,
             viewer: instanceViewer,
             world,
             worldDialogShortName

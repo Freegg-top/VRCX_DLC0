@@ -1,9 +1,10 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use vrcx_0_application_core::{
     CallRecorder, RemoteMutationGate, RuntimeAuthScope, RuntimeAuthScopeSnapshot,
 };
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
+use vrcx_0_core::OwnerId;
 
 use super::{
     CurrentUserMutationFuture, CurrentUserMutationPort, CurrentUserMutationRequest,
@@ -12,6 +13,7 @@ use super::{
     VrchatCurrentUserBadgeInput, VrchatCurrentUserProfileUpdateInput, VrchatCurrentUserTagsInput,
     VrchatCurrentUserUpdateInput,
 };
+use crate::social::{ProfileBioRecord, ProfileBioStore};
 
 struct FakePort {
     response_status: i32,
@@ -324,4 +326,116 @@ async fn acting_identity_without_a_client_reports_unavailable() {
         "acting account client is unavailable on this host."
     );
     assert!(port.calls.snapshot().is_empty());
+}
+
+#[derive(Default)]
+struct RecordingProfileBioStore {
+    observed: Mutex<Vec<(String, String, String)>>,
+}
+
+impl RecordingProfileBioStore {
+    fn observed(&self) -> Vec<(String, String, String)> {
+        self.observed
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+}
+
+impl ProfileBioStore for RecordingProfileBioStore {
+    fn last_seen(
+        &self,
+        _owner: &OwnerId,
+        _user_id: &str,
+    ) -> vrcx_0_application_core::Result<Option<ProfileBioRecord>> {
+        Ok(None)
+    }
+
+    fn record(
+        &self,
+        _owner: &OwnerId,
+        _user_id: &str,
+        _record: &ProfileBioRecord,
+    ) -> vrcx_0_application_core::Result<()> {
+        Ok(())
+    }
+
+    fn mark_checked(
+        &self,
+        _owner: &OwnerId,
+        _user_id: &str,
+        _checked_at: &str,
+    ) -> vrcx_0_application_core::Result<()> {
+        Ok(())
+    }
+
+    fn next_stale_friend(
+        &self,
+        _owner: &OwnerId,
+        _checked_before: &str,
+    ) -> vrcx_0_application_core::Result<Option<String>> {
+        Ok(None)
+    }
+
+    fn observe_self_bio(
+        &self,
+        owner: &OwnerId,
+        bio: &str,
+        observed_at: &str,
+    ) -> vrcx_0_application_core::Result<()> {
+        self.observed
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push((
+                owner.as_str().to_string(),
+                bio.to_string(),
+                observed_at.to_string(),
+            ));
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn successful_update_profile_with_a_bio_records_the_self_profile_bio() {
+    let port = Arc::new(FakePort::new(200));
+    let (runtime, _) = runtime(Arc::clone(&port));
+    let bio_store = Arc::new(RecordingProfileBioStore::default());
+    let runtime = runtime.with_profile_bio(bio_store.clone());
+
+    let response = runtime
+        .update_profile(VrchatCurrentUserProfileUpdateInput {
+            params: CurrentUserProfileUpdateRequest {
+                bio: Some("new bio".into()),
+                ..Default::default()
+            },
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(response.status, 200);
+    let observed = bio_store.observed();
+    assert_eq!(observed.len(), 1);
+    assert_eq!(observed[0].0, "usr_current");
+    assert_eq!(observed[0].1, "new bio");
+    assert!(!observed[0].2.is_empty());
+}
+
+#[tokio::test]
+async fn failed_update_profile_does_not_record_a_bio_observation() {
+    let port = Arc::new(FakePort::new(400));
+    let (runtime, _) = runtime(Arc::clone(&port));
+    let bio_store = Arc::new(RecordingProfileBioStore::default());
+    let runtime = runtime.with_profile_bio(bio_store.clone());
+
+    runtime
+        .update_profile(VrchatCurrentUserProfileUpdateInput {
+            params: CurrentUserProfileUpdateRequest {
+                bio: Some("ignored".into()),
+                ..Default::default()
+            },
+        })
+        .await
+        .unwrap();
+
+    assert!(bio_store.observed().is_empty());
 }

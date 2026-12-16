@@ -224,6 +224,7 @@ export function liveRowToAccountEntry(
         userId: row.userId,
         displayName: row.displayName || base?.displayName || row.userId,
         avatarUrl: row.avatarUrl ?? base?.avatarUrl ?? '',
+        friendNumber: base?.friendNumber ?? 0,
         state,
         location:
             presence && presence.kind !== 'offline'

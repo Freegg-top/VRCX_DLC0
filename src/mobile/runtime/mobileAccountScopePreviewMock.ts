@@ -71,6 +71,7 @@ function entry(
         userId,
         displayName,
         avatarUrl: '',
+        friendNumber: 0,
         state,
         location: state === 'online' ? location : null,
         status: state === 'online' ? 'active' : 'offline',

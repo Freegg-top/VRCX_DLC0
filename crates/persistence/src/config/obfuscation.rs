@@ -14,6 +14,8 @@ const CONFIG_OBFUSCATION_CHECKSUM_BYTES: usize = 8;
 const OBFUSCATED_CONFIG_KEYS: &[&str] = &[
     "config:vrcx_assistant.apikey",
     "config:vrcx_feedlogger",
+    // 网站（egg.freegg.top）登录会话 cookie：HttpOnly 的 `local_user`，等同登录凭据。
+    "config:vrcx_freeggsessioncookie",
     "config:vrcx_integrationapitoken",
     "config:vrcx_llm.endpoints",
     "config:vrcx_mcpservertoken",
@@ -163,6 +165,20 @@ mod tests {
         // 同前缀的普通开关不在白名单里：保持明文（前端设置页直接展示布尔值）。
         assert!(!is_obfuscated_config_key("VRCX_oversee_enableTrace"));
         assert!(!is_obfuscated_config_key("oversee_ingestEnabled"));
+    }
+
+    #[test]
+    fn freegg_session_cookie_is_obfuscated_while_username_stays_plain() {
+        let cookie_key = "VRCX_freeggSessionCookie";
+        let cookie = "abc123-session-token";
+        let stored = encode_config_value(cookie_key, cookie);
+
+        assert!(is_obfuscated_config_key(cookie_key));
+        assert!(stored.starts_with(CONFIG_OBFUSCATION_PREFIX));
+        assert!(!stored.contains(cookie));
+        assert_eq!(decode_config_value(cookie_key, stored), cookie);
+        // 显示名不是秘密：保持明文以便排查与兼容普通配置读取。
+        assert!(!is_obfuscated_config_key("VRCX_freeggSessionUsername"));
     }
 
     #[test]

@@ -122,8 +122,9 @@ impl VrchatRemoteFacade {
                 acting_user_id,
             )
             .await?;
-        // 故意不做 observe_profile_bio：该响应对应的是 acting 账号自己的资料，
-        // 而 bio 观察按会话账号归属，写进去会把副号的 bio 记到主账号名下。
+        // bio 观察按账号归属：acting 账号自己的资料不能用会话账号的 owner，
+        // 否则副号的 bio 会记到主账号名下。
+        self.observe_self_profile_bio(&user_id, &response);
         Ok(response)
     }
 
@@ -279,6 +280,25 @@ impl VrchatRemoteFacade {
             &now_iso(),
         ) {
             tracing::warn!(error = %error, "failed to observe a profile bio");
+        }
+    }
+
+    /// 记录 acting 账号自己的 bio（2xx 且响应是带字符串 `bio` 的 JSON 对象时）。
+    ///
+    /// 失败只记日志，不能拖垮资料读取本身。
+    fn observe_self_profile_bio(&self, owner_user_id: &str, response: &VrchatResponse) {
+        if !(200..300).contains(&response.status) {
+            return;
+        }
+        let Ok(profile) = serde_json::from_str::<serde_json::Value>(&response.data) else {
+            return;
+        };
+        let Some(bio) = profile.get("bio").and_then(serde_json::Value::as_str) else {
+            return;
+        };
+        let owner = OwnerId::new(owner_user_id);
+        if let Err(error) = self.profile_bio.observe_self_bio(&owner, bio, &now_iso()) {
+            tracing::warn!(error = %error, "failed to observe the self profile bio");
         }
     }
 }
@@ -535,6 +555,7 @@ mod self_profile_tests {
     #[derive(Default)]
     struct RecordingPort {
         requests: Mutex<Vec<VrchatRequest>>,
+        response: Mutex<Option<VrchatResponse>>,
     }
 
     impl VrchatApiPort for RecordingPort {
@@ -546,17 +567,31 @@ mod self_profile_tests {
             _scope: VrchatScope,
         ) -> VrchatApiFuture<'_> {
             self.requests.lock().unwrap().push(input);
-            Box::pin(async {
-                Ok(VrchatResponse {
+            let response = self
+                .response
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or(VrchatResponse {
                     status: 200,
                     data: r#"{"id":"usr_main","tags":["system_supporter"]}"#.into(),
-                })
-            })
+                });
+            Box::pin(async move { Ok(response) })
         }
     }
 
     struct StubActing {
         requests: Mutex<Vec<(String, VrchatRequest)>>,
+        response: Mutex<Option<VrchatResponse>>,
+    }
+
+    impl StubActing {
+        fn new() -> Self {
+            Self {
+                requests: Mutex::new(Vec::new()),
+                response: Mutex::new(None),
+            }
+        }
     }
 
     impl ActingAccountClient for StubActing {
@@ -570,12 +605,16 @@ mod self_profile_tests {
                 .lock()
                 .unwrap()
                 .push((acting_user_id.as_str().to_string(), request));
-            Box::pin(async {
-                Ok(VrchatResponse {
+            let response = self
+                .response
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or(VrchatResponse {
                     status: 200,
                     data: r#"{"id":"usr_other","tags":[]}"#.into(),
-                })
-            })
+                });
+            Box::pin(async move { Ok(response) })
         }
 
         fn endpoint(&self, _acting_user_id: &OwnerId) -> CoreResult<String> {
@@ -611,9 +650,18 @@ mod self_profile_tests {
         }
     }
 
-    struct EmptyProfileBio;
+    #[derive(Default)]
+    struct RecordingProfileBio {
+        observed: Mutex<Vec<(OwnerId, String, String)>>,
+    }
 
-    impl ProfileBioStore for EmptyProfileBio {
+    impl RecordingProfileBio {
+        fn observed(&self) -> Vec<(OwnerId, String, String)> {
+            self.observed.lock().unwrap().clone()
+        }
+    }
+
+    impl ProfileBioStore for RecordingProfileBio {
         fn last_seen(
             &self,
             _owner: &OwnerId,
@@ -646,10 +694,15 @@ mod self_profile_tests {
         }
         fn observe_self_bio(
             &self,
-            _owner: &OwnerId,
-            _bio: &str,
-            _observed_at: &str,
+            owner: &OwnerId,
+            bio: &str,
+            observed_at: &str,
         ) -> CoreResult<()> {
+            self.observed.lock().unwrap().push((
+                owner.clone(),
+                bio.to_string(),
+                observed_at.to_string(),
+            ));
             Ok(())
         }
     }
@@ -659,6 +712,7 @@ mod self_profile_tests {
         facade: VrchatRemoteFacade,
         port: Arc<RecordingPort>,
         acting: Arc<StubActing>,
+        profile_bio: Arc<RecordingProfileBio>,
     }
 
     fn fixture(name: &str) -> Fixture {
@@ -672,9 +726,8 @@ mod self_profile_tests {
             auth_scope.set("usr_main", "https://api.vrchat.cloud/api/1");
         }
         let port = Arc::new(RecordingPort::default());
-        let acting = Arc::new(StubActing {
-            requests: Mutex::new(Vec::new()),
-        });
+        let acting = Arc::new(StubActing::new());
+        let profile_bio = Arc::new(RecordingProfileBio::default());
         let api = VrchatApiRuntime::new(
             auth_scope.clone(),
             Arc::new(RemoteMutationGate::default()),
@@ -684,7 +737,7 @@ mod self_profile_tests {
             api,
             Arc::new(PassthroughMediaUpload),
             Arc::new(EmptyPrintFavorites),
-            Arc::new(EmptyProfileBio),
+            profile_bio.clone(),
             Arc::clone(runtime.runtime()),
             auth_scope,
             acting.clone(),
@@ -694,6 +747,7 @@ mod self_profile_tests {
             facade,
             port,
             acting,
+            profile_bio,
         }
     }
 
@@ -836,5 +890,48 @@ mod self_profile_tests {
             requests[0].1.endpoint.as_deref(),
             Some("https://api.example.test/api/1")
         );
+    }
+
+    #[tokio::test]
+    async fn self_profile_records_the_bio_for_the_acting_owner() {
+        let fixture = fixture("facade-self-profile-bio");
+
+        // 主会话自己的资料：记到会话账号名下。
+        *fixture.port.response.lock().unwrap() = Some(VrchatResponse {
+            status: 200,
+            data: r#"{"id":"usr_main","bio":"session bio"}"#.into(),
+        });
+        fixture.facade.self_profile(None).await.unwrap();
+
+        // 动作身份（副账号）自己的资料：记到副账号名下，不能混到主账号。
+        *fixture.acting.response.lock().unwrap() = Some(VrchatResponse {
+            status: 200,
+            data: r#"{"id":"usr_other","bio":"acting bio"}"#.into(),
+        });
+        fixture
+            .facade
+            .self_profile(Some(&OwnerId::new("usr_other")))
+            .await
+            .unwrap();
+
+        // 非 2xx / bio 不是字符串的响应不观察。
+        *fixture.port.response.lock().unwrap() = Some(VrchatResponse {
+            status: 500,
+            data: r#"{"id":"usr_main","bio":"ignored"}"#.into(),
+        });
+        fixture.facade.self_profile(None).await.unwrap();
+        *fixture.port.response.lock().unwrap() = Some(VrchatResponse {
+            status: 200,
+            data: r#"{"id":"usr_main","bio":null}"#.into(),
+        });
+        fixture.facade.self_profile(None).await.unwrap();
+
+        let observed = fixture.profile_bio.observed();
+        assert_eq!(observed.len(), 2);
+        assert_eq!(observed[0].0.as_str(), "usr_main");
+        assert_eq!(observed[0].1, "session bio");
+        assert!(!observed[0].2.is_empty());
+        assert_eq!(observed[1].0.as_str(), "usr_other");
+        assert_eq!(observed[1].1, "acting bio");
     }
 }

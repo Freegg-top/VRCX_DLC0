@@ -71,7 +71,8 @@ vi.mock('@/components/sidebar/friends-sidebar/FriendsSidebarFriendRow', () => ({
     })
 }));
 
-// 侧栏位置行：合流态测试不渲染位置副行，避免 dialogService 等链路。
+// 侧栏位置行：只渲染位置 / 世界名提示（避免 dialogService 等链路），
+// 位置副行是否出现、显示什么由 SidePanelSelfHeader 决定。
 vi.mock('@/components/sidebar/friends-sidebar/FriendsSidebarLocation', () => ({
     resolveFriendRowLocationState: () => ({
         displayLocation: '',
@@ -79,7 +80,13 @@ vi.mock('@/components/sidebar/friends-sidebar/FriendsSidebarLocation', () => ({
         metadataHint: '',
         showLocationSubline: false
     }),
-    StaticSidebarLocation: () => null
+    StaticSidebarLocation: ({
+        location,
+        hint
+    }: {
+        location?: string | null;
+        hint?: string | null;
+    }) => <span data-sidebar-location={location ?? ''}>{hint || location}</span>
 }));
 
 // 启动模式菜单组：避免 launchService / directAccessService 链。
@@ -315,7 +322,7 @@ describe('SidePanelSelfHeader 多账号聚焦', () => {
         );
     });
 
-    it('聚焦非活跃账号：显示聚焦账号信息/纹章/同步状态副行，且自账号动作以该账号身份可用', async () => {
+    it('聚焦非活跃账号：显示聚焦账号信息 / 普通自卡同构副行，且自账号动作以该账号身份可用', async () => {
         seedActiveUser();
         seedRegistry([
             accountRecord('usr_me', {
@@ -338,16 +345,19 @@ describe('SidePanelSelfHeader 多账号聚焦', () => {
 
         // 卡片切换为聚焦账号视角。
         expect(html).toContain('data-self-focus-view="usr_friend"');
-        // 显示名 / 用户名来自注册表记录。
+        // 显示名来自注册表记录。
         expect(html).toContain('虚夢');
-        expect(html).toContain('xumeng');
         // 活跃账号信息不再展示。
         expect(html).not.toContain('bgsxbz');
-        // 纹章（14px）挂在名字旁：槽位 2、缩写取显示名前两字。
-        expect(html).toContain('data-account-slot="2"');
-        expect(html).toContain('data-account-sigil-size="14"');
-        // 副行显示温备同步状态（复用 accountSyncStatusText）。
+        // 名字前不再挂账号纹章（与普通自卡一致）。
+        expect(html).not.toContain('data-account-slot');
+        expect(html).not.toContain('data-account-sigil-size');
+        expect(html).not.toContain('data-account-mark-variant');
+        // 温备后台同步的账号不算在线：副行保留「用户名 · 同步于 N 分钟前」回退。
+        expect(html).not.toContain('dialog.user.action.edit_social_status');
+        expect(html).toContain('xumeng');
         expect(html).toContain('accounts.sync.synced_ago');
+        expect(html).not.toContain('data-self-focus-online');
         // 动作已打开：名字下拉触发器在，头像不再禁用。
         expect(html).toContain('side_panel.self_menu');
         expect(html).not.toContain('aria-disabled="true"');
@@ -376,14 +386,15 @@ describe('SidePanelSelfHeader 多账号聚焦', () => {
         );
         await waitFor(() => {
             expect(
-                screen.getByText('dialog.user.action.edit_social_status')
-            ).toBeTruthy();
+                screen.getAllByText('dialog.user.action.edit_social_status')
+                    .length
+            ).toBeGreaterThan(0);
         });
         expect(screen.getByText('common.actions.view_profile')).toBeTruthy();
         expect(screen.getByText('dialog.user.status.busy')).toBeTruthy();
     });
 
-    it('聚焦离线账号：副行回退为「离线 · 仅历史数据」', () => {
+    it('聚焦离线账号：副行回退为「用户名 · 离线 · 仅历史数据」', () => {
         seedActiveUser();
         seedRegistry([
             accountRecord('usr_me', {
@@ -403,10 +414,51 @@ describe('SidePanelSelfHeader 多账号聚焦', () => {
 
         expect(html).toContain('data-self-focus-view="usr_off"');
         expect(html).toContain('离线酱');
+        expect(html).toContain('offline-chan');
         expect(html).toContain('accounts.status.offline_history');
+        // 离线不出编辑占位，也不出在线圆点。
+        expect(html).not.toContain('dialog.user.action.edit_social_status');
+        expect(html).not.toContain('user-status-indicator');
     });
 
-    it('聚焦同步中的温备账号：副行显示「同步中…」', () => {
+    it('聚焦账号 presence 为 offline：仍回退「用户名 · 同步状态」，不出在线圆点', () => {
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            }),
+            accountRecord('usr_off', {
+                displayName: '离线酱',
+                username: 'offline-chan',
+                session: 'offline',
+                syncStatus: 'stale_credentials'
+            })
+        ]);
+        presenceMocks.setRows([
+            {
+                ownerUserId: 'usr_off',
+                state: 'offline',
+                statusDescription: '',
+                location: '',
+                worldId: null,
+                worldName: null
+            }
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_off');
+
+        const html = render(<SidePanelSelfHeader />).container.innerHTML;
+
+        expect(html).toContain('offline-chan');
+        expect(html).toContain('accounts.status.offline_history');
+        // 裸「离线」在场文案不再当副行。
+        expect(html).not.toContain('accounts.aggregate.presence.offline');
+        expect(html).not.toContain('dialog.user.action.edit_social_status');
+        expect(html).not.toContain('user-status-indicator');
+    });
+
+    it('聚焦同步中的温备账号：不算在线，副行保留「同步中…」而非签名占位', () => {
         seedActiveUser();
         seedRegistry([
             accountRecord('usr_me', {
@@ -425,10 +477,13 @@ describe('SidePanelSelfHeader 多账号聚焦', () => {
 
         const html = render(<SidePanelSelfHeader />).container.innerHTML;
 
+        expect(html).not.toContain('dialog.user.action.edit_social_status');
         expect(html).toContain('accounts.sync.syncing');
+        expect(html).toContain('syncing-chan');
+        expect(html).not.toContain('data-self-focus-online');
     });
 
-    it('聚焦独立实时通道账号：副行显示「实时」', () => {
+    it('聚焦独立实时通道账号：按在线处理（实时 / 实时会话文案都不再当副行）', () => {
         seedActiveUser();
         seedRegistry([
             accountRecord('usr_me', {
@@ -449,8 +504,9 @@ describe('SidePanelSelfHeader 多账号聚焦', () => {
         const html = render(<SidePanelSelfHeader />).container.innerHTML;
 
         expect(html).toContain('data-self-focus-view="usr_rt"');
-        // 独立实时通道优先于 active 分支：不能被「实时会话」文案吞掉。
-        expect(html).toContain('accounts.status.realtime');
+        expect(html).toContain('data-self-focus-online');
+        expect(html).toContain('dialog.user.action.edit_social_status');
+        expect(html).not.toContain('accounts.status.realtime');
         expect(html).not.toContain('accounts.status.live');
         expect(html).not.toContain('accounts.status.offline_history');
     });
@@ -728,7 +784,7 @@ describe('SidePanelSelfHeader 多账号聚焦', () => {
         ).toContain('accounts.summary.unread');
     });
 
-    it('聚焦态：presence 快照缺少世界名时副行回退位置原文', () => {
+    it('聚焦态：presence 快照缺少世界名时位置行回退位置原文', () => {
         seedTwoOnlineAccounts();
         presenceMocks.setRows([
             {
@@ -744,14 +800,20 @@ describe('SidePanelSelfHeader 多账号聚焦', () => {
 
         const { container } = render(<SidePanelSelfHeader />);
 
-        expect(container.innerHTML).toContain(
+        // 位置行走 StaticSidebarLocation：缺世界名时用位置原文。
+        expect(
+            container
+                .querySelector('[data-sidebar-location]')
+                ?.getAttribute('data-sidebar-location')
+        ).toBe('wrld_x:12345~region(jp)');
+        // 在场三态文案不再当副行。
+        expect(container.innerHTML).not.toContain(
             'accounts.aggregate.presence.idle'
         );
-        expect(container.innerHTML).toContain('wrld_x:12345~region(jp)');
     });
 
-    // —— 任务 4：聚焦态显示实时在场，动作以聚焦账号身份可用 ——
-    it('聚焦态 + presence：副行显示实时在场，动作可用', async () => {
+    // —— 任务 4：聚焦态按普通自卡渲染（签名 / 位置），动作以聚焦账号身份可用 ——
+    it('聚焦态 + presence：副行是签名 + 位置行，动作可用', async () => {
         seedTwoOnlineAccounts();
         presenceMocks.setRows([
             {
@@ -768,15 +830,22 @@ describe('SidePanelSelfHeader 多账号聚焦', () => {
         const { container } = render(<SidePanelSelfHeader />);
 
         expect(
-            container.querySelector('[data-self-focus-presence]')
+            container.querySelector('[data-self-focus-online]')
         ).not.toBeNull();
         expect(container.innerHTML).toContain(
             'data-self-focus-view="usr_friend"'
         );
-        expect(container.innerHTML).toContain('摸鱼中');
+        // 签名按钮（与普通自卡同款）+ 位置行。
+        const descriptionButton = screen.getByRole('button', {
+            name: 'component.friends_sidebar.modal.edit_status_description'
+        });
+        expect(descriptionButton.textContent).toBe('摸鱼中');
         expect(container.innerHTML).toContain('Some World');
-        // presence 优先时不再回退同步状态文案。
+        // 在线时不再回退同步状态文案，也不再出裸「在线」。
         expect(container.innerHTML).not.toContain('accounts.sync.synced_ago');
+        expect(container.innerHTML).not.toContain(
+            'accounts.aggregate.presence.online'
+        );
         // 聚焦态不出聚合卡。
         expect(container.querySelector('[data-self-aggregate]')).toBeNull();
         // 动作已打开：下拉触发器在，头像不再禁用。
@@ -798,6 +867,123 @@ describe('SidePanelSelfHeader 多账号聚焦', () => {
         expect(
             screen.getByText('dialog.user.action.edit_social_status')
         ).toBeTruthy();
+    });
+
+    // —— 聚焦态副行：与普通自卡同构（签名按钮 / 位置行 / 在线圆点）——
+    it('聚焦在线账号：空签名时副行是「编辑社交状态」占位，点击打开社交状态编辑', async () => {
+        seedTwoOnlineAccounts();
+        presenceMocks.setRows([
+            {
+                ownerUserId: 'usr_friend',
+                state: 'online',
+                statusDescription: '',
+                location: '',
+                worldId: null,
+                worldName: null
+            }
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_friend');
+
+        render(<SidePanelSelfHeader />);
+
+        const descriptionButton = screen.getByRole('button', {
+            name: 'component.friends_sidebar.modal.edit_status_description'
+        });
+        expect(descriptionButton.textContent).toBe(
+            'dialog.user.action.edit_social_status'
+        );
+        // 空签名的占位配色与普通自卡一致。
+        expect(descriptionButton.className).toContain('text-content-disabled');
+        expect(descriptionButton.className).toContain('h-4');
+
+        await userEvent.click(descriptionButton);
+        expect(
+            selfActionsMocks.actions.editCurrentUserSocialStatus
+        ).toHaveBeenCalledTimes(1);
+    });
+
+    it('聚焦在线账号：有签名时副行显示签名文本，不出裸「在线」', () => {
+        seedTwoOnlineAccounts();
+        presenceMocks.setRows([
+            {
+                ownerUserId: 'usr_friend',
+                state: 'online',
+                statusDescription: '摸鱼中',
+                location: '',
+                worldId: null,
+                worldName: null
+            }
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_friend');
+
+        const { container } = render(<SidePanelSelfHeader />);
+
+        const descriptionButton = screen.getByRole('button', {
+            name: 'component.friends_sidebar.modal.edit_status_description'
+        });
+        expect(descriptionButton.textContent).toBe('摸鱼中');
+        expect(descriptionButton.className).toContain('text-content-secondary');
+        // 没有真实实例位置 → 不出位置行。
+        expect(container.querySelector('[data-sidebar-location]')).toBeNull();
+        expect(container.innerHTML).not.toContain(
+            'accounts.aggregate.presence.online'
+        );
+    });
+
+    it('聚焦在线账号：非实例位置（private / traveling 等）不出位置行', () => {
+        seedTwoOnlineAccounts();
+        presenceMocks.setRows([
+            {
+                ownerUserId: 'usr_friend',
+                state: 'online',
+                statusDescription: '摸鱼中',
+                location: 'private:private',
+                worldId: null,
+                worldName: null
+            }
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_friend');
+
+        const { container } = render(<SidePanelSelfHeader />);
+
+        expect(container.querySelector('[data-sidebar-location]')).toBeNull();
+    });
+
+    it('聚焦态：在线账号头像出在线圆点，离线账号不出', () => {
+        seedTwoOnlineAccounts();
+        presenceMocks.setRows([
+            {
+                ownerUserId: 'usr_friend',
+                state: 'online',
+                statusDescription: '',
+                location: '',
+                worldId: null,
+                worldName: null
+            }
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_friend');
+
+        const onlineHtml = render(<SidePanelSelfHeader />).container.innerHTML;
+        expect(onlineHtml).toContain('user-status-indicator online');
+        cleanup();
+
+        seedActiveUser();
+        seedRegistry([
+            accountRecord('usr_me', {
+                displayName: 'bgsxbz',
+                username: 'bgsxbz',
+                session: 'active'
+            }),
+            accountRecord('usr_off', {
+                displayName: '离线酱',
+                username: 'offline-chan',
+                session: 'offline'
+            })
+        ]);
+        useAccountScopeStore.getState().setFocusedUserId('usr_off');
+
+        const offlineHtml = render(<SidePanelSelfHeader />).container.innerHTML;
+        expect(offlineHtml).not.toContain('user-status-indicator');
     });
 
     // —— 聚焦态：显示该账号自己的个性装扮（与活跃自卡同款渲染）——

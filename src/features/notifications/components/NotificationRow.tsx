@@ -30,7 +30,8 @@ import { openSender, shouldShowDeleteLog } from '../notificationCenterUtils';
 import {
     buildOrderedActions,
     getNotificationLinkIcon,
-    type NotificationRowActionHandlers
+    type NotificationRowActionHandlers,
+    splitNotificationRowActions
 } from '../notificationRowActions';
 import { useNotificationNewThisSession } from '../notificationSessionUnread';
 import { toNotificationViewModel } from '../notificationViewModel';
@@ -100,9 +101,10 @@ export const NotificationRow = memo(function NotificationRow({
         handlers,
         t
     });
-    const inlineActionCount = notification.type === 'friendRequest' ? 3 : 2;
-    const inlineActions = orderedActions.slice(0, inlineActionCount);
-    const overflowActions = orderedActions.slice(inlineActionCount);
+    const { inlineActions, overflowActions } = splitNotificationRowActions(
+        orderedActions,
+        notification.type
+    );
     const expiresAtMs = Date.parse(String(notification.expiresAt || ''));
     const expiresLabel =
         inlineActions.length > 0 &&

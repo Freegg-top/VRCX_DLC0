@@ -81,7 +81,8 @@ beforeEach(() => {
                     [FRIEND_ID]: {
                         userId: FRIEND_ID,
                         displayName: 'Second Stored',
-                        avatarUrl: 'https://img.test/second-stored.png'
+                        avatarUrl: 'https://img.test/second-stored.png',
+                        friendNumber: 0
                     }
                 }
             }

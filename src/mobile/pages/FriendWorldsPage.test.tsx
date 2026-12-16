@@ -235,7 +235,8 @@ describe('FriendWorldsPage', () => {
                         usr_friend2: {
                             userId: 'usr_friend2',
                             displayName: 'Other Friend',
-                            avatarUrl: ''
+                            avatarUrl: '',
+                            friendNumber: 0
                         }
                     }
                 }

@@ -33,7 +33,12 @@ const SECONDARY_ROW: FriendRecord = {
 } as FriendRecord;
 
 function accountEntry(userId: string): AccountFriendEntry {
-    return { userId, displayName: 'Friend', avatarUrl: '' };
+    return {
+        userId,
+        displayName: 'Friend',
+        avatarUrl: '',
+        friendNumber: 0
+    };
 }
 
 const EMPTY_ROSTERS: Record<string, { rowsById: Record<string, never> }> = {};

@@ -578,3 +578,78 @@ describe('customInstanceDescription', () => {
         ).toBe('Chill and sleep! Mics off after 2am.');
     });
 });
+
+describe('buildWorldDialogDisplayInstanceRows pinned instance', () => {
+    const friendIn = (id: string, location: string) => ({
+        id,
+        displayName: id,
+        $presence: onlinePresence(location)
+    });
+    const build = (pinnedInstanceLocation: string) =>
+        buildWorldDialogDisplayInstanceRows({
+            creatorGroupsById: {},
+            currentInstanceDetails: {},
+            currentLocation: 'wrld_test:current',
+            friendsById: {
+                usr_a: friendIn('usr_a', 'wrld_test:current'),
+                usr_b: friendIn('usr_b', 'wrld_test:current'),
+                usr_c: friendIn('usr_c', 'wrld_test:two')
+            },
+            instanceRows: [
+                { id: 'pinned', location: 'wrld_test:pinned', users: [] },
+                { id: 'current', location: 'wrld_test:current', users: [] },
+                { id: 'two', location: 'wrld_test:two', users: [] }
+            ],
+            viewer: anonymousViewer,
+            isInstanceLocation: true,
+            normalizedWorldId: pinnedInstanceLocation || 'wrld_test',
+            pinnedInstanceLocation,
+            world: { id: 'wrld_test', capacity: 40 }
+        });
+
+    it('pins the clicked instance ahead of the current instance and of rooms with more friends', () => {
+        const result = build('wrld_test:pinned');
+
+        expect(
+            result.displayInstanceRows.map((instance) => instance.id)
+        ).toEqual(['pinned', 'current', 'two']);
+    });
+
+    it('keeps the tier order when the dialog was opened from a plain world id', () => {
+        const result = build('');
+
+        expect(
+            result.displayInstanceRows.map((instance) => instance.id)
+        ).toEqual(['current', 'two', 'pinned']);
+    });
+
+    it('pins the clicked instance regardless of the tag form it was opened with', () => {
+        const result = buildWorldDialogDisplayInstanceRows({
+            creatorGroupsById: {},
+            currentInstanceDetails: {},
+            currentLocation: 'wrld_test:current',
+            friendsById: {
+                usr_a: friendIn('usr_a', 'wrld_test:current')
+            },
+            instanceRows: [
+                {
+                    id: 'room~friends(usr_owner)',
+                    location: 'wrld_test:room~friends(usr_owner)',
+                    users: []
+                },
+                { id: 'current', location: 'wrld_test:current', users: [] }
+            ],
+            viewer: anonymousViewer,
+            isInstanceLocation: true,
+            normalizedWorldId:
+                'wrld_test:room~friends(usr_owner)&shortName=room-short',
+            pinnedInstanceLocation:
+                'wrld_test:room~friends(usr_owner)&shortName=room-short',
+            world: { id: 'wrld_test', capacity: 40 }
+        });
+
+        expect(
+            result.displayInstanceRows.map((instance) => instance.id)
+        ).toEqual(['room~friends(usr_owner)', 'current']);
+    });
+});

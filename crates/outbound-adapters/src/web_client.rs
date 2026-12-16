@@ -212,6 +212,20 @@ impl WebClient {
             .map_err(crate::Error::from)
     }
 
+    pub async fn execute_external_with_set_cookies(
+        &self,
+        request: ExternalWebExecuteRequest,
+    ) -> Result<(i32, String, Vec<String>)> {
+        let follow_redirects = request.follow_redirects;
+        self.inner
+            .execute_external_with_set_cookies(
+                external_request_to_transport(request),
+                follow_redirects,
+            )
+            .await
+            .map_err(crate::Error::from)
+    }
+
     pub async fn execute_api(
         &self,
         input: VrchatRequest,
@@ -411,6 +425,13 @@ impl vrcx_0_application_core::WebClientPort for WebClient {
         request: ExternalWebExecuteRequest,
     ) -> crate::Result<(i32, String)> {
         WebClient::execute_external(self, request).await
+    }
+
+    async fn execute_external_with_set_cookies(
+        &self,
+        request: ExternalWebExecuteRequest,
+    ) -> crate::Result<(i32, String, Vec<String>)> {
+        WebClient::execute_external_with_set_cookies(self, request).await
     }
 
     async fn execute_api(

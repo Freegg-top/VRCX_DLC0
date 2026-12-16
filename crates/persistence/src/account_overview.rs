@@ -37,7 +37,9 @@ pub fn account_overview_get(
     let user_prefix = normalize_user_table_prefix(&owner_user_id)?;
     ensure_realtime_tables(db, &user_prefix)?;
     // 轻量 COUNT：好友名册行数、七张 feed 表的总条数、v1/v2 未读通知数。
-    // v1 未读 = seen 0 且未过期；v2 未读 = seen 0 且未过期（空 expires_at 视为长期有效）。
+    // v1 未读 = seen 0 且未过期且**有编号**；v2 未读 = seen 0 且未过期（空 expires_at 视为长期有效）。
+    // 没有编号的 v1 行（老库里 id 为空的群组身份变更等）不计入：所有已读写入都按 id 定位，
+    // 这样的行永远没法被标记，算进未读只会让「未读 N」清不掉。
     let sql = format!(
         "SELECT \
          (SELECT COUNT(*) FROM {user_prefix}_friend_log_current), \
@@ -49,7 +51,8 @@ pub fn account_overview_get(
          + (SELECT COUNT(*) FROM {user_prefix}_feed_group) \
          + (SELECT COUNT(*) FROM {user_prefix}_feed_mutual), \
          (SELECT COUNT(*) FROM {user_prefix}_notifications \
-          WHERE COALESCE(seen, 0) = 0 AND COALESCE(expired, 0) = 0) \
+          WHERE COALESCE(seen, 0) = 0 AND COALESCE(expired, 0) = 0 \
+            AND id IS NOT NULL AND trim(id) <> '') \
          + (SELECT COUNT(*) FROM {user_prefix}_notifications_v2 \
           WHERE COALESCE(seen, 0) = 0 \
             AND (expires_at IS NULL OR expires_at = '' OR expires_at > @now))"

@@ -1,6 +1,8 @@
 import type { PropsWithChildren, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { InstancePopulation } from './instancePopulationStore';
 
 vi.mock('@/components/friends/FriendInstanceTimer', () => ({
     FriendInstanceTimer: () => <span data-instance-timer />,
@@ -17,20 +19,41 @@ vi.mock('@/components/user-hover-card/UserHoverCard', () => ({
     UserHoverCard: ({ children }: PropsWithChildren) => children
 }));
 
+const { populationMock } = vi.hoisted(() => ({
+    populationMock: vi.fn<
+        (
+            worldId: string,
+            instanceId: string,
+            enabled: boolean
+        ) => InstancePopulation | null
+    >(() => null)
+}));
+
+vi.mock('./instancePopulationStore', async (importOriginal) => {
+    const actual =
+        await importOriginal<typeof import('./instancePopulationStore')>();
+    return { ...actual, useInstancePopulation: populationMock };
+});
+
 vi.mock('./SidebarUserRowContent', () => ({
     SidebarUserRowContent: ({
         avatarFrame,
         subline,
-        statusDotClassName
+        statusDotClassName,
+        trailing
     }: {
         avatarFrame?: ReactNode;
         subline?: ReactNode;
         statusDotClassName?: string;
+        trailing?: ReactNode;
     }) => (
-        <div data-status-dot={statusDotClassName}>
-            {avatarFrame}
-            {subline}
-        </div>
+        <>
+            <div data-status-dot={statusDotClassName}>
+                {avatarFrame}
+                {subline}
+            </div>
+            <span data-trailing>{trailing}</span>
+        </>
     )
 }));
 
@@ -266,5 +289,123 @@ describe('FriendsSidebarFriendRow traveling', () => {
         expect(settled).toContain(
             'data-nameplate="invt_plate" data-active="false"'
         );
+    });
+});
+
+describe('FriendsSidebarFriendRow instance population', () => {
+    beforeEach(() => {
+        populationMock.mockReset();
+        populationMock.mockReturnValue(null);
+    });
+
+    it('shows the room head-count next to the name of a friend in an instance', () => {
+        populationMock.mockReturnValue({
+            nUsers: 3,
+            capacity: 12,
+            full: false
+        });
+        const html = renderToStaticMarkup(
+            <FriendRow
+                friend={{
+                    id: 'usr_a',
+                    displayName: 'A',
+                    $presence: onlinePresence('wrld_friend:123')
+                }}
+            />
+        );
+
+        // 只有真实实例才请求，且按 worldId / instanceId 归一。
+        expect(populationMock).toHaveBeenCalledWith('wrld_friend', '123', true);
+        expect(html).toContain('3/12');
+        // 人数用 tabular-nums 固定字宽，图标固定 size-3。
+        expect(html).toContain('tabular-nums');
+        expect(html).toContain('lucide-users size-3');
+        // 悬停提示挂在人数徽标上（弹出层打开时才渲染文案）。
+        expect(html).toContain('data-slot="tooltip-trigger"');
+    });
+
+    it('shows the head-count alone when the capacity is unknown', () => {
+        populationMock.mockReturnValue({ nUsers: 4, capacity: 0, full: false });
+        const html = renderToStaticMarkup(
+            <FriendRow
+                friend={{
+                    id: 'usr_a',
+                    displayName: 'A',
+                    $presence: onlinePresence('wrld_friend:123')
+                }}
+            />
+        );
+
+        expect(html).toContain('>4<');
+        expect(html).not.toContain('4/0');
+    });
+
+    it('marks a full room', () => {
+        populationMock.mockReturnValue({ nUsers: 8, capacity: 8, full: true });
+        const html = renderToStaticMarkup(
+            <FriendRow
+                friend={{
+                    id: 'usr_a',
+                    displayName: 'A',
+                    $presence: onlinePresence('wrld_friend:123')
+                }}
+            />
+        );
+
+        expect(html).toContain('8/8');
+        expect(html).toContain('text-amber-400');
+        // 满员时不再套用常规的次要文字色。
+        expect(html).not.toContain('text-content-secondary');
+    });
+
+    it('renders no badge for private, offline or traveling friends', () => {
+        const privateRoom = renderToStaticMarkup(
+            <FriendRow
+                friend={{
+                    id: 'usr_a',
+                    displayName: 'A',
+                    $presence: onlinePresence('private')
+                }}
+            />
+        );
+        const offline = renderToStaticMarkup(
+            <FriendRow
+                friend={{
+                    id: 'usr_b',
+                    displayName: 'B',
+                    $presence: offlinePresence
+                }}
+            />
+        );
+        const traveling = renderToStaticMarkup(
+            <FriendRow
+                friend={{
+                    id: 'usr_c',
+                    displayName: 'C',
+                    $presence: travelingPresence('wrld_next:1')
+                }}
+            />
+        );
+
+        expect(populationMock).toHaveBeenCalledWith('', '', false);
+        for (const html of [privateRoom, offline, traveling]) {
+            expect(html).toContain('<span data-trailing="true"></span>');
+            expect(html).not.toContain('tabular-nums');
+        }
+    });
+
+    it('keeps the badge out of the row while the head-count is still loading', () => {
+        const html = renderToStaticMarkup(
+            <FriendRow
+                friend={{
+                    id: 'usr_a',
+                    displayName: 'A',
+                    $presence: onlinePresence('wrld_friend:123')
+                }}
+            />
+        );
+
+        expect(populationMock).toHaveBeenCalledWith('wrld_friend', '123', true);
+        expect(html).toContain('<span data-trailing="true"></span>');
     });
 });

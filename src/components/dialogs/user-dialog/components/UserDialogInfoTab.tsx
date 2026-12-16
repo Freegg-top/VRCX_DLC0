@@ -64,6 +64,10 @@ import { formatStatsDuration } from '../userDialogRows';
 import { useUserDialogThemeColors } from '../userDialogThemeContext';
 import { EntityList } from '../UserDialogViewParts';
 import {
+    UserDialogBioHistoryPanel,
+    type UserDialogBioHistorySectionProps
+} from './UserDialogBioHistoryPanel';
+import {
     INFO_DASH,
     UserDialogInfoCard,
     UserDialogInfoRow
@@ -145,6 +149,8 @@ export type UserDialogInfoTabProps = {
     presenceSection: UserDialogPresenceSectionProps;
     notesSection: UserDialogNotesSectionProps;
     bioSection: UserDialogBioSectionProps;
+    /** 只在看自己资料时传入：简介变更历史紧跟在简介卡片下面。 */
+    bioHistorySection?: UserDialogBioHistorySectionProps;
     profileInfoSection: UserDialogProfileInfoSectionProps;
     activitySummarySection: UserDialogActivitySummarySectionProps;
     homeLocationSection: UserDialogHomeLocationSectionProps;
@@ -950,6 +956,7 @@ const MemoPresenceSection = memo(
 );
 const MemoNotesPanel = memo(UserDialogNotePanel);
 const MemoBioPanel = memo(UserDialogBioPanel);
+const MemoBioHistoryPanel = memo(UserDialogBioHistoryPanel);
 const MemoProfileInfoPanel = memo(UserDialogProfileInfoPanel);
 const MemoActivitySummaryPanel = memo(UserDialogActivitySummaryPanel);
 const MemoHomeLocationPanel = memo(UserDialogHomeLocationPanel);
@@ -958,6 +965,7 @@ export function UserDialogInfoTab({
     presenceSection,
     notesSection,
     bioSection,
+    bioHistorySection,
     profileInfoSection,
     activitySummarySection,
     homeLocationSection
@@ -975,6 +983,11 @@ export function UserDialogInfoTab({
                             actions={presenceSection.actions}
                         />
                         <MemoBioPanel profile={profile} onEditBio={onEditBio} />
+                        {bioHistorySection ? (
+                            <MemoBioHistoryPanel
+                                userId={bioHistorySection.userId}
+                            />
+                        ) : null}
                         <MemoNotesPanel
                             profile={notesSection.profile}
                             hideUserNotes={notesSection.hideUserNotes}

@@ -1,3 +1,4 @@
+import { UsersIcon } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -50,6 +51,7 @@ import {
     DropdownMenuContent,
     DropdownMenuTrigger
 } from '@/ui/shadcn/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/shadcn/tooltip';
 
 import {
     CurrentUserActionItems,
@@ -61,6 +63,7 @@ import {
     StaticSidebarLocation
 } from './FriendsSidebarLocation';
 import { resolveTrustNameColour } from './friendsSidebarModel';
+import { useInstancePopulation } from './instancePopulationStore';
 import { SidebarUserRowContent } from './SidebarUserRowContent';
 import { useSidebarMenuDoubleClick } from './useSidebarMenuDoubleClick';
 
@@ -240,6 +243,35 @@ export function FriendRow({
         decorationHover.active ||
         recentlyOnline ||
         (showLocationSubline && isTraveling);
+    // 房间人数：只有真实实例才请求（私密 / 离线 / 传送中都不渲染）。
+    const population = useInstancePopulation(
+        parsedFriendLocation.worldId,
+        parsedFriendLocation.instanceId,
+        parsedFriendLocation.isRealInstance
+    );
+    const populationTrailing = population ? (
+        <Tooltip>
+            <TooltipTrigger
+                render={
+                    <span
+                        className={cn(
+                            'text-content-secondary inline-flex shrink-0 items-center gap-1 tabular-nums',
+                            compact ? 'text-[11px] leading-[14px]' : 'text-xs',
+                            population.full && 'text-amber-400'
+                        )}
+                    />
+                }
+            >
+                <UsersIcon aria-hidden="true" className="size-3" />
+                {population.capacity
+                    ? `${population.nUsers}/${population.capacity}`
+                    : population.nUsers}
+            </TooltipTrigger>
+            <TooltipContent>
+                {t('side_panel.instance_population_tooltip')}
+            </TooltipContent>
+        </Tooltip>
+    ) : null;
     const timerLocation = isTraveling
         ? displayTraveling || ''
         : instanceLocation || friendLocation;
@@ -304,6 +336,7 @@ export function FriendRow({
                 }
                 displayName={displayName}
                 nameStyle={nameStyle}
+                trailing={populationTrailing}
                 subline={
                     // 简洁模式：房间计时器不渲染（纯装饰），行内回退到原有副行。
                     groupByInstanceTimerVisible && !simpleMode ? (

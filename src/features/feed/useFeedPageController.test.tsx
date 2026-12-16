@@ -386,4 +386,39 @@ describe('useFeedPageController', () => {
 
         expect(result.current.table.getRow(rowId).getIsExpanded()).toBe(true);
     });
+
+    it('merges the same event recorded by two accounts into one row', () => {
+        mocks.rows = [
+            {
+                rowId: 2,
+                type: 'GPS',
+                userId: 'usr_friend',
+                location: 'wrld_test:12345',
+                ownerUserId: 'usr_b',
+                created_at: '2026-08-31T00:00:01Z'
+            },
+            {
+                rowId: 1,
+                type: 'GPS',
+                userId: 'usr_friend',
+                location: 'wrld_test:12345',
+                ownerUserId: 'usr_a',
+                created_at: '2026-08-31T00:00:00Z'
+            }
+        ];
+        const { result } = renderHook(() =>
+            useFeedPageController({
+                routeScopedUserIds: [],
+                setRouteScopedUserIds: vi.fn()
+            })
+        );
+
+        expect(result.current.rows).toHaveLength(1);
+        expect(result.current.rows[0].rowId).toBe(1);
+        expect(result.current.rows[0].ownerUserIds).toEqual(['usr_a', 'usr_b']);
+        expect(result.current.totalRows).toBe(1);
+        expect(result.current.listRows).toHaveLength(1);
+        expect(result.current.pageRows).toHaveLength(1);
+        expect(result.current.table.getRowCount()).toBe(1);
+    });
 });

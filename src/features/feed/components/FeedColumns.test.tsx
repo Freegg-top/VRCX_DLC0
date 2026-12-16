@@ -66,7 +66,7 @@ describe('useFeedColumns', () => {
         ).toEqual(['expander', 'owner']);
 
         const owner = result.current.find((column) => column.id === 'owner');
-        expect(owner?.size).toBe(28);
+        expect(owner?.size).toBe(34);
         expect(owner?.enableSorting).toBe(false);
         expect(owner?.enableResizing).toBe(false);
     });

@@ -1,5 +1,5 @@
 import { BellIcon, CheckCheckIcon, RefreshCcwIcon, XIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { InviteMessageDialog } from '@/components/dialogs/InviteMessageDialog';
@@ -18,9 +18,11 @@ import { cn } from '@/lib/utils';
 import { openWorldDialog } from '@/services/dialogService';
 import { toast } from '@/services/toastService';
 import {
+    markVrcNotificationsRead,
     refreshVrcNotificationsForCurrentUser,
     setVrcNotificationCenterOpen
 } from '@/services/vrcNotificationService';
+import { isUnseenNotification } from '@/shared/utils/notificationSeen';
 import { useShellStore } from '@/state/shellStore';
 import {
     selectCanMarkAllSeen,
@@ -117,6 +119,35 @@ export function VrcNotificationCenterHost() {
     function markAllRead() {
         void markAllSeen();
     }
+
+    // 旧 VRCX 口径：关掉通知中心 = 看过的那批戳一戳算已读。
+    // 只认 open → closed 这一次转换（挂载即关闭、没开过都无事可做）；
+    // 邀请 / 好友请求保持今天的行为 —— 处理掉之前一直留在未读里。
+    const wasCenterOpenRef = useRef(false);
+    useEffect(() => {
+        if (isCenterOpen) {
+            wasCenterOpenRef.current = true;
+            return;
+        }
+        if (!wasCenterOpenRef.current) {
+            return;
+        }
+        wasCenterOpenRef.current = false;
+        const unseenBoops = useVrcNotificationStore
+            .getState()
+            .rows.filter(
+                (row) => row.type === 'boop' && isUnseenNotification(row)
+            );
+        if (!unseenBoops.length) {
+            return;
+        }
+        markVrcNotificationsRead(unseenBoops).catch((error: unknown) => {
+            console.debug(
+                '[vrc-notification] mark boops read on close failed:',
+                error
+            );
+        });
+    }, [isCenterOpen]);
 
     function handleOpenChange(open: boolean) {
         if (!open) {

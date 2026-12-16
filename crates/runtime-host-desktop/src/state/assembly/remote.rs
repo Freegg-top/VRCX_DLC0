@@ -7,7 +7,7 @@ use vrcx_0_application::game::InstanceLaunchRuntime;
 use vrcx_0_application::remote::{VrchatApiRuntime, VrchatRemoteFacade, WorldRemoteRuntime};
 use vrcx_0_application::social::{
     CurrentUserMutationRuntime, GroupMembershipBatchCoordinator, GroupModerationBatchCoordinator,
-    QuickSearchRuntime, QuickSearchSources,
+    ProfileBioStore, QuickSearchRuntime, QuickSearchSources,
 };
 use vrcx_0_application::telemetry::TelemetryRuntime;
 use vrcx_0_composition::RuntimeHostState;
@@ -71,6 +71,8 @@ pub(crate) fn build_remote_runtimes(
         db: Arc::clone(context.database()),
         acting: Arc::clone(&acting),
     });
+    let profile_bio: Arc<dyn ProfileBioStore> =
+        Arc::new(LocalProfileBioStore::new(Arc::clone(runtime.database())));
     let current_user_mutations = CurrentUserMutationRuntime::new(
         context.auth_scope().clone(),
         Arc::clone(context.remote_mutations()),
@@ -81,7 +83,9 @@ pub(crate) fn build_remote_runtimes(
             Arc::clone(runtime.realtime_runtime()),
         )),
     );
-    let current_user_mutations = current_user_mutations.with_acting(Arc::clone(&acting));
+    let current_user_mutations = current_user_mutations
+        .with_acting(Arc::clone(&acting))
+        .with_profile_bio(Arc::clone(&profile_bio));
     let avatars = DesktopAvatarRuntime {
         application_adapter: LocalAvatarApplicationAdapter::new(Arc::clone(runtime.database())),
         remote: Arc::new(VrchatAvatarRemote::new(
@@ -181,7 +185,7 @@ pub(crate) fn build_remote_runtimes(
         vrchat_api.clone(),
         media_upload_adapter,
         print_adapter,
-        Arc::new(LocalProfileBioStore::new(Arc::clone(runtime.database()))),
+        Arc::clone(&profile_bio),
         Arc::clone(runtime.realtime_runtime()),
         context.auth_scope().clone(),
         Arc::clone(&acting),

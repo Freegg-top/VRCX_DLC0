@@ -51,7 +51,11 @@ import {
     openSender,
     shouldShowDeleteLog
 } from '../notificationCenterUtils';
-import { buildOrderedActions, usesAvatar } from '../notificationRowActions';
+import {
+    buildOrderedActions,
+    splitNotificationRowActions,
+    usesAvatar
+} from '../notificationRowActions';
 import {
     type NotificationActor,
     toNotificationViewModel
@@ -155,9 +159,10 @@ export const NotificationDrawerRow = memo(function NotificationDrawerRow({
         handlers,
         t
     });
-    const inlineActionCount = notification.type === 'friendRequest' ? 3 : 2;
-    const inlineActions = orderedActions.slice(0, inlineActionCount);
-    const overflowActions = orderedActions.slice(inlineActionCount);
+    const { inlineActions, overflowActions } = splitNotificationRowActions(
+        orderedActions,
+        notification.type
+    );
     const showMenuMarkRead =
         isUnseen &&
         notification.type !== 'friendRequest' &&

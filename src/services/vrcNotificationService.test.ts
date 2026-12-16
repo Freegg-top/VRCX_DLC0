@@ -105,6 +105,7 @@ import {
     loadVrcNotificationsForCurrentUser,
     markAllVrcNotificationsSeen,
     markVrcNotificationRead,
+    markVrcNotificationsRead,
     markVrcNotificationsSeen,
     openVrcNotificationCenter,
     patchVrcNotification,
@@ -3032,5 +3033,167 @@ describe('已读后立刻刷新注册表未读计数', () => {
             useAccountRegistryStore.getState().accountsById.usr_me
                 .unreadNotificationCount
         ).toBe(3);
+    });
+});
+
+describe('markVrcNotificationsRead（一次标多行已读）', () => {
+    function seedAccounts(userIds: string[]) {
+        useAccountRegistryStore.getState().setAccountRegistry({
+            accounts: userIds.map((userId) => ({
+                userId,
+                displayName: userId,
+                username: userId,
+                avatarUrl: null,
+                session: 'offline' as const,
+                friendCount: null,
+                feedCount: null,
+                unreadNotificationCount: null
+            })),
+            identities: [],
+            order: userIds
+        });
+    }
+
+    function boopRow(id: string, seen = false): NotificationRow {
+        return {
+            id,
+            type: 'boop',
+            version: 2,
+            seen,
+            senderUserId: 'usr_sender',
+            created_at: '2026-08-16T01:00:00.000Z'
+        };
+    }
+
+    beforeEach(() => {
+        notificationRepositoryMock.queryNotificationsPage.mockReset();
+        notificationRepositoryMock.queryNotificationsPage.mockResolvedValue(
+            notificationPage([])
+        );
+        notificationRepositoryMock.seenNotificationV2.mockReset();
+        notificationRepositoryMock.seenNotificationV2.mockResolvedValue(
+            undefined
+        );
+        commandMocks.markSeenBatch.mockReset();
+        commandMocks.markSeenBatch.mockImplementation(
+            async ({ items }: { items: Array<{ id: string }> }) => ({
+                total: items.length,
+                succeeded: items.length,
+                failed: 0,
+                items: items.map((item) => ({
+                    id: item.id,
+                    state: 'succeeded',
+                    attempts: 1,
+                    message: ''
+                })),
+                lastError: null
+            })
+        );
+        commandMocks.sync.mockReset();
+        commandMocks.overviewList.mockReset();
+        commandMocks.overviewList.mockResolvedValue([]);
+        useRuntimeStore.getState().resetRuntimeState();
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_me',
+            currentUserEndpoint: 'https://api.example.test/api/1'
+        });
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountScopeStore.getState().restoreMergedView();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
+        resetVrcNotificationState();
+    });
+
+    afterEach(() => {
+        useAccountRegistryStore.getState().resetAccountRegistry();
+        useAccountScopeStore.getState().restoreMergedView();
+        useMultiAccountStore.getState().resetMultiAccountSettings();
+        resetVrcNotificationState();
+    });
+
+    it('sends one batch per owner and never mixes accounts', async () => {
+        seedAccounts(['usr_me', 'usr_other']);
+        const myBoop = boopRow('notif_boop_me');
+        const otherBoop = boopRow('notif_boop_other');
+        upsertVrcNotification(myBoop, 'usr_me');
+        upsertVrcNotification(otherBoop, 'usr_other');
+
+        await markVrcNotificationsRead([myBoop, otherBoop]);
+
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledTimes(2);
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [{ id: 'notif_boop_me', version: 2 }]
+        });
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [{ id: 'notif_boop_other', version: 2 }],
+            actingUserId: 'usr_other'
+        });
+        expect(
+            useVrcNotificationStore.getState().rows.map((row) => row.seen)
+        ).toEqual([true, true]);
+    });
+
+    it('skips rows that are already read', async () => {
+        const seenBoop = boopRow('notif_boop_seen', true);
+        const unseenBoop = boopRow('notif_boop_unseen');
+        upsertVrcNotification(seenBoop);
+        upsertVrcNotification(unseenBoop);
+
+        await markVrcNotificationsRead([seenBoop, unseenBoop]);
+
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledTimes(1);
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledWith({
+            items: [{ id: 'notif_boop_unseen', version: 2 }]
+        });
+    });
+
+    it('sends no request when nothing is markable', async () => {
+        const seenBoop = boopRow('notif_boop_seen', true);
+        upsertVrcNotification(seenBoop);
+
+        await markVrcNotificationsRead([seenBoop]);
+        await markVrcNotificationsRead([]);
+
+        expect(commandMocks.markSeenBatch).not.toHaveBeenCalled();
+        expect(commandMocks.overviewList).not.toHaveBeenCalled();
+    });
+
+    it('keeps marking the other owners when one owner batch fails', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        seedAccounts(['usr_me', 'usr_other']);
+        const myBoop = boopRow('notif_boop_me');
+        const otherBoop = boopRow('notif_boop_other');
+        upsertVrcNotification(myBoop, 'usr_me');
+        upsertVrcNotification(otherBoop, 'usr_other');
+        commandMocks.markSeenBatch.mockImplementation(
+            async ({
+                items,
+                actingUserId
+            }: {
+                items: Array<{ id: string }>;
+                actingUserId?: string;
+            }) => {
+                if (actingUserId) {
+                    throw new Error('credentials expired');
+                }
+                return {
+                    total: items.length,
+                    succeeded: items.length,
+                    failed: 0,
+                    items: items.map((item) => ({
+                        id: item.id,
+                        state: 'succeeded',
+                        attempts: 1,
+                        message: ''
+                    })),
+                    lastError: null
+                };
+            }
+        );
+
+        await markVrcNotificationsRead([otherBoop, myBoop]);
+
+        expect(commandMocks.markSeenBatch).toHaveBeenCalledTimes(2);
+        expect(warn).toHaveBeenCalled();
+        warn.mockRestore();
     });
 });

@@ -15,6 +15,8 @@ pub mod error_log;
 #[cfg(not(target_os = "android"))]
 pub mod fonts;
 #[cfg(not(target_os = "android"))]
+pub mod freegg_api;
+#[cfg(not(target_os = "android"))]
 pub mod friend_numbers;
 #[cfg(not(target_os = "android"))]
 pub mod game;

@@ -6,7 +6,8 @@ import type { NotificationRow } from '@/repositories/notificationPersistenceRepo
 
 import {
     buildOrderedActions,
-    type NotificationRowActionHandlers
+    type NotificationRowActionHandlers,
+    splitNotificationRowActions
 } from './notificationRowActions';
 
 const t = ((key: string) => key) as TFunction;
@@ -202,5 +203,125 @@ describe('buildOrderedActions', () => {
         );
 
         expect(actions).toEqual([]);
+    });
+});
+
+describe('splitNotificationRowActions', () => {
+    function splitOf(notification: NotificationRow) {
+        return splitNotificationRowActions(
+            buildActions(notification, createHandlers()),
+            notification.type
+        );
+    }
+
+    it('keeps mark seen inline for an unseen boop that has a dismiss response', () => {
+        const { inlineActions, overflowActions } = splitOf({
+            id: 'notif_boop',
+            type: 'boop',
+            version: 2,
+            seen: false,
+            senderUserId: 'usr_sender',
+            responses: [{ type: 'delete', text: 'Ignore' }]
+        });
+
+        expect(inlineActions.map((action) => action.key)).toEqual([
+            'reply-boop',
+            'response:delete:Ignore',
+            'mark-seen'
+        ]);
+        expect(overflowActions).toEqual([]);
+    });
+
+    it('does not duplicate mark seen when it already fits inline', () => {
+        const { inlineActions, overflowActions } = splitOf({
+            id: 'notif_boop',
+            type: 'boop',
+            version: 2,
+            seen: false,
+            senderUserId: 'usr_sender',
+            responses: []
+        });
+
+        expect(inlineActions.map((action) => action.key)).toEqual([
+            'reply-boop',
+            'mark-seen'
+        ]);
+        expect(overflowActions).toEqual([]);
+    });
+
+    it('leaves a seen boop untouched', () => {
+        const { inlineActions, overflowActions } = splitOf({
+            id: 'notif_boop',
+            type: 'boop',
+            version: 2,
+            seen: true,
+            senderUserId: 'usr_sender',
+            responses: [
+                { type: 'delete', text: 'Ignore' },
+                { type: 'link', text: 'Open' }
+            ]
+        });
+
+        expect(inlineActions.map((action) => action.key)).toEqual([
+            'reply-boop',
+            'response:delete:Ignore'
+        ]);
+        expect(overflowActions.map((action) => action.key)).toEqual([
+            'response:link:Open'
+        ]);
+    });
+
+    it('keeps two inline actions for other types and still buries mark seen', () => {
+        const { inlineActions, overflowActions } = splitOf({
+            id: 'notif_invite',
+            type: 'invite',
+            version: 2,
+            seen: false,
+            senderUserId: 'usr_sender'
+        });
+
+        expect(inlineActions.map((action) => action.key)).toEqual([
+            'decline-with-message',
+            'decline'
+        ]);
+        expect(overflowActions.map((action) => action.key)).toEqual([
+            'mark-seen'
+        ]);
+    });
+
+    it('keeps three inline actions for a friend request', () => {
+        const { inlineActions, overflowActions } = splitOf({
+            id: 'notif_friend_request',
+            type: 'friendRequest',
+            version: 1,
+            seen: false,
+            senderUserId: 'usr_sender'
+        });
+
+        expect(inlineActions.map((action) => action.key)).toEqual([
+            'accept',
+            'ignore',
+            'mark-seen'
+        ]);
+        expect(overflowActions).toEqual([]);
+    });
+
+    it('does not mutate the ordered action list', () => {
+        const orderedActions = buildActions(
+            {
+                id: 'notif_boop',
+                type: 'boop',
+                version: 2,
+                seen: false,
+                senderUserId: 'usr_sender',
+                responses: [{ type: 'delete', text: 'Ignore' }]
+            },
+            createHandlers()
+        );
+        const before = orderedActions.map((action) => action.key);
+
+        splitNotificationRowActions(orderedActions, 'boop');
+
+        expect(orderedActions.map((action) => action.key)).toEqual(before);
     });
 });

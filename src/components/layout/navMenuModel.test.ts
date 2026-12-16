@@ -105,7 +105,9 @@ describe('navMenuModel defaults', () => {
             'friend-worlds',
             'friend-groups',
             'watched-users',
-            'cloud-lookup'
+            'cloud-lookup',
+            'video-live-parse',
+            'music-parse'
         ]);
         // 顶层不再重复放这些 key（净化会按出现顺序去重）。
         expect(

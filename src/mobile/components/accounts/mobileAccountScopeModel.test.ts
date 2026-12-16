@@ -69,6 +69,7 @@ function entry(
         userId,
         displayName: `Row ${userId}`,
         avatarUrl: '',
+        friendNumber: 0,
         ...overrides
     };
 }

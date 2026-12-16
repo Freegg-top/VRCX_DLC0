@@ -67,8 +67,8 @@ pub use realtime::{
 };
 pub use realtime::{normalize_v1_notification, normalize_v2_notification};
 pub use secondary::{
-    resolve_secondary_avatar_feed_entry, SecondaryPresenceSnapshot, SecondaryRealtimeChannel,
-    SecondaryRosterEntry,
+    resolve_secondary_avatar_feed_entry, self_profile_bio_observation, SecondaryPresenceSnapshot,
+    SecondaryRealtimeChannel, SecondaryRosterEntry,
 };
 pub use social_baseline::{
     build_favorites_baseline, build_favorites_baseline_from_friend_ids,

@@ -280,3 +280,37 @@ export function buildOrderedActions({
     }
     return actions;
 }
+
+/**
+ * 把动作切成「行内可见」与「更多操作」两段。
+ *
+ * 默认只把前 2 个（好友请求 3 个）放在行内。戳一戳例外：它的「标记已读」必须
+ * 留在行内 —— 藏在 hover 才出现的更多操作里用户根本找不到，而戳一戳又只有一个
+ * dismiss 响应按钮，点了就等于把通知处理掉了。
+ */
+export function splitNotificationRowActions(
+    orderedActions: readonly NotificationRowAction[],
+    type: string | null | undefined
+): {
+    inlineActions: NotificationRowAction[];
+    overflowActions: NotificationRowAction[];
+} {
+    const inlineActionCount = type === 'friendRequest' ? 3 : 2;
+    const inlineActions = orderedActions.slice(0, inlineActionCount);
+    const overflowActions = orderedActions.slice(inlineActionCount);
+    if (type !== 'boop') {
+        return { inlineActions, overflowActions };
+    }
+    const markSeenIndex = overflowActions.findIndex(
+        (action) => action.key === 'mark-seen'
+    );
+    if (markSeenIndex === -1) {
+        return { inlineActions, overflowActions };
+    }
+    // slice 出来的是新数组：把「标记已读」从溢出段挪到行内末尾。
+    const [markSeen] = overflowActions.splice(markSeenIndex, 1);
+    return {
+        inlineActions: [...inlineActions, markSeen],
+        overflowActions
+    };
+}

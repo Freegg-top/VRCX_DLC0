@@ -14,7 +14,7 @@ use vrcx_0_application_realtime::{
     RealtimeWsMessagePayload, RealtimeWsStatus,
 };
 use vrcx_0_contracts::account::AccountSyncStatus;
-use vrcx_0_contracts::realtime::RealtimePersistenceBatch;
+use vrcx_0_contracts::realtime::{RealtimePersistenceBatch, SelfProfileField};
 use vrcx_0_core::OwnerId;
 
 use super::{
@@ -1702,6 +1702,42 @@ async fn channel_connect_fetches_the_own_profile_and_projects_the_decoration() {
         "档案里的 offline 不能覆盖实时在线"
     );
     assert!(presence.location.is_empty());
+
+    harness.runtime.stop_all();
+}
+
+#[tokio::test]
+async fn channel_connect_records_the_own_profile_bio_under_the_secondary_owner() {
+    let mut profile = own_fetched_profile();
+    profile["bio"] = json!("own bio");
+    let harness = harness([ScriptStep::Wait]);
+    harness.remote.set_profile(OWNER, profile);
+    harness
+        .config
+        .set_bool(ENABLED_KEY, true)
+        .expect("enable switch");
+
+    assert!(harness.runtime.start_account(OWNER));
+    wait_until(
+        || {
+            harness.store.writes().iter().any(|(owner, batch)| {
+                owner.as_str() == OWNER && !batch.self_profile_observations.is_empty()
+            })
+        },
+        "self profile bio observation",
+    )
+    .await;
+
+    let writes = harness.store.writes();
+    let observations = writes
+        .iter()
+        .filter(|(owner, _)| owner.as_str() == OWNER)
+        .flat_map(|(_, batch)| batch.self_profile_observations.iter())
+        .collect::<Vec<_>>();
+    assert_eq!(observations.len(), 1);
+    assert_eq!(observations[0].field, SelfProfileField::Bio);
+    assert_eq!(observations[0].value, "own bio");
+    assert!(!observations[0].observed_at.is_empty());
 
     harness.runtime.stop_all();
 }

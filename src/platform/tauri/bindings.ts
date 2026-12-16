@@ -971,6 +971,12 @@ export const commands = {
         __TAURI_INVOKE<ProfileBioOutput[]>('app__friend_profile_bio_list', {
             ownerUserId
         }),
+    /**  自身 bio 变更历史（按 owner 账号分表；`limit` 缺省 50，持久化层夹在 1..=200）。 */
+    appSelfProfileBioHistory: (ownerUserId: OwnerId, limit: number | null) =>
+        __TAURI_INVOKE<SelfProfileBioHistoryRow[]>(
+            'app__self_profile_bio_history',
+            { ownerUserId, limit }
+        ),
     appNotificationListQuery: (query: NotificationListQueryInput) =>
         __TAURI_INVOKE<NotificationListPageOutput>(
             'app__notification_list_query',
@@ -2842,6 +2848,13 @@ export const commands = {
         __TAURI_INVOKE<number>('app__runtime_discord_reconcile_request'),
     appOpenLink: (url: string) =>
         __TAURI_INVOKE<null>('app__open_link', { url }),
+    appFreeggApiRequest: (input: FreeggApiRequestInput) =>
+        __TAURI_INVOKE<FreeggApiResponse>('app__freegg_api_request', { input }),
+    appFreeggLogin: (input: FreeggLoginInput) =>
+        __TAURI_INVOKE<FreeggSessionState>('app__freegg_login', { input }),
+    appFreeggLogout: () => __TAURI_INVOKE<null>('app__freegg_logout'),
+    appFreeggSessionGet: () =>
+        __TAURI_INVOKE<FreeggSessionState>('app__freegg_session_get'),
     appOpenDiscordProfile: (discordId: string) =>
         __TAURI_INVOKE<null>('app__open_discord_profile', { discordId }),
     appGetFileBase64: (path: string) =>
@@ -6597,6 +6610,30 @@ export type FreeStoreListingsCheckOutput = {
     listings: RawJson[];
 };
 
+export type FreeggApiRequestInput = {
+    method?: string;
+    path?: string;
+    body?: string | null;
+    auth?: boolean;
+};
+
+export type FreeggApiResponse = {
+    status: number;
+    data: string;
+};
+
+export type FreeggLoginInput = {
+    username?: string;
+    password?: string;
+    remember?: boolean;
+};
+
+export type FreeggSessionState = {
+    loggedIn: boolean;
+    username: string | null;
+    message: string | null;
+};
+
 /**  好友的模型页：懒探测后的单条删除状态。 */
 export type FriendAvatarDeletedStatus = {
     /**  探测键：avatarId（avtr_…）或 fileId（file_…），取决于当时可用的信号。 */
@@ -9978,6 +10015,20 @@ export type SecondarySelfUpdateProjection = {
     trustLevel?: string | null;
     /**  产生本投影的时间（RFC3339）。 */
     updatedAt: string;
+};
+
+/**
+ *  自身 bio 变更历史的一行（`{prefix}_self_profile_log` 的只读投影）。
+ *
+ *  `previous_known = false` 表示这是该字段的第一条记录：没有可比对的旧值，
+ *  与「曾经有值、后来被清空」（`previous_value = ""` 且 `previous_known = true`）区分开。
+ */
+export type SelfProfileBioHistoryRow = {
+    id: number;
+    createdAt: string;
+    value: string;
+    previousValue: string;
+    previousKnown: boolean;
 };
 
 export type SendResult = {

@@ -98,6 +98,8 @@ const navIconEntries: Array<readonly [NavIconKey, string]> = [
     ['lucide:Globe', 'Globe'],
     ['lucide:Orbit', 'Orbit'],
     ['lucide:Cloud', 'Cloud'],
+    ['lucide:Clapperboard', 'Clapperboard'],
+    ['lucide:ListMusic', 'ListMusic'],
     ['lucide:MapPinned', 'Map'],
     ['lucide:Smile', 'Smile'],
     ['lucide:Box', 'Model'],

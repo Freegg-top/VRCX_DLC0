@@ -71,7 +71,12 @@ function accountFriend(
     userId: string,
     displayName: string
 ): AccountFriendEntry {
-    return { userId, displayName, avatarUrl: '' };
+    return {
+        userId,
+        displayName,
+        avatarUrl: '',
+        friendNumber: 0
+    };
 }
 
 function httpResponse(json: unknown, status = 200) {

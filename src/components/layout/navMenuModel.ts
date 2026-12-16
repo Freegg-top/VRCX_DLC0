@@ -209,7 +209,9 @@ export const DLC_NAV_KEYS: readonly string[] = Object.freeze([
     'friend-worlds',
     'friend-groups',
     'watched-users',
-    'cloud-lookup'
+    'cloud-lookup',
+    'video-live-parse',
+    'music-parse'
 ]);
 
 function withDefaultIconOverrides(
@@ -236,6 +238,8 @@ export const routePathByName = Object.freeze({
     'friends-locations': '/friends-locations',
     'watched-users': '/watched-users',
     'cloud-lookup': '/cloud-lookup',
+    'video-live-parse': '/video-live-parse',
+    'music-parse': '/music-parse',
     'game-log': '/game-log',
     'explore-instances': '/explore-instances',
     'instance-history': '/instance-history',
