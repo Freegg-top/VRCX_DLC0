@@ -268,6 +268,21 @@ pub(super) fn create_main_window(
         })?;
 
     let mut builder = WebviewWindowBuilder::from_config(app, window_config)?;
+    #[cfg(target_os = "windows")]
+    {
+        // 图标必须在创建窗口之前交给 builder：窗口一创建就会上任务栏，创建之后再发
+        // WM_SETICON 的话，任务栏可能已经按「窗口没有图标 → 回退到 exe 的缓存图标」取过图，
+        // 换了新图标后任务栏仍显示旧图。创建之后 apply_window_icon 还会按 DPI 补一遍大小图标。
+        match tauri::image::Image::from_app_icon_resource(256) {
+            Ok(icon) => builder = builder.icon(icon)?,
+            Err(error) => {
+                tracing::warn!(
+                    ?error,
+                    "failed to load the embedded icon for the window builder"
+                )
+            }
+        }
+    }
     let state = app.state::<AppState>();
     super::linux_rendering::resolve(app, &state);
     #[cfg(target_os = "windows")]
