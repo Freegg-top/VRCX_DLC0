@@ -179,16 +179,21 @@ fn parse_local_user_set_cookie(header: &str) -> Option<Option<String>> {
 pub(crate) fn local_user_cookie_update(
     set_cookie_headers: &[String],
 ) -> Option<SessionCookieUpdate> {
+    // 网站登录成功时会一次发两条同名记录：先发新的会话凭证（带 Domain），紧接着发一条
+    // 清空旧版凭证的记录（不带 Domain、Max-Age=0）。那条清空记录针对的是浏览器里另一种
+    // 旧凭证，不能让它盖掉刚下发的新凭证。所以：有带值的记录就以它为准（多条时取最后
+    // 一条），只有清空记录时才算是清除会话。
     let mut update = None;
+    let mut saw_clear = false;
     for header in set_cookie_headers {
         if let Some(parsed) = parse_local_user_set_cookie(header) {
-            update = Some(match parsed {
-                Some(value) => SessionCookieUpdate::Store(value),
-                None => SessionCookieUpdate::Clear,
-            });
+            match parsed {
+                Some(value) => update = Some(SessionCookieUpdate::Store(value)),
+                None => saw_clear = true,
+            }
         }
     }
-    update
+    update.or_else(|| saw_clear.then_some(SessionCookieUpdate::Clear))
 }
 
 fn string_field(map: &serde_json::Map<String, serde_json::Value>, key: &str) -> Option<String> {
@@ -703,6 +708,21 @@ mod tests {
             Some(SessionCookieUpdate::Clear)
         );
         assert_eq!(local_user_cookie_update(&["other=1".to_string()]), None);
+    }
+
+    #[test]
+    fn login_cookie_wins_over_the_legacy_clearing_header() {
+        // 网站登录成功时回应里的真实顺序：先下发带 Domain 的新凭证，
+        // 再清掉浏览器里旧版的不带 Domain 的凭证（2026-12-17 实测服务器代码）。
+        let headers = vec![
+            "local_user=abc123; HttpOnly; Path=/; Max-Age=2592000; SameSite=Lax; Secure; Domain=.freegg.top"
+                .to_string(),
+            "local_user=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax; Secure".to_string(),
+        ];
+        assert_eq!(
+            local_user_cookie_update(&headers),
+            Some(SessionCookieUpdate::Store("abc123".to_string()))
+        );
     }
 
     #[test]
