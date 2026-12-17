@@ -9,7 +9,6 @@ import {
 import { Navigate, matchPath, type RouteObject } from 'react-router';
 
 import { CloudLookupPage } from './pages/CloudLookupPage';
-import { ExploreInstancesPage } from './pages/ExploreInstancesPage';
 import { FavoriteImportPage } from './pages/FavoriteImportPage';
 import { FavoritesPage } from './pages/FavoritesPage';
 import { FeedPage } from './pages/FeedPage';
@@ -215,15 +214,6 @@ export const mobileRoutes: MobileRoute[] = [
     // 第 4 波：内容页（页面主体由各代理在独占地盘内实现，这里只接线）。
     // 这些页面在桌面都包在 `AccountBoundPageGate` 里 → 聚合态整页锁定
     // （见 `components/accounts/mobileAccountBoundRoutes.ts`）。
-    {
-        path: '/explore-instances',
-        element: <ExploreInstancesPage />,
-        tab: null,
-        header: true,
-        back: true,
-        backTo: '/more',
-        titleKey: 'explore.title'
-    },
     {
         path: '/worlds/:worldId',
         element: <WorldDetailPage />,

@@ -13,12 +13,16 @@ const CONFIG_OBFUSCATION_CHECKSUM_BYTES: usize = 8;
 
 const OBFUSCATED_CONFIG_KEYS: &[&str] = &[
     "config:vrcx_assistant.apikey",
+    // B 站账号登录态（SESSDATA 等 cookie）：等同登录凭据，只保存在用户本机。
+    "config:vrcx_bilisessioncookie",
     "config:vrcx_feedlogger",
     // 网站（egg.freegg.top）登录会话 cookie：HttpOnly 的 `local_user`，等同登录凭据。
     "config:vrcx_freeggsessioncookie",
     "config:vrcx_integrationapitoken",
     "config:vrcx_llm.endpoints",
     "config:vrcx_mcpservertoken",
+    // 网易云账号登录态（MUSIC_U cookie）：等同登录凭据，只保存在用户本机。
+    "config:vrcx_neteasesessioncookie",
     // 云端卡密（DLCX 云端查询许可证）：`VRCX_oversee_licenseKey`，必须是白名单里
     // 唯一的 oversee_* 敏感键——其他 `VRCX_oversee_*` 是普通开关，不需要混淆。
     "config:vrcx_oversee_licensekey",

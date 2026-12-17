@@ -32,7 +32,8 @@ members = [
     "crates/logger",
     "crates/mcp",
     "crates/integration-api",
-    "crates/assistant"
+    "crates/assistant",
+    "crates/thirdparty-api"
 ]
 default-members = [
     "src-tauri",
@@ -67,7 +68,8 @@ default-members = [
     "crates/logger",
     "crates/mcp",
     "crates/integration-api",
-    "crates/assistant"
+    "crates/assistant",
+    "crates/thirdparty-api"
 ]
 resolver = "2"
 

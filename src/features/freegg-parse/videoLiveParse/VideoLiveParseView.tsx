@@ -1,21 +1,71 @@
 import {
     ClockIcon,
     CopyIcon,
+    DownloadIcon,
     ExternalLinkIcon,
+    FlameIcon,
     HardDriveIcon,
     RadioIcon,
+    SparklesIcon,
+    UploadIcon,
     UserIcon
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type ReactNode
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { IndeterminateProgress } from '@/components/IndeterminateProgress';
 import { EmptyState } from '@/components/layout/PageScaffold';
+import {
+    findJobByUrl,
+    formatProgressText,
+    formatSpeed,
+    isActiveDownloadStatus,
+    progressPercent
+} from '@/features/media-library/mediaLibraryModel';
+import {
+    cancelDownload,
+    getServerUrlFor,
+    resumeDownload,
+    revealDownload,
+    startDownload
+} from '@/features/media-library/mediaTransferRepository';
+import { useMediaDownloadJobs } from '@/features/media-library/useMediaDownloadJobs';
+import {
+    startBiliMerge,
+    startDanmakuBurn,
+    startRecordLive,
+    startUpload
+} from '@/features/media-tools/mediaJobActions';
+import {
+    isMp4Path,
+    sanitizeFileName
+} from '@/features/media-tools/mediaJobModel';
+import { MediaJobResultActions } from '@/features/media-tools/MediaJobResultActions';
+import { MediaJobsIndicator } from '@/features/media-tools/MediaJobsIndicator';
+import type { MediaJob } from '@/features/media-tools/mediaToolsRepository';
+import { useJobStarter } from '@/features/media-tools/useJobStarter';
+import { useMediaJobs } from '@/features/media-tools/useMediaJobs';
+import {
+    useVrchatLinkChain,
+    type VrchatLinkChainInput
+} from '@/features/media-tools/useVrchatLinkChain';
+import { VrchatLinkChainPanel } from '@/features/media-tools/VrchatLinkChainPanel';
+import { userFacingErrorMessage } from '@/lib/errorDisplay';
+import type { MediaDownloadStatus } from '@/platform/tauri/bindings';
 import { copyTextToClipboard } from '@/services/clipboardService';
 import { openExternalLink } from '@/services/entityMediaService';
+import { toast } from '@/services/toastService';
 import { Badge } from '@/ui/shadcn/badge';
 import { Button } from '@/ui/shadcn/button';
 import { Card, CardContent } from '@/ui/shadcn/card';
 import { Input } from '@/ui/shadcn/input';
+import { Progress } from '@/ui/shadcn/progress';
 import {
     Select,
     SelectContent,
@@ -204,6 +254,266 @@ function ResultVideo({ src }: { src: string }) {
     );
 }
 
+/**
+ * 结果卡片里的下载条：点「下载」起任务，进行中显示进度与「取消」，
+ * 完成后提示并给出可复制到 VRChat 播放器的本机链接。
+ */
+function VideoDownloadRow({
+    url,
+    fileName,
+    referer
+}: {
+    url: string;
+    fileName: string;
+    referer?: string;
+}) {
+    const { t } = useTranslation();
+    const { jobs, jobsById, upsertJob } = useMediaDownloadJobs();
+    const [jobId, setJobId] = useState<string | null>(null);
+    const [starting, setStarting] = useState(false);
+    const statusRef = useRef<MediaDownloadStatus | null>(null);
+
+    const tracked = jobId ? (jobsById.get(jobId) ?? null) : null;
+    // 页面重开后接不上 jobId，退回按地址找（进行中的优先）。
+    const job = tracked ?? findJobByUrl(jobs, url);
+    const inFlight =
+        job !== null &&
+        (isActiveDownloadStatus(job.status) || job.status === 'paused');
+
+    useEffect(() => {
+        // 只对本次点「下载」起的任务报完成 / 失败，免得重开页面时重复弹提示。
+        if (!tracked || statusRef.current === tracked.status) {
+            return;
+        }
+        statusRef.current = tracked.status;
+        if (tracked.status === 'completed') {
+            toast.add({
+                type: 'success',
+                title: t('view.freegg_video.download_done', {
+                    name: tracked.fileName
+                }),
+                actionProps: {
+                    children: t('view.media_library.open_folder'),
+                    onClick: () => {
+                        void revealDownload(tracked.id);
+                    }
+                }
+            });
+        } else if (tracked.status === 'failed') {
+            toast.add({
+                type: 'error',
+                title: t('view.freegg_video.download_failed'),
+                description: tracked.error ?? undefined
+            });
+        }
+    }, [t, tracked]);
+
+    const reportError = useCallback(
+        (error: unknown) => {
+            toast.add({
+                type: 'error',
+                title: userFacingErrorMessage(
+                    error,
+                    t('common.error.action_failed')
+                )
+            });
+        },
+        [t]
+    );
+
+    const handleStart = useCallback(async () => {
+        setStarting(true);
+        statusRef.current = null;
+        try {
+            const started = await startDownload({
+                url,
+                fileName,
+                referer: referer ?? null
+            });
+            upsertJob(started);
+            setJobId(started.id);
+            toast.add({
+                type: 'info',
+                title: t('view.freegg_video.download_started', {
+                    name: started.fileName
+                })
+            });
+        } catch (startError) {
+            toast.add({
+                type: 'error',
+                title: t('view.freegg_video.download_failed'),
+                description: userFacingErrorMessage(
+                    startError,
+                    t('common.error.action_failed')
+                )
+            });
+        } finally {
+            setStarting(false);
+        }
+    }, [fileName, referer, t, upsertJob, url]);
+
+    const handleCancel = useCallback(
+        (id: string) => {
+            void cancelDownload(id).then(upsertJob).catch(reportError);
+        },
+        [reportError, upsertJob]
+    );
+
+    const handleResume = useCallback(
+        (id: string) => {
+            void resumeDownload(id).then(upsertJob).catch(reportError);
+        },
+        [reportError, upsertJob]
+    );
+
+    const handleCopyLocalLink = useCallback(
+        (name: string) => {
+            void getServerUrlFor(name)
+                .then((localUrl) =>
+                    copyTextToClipboard(localUrl, {
+                        successMessage: t('view.freegg_parse.copied'),
+                        errorMessage: t('view.freegg_parse.copy_failed')
+                    })
+                )
+                .catch(reportError);
+        },
+        [reportError, t]
+    );
+
+    if (!url) {
+        return null;
+    }
+
+    if (inFlight && job) {
+        return (
+            <div
+                className="flex min-w-0 flex-col gap-1.5"
+                data-testid="video-live-parse-download-progress"
+            >
+                {progressPercent(job) === null ? (
+                    <IndeterminateProgress />
+                ) : (
+                    <Progress value={progressPercent(job)} />
+                )}
+                <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums">
+                    <span>
+                        {job.status === 'paused'
+                            ? t('view.media_library.status_paused')
+                            : t('view.freegg_video.downloading')}
+                    </span>
+                    <span>{formatProgressText(job)}</span>
+                    <span>{formatSpeed(job.bytesPerSecond)}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    {job.status === 'paused' ? (
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            data-testid="video-live-parse-download-resume"
+                            onClick={() => handleResume(job.id)}
+                        >
+                            {t('view.media_library.resume')}
+                        </Button>
+                    ) : null}
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        data-testid="video-live-parse-download-cancel"
+                        onClick={() => handleCancel(job.id)}
+                    >
+                        {t('view.freegg_video.cancel')}
+                    </Button>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="flex flex-wrap items-center gap-2">
+            <Button
+                type="button"
+                size="sm"
+                disabled={starting}
+                data-testid="video-live-parse-download"
+                onClick={() => {
+                    void handleStart();
+                }}
+            >
+                <DownloadIcon data-icon="inline-start" />
+                {t('view.freegg_video.download')}
+            </Button>
+            {job?.status === 'completed' ? (
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid="video-live-parse-copy-local-link"
+                    onClick={() => handleCopyLocalLink(job.fileName)}
+                >
+                    {t('view.freegg_video.copy_local_link')}
+                </Button>
+            ) : null}
+        </div>
+    );
+}
+
+/**
+ * 直播结果上的「录制直播」：起录制任务并跳到「处理任务」页签。
+ *
+ * 用户在任务列表里点「取消」就是停止录制，停止后任务给出本机 mp4。
+ * 直播地址用的是页面上的那条稳定地址（网站中转），不需要 Referer。
+ */
+function RecordLiveButton({ url, title }: { url: string; title: string }) {
+    const { t } = useTranslation();
+    const { start, dialog } = useJobStarter();
+    const [starting, setStarting] = useState(false);
+
+    const handleStart = useCallback(async () => {
+        if (!url || starting) {
+            return;
+        }
+        setStarting(true);
+        try {
+            await start(
+                () =>
+                    startRecordLive({
+                        videoUrl: url,
+                        referer: null,
+                        fileName: sanitizeFileName(title) || 'live'
+                    }),
+                { openJobs: true }
+            );
+        } finally {
+            setStarting(false);
+        }
+    }, [start, starting, title, url]);
+
+    return (
+        <>
+            <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={starting}
+                data-testid="video-live-parse-record-live"
+                onClick={() => {
+                    void handleStart();
+                }}
+            >
+                {starting ? (
+                    <Spinner data-icon="inline-start" />
+                ) : (
+                    <RadioIcon data-icon="inline-start" />
+                )}
+                {t('view.media_tools.record_live')}
+            </Button>
+            {dialog}
+        </>
+    );
+}
+
 function DouyinVideoResult({
     data,
     input
@@ -227,6 +537,10 @@ function DouyinVideoResult({
                 url={streamUrl}
                 label={t('view.freegg_video.copy_link')}
                 hint={t('view.freegg_video.hint_vrchat')}
+            />
+            <VideoDownloadRow
+                url={streamUrl}
+                fileName={`${data.title || 'video'}.mp4`}
             />
         </div>
     );
@@ -274,6 +588,14 @@ function LiveRoomResult({
                 label={t('view.freegg_parse.copy')}
                 hint={t('view.freegg_video.hint_vrchat')}
             />
+            {data.live !== false ? (
+                <div className="flex flex-wrap items-center gap-2">
+                    <RecordLiveButton
+                        url={stableUrl}
+                        title={data.title || ''}
+                    />
+                </div>
+            ) : null}
         </div>
     );
 }
@@ -311,11 +633,19 @@ function BiliLiveResult({ data }: { data: BiliLiveInfoData }) {
                 <p className="text-destructive text-xs">{data.streamError}</p>
             ) : null}
             {live && data.stableUrl ? (
-                <CopyLinkRow
-                    url={freeggUrl(data.stableUrl)}
-                    label={t('view.freegg_parse.copy')}
-                    hint={t('view.freegg_video.hint_vrchat')}
-                />
+                <>
+                    <CopyLinkRow
+                        url={freeggUrl(data.stableUrl)}
+                        label={t('view.freegg_parse.copy')}
+                        hint={t('view.freegg_video.hint_vrchat')}
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                        <RecordLiveButton
+                            url={freeggUrl(data.stableUrl)}
+                            title={data.title || ''}
+                        />
+                    </div>
+                </>
             ) : null}
         </div>
     );
@@ -326,6 +656,169 @@ function pageLabel(page: {
     part?: string | null;
 }): string {
     return `P${page.page ?? ''} ${page.part ?? ''}`.trim();
+}
+
+/**
+ * B 站结果卡片上的本机处理入口：升 1080P、弹幕烧录、上传公开链接。
+ *
+ * 「弹幕烧录」与「上传公开链接」要等这个视频有了本地文件（下载完成或合并完成）才出现；
+ * 合并任务的输出名就是 `<标题>.mp4`，页面重开后靠它接上之前的任务。
+ */
+function BiliMediaToolsRow({ data }: { data: BiliVideoData }) {
+    const { t } = useTranslation();
+    const { start, dialog } = useJobStarter();
+    const downloads = useMediaDownloadJobs();
+    const { jobs, byId, upsertJob } = useMediaJobs();
+    const chain = useVrchatLinkChain();
+    const [jobId, setJobId] = useState<string | null>(null);
+    const [starting, setStarting] = useState(false);
+
+    const bvid = data.bvid ?? '';
+    const cid = data.currentCid ?? data.pages?.[0]?.cid ?? null;
+    const title = data.title || 'video';
+    const playUrl = data.play?.url ?? '';
+
+    const downloadJob = findJobByUrl(downloads.jobs, playUrl);
+    const mergeJob = jobs.find(
+        (job) =>
+            job.kind === 'merge_dash' &&
+            job.status === 'completed' &&
+            job.label === `${title}.mp4`
+    );
+    const localPath =
+        downloadJob?.status === 'completed'
+            ? downloadJob.targetPath
+            : (mergeJob?.outputPath ?? null);
+
+    const tracked = jobId ? (byId.get(jobId) ?? null) : null;
+
+    /** 解析结果里没有分流信息：任务链先试合并，起不来再退回这条直链。 */
+    const resolveChainInput = useCallback(
+        (withDanmaku: boolean): VrchatLinkChainInput => ({
+            bvid,
+            cid: cid as number,
+            title,
+            withDanmaku,
+            plainUrl: playUrl || null
+        }),
+        [bvid, cid, playUrl, title]
+    );
+
+    const handleStart = useCallback(
+        async (action: () => Promise<MediaJob>) => {
+            setStarting(true);
+            try {
+                const started = await start(action);
+                if (started) {
+                    // 不等事件：起任务的返回值就是第一条快照，先盖进本地表。
+                    upsertJob(started);
+                    setJobId(started.id);
+                }
+            } finally {
+                setStarting(false);
+            }
+        },
+        [start, upsertJob]
+    );
+
+    // 没有 bvid 就没法向 B 站要分流，整行入口都不给。
+    if (!bvid) {
+        return null;
+    }
+
+    return (
+        <div
+            className="flex min-w-0 flex-col gap-2"
+            data-testid="video-live-parse-media-tools"
+        >
+            <div className="flex flex-wrap items-center gap-2">
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={starting || cid === null}
+                    data-testid="video-live-parse-merge-1080p"
+                    onClick={() => {
+                        if (cid === null) {
+                            return;
+                        }
+                        void handleStart(() =>
+                            startBiliMerge({ bvid, cid, title })
+                        );
+                    }}
+                >
+                    <SparklesIcon data-icon="inline-start" />
+                    {t('view.media_tools.upgrade_1080p')}
+                </Button>
+                {localPath && cid !== null ? (
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={starting}
+                        data-testid="video-live-parse-burn-danmaku"
+                        onClick={() => {
+                            if (cid === null) {
+                                return;
+                            }
+                            void handleStart(() =>
+                                startDanmakuBurn({
+                                    inputPath: localPath,
+                                    cid,
+                                    title
+                                })
+                            );
+                        }}
+                    >
+                        <FlameIcon data-icon="inline-start" />
+                        {t('view.media_tools.burn_danmaku')}
+                    </Button>
+                ) : null}
+                {localPath && isMp4Path(localPath) ? (
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={starting}
+                        data-testid="video-live-parse-upload-public"
+                        onClick={() => {
+                            void handleStart(() =>
+                                startUpload({ path: localPath })
+                            );
+                        }}
+                    >
+                        <UploadIcon data-icon="inline-start" />
+                        {t('view.media_tools.upload_public_link')}
+                    </Button>
+                ) : null}
+            </div>
+
+            {tracked ? (
+                <MediaJobsIndicator job={tracked} onUpdated={upsertJob} />
+            ) : null}
+            {tracked?.status === 'completed' ? (
+                <MediaJobResultActions
+                    job={tracked}
+                    onUpload={() => {
+                        if (!localPath) {
+                            return;
+                        }
+                        void handleStart(() =>
+                            startUpload({ path: localPath })
+                        );
+                    }}
+                />
+            ) : null}
+            {/* 一键「下载 → 弹幕烧录 → 上传」，结果直接贴进 VRChat 播放器。 */}
+            <VrchatLinkChainPanel
+                chain={chain}
+                resolveInput={resolveChainInput}
+                disabled={cid === null}
+                testId="video-live-parse-vrchat-link"
+            />
+            {dialog}
+        </div>
+    );
 }
 
 function BiliVideoResult({
@@ -403,6 +896,15 @@ function BiliVideoResult({
                     hint={t('view.freegg_video.direct_link_temporary')}
                 />
             ) : null}
+            {playUrl ? (
+                // B 站直链要带站内 Referer 才会给流，下载器里补上。
+                <VideoDownloadRow
+                    url={playUrl}
+                    fileName={`${data.title || 'video'}.mp4`}
+                    referer="https://www.bilibili.com/"
+                />
+            ) : null}
+            <BiliMediaToolsRow data={data} />
         </div>
     );
 }

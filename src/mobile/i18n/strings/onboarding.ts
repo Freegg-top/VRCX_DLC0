@@ -43,7 +43,7 @@ export const onboardingZhCN = {
             search_title: '搜索',
             search_description:
                 '玩家、世界、群组三段切换，输入停下来就自动搜。',
-            note: '「更多」页里还有探索实例、收藏、我的模型、商城、物品栏，以及关注玩家、好友日志、好友分组、好友的世界、共同好友、拉黑与举报、我的群组。',
+            note: '「更多」页里还有收藏、我的模型、商城、物品栏，以及关注玩家、好友日志、好友分组、好友的世界、共同好友、拉黑与举报、我的群组。',
             jump: '去看好友'
         },
         sync: {
@@ -161,7 +161,7 @@ export const onboardingEn: MobileOnboardingStrings = {
             search_title: 'Search',
             search_description:
                 'Switch between players, worlds and groups; the search runs once you stop typing.',
-            note: '"More" also has explore instances, favorites, my avatars, the store and the inventory, plus watched players, friend log, friend groups, friend worlds, mutual friends, moderation and my groups.',
+            note: '"More" also has favorites, my avatars, the store and the inventory, plus watched players, friend log, friend groups, friend worlds, mutual friends, moderation and my groups.',
             jump: 'Show me friends'
         },
         sync: {

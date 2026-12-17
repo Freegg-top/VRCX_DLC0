@@ -698,6 +698,10 @@ export function UserDialogTabbedView({
         changeTab('instance-history', { allowHidden: true });
     }
 
+    function openBioHistory() {
+        changeTab('bio-history', { allowHidden: true });
+    }
+
     function openFeed() {
         changeTab('feed', { allowHidden: true });
     }
@@ -822,6 +826,7 @@ export function UserDialogTabbedView({
         onBackToInfo: backToInfo,
         onCopyUserId: headerCommands.onCopyUserId,
         onCopyUserUrl: headerCommands.onCopyUserUrl,
+        onOpenBioHistory: openBioHistory,
         onOpenFeed: openFeed,
         onOpenInstanceHistory: openInstanceHistory,
         onOpenUserUrl: headerCommands.onOpenUserUrl,

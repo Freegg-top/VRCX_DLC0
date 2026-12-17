@@ -977,6 +977,19 @@ export const commands = {
             'app__self_profile_bio_history',
             { ownerUserId, limit }
         ),
+    /**
+     *  任意玩家的 bio 变更历史（全局表，最新在前；`limit <= 0` / None 用默认 50）。
+     *
+     *  命令注册（`bindings_export.rs`）不在本改动范围内；注册前先关掉未引用告警。
+     */
+    appUserBioHistoryList: (userId: string, limit: number | null) =>
+        __TAURI_INVOKE<UserBioHistoryRow[]>('app__user_bio_history_list', {
+            userId,
+            limit
+        }),
+    /**  任意玩家的 bio 变更历史条数。 */
+    appUserBioHistoryCount: (userId: string) =>
+        __TAURI_INVOKE<number>('app__user_bio_history_count', { userId }),
     appNotificationListQuery: (query: NotificationListQueryInput) =>
         __TAURI_INVOKE<NotificationListPageOutput>(
             'app__notification_list_query',
@@ -7516,6 +7529,21 @@ export type TranslationTranslateInput = {
     text: string;
     targetLanguage: string | null;
     overrides: TranslationOverrides | null;
+};
+
+/**
+ *  任意玩家 bio 变更历史的一行（全局 `user_bio_history` 表的只读投影）。
+ *
+ *  `previous_known = false` 表示这是该玩家的第一条记录：没有可比对的旧值，
+ *  与「曾经有值、后来被清空」（`previous_value = ""` 且 `previous_known = true`）区分开。
+ */
+export type UserBioHistoryRow = {
+    id: number;
+    /**  ISO 8601 UTC with milliseconds (same format as the self-profile history rows) */
+    createdAt: string;
+    value: string;
+    previousValue: string;
+    previousKnown: boolean;
 };
 
 export type UserDialogAvatarReleaseStatus =

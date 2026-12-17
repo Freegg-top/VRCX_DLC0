@@ -67,6 +67,7 @@ import {
     UserDialogBioHistoryPanel,
     type UserDialogBioHistorySectionProps
 } from './UserDialogBioHistoryPanel';
+import { loadBioHistoryCount } from './userDialogBioHistorySource';
 import {
     INFO_DASH,
     UserDialogInfoCard,
@@ -134,6 +135,7 @@ export type UserDialogActivitySummarySectionProps = {
     offlineDurationMs: number | null | undefined;
     onlineDurationMs: number | null | undefined;
     onlineSinceMs?: number | null;
+    onOpenBioHistory?: () => void;
     onOpenInstanceHistory?: () => void;
     profile: UserProfileEntity;
     userTimeSpent: number | null | undefined;
@@ -727,6 +729,66 @@ function UserCloudObservationStat({ userId }: { userId: string }) {
     );
 }
 
+/**
+ * 「简介变更历史」入口行（对所有玩家开放）：值是已记录的条数，点整行进详情页。
+ *
+ * 读数失败静默：值留破折号（与相邻行的空值同一口径），不弹提示，资料页照常可用。
+ */
+function UserBioHistoryStat({
+    isCurrentUser,
+    onOpen,
+    userId
+}: {
+    isCurrentUser: boolean;
+    onOpen?: () => void;
+    userId: string;
+}) {
+    const { t } = useTranslation();
+    // null = 读取中 / 读取失败：两种情况都只显示破折号。
+    const [count, setCount] = useState<number | null>(null);
+
+    useEffect(() => {
+        let active = true;
+        setCount(null);
+        if (!userId) {
+            return () => {
+                active = false;
+            };
+        }
+        loadBioHistoryCount(userId, isCurrentUser)
+            .then((nextCount) => {
+                if (active) {
+                    setCount(nextCount);
+                }
+            })
+            .catch((error: unknown) => {
+                console.debug(
+                    '[user-dialog] load bio history count failed:',
+                    error
+                );
+                if (active) {
+                    setCount(null);
+                }
+            });
+        return () => {
+            active = false;
+        };
+    }, [isCurrentUser, userId]);
+
+    return (
+        <UserDialogInfoRow
+            label={t('dialog.user.info.bio_history_title')}
+            value={
+                count === null
+                    ? ''
+                    : t('dialog.user.info.bio_history_count', { count })
+            }
+            onClick={onOpen}
+            tooltip={t('dialog.user.info.open_bio_history')}
+        />
+    );
+}
+
 /** 窄列第 1 张：VRCX 信息（老版「活动摘要」）。 */
 export function UserDialogActivitySummaryPanel({
     friendedAt,
@@ -737,6 +799,7 @@ export function UserDialogActivitySummaryPanel({
     offlineDurationMs,
     onlineDurationMs,
     onlineSinceMs,
+    onOpenBioHistory,
     onOpenInstanceHistory,
     profile,
     userTimeSpent,
@@ -804,6 +867,13 @@ export function UserDialogActivitySummaryPanel({
                     />
                 </>
             )}
+            {profile.id ? (
+                <UserBioHistoryStat
+                    isCurrentUser={isCurrentUser}
+                    onOpen={onOpenBioHistory}
+                    userId={profile.id}
+                />
+            ) : null}
         </UserDialogInfoCard>
     );
 }
@@ -1012,6 +1082,9 @@ export function UserDialogInfoTab({
                                 activitySummarySection.onlineDurationMs
                             }
                             onlineSinceMs={activitySummarySection.onlineSinceMs}
+                            onOpenBioHistory={
+                                activitySummarySection.onOpenBioHistory
+                            }
                             onOpenInstanceHistory={
                                 activitySummarySection.onOpenInstanceHistory
                             }

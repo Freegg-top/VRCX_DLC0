@@ -7,6 +7,7 @@ import {
     getNavShortcutEntries,
     getPathForNavEntry,
     loadNavMenuModel,
+    routePathByName,
     saveNavMenuModel,
     type NavLayoutEntry,
     type NavMenuItem
@@ -107,7 +108,8 @@ describe('navMenuModel defaults', () => {
             'watched-users',
             'cloud-lookup',
             'video-live-parse',
-            'music-parse'
+            'music-parse',
+            'media-library'
         ]);
         // 顶层不再重复放这些 key（净化会按出现顺序去重）。
         expect(
@@ -116,6 +118,33 @@ describe('navMenuModel defaults', () => {
                     entry.type === 'item' && entry.key === 'watched-users'
             )
         ).toBe(false);
+    });
+
+    it('keeps mini-bili and netease-music at the top level right after the DLC folder', () => {
+        const layout = createBaseDefaultNavLayout((key: string) => key);
+        const dlcIndex = layout.findIndex(
+            (entry) =>
+                entry.type === 'folder' && entry.id === 'default-folder-dlc'
+        );
+
+        expect(layout[dlcIndex + 1]).toEqual({
+            type: 'item',
+            key: 'mini-bili'
+        });
+        expect(layout[dlcIndex + 2]).toEqual({
+            type: 'item',
+            key: 'netease-music'
+        });
+        // 它们不进 DLC 文件夹。
+        const dlcFolder = layout[dlcIndex];
+        const folderKeys =
+            dlcFolder.type === 'folder'
+                ? dlcFolder.items.map((item) =>
+                      typeof item === 'string' ? item : item.key
+                  )
+                : [];
+        expect(folderKeys).not.toContain('mini-bili');
+        expect(folderKeys).not.toContain('netease-music');
     });
 
     it('keeps mutual friends inside the default charts folder', () => {
@@ -254,7 +283,6 @@ describe('navMenuModel migrated layout', () => {
             { type: 'item', key: 'friend-network' },
             { type: 'item', key: 'charts-hot-worlds' },
             { type: 'item', key: 'cloud-lookup' },
-            { type: 'item', key: 'explore-instances' },
             { type: 'item', key: 'legacy-unknown-key' },
             {
                 type: 'folder',
@@ -265,20 +293,10 @@ describe('navMenuModel migrated layout', () => {
         ]);
 
         // friend-network / friend-groups / charts-friend-activity /
-        // charts-hot-worlds / cloud-lookup / explore-instances 已移植：不再算
+        // charts-hot-worlds / cloud-lookup 已移植：不再算
         // 「待支持」，迁移过来的布局里直接可用（charts-instance / direct-access
         // 的解析见下面各自的用例）。真正没定义的 key 仍然进「待支持」。
         expect(model.unsupportedKeys).toEqual(['legacy-unknown-key']);
-        // explore-instances 已移植：迁移过来的布局条目直接可用。
-        expect(
-            model.menuItems.some(
-                (item) =>
-                    item.index === 'explore-instances' ||
-                    item.children?.some(
-                        (child) => child.index === 'explore-instances'
-                    )
-            )
-        ).toBe(true);
         expect(
             model.menuItems.some(
                 (item) =>
@@ -453,7 +471,7 @@ describe('navMenuModel migrated layout', () => {
     });
 });
 
-describe('navMenuModel retired instance-history entry', () => {
+describe('navMenuModel retired nav entries', () => {
     beforeEach(() => {
         mocks.getString.mockReset();
         mocks.setString.mockReset();
@@ -574,5 +592,76 @@ describe('navMenuModel retired instance-history entry', () => {
             '/charts/friend-activity'
         );
         expect(collectMenuKeys(model)).toContain('charts-friend-activity');
+    });
+
+    it('no longer exposes explore-instances as a nav key or route path', async () => {
+        mocks.getString.mockResolvedValue('');
+
+        const model = await loadNavMenuModel({
+            dashboards: [],
+            t: createTranslate()
+        });
+        const defaultLayout = createBaseDefaultNavLayout((key: string) => key);
+
+        expect(
+            model.definitions.some(
+                (definition) => definition.key === 'explore-instances'
+            )
+        ).toBe(false);
+        expect(model.definitionMap.has('explore-instances')).toBe(false);
+        expect(routePathByName).not.toHaveProperty('explore-instances');
+        // 简洁模式的隐藏名单里也不再有它（已经不是合法 key）。
+        expect(SIMPLE_MODE_HIDDEN_NAV_KEYS).not.toContain('explore-instances');
+        expect(collectLayoutKeys(defaultLayout)).not.toContain(
+            'explore-instances'
+        );
+        expect(collectLayoutKeys(model.layout)).not.toContain(
+            'explore-instances'
+        );
+        expect(collectMenuKeys(model)).not.toContain('explore-instances');
+    });
+
+    it('drops a legacy explore-instances entry from a stored layout without appending it back', async () => {
+        const model = await loadStoredLayout({
+            layout: [
+                { type: 'item', key: 'feed' },
+                { type: 'item', key: 'explore-instances' },
+                {
+                    type: 'folder',
+                    id: 'folder-old',
+                    name: '旧版分组',
+                    items: ['explore-instances', 'game-log']
+                }
+            ],
+            hiddenKeys: ['explore-instances']
+        });
+
+        expect(collectLayoutKeys(model.layout)).not.toContain(
+            'explore-instances'
+        );
+        expect(collectMenuKeys(model)).not.toContain('explore-instances');
+        expect(model.hiddenKeys).toEqual([]);
+        expect(collectLayoutKeys(model.layout)).toContain('feed');
+        expect(collectLayoutKeys(model.layout)).toContain('game-log');
+        // 有意移除的入口：静默丢弃，**不进**「待支持」提示。
+        expect(model.unsupportedKeys).toEqual([]);
+    });
+
+    it('never persists the retired explore-instances key when a layout is saved', async () => {
+        await saveNavMenuModel({
+            layout: [
+                { type: 'item', key: 'feed' },
+                { type: 'item', key: 'explore-instances' }
+            ],
+            hiddenKeys: ['explore-instances'],
+            dashboards: [],
+            t: createTranslate()
+        });
+
+        const saved = JSON.parse(String(mocks.setString.mock.calls[0][1]));
+        expect(
+            collectLayoutKeys(saved.layout as NavLayoutEntry[])
+        ).not.toContain('explore-instances');
+        expect(saved.hiddenKeys).not.toContain('explore-instances');
     });
 });

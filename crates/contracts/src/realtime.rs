@@ -78,6 +78,21 @@ pub struct SelfProfileBioHistoryRow {
     pub previous_known: bool,
 }
 
+/// 任意玩家 bio 变更历史的一行（全局 `user_bio_history` 表的只读投影）。
+///
+/// `previous_known = false` 表示这是该玩家的第一条记录：没有可比对的旧值，
+/// 与「曾经有值、后来被清空」（`previous_value = ""` 且 `previous_known = true`）区分开。
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UserBioHistoryRow {
+    pub id: i64,
+    /// ISO 8601 UTC with milliseconds (same format as the self-profile history rows)
+    pub created_at: String,
+    pub value: String,
+    pub previous_value: String,
+    pub previous_known: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RealtimePersistenceBatch {

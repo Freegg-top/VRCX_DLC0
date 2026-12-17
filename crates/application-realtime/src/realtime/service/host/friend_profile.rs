@@ -130,6 +130,12 @@ impl RealtimeHostRuntime {
             .unwrap_or_default()
     }
 
+    pub(super) fn record_user_bio(&self, user_id: &str, bio: &str) {
+        if let Err(error) = self.deps.store.record_user_bio_change(user_id, bio) {
+            tracing::debug!(user_id = %user_id, error = %error, "failed to record user bio change");
+        }
+    }
+
     pub fn record_user_profile(&self, endpoint: &str, profile: &serde_json::Value) {
         let user_id = json_string_field(profile.get("id"));
         if user_id.is_empty() {
@@ -147,6 +153,9 @@ impl RealtimeHostRuntime {
         };
         if is_current_user {
             return;
+        }
+        if let Some(bio) = profile.get("bio").and_then(Value::as_str) {
+            self.record_user_bio(&user_id, bio);
         }
         let options = UserFactMergeOptions {
             endpoint: endpoint.to_string(),
@@ -223,6 +232,12 @@ impl RealtimeHostRuntime {
                 .unwrap_or(false)
             {
                 continue;
+            }
+            if let Some(bio) = user.get("bio").and_then(Value::as_str) {
+                let user_id = json_string_field(user.get("id"));
+                if !user_id.is_empty() {
+                    self.record_user_bio(&user_id, bio);
+                }
             }
             let options = UserFactMergeOptions {
                 endpoint: endpoint.clone(),
@@ -573,6 +588,9 @@ impl RealtimeHostRuntime {
                 "Realtime friend profile refetch returned a different user"
             );
             return;
+        }
+        if let Some(bio) = profile.get("bio").and_then(Value::as_str) {
+            self.record_user_bio(&user_id, bio);
         }
         if self.apply_refetched_friend_profile(&active, &user_id, expected_rev, profile) {
             self.user_query_cache

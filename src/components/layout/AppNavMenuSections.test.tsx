@@ -310,11 +310,11 @@ describe('AppNavMenuContent folder dropdowns', () => {
 
 describe('AppNavMenuContent unsupported notice', () => {
     it('appends a clickable notice listing the readable names', () => {
-        const markup = renderNavMenu(['explore-instances', 'unknown-key']);
+        const markup = renderNavMenu(['legacy-key', 'unknown-key']);
 
         expect(markup).toContain('nav.unsupported_items 2');
-        // 可读名称：静态映射里的走兜底名，没有映射的原样显示 key。
-        expect(markup).toContain('探索实例');
+        // 没有静态映射的 key 原样显示。
+        expect(markup).toContain('legacy-key');
         expect(markup).toContain('unknown-key');
         // 不再是禁用态：点击会弹出对话框。
         expect(markup).not.toContain('disabled=""');
@@ -328,7 +328,7 @@ describe('AppNavMenuContent unsupported notice', () => {
 
     it('opens a dialog that lists the entries and cleans them on request', async () => {
         const onClean = vi.fn(() => Promise.resolve());
-        render(navMenuElement(['explore-instances'], onClean));
+        render(navMenuElement(['legacy-key'], onClean));
 
         fireEvent.click(
             screen.getByRole('button', { name: 'nav.unsupported_items 1' })
@@ -337,8 +337,7 @@ describe('AppNavMenuContent unsupported notice', () => {
         expect(
             await screen.findByText('nav.unsupported_dialog.title')
         ).toBeTruthy();
-        expect(screen.getByText('探索实例')).toBeTruthy();
-        expect(screen.getByText('explore-instances')).toBeTruthy();
+        expect(screen.getAllByText('legacy-key').length).toBeGreaterThan(0);
 
         fireEvent.click(
             screen.getByRole('button', {
@@ -359,7 +358,7 @@ describe('AppNavMenuContent unsupported notice', () => {
 
     it('keeps the dialog open when cleaning fails', async () => {
         const onClean = vi.fn(() => Promise.reject(new Error('boom')));
-        render(navMenuElement(['explore-instances'], onClean));
+        render(navMenuElement(['legacy-key'], onClean));
 
         fireEvent.click(
             screen.getByRole('button', { name: 'nav.unsupported_items 1' })

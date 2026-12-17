@@ -47,20 +47,35 @@ const navDefinitions = [
         routeName: 'music-parse'
     },
     {
+        // 下载管理：解析历史的下载文件、下载进度与本机链接服务。
+        key: 'media-library',
+        icon: 'lucide:FolderDown',
+        tooltip: 'nav_tooltip.media_library',
+        labelKey: 'nav_tooltip.media_library',
+        routeName: 'media-library'
+    },
+    {
+        // 小B站：在软件里登录 B 站账号浏览、搜索、看历史与收藏。
+        key: 'mini-bili',
+        icon: 'lucide:MonitorPlay',
+        tooltip: 'nav_tooltip.mini_bili',
+        labelKey: 'nav_tooltip.mini_bili',
+        routeName: 'mini-bili'
+    },
+    {
+        // 网易云：在软件里搜索歌曲、看每日推荐与歌单。
+        key: 'netease-music',
+        icon: 'lucide:AudioLines',
+        tooltip: 'nav_tooltip.netease_music',
+        labelKey: 'nav_tooltip.netease_music',
+        routeName: 'netease-music'
+    },
+    {
         key: 'game-log',
         icon: 'lucide:History',
         tooltip: 'nav_tooltip.game_log',
         labelKey: 'nav_tooltip.game_log',
         routeName: 'game-log'
-    },
-    {
-        // 探索实例: 旧版 ri-planet-line（行星）。已注册 lucide:Orbit（行星轨道），
-        // 比 Rocket 更贴旧版语义；Globe 被「好友的世界」占用、Compass 被 direct-access 占用。
-        key: 'explore-instances',
-        icon: 'lucide:Orbit',
-        tooltip: 'nav_tooltip.explore_instances',
-        labelKey: 'nav_tooltip.explore_instances',
-        routeName: 'explore-instances'
     },
     {
         key: 'player-list',
@@ -242,11 +257,13 @@ export const SIMPLE_MODE_HIDDEN_NAV_KEYS: readonly string[] = Object.freeze([
     'my-avatars',
     'activity',
     'browse-history',
-    'explore-instances',
     'watched-users',
     'cloud-lookup',
     'video-live-parse',
     'music-parse',
+    'media-library',
+    'mini-bili',
+    'netease-music',
     'game-log',
     'moderation',
     'favorite-friends',

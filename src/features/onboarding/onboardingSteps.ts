@@ -16,7 +16,6 @@ import {
     BellIcon,
     BlocksIcon,
     CloudIcon,
-    CompassIcon,
     FlameIcon,
     HistoryIcon,
     KeyRoundIcon,
@@ -331,11 +330,6 @@ export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
             {
                 kind: 'cards',
                 items: [
-                    {
-                        icon: CompassIcon,
-                        titleKey: 'pages.explore_title',
-                        descriptionKey: 'pages.explore_description'
-                    },
                     {
                         icon: FlameIcon,
                         titleKey: 'pages.hot_worlds_title',

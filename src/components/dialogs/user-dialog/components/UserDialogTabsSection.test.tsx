@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserDialogProfileBackgroundProvider } from './UserDialogInfoCard';
 
 const mocks = vi.hoisted(() => ({
-    infoTabProps: [] as Array<Record<string, unknown>>
+    infoTabProps: [] as Array<Record<string, unknown>>,
+    bioHistoryTabProps: [] as Array<Record<string, unknown>>
 }));
 
 // 各页签面板与本用例无关：信息页只记录收到的 props，其余面板直接空渲染。
@@ -23,6 +24,12 @@ vi.mock('./UserDialogDataTabs', () => {
         UserDialogWorldsTab: stub
     };
 });
+vi.mock('./UserDialogBioHistoryTab', () => ({
+    UserDialogBioHistoryTab: (props: Record<string, unknown>) => {
+        mocks.bioHistoryTabProps.push(props);
+        return null;
+    }
+}));
 vi.mock('./UserDialogFeedTab', () => ({ UserDialogFeedTab: () => null }));
 vi.mock('./UserDialogGroupsTab', () => ({ UserDialogGroupsTab: () => null }));
 vi.mock('./UserDialogInfoTab', () => ({
@@ -56,7 +63,11 @@ function createProps(info: Record<string, unknown> = {}): TabsSectionProps {
             avatars: {},
             history: {}
         },
-        tabsCommands: { changeTab: vi.fn() }
+        tabsCommands: {
+            changeTab: vi.fn(),
+            onBackToInfo: vi.fn(),
+            onOpenBioHistory: vi.fn()
+        }
     } as unknown as TabsSectionProps;
 }
 
@@ -102,6 +113,7 @@ describe('UserDialogTabsSection tab bar surface', () => {
 describe('UserDialogTabsSection bio history', () => {
     beforeEach(() => {
         mocks.infoTabProps.length = 0;
+        mocks.bioHistoryTabProps.length = 0;
     });
 
     it('loads the bio history of the profile owner for the current user', () => {
@@ -122,5 +134,43 @@ describe('UserDialogTabsSection bio history', () => {
         });
 
         expect(mocks.infoTabProps.at(-1)?.bioHistorySection).toBeUndefined();
+    });
+
+    it('hands the detail view opener to the info tab for every player', () => {
+        const props = createProps({
+            isCurrentUser: false,
+            profile: { id: 'usr_other' }
+        });
+        render(
+            <UserDialogProfileBackgroundProvider active={false}>
+                <UserDialogTabsSection {...props} />
+            </UserDialogProfileBackgroundProvider>
+        );
+
+        const lastInfoTabProps = mocks.infoTabProps.at(-1) || {};
+        const activitySummarySection =
+            lastInfoTabProps.activitySummarySection as {
+                onOpenBioHistory?: unknown;
+            };
+
+        expect(activitySummarySection.onOpenBioHistory).toBe(
+            props.tabsCommands.onOpenBioHistory
+        );
+    });
+
+    it('mounts the hidden detail tab with the profile id and the back action', () => {
+        renderTabsSection(false, {
+            isCurrentUser: false,
+            profile: { id: 'usr_other' }
+        });
+
+        expect(mocks.bioHistoryTabProps.at(-1)).toMatchObject({
+            active: false,
+            isCurrentUser: false,
+            userId: 'usr_other'
+        });
+        expect(
+            (mocks.bioHistoryTabProps.at(-1) as { onBack?: unknown }).onBack
+        ).toBeTypeOf('function');
     });
 });

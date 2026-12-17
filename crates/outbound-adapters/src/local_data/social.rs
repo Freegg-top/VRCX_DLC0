@@ -12,7 +12,7 @@ use vrcx_0_contracts::hot_worlds::{HotWorldFriendDetailOutput, HotWorldOutput};
 use vrcx_0_contracts::local_moderation::LocalModerationOutput;
 use vrcx_0_contracts::mutual_graph::MutualGraphSnapshotOutput;
 use vrcx_0_contracts::profile_bio::ProfileBioOutput;
-use vrcx_0_contracts::realtime::SelfProfileBioHistoryRow;
+use vrcx_0_contracts::realtime::{SelfProfileBioHistoryRow, UserBioHistoryRow};
 use vrcx_0_contracts::social_aggregates::{FriendWorldsOutput, FriendWorldsSort};
 use vrcx_0_contracts::watched_users::WatchedUser;
 use vrcx_0_core::OwnerId;
@@ -189,6 +189,29 @@ impl LocalDataStore {
             owner_user_id.as_str(),
             limit,
         )?)
+    }
+
+    /// 任意玩家的 bio 变更历史（全局表，最新在前；`limit <= 0` / None 用默认 50）。
+    pub fn user_bio_history_list(
+        &self,
+        user_id: String,
+        limit: Option<i64>,
+    ) -> Result<Vec<UserBioHistoryRow>> {
+        Ok(vrcx_0_persistence::user_bio_history::user_bio_history_list(
+            self.db.as_ref(),
+            &user_id,
+            limit,
+        )?)
+    }
+
+    /// 任意玩家的 bio 变更历史条数。
+    pub fn user_bio_history_count(&self, user_id: String) -> Result<i64> {
+        Ok(
+            vrcx_0_persistence::user_bio_history::user_bio_history_count(
+                self.db.as_ref(),
+                &user_id,
+            )?,
+        )
     }
 
     /// 「好友的好友」日志池（按账号过滤的 gamelog 聚合）。

@@ -106,6 +106,36 @@ export const protectedRoutes: AppRouteDefinition[] = [
         )
     },
     {
+        // 下载管理：解析历史、下载进度与本机链接服务。
+        path: '/media-library',
+        titleKey: 'view.media_library.title',
+        descriptionKey: 'view.media_library.description',
+        element: lazyRouteElement(
+            () => import('@/features/media-library/MediaLibraryPage'),
+            'MediaLibraryPage'
+        )
+    },
+    {
+        // 小B站：登录自己的 B 站账号，在软件里浏览与搜索。
+        path: '/mini-bili',
+        titleKey: 'view.mini_bili.title',
+        descriptionKey: 'view.mini_bili.description',
+        element: lazyRouteElement(
+            () => import('@/features/mini-bili/MiniBiliPage'),
+            'MiniBiliPage'
+        )
+    },
+    {
+        // 网易云：在软件里搜索歌曲、看每日推荐与歌单。
+        path: '/netease-music',
+        titleKey: 'view.netease_music.title',
+        descriptionKey: 'view.netease_music.description',
+        element: lazyRouteElement(
+            () => import('@/features/netease-music/NeteaseMusicPage'),
+            'NeteaseMusicPage'
+        )
+    },
+    {
         path: '/game-log',
         titleKey: 'app.routes.game_log',
         descriptionKey: 'app.routes.table_heavy_game_event_log',
@@ -129,16 +159,6 @@ export const protectedRoutes: AppRouteDefinition[] = [
         element: lazyRouteElement(
             () => import('@/features/player-list/PlayerListPage'),
             'PlayerListPage'
-        )
-    },
-    {
-        path: '/explore-instances',
-        titleKey: 'app.routes.explore_instances',
-        descriptionKey:
-            'app.routes.public_instance_and_group_event_discovery_shelves',
-        element: lazyRouteElement(
-            () => import('@/features/explore-instances/ExploreInstancesPage'),
-            'ExploreInstancesPage'
         )
     },
     {

@@ -22,7 +22,7 @@ vi.mock('@/features/freegg-parse/freeggApiRepository', () => ({
     freeggLogin: mocks.freeggLogin,
     freeggLogout: mocks.freeggLogout,
     freeggSessionGet: mocks.freeggSessionGet,
-    freeggUrl: (path: string) => `https://egg.freegg.top${path}`
+    freeggUrl: (path: string) => `https://api.freegg.top${path}`
 }));
 
 vi.mock('@/services/clipboardService', () => ({
@@ -158,7 +158,49 @@ describe('MusicParsePage', () => {
         cleanup();
     });
 
-    it('shows the login card and the server message when sign-in fails', async () => {
+    it('shows the compact login row and opens the login dialog on demand', async () => {
+        const user = userEvent.setup();
+
+        render(<MusicParsePage />);
+
+        // 未登录：页面上只有一行提示 + 「登录账号」，表单不占页面
+        const row = await screen.findByTestId('freegg-music-login-row');
+        expect(row.textContent).toContain('view.freegg_music.login_row_hint');
+        expect(screen.queryByTestId('freegg-music-login-dialog')).toBeNull();
+        expect(screen.queryByTestId('freegg-music-login-username')).toBeNull();
+
+        await user.click(screen.getByTestId('freegg-music-login-open'));
+
+        await screen.findByTestId('freegg-music-login-dialog');
+        expect(screen.getByTestId('freegg-music-login-username')).toBeDefined();
+        expect(screen.getByTestId('freegg-music-login-remember')).toBeDefined();
+    });
+
+    it('closes the login dialog on Escape and on an outside click', async () => {
+        const user = userEvent.setup();
+
+        render(<MusicParsePage />);
+        await screen.findByTestId('freegg-music-login-row');
+
+        await user.click(screen.getByTestId('freegg-music-login-open'));
+        await screen.findByTestId('freegg-music-login-dialog');
+
+        await user.keyboard('{Escape}');
+        await waitFor(() =>
+            expect(screen.queryByTestId('freegg-music-login-dialog')).toBeNull()
+        );
+
+        await user.click(screen.getByTestId('freegg-music-login-open'));
+        await screen.findByTestId('freegg-music-login-dialog');
+
+        await user.click(document.body);
+        await waitFor(() =>
+            expect(screen.queryByTestId('freegg-music-login-dialog')).toBeNull()
+        );
+        expect(screen.getByTestId('freegg-music-login-row')).toBeDefined();
+    });
+
+    it('shows the server message in the dialog when sign-in fails', async () => {
         mocks.freeggLogin.mockResolvedValue({
             loggedIn: false,
             message: '用户名或密码错误'
@@ -166,7 +208,9 @@ describe('MusicParsePage', () => {
         const user = userEvent.setup();
 
         render(<MusicParsePage />);
-        await screen.findByTestId('freegg-music-login-card');
+        await screen.findByTestId('freegg-music-login-row');
+        await user.click(screen.getByTestId('freegg-music-login-open'));
+        await screen.findByTestId('freegg-music-login-dialog');
 
         await user.type(
             screen.getByTestId('freegg-music-login-username'),
@@ -185,6 +229,8 @@ describe('MusicParsePage', () => {
             password: 'bad',
             remember: true
         });
+        // 失败时对话框不关
+        expect(screen.getByTestId('freegg-music-login-dialog')).toBeDefined();
 
         await user.click(screen.getByTestId('freegg-music-open-website'));
         expect(mocks.openExternalLink).toHaveBeenCalledWith(
@@ -192,7 +238,7 @@ describe('MusicParsePage', () => {
         );
     });
 
-    it('signs in, shows the session strip and returns to the login card on logout', async () => {
+    it('signs in, closes the dialog, shows the account row and returns to the login row on logout', async () => {
         mocks.freeggLogin.mockResolvedValue({
             loggedIn: true,
             username: 'alice'
@@ -206,7 +252,9 @@ describe('MusicParsePage', () => {
         const user = userEvent.setup();
 
         render(<MusicParsePage />);
-        await screen.findByTestId('freegg-music-login-card');
+        await screen.findByTestId('freegg-music-login-row');
+        await user.click(screen.getByTestId('freegg-music-login-open'));
+        await screen.findByTestId('freegg-music-login-dialog');
 
         await user.type(
             screen.getByTestId('freegg-music-login-username'),
@@ -218,7 +266,14 @@ describe('MusicParsePage', () => {
         );
         await user.click(screen.getByTestId('freegg-music-login-submit'));
 
-        await screen.findByTestId('freegg-music-session');
+        const session = await screen.findByTestId('freegg-music-session');
+        // 测试里 i18n 没初始化，t() 直接回 key；账号名由 logged_in_as 插值带进去
+        expect(session.textContent).toContain('view.freegg_parse.logged_in_as');
+        expect(screen.getByTestId('freegg-music-session-name')).toBeDefined();
+        expect(screen.getByTestId('freegg-music-logout')).toBeDefined();
+        await waitFor(() =>
+            expect(screen.queryByTestId('freegg-music-login-dialog')).toBeNull()
+        );
         expect(screen.getByTestId('freegg-music-panel')).toBeDefined();
         const chip = screen.getByTestId('freegg-music-account-netease');
         expect(chip.textContent).toContain('小明');
@@ -227,9 +282,11 @@ describe('MusicParsePage', () => {
         await user.click(screen.getByTestId('freegg-music-logout'));
 
         expect(
-            await screen.findByTestId('freegg-music-login-card')
+            await screen.findByTestId('freegg-music-login-row')
         ).toBeDefined();
         expect(mocks.freeggLogout).toHaveBeenCalled();
+        // 退出后对话框不会自己弹出来
+        expect(screen.queryByTestId('freegg-music-login-dialog')).toBeNull();
     });
 
     it('shows the bind card and disables sources that need a bound account', async () => {
@@ -300,7 +357,7 @@ describe('MusicParsePage', () => {
             'freegg-music-play-link'
         )) as HTMLInputElement;
         expect(link.value).toBe(
-            'https://egg.freegg.top/api/music/m3u8/tok/123/stream.m3u8'
+            'https://api.freegg.top/api/music/m3u8/tok/123/stream.m3u8'
         );
         expect(screen.getByTestId('freegg-music-link-note')).toBeDefined();
         const warning = screen.getByTestId('freegg-music-warning');
@@ -308,7 +365,7 @@ describe('MusicParsePage', () => {
 
         await user.click(screen.getByTestId('freegg-music-copy'));
         expect(mocks.copyTextToClipboard).toHaveBeenCalledWith(
-            'https://egg.freegg.top/api/music/m3u8/tok/123/stream.m3u8',
+            'https://api.freegg.top/api/music/m3u8/tok/123/stream.m3u8',
             expect.objectContaining({
                 successMessage: 'view.freegg_parse.copied'
             })
@@ -382,7 +439,7 @@ describe('MusicParsePage', () => {
         expect(screen.queryByTestId('freegg-music-bind-card')).toBeNull();
     });
 
-    it('returns to the login card when the website session expired', async () => {
+    it('returns to the login row when the website session expired', async () => {
         mocks.freeggSessionGet.mockResolvedValue({
             loggedIn: true,
             username: 'alice'
@@ -397,7 +454,7 @@ describe('MusicParsePage', () => {
         render(<MusicParsePage />);
 
         expect(
-            await screen.findByTestId('freegg-music-login-card')
+            await screen.findByTestId('freegg-music-login-row')
         ).toBeDefined();
         expect(mocks.freeggLogout).toHaveBeenCalled();
     });

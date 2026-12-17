@@ -76,6 +76,10 @@ pub trait RealtimeStore: Send + Sync {
         watermark: i64,
         include_persisted_rows: bool,
     ) -> Result<FeedReadModelOutput>;
+    /// 任意玩家被观察到的 bio 写入全局 bio 变更历史（best-effort，默认不记录）。
+    fn record_user_bio_change(&self, _user_id: &str, _bio: &str) -> Result<()> {
+        Ok(())
+    }
 }
 
 pub trait SocialMutationStore: Send + Sync {

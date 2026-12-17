@@ -36,7 +36,6 @@ export const REMIX_NAV_ICON_MAP: Readonly<Record<string, string>> =
         'ri-global-line': 'lucide:Globe', // friend-worlds
         'ri-eye-line': 'lucide:ScanEye', // watched-users
         'ri-cloud-line': 'lucide:Cloud', // cloud-lookup
-        'ri-planet-line': 'lucide:Orbit', // explore-instances
         'ri-search-line': 'lucide:Search', // search
         'ri-user-heart-line': 'lucide:UserStar', // favorite-friends
         'ri-earth-line': 'lucide:MapPinned', // favorite-worlds
@@ -96,10 +95,12 @@ const navIconEntries: Array<readonly [NavIconKey, string]> = [
     ['lucide:ScanEye', 'Watch'],
     ['lucide:UserRoundCheck', 'Friend'],
     ['lucide:Globe', 'Globe'],
-    ['lucide:Orbit', 'Orbit'],
     ['lucide:Cloud', 'Cloud'],
     ['lucide:Clapperboard', 'Clapperboard'],
     ['lucide:ListMusic', 'ListMusic'],
+    ['lucide:FolderDown', 'FolderDown'],
+    ['lucide:MonitorPlay', 'MonitorPlay'],
+    ['lucide:AudioLines', 'AudioLines'],
     ['lucide:MapPinned', 'Map'],
     ['lucide:Smile', 'Smile'],
     ['lucide:Box', 'Model'],

@@ -8,11 +8,24 @@ const apiMocks = vi.hoisted(() => ({
     freeggPost: vi.fn()
 }));
 
+const historyMocks = vi.hoisted(() => ({
+    recordParseHistory: vi.fn()
+}));
+
 vi.mock('@/features/freegg-parse/freeggApiRepository', () => ({
     freeggGet: apiMocks.freeggGet,
     freeggPost: apiMocks.freeggPost,
-    freeggUrl: (path: string) => `https://egg.freegg.top${path}`
+    freeggUrl: (path: string) => `https://api.freegg.top${path}`
 }));
+
+vi.mock('@/features/media-library/parseHistory', () => ({
+    recordParseHistory: historyMocks.recordParseHistory
+}));
+
+import {
+    consumeParsePrefill,
+    setParsePrefill
+} from '@/features/media-library/parsePrefillStore';
 
 import { useVideoLiveParse } from './useVideoLiveParse';
 
@@ -35,6 +48,9 @@ beforeEach(() => {
     apiMocks.freeggPost.mockReset();
     apiMocks.freeggGet.mockResolvedValue(ok({ title: 'x' }));
     apiMocks.freeggPost.mockResolvedValue(ok({ title: 'x' }));
+    historyMocks.recordParseHistory.mockReset();
+    // 预填输入是模块级的，测试之间不能串。
+    consumeParsePrefill();
 });
 
 afterEach(() => {
@@ -344,5 +360,115 @@ describe('useVideoLiveParse 分P与粘贴', () => {
             resolvePending(ok({ title: 'x' }));
         });
         await waitFor(() => expect(result.current.loading).toBe(false));
+    });
+});
+
+describe('useVideoLiveParse 解析历史', () => {
+    it('B 站点播解析成功后记一条 video', async () => {
+        apiMocks.freeggPost.mockResolvedValueOnce(
+            ok({
+                bvid: 'BV1GJ411x7h7',
+                title: 'Never Gonna Give You Up',
+                owner: '索尼音乐中国',
+                cover: 'https://i1.hdslb.com/cover.jpg',
+                play: { url: 'https://cn.bilivideo.com/part1.mp4', size: 1 }
+            })
+        );
+        const { result } = renderHook(() => useVideoLiveParse());
+        act(() => {
+            result.current.setInputText('BV1GJ411x7h7');
+        });
+        await submit(result);
+
+        expect(historyMocks.recordParseHistory).toHaveBeenCalledTimes(1);
+        expect(historyMocks.recordParseHistory).toHaveBeenCalledWith({
+            kind: 'video',
+            platform: 'bili',
+            itemKey: 'BV1GJ411x7h7',
+            input: 'BV1GJ411x7h7',
+            title: 'Never Gonna Give You Up',
+            owner: '索尼音乐中国',
+            coverUrl: 'https://i1.hdslb.com/cover.jpg',
+            extra: JSON.stringify({
+                playUrl: 'https://cn.bilivideo.com/part1.mp4'
+            })
+        });
+    });
+
+    it('直播解析成功后记一条 live', async () => {
+        apiMocks.freeggGet.mockResolvedValueOnce(
+            ok({
+                roomId: '7734200',
+                title: '【预告】今晚 8 点',
+                owner: '哔哩哔哩英雄联盟赛事',
+                live: false,
+                stableUrl: '/api/bili/live?room=7734200'
+            })
+        );
+        const { result } = renderHook(() => useVideoLiveParse());
+        act(() => {
+            result.current.setInputText('https://live.bilibili.com/7734200');
+        });
+        await submit(result);
+
+        expect(historyMocks.recordParseHistory).toHaveBeenCalledWith(
+            expect.objectContaining({
+                kind: 'live',
+                platform: 'bili',
+                itemKey: '7734200',
+                input: 'https://live.bilibili.com/7734200'
+            })
+        );
+    });
+
+    it('解析失败时不写历史', async () => {
+        apiMocks.freeggGet.mockRejectedValueOnce(new Error('解析太频繁'));
+        const { result } = renderHook(() => useVideoLiveParse());
+        act(() => {
+            result.current.setInputText('https://www.douyu.com/9999');
+        });
+        await submit(result);
+
+        expect(result.current.error).toBe('解析太频繁');
+        expect(historyMocks.recordParseHistory).not.toHaveBeenCalled();
+    });
+
+    it('结果里没有稳定键时不写历史', async () => {
+        const { result } = renderHook(() => useVideoLiveParse());
+        act(() => {
+            result.current.setInputText('https://www.huya.com/kaerlol');
+        });
+        await submit(result);
+
+        expect(result.current.result).toMatchObject({ kind: 'live-room' });
+        expect(historyMocks.recordParseHistory).not.toHaveBeenCalled();
+    });
+});
+
+describe('useVideoLiveParse 预填输入', () => {
+    it('挂载时取走预填输入并直接解析一次', async () => {
+        setParsePrefill('https://www.douyu.com/9999');
+        const { result } = renderHook(() => useVideoLiveParse());
+
+        await waitFor(() =>
+            expect(apiMocks.freeggGet).toHaveBeenCalledWith(
+                '/api/live/douyu/room?input=https%3A%2F%2Fwww.douyu.com%2F9999',
+                false
+            )
+        );
+        expect(apiMocks.freeggGet).toHaveBeenCalledTimes(1);
+        expect(result.current.input).toBe('https://www.douyu.com/9999');
+        expect(result.current.platform).toBe('douyu');
+        expect(result.current.mode).toBe('live');
+        // 只给一次：再取就没有了。
+        expect(consumeParsePrefill()).toBeNull();
+    });
+
+    it('没有预填输入时什么都不做', () => {
+        const { result } = renderHook(() => useVideoLiveParse());
+
+        expect(apiMocks.freeggGet).not.toHaveBeenCalled();
+        expect(apiMocks.freeggPost).not.toHaveBeenCalled();
+        expect(result.current.input).toBe('');
     });
 });

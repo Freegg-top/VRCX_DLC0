@@ -19,13 +19,7 @@ export type UnsupportedNavKeyLabel = {
 
 const UNSUPPORTED_NAV_KEY_LABELS: Readonly<
     Record<string, UnsupportedNavKeyLabel>
-> = Object.freeze({
-    // 旧版 `src/views/ExploreInstances/ExploreInstances.vue`：真实未移植功能。
-    'explore-instances': {
-        i18nKey: 'nav.unsupported_item.explore_instances',
-        fallback: '探索实例'
-    }
-});
+> = Object.freeze({});
 
 /** 某个待支持 key 的可读名映射；表里没有时返回 null（调用方原样显示 key）。 */
 export function getUnsupportedNavKeyLabel(

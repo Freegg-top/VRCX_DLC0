@@ -27,6 +27,7 @@ mod legacy_migration;
 pub mod llm;
 pub mod local_moderation;
 mod media;
+pub mod media_history;
 pub mod memos;
 pub mod mutual_graph;
 pub mod notifications;

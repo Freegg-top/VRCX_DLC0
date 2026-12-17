@@ -112,12 +112,17 @@ export const NAV_KEY_ALIASES: Readonly<Record<string, string>> = Object.freeze({
 /**
  * 有意移除的导航入口（2026-12-14 用户定案）。
  *
- * `instance-history`（房间历史）已并入 `charts-friend-activity`（好友的活动记录，
- * 同一个页面组件）。旧布局里残留的这个 key 静默丢弃，**不进「待支持」提示**——
- * 提示文案对主动删除的入口有误导性。
+ * - `instance-history`（房间历史）已并入 `charts-friend-activity`（好友的活动记录，
+ *   同一个页面组件）；
+ * - `explore-instances`（探索实例）：功能已下线，搜索页的「探索」页签
+ *   （热门 / 发现）覆盖同一需求。
+ *
+ * 旧布局里残留的这些 key 静默丢弃，**不进「待支持」提示**——提示文案对主动删除的
+ * 入口有误导性。
  */
 export const REMOVED_NAV_KEYS: ReadonlySet<string> = new Set([
-    'instance-history'
+    'instance-history',
+    'explore-instances'
 ]);
 
 function resolveNavKey(key: string): string {
@@ -202,6 +207,9 @@ export const CHARTS_NAV_KEYS: readonly string[] = Object.freeze([
  * DLC 文件夹子项：旧版 `DLC_NAV_KEYS` 的口径，去掉 `charts-friend-activity`
  * —— 新版它归【图表】文件夹（旧版靠 `charts-instance` 这个不同 key 并存，
  * 新版两者是别名，只能留一份），布局净化会按出现顺序去重。
+ *
+ * `mini-bili`（小B站）与 `netease-music`（网易云）**不在**这里：它们是独立入口，
+ * 永远住在侧栏顶层（默认布局里紧跟 DLC 文件夹），净化不会把它们收进文件夹。
  */
 export const DLC_NAV_KEYS: readonly string[] = Object.freeze([
     'friend-network',
@@ -211,7 +219,8 @@ export const DLC_NAV_KEYS: readonly string[] = Object.freeze([
     'watched-users',
     'cloud-lookup',
     'video-live-parse',
-    'music-parse'
+    'music-parse',
+    'media-library'
 ]);
 
 function withDefaultIconOverrides(
@@ -240,8 +249,10 @@ export const routePathByName = Object.freeze({
     'cloud-lookup': '/cloud-lookup',
     'video-live-parse': '/video-live-parse',
     'music-parse': '/music-parse',
+    'media-library': '/media-library',
+    'mini-bili': '/mini-bili',
+    'netease-music': '/netease-music',
     'game-log': '/game-log',
-    'explore-instances': '/explore-instances',
     'instance-history': '/instance-history',
     'player-list': '/player-list',
     search: '/search',
@@ -300,7 +311,6 @@ export function createBaseDefaultNavLayout(t: TranslateKey): NavLayoutEntry[] {
         { type: 'item', key: 'friends-locations' },
         { type: 'item', key: 'game-log' },
         { type: 'item', key: 'player-list' },
-        { type: 'item', key: 'explore-instances' },
         {
             type: 'folder',
             id: DLC_NAV_FOLDER_ID,
@@ -309,6 +319,9 @@ export function createBaseDefaultNavLayout(t: TranslateKey): NavLayoutEntry[] {
             icon: 'lucide:Sparkles',
             items: [...DLC_NAV_KEYS]
         },
+        // 小B站 / 网易云是独立入口，留在顶层（紧跟 DLC 文件夹），不进文件夹。
+        { type: 'item', key: 'mini-bili' },
+        { type: 'item', key: 'netease-music' },
         { type: 'item', key: 'search' },
         { type: 'item', key: 'browse-history' },
         {
@@ -435,6 +448,20 @@ type NavFolderSpec = {
     keys: readonly string[];
 };
 
+/**
+ * 「布局里已经有这个文件夹」的统一识别口径（id 优先，其次 nameKey）。
+ *
+ * `ensureNavFolder`（补建）与 `withDlcFolderSync`（收纳 / 回填）共用它，
+ * 两处认文件夹的方式必须完全一致，否则会出现「补建一个、收纳又找另一个」。
+ */
+function isNavFolderSpec(entry: NavLayoutEntry, spec: NavFolderSpec) {
+    return (
+        entry.type === 'folder' &&
+        (entry.id === spec.id ||
+            (spec.nameKey !== null && entry.nameKey === spec.nameKey))
+    );
+}
+
 type SanitizeContext = {
     hiddenSet: ReadonlySet<string>;
     definitionMap: Map<string, NavDefinition>;
@@ -489,12 +516,7 @@ function ensureNavFolder(
     spec: NavFolderSpec,
     { hiddenSet, definitionMap, usedKeys }: SanitizeContext
 ): NavLayoutEntry[] {
-    const exists = entries.some(
-        (entry) =>
-            entry.type === 'folder' &&
-            (entry.id === spec.id ||
-                (spec.nameKey !== null && entry.nameKey === spec.nameKey))
-    );
+    const exists = entries.some((entry) => isNavFolderSpec(entry, spec));
     if (exists) {
         return entries;
     }
@@ -568,6 +590,85 @@ function ensureNavFolder(
         items
     };
     next.splice(insertAt === -1 ? next.length : insertAt, 0, folder);
+    return next;
+}
+
+/**
+ * DLC 文件夹同步（收纳 + 回填）：这组 key 永远住在 DLC 文件夹里。
+ *
+ * - **收纳**：保存的布局里它们出现在**顶层**时（典型场景：旧布局里还没有这些
+ *   功能，升级后被 `buildAppendDefinitions` 追加到了侧栏最外层），从顶层摘掉
+ *   并挪进 DLC 文件夹末尾 —— 按 `DLC_NAV_KEYS` 顺序排，文件夹里已有的跳过。
+ * - **回填**：布局里**完全没有**的 key（且没被隐藏）补进 DLC 文件夹末尾，
+ *   而不是让 `buildAppendDefinitions` 把它们追加到侧栏最底部。
+ *
+ * 文件夹里已有子项的相对顺序一律不动（用户自己排的顺序原样保留），补进来的
+ * key 统一接在末尾。文件夹的识别口径与 `ensureNavFolder` 完全一致
+ * （`isNavFolderSpec`）；布局里没有 DLC 文件夹时这里什么都不做，交给
+ * `ensureNavFolder` 去补建（它本来就会把这组 key 收拢过去）。
+ */
+function withDlcFolderSync(
+    entries: NavLayoutEntry[],
+    spec: NavFolderSpec,
+    { hiddenSet, definitionMap, usedKeys }: SanitizeContext
+): NavLayoutEntry[] {
+    const folderEntry = entries.find((entry) => isNavFolderSpec(entry, spec));
+    if (!folderEntry || folderEntry.type !== 'folder') {
+        return entries;
+    }
+
+    const keySet = new Set(spec.keys);
+    const folderKeys = new Set(
+        folderEntry.items
+            .map((item) => getFolderItemKey(item))
+            .filter((key) => key)
+    );
+    const placeable = (key: string) =>
+        !hiddenSet.has(key) && definitionMap.has(key);
+
+    // 1) 收纳：顶层里属于这组 key 的条目先摘下来（显式图标跟着走）。
+    const iconsByKey = new Map<string, string>();
+    const movedKeys = new Set<string>();
+    const next: NavLayoutEntry[] = [];
+    for (const entry of entries) {
+        if (
+            entry.type === 'item' &&
+            keySet.has(entry.key) &&
+            !folderKeys.has(entry.key) &&
+            placeable(entry.key)
+        ) {
+            if (entry.icon) {
+                iconsByKey.set(entry.key, entry.icon);
+            }
+            movedKeys.add(entry.key);
+            continue;
+        }
+        next.push(entry);
+    }
+    // 摘下来的 key 先从占用表里放掉，下面的回填才会把它们当成「缺项」收进文件夹。
+    for (const key of movedKeys) {
+        usedKeys.delete(key);
+    }
+
+    // 2) 回填：文件夹里没有、布局里也没占用的 key，按默认顺序接到文件夹末尾。
+    const missing = spec.keys.filter(
+        (key) => !folderKeys.has(key) && !usedKeys.has(key) && placeable(key)
+    );
+    if (!movedKeys.size && !missing.length) {
+        return entries;
+    }
+
+    const items = [...folderEntry.items];
+    for (const key of missing) {
+        const icon = iconsByKey.get(key);
+        items.push(icon ? { key, icon } : key);
+        usedKeys.add(key);
+    }
+
+    const folderIndex = next.indexOf(folderEntry);
+    if (folderIndex !== -1) {
+        next[folderIndex] = { ...folderEntry, items };
+    }
     return next;
 }
 
@@ -777,17 +878,19 @@ function sanitizeNavLayout({
 
     // 2) 已有布局的文件夹补建：没有 DLC / 图表文件夹时补进去（已有的原样保留）。
     let migrated: NavLayoutEntry[] = normalized;
-    migrated = ensureNavFolder(
-        migrated,
-        {
-            id: DLC_NAV_FOLDER_ID,
-            nameKey: null,
-            name: DLC_FOLDER_NAME,
-            icon: 'lucide:Sparkles',
-            keys: DLC_NAV_KEYS
-        },
-        context
-    );
+    const dlcFolderSpec: NavFolderSpec = {
+        id: DLC_NAV_FOLDER_ID,
+        nameKey: null,
+        name: DLC_FOLDER_NAME,
+        icon: 'lucide:Sparkles',
+        keys: DLC_NAV_KEYS
+    };
+    migrated = ensureNavFolder(migrated, dlcFolderSpec, context);
+
+    // 3) DLC 收纳 + 回填：这组 key 一律住在 DLC 文件夹里（顶层出现的挪进去、
+    //    布局里缺的补进去），不再被 buildAppendDefinitions 追加到侧栏最外层。
+    migrated = withDlcFolderSync(migrated, dlcFolderSpec, context);
+
     migrated = ensureNavFolder(
         migrated,
         {

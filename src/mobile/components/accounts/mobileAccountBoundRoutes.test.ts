@@ -34,7 +34,6 @@ describe('isMobileAggregateLockedRoutePath', () => {
             '/groups/:groupId',
             '/mutual-friends',
             // 第 4 波内容页：桌面同样包在 AccountBoundPageGate 里。
-            '/explore-instances',
             '/worlds/:worldId',
             '/instance',
             '/favorites',

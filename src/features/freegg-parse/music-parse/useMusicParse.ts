@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
     freeggGet,
-    freeggLogin,
     freeggLogout,
     freeggPost,
     freeggRequest,
@@ -40,6 +39,7 @@ import {
     type MusicSource,
     type MusicState
 } from './MusicParseModel';
+import { useFreeggLogin } from './useFreeggLogin';
 
 export type MusicParsePhase = 'booting' | 'login' | 'ready' | 'failed';
 export type BindPlatform = 'netease' | 'qq';
@@ -93,12 +93,6 @@ export function useMusicParse() {
     const [bootNonce, setBootNonce] = useState(0);
     const [bootError, setBootError] = useState<MusicErrorState | null>(null);
     const [sessionName, setSessionName] = useState('');
-
-    const [username, setUsername] = useState('');
-    const [password, setPassword] = useState('');
-    const [remember, setRemember] = useState(true);
-    const [loginBusy, setLoginBusy] = useState(false);
-    const [loginError, setLoginError] = useState<MusicErrorState | null>(null);
 
     const [state, setState] = useState<MusicState | null>(null);
     const [stateLoading, setStateLoading] = useState(false);
@@ -388,39 +382,15 @@ export function useMusicParse() {
         setBootNonce((current) => current + 1);
     }, []);
 
-    const submitLogin = useCallback(async () => {
-        if (loginBusy) {
-            return;
-        }
-        setLoginBusy(true);
-        setLoginError(null);
-        try {
-            const loggedIn = await freeggLogin({
-                username,
-                password,
-                remember
-            });
-            if (!loggedIn.loggedIn) {
-                // 程序侧的网络类失败（文案以 "Freegg API" 开头）不带网站说明：
-                // 留空让登录卡片显示翻译好的「登录失败」，而不是一句英文报错。
-                const message = loggedIn.message ?? null;
-                setLoginError({
-                    message:
-                        message && !message.startsWith('Freegg API')
-                            ? message
-                            : null
-                });
-                return;
-            }
-            setSessionName(loggedIn.username ?? username);
-            setPassword('');
+    // 登录表单本身在 useFreeggLogin 里；这里只负责登录成功后载入音乐功能状态
+    const handleLoggedIn = useCallback(
+        async (name: string) => {
+            setSessionName(name);
             await loadState();
-        } catch (error) {
-            setLoginError(toErrorState(error));
-        } finally {
-            setLoginBusy(false);
-        }
-    }, [loadState, loginBusy, password, remember, username]);
+        },
+        [loadState]
+    );
+    const login = useFreeggLogin(handleLoggedIn);
 
     const logout = useCallback(async () => {
         stopQrPolling();
@@ -593,17 +563,7 @@ export function useMusicParse() {
         bootError,
         retryBoot,
         sessionName,
-        login: {
-            username,
-            password,
-            remember,
-            busy: loginBusy,
-            error: loginError,
-            setUsername,
-            setPassword,
-            setRemember,
-            submit: submitLogin
-        },
+        login,
         logout,
         state,
         stateLoading,

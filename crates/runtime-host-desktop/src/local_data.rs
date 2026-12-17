@@ -55,6 +55,7 @@ use vrcx_0_contracts::game_log::{
 use vrcx_0_contracts::game_log_query::{GameLogQuery, GameLogQueryOutput};
 use vrcx_0_contracts::hot_worlds::{HotWorldFriendDetailOutput, HotWorldOutput};
 use vrcx_0_contracts::local_moderation::LocalModerationOutput;
+use vrcx_0_contracts::media_history::{MediaParseHistoryInput, MediaParseHistoryRow};
 use vrcx_0_contracts::memos::{
     AvatarMemoOutput, MemoSaveResult, UserMemoOutput, UserNoteOutput, WorldMemoOutput,
 };
@@ -64,7 +65,7 @@ use vrcx_0_contracts::notifications::{
 };
 use vrcx_0_contracts::player_list::InstanceActivityRowOutput;
 use vrcx_0_contracts::profile_bio::ProfileBioOutput;
-use vrcx_0_contracts::realtime::SelfProfileBioHistoryRow;
+use vrcx_0_contracts::realtime::{SelfProfileBioHistoryRow, UserBioHistoryRow};
 use vrcx_0_contracts::social_aggregates::{FriendWorldsOutput, FriendWorldsSort};
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
 use vrcx_0_contracts::watched_users::WatchedUser;
@@ -580,6 +581,25 @@ impl LocalDataRuntime {
 
     pub fn browse_history_retention_days_set(&self, retention_days: i64) -> Result<i64> {
         self.store.browse_history_retention_days_set(retention_days)
+    }
+
+    pub fn media_history_list(&self, limit: i64) -> Result<Vec<MediaParseHistoryRow>> {
+        self.store.media_history_list(limit)
+    }
+
+    pub fn media_history_upsert(
+        &self,
+        input: MediaParseHistoryInput,
+    ) -> Result<MediaParseHistoryRow> {
+        self.store.media_history_upsert(input)
+    }
+
+    pub fn media_history_remove(&self, id: i64) -> Result<i64> {
+        self.store.media_history_remove(id)
+    }
+
+    pub fn media_history_clear(&self) -> Result<i64> {
+        self.store.media_history_clear()
     }
 
     pub fn config_list_values(&self) -> Result<Vec<ConfigReadEntry>> {
@@ -1153,6 +1173,18 @@ impl LocalDataRuntime {
         limit: i64,
     ) -> Result<Vec<SelfProfileBioHistoryRow>> {
         self.store.self_profile_bio_history(owner_user_id, limit)
+    }
+
+    pub fn user_bio_history_list(
+        &self,
+        user_id: String,
+        limit: Option<i64>,
+    ) -> Result<Vec<UserBioHistoryRow>> {
+        self.store.user_bio_history_list(user_id, limit)
+    }
+
+    pub fn user_bio_history_count(&self, user_id: String) -> Result<i64> {
+        self.store.user_bio_history_count(user_id)
     }
 
     pub fn memo_list_users(&self) -> Result<Vec<UserMemoOutput>> {

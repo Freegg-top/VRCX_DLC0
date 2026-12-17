@@ -57,4 +57,9 @@ impl ProfileBioStore for LocalProfileBioStore {
         .map(|_| ())
         .map_err(crate::Error::from)
     }
+
+    fn record_user_bio(&self, user_id: &str, bio: &str) -> Result<()> {
+        vrcx_0_persistence::user_bio_history::record_user_bio_change(&self.db, user_id, bio);
+        Ok(())
+    }
 }

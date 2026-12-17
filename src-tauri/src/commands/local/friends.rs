@@ -1,6 +1,6 @@
 #![allow(non_snake_case)]
 
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 use crate::commands::blocking::run_blocking;
 use crate::error::AppError;
@@ -11,7 +11,7 @@ use vrcx_0_contracts::friend_log::{
     FriendLogHistoryRowOutput,
 };
 use vrcx_0_contracts::profile_bio::ProfileBioOutput;
-use vrcx_0_contracts::realtime::SelfProfileBioHistoryRow;
+use vrcx_0_contracts::realtime::{SelfProfileBioHistoryRow, UserBioHistoryRow};
 use vrcx_0_core::OwnerId;
 
 #[tauri::command]
@@ -79,6 +79,45 @@ pub async fn app__self_profile_bio_history(
     let local_data = state.runtime_host().local_data().clone();
     run_blocking("self profile bio history", move || {
         local_data.self_profile_bio_history(owner_user_id, limit.unwrap_or(50))
+    })
+    .await
+}
+
+/// 任意玩家的 bio 变更历史（全局表，最新在前；`limit <= 0` / None 用默认 50）。
+///
+/// 命令注册（`bindings_export.rs`）不在本改动范围内；注册前先关掉未引用告警。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__user_bio_history_list(
+    app_handle: AppHandle,
+    user_id: String,
+    limit: Option<i64>,
+) -> Result<Vec<UserBioHistoryRow>, AppError> {
+    let local_data = app_handle
+        .state::<AppState>()
+        .runtime_host()
+        .local_data()
+        .clone();
+    run_blocking("user bio history list", move || {
+        local_data.user_bio_history_list(user_id, limit)
+    })
+    .await
+}
+
+/// 任意玩家的 bio 变更历史条数。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__user_bio_history_count(
+    app_handle: AppHandle,
+    user_id: String,
+) -> Result<i64, AppError> {
+    let local_data = app_handle
+        .state::<AppState>()
+        .runtime_host()
+        .local_data()
+        .clone();
+    run_blocking("user bio history count", move || {
+        local_data.user_bio_history_count(user_id)
     })
     .await
 }

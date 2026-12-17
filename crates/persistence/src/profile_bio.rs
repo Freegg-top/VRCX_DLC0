@@ -79,12 +79,13 @@ pub fn profile_bio_upsert(
              ON CONFLICT(user_id) DO UPDATE SET bio = excluded.bio, bio_links = excluded.bio_links, checked_at = excluded.checked_at"
         ),
         &ParamsBuilder::new()
-            .set("user_id", user_id)
+            .set("user_id", user_id.clone())
             .set("bio", record.bio.clone())
             .set("bio_links", encode_bio_links(&record.bio_links))
             .set("checked_at", record.checked_at.clone())
             .build(),
     )?;
+    crate::user_bio_history::record_user_bio_change(db, &user_id, &record.bio);
     Ok(())
 }
 
@@ -219,6 +220,17 @@ pub(crate) fn apply_backfilled_profile_bio(
             .set("checked_at", profile_bio.observed_at.clone())
             .build(),
     )?;
+    if let Err(error) = crate::user_bio_history::record_user_bio_change_tx(
+        tx,
+        &observation.user_id,
+        &observation.bio,
+    ) {
+        tracing::debug!(
+            user_id = %observation.user_id,
+            error = %error,
+            "failed to record user bio change"
+        );
+    }
     Ok(last_seen
         .filter(|(previous_bio, _)| *previous_bio != observation.bio)
         .map(|(previous_bio, _)| FeedLiveEntry::Bio {

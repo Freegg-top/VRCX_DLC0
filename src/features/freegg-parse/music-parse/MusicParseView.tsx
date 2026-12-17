@@ -1,8 +1,8 @@
-// 歌单/单曲解析页的界面：登录卡片 / 绑定卡片 / 解析面板 / 结果与播放链接。
+// 歌单/单曲解析页的界面：账号条（登录对话框）+ 绑定卡片 / 解析面板 / 结果与播放链接。
 
 import { MusicIcon, TriangleAlertIcon } from 'lucide-react';
 import type { FormEvent, ReactNode } from 'react';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -21,7 +21,6 @@ import { Spinner } from '@/ui/shadcn/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/shadcn/toggle-group';
 
 import { BindCard } from './BindCard';
-import { LoginCard } from './LoginCard';
 import {
     BINDABLE_PLATFORMS,
     formatTrackDuration,
@@ -44,6 +43,11 @@ import {
     type MusicErrorState,
     type MusicParseController
 } from './useMusicParse';
+import {
+    WebsiteLoginDialog,
+    WebsiteLoginRow,
+    WebsiteSessionRow
+} from './WebsiteLogin';
 
 type BindController = MusicParseController['bind'];
 type ParseController = MusicParseController['parse'];
@@ -649,25 +653,10 @@ function ReadyBody({ controller }: { controller: MusicParseController }) {
 
     return (
         <>
-            <div
-                className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
-                data-testid="freegg-music-session"
-            >
-                <span className="min-w-0 truncate text-sm">
-                    {t('view.freegg_parse.logged_in_as', {
-                        name: controller.sessionName
-                    })}
-                </span>
-                <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    data-testid="freegg-music-logout"
-                    onClick={() => void controller.logout()}
-                >
-                    {t('view.freegg_parse.logout')}
-                </Button>
-            </div>
+            <WebsiteSessionRow
+                name={controller.sessionName}
+                onLogout={() => void controller.logout()}
+            />
 
             {controller.stateError ? (
                 <div className="flex flex-col items-start gap-2">
@@ -729,6 +718,14 @@ function ReadyBody({ controller }: { controller: MusicParseController }) {
 export function MusicParseView() {
     const { t } = useTranslation();
     const controller = useMusicParse();
+    const [loginOpen, setLoginOpen] = useState(false);
+
+    // 登录成功（或登录态失效）后对话框自己收起，页面上只留账号条
+    useEffect(() => {
+        if (controller.phase !== 'login') {
+            setLoginOpen(false);
+        }
+    }, [controller.phase]);
 
     return (
         <PageScaffold className="gap-4 overflow-y-auto">
@@ -762,11 +759,17 @@ export function MusicParseView() {
                 </div>
             ) : null}
             {controller.phase === 'login' ? (
-                <LoginCard login={controller.login} />
+                <WebsiteLoginRow onOpenLogin={() => setLoginOpen(true)} />
             ) : null}
             {controller.phase === 'ready' ? (
                 <ReadyBody controller={controller} />
             ) : null}
+
+            <WebsiteLoginDialog
+                open={loginOpen && controller.phase === 'login'}
+                onOpenChange={setLoginOpen}
+                login={controller.login}
+            />
         </PageScaffold>
     );
 }

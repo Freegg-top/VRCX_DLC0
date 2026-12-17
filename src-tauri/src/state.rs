@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -45,6 +46,13 @@ pub struct AppState {
     pub(crate) background_delay_cancel: Mutex<Option<(u64, tokio::sync::oneshot::Sender<()>)>>,
     main_window_rebuild_in_progress: AtomicBool,
     auth_failure_notification: Mutex<Option<AuthFailureNotificationRecord>>,
+    /// 每个直播间最多一条弹幕后台连接（房间号 -> 取消令牌 + 任务句柄）。
+    bili_live_danmaku: Mutex<HashMap<i64, BiliLiveDanmakuTask>>,
+}
+
+pub(crate) struct BiliLiveDanmakuTask {
+    pub(crate) cancel: tokio_util::sync::CancellationToken,
+    pub(crate) join: tauri::async_runtime::JoinHandle<()>,
 }
 
 struct AuthFailureNotificationRecord {
@@ -82,6 +90,10 @@ impl AppState {
         &self.pending_desktop_notification_activations
     }
 
+    pub(crate) fn bili_live_danmaku(&self) -> &Mutex<HashMap<i64, BiliLiveDanmakuTask>> {
+        &self.bili_live_danmaku
+    }
+
     pub fn new(
         app_data_dir: AppDataDirResolution,
         database_maintenance_cache_dir: Option<std::path::PathBuf>,
@@ -116,6 +128,7 @@ impl AppState {
             background_delay_cancel: Mutex::new(None),
             main_window_rebuild_in_progress: AtomicBool::new(false),
             auth_failure_notification: Mutex::new(None),
+            bili_live_danmaku: Mutex::new(HashMap::new()),
         })
     }
 

@@ -24,6 +24,7 @@ pub mod hot_worlds;
 pub mod legacy_migration;
 pub mod legacy_vrcx;
 pub mod local_moderation;
+pub mod media_history;
 pub mod memos;
 pub mod migration;
 pub mod migrations;
@@ -41,6 +42,7 @@ pub mod screenshot_favorites;
 pub mod secrets;
 pub mod social_aggregates;
 pub mod storage;
+pub mod user_bio_history;
 pub mod watched_users;
 pub mod worlds;
 

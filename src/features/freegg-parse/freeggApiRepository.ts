@@ -3,13 +3,19 @@ import { commands } from '@/platform/tauri/bindings';
 /**
  * freegg 网站接口的调用层。
  *
- * 「视频/直播解析」「歌单/单曲解析」两个页面的数据都来自 freegg 网站
- * （`https://egg.freegg.top`）。请求一律经由程序侧的 `app__freegg_api_request`
- * 发出：它会套用用户设置的代理，登录后自动带上网站账号的登录状态，
- * 并且只放行这两个功能用到的接口路径。
+ * 「视频/直播解析」「歌单/单曲解析」两个页面的数据都来自 freegg 网站。请求一律
+ * 经由程序侧的 `app__freegg_api_request` 发出：它会套用用户设置的代理，登录后
+ * 自动带上网站账号的登录状态，并且只放行这两个功能用到的接口路径。
+ *
+ * 网站接口走直连域名 `https://api.freegg.top`（与程序侧 `FREEGG_API_BASE_URL`
+ * 一致）：网站主域名经过加速通道，通道到服务器不稳时请求会卡几十秒。
  */
 
-export const FREEGG_ORIGIN = 'https://egg.freegg.top';
+/**
+ * 网站接口的域名。给 VRChat 播放器、录制任务用的播放地址也用它拼；
+ * 浏览器里打开的网页链接仍然用网站主域名。
+ */
+export const FREEGG_ORIGIN = 'https://api.freegg.top';
 
 /** 网站返回了错误（HTTP 非 2xx，或响应体里 `success: false`）。 */
 export class FreeggApiError extends Error {
@@ -84,7 +90,8 @@ export async function freeggRequest({
  * 紧接着重试就能成功。这类状态码自动重试一次，免得用户每次都要手动再点。
  */
 const GATEWAY_TIMEOUT_STATUSES: readonly number[] = [522, 523, 524];
-const GATEWAY_RETRY_DELAY_MS = 700;
+/** 两次重试之间的等待：源站冷启动可能要连着两次才通。 */
+const GATEWAY_RETRY_DELAYS_MS: readonly number[] = [700, 1500];
 const GATEWAY_TIMEOUT_ERROR_PATTERN = /HTTP 52[234]\b/;
 
 function isGatewayTimeoutStatus(status: number): boolean {
@@ -104,8 +111,11 @@ async function requestJson<T>(
     auth: boolean
 ): Promise<T> {
     let response = await freeggRequest({ method, path, body, auth });
-    if (isGatewayTimeoutStatus(response.status)) {
-        await delay(GATEWAY_RETRY_DELAY_MS);
+    for (const retryDelay of GATEWAY_RETRY_DELAYS_MS) {
+        if (!isGatewayTimeoutStatus(response.status)) {
+            break;
+        }
+        await delay(retryDelay);
         response = await freeggRequest({ method, path, body, auth });
     }
     let json: unknown = null;
@@ -159,7 +169,7 @@ export async function freeggLogin(
         )) {
             throw error;
         }
-        await delay(GATEWAY_RETRY_DELAY_MS);
+        await delay(GATEWAY_RETRY_DELAYS_MS[0]);
         return (await commands.appFreeggLogin(input)) as FreeggSessionState;
     }
 }

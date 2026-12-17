@@ -105,8 +105,6 @@
     "pages": {
         "title": "Pages worth knowing",
         "description": "These sidebar pages come up most often — have a look around.",
-        "explore_title": "Explore Instances",
-        "explore_description": "Public instances and group events live here; focus an account first to see them.",
         "hot_worlds_title": "Hot Worlds",
         "hot_worlds_description": "Worlds ranked by how many different friends visited them — see what your friends play.",
         "friend_network_title": "Friends' Friends",

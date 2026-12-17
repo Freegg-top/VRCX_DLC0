@@ -16,7 +16,6 @@ import {
     SparklesIcon,
     StarIcon,
     StoreIcon,
-    TelescopeIcon,
     UsersRoundIcon
 } from 'lucide-react';
 import { useState } from 'react';
@@ -34,7 +33,7 @@ import { useMobileAuthStore } from '../state/mobileAuthStore';
 /**
  * 「更多」页。
  *
- * - 内容区：探索实例 / 收藏 / 我的模型 / 好友模型 / 商城 / 物品栏（第 4 波，全部是真页面）；
+ * - 内容区：收藏 / 我的模型 / 好友模型 / 商城 / 物品栏（第 4 波，全部是真页面）；
  * - 社交区：关注玩家 / 好友日志 / 好友分组 / 好友的世界 / 共同好友 / 拉黑与举报 / 我的群组；
  * - 应用区：设置 / 界面语言（语言切换在设置页里，这里只是带当前值的入口）/ 退出登录。
  */
@@ -57,11 +56,6 @@ export function MorePage() {
                     {t('more.section_content')}
                 </h2>
                 <div className="border-border bg-card overflow-hidden rounded-xl border">
-                    <MoreEntryRow
-                        to="/explore-instances"
-                        icon={TelescopeIcon}
-                        label={t('explore.title')}
-                    />
                     <MoreEntryRow
                         to="/favorites"
                         icon={StarIcon}

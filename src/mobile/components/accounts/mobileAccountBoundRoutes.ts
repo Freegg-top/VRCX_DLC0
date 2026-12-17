@@ -37,7 +37,7 @@ export const MOBILE_ACCOUNT_BOUND_ROUTE_PATHS = [] as const;
  *
  * 第 4 波的内容页同理（桌面同样包在 `AccountBoundPageGate` 里，控制器用
  * `readMobileAccountBoundOwner()` 按聚焦账号取数，聚合态不发命令）：
- * 探索实例 / 世界详情 / 房间详情 / 收藏（含导入）/ 商城 / 我的模型 / 好友模型 / 物品栏。
+ * 世界详情 / 房间详情 / 收藏（含导入）/ 商城 / 我的模型 / 好友模型 / 物品栏。
  */
 export const MOBILE_AGGREGATE_LOCKED_ROUTE_PATHS = [
     '/moderation',
@@ -46,7 +46,6 @@ export const MOBILE_AGGREGATE_LOCKED_ROUTE_PATHS = [
     '/groups',
     '/groups/:groupId',
     '/mutual-friends',
-    '/explore-instances',
     '/worlds/:worldId',
     '/instance',
     '/favorites',

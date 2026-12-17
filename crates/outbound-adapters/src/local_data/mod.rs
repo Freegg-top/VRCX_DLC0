@@ -4,6 +4,7 @@ mod avatars;
 mod browse_history;
 mod game_log;
 mod maintenance;
+mod media_history;
 mod memos;
 mod notifications;
 mod social;

@@ -2,12 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { commands } from '@/platform/tauri/bindings';
 
-import {
-    FreeggApiError,
-    freeggGet,
-    freeggLogin,
-    freeggPost
-} from './freeggApiRepository';
+import { freeggGet, freeggLogin, freeggPost } from './freeggApiRepository';
 
 vi.mock('@/platform/tauri/bindings', () => ({
     commands: {
@@ -51,7 +46,23 @@ describe('freeggGet / freeggPost 的网关超时重试', () => {
         expect(apiRequest).toHaveBeenCalledTimes(2);
     });
 
-    it('连续两次 522 才报错，错误带状态码', async () => {
+    it('前两次 522、第三次成功时仍返回数据', async () => {
+        apiRequest
+            .mockResolvedValueOnce({ status: 522, data: '' })
+            .mockResolvedValueOnce({ status: 524, data: '' })
+            .mockResolvedValueOnce({
+                status: 200,
+                data: JSON.stringify({ success: true })
+            });
+
+        const pending = freeggGet('/api/bili/x');
+        await vi.advanceTimersByTimeAsync(3000);
+
+        await expect(pending).resolves.toEqual({ success: true });
+        expect(apiRequest).toHaveBeenCalledTimes(3);
+    });
+
+    it('连续三次 522 才报错，错误带状态码', async () => {
         apiRequest.mockResolvedValue({ status: 522, data: '' });
 
         const pending = freeggGet('/api/bili/x');
@@ -60,9 +71,9 @@ describe('freeggGet / freeggPost 的网关超时重试', () => {
             status: 522,
             message: 'HTTP 522'
         });
-        await vi.advanceTimersByTimeAsync(1000);
+        await vi.advanceTimersByTimeAsync(3000);
         await assertion;
-        expect(apiRequest).toHaveBeenCalledTimes(2);
+        expect(apiRequest).toHaveBeenCalledTimes(3);
     });
 
     it('业务错误（success:false）与其它状态码不重试', async () => {

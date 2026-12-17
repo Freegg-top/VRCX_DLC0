@@ -27,6 +27,10 @@ pub trait ProfileBioStore: Send + Sync {
     fn mark_checked(&self, owner: &OwnerId, user_id: &str, checked_at: &str) -> Result<()>;
     fn next_stale_friend(&self, owner: &OwnerId, checked_before: &str) -> Result<Option<String>>;
     fn observe_self_bio(&self, owner: &OwnerId, bio: &str, observed_at: &str) -> Result<()>;
+    /// 任意玩家被观察到的 bio 写入全局 bio 变更历史（best-effort，默认不记录）。
+    fn record_user_bio(&self, _user_id: &str, _bio: &str) -> Result<()> {
+        Ok(())
+    }
 }
 
 fn observation_from_response(response: &VrchatResponse) -> Option<ProfileBioObservation> {
@@ -103,6 +107,15 @@ pub fn observe_profile_response(
     if observation.user_id == owner.as_str() {
         store.observe_self_bio(owner, &observation.bio, now)?;
         return Ok(None);
+    }
+    // 任何非自身玩家的 profile 观察都记入全局 bio 变更历史（好友也会经
+    // observe_profile_bio 落 profile_bio；记录助手按值去重，不会重复写入）。
+    if let Err(error) = store.record_user_bio(&observation.user_id, &observation.bio) {
+        tracing::debug!(
+            user_id = %observation.user_id,
+            error = %error,
+            "failed to record user bio history"
+        );
     }
     if !realtime.is_current_friend(&observation.user_id) {
         return Ok(None);

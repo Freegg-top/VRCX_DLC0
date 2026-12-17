@@ -85,6 +85,7 @@ impl RealtimeHostRuntime {
             return;
         }
         drop(state);
+        let ws_bio = friend_ws_user_bio(payload);
 
         match self.friends.apply_ws_event(event_kind, payload) {
             RealtimeFriendApplyResult::Output(output) => {
@@ -98,6 +99,10 @@ impl RealtimeHostRuntime {
             }
             RealtimeFriendApplyResult::Ignored => {}
         };
+        drop(owner);
+        if let Some((user_id, bio)) = ws_bio {
+            self.record_user_bio(&user_id, &bio);
+        }
     }
 
     pub(super) fn is_friend_projection_current(&self, projection: &FriendProjection) -> bool {
@@ -140,4 +145,15 @@ impl RealtimeHostRuntime {
             self.apply_friend_output_owned(&owner, output);
         }
     }
+}
+
+/// 好友 WS 事件的 `content.user` 若带 `bio`（旧版 / 兼容载荷），取出用于记录简介历史。
+fn friend_ws_user_bio(payload: &RealtimeWsMessagePayload) -> Option<(String, String)> {
+    let user = payload.json.get("content")?.get("user")?;
+    let bio = user.get("bio")?.as_str()?;
+    let user_id = user.get("id").and_then(serde_json::Value::as_str)?.trim();
+    if user_id.is_empty() {
+        return None;
+    }
+    Some((user_id.to_string(), bio.to_string()))
 }

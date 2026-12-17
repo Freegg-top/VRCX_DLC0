@@ -6,6 +6,7 @@
  * 接口口径照 freegg 网站（`https://egg.freegg.top/#/bili`）的页面源码。
  */
 
+import type { ParseHistoryUpsert } from '@/features/media-library/mediaTransferRepository';
 import { isRecord } from '@/shared/utils/record';
 
 export type ParsePlatform = 'bili' | 'douyin' | 'douyu' | 'huya';
@@ -272,4 +273,90 @@ export function toParseResult(
         return { ...base, kind: 'bili-live', data: data as BiliLiveInfoData };
     }
     return { ...base, kind: 'bili-video', data: data as BiliVideoData };
+}
+
+/**
+ * 把解析结果压成一条「解析历史」。
+ *
+ * 稳定键（bvid / 房间号 / 视频 id）缺失时返回 null：后端按
+ * `(kind, platform, itemKey)` 去重，没有键就无从判断是不是同一条。
+ */
+export function buildParseHistoryRow(
+    result: ParseResult
+): ParseHistoryUpsert | null {
+    const { input, platform } = result;
+    if (result.kind === 'bili-video') {
+        const data = result.data;
+        if (!data.bvid) {
+            return null;
+        }
+        const currentPage = (data.pages ?? []).find(
+            (page) => page.cid === data.currentCid
+        );
+        return {
+            kind: 'video',
+            platform: 'bili',
+            itemKey: data.bvid,
+            input,
+            title: data.title ?? '',
+            owner: data.owner ?? '',
+            coverUrl: data.cover ?? '',
+            extra: JSON.stringify({
+                playUrl: data.play?.url ?? undefined,
+                page: currentPage?.page ?? undefined
+            })
+        };
+    }
+    if (result.kind === 'douyin-video') {
+        const data = result.data;
+        if (!data.videoId) {
+            return null;
+        }
+        return {
+            kind: 'video',
+            platform: 'douyin',
+            itemKey: data.videoId,
+            input,
+            title: data.title ?? '',
+            owner: data.owner ?? '',
+            coverUrl: data.cover ?? '',
+            extra: JSON.stringify({ playUrl: data.playUrl ?? undefined })
+        };
+    }
+    if (result.kind === 'bili-live') {
+        const data = result.data;
+        if (!data.roomId) {
+            return null;
+        }
+        return {
+            kind: 'live',
+            platform: 'bili',
+            itemKey: data.roomId,
+            input,
+            title: data.title ?? '',
+            owner: data.owner ?? '',
+            coverUrl: '',
+            extra: JSON.stringify({ stableUrl: data.stableUrl ?? undefined })
+        };
+    }
+    // 抖音 / 斗鱼 / 虎牙直播间：稳定地址与界面上复制的那条一致。
+    const data = result.data;
+    if (!data.roomId) {
+        return null;
+    }
+    return {
+        kind: 'live',
+        platform,
+        itemKey: data.roomId,
+        input,
+        title: data.title ?? '',
+        owner: data.owner ?? '',
+        coverUrl: data.cover ?? '',
+        extra: JSON.stringify({
+            stableUrl: buildStablePath(
+                data.platform || platform,
+                data.input || input
+            )
+        })
+    };
 }

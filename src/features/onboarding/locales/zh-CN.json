@@ -105,8 +105,6 @@
     "pages": {
         "title": "常用页面",
         "description": "侧栏里这几个页面最常用，值得先逛逛。",
-        "explore_title": "探索实例",
-        "explore_description": "公开房间和群组活动都在这里；需要先聚焦到某个账号才能看。",
         "hot_worlds_title": "热门世界",
         "hot_worlds_description": "按去过的不同好友人数排序，看看好友最近都在玩什么。",
         "friend_network_title": "好友的好友",

@@ -407,17 +407,101 @@ function SidebarSeparator({
     );
 }
 
-function SidebarContent({ className, ...props }: React.ComponentProps<'div'>) {
+/**
+ * 菜单列表。菜单比可用高度长时列表可以滚动，但滚动条是隐藏的，
+ * 看不出下面还有内容（例如窗口不够高时 DLC 文件夹末尾的入口会被挡住）。
+ * 所以在还能往上 / 往下滚的时候，对应边缘显示一层渐变提示。
+ */
+function SidebarContent({
+    className,
+    ref: externalRef,
+    ...props
+}: React.ComponentProps<'div'>) {
+    const listRef = React.useRef<HTMLDivElement>(null);
+    const [canScrollUp, setCanScrollUp] = React.useState(false);
+    const [canScrollDown, setCanScrollDown] = React.useState(false);
+
+    // 外层（右键菜单）也会往这里传 ref：两个 ref 要接到同一个元素上，
+    // 否则外层的会覆盖掉自己的，监听就挂不上。
+    const attachListRef = React.useCallback(
+        (node: HTMLDivElement | null) => {
+            listRef.current = node;
+            if (typeof externalRef === 'function') {
+                externalRef(node);
+            } else if (externalRef) {
+                externalRef.current = node;
+            }
+        },
+        [externalRef]
+    );
+
+    React.useEffect(() => {
+        const list = listRef.current;
+        if (!list) {
+            return undefined;
+        }
+        const update = () => {
+            // 折叠成图标列时不滚动，也不提示。
+            const scrollable =
+                getComputedStyle(list).overflowY !== 'hidden' &&
+                list.scrollHeight - list.clientHeight > 1;
+            setCanScrollUp(scrollable && list.scrollTop > 1);
+            setCanScrollDown(
+                scrollable &&
+                    list.scrollTop < list.scrollHeight - list.clientHeight - 1
+            );
+        };
+        update();
+        // 测试环境（jsdom）没有 ResizeObserver。
+        const resizeObserver =
+            typeof ResizeObserver === 'undefined'
+                ? null
+                : new ResizeObserver(update);
+        resizeObserver?.observe(list);
+        // 展开 / 折叠文件夹会改变列表长度，也要重算。
+        const mutationObserver = new MutationObserver(update);
+        mutationObserver.observe(list, {
+            childList: true,
+            subtree: true,
+            characterData: true
+        });
+        list.addEventListener('scroll', update, { passive: true });
+        return () => {
+            resizeObserver?.disconnect();
+            mutationObserver.disconnect();
+            list.removeEventListener('scroll', update);
+        };
+    }, []);
+
     return (
-        <div
-            data-slot="sidebar-content"
-            data-sidebar="content"
-            className={cn(
-                'no-scrollbar flex min-h-0 flex-1 flex-col gap-0 overflow-auto group-data-[collapsible=icon]:overflow-hidden',
-                className
-            )}
-            {...props}
-        />
+        <div className="relative flex min-h-0 flex-1 flex-col">
+            <div
+                ref={attachListRef}
+                data-slot="sidebar-content"
+                data-sidebar="content"
+                className={cn(
+                    'no-scrollbar flex min-h-0 flex-1 flex-col gap-0 overflow-auto group-data-[collapsible=icon]:overflow-hidden',
+                    className
+                )}
+                {...props}
+            />
+            {canScrollUp ? (
+                <div
+                    aria-hidden="true"
+                    data-slot="sidebar-scroll-hint"
+                    data-side="top"
+                    className="from-sidebar pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b to-transparent"
+                />
+            ) : null}
+            {canScrollDown ? (
+                <div
+                    aria-hidden="true"
+                    data-slot="sidebar-scroll-hint"
+                    data-side="bottom"
+                    className="from-sidebar pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t to-transparent"
+                />
+            ) : null}
+        </div>
     );
 }
 

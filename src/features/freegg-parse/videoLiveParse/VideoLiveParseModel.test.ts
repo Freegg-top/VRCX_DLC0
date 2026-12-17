@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     buildDouyinStreamPath,
+    buildParseHistoryRow,
     buildParseRequest,
     buildStablePath,
     detectTarget,
@@ -13,6 +14,7 @@ import {
     toParseResult,
     unwrapData,
     VIDEO_PLATFORMS,
+    type ParseResult,
     type ParseTarget
 } from './VideoLiveParseModel';
 
@@ -198,6 +200,152 @@ describe('response mapping', () => {
         ).toMatchObject({ kind: 'bili-video' });
         expect(
             toParseResult({ platform: 'bili', mode: 'video' }, null, 'in')
+        ).toBeNull();
+    });
+});
+
+describe('buildParseHistoryRow', () => {
+    const biliVideo: ParseResult = {
+        kind: 'bili-video',
+        input: 'BV1GJ411x7h7',
+        platform: 'bili',
+        mode: 'video',
+        data: {
+            bvid: 'BV1GJ411x7h7',
+            title: 'Never Gonna Give You Up',
+            cover: 'https://i1.hdslb.com/cover.jpg',
+            owner: '索尼音乐中国',
+            pages: [
+                { page: 1, part: '正片', cid: 1 },
+                { page: 2, part: '花絮', cid: 2 }
+            ],
+            currentCid: 2,
+            play: { url: 'https://cn.bilivideo.com/part2.mp4', size: 100 }
+        }
+    };
+
+    it('B 站点播：按 bvid 记一条 video，extra 带播放地址与分P', () => {
+        expect(buildParseHistoryRow(biliVideo)).toEqual({
+            kind: 'video',
+            platform: 'bili',
+            itemKey: 'BV1GJ411x7h7',
+            input: 'BV1GJ411x7h7',
+            title: 'Never Gonna Give You Up',
+            owner: '索尼音乐中国',
+            coverUrl: 'https://i1.hdslb.com/cover.jpg',
+            extra: JSON.stringify({
+                playUrl: 'https://cn.bilivideo.com/part2.mp4',
+                page: 2
+            })
+        });
+    });
+
+    it('抖音点播：按视频 id 记一条 video', () => {
+        expect(
+            buildParseHistoryRow({
+                kind: 'douyin-video',
+                input: 'https://v.douyin.com/iYabc/',
+                platform: 'douyin',
+                mode: 'video',
+                data: {
+                    videoId: '7345492945006595379',
+                    title: '抖音视频标题',
+                    owner: '抖音作者',
+                    cover: 'https://p3.douyinpic.com/cover.jpeg',
+                    playUrl: 'https://aweme.snssdk.com/direct.mp4'
+                }
+            })
+        ).toEqual({
+            kind: 'video',
+            platform: 'douyin',
+            itemKey: '7345492945006595379',
+            input: 'https://v.douyin.com/iYabc/',
+            title: '抖音视频标题',
+            owner: '抖音作者',
+            coverUrl: 'https://p3.douyinpic.com/cover.jpeg',
+            extra: JSON.stringify({
+                playUrl: 'https://aweme.snssdk.com/direct.mp4'
+            })
+        });
+    });
+
+    it('B 站直播：按房间号记一条 live，extra 带稳定地址', () => {
+        expect(
+            buildParseHistoryRow({
+                kind: 'bili-live',
+                input: 'https://live.bilibili.com/7734200',
+                platform: 'bili',
+                mode: 'live',
+                data: {
+                    roomId: '7734200',
+                    title: '【预告】今晚 8 点',
+                    owner: '哔哩哔哩英雄联盟赛事',
+                    liveStatus: 0,
+                    live: false,
+                    stableUrl: '/api/bili/live?room=7734200'
+                }
+            })
+        ).toEqual({
+            kind: 'live',
+            platform: 'bili',
+            itemKey: '7734200',
+            input: 'https://live.bilibili.com/7734200',
+            title: '【预告】今晚 8 点',
+            owner: '哔哩哔哩英雄联盟赛事',
+            coverUrl: '',
+            extra: JSON.stringify({
+                stableUrl: '/api/bili/live?room=7734200'
+            })
+        });
+    });
+
+    it('斗鱼直播：稳定地址与界面上复制的那条一致', () => {
+        expect(
+            buildParseHistoryRow({
+                kind: 'live-room',
+                input: 'https://www.douyu.com/9999',
+                platform: 'douyu',
+                mode: 'live',
+                data: {
+                    platform: 'douyu',
+                    roomId: '9999',
+                    title: '斗鱼直播 #9999',
+                    owner: '',
+                    cover: '',
+                    live: true,
+                    status: '直播中',
+                    input: '9999'
+                }
+            })
+        ).toEqual({
+            kind: 'live',
+            platform: 'douyu',
+            itemKey: '9999',
+            input: 'https://www.douyu.com/9999',
+            title: '斗鱼直播 #9999',
+            owner: '',
+            coverUrl: '',
+            extra: JSON.stringify({
+                stableUrl: '/api/live/douyu/stable?input=9999'
+            })
+        });
+    });
+
+    it('缺稳定键（bvid / 房间号 / 视频 id）时不记录', () => {
+        expect(
+            buildParseHistoryRow({
+                ...biliVideo,
+                data: { ...biliVideo.data, bvid: null }
+            })
+        ).toBeNull();
+        expect(
+            buildParseHistoryRow({
+                kind: 'live-room',
+                input: '9999',
+                platform: 'huya',
+                mode: 'live',
+                data: { title: '虎牙间' }
+            })
         ).toBeNull();
     });
 });

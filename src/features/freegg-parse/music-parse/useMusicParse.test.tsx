@@ -19,7 +19,7 @@ vi.mock('@/features/freegg-parse/freeggApiRepository', () => ({
     freeggLogin: mocks.freeggLogin,
     freeggLogout: mocks.freeggLogout,
     freeggSessionGet: mocks.freeggSessionGet,
-    freeggUrl: (path: string) => `https://egg.freegg.top${path}`
+    freeggUrl: (path: string) => `https://api.freegg.top${path}`
 }));
 
 import { useMusicParse } from './useMusicParse';
@@ -575,7 +575,7 @@ describe('useMusicParse', () => {
             order: 'shuffle'
         });
         expect(result.current.generate.result?.link).toBe(
-            'https://egg.freegg.top/api/music/m3u8/tok/123/stream.m3u8'
+            'https://api.freegg.top/api/music/m3u8/tok/123/stream.m3u8'
         );
         expect(result.current.generate.result?.ttlDays).toBe(7);
     });

@@ -27,6 +27,8 @@ pub(crate) fn ensure_global_store_tables(db: &DatabaseService) -> Result<(), Err
             "CREATE TABLE IF NOT EXISTS avatar_memos (avatar_id TEXT PRIMARY KEY, edited_at TEXT, memo TEXT)",
             "CREATE TABLE IF NOT EXISTS avatar_tags (avatar_id TEXT NOT NULL, tag TEXT NOT NULL, color TEXT, PRIMARY KEY (avatar_id, tag))",
             "CREATE TABLE IF NOT EXISTS favorite_screenshot (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE, size_bytes INTEGER NOT NULL, sha256 TEXT NOT NULL, created_at TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS user_bio_history (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, value TEXT NOT NULL, previous_value TEXT NOT NULL DEFAULT '', previous_known INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS user_bio_history_user_id_idx ON user_bio_history (user_id, id)",
         ] {
             db.execute_non_query(sql, &Default::default())?;
         }
@@ -378,7 +380,7 @@ pub(crate) fn add_legacy_indexes(db: &DatabaseService) -> Result<(), Error> {
 /// VRCX-0's own schema generation, stored under `VRCX_0_databaseVersion`.
 /// It is a separate number line from upstream VRCX's `databaseVersion`; the two
 /// are never compared or copied into each other.
-pub const VRCX0_SCHEMA_VERSION: i64 = 18;
+pub const VRCX0_SCHEMA_VERSION: i64 = 19;
 
 pub const VRCX0_SCHEMA_VERSION_KEY: &str = "VRCX_0_databaseVersion";
 /// Upstream VRCX's schema generation, as written by upstream into an imported

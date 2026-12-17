@@ -248,21 +248,33 @@ describe('default layout folders', () => {
             'watched-users',
             'cloud-lookup',
             'video-live-parse',
-            'music-parse'
+            'music-parse',
+            'media-library'
         ]);
+        // 小B站 / 网易云是独立入口：顶层紧跟 DLC 文件夹，不进文件夹。
+        const dlcIndex = layout.findIndex(
+            (entry) => entry.type === 'folder' && entry.id === DLC_NAV_FOLDER_ID
+        );
+        expect(layout[dlcIndex + 1]).toEqual({
+            type: 'item',
+            key: 'mini-bili'
+        });
+        expect(layout[dlcIndex + 2]).toEqual({
+            type: 'item',
+            key: 'netease-music'
+        });
         // 每个 key 在默认布局里只出现一次（净化按出现顺序去重）。
         const keys = collectLayoutKeys(layout);
         expect(new Set(keys).size).toBe(keys.length);
     });
 
-    it('keeps the DLC folder right after explore instances', () => {
+    it('keeps the DLC folder right after the player list', () => {
         const layout = createBaseDefaultNavLayout((key: string) => key);
-        const exploreIndex = layout.findIndex(
-            (entry) =>
-                entry.type === 'item' && entry.key === 'explore-instances'
+        const playerListIndex = layout.findIndex(
+            (entry) => entry.type === 'item' && entry.key === 'player-list'
         );
 
-        expect(layout[exploreIndex + 1]).toMatchObject({
+        expect(layout[playerListIndex + 1]).toMatchObject({
             type: 'folder',
             id: DLC_NAV_FOLDER_ID
         });
@@ -288,7 +300,8 @@ describe('folder migration for stored layouts', () => {
             'watched-users',
             'cloud-lookup',
             'video-live-parse',
-            'music-parse'
+            'music-parse',
+            'media-library'
         ]);
         expect(folderItemKeys(chartsFolder)).toEqual([
             'charts-friend-activity',
@@ -312,7 +325,7 @@ describe('folder migration for stored layouts', () => {
         expect(new Set(keys).size).toBe(keys.length);
     });
 
-    it('keeps an existing DLC folder untouched', async () => {
+    it('keeps an existing DLC folder and backfills its missing keys at the end', async () => {
         const model = await loadStored([
             { type: 'item', key: 'feed' },
             {
@@ -326,22 +339,39 @@ describe('folder migration for stored layouts', () => {
         ]);
 
         const folder = findFolder(model.layout, DLC_NAV_FOLDER_ID);
+        // 文件夹本身原样保留（名字 / 图标 / nameKey 都不动）。
         expect(folder).toMatchObject({
             name: '我的 DLC',
             nameKey: null,
             icon: 'lucide:Boxes'
         });
+        // 已有子项的相对顺序不动，缺的 key 按默认顺序接在末尾。
         expect(folderItemKeys(folder)).toEqual([
             'friend-avatars',
-            'friend-worlds'
+            'friend-worlds',
+            'friend-network',
+            'friend-groups',
+            'watched-users',
+            'cloud-lookup',
+            'video-live-parse',
+            'music-parse',
+            'media-library'
         ]);
-        // 不会另建一个，也不会把缺的 key 塞进用户的文件夹。
+        // 不会另建一个。
         expect(
             model.layout.filter(
                 (entry) =>
                     entry.type === 'folder' && entry.id === DLC_NAV_FOLDER_ID
             )
         ).toHaveLength(1);
+        // 缺的 key 不再被追加到侧栏最底部。
+        for (const key of DLC_NAV_KEYS) {
+            expect(
+                model.layout.some(
+                    (entry) => entry.type === 'item' && entry.key === key
+                )
+            ).toBe(false);
+        }
     });
 
     it('keeps an existing charts folder even when it uses another id', async () => {
@@ -377,6 +407,9 @@ describe('folder migration for stored layouts', () => {
                 'cloud-lookup',
                 'video-live-parse',
                 'music-parse',
+                'media-library',
+                'mini-bili',
+                'netease-music',
                 'charts-friend-activity',
                 'charts-mutual',
                 'charts-hot-worlds'
@@ -386,7 +419,12 @@ describe('folder migration for stored layouts', () => {
         expect(findFolder(model.layout, DLC_NAV_FOLDER_ID)).toBeNull();
         expect(findFolder(model.layout, CHARTS_NAV_FOLDER_ID)).toBeNull();
         const keys = collectLayoutKeys(model.layout);
-        for (const key of [...DLC_NAV_KEYS, ...CHARTS_NAV_KEYS]) {
+        for (const key of [
+            ...DLC_NAV_KEYS,
+            ...CHARTS_NAV_KEYS,
+            'mini-bili',
+            'netease-music'
+        ]) {
             expect(keys).not.toContain(key);
         }
     });
@@ -401,6 +439,264 @@ describe('folder migration for stored layouts', () => {
             key: 'friend-avatars',
             icon: 'lucide:Smile'
         });
+    });
+});
+
+describe('DLC folder sync for stored layouts', () => {
+    it('moves top-level DLC entries into the DLC folder', async () => {
+        // 用户的布局：三条新功能在旧布局里被追加到了 DLC 文件夹后面的顶层。
+        const model = await loadStored({
+            layout: [
+                { type: 'item', key: 'feed' },
+                { type: 'item', key: 'game-log' },
+                { type: 'item', key: 'explore-instances' },
+                {
+                    type: 'folder',
+                    id: DLC_NAV_FOLDER_ID,
+                    name: 'DLC',
+                    nameKey: null,
+                    icon: 'lucide:Sparkles',
+                    items: [
+                        'friend-network',
+                        'friend-avatars',
+                        'friend-worlds',
+                        'friend-groups',
+                        'watched-users',
+                        'cloud-lookup'
+                    ]
+                },
+                { type: 'item', key: 'video-live-parse' },
+                { type: 'item', key: 'music-parse', icon: 'lucide:Smile' },
+                { type: 'item', key: 'media-library' },
+                { type: 'item', key: 'mini-bili' },
+                { type: 'item', key: 'netease-music' },
+                { type: 'item', key: 'tools' }
+            ],
+            hiddenKeys: []
+        });
+
+        const folder = findFolder(model.layout, DLC_NAV_FOLDER_ID);
+        // 接到文件夹末尾（cloud-lookup 之后），按 DLC_NAV_KEYS 顺序。
+        expect(folderItemKeys(folder)).toEqual([
+            'friend-network',
+            'friend-avatars',
+            'friend-worlds',
+            'friend-groups',
+            'watched-users',
+            'cloud-lookup',
+            'video-live-parse',
+            'music-parse',
+            'media-library'
+        ]);
+        // 显式图标跟着条目一起搬进文件夹。
+        expect(folder?.items).toContainEqual({
+            key: 'music-parse',
+            icon: 'lucide:Smile'
+        });
+        // 顶层不再有这三条。
+        for (const key of [
+            'video-live-parse',
+            'music-parse',
+            'media-library'
+        ]) {
+            expect(
+                model.layout.some(
+                    (entry) => entry.type === 'item' && entry.key === key
+                )
+            ).toBe(false);
+        }
+        // 小B站 / 网易云不动：仍然在顶层、紧跟 DLC 文件夹。
+        const dlcIndex = model.layout.findIndex(
+            (entry) => entry.type === 'folder' && entry.id === DLC_NAV_FOLDER_ID
+        );
+        expect(model.layout[dlcIndex + 1]).toEqual({
+            type: 'item',
+            key: 'mini-bili'
+        });
+        expect(model.layout[dlcIndex + 2]).toEqual({
+            type: 'item',
+            key: 'netease-music'
+        });
+        // 布局里没有重复 key。
+        const keys = collectLayoutKeys(model.layout);
+        expect(new Set(keys).size).toBe(keys.length);
+    });
+
+    it('creates the DLC folder with all nine keys and keeps the rest at the top level', async () => {
+        const model = await loadStored([
+            { type: 'item', key: 'feed' },
+            { type: 'item', key: 'friend-network' },
+            { type: 'item', key: 'video-live-parse' },
+            { type: 'item', key: 'mini-bili' },
+            { type: 'item', key: 'netease-music' },
+            { type: 'item', key: 'search' }
+        ]);
+
+        const folder = findFolder(model.layout, DLC_NAV_FOLDER_ID);
+        expect(folderItemKeys(folder)).toEqual([
+            'friend-network',
+            'friend-avatars',
+            'friend-worlds',
+            'friend-groups',
+            'watched-users',
+            'cloud-lookup',
+            'video-live-parse',
+            'music-parse',
+            'media-library'
+        ]);
+        const dlcIndex = model.layout.findIndex(
+            (entry) => entry.type === 'folder' && entry.id === DLC_NAV_FOLDER_ID
+        );
+        // 补建的文件夹占第一条被收拢条目的位置，小B站 / 网易云照旧留在它后面。
+        expect(model.layout[dlcIndex + 1]).toEqual({
+            type: 'item',
+            key: 'mini-bili'
+        });
+        expect(model.layout[dlcIndex + 2]).toEqual({
+            type: 'item',
+            key: 'netease-music'
+        });
+        // 这九条不会再被追加到侧栏最底部。
+        for (const key of DLC_NAV_KEYS) {
+            expect(
+                model.layout.some(
+                    (entry) => entry.type === 'item' && entry.key === key
+                )
+            ).toBe(false);
+        }
+        const keys = collectLayoutKeys(model.layout);
+        expect(new Set(keys).size).toBe(keys.length);
+    });
+
+    it('keeps a custom in-folder order and appends the missing keys at the end', async () => {
+        const model = await loadStored([
+            { type: 'item', key: 'feed' },
+            {
+                type: 'folder',
+                id: DLC_NAV_FOLDER_ID,
+                name: 'DLC',
+                nameKey: null,
+                icon: 'lucide:Sparkles',
+                items: [
+                    'media-library',
+                    'cloud-lookup',
+                    'friend-worlds',
+                    'friend-network'
+                ]
+            }
+        ]);
+
+        // 用户自己排的顺序原样保留，缺的按默认顺序接在末尾。
+        expect(
+            folderItemKeys(findFolder(model.layout, DLC_NAV_FOLDER_ID))
+        ).toEqual([
+            'media-library',
+            'cloud-lookup',
+            'friend-worlds',
+            'friend-network',
+            'friend-avatars',
+            'friend-groups',
+            'watched-users',
+            'video-live-parse',
+            'music-parse'
+        ]);
+    });
+
+    it('leaves hidden DLC keys out of the folder', async () => {
+        const model = await loadStored({
+            layout: [
+                { type: 'item', key: 'feed' },
+                {
+                    type: 'folder',
+                    id: DLC_NAV_FOLDER_ID,
+                    name: 'DLC',
+                    nameKey: null,
+                    icon: 'lucide:Sparkles',
+                    items: ['cloud-lookup']
+                },
+                { type: 'item', key: 'video-live-parse' }
+            ],
+            hiddenKeys: ['media-library', 'music-parse']
+        });
+
+        expect(
+            folderItemKeys(findFolder(model.layout, DLC_NAV_FOLDER_ID))
+        ).toEqual([
+            'cloud-lookup',
+            'friend-network',
+            'friend-avatars',
+            'friend-worlds',
+            'friend-groups',
+            'watched-users',
+            'video-live-parse'
+        ]);
+        const keys = collectLayoutKeys(model.layout);
+        expect(keys).not.toContain('media-library');
+        expect(keys).not.toContain('music-parse');
+    });
+
+    it('leaves a DLC key that lives in another folder where it is', async () => {
+        const model = await loadStored([
+            { type: 'item', key: 'feed' },
+            {
+                type: 'folder',
+                id: 'my-folder',
+                name: '我的分组',
+                icon: 'lucide:Folder',
+                items: ['media-library']
+            },
+            {
+                type: 'folder',
+                id: DLC_NAV_FOLDER_ID,
+                name: 'DLC',
+                nameKey: null,
+                icon: 'lucide:Sparkles',
+                items: ['cloud-lookup']
+            }
+        ]);
+
+        // 顶层收纳只管顶层条目：别的文件夹里的 key 不动，也不重复一份。
+        expect(folderItemKeys(findFolder(model.layout, 'my-folder'))).toEqual([
+            'media-library'
+        ]);
+        expect(
+            folderItemKeys(findFolder(model.layout, DLC_NAV_FOLDER_ID))
+        ).toEqual([
+            'cloud-lookup',
+            'friend-network',
+            'friend-avatars',
+            'friend-worlds',
+            'friend-groups',
+            'watched-users',
+            'video-live-parse',
+            'music-parse'
+        ]);
+        const keys = collectLayoutKeys(model.layout);
+        expect(new Set(keys).size).toBe(keys.length);
+    });
+
+    it('ships the default layout with nine folder keys and two top-level entries', () => {
+        const layout = createBaseDefaultNavLayout((key: string) => key);
+
+        expect(folderItemKeys(findFolder(layout, DLC_NAV_FOLDER_ID))).toEqual([
+            'friend-network',
+            'friend-avatars',
+            'friend-worlds',
+            'friend-groups',
+            'watched-users',
+            'cloud-lookup',
+            'video-live-parse',
+            'music-parse',
+            'media-library'
+        ]);
+        const topLevelKeys = layout
+            .filter((entry) => entry.type === 'item')
+            .map((entry) => (entry.type === 'item' ? entry.key : ''));
+        expect(topLevelKeys).toContain('mini-bili');
+        expect(topLevelKeys).toContain('netease-music');
+        expect(DLC_NAV_KEYS).toHaveLength(9);
+        expect(DLC_NAV_KEYS).not.toContain('mini-bili');
+        expect(DLC_NAV_KEYS).not.toContain('netease-music');
     });
 });
 
@@ -543,7 +839,10 @@ describe('this machine stored layout', () => {
                             'watched-users',
                             'cloud-lookup',
                             'video-live-parse',
-                            'music-parse'
+                            'music-parse',
+                            'media-library',
+                            'mini-bili',
+                            'netease-music'
                         ]
                     },
                     { type: 'item', key: 'direct-access' }
@@ -580,7 +879,10 @@ describe('this machine stored layout', () => {
             'watched-users',
             'cloud-lookup',
             'video-live-parse',
-            'music-parse'
+            'music-parse',
+            'media-library',
+            'mini-bili',
+            'netease-music'
         ]);
         // 缺的群组收藏补进收藏文件夹（friends 之后），不再被追加到侧栏最底部。
         expect(
@@ -599,6 +901,10 @@ describe('this machine stored layout', () => {
         const menuKeys = collectMenuKeys(model);
         expect(menuKeys).toContain('notification');
         expect(menuKeys).not.toContain('friends-locations');
+        // 已下线的探索实例条目被静默丢弃。
+        expect(collectLayoutKeys(model.layout)).not.toContain(
+            'explore-instances'
+        );
         // 布局里没有重复 key。
         const keys = collectLayoutKeys(model.layout);
         expect(new Set(keys).size).toBe(keys.length);

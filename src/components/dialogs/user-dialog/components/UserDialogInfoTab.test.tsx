@@ -10,16 +10,49 @@ import {
     within
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/components/economy/useEconomyBalance', () => ({
     useEconomyBalance: () => ({ data: 2450, refetch: vi.fn() })
 }));
 
-vi.mock('@/repositories/selfProfileRepository', () => ({
-    default: { getSelfProfileBioHistory: vi.fn().mockResolvedValue([]) }
+const mocks = vi.hoisted(() => ({
+    countUserBioHistory: vi.fn(),
+    listUserBioHistory: vi.fn(),
+    getSelfProfileBioHistory: vi.fn()
 }));
 
+vi.mock('@/repositories/selfProfileRepository', () => ({
+    default: { getSelfProfileBioHistory: mocks.getSelfProfileBioHistory }
+}));
+
+vi.mock('@/repositories/userBioHistoryRepository', () => ({
+    default: {
+        countUserBioHistory: mocks.countUserBioHistory,
+        listUserBioHistory: mocks.listUserBioHistory
+    }
+}));
+
+// 其余键名原样返回；「共 N 条」按真实文案的口径插值，断言里能直接看到条数。
+vi.mock('react-i18next', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('react-i18next')>();
+    const t = (key: string, options?: { count?: number }) =>
+        key === 'dialog.user.info.bio_history_count'
+            ? `共 ${options?.count ?? 0} 条`
+            : key;
+    const i18n = {
+        language: 'en',
+        resolvedLanguage: 'en',
+        changeLanguage: () => Promise.resolve()
+    };
+    return {
+        ...actual,
+        useTranslation: () => ({ t, i18n, ready: true })
+    };
+});
+
+import { toast } from '@/services/toastService';
 import { useAssistantChatStore } from '@/state/assistantChatStore';
 
 import { EntityDialogTabs } from '../../EntityDialogScaffold';
@@ -32,6 +65,12 @@ import {
     UserDialogPresenceSection,
     UserDialogProfileInfoPanel
 } from './UserDialogInfoTab';
+
+beforeEach(() => {
+    mocks.countUserBioHistory.mockReset().mockResolvedValue(0);
+    mocks.listUserBioHistory.mockReset().mockResolvedValue([]);
+    mocks.getSelfProfileBioHistory.mockReset().mockResolvedValue([]);
+});
 
 afterEach(cleanup);
 
@@ -184,7 +223,7 @@ describe('UserDialogActivitySummaryPanel', () => {
         expect(onOpenInstanceHistory).toHaveBeenCalledOnce();
     });
 
-    it('keeps encounter rows with placeholders when another user has no history', () => {
+    it('keeps encounter rows with placeholders when another user has no history', async () => {
         render(
             <UserDialogActivitySummaryPanel
                 friendedAt={undefined}
@@ -199,6 +238,7 @@ describe('UserDialogActivitySummaryPanel', () => {
                 userJoinCount={0}
             />
         );
+        await screen.findByText('共 0 条');
 
         expect(
             screen
@@ -210,7 +250,8 @@ describe('UserDialogActivitySummaryPanel', () => {
             'dialog.user.info.last_seen',
             'dialog.user.info.friended',
             'dialog.user.info.time_together',
-            'dialog.user.info.join_count'
+            'dialog.user.info.join_count',
+            'dialog.user.info.bio_history_title'
         ]);
         expect(screen.getAllByText('—')).toHaveLength(5);
     });
@@ -234,7 +275,7 @@ describe('UserDialogActivitySummaryPanel', () => {
         expect(screen.queryByText('dialog.user.info.offline_for')).toBeNull();
     });
 
-    it('hides the friended date for the current user', () => {
+    it('hides the friended date for the current user', async () => {
         render(
             <UserDialogActivitySummaryPanel
                 friendedAt="2026-08-12T00:00:00Z"
@@ -248,6 +289,7 @@ describe('UserDialogActivitySummaryPanel', () => {
                 userJoinCount={0}
             />
         );
+        await screen.findByText('共 0 条');
 
         expect(screen.queryByText('dialog.user.info.friended')).toBeNull();
         expect(
@@ -257,7 +299,8 @@ describe('UserDialogActivitySummaryPanel', () => {
         ).toEqual([
             'dialog.user.info.vrcx_info',
             'dialog.user.info.offline_for',
-            'dialog.user.info.play_time'
+            'dialog.user.info.play_time',
+            'dialog.user.info.bio_history_title'
         ]);
     });
 
@@ -721,5 +764,124 @@ describe('资料页背景下的卡片底色', () => {
         );
 
         expect(cardClassName(container)).toContain('bg-card/40');
+    });
+});
+
+describe('VRCX 信息里的「简介变更历史」行', () => {
+    function createBioHistoryRow(overrides: Record<string, unknown> = {}) {
+        return {
+            id: 1,
+            createdAt: '2026-12-15T10:00:00Z',
+            value: 'hello there',
+            previousValue: 'hello world',
+            previousKnown: true,
+            ...overrides
+        };
+    }
+
+    function renderSummaryPanel(
+        overrides: Partial<
+            ComponentProps<typeof UserDialogActivitySummaryPanel>
+        > = {}
+    ) {
+        const onOpenBioHistory = vi.fn();
+        render(
+            <UserDialogActivitySummaryPanel
+                friendedAt={undefined}
+                isCurrentUser={false}
+                isOnline={false}
+                lastSeen={undefined}
+                offlineDurationMs={0}
+                onlineDurationMs={0}
+                onOpenBioHistory={onOpenBioHistory}
+                profile={{ id: 'usr_test' }}
+                userTimeSpent={0}
+                userJoinCount={0}
+                {...overrides}
+            />
+        );
+        return { onOpenBioHistory };
+    }
+
+    function bioHistoryRow() {
+        return screen
+            .getByText('dialog.user.info.bio_history_title')
+            .closest('button') as HTMLElement;
+    }
+
+    it('shows the number of records and opens the detail view from the row', async () => {
+        mocks.countUserBioHistory.mockResolvedValue(3);
+
+        const { onOpenBioHistory } = renderSummaryPanel();
+
+        expect(await screen.findByText('共 3 条')).toBeTruthy();
+        expect(mocks.countUserBioHistory).toHaveBeenCalledWith('usr_test');
+
+        fireEvent.click(bioHistoryRow());
+        expect(onOpenBioHistory).toHaveBeenCalledOnce();
+    });
+
+    it('shows 共 0 条 when the player has no records', async () => {
+        mocks.countUserBioHistory.mockResolvedValue(0);
+
+        renderSummaryPanel();
+
+        expect(await screen.findByText('共 0 条')).toBeTruthy();
+    });
+
+    it('keeps a dash while loading and when the count request fails', async () => {
+        let rejectCount: (reason: unknown) => void = () => {};
+        mocks.countUserBioHistory.mockReturnValue(
+            new Promise<number>((_resolve, reject) => {
+                rejectCount = reject;
+            })
+        );
+        const debugSpy = vi
+            .spyOn(console, 'debug')
+            .mockImplementation(() => undefined);
+        const toastSpy = vi.spyOn(toast, 'add');
+
+        renderSummaryPanel();
+
+        expect(bioHistoryRow().textContent).toContain('—');
+
+        await act(async () => {
+            rejectCount(new Error('boom'));
+        });
+
+        expect(bioHistoryRow().textContent).toContain('—');
+        expect(debugSpy).toHaveBeenCalled();
+        expect(toastSpy).not.toHaveBeenCalled();
+
+        debugSpy.mockRestore();
+        toastSpy.mockRestore();
+    });
+
+    it('keeps reading the own table for the current user', async () => {
+        mocks.getSelfProfileBioHistory.mockResolvedValue([
+            createBioHistoryRow({ id: 2 }),
+            createBioHistoryRow({ id: 1 })
+        ]);
+
+        renderSummaryPanel({
+            isCurrentUser: true,
+            profile: { id: 'usr_self' }
+        });
+
+        expect(await screen.findByText('共 2 条')).toBeTruthy();
+        expect(mocks.getSelfProfileBioHistory).toHaveBeenCalledWith(
+            'usr_self',
+            200
+        );
+        expect(mocks.countUserBioHistory).not.toHaveBeenCalled();
+    });
+
+    it('leaves the row out without a player id', () => {
+        renderSummaryPanel({ profile: {} });
+
+        expect(
+            screen.queryByText('dialog.user.info.bio_history_title')
+        ).toBeNull();
+        expect(mocks.countUserBioHistory).not.toHaveBeenCalled();
     });
 });

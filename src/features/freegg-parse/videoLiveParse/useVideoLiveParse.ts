@@ -1,10 +1,13 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { recordParseHistory } from '@/features/media-library/parseHistory';
+import { consumeParsePrefill } from '@/features/media-library/parsePrefillStore';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
 
 import { freeggGet, freeggPost } from '../freeggApiRepository';
 import {
+    buildParseHistoryRow,
     buildParseRequest,
     detectTarget,
     resolvePlatform,
@@ -37,7 +40,9 @@ export type VideoLiveParseController = {
  * - 输入变化时按链接预选平台 / 模式（`detectTarget`），手动点按钮后不再改写；
  * - 解析接口都是匿名的，所以一律 `auth: false`，不带网站账号登录态；
  * - 换输入或平台会作废在途的解析，慢响应不会盖掉新结果；
- * - 切换分P时用「产出当前结果的那次输入」重新解析，而不是输入框里的新文本。
+ * - 切换分P时用「产出当前结果的那次输入」重新解析，而不是输入框里的新文本；
+ * - 解析成功后写一条「解析历史」，写失败不影响当前结果；
+ * - 挂载时取走「下载管理」带过来的预填输入，填进输入框并直接解析一次。
  */
 export function useVideoLiveParse(): VideoLiveParseController {
     const { t } = useTranslation();
@@ -48,6 +53,7 @@ export function useVideoLiveParse(): VideoLiveParseController {
     const [result, setResult] = useState<ParseResult | null>(null);
     const [error, setError] = useState<string | null>(null);
     const sequenceRef = useRef(0);
+    const prefillAppliedRef = useRef(false);
 
     const resetResult = useCallback(() => {
         // 换了输入或平台后，在途的那次解析作废：它的结果不该再落进界面。
@@ -88,6 +94,10 @@ export function useVideoLiveParse(): VideoLiveParseController {
                     return;
                 }
                 setResult(next);
+                const historyRow = buildParseHistoryRow(next);
+                if (historyRow) {
+                    recordParseHistory(historyRow);
+                }
             } catch (requestError) {
                 if (sequenceRef.current !== sequence) {
                     return;
@@ -109,6 +119,26 @@ export function useVideoLiveParse(): VideoLiveParseController {
         },
         [t]
     );
+
+    useEffect(() => {
+        if (prefillAppliedRef.current) {
+            return;
+        }
+        prefillAppliedRef.current = true;
+        // 「下载管理 → 重新解析」带过来的输入：填进输入框并直接解析一次。
+        const text = consumeParsePrefill()?.trim();
+        if (!text) {
+            return;
+        }
+        const detected = detectTarget(text, {
+            platform: 'bili',
+            mode: 'video'
+        });
+        setInput(text);
+        setPlatform(detected.platform);
+        setMode(detected.mode);
+        void run(detected, text, null);
+    }, [run]);
 
     const setInputText = useCallback(
         (text: string) => {

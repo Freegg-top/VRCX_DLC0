@@ -1,6 +1,6 @@
 #![allow(non_snake_case)]
 
-//! 网站（egg.freegg.top）JSON API 客户端。
+//! 网站 JSON API 客户端。
 //!
 //! 视频/直播解析与歌单/单曲解析页面共用：解析接口匿名可用，音乐接口需要网站
 //! 登录会话 cookie `local_user`（HttpOnly）。cookie 等同登录凭据，落盘走配置
@@ -18,13 +18,21 @@ use crate::commands::blocking::run_blocking;
 use crate::error::AppError;
 use crate::state::AppState;
 
-const FREEGG_API_BASE_URL: &str = "https://egg.freegg.top";
+/// 网站接口的直连域名。网站主域名（egg.freegg.top）走加速通道，通道到源站
+/// 不稳时会出现几十秒的超时；这个域名直接指向同一台服务器，nginx 把同样的
+/// 接口路径转给同一个网站应用。
+pub(crate) const FREEGG_API_BASE_URL: &str = "https://api.freegg.top";
 const FREEGG_LOGIN_PATH: &str = "/api/local/login";
 const FREEGG_LOCAL_ME_PATH: &str = "/api/local/me";
-const FREEGG_SESSION_COOKIE_NAME: &str = "local_user";
+pub(crate) const FREEGG_SESSION_COOKIE_NAME: &str = "local_user";
 const FREEGG_SESSION_COOKIE_CONFIG_KEY: &str = "VRCX_freeggSessionCookie";
 const FREEGG_SESSION_USERNAME_CONFIG_KEY: &str = "VRCX_freeggSessionUsername";
 const FREEGG_REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
+/// 含第一次在内最多尝试两次：网络抖一下就自动重试一次。
+const FREEGG_MAX_ATTEMPTS: usize = 2;
+const FREEGG_RETRY_DELAY: Duration = Duration::from_millis(400);
+/// 网关类状态码：请求没有到达网站应用，重试一定是安全的。
+const FREEGG_GATEWAY_STATUSES: [i32; 8] = [502, 503, 504, 520, 521, 522, 523, 524];
 const FREEGG_ALLOWED_PATH_PREFIXES: [&str; 3] = ["/api/bili/", "/api/live/", "/api/music/"];
 
 #[derive(Debug, Clone, Deserialize, specta::Type)]
@@ -67,7 +75,7 @@ pub struct FreeggSessionState {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum SessionCookieUpdate {
+pub(crate) enum SessionCookieUpdate {
     Store(String),
     Clear,
 }
@@ -168,7 +176,9 @@ fn parse_local_user_set_cookie(header: &str) -> Option<Option<String>> {
     Some(Some(value.to_string()))
 }
 
-fn local_user_cookie_update(set_cookie_headers: &[String]) -> Option<SessionCookieUpdate> {
+pub(crate) fn local_user_cookie_update(
+    set_cookie_headers: &[String],
+) -> Option<SessionCookieUpdate> {
     let mut update = None;
     for header in set_cookie_headers {
         if let Some(parsed) = parse_local_user_set_cookie(header) {
@@ -232,7 +242,7 @@ fn extract_username(data: &str) -> Option<String> {
     username.or(name).or(display_name)
 }
 
-fn extract_server_message(data: &str) -> Option<String> {
+pub(crate) fn extract_server_message(data: &str) -> Option<String> {
     let value: serde_json::Value = serde_json::from_str(data).ok()?;
     for key in ["message", "msg", "error"] {
         match value.get(key) {
@@ -274,7 +284,7 @@ fn session_state(
     }
 }
 
-async fn read_stored_cookie(app_handle: &AppHandle) -> Result<Option<String>, AppError> {
+pub(crate) async fn read_stored_cookie(app_handle: &AppHandle) -> Result<Option<String>, AppError> {
     let app_handle = app_handle.clone();
     run_blocking(
         "freegg session cookie read",
@@ -309,7 +319,7 @@ async fn read_session_snapshot(
     .await
 }
 
-async fn apply_session_cookie_update(
+pub(crate) async fn apply_session_cookie_update(
     app_handle: AppHandle,
     update: SessionCookieUpdate,
 ) -> Result<(), AppError> {
@@ -364,10 +374,28 @@ async fn apply_session_username(
     .await
 }
 
-async fn send_freegg_request(
+/// 这一次的结果要不要重试：网关类状态码一律重试（请求没到达网站应用）；没拿到
+/// 响应（超时、网络错误）只有幂等的请求才重试（`retry_network`），因为服务端
+/// 可能已经处理过。
+fn should_retry_freegg(
+    outcome: &Result<(i32, String, Vec<String>), AppError>,
+    retry_network: bool,
+) -> bool {
+    match outcome {
+        Err(_) => retry_network,
+        Ok((status, _, _)) => FREEGG_GATEWAY_STATUSES.contains(status),
+    }
+}
+
+/// `build_request` 每次尝试各调用一次（请求对象在发出时被消耗掉）。
+async fn send_freegg_request<F>(
     app_handle: &AppHandle,
-    request: ExternalWebExecuteRequest,
-) -> Result<(i32, String, Vec<String>), AppError> {
+    build_request: F,
+    retry_network: bool,
+) -> Result<(i32, String, Vec<String>), AppError>
+where
+    F: Fn() -> ExternalWebExecuteRequest,
+{
     // 用隔离客户端：共享客户端的 cookie jar 归 VRChat 会话所有，不能让网站的
     // local_user 混进去被持久化，也不能让 auth=false 的请求被 jar 自动带上 cookie。
     let web = app_handle
@@ -378,23 +406,34 @@ async fn send_freegg_request(
         .ok_or_else(|| {
             AppError::WebClient("Freegg API requires an isolated HTTP client.".into())
         })?;
-    let result = tokio::time::timeout(
-        FREEGG_REQUEST_TIMEOUT,
-        web.execute_external_with_set_cookies(request),
-    )
-    .await
-    .map_err(|_| AppError::WebClient("Freegg API request timed out.".into()))?;
-    let (status, data, set_cookies) = result?;
-    if status < 0 {
-        return Err(AppError::WebClient(data));
+    for attempt in 1..=FREEGG_MAX_ATTEMPTS {
+        let result = match tokio::time::timeout(
+            FREEGG_REQUEST_TIMEOUT,
+            web.execute_external_with_set_cookies(build_request()),
+        )
+        .await
+        {
+            Ok(inner) => inner.map_err(AppError::from),
+            Err(_) => Err(AppError::WebClient("Freegg API request timed out.".into())),
+        };
+        if attempt < FREEGG_MAX_ATTEMPTS && should_retry_freegg(&result, retry_network) {
+            tracing::warn!(attempt, "freegg api request failed, retrying");
+            tokio::time::sleep(FREEGG_RETRY_DELAY).await;
+            continue;
+        }
+        let (status, data, set_cookies) = result?;
+        if status < 0 {
+            return Err(AppError::WebClient(data));
+        }
+        tracing::debug!(
+            status,
+            body_len = data.len(),
+            set_cookie_count = set_cookies.len(),
+            "freegg api response received"
+        );
+        return Ok((status, data, set_cookies));
     }
-    tracing::debug!(
-        status,
-        body_len = data.len(),
-        set_cookie_count = set_cookies.len(),
-        "freegg api response received"
-    );
-    Ok((status, data, set_cookies))
+    unreachable!("FREEGG_MAX_ATTEMPTS is at least 1")
 }
 
 #[tauri::command]
@@ -420,13 +459,20 @@ pub async fn app__freegg_api_request(
             ));
         }
     }
-    let mut request = ExternalWebExecuteRequest::new(url, method);
-    request.headers = headers;
-    request.body = body;
     // API 返回 JSON；部分兄弟端点 302 到流地址，前端不会通过本命令调用它们。
-    request.follow_redirects = false;
-
-    let (status, data, set_cookies) = send_freegg_request(&app_handle, request).await?;
+    // GET 是幂等的，超时后可以放心重试；POST 只有在请求没到达应用时才重试。
+    let (status, data, set_cookies) = send_freegg_request(
+        &app_handle,
+        || {
+            let mut request = ExternalWebExecuteRequest::new(&url, method);
+            request.headers = headers.clone();
+            request.body = body.clone();
+            request.follow_redirects = false;
+            request
+        },
+        method == "GET",
+    )
+    .await?;
     if let Some(update) = local_user_cookie_update(&set_cookies) {
         let cleared = update == SessionCookieUpdate::Clear;
         apply_session_cookie_update(app_handle.clone(), update).await?;
@@ -458,16 +504,23 @@ pub async fn app__freegg_login(
         "remember": input.remember,
     })
     .to_string();
-    let mut request =
-        ExternalWebExecuteRequest::new(format!("{FREEGG_API_BASE_URL}{FREEGG_LOGIN_PATH}"), "POST");
-    request.headers = vec![
-        ("Accept".to_string(), "application/json".to_string()),
-        ("Content-Type".to_string(), "application/json".to_string()),
-    ];
-    request.body = Some(body);
-    request.follow_redirects = false;
-
-    let (status, data, set_cookies) = send_freegg_request(&app_handle, request).await?;
+    let url = format!("{FREEGG_API_BASE_URL}{FREEGG_LOGIN_PATH}");
+    // 登录没有副作用，超时后重试也是安全的。
+    let (status, data, set_cookies) = send_freegg_request(
+        &app_handle,
+        || {
+            let mut request = ExternalWebExecuteRequest::new(&url, "POST");
+            request.headers = vec![
+                ("Accept".to_string(), "application/json".to_string()),
+                ("Content-Type".to_string(), "application/json".to_string()),
+            ];
+            request.body = Some(body.clone());
+            request.follow_redirects = false;
+            request
+        },
+        true,
+    )
+    .await?;
     if !(200..300).contains(&status) {
         // 凭据错误由服务端用 401/400 + JSON message 表达，属于正常结果而非命令错误。
         let message = extract_server_message(&data)
@@ -541,6 +594,32 @@ pub async fn app__freegg_session_get(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn freegg_ok(status: i32) -> Result<(i32, String, Vec<String>), AppError> {
+        Ok((status, String::new(), Vec::new()))
+    }
+
+    #[test]
+    fn gateway_statuses_are_retried_for_every_method() {
+        for status in FREEGG_GATEWAY_STATUSES {
+            assert!(should_retry_freegg(&freegg_ok(status), false), "{status}");
+            assert!(should_retry_freegg(&freegg_ok(status), true), "{status}");
+        }
+    }
+
+    #[test]
+    fn network_errors_are_retried_only_for_idempotent_requests() {
+        let timeout = Err(AppError::WebClient("Freegg API request timed out.".into()));
+        assert!(!should_retry_freegg(&timeout, false));
+        assert!(should_retry_freegg(&timeout, true));
+    }
+
+    #[test]
+    fn application_responses_are_never_retried() {
+        for status in [200, 400, 401, 404, 429, 500] {
+            assert!(!should_retry_freegg(&freegg_ok(status), true), "{status}");
+        }
+    }
 
     #[test]
     fn path_allowlist_accepts_website_parse_and_music_paths() {

@@ -187,6 +187,12 @@ export function buildUserDialogTabs({
     return [
         { value: 'info', label: translate('dialog.user.info.header') },
         {
+            // 隐藏页签：标签栏里没有它，只从「VRCX 信息」的「简介变更历史」行进来。
+            value: 'bio-history',
+            label: translate('dialog.user.info.bio_history_title'),
+            hidden: true
+        },
+        {
             value: 'instance-history',
             label: translate('dialog.previous_instances.header'),
             hidden: !isCurrentUser

@@ -33,6 +33,7 @@ describe('userDialogViewData', () => {
 
         expect(otherUserTabs.map((tab) => tab.value)).toEqual([
             'info',
+            'bio-history',
             'instance-history',
             'feed',
             'mutual',
@@ -45,12 +46,19 @@ describe('userDialogViewData', () => {
         ]);
         expect(currentUserTabs.map((tab) => tab.value)).toEqual([
             'info',
+            'bio-history',
             'instance-history',
             'groups',
             'worlds',
             'avatars',
             'json'
         ]);
+        // 详情页是隐藏页签：标签栏里不出现，只从信息页那一行进来。
+        expect(
+            [...otherUserTabs, ...currentUserTabs]
+                .filter((tab) => tab.value === 'bio-history')
+                .every((tab) => tab.hidden)
+        ).toBe(true);
     });
 
     it('prepares visible list rows from remote data, search, and sort choices', () => {

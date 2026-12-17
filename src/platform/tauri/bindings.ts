@@ -977,6 +977,19 @@ export const commands = {
             'app__self_profile_bio_history',
             { ownerUserId, limit }
         ),
+    /**
+     *  任意玩家的 bio 变更历史（全局表，最新在前；`limit <= 0` / None 用默认 50）。
+     *
+     *  命令注册（`bindings_export.rs`）不在本改动范围内；注册前先关掉未引用告警。
+     */
+    appUserBioHistoryList: (userId: string, limit: number | null) =>
+        __TAURI_INVOKE<UserBioHistoryRow[]>('app__user_bio_history_list', {
+            userId,
+            limit
+        }),
+    /**  任意玩家的 bio 变更历史条数。 */
+    appUserBioHistoryCount: (userId: string) =>
+        __TAURI_INVOKE<number>('app__user_bio_history_count', { userId }),
     appNotificationListQuery: (query: NotificationListQueryInput) =>
         __TAURI_INVOKE<NotificationListPageOutput>(
             'app__notification_list_query',
@@ -2855,6 +2868,158 @@ export const commands = {
     appFreeggLogout: () => __TAURI_INVOKE<null>('app__freegg_logout'),
     appFreeggSessionGet: () =>
         __TAURI_INVOKE<FreeggSessionState>('app__freegg_session_get'),
+    biliSessionGet: () =>
+        __TAURI_INVOKE<BiliSessionSummary>('bili__session_get'),
+    biliLogout: () => __TAURI_INVOKE<null>('bili__logout'),
+    biliQrNew: () => __TAURI_INVOKE<BiliQrNew>('bili__qr_new'),
+    biliQrPoll: (qrcodeKey: string) =>
+        __TAURI_INVOKE<BiliQrPoll>('bili__qr_poll', { qrcodeKey }),
+    biliNav: () => __TAURI_INVOKE<JsonValue>('bili__nav'),
+    biliVideoDetail: (bvid: string) =>
+        __TAURI_INVOKE<JsonValue>('bili__video_detail', { bvid }),
+    biliPlayUrls: (
+        bvid: string,
+        cid: number,
+        dash: boolean,
+        quality: number | null
+    ) =>
+        __TAURI_INVOKE<JsonValue>('bili__play_urls', {
+            bvid,
+            cid,
+            dash,
+            quality
+        }),
+    biliHistory: (viewAt: number | null, pageSize: number | null) =>
+        __TAURI_INVOKE<JsonValue>('bili__history', { viewAt, pageSize }),
+    biliFavoriteFolders: () =>
+        __TAURI_INVOKE<JsonValue>('bili__favorite_folders'),
+    biliFavoriteResources: (
+        folderId: number,
+        page: number | null,
+        pageSize: number | null
+    ) =>
+        __TAURI_INVOKE<JsonValue>('bili__favorite_resources', {
+            folderId,
+            page,
+            pageSize
+        }),
+    biliSearch: (keyword: string, page: number | null, order: string | null) =>
+        __TAURI_INVOKE<JsonValue>('bili__search', { keyword, page, order }),
+    biliRecommend: (page: number | null, pageSize: number | null) =>
+        __TAURI_INVOKE<JsonValue>('bili__recommend', { page, pageSize }),
+    biliRanking: (rid: number | null) =>
+        __TAURI_INVOKE<JsonValue>('bili__ranking', { rid }),
+    biliDanmaku: (cid: number) =>
+        __TAURI_INVOKE<JsonValue>('bili__danmaku', { cid }),
+    biliComments: (bvid: string, page: number, sort: string | null) =>
+        __TAURI_INVOKE<JsonValue>('bili__comments', { bvid, page, sort }),
+    biliUploaderVideos: (mid: number, page: number, pageSize: number | null) =>
+        __TAURI_INVOKE<JsonValue>('bili__uploader_videos', {
+            mid,
+            page,
+            pageSize
+        }),
+    biliLiveAreas: () => __TAURI_INVOKE<JsonValue>('bili__live_areas'),
+    biliLiveRooms: (areaId: number, page: number, sort: string | null) =>
+        __TAURI_INVOKE<JsonValue>('bili__live_rooms', { areaId, page, sort }),
+    /**  直播间搜索：只读的 wbi 签名搜索接口，匿名（仅带 buvid3/buvid4 + wbi）即可访问。 */
+    biliLiveSearch: (keyword: string, page: number) =>
+        __TAURI_INVOKE<JsonValue>('bili__live_search', { keyword, page }),
+    biliLivePlayUrl: (roomId: number, qn: number | null) =>
+        __TAURI_INVOKE<JsonValue>('bili__live_play_url', { roomId, qn }),
+    /**
+     *  查询直播间与主播信息：先按房间号拿 `room_id` / `uid` / `live_status`，
+     *  再用 `uid` 查主播的昵称、头像、粉丝数、认证说明与粉丝牌名称。
+     */
+    biliLiveRoomInfo: (roomId: number) =>
+        __TAURI_INVOKE<JsonValue>('bili__live_room_info', { roomId }),
+    biliLiveDanmakuStart: (roomId: number) =>
+        __TAURI_INVOKE<null>('bili__live_danmaku_start', { roomId }),
+    biliLiveDanmakuStop: (roomId: number) =>
+        __TAURI_INVOKE<null>('bili__live_danmaku_stop', { roomId }),
+    biliDynamics: (page: number | null) =>
+        __TAURI_INVOKE<JsonValue>('bili__dynamics', { page }),
+    biliMessageSummary: () =>
+        __TAURI_INVOKE<JsonValue>('bili__message_summary'),
+    biliMessages: (category: string, page: number) =>
+        __TAURI_INVOKE<JsonValue>('bili__messages', { category, page }),
+    neteaseSessionGet: () => __TAURI_INVOKE<JsonValue>('netease__session_get'),
+    neteaseLogout: () => __TAURI_INVOKE<null>('netease__logout'),
+    neteaseQrNew: () => __TAURI_INVOKE<JsonValue>('netease__qr_new'),
+    neteaseQrPoll: (unikey: string) =>
+        __TAURI_INVOKE<JsonValue>('netease__qr_poll', { unikey }),
+    neteaseSearch: (
+        keyword: string,
+        limit: number | null,
+        offset: number | null
+    ) =>
+        __TAURI_INVOKE<JsonValue>('netease__search', {
+            keyword,
+            limit,
+            offset
+        }),
+    neteaseMyPlaylists: () =>
+        __TAURI_INVOKE<JsonValue>('netease__my_playlists'),
+    neteasePlaylistDetail: (id: number) =>
+        __TAURI_INVOKE<JsonValue>('netease__playlist_detail', { id }),
+    neteaseDailyRecommend: () =>
+        __TAURI_INVOKE<JsonValue>('netease__daily_recommend'),
+    neteaseSongUrls: (ids: number[], level: string | null) =>
+        __TAURI_INVOKE<JsonValue>('netease__song_urls', { ids, level }),
+    neteaseLyric: (id: number) =>
+        __TAURI_INVOKE<JsonValue>('netease__lyric', { id }),
+    neteaseExportCookie: () => __TAURI_INVOKE<string>('netease__export_cookie'),
+    mediaDownloadStart: (input: MediaDownloadStartInput) =>
+        __TAURI_INVOKE<MediaDownloadJob>('media__download_start', { input }),
+    mediaDownloadPause: (id: string) =>
+        __TAURI_INVOKE<MediaDownloadJob>('media__download_pause', { id }),
+    mediaDownloadResume: (id: string) =>
+        __TAURI_INVOKE<MediaDownloadJob>('media__download_resume', { id }),
+    mediaDownloadCancel: (id: string) =>
+        __TAURI_INVOKE<MediaDownloadJob>('media__download_cancel', { id }),
+    mediaDownloadReveal: (id: string) =>
+        __TAURI_INVOKE<null>('media__download_reveal', { id }),
+    mediaDownloadDirSet: (dir: string | null) =>
+        __TAURI_INVOKE<MediaDownloadDirState>('media__download_dir_set', {
+            dir
+        }),
+    mediaServerUrlFor: (relativePath: string) =>
+        __TAURI_INVOKE<string>('media__server_url_for', { relativePath }),
+    mediaServerLanSet: (enabled: boolean) =>
+        __TAURI_INVOKE<MediaServerStatus>('media__server_lan_set', { enabled }),
+    mediaHistoryList: (limit: number | null) =>
+        __TAURI_INVOKE<MediaParseHistoryRow[]>('media__history_list', {
+            limit
+        }),
+    mediaHistoryUpsert: (row: MediaParseHistoryInput) =>
+        __TAURI_INVOKE<MediaParseHistoryRow>('media__history_upsert', { row }),
+    mediaHistoryRemove: (id: number) =>
+        __TAURI_INVOKE<number>('media__history_remove', { id }),
+    mediaHistoryClear: () => __TAURI_INVOKE<number>('media__history_clear'),
+    mediaDownloadList: () =>
+        __TAURI_INVOKE<MediaDownloadJob[]>('media__download_list'),
+    mediaDownloadRemove: (id: string, deleteFile: boolean) =>
+        __TAURI_INVOKE<null>('media__download_remove', { id, deleteFile }),
+    mediaDownloadDirGet: () =>
+        __TAURI_INVOKE<MediaDownloadDirState>('media__download_dir_get'),
+    mediaServerStatus: () =>
+        __TAURI_INVOKE<MediaServerStatus>('media__server_status'),
+    /**  弹出系统的「选择文件夹」对话框（用于选择下载保存位置）；用户取消时返回 None。 */
+    mediaPickFolder: (title: string | null) =>
+        __TAURI_INVOKE<string | null>('media__pick_folder', { title }),
+    mediaToolStatus: () =>
+        __TAURI_INVOKE<MediaToolStatus>('media__tool_status'),
+    mediaToolInstall: () =>
+        __TAURI_INVOKE<MediaToolStatus>('media__tool_install'),
+    mediaToolPathSet: (path: string | null) =>
+        __TAURI_INVOKE<MediaToolStatus>('media__tool_path_set', { path }),
+    mediaJobStart: (input: MediaJobInput) =>
+        __TAURI_INVOKE<MediaJob>('media__job_start', { input }),
+    mediaJobList: () => __TAURI_INVOKE<MediaJob[]>('media__job_list'),
+    mediaJobCancel: (id: string) =>
+        __TAURI_INVOKE<MediaJob>('media__job_cancel', { id }),
+    mediaJobRemove: (id: string) =>
+        __TAURI_INVOKE<null>('media__job_remove', { id }),
     appOpenDiscordProfile: (discordId: string) =>
         __TAURI_INVOKE<null>('app__open_discord_profile', { discordId }),
     appGetFileBase64: (path: string) =>
@@ -5148,6 +5313,27 @@ export type BatchMutationResult = {
     rollbackFailed: number;
     items: BatchMutationItemResult[];
     lastError: string | null;
+};
+
+export type BiliQrNew = {
+    qrcodeKey: string;
+    qrImageDataUrl: string;
+    loginUrl: string;
+};
+
+export type BiliQrPoll = {
+    status: string;
+    code: number;
+    session: BiliSessionSummary | null;
+};
+
+export type BiliSessionSummary = {
+    loggedIn: boolean;
+    uid: number | null;
+    uname: string | null;
+    face: string | null;
+    vip: boolean;
+    level: number | null;
 };
 
 export type BrowseHistoryCursor = {
@@ -8418,6 +8604,40 @@ export type MediaAssetUploadRequest =
           actingUserId?: OwnerId | null;
       };
 
+export type MediaDownloadDirState = {
+    dir: string;
+    isDefault: boolean;
+};
+
+export type MediaDownloadJob = {
+    id: string;
+    url: string;
+    fileName: string;
+    targetPath: string;
+    totalBytes: number | null;
+    receivedBytes: number;
+    status: MediaDownloadStatus;
+    error: string | null;
+    createdAt: number;
+    bytesPerSecond?: number | null;
+};
+
+/**  下载任务入参。`fileName` 缺省时从 URL 路径取最后一段。 */
+export type MediaDownloadStartInput = {
+    url?: string;
+    fileName?: string | null;
+    referer?: string | null;
+    headers?: { [key in string]: string } | null;
+};
+
+export type MediaDownloadStatus =
+    | 'queued'
+    | 'downloading'
+    | 'paused'
+    | 'failed'
+    | 'completed'
+    | 'cancelled';
+
 export type MediaFileListParams = {
     n?: number | null;
     offset?: number | null;
@@ -8431,6 +8651,96 @@ export type MediaFileTag =
     | 'emoji'
     | 'emojianimated'
     | 'sticker';
+
+export type MediaJob = {
+    id: string;
+    kind: string;
+    label: string;
+    status: string;
+    stage: string;
+    progress: number | null;
+    message: string | null;
+    outputPath: string | null;
+    outputUrl: string | null;
+    createdAt: number;
+};
+
+/**  任务入参统一成一个可选字段很多的扁平结构；具体需要哪些字段由 `kind` 决定。 */
+export type MediaJobInput = {
+    kind?: string;
+    videoUrl?: string | null;
+    audioUrl?: string | null;
+    referer?: string | null;
+    inputPath?: string | null;
+    cid?: number | null;
+    fileName?: string | null;
+    outputName?: string | null;
+    songs?: MediaSong[] | null;
+    mode?: string | null;
+    quality?: string | null;
+    path?: string | null;
+};
+
+/**  写入解析历史的入参（`id` / `created_at` 由持久层生成）。 */
+export type MediaParseHistoryInput = {
+    kind?: string;
+    platform?: string;
+    itemKey?: string;
+    input?: string;
+    title?: string;
+    owner?: string;
+    coverUrl?: string;
+    extra?: string;
+};
+
+/**  一条「视频/直播解析」历史记录。 */
+export type MediaParseHistoryRow = {
+    id: number;
+    /**  ISO 8601 UTC（毫秒精度）。 */
+    createdAt: string;
+    /**  `video` | `live` */
+    kind: string;
+    /**  `bili` | `douyin` | `douyu` | `huya` */
+    platform: string;
+    /**  解析结果的稳定键（bvid / 房间号）。 */
+    itemKey: string;
+    /**  用户粘贴的原始输入。 */
+    input: string;
+    title?: string;
+    owner?: string;
+    coverUrl?: string;
+    /**  额外信息（JSON 字符串）。 */
+    extra?: string;
+};
+
+export type MediaServerStatus = {
+    running: boolean;
+    port: number;
+    loopbackBaseUrl: string;
+    lanBaseUrl: string | null;
+};
+
+export type MediaSong = {
+    audioUrl?: string;
+    /**  只随任务输入传进来（界面上显示用），程序侧目前不读。 */
+    title?: string | null;
+    coverUrl?: string | null;
+    lyric?: string | null;
+};
+
+export type MediaToolProgress = {
+    receivedBytes: number;
+    totalBytes: number;
+};
+
+export type MediaToolStatus = {
+    installed: boolean;
+    installing: boolean;
+    version: string | null;
+    path: string | null;
+    progress: MediaToolProgress | null;
+    error: string | null;
+};
 
 export type MemoSaveResult = {
     entityId: string;
@@ -10353,6 +10663,21 @@ export type UpdaterMetadata = {
     version: string;
     date: string | null;
     body: string | null;
+};
+
+/**
+ *  任意玩家 bio 变更历史的一行（全局 `user_bio_history` 表的只读投影）。
+ *
+ *  `previous_known = false` 表示这是该玩家的第一条记录：没有可比对的旧值，
+ *  与「曾经有值、后来被清空」（`previous_value = ""` 且 `previous_known = true`）区分开。
+ */
+export type UserBioHistoryRow = {
+    id: number;
+    /**  ISO 8601 UTC with milliseconds (same format as the self-profile history rows) */
+    createdAt: string;
+    value: string;
+    previousValue: string;
+    previousKnown: boolean;
 };
 
 export type UserDialogAvatarReleaseStatus =

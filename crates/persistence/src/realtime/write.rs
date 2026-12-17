@@ -45,6 +45,14 @@ pub fn write_realtime_batch(
     if has_game_log_writes {
         ensure_game_log_tables(db)?;
     }
+    if batch
+        .self_profile_observations
+        .iter()
+        .any(|observation| observation.field == SelfProfileField::Bio)
+    {
+        // 自身 bio 观察同时写入全局的玩家 bio 变更历史表（事务内用 tx 版本）。
+        crate::database::schema::ensure_global_store_tables(db)?;
+    }
     let owner_id = if has_game_log_writes {
         owner_id_get_or_insert(db, &owner_user_id)?
     } else {
@@ -98,6 +106,19 @@ pub fn write_realtime_batch(
         }
         for observation in &batch.self_profile_observations {
             counts.add_realtime_rows(observe_self_profile_field(tx, &user_prefix, observation)?);
+            if observation.field == SelfProfileField::Bio {
+                if let Err(error) = crate::user_bio_history::record_user_bio_change_tx(
+                    tx,
+                    owner_user_id.as_str(),
+                    &observation.value,
+                ) {
+                    tracing::debug!(
+                        user_id = %owner_user_id.as_str(),
+                        error = %error,
+                        "failed to record user bio change"
+                    );
+                }
+            }
         }
         Ok(counts)
     })

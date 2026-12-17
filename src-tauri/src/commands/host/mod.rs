@@ -3,6 +3,9 @@
 // Android 目标不编译这些模块；`paths` 内的共用函数用函数级 cfg 保留。
 #[cfg(not(target_os = "android"))]
 pub mod app_launcher;
+pub mod bili_api;
+#[cfg(not(target_os = "android"))]
+pub mod bili_live;
 #[cfg(not(target_os = "android"))]
 pub mod calendar;
 #[cfg(not(target_os = "android"))]
@@ -31,6 +34,10 @@ pub mod linux_rendering;
 pub mod local_test_avatars;
 #[cfg(not(target_os = "android"))]
 pub mod media;
+pub mod media_dialog;
+pub mod media_tools;
+pub mod media_transfer;
+pub mod netease_api;
 pub mod overlay_notifications;
 pub mod paths;
 #[cfg(not(target_os = "android"))]

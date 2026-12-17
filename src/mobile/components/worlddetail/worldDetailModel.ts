@@ -16,8 +16,7 @@ import { normalizeString, replaceBioSymbols } from '@/shared/utils/string';
  * - `components/dialogs/world-dialog/worldDialogInstanceRows.ts` 的
  *   `instanceRowCreatorUserId` / `customInstanceDescription` / 排序；
  * - `components/dialogs/world-dialog/useWorldDialogInstanceData.ts` 的详情补全；
- * - `features/explore-instances/exploreInstancesModel.ts` 的 `normalizeExploreInstance`
- *   （`instances/active` 一行的字段口径）；
+ * - `instances/active` 一行的字段口径（沿用原 `normalizeExploreInstance` 的约定）；
  * - `components/hosts/LaunchDialogHost.tsx`（房间的 location / 短名 / 启动链接）。
  *
  * 与桌面的有意差异（都写在这里，报告里也会列）：

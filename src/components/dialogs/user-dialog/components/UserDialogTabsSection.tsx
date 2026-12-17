@@ -18,6 +18,7 @@ import {
 import { useUserDialogThemeColors } from '../userDialogThemeContext';
 import { formatUserDialogTabCount } from '../userDialogViewData';
 import type { UserDialogBioHistorySectionProps } from './UserDialogBioHistoryPanel';
+import { UserDialogBioHistoryTab } from './UserDialogBioHistoryTab';
 import {
     UserDialogActivityTab,
     UserDialogAvatarsTab,
@@ -46,6 +47,7 @@ const MemoWorldsTab = memo(UserDialogWorldsTab);
 const MemoFavoriteWorldsTab = memo(UserDialogFavoriteWorldsTab);
 const MemoAvatarsTab = memo(UserDialogAvatarsTab);
 const MemoInstanceHistoryTab = memo(UserDialogInstanceHistoryTab);
+const MemoBioHistoryTab = memo(UserDialogBioHistoryTab);
 const MemoFeedTab = memo(UserDialogFeedTab);
 const MemoActivityTab = memo(UserDialogActivityTab);
 const MemoJsonTab = memo(UserDialogJsonTab);
@@ -81,7 +83,7 @@ type UserDialogTabsSectionProps = {
             Omit<UserDialogBioSectionProps, 'onEditBio'> &
             Omit<
                 UserDialogActivitySummarySectionProps,
-                'onOpenInstanceHistory'
+                'onOpenBioHistory' | 'onOpenInstanceHistory'
             > &
             Omit<UserDialogHomeLocationSectionProps, 'isCurrentUser'>;
         presence: Omit<
@@ -158,6 +160,7 @@ type UserDialogTabsSectionProps = {
             onCopyUserUrl: UserDialogProfileInfoSectionProps['onCopyUserUrl'];
             onEditMemo: UserDialogNotesSectionProps['onEditMemo'];
             onEditSelfProfileDetails: () => void;
+            onOpenBioHistory: () => void;
             onOpenFeed: () => void;
             onOpenInstanceHistory: () => void;
             onOpenUserUrl: UserDialogProfileInfoSectionProps['onOpenUserUrl'];
@@ -296,6 +299,7 @@ export function UserDialogTabsSection({
         onCopyUserUrl,
         onEditMemo,
         onEditSelfProfileDetails,
+        onOpenBioHistory,
         onOpenFeed,
         onOpenInstanceHistory,
         onOpenUserUrl,
@@ -407,6 +411,7 @@ export function UserDialogTabsSection({
         offlineDurationMs,
         onlineDurationMs,
         onlineSinceMs,
+        onOpenBioHistory,
         onOpenInstanceHistory,
         profile,
         userTimeSpent,
@@ -533,6 +538,14 @@ export function UserDialogTabsSection({
                         profile={profile}
                         onPreviousInstancesChange={onPreviousInstancesChange}
                         onBack={isCurrentUser ? null : onBackToInfo}
+                    />
+                </FreezeWhenHidden>
+                <FreezeWhenHidden active={activeTab === 'bio-history'}>
+                    <MemoBioHistoryTab
+                        active={activeTab === 'bio-history'}
+                        isCurrentUser={isCurrentUser}
+                        onBack={onBackToInfo}
+                        userId={profile?.id || ''}
                     />
                 </FreezeWhenHidden>
                 <FreezeWhenHidden active={activeTab === 'feed'}>

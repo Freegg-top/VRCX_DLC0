@@ -60,6 +60,10 @@ pub fn insert_backfilled_feed(
     let user_prefix =
         crate::profile_bio::ensure_profile_bio_table(db, &OwnerId::new(owner_user_id))?;
     ensure_realtime_tables(db, &user_prefix)?;
+    if !profile_bios.is_empty() {
+        // `apply_backfilled_profile_bio` 会在同一事务里写入全局的 bio 变更历史表。
+        crate::database::schema::ensure_global_store_tables(db)?;
+    }
     let (inserted, rows) = db.write_transaction(|tx| {
         let mut new_entries = Vec::with_capacity(entries.len());
         for entry in entries {

@@ -187,6 +187,13 @@ impl RealtimeHostRuntime {
             if self.friends.has_friend(active.generation, user_id.as_str()) {
                 continue;
             }
+            if let Some(bio) = public_profiles
+                .get(&user_id)
+                .and_then(|profile| profile.get("bio"))
+                .and_then(Value::as_str)
+            {
+                self.record_user_bio(&user_id, bio);
+            }
             let now_ms = chrono::Utc::now().timestamp_millis();
             let created_at = chrono::Utc::now().to_rfc3339();
             let diff = self.watched_users.scan(

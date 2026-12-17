@@ -5,7 +5,6 @@ import { cloudlookupEn, cloudlookupZhCN } from './strings/cloudlookup';
 import { commonEn, commonZhCN } from './strings/common';
 // 第 4 波（内容页）：各代理只填自己的 `strings/<域>.ts`，这里由主会话统一接线，
 // 避免并行的页面波次抢同一个文件。
-import { exploreEn, exploreZhCN } from './strings/explore';
 import { favoritesEn, favoritesZhCN } from './strings/favorites';
 import { feedEn, feedZhCN } from './strings/feed';
 /**
@@ -68,7 +67,6 @@ const zhCN = {
     ...groupdetailZhCN,
     ...mobileupdateZhCN,
     ...mobileimportZhCN,
-    ...exploreZhCN,
     ...worlddetailZhCN,
     ...favoritesZhCN,
     ...avatarsZhCN,
@@ -104,7 +102,6 @@ const en: MobileStrings = {
     ...groupdetailEn,
     ...mobileupdateEn,
     ...mobileimportEn,
-    ...exploreEn,
     ...worlddetailEn,
     ...favoritesEn,
     ...avatarsEn,

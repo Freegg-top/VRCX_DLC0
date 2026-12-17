@@ -6,10 +6,10 @@ import { useTranslation } from 'react-i18next';
 // eslint-disable-next-line no-restricted-imports
 import { formatDifferenceHtml } from '@/features/feed/components/FeedDifferenceHtml';
 import { formatDateTime, formatRelativeTime } from '@/lib/dateTime';
-import type { SelfProfileBioHistoryRow } from '@/platform/tauri/bindings';
 import selfProfileRepository from '@/repositories/selfProfileRepository';
 import { replaceBioSymbols } from '@/shared/utils/string';
 
+import type { UserDialogBioHistoryRow } from './userDialogBioHistorySource';
 import { INFO_DASH, UserDialogInfoCard } from './UserDialogInfoCard';
 
 export type UserDialogBioHistorySectionProps = {
@@ -23,7 +23,7 @@ export type UserDialogBioHistorySectionProps = {
  * - 没有旧值（该账号第一条记录）：灰字标注「首次记录的简介」，后面跟简介原文。
  * - 新值为空：补一个破折号占位，清空简介也能看出是一次变更。
  */
-function BioHistoryEntry({ row }: { row: SelfProfileBioHistoryRow }) {
+function BioHistoryEntry({ row }: { row: UserDialogBioHistoryRow }) {
     const { i18n, t } = useTranslation();
     const locale = i18n.resolvedLanguage || i18n.language;
     // 与信息页其它时间行同口径：正文显示相对时间，绝对时间放 title。
@@ -79,12 +79,15 @@ function BioHistoryEntry({ row }: { row: SelfProfileBioHistoryRow }) {
  * 自己的「简介变更历史」卡片（只在看自己资料时挂载）。
  *
  * 列表在卡片内部滚动并封顶高度：历史再长也不会把资料页撑到没法用。
+ *
+ * 任意玩家的入口在「VRCX 信息」里的「简介变更历史」行（`UserDialogBioHistoryTab`）；
+ * 这里保留的是自己资料页上紧跟简介的那张卡片。
  */
 export function UserDialogBioHistoryPanel({
     userId
 }: UserDialogBioHistorySectionProps) {
     const { t } = useTranslation();
-    const [rows, setRows] = useState<SelfProfileBioHistoryRow[]>([]);
+    const [rows, setRows] = useState<UserDialogBioHistoryRow[]>([]);
     const [loaded, setLoaded] = useState(false);
 
     useEffect(() => {

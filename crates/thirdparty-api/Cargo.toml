@@ -1,0 +1,19 @@
+[package]
+name = "vrcx-0-thirdparty-api"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+authors = ["Map1en"]
+license = "MIT OR Apache-2.0"
+description = "Pure helpers for talking to third-party web APIs used by VRCX_DLC0 (Bilibili and NetEase Cloud Music): request signing, response parsing and login-state handling. No HTTP inside so it stays easy to unit test."
+
+[dependencies]
+base64 = { workspace = true }
+brotli = "9.1.5"
+flate2 = "1"
+md-5 = "0.10"
+percent-encoding = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+url = { workspace = true }

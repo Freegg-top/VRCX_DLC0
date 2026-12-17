@@ -30,6 +30,14 @@ describe('protectedRoutes', () => {
         expect(legacyRoute?.element?.props?.to).toBeUndefined();
     });
 
+    it('no longer registers the retired explore-instances route', () => {
+        expect(
+            protectedRoutes.some(
+                (route: RouteLike) => route.path === '/explore-instances'
+            )
+        ).toBe(false);
+    });
+
     it('keeps the friend activity route as a real page', () => {
         const friendActivityRoute = protectedRoutes.find(
             (route) => route.path === '/charts/friend-activity'
