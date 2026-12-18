@@ -14,21 +14,19 @@ import {
 } from './playerListState';
 
 describe('defaultPlayerListSorting', () => {
-    it('sorts the player list by display name when instance users sort alphabetically', () => {
-        expect(defaultPlayerListSorting(true)).toEqual([
-            { id: 'displayName', desc: false }
+    it('always sorts the player list by the icon weight (老版 PlayerList 不看字母排序开关)', () => {
+        expect(defaultPlayerListSorting()).toEqual(DEFAULT_PLAYER_LIST_SORTING);
+        expect(defaultPlayerListSorting()).toEqual([
+            { id: 'icon', desc: true }
         ]);
-        expect(defaultPlayerListSorting(false)).toEqual(
+        expect(sanitizePlayerListSorting(null)).toEqual(
             DEFAULT_PLAYER_LIST_SORTING
         );
-        expect(sanitizePlayerListSorting(null, true)).toEqual([
-            { id: 'displayName', desc: false }
-        ]);
     });
 
-    it('keeps a saved sorting choice over the alphabetical default', () => {
+    it('keeps a saved sorting choice over the default', () => {
         expect(
-            sanitizePlayerListSorting([{ id: 'timer', desc: true }], true)
+            sanitizePlayerListSorting([{ id: 'timer', desc: true }])
         ).toEqual([{ id: 'timer', desc: true }]);
     });
 });
@@ -178,12 +176,12 @@ describe('playerListMutualBadgeWeight', () => {
         ).toBe(90 + 45);
     });
 
-    it('ignores mutual badges on friends', () => {
+    it('adds mutual badge weight for friends too (老版好友行 = 200 + 共同好友/共同群组权重)', () => {
+        // 这里只看角标数据；是否好友由 playerListIconWeight 的 +200 负责
         expect(
             playerListMutualBadgeWeight({
-                isFriend: true,
                 mutualBadges: { friends: 30, groups: 10 }
             })
-        ).toBe(0);
+        ).toBe(115);
     });
 });

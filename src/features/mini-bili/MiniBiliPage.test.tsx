@@ -563,12 +563,13 @@ describe('MiniBiliPage', () => {
         expect(NamedMiniBiliPage).toBe(MiniBiliPage);
     });
 
-    it('进入页面时把右侧好友栏收起一次', async () => {
+    it('进入页面不改动右侧好友栏开关（强制收起已移到布局层）', async () => {
         renderPage();
         await screen.findByTestId('mini-bili-login-row');
 
-        expect(mocks.setRightSidebarOpenPreference).toHaveBeenCalledTimes(1);
-        expect(mocks.setRightSidebarOpenPreference).toHaveBeenCalledWith(false);
+        // 右栏是否显示由布局层按路由派生（sidePanelRoutes.ts）：页面本身不再写开关。
+        expect(mocks.setRightSidebarOpenPreference).not.toHaveBeenCalled();
+        expect(useShellStore.getState().rightSidebarOpen).toBe(true);
     });
 
     it('未登录时只显示一行提示，点「登录账号」才弹出扫码弹窗', async () => {

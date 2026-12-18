@@ -14,7 +14,12 @@ import { AggregateIdentityPanel } from '@/features/accounts-aggregate/AggregateI
 import { AddAccountDialog } from '@/features/accounts/AddAccountDialog';
 import { AnnualRecapHost } from '@/features/annual-recap/AnnualRecapHost';
 import { AssistantDialogHost } from '@/features/assistant/AssistantDialogHost';
+import { WebsiteLoginDialogHost } from '@/features/freegg-parse/music-parse/WebsiteLoginDialogHost';
+import { LinkParseDialogHost } from '@/features/link-parse/LinkParseDialogHost';
+import { LocalNowPlayingBridge } from '@/features/netease-music/mini/LocalNowPlayingBridge';
+import { NeteasePlayerHost } from '@/features/netease-music/player';
 import { VrcNotificationCenterHost } from '@/features/notifications/VrcNotificationCenterHost';
+import { PartyHost } from '@/features/party/PartyHost';
 import { PrivacyLockDialogHost } from '@/features/privacy-lock/PrivacyLockDialogHost';
 import { PrivacyLockOverlay } from '@/features/privacy-lock/PrivacyLockOverlay';
 import { CommunityThemeUpdateToastHost } from '@/features/themes/CommunityThemeUpdateToastHost';
@@ -47,6 +52,16 @@ export function GlobalHosts() {
             {/* 商城 / 免费物品提示：对话框本体在 features 里（components 禁止 import features）。 */}
             <VrchatStoreDialogHost />
             <FreeStoreItemNoticeHost />
+            {/* 「解析链接」弹窗：小B站 / 网易云 / 媒体库的入口共用，全局只挂一次。 */}
+            <LinkParseDialogHost />
+            {/* freegg 网站账号登录：媒体工具里「登录网站账号」的入口共用。 */}
+            <WebsiteLoginDialogHost />
+            {/* 网易云播放核心挂在应用层：离开网易云页面、把窗口收进托盘后音乐继续播。 */}
+            <NeteasePlayerHost />
+            {/* 把正在播放的歌同步给底栏：在任何页面都能看到并控制播放。 */}
+            <LocalNowPlayingBridge />
+            {/* 一起听 / 一起看：入口按钮、房间胶囊与面板。 */}
+            <PartyHost />
         </>
     );
 }

@@ -258,11 +258,10 @@ export function childLiveAreas(
 /**
  * B 站直播间的稳定地址（网站侧路径）。
  *
- * 注意：`VideoLiveParseModel.buildStablePath(platform, input)` 拼的是
- * `/api/live/<平台>/stable?input=…`，那是抖音 / 斗鱼 / 虎牙的口径；B 站直播走的是
- * 网站直接返回的 `stableUrl`，形如 `/api/bili/live?room=<房间号>`
- * （见 `VideoLiveParseView` 的 `BiliLiveResult` 与其测试）。这里只拼路径，
- * 完整地址由界面用 `freeggUrl()` 补上域名。
+ * B 站直播走的是 `/api/bili/live?room=<房间号>`（服务器每次被请求时实时解析并 302
+ * 跳转）；抖音 / 斗鱼 / 虎牙那种 `/api/live/<平台>/stable?input=…` 的口径不适用于
+ * B 站。「解析链接」弹窗里的同一条地址见 `link-parse/linkParseModel.ts` 的
+ * `buildBiliLiveStablePath`。这里只拼路径，完整地址由界面用 `freeggUrl()` 补上域名。
  */
 export function buildBiliLiveStablePath(roomId: number): string {
     return `/api/bili/live?room=${Math.floor(roomId)}`;

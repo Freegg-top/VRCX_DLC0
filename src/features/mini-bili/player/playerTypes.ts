@@ -16,6 +16,8 @@ export type BiliPlayerProps = {
     poster?: string | null;
     /** 弹幕 id；给了才会去拉弹幕 */
     cid?: number | null;
+    /** 视频 BV 号；给了才能参与「一起看」（同步时要按它判断是不是同一个视频） */
+    bvid?: string | null;
     title: string;
     /** 可下载的清晰度；不给就不显示下载菜单 */
     downloadQualities?: BiliPlayerQuality[];

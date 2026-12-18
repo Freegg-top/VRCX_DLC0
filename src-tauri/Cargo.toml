@@ -1,6 +1,6 @@
 [package]
 name = "vrcx-0"
-version = "2.39.4"
+version = "2.40.0"
 edition = "2021"
 license.workspace = true
 description = "VRCX_DLC0 desktop shell"
@@ -107,6 +107,8 @@ tauri-plugin-window-state = "2"
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
 # B站直播弹幕 WebSocket（桌面端专属；与 host-desktop / vrchat-client 同版本同特性）。
 tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
+# 系统媒体控制（Windows 为 System Media Transport Controls；其他桌面平台为 MPRIS / Now Playing）。
+souvlaki = "0.9.3"
 
 # 移动端（第 0 波只做 Android）：裸 `tauri`。
 # `tray-icon` / `image-ico` / `macos-proxy` / `linux-ksni` 在 Android 上不参与，

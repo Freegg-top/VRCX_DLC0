@@ -2,13 +2,16 @@
 // 这里不碰任何运行时环境（网络、剪贴板、i18n），页面与 hook 只负责展示和取数。
 
 import {
-    formatTrackDuration,
+    readApiError,
     resolveQuality,
     type MusicOrder,
     type MusicOutputMode,
     type MusicQuality
 } from '@/features/freegg-parse/music-parse/MusicParseModel';
-import { sanitizeFileName } from '@/features/media-tools/mediaJobModel';
+
+import type { NeteaseTrack } from './client/types';
+import { joinArtistNames } from './neteaseTheme';
+import type { NeteaseQueueItem } from './player/playerTypes';
 
 //------------------------------------------------------------------------------
 // 程序侧返回的数据形状
@@ -77,7 +80,7 @@ export type NeteaseLyric = {
 };
 
 /** 程序侧已经把网易云的状态码翻译成了状态名。 */
-export type NeteaseQrStatus =
+type NeteaseQrStatus =
     | 'waiting'
     | 'scanned'
     | 'confirmed'
@@ -101,23 +104,6 @@ export const NETEASE_PREVIEW_LEVEL = 'exhigh';
 
 //------------------------------------------------------------------------------
 // 展示用的小工具
-
-/** 毫秒 → `m:ss` / `h:mm:ss`；复用歌单解析页的秒格式化，保持两处一致。 */
-export function formatSongDuration(durationMs: number): string {
-    const ms = Number.isFinite(durationMs) ? Math.max(0, durationMs) : 0;
-    return formatTrackDuration(Math.floor(ms / 1000));
-}
-
-export function formatArtists(artists: readonly string[]): string {
-    return artists
-        .map((artist) => artist.trim())
-        .filter(Boolean)
-        .join(' / ');
-}
-
-export function hasMoreSearchResults(loaded: number, total: number): boolean {
-    return loaded < total;
-}
 
 /** 程序侧偶尔给 0 / 缺字段，统一补成界面能直接用的形状。 */
 export function normalizeSession(raw: unknown): NeteaseSession {
@@ -153,7 +139,7 @@ export function normalizeQrStatus(status: unknown): NeteaseQrStatus {
 export type NeteaseQrUiStatus = 'loading' | 'failed' | NeteaseQrStatus;
 
 /** 状态文案：等待 / 已扫 / 过期 / 失败复用歌单解析页的 key。 */
-export const NETEASE_QR_STATUS_LABEL_KEYS: Record<NeteaseQrStatus, string> = {
+const NETEASE_QR_STATUS_LABEL_KEYS: Record<NeteaseQrStatus, string> = {
     waiting: 'view.freegg_music.qr_waiting',
     scanned: 'view.freegg_music.qr_scanned',
     confirmed: 'view.freegg_music.qr_scanned',
@@ -177,120 +163,9 @@ export function isQrDeadEnd(status: NeteaseQrUiStatus): boolean {
 }
 
 //------------------------------------------------------------------------------
-// 播放地址
-
-export type NeteasePreviewState =
-    | 'playable'
-    | 'no_copyright'
-    | 'vip_only'
-    | 'unavailable';
-
-/** 网易云播放地址的状态码：200 可播 / 404 无版权 / 104853 仅 VIP。 */
-export const NETEASE_SONG_URL_CODES = {
-    ok: 200,
-    noCopyright: 404,
-    vipOnly: 104853
-} as const;
-
-export function mapSongUrlState(
-    item: Pick<NeteaseSongUrl, 'url' | 'code'> | null | undefined
-): NeteasePreviewState {
-    if (!item) {
-        return 'unavailable';
-    }
-    if (item.code === NETEASE_SONG_URL_CODES.noCopyright) {
-        return 'no_copyright';
-    }
-    if (item.code === NETEASE_SONG_URL_CODES.vipOnly) {
-        return 'vip_only';
-    }
-    return item.code === NETEASE_SONG_URL_CODES.ok && Boolean(item.url)
-        ? 'playable'
-        : 'unavailable';
-}
-
-//------------------------------------------------------------------------------
-// 整张歌单下载
-
-/** 一次向网易云要地址的歌曲数；整张歌单分批取，免得单个请求太大。 */
-export const NETEASE_SONG_URL_BATCH = 100;
-
-/** 整单下载用的音质：标准音质体积不大，下起来也快。 */
-export const NETEASE_DOWNLOAD_LEVEL = 'standard';
-
-/** 认得出来的音频扩展名；地址里没有其中之一时按 mp3 存。 */
-const AUDIO_EXTENSIONS: readonly string[] = [
-    'mp3',
-    'flac',
-    'm4a',
-    'wav',
-    'ogg',
-    'aac'
-];
-
-export const DEFAULT_AUDIO_EXTENSION = '.mp3';
-
-/** 按固定大小把 id 切成一批一批；空列表得到空数组。 */
-export function chunkSongIds(
-    ids: readonly number[],
-    size: number = NETEASE_SONG_URL_BATCH
-): number[][] {
-    const step =
-        Number.isFinite(size) && size > 0
-            ? Math.floor(size)
-            : NETEASE_SONG_URL_BATCH;
-    const chunks: number[][] = [];
-    for (let index = 0; index < ids.length; index += step) {
-        chunks.push(ids.slice(index, index + step));
-    }
-    return chunks;
-}
-
-/** 地址的路径部分（丢掉查询串与锚点）；不是绝对地址时按 `?` / `#` 之前的内容算。 */
-function urlPath(url: string): string {
-    try {
-        return new URL(url).pathname;
-    } catch {
-        return url.split(/[?#]/)[0] ?? '';
-    }
-}
-
-/** 播放地址 → 文件扩展名：只认路径最后一段里的音频扩展名，认不出给 `.mp3`。 */
-export function audioExtensionFromUrl(url: string): string {
-    const path = urlPath(url.trim());
-    const segment = path.slice(path.lastIndexOf('/') + 1);
-    const dot = segment.lastIndexOf('.');
-    if (dot <= 0) {
-        return DEFAULT_AUDIO_EXTENSION;
-    }
-    const extension = segment.slice(dot + 1).toLowerCase();
-    return AUDIO_EXTENSIONS.includes(extension)
-        ? `.${extension}`
-        : DEFAULT_AUDIO_EXTENSION;
-}
-
-/** 下载文件名：`<两位序号>. <歌名> - <歌手 / 歌手>`，后面接地址里的扩展名。 */
-export function buildDownloadFileName(
-    index: number,
-    song: Pick<NeteaseSong, 'name' | 'artists'>,
-    url: string
-): string {
-    const order = String(index + 1).padStart(2, '0');
-    const name = song.name.trim();
-    // 歌手之间的「/」不能出现在文件名里：换成全角斜线，多位歌手仍然分得清。
-    const artists = formatArtists(song.artists).replace(/\s*\/\s*/g, '／');
-    // 没有歌手时不留一个孤零零的「-」。
-    const joined = artists
-        ? `${order}. ${name} - ${artists}`
-        : `${order}. ${name}`;
-    const base = sanitizeFileName(joined).trim();
-    return `${base}${audioExtensionFromUrl(url)}`;
-}
-
-//------------------------------------------------------------------------------
 // 错误
 
-export type NeteaseErrorKind =
+type NeteaseErrorKind =
     | 'not_logged_in'
     | 'no_copyright'
     | 'vip_only'
@@ -315,7 +190,7 @@ function errorText(error: unknown): string {
  * 程序侧的错误前缀是 `netease:<kind>:`，但命令桥会先套一层
  * `Tauri command failed: <命令名>`，所以按「包含」匹配而不是开头。
  */
-export function neteaseErrorKind(error: unknown): NeteaseErrorKind {
+function neteaseErrorKind(error: unknown): NeteaseErrorKind {
     const text = errorText(error);
     return (
         ERROR_KINDS.find((kind) => text.includes(`netease:${kind}`)) ??
@@ -345,100 +220,32 @@ export function neteaseErrorMessage(error: unknown): string {
 }
 
 //------------------------------------------------------------------------------
-// 歌词
-
-export type LyricLine = {
-    timeMs: number;
-    text: string;
-};
-
-export type MergedLyricLine = {
-    timeMs: number;
-    original: string;
-    translation: string | null;
-};
-
-/** `[mm:ss]` / `[mm:ss.xx]` / `[mm:ss.xxx]`；`[ti:…]` 这类元信息标签不会命中。 */
-const LRC_TIME_TAG = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
-
-/** 一行里可以带多个时间标签（重复段），每个标签都要展开成一行。 */
-export function parseLrc(text: string): LyricLine[] {
-    const lines: LyricLine[] = [];
-    for (const rawLine of text.split(/\r?\n/)) {
-        const tags = [...rawLine.matchAll(LRC_TIME_TAG)];
-        if (tags.length === 0) {
-            continue;
-        }
-        const content = rawLine.replace(LRC_TIME_TAG, '').trim();
-        if (!content) {
-            continue;
-        }
-        for (const tag of tags) {
-            const minutes = Number(tag[1]);
-            const seconds = Number(tag[2]);
-            const fraction = tag[3] ?? '';
-            const fractionMs =
-                fraction.length === 0
-                    ? 0
-                    : Number(fraction) * 10 ** (3 - fraction.length);
-            lines.push({
-                timeMs: minutes * 60_000 + seconds * 1000 + fractionMs,
-                text: content
-            });
-        }
-    }
-    return lines.sort((left, right) => left.timeMs - right.timeMs);
-}
-
-/** 按时间戳把翻译贴到原词上；只有翻译的行也保留，免得译文比原词多时丢句。 */
-export function mergeLyricLines(
-    original: readonly LyricLine[],
-    translation: readonly LyricLine[]
-): MergedLyricLine[] {
-    const byTime = new Map<number, MergedLyricLine>();
-    for (const line of original) {
-        byTime.set(line.timeMs, {
-            timeMs: line.timeMs,
-            original: line.text,
-            translation: null
-        });
-    }
-    for (const line of translation) {
-        const existing = byTime.get(line.timeMs);
-        if (existing) {
-            existing.translation = line.text;
-            continue;
-        }
-        byTime.set(line.timeMs, {
-            timeMs: line.timeMs,
-            original: '',
-            translation: line.text
-        });
-    }
-    return [...byTime.values()].sort(
-        (left, right) => left.timeMs - right.timeMs
-    );
-}
-
-export function parseLyricLines(lyric: NeteaseLyric): MergedLyricLine[] {
-    return mergeLyricLines(
-        parseLrc(lyric.original),
-        parseLrc(lyric.translation)
-    );
-}
-
-//------------------------------------------------------------------------------
 // 生成播放链接
 
-export type NeteaseGenerateKind = 'song' | 'playlist';
+type NeteaseGenerateKind = 'song' | 'playlist';
 
-export type NeteaseGenerateTarget = {
+/** 单曲 / 平台歌单：网站按 id 直接取，不需要先建歌单。 */
+export type NeteaseSingleTarget = {
     kind: NeteaseGenerateKind;
     id: number;
     name: string;
 };
 
-export type NeteaseGenerateBody = {
+/**
+ * 当前播放列表：自选歌曲网站不认，得先把队列建成一张自选歌单，再按歌单生成。
+ *
+ * `tracks` 是打开对话框那一刻的队列快照（数组与记录都是新对象），之后队列怎么变
+ * 都不影响这一次生成；`current` 是同一时刻正在播放的歌（「仅当前播放的歌曲」用）。
+ */
+export type NeteaseQueueTarget = {
+    kind: 'queue';
+    tracks: NeteaseQueueItem[];
+    current: NeteaseTrack | null;
+};
+
+export type NeteaseGenerateTarget = NeteaseSingleTarget | NeteaseQueueTarget;
+
+type NeteaseGenerateBody = {
     pid: string;
     platform: 'netease';
     kind: NeteaseGenerateKind;
@@ -447,8 +254,8 @@ export type NeteaseGenerateBody = {
     order?: MusicOrder;
 };
 
-export type NeteaseGenerateInput = {
-    target: NeteaseGenerateTarget;
+type NeteaseGenerateInput = {
+    target: NeteaseSingleTarget;
     mode: MusicOutputMode;
     quality: MusicQuality;
     order: MusicOrder;
@@ -480,3 +287,168 @@ export type NeteaseGenerateResult = {
     track_total: number;
     warning?: string;
 };
+
+//------------------------------------------------------------------------------
+// 整张队列：自选歌单（`/api/music/lists`）+ 按歌单生成
+
+/** 网站自选歌单里的一首曲目。 */
+export type NeteaseListTrack = {
+    /** 歌曲 id，字符串。 */
+    id: string;
+    name: string;
+    /** 多位歌手用「 / 」连接，与界面上显示的一致。 */
+    artist: string;
+    cover: string;
+    /** 时长（秒）。 */
+    duration: number;
+    platform: 'netease';
+};
+
+/** 每张自选歌单最多 300 首（与网站一致）。 */
+export const NETEASE_LIST_MAX_TRACKS = 300;
+
+/** 网站只认正整数 id；其它的一律丢掉，免得本地的首数和网站实际收录的对不上。 */
+function listTrackId(id: unknown): string {
+    const text = String(id ?? '').trim();
+    return /^[1-9]\d*$/.test(text) ? text : '';
+}
+
+/** 歌名：没有名字时退到别名（与界面上的 `trackTitle` 一致）。 */
+function listTrackName(track: NeteaseTrack): string {
+    const name = typeof track.name === 'string' ? track.name.trim() : '';
+    if (name !== '') {
+        return name;
+    }
+    const alias = Array.isArray(track.alias) ? track.alias : [];
+    return typeof alias[0] === 'string' ? alias[0].trim() : '';
+}
+
+/** 时长：毫秒 → 秒（网站按秒存）。 */
+function listTrackSeconds(durationMs: unknown): number {
+    const ms = Number(durationMs);
+    if (!Number.isFinite(ms) || ms <= 0) {
+        return 0;
+    }
+    return Math.round(ms / 1000);
+}
+
+/**
+ * 队列 → 网站自选歌单的曲目。
+ *
+ * 同一首歌在队列里出现多次时只保留第一处（网站也只留一份）；顺序按队列顺序。
+ * 返回的都是新对象，不改调用方手里的记录。
+ */
+export function toNeteaseListTracks(
+    tracks: readonly NeteaseQueueItem[]
+): NeteaseListTrack[] {
+    const seen = new Set<string>();
+    const list: NeteaseListTrack[] = [];
+    for (const track of tracks) {
+        const id = listTrackId(track.id);
+        if (id === '' || seen.has(id)) {
+            continue;
+        }
+        seen.add(id);
+        const artists = Array.isArray(track.artists) ? track.artists : [];
+        list.push({
+            id,
+            name: listTrackName(track),
+            artist: joinArtistNames(artists.map((artist) => artist.name)),
+            cover: typeof track.cover === 'string' ? track.cover : '',
+            duration: listTrackSeconds(track.durationMs),
+            platform: 'netease'
+        });
+    }
+    return list;
+}
+
+/** 新建的自选歌单叫什么：`VRCX_DLC0 · 当前播放 · 2026-12-18 09:30`（用户本地时间）。 */
+export function neteaseQueueListName(now: Date = new Date()): string {
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const time = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    return `VRCX_DLC0 · 当前播放 · ${date} ${time}`;
+}
+
+export type NeteaseListCreateBody = {
+    op: 'create';
+    name: string;
+};
+
+export type NeteaseListAddBody = {
+    op: 'add';
+    id: number;
+    tracks: NeteaseListTrack[];
+};
+
+export type NeteaseListDeleteBody = {
+    op: 'delete';
+    id: number;
+};
+
+export type NeteaseQueueGenerateBody = {
+    list_id: number;
+    mode: MusicOutputMode;
+    quality: MusicQuality;
+    order: MusicOrder;
+};
+
+type NeteaseQueueGenerateInput = {
+    listId: number;
+    mode: MusicOutputMode;
+    quality: MusicQuality;
+    order: MusicOrder;
+};
+
+/** 第一步：新建一张空的自选歌单。 */
+export function buildNeteaseListCreateBody(
+    name: string
+): NeteaseListCreateBody {
+    return { op: 'create', name };
+}
+
+/** 第二步：把曲目灌进刚建的歌单。 */
+export function buildNeteaseListAddBody(
+    listId: number,
+    tracks: readonly NeteaseListTrack[]
+): NeteaseListAddBody {
+    return { op: 'add', id: listId, tracks: [...tracks] };
+}
+
+/** 第三步：按歌单生成播放链接（模式 / 音质 / 顺序照样由请求体决定）。 */
+export function buildNeteaseQueueGenerateBody(
+    input: NeteaseQueueGenerateInput
+): NeteaseQueueGenerateBody {
+    return {
+        list_id: input.listId,
+        mode: input.mode,
+        // 视频模式固定标准音质，与单曲 / 歌单生成保持一致
+        quality: resolveQuality(input.mode, input.quality),
+        order: input.order
+    };
+}
+
+/** 清理：生成失败时把刚建的歌单删掉，别占掉账号下 20 张的名额。 */
+export function buildNeteaseListDeleteBody(
+    listId: number
+): NeteaseListDeleteBody {
+    return { op: 'delete', id: listId };
+}
+
+export type NeteaseListCreateResult = {
+    list?: { id?: number };
+};
+
+export type NeteaseListAddResult = {
+    added?: number;
+};
+
+export type NeteaseListDeleteResult = {
+    deleted?: number;
+};
+
+/** 网站账号下的自选歌单已满（每账号最多 20 张）：`create` 会直接报错。 */
+export function isCustomListLimitError(error: unknown): boolean {
+    const info = readApiError(error);
+    return info !== null && info.message.includes('自选歌单最多');
+}

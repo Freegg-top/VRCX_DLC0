@@ -72,7 +72,9 @@ impl DlcxWatchService {
             .emit_state(generation, DlcxWatchState::Connecting, None, None);
 
         let inner = Arc::clone(&self.inner);
-        let task = tokio::spawn(async move { inner.run(generation, url).await });
+        // 凭证通过请求头发送（见 DlcxWatchTransport），不进网址。
+        let license_key = license_key.to_string();
+        let task = tokio::spawn(async move { inner.run(generation, url, license_key).await });
 
         let mut slot = self.inner.slot.lock().unwrap();
         if slot.generation == generation {
@@ -120,29 +122,33 @@ impl DlcxWatchServiceInner {
         self.event_bus.emit(DlcxWatchChunkPayload::new(chunk));
     }
 
-    async fn run(&self, generation: u64, url: String) {
-        let connection =
-            match tokio::time::timeout(HANDSHAKE_TIMEOUT, self.transport.connect(&url)).await {
-                Ok(Ok(connection)) => connection,
-                Ok(Err(error)) => {
-                    self.emit_state(
-                        generation,
-                        DlcxWatchState::Error,
-                        Some(error.to_string()),
-                        None,
-                    );
-                    return;
-                }
-                Err(_) => {
-                    self.emit_state(
-                        generation,
-                        DlcxWatchState::Error,
-                        Some(HANDSHAKE_TIMEOUT_MESSAGE.into()),
-                        None,
-                    );
-                    return;
-                }
-            };
+    async fn run(&self, generation: u64, url: String, license_key: String) {
+        let connection = match tokio::time::timeout(
+            HANDSHAKE_TIMEOUT,
+            self.transport.connect(&url, &license_key),
+        )
+        .await
+        {
+            Ok(Ok(connection)) => connection,
+            Ok(Err(error)) => {
+                self.emit_state(
+                    generation,
+                    DlcxWatchState::Error,
+                    Some(error.to_string()),
+                    None,
+                );
+                return;
+            }
+            Err(_) => {
+                self.emit_state(
+                    generation,
+                    DlcxWatchState::Error,
+                    Some(HANDSHAKE_TIMEOUT_MESSAGE.into()),
+                    None,
+                );
+                return;
+            }
+        };
 
         let status = connection.status;
         if status != 200 {

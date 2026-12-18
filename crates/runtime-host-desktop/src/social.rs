@@ -7,10 +7,11 @@ use vrcx_0_application::social::{
     ModerationSyncRefreshOutput, ModerationSyncRuntime, NotificationActionOutcome,
     NotificationBoopDismissInput, NotificationBoopReplyInput, NotificationHideExpireInput,
     NotificationInstanceInviteInput, NotificationInviteResponseInput,
-    NotificationRequestInviteAcceptInput, NotificationRespondInput, SocialBaselineRefreshOutput,
-    SocialFriendMutationInput, SocialFriendMutationOutcome, SocialFriendRequestAcceptInput,
-    SocialFriendRequestCancelInput, SocialFriendRequestNotificationAcceptOutput,
-    SocialMutationDeps, SocialUnfriendBatchInput, SocialUnfriendBatchResult,
+    NotificationRequestInviteAcceptInput, NotificationRespondInput, RoomMutualCountsRuntime,
+    SocialBaselineRefreshOutput, SocialFriendMutationInput, SocialFriendMutationOutcome,
+    SocialFriendRequestAcceptInput, SocialFriendRequestCancelInput,
+    SocialFriendRequestNotificationAcceptOutput, SocialMutationDeps, SocialUnfriendBatchInput,
+    SocialUnfriendBatchResult,
 };
 use vrcx_0_application_core::{
     RemoteMutationGate, RuntimeAuthScope, RuntimeDiagnostics, RuntimeEventBus,
@@ -62,6 +63,9 @@ pub struct DesktopSocialRuntime {
     pub(crate) authenticated: AuthenticatedRuntimeOrchestrator,
     /// 动作身份（多账号）：以指定已保存账号执行社交动作。
     pub(crate) acting: Arc<dyn ActingAccountClient>,
+    /// 房内玩家共同好友计数：好友新增 / 删除后清空缓存（与主通道好友投影观察者
+    /// 共用同一实例）。
+    pub(crate) room_mutual_counts: RoomMutualCountsRuntime,
 }
 
 impl DesktopSocialRuntime {
@@ -561,7 +565,14 @@ impl DesktopSocialRuntime {
             RuntimeOperationStatus::Running,
             format!("Unfriending {}.", input.target_user_id),
         );
-        let result = application::unfriend(self.mutation_deps(), input).await;
+        let acting_user_id = input.acting_user_id.clone();
+        let result = run_friend_mutation_and_invalidate(
+            &self.auth_scope,
+            &self.room_mutual_counts,
+            acting_user_id.as_ref(),
+            || application::unfriend(self.mutation_deps(), input),
+        )
+        .await;
         self.record_mutation_outcome(command, &result);
         Ok(result?)
     }
@@ -577,7 +588,14 @@ impl DesktopSocialRuntime {
             RuntimeOperationStatus::Running,
             format!("Unfriending {target_count} user(s)."),
         );
-        let result = application::unfriend_selection(self.mutation_deps(), input).await;
+        let acting_user_id = input.acting_user_id.clone();
+        let result = run_friend_mutation_and_invalidate(
+            &self.auth_scope,
+            &self.room_mutual_counts,
+            acting_user_id.as_ref(),
+            || application::unfriend_selection(self.mutation_deps(), input),
+        )
+        .await;
         match &result {
             Ok(output) => {
                 self.diagnostics.record_command(
@@ -652,8 +670,14 @@ impl DesktopSocialRuntime {
             RuntimeOperationStatus::Running,
             format!("Accepting friend request from {target_user_id}."),
         );
-        let result =
-            application::accept_friend_request_notification(self.mutation_deps(), input).await;
+        let acting_user_id = input.acting_user_id.clone();
+        let result = run_friend_mutation_and_invalidate(
+            &self.auth_scope,
+            &self.room_mutual_counts,
+            acting_user_id.as_ref(),
+            || application::accept_friend_request_notification(self.mutation_deps(), input),
+        )
+        .await;
         match &result {
             Ok(output) => self.diagnostics.record_command(
                 command,
@@ -763,5 +787,212 @@ impl DesktopSocialRuntime {
             application::respond_and_expire_notification(&self.notification_actions()?, input)
                 .await?,
         )
+    }
+}
+
+/// 好友关系变更是否影响活跃账号的共同好友数：
+/// 未指定动作身份（None）、空动作身份、或动作身份就是活跃账号本身 → 影响
+/// （与 `acting_target` 口径一致：空 / 与活跃账号相同都按主会话处理）；
+/// 以副账号身份操作 → 不影响活跃账号，跳过清空。
+fn friend_mutation_changes_active_mutual_counts(
+    auth_scope: &RuntimeAuthScope,
+    acting_user_id: Option<&vrcx_0_core::OwnerId>,
+) -> bool {
+    let Some(acting_user_id) = acting_user_id else {
+        return true;
+    };
+    if acting_user_id.as_str().trim().is_empty() {
+        return true;
+    }
+    let active_user_id = auth_scope.snapshot().current_user_id;
+    acting_user_id.as_str().trim() == active_user_id.trim()
+}
+
+/// 执行好友关系变更，并按结果清空活跃账号的共同好友计数缓存。
+///
+/// 不论变更返回成功还是失败都清空：远端可能已经改了好友关系、只是本地收尾
+/// （如通知过期写库、批量分块后的后续校验）失败才返回 Err；多清一次的代价只是
+/// 当前房间角标按 5 次/秒重新取一遍，漏清的代价是 15 分钟显示错误数字。
+async fn run_friend_mutation_and_invalidate<T, F, Fut>(
+    auth_scope: &RuntimeAuthScope,
+    room_mutual_counts: &RoomMutualCountsRuntime,
+    acting_user_id: Option<&vrcx_0_core::OwnerId>,
+    mutation: F,
+) -> T
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = T>,
+{
+    let should_invalidate =
+        friend_mutation_changes_active_mutual_counts(auth_scope, acting_user_id);
+    let result = mutation().await;
+    if should_invalidate {
+        room_mutual_counts.invalidate_all();
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+    use std::pin::Pin;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    use vrcx_0_application::social::{
+        RoomMutualCountsInput, RoomMutualCountsRuntime, RoomMutualCountsSource,
+    };
+    use vrcx_0_application_core::Error;
+    use vrcx_0_core::OwnerId;
+
+    use super::{friend_mutation_changes_active_mutual_counts, run_friend_mutation_and_invalidate};
+
+    /// 按调用顺序弹出预设载荷的远端源，记录调用次数。
+    struct ScriptedSource {
+        responses: Mutex<VecDeque<(i32, String)>>,
+        calls: AtomicUsize,
+    }
+
+    impl ScriptedSource {
+        fn new(responses: Vec<(i32, String)>) -> Self {
+            Self {
+                responses: Mutex::new(responses.into_iter().collect()),
+                calls: AtomicUsize::new(0),
+            }
+        }
+
+        fn calls(&self) -> usize {
+            self.calls.load(Ordering::SeqCst)
+        }
+    }
+
+    impl RoomMutualCountsSource for ScriptedSource {
+        fn mutual_counts<'a>(
+            &'a self,
+            _endpoint: &'a str,
+            _user_id: &'a str,
+        ) -> Pin<
+            Box<
+                dyn std::future::Future<Output = vrcx_0_application_core::Result<(i32, String)>>
+                    + Send
+                    + 'a,
+            >,
+        > {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            let next = self.responses.lock().unwrap().pop_front();
+            Box::pin(std::future::ready(match next {
+                Some(response) => Ok(response),
+                None => Err(Error::Custom("script exhausted".into())),
+            }))
+        }
+    }
+
+    fn scope(active_user_id: &str) -> vrcx_0_application_core::RuntimeAuthScope {
+        let scope = vrcx_0_application_core::RuntimeAuthScope::new();
+        scope.set(active_user_id, "https://api.example.test/api/1/");
+        scope
+    }
+
+    fn input(ids: &[&str]) -> RoomMutualCountsInput {
+        RoomMutualCountsInput {
+            user_ids: ids.iter().map(|id| id.to_string()).collect(),
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_friend_mutation_still_clears_cached_mutual_counts() {
+        let auth_scope = scope("usr_self");
+        let runtime = RoomMutualCountsRuntime::new();
+        let source = Arc::new(ScriptedSource::new(vec![
+            (200, r#"{"friends":3,"groups":2}"#.into()),
+            (200, r#"{"friends":5,"groups":1}"#.into()),
+        ]));
+
+        let first = runtime
+            .get_room_mutual_counts(source.clone(), &auth_scope, input(&["usr_a"]))
+            .await
+            .unwrap();
+        assert_eq!(first[0].friends, Some(3));
+        assert_eq!(source.calls(), 1);
+
+        // 远端已成功、本地收尾失败 → 整个变更返回 Err，缓存仍必须清空
+        let result: vrcx_0_application_core::Result<()> =
+            run_friend_mutation_and_invalidate(&auth_scope, &runtime, None, || async {
+                Err(Error::Custom("local cleanup failed".into()))
+            })
+            .await;
+        assert!(result.is_err());
+
+        let second = runtime
+            .get_room_mutual_counts(source.clone(), &auth_scope, input(&["usr_a"]))
+            .await
+            .unwrap();
+        assert_eq!(second[0].friends, Some(5));
+        assert_eq!(source.calls(), 2);
+    }
+
+    #[tokio::test]
+    async fn acting_for_another_account_keeps_active_mutual_counts_cache() {
+        let auth_scope = scope("usr_self");
+        let runtime = RoomMutualCountsRuntime::new();
+        let source = Arc::new(ScriptedSource::new(vec![
+            (200, r#"{"friends":3,"groups":2}"#.into()),
+            (200, r#"{"friends":5,"groups":1}"#.into()),
+        ]));
+
+        let first = runtime
+            .get_room_mutual_counts(source.clone(), &auth_scope, input(&["usr_a"]))
+            .await
+            .unwrap();
+        assert_eq!(first[0].friends, Some(3));
+
+        // 副账号操作：不影响活跃账号的共同好友数，缓存保留
+        let acting_other = OwnerId::new("usr_other");
+        assert!(!friend_mutation_changes_active_mutual_counts(
+            &auth_scope,
+            Some(&acting_other)
+        ));
+        let outcome: vrcx_0_application_core::Result<()> = run_friend_mutation_and_invalidate(
+            &auth_scope,
+            &runtime,
+            Some(&acting_other),
+            || async { Ok(()) },
+        )
+        .await;
+        assert!(outcome.is_ok());
+
+        let cached = runtime
+            .get_room_mutual_counts(source.clone(), &auth_scope, input(&["usr_a"]))
+            .await
+            .unwrap();
+        assert_eq!(cached[0].friends, Some(3));
+        assert_eq!(source.calls(), 1);
+
+        // 动作身份就是活跃账号本身或是空值 → 按主会话处理，仍需清空
+        let acting_self = OwnerId::new("usr_self");
+        assert!(friend_mutation_changes_active_mutual_counts(
+            &auth_scope,
+            Some(&acting_self)
+        ));
+        let acting_empty = OwnerId::new("");
+        assert!(friend_mutation_changes_active_mutual_counts(
+            &auth_scope,
+            Some(&acting_empty)
+        ));
+        let outcome: vrcx_0_application_core::Result<()> = run_friend_mutation_and_invalidate(
+            &auth_scope,
+            &runtime,
+            Some(&acting_self),
+            || async { Ok(()) },
+        )
+        .await;
+        assert!(outcome.is_ok());
+
+        let refreshed = runtime
+            .get_room_mutual_counts(source.clone(), &auth_scope, input(&["usr_a"]))
+            .await
+            .unwrap();
+        assert_eq!(refreshed[0].friends, Some(5));
+        assert_eq!(source.calls(), 2);
     }
 }

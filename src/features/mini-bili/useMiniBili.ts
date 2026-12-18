@@ -57,6 +57,11 @@ import {
     type BiliSessionSummary,
     type BiliUnread
 } from './miniBiliRepository';
+import {
+    consumeMiniBiliOpenRequest,
+    subscribeMiniBiliOpenRequest,
+    type MiniBiliOpenRequest
+} from './pendingOpenRequest';
 
 /** 扫码状态每 2 秒查一次，和 B 站网页端一致。 */
 export const QR_POLL_INTERVAL_MS = 2000;
@@ -1475,6 +1480,39 @@ export function useMiniBili() {
     const closeLiveRoom = useCallback(() => {
         setLiveRoomTarget(null);
     }, []);
+
+    /** 外部入口（「解析链接」弹窗）写进来的待打开请求：视频进播放页，直播间进观看页。 */
+    const openRequested = useCallback((request: MiniBiliOpenRequest) => {
+        setUploaderTarget(null);
+        if (request.kind === 'video') {
+            setLiveRoomTarget(null);
+            setDetailTarget({ bvid: request.bvid, cid: request.cid });
+            return;
+        }
+        setDetailTarget(null);
+        // 直播间资料以观看页自己按房间号拉的为准；这里只给标题与主播名兜底。
+        setLiveRoomTarget({
+            roomId: request.roomId,
+            title: request.title,
+            uname: request.uname,
+            cover: null,
+            online: 0,
+            areaName: '',
+            liveStatus: request.liveStatus
+        });
+    }, []);
+
+    // 挂载时取一次；页面已经挂着时（弹窗就是从页头打开的）由订阅者立刻取走。
+    useEffect(() => {
+        const consume = () => {
+            const request = consumeMiniBiliOpenRequest();
+            if (request) {
+                openRequested(request);
+            }
+        };
+        consume();
+        return subscribeMiniBiliOpenRequest(consume);
+    }, [openRequested]);
 
     return {
         session,

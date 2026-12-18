@@ -25,6 +25,21 @@ const LOOKUP_LIMIT = 100;
 
 type ResolveDisplayName = (row: FriendLogRow) => string;
 
+/**
+ * 浅比较下引用稳定的值：新值与上一份浅相等时沿用旧引用，否则立刻换成新引用。
+ * 「上一份被接受的值」放在 state 里、提交后同步一次（不能在渲染期间读写 ref）。
+ */
+function useShallowStableValue<T>(value: T): T {
+    const [accepted, setAccepted] = useState(value);
+    const stable = shallow(accepted, value) ? accepted : value;
+    useLayoutEffect(() => {
+        if (stable !== accepted) {
+            setAccepted(stable);
+        }
+    }, [accepted, stable]);
+    return stable;
+}
+
 export function useFriendLogResolvedNames(
     currentUserId: string | null,
     rows: FriendLogRow[]
@@ -78,11 +93,9 @@ export function useFriendLogResolvedNames(
         }
         return names;
     }, [retainedUserIds, roster.friendsById]);
-    const rosterNamesRef = useRef(computedRosterNames);
-    if (!shallow(rosterNamesRef.current, computedRosterNames)) {
-        rosterNamesRef.current = computedRosterNames;
-    }
-    const rosterNamesById = rosterNamesRef.current;
+    // 浅比较下引用稳定的值：新值与上一份浅相等时沿用旧引用，否则立刻换成新引用。
+    // 用 state 保存「上一份被接受的值」并在提交后同步（不能在渲染期间读写 ref）。
+    const rosterNamesById = useShallowStableValue(computedRosterNames);
     const [namesById, setNamesById] = useState<Record<string, string>>({});
     const [attemptedUserIds, setAttemptedUserIds] = useState(
         () => new Set<string>()

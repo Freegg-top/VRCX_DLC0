@@ -132,7 +132,8 @@ pub(crate) fn build_local_runtimes(
         user_dialog_tab_counts_source: Arc::new(LocalUserDialogTabCountsSource::new(Arc::clone(
             runtime.web_client(),
         ))),
-        room_mutual_counts: vrcx_0_application::social::RoomMutualCountsRuntime::new(),
+        // 与好友投影 / auth scope 观察者共用服务层的同一个运行时实例。
+        room_mutual_counts: desktop.services.room_mutual_counts(),
         room_mutual_counts_source: Arc::new(
             vrcx_0_outbound_adapters::LocalRoomMutualCountsSource::new(Arc::clone(
                 runtime.web_client(),

@@ -457,6 +457,12 @@ pub fn run_desktop() {
                 }
             }
 
+            if matches!(event, WindowEvent::Destroyed) {
+                if let Some(state) = window.app_handle().try_state::<AppState>() {
+                    state.media_session().shutdown();
+                }
+            }
+
             #[cfg(all(target_os = "linux", target_env = "gnu"))]
             if matches!(event, WindowEvent::Destroyed) {
                 use webkit2gtk::glib;
@@ -597,6 +603,13 @@ pub fn run_desktop() {
                     );
                 }
                 return;
+            }
+
+            if let tauri::RunEvent::Exit = event {
+                #[cfg(not(target_os = "android"))]
+                if let Some(state) = app.try_state::<AppState>() {
+                    state.media_session().shutdown();
+                }
             }
 
             if let tauri::RunEvent::ExitRequested { api, code, .. } = event {

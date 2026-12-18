@@ -121,10 +121,10 @@ export function PlayerListTableSection({
         () =>
             filteredRows.map((row) => ({
                 ...row,
-                mutualBadges:
-                    !row.isCurrentUser && !row.isFriend
-                        ? (mutualBadgesById?.get(row.userId) ?? null)
-                        : null
+                // 好友也有角标（老版只跳过自己），自己不查询
+                mutualBadges: !row.isCurrentUser
+                    ? (mutualBadgesById?.get(row.userId) ?? null)
+                    : null
             })),
         [filteredRows, mutualBadgesById]
     );

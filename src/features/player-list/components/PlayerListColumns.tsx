@@ -19,8 +19,15 @@ import type { ReactNode } from 'react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import type { AppColumnDef, AppRow } from '@/components/data-table/appTable';
-import { DataTableHeaderLabel } from '@/components/data-table/DataTableSortButton';
+import type {
+    AppColumn,
+    AppColumnDef,
+    AppRow
+} from '@/components/data-table/appTable';
+import {
+    DataTableHeaderLabel,
+    DataTableSortButton
+} from '@/components/data-table/DataTableSortButton';
 import {
     DATA_TABLE_CONTROL_CELL_CLASS_NAME,
     DATA_TABLE_NUMERIC_CELL_CLASS_NAME,
@@ -163,8 +170,9 @@ function PlayerFlag({
 
 /**
  * 图标列排序权重（迁移自 VRCX_DLC fork 的 getInstanceIconWeight）：
- * 房主 > 管理员 > 好友 > 共同好友数 > 共同群组数；屏蔽/禁言降权。
+ * 房主 > 管理员 > 好友 > 非好友的共同好友数 > 共同群组数；屏蔽/禁言降权。
  * 共同好友数量为主排序权重, 共同群组数量为次级;
+ * 好友行先 +200 再叠加共同好友/共同群组权重（好友之间也按共同好友数排）；
  * 角标未就绪（null）的行取中性值，由 playerListMutualBadgeWeight 统一处理。
  */
 export function playerListIconWeight(row: PlayerListRow): number {
@@ -195,6 +203,32 @@ export function playerListIconWeight(row: PlayerListRow): number {
         value += 5;
     }
     return value;
+}
+
+/**
+ * 图标列表头排序按钮（对齐老版 sortButton 的 descFirst 行为）：
+ * 未排序 → 降序，之后在降序/升序之间来回切换，不会清空排序。
+ * 权重列一旦被清空，行序会退回进房顺序，用户看不出「按共同好友数排序」是否生效。
+ */
+function IconSortButton({
+    column,
+    label
+}: {
+    column: AppColumn<PlayerListRow>;
+    label: string;
+}) {
+    return (
+        <DataTableSortButton
+            column={null}
+            descFirst
+            direction={column.getIsSorted()}
+            label={label}
+            onSort={(_next, current) => {
+                // 当前降序 → 切升序；当前升序或未排序 → 切降序
+                column.toggleSorting(current !== 'desc');
+            }}
+        />
+    );
 }
 
 /**
@@ -333,7 +367,7 @@ function PlayerIconCell({ row }: { row: AppRow<PlayerListRow> }) {
                     filled
                 />
             ) : null}
-            {!row.original.isFriend ? (
+            {!row.original.isCurrentUser ? (
                 <>
                     <MutualFriendsBadge row={row} />
                     <MutualGroupsBadge row={row} />
@@ -564,7 +598,7 @@ export function usePlayerListColumns(): AppColumnDef<PlayerListRow>[] {
                 accessorFn: (row) => playerListIconWeight(row),
                 sortDescFirst: true,
                 header: ({ column }) => (
-                    <SortButton
+                    <IconSortButton
                         column={column}
                         label={t('table.playerList.icon')}
                     />

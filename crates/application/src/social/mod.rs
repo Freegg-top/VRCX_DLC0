@@ -164,7 +164,8 @@ pub use quick_search_catalog::{
     QuickSearchSources,
 };
 pub use room_mutual_counts::{
-    RoomMutualCountsEntry, RoomMutualCountsInput, RoomMutualCountsRuntime, RoomMutualCountsSource,
+    RoomMutualCountsAuthScopeObserver, RoomMutualCountsEntry, RoomMutualCountsInput,
+    RoomMutualCountsRuntime, RoomMutualCountsSource,
 };
 pub use saved_group_favorites::{SavedGroupFavoritesPort, SavedGroupFavoritesRuntime};
 pub use social_baseline_refresh::{

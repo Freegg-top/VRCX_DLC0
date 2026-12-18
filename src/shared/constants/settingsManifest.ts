@@ -188,6 +188,21 @@ defineCard(
 
 defineCard(
     'system',
+    'app-icon',
+    'view.settings.general.application.app_icon_header',
+    [
+        {
+            // 图标模式由后端命令读写，不进 preferencesStore，所以没有 prefKey / onReset。
+            key: 'mode',
+            labelKey: 'view.settings.general.application.app_icon_mode_label',
+            descriptionKey:
+                'view.settings.general.application.app_icon_description'
+        }
+    ]
+);
+
+defineCard(
+    'system',
     'vrchat',
     'view.settings.advanced.advanced_ui.behavior.header',
     [

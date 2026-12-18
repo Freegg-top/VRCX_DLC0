@@ -45,6 +45,8 @@ use vrcx_0_core::realtime::RealtimeWsStatusPayload;
 #[cfg(not(target_os = "android"))]
 use vrcx_0_core::screenshots::{ScreenshotExportProgress, ScreenshotLibraryScanStatus};
 #[cfg(not(target_os = "android"))]
+use vrcx_0_host_desktop::app_icon::{AppIconMode, AppIconState, AppIconWarning};
+#[cfg(not(target_os = "android"))]
 use vrcx_0_host_desktop::tts::TtsVoice;
 #[cfg(not(target_os = "android"))]
 use vrcx_0_integration_api::{IntegrationApiStartFailedPayload, IntegrationApiStatus};
@@ -199,6 +201,9 @@ fn desktop_builder_base() -> Builder<tauri::Wry> {
         .typ::<RealtimeInstanceQueueProjection>()
         .typ::<RealtimeNotificationProjection>()
         .typ::<RealtimeWsStatusPayload>()
+        .typ::<AppIconMode>()
+        .typ::<AppIconWarning>()
+        .typ::<AppIconState>()
         .typ::<TtsVoice>()
 }
 
@@ -870,6 +875,27 @@ define_command_surfaces! {
         commands::host::netease_api::netease__song_urls,
         commands::host::netease_api::netease__lyric,
         commands::host::netease_api::netease__export_cookie,
+        commands::host::netease_api::netease__track_detail,
+        commands::host::netease_api::netease__song_url,
+        commands::host::netease_api::netease__personal_fm,
+        commands::host::netease_api::netease__recommend_playlists,
+        commands::host::netease_api::netease__new_albums,
+        commands::host::netease_api::netease__new_songs,
+        commands::host::netease_api::netease__toplists,
+        commands::host::netease_api::netease__playlist_categories,
+        commands::host::netease_api::netease__top_playlists,
+        commands::host::netease_api::netease__playlist_info,
+        commands::host::netease_api::netease__search_by,
+        commands::host::netease_api::netease__search_suggest,
+        commands::host::netease_api::netease__artist,
+        commands::host::netease_api::netease__artist_albums,
+        commands::host::netease_api::netease__album,
+        commands::host::netease_api::netease__song_comments,
+        commands::host::netease_api::netease__lyric_lines,
+        commands::host::netease_api::netease__cover_data_url,
+        commands::host::media_session::app__media_session_update,
+        commands::host::media_session::app__media_session_playback,
+        commands::host::media_session::app__media_session_clear,
         commands::host::media_transfer::media__download_start,
         commands::host::media_transfer::media__download_pause,
         commands::host::media_transfer::media__download_resume,
@@ -928,6 +954,9 @@ define_command_surfaces! {
         commands::host::devkit::app__devkit_panic,
         commands::host::window::app__language_changed,
         commands::host::window::app__set_tray_icon_notification,
+        commands::host::app_icon::app__app_icon_get,
+        commands::host::app_icon::app__app_icon_set,
+        commands::host::app_icon::app__app_icon_pick_custom,
         commands::host::window::app__set_taskbar_overlay_notification,
         commands::host::window::app__refresh_tray_menu,
         commands::host::window::app__open_devtools,

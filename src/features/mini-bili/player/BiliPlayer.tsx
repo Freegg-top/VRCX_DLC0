@@ -25,10 +25,12 @@ import {
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
+import { registerWatchPlayerAdapter, type WatchState } from '@/features/party';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/shadcn/button';
 import { Spinner } from '@/ui/shadcn/spinner';
 
+import { requestMiniBiliOpen } from '../pendingOpenRequest';
 import type { DanmakuSettings as DanmakuSettingsValue } from './danmakuEngine';
 import { DanmakuOverlay } from './DanmakuOverlay';
 import {
@@ -79,10 +81,56 @@ function bufferedEndAt(video: HTMLVideoElement): number {
     return end;
 }
 
+/** 「一起看」：进度相差超过这个值才跳转，避免各端微小的时钟误差来回纠正。 */
+const WATCH_SEEK_THRESHOLD_SECONDS = 2;
+/** 「一起看」：本机进度变化通知同步引擎的最小间隔。 */
+const WATCH_NOTIFY_INTERVAL_MS = 1000;
+
+/**
+ * 「一起看」：远端要求切到另一个视频时，先把要应用的状态记在这里，等新视频的
+ * 播放器挂载并读到时长后再应用（跳进度 + 播放 / 暂停），保证切视频后各端进度一致。
+ * 带保存时间：打开失败或超时后丢弃，避免残留到用户下一次手动打开同一个视频。
+ */
+const WATCH_PENDING_APPLY_TTL_MS = 30_000;
+
+let pendingWatchApply: { state: WatchState; at: number } | null = null;
+
+/** 两个状态指向的是不是同一个视频（BV 号 + 分 P；任一侧没有分 P 时只比 BV 号）。 */
+function isSameWatchVideo(
+    left: { bvid: string; cid: number | null },
+    right: { bvid: string; cid: number | null }
+): boolean {
+    if (left.bvid !== right.bvid) {
+        return false;
+    }
+    return left.cid === null || right.cid === null || left.cid === right.cid;
+}
+
+/** 把一起看的远端状态写到一个视频元素上（跳进度、播放或暂停）。 */
+function applyWatchStateToVideo(
+    video: HTMLVideoElement,
+    state: WatchState
+): void {
+    const targetSeconds = state.positionMs / 1000;
+    if (
+        Number.isFinite(targetSeconds) &&
+        Math.abs(video.currentTime - targetSeconds) >
+            WATCH_SEEK_THRESHOLD_SECONDS
+    ) {
+        video.currentTime = targetSeconds;
+    }
+    if (state.playing) {
+        void video.play().catch(() => undefined);
+    } else {
+        video.pause();
+    }
+}
+
 export function BiliPlayer({
     src,
     poster = null,
     cid = null,
+    bvid = null,
     title,
     downloadQualities,
     onDownload,
@@ -136,8 +184,19 @@ export function BiliPlayer({
     const danmakuSettingsRef = useRef(danmakuSettings);
     const lastVolumeRef = useRef(volume > 0 ? volume : DEFAULT_PLAYER_VOLUME);
     const lastActivityRef = useRef(0);
+    // 「一起看」适配器读取的是最新的一份视频信息（适配器在挂载时注册一次）。
+    const bvidRef = useRef(bvid);
+    const cidRef = useRef(cid);
+    const titleRef = useRef(title);
+    const posterRef = useRef(poster);
+    const watchListenersRef = useRef(new Set<(state: WatchState) => void>());
+    const lastWatchNotifyRef = useRef(0);
+    // 节流期间保留一次「尾部通知」用的定时器。
+    const watchTrailingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+        null
+    );
 
-    // 事件处理在 window 上监听，需要读到最新的状态：渲染后同步到 ref。
+    // 事件处理在 window 上监听，需要读到最新的状态与回调：渲染后同步到 ref。
     useEffect(() => {
         fullscreenModeRef.current = fullscreenMode;
         statusRef.current = status;
@@ -147,7 +206,123 @@ export function BiliPlayer({
         currentTimeRef.current = currentTime;
         danmakuSettingsRef.current = danmakuSettings;
         panelOpenRef.current = panelOpen;
+        bvidRef.current = bvid;
+        cidRef.current = cid;
+        titleRef.current = title;
+        posterRef.current = poster;
     });
+
+    /** 「一起看」：读出本机当前的播放状态（没有视频元素时返回 null）。 */
+    const readWatchState = useCallback((): WatchState | null => {
+        const video = videoRef.current;
+        if (!video) {
+            return null;
+        }
+        return {
+            bvid: bvidRef.current ?? '',
+            cid: cidRef.current ?? null,
+            title: titleRef.current,
+            cover: posterRef.current ?? '',
+            durationMs: Math.round(
+                (Number.isFinite(video.duration) ? video.duration : 0) * 1000
+            ),
+            positionMs: Math.round(video.currentTime * 1000),
+            playing: !video.paused && !video.ended
+        };
+    }, []);
+
+    /** 「一起看」：立刻把本机当前播放状态发给同步引擎。 */
+    const emitWatchState = useCallback(() => {
+        const state = readWatchState();
+        if (!state) {
+            return;
+        }
+        lastWatchNotifyRef.current = Date.now();
+        for (const listener of watchListenersRef.current) {
+            listener(state);
+        }
+    }, [readWatchState]);
+
+    /**
+     * 「一起看」：把本机当前播放状态告诉同步引擎。
+     * `throttle` 为 true 时按固定间隔节流，并保证最后一次变化一定会补发一次
+     * （否则暂停时拖动进度这类只产生少量变化的情况可能整段丢失）。
+     */
+    const notifyWatchListeners = useCallback(
+        (throttle = false) => {
+            if (!videoRef.current) {
+                return;
+            }
+            if (
+                throttle &&
+                Date.now() - lastWatchNotifyRef.current <
+                    WATCH_NOTIFY_INTERVAL_MS
+            ) {
+                if (!watchTrailingTimerRef.current) {
+                    watchTrailingTimerRef.current = setTimeout(() => {
+                        watchTrailingTimerRef.current = null;
+                        emitWatchState();
+                    }, WATCH_NOTIFY_INTERVAL_MS);
+                }
+                return;
+            }
+            emitWatchState();
+        },
+        [emitWatchState]
+    );
+
+    // 播放器挂载期间把「一起看」的播放器适配器注册进去，卸载时摘掉。
+    useEffect(() => {
+        const listeners = watchListenersRef.current;
+        const trailingTimer = watchTrailingTimerRef;
+        const getState = () => readWatchState();
+        const applyState = (state: WatchState) => {
+            const video = videoRef.current;
+            const current = {
+                bvid: bvidRef.current ?? '',
+                cid: cidRef.current ?? null
+            };
+            // 远端在放另一个视频（BV 号或分 P 不同）：请小B站打开它，
+            // 等新播放器挂载后再应用进度。
+            if (
+                state.bvid &&
+                current.bvid &&
+                !isSameWatchVideo(state, current)
+            ) {
+                pendingWatchApply = { state, at: Date.now() };
+                requestMiniBiliOpen({
+                    kind: 'video',
+                    bvid: state.bvid,
+                    cid: state.cid ?? null
+                });
+                return;
+            }
+            if (!video) {
+                // 同一个视频但播放器还没挂载：留给挂载后的「读取到时长」时机应用。
+                pendingWatchApply = { state, at: Date.now() };
+                return;
+            }
+            pendingWatchApply = null;
+            applyWatchStateToVideo(video, state);
+        };
+        registerWatchPlayerAdapter({
+            getState,
+            applyState,
+            subscribe(listener) {
+                listeners.add(listener);
+                return () => {
+                    listeners.delete(listener);
+                };
+            }
+        });
+        return () => {
+            if (trailingTimer.current) {
+                clearTimeout(trailingTimer.current);
+                trailingTimer.current = null;
+            }
+            registerWatchPlayerAdapter(null);
+        };
+    }, [readWatchState]);
 
     const updateDanmakuSettings = useCallback(
         (patch: Partial<DanmakuSettingsValue>) => {
@@ -594,6 +769,23 @@ export function BiliPlayer({
                                     ? video.duration
                                     : 0
                             );
+                            // 刚按「一起看」的远端要求切到了这个视频：应用之前记下的进度和播放状态
+                            // （超过保存时限的旧记录直接丢弃，避免影响用户之后手动打开的视频）。
+                            const pending = pendingWatchApply;
+                            pendingWatchApply = null;
+                            if (
+                                video &&
+                                pending &&
+                                Date.now() - pending.at <
+                                    WATCH_PENDING_APPLY_TTL_MS &&
+                                (!pending.state.bvid ||
+                                    isSameWatchVideo(pending.state, {
+                                        bvid: bvid ?? '',
+                                        cid
+                                    }))
+                            ) {
+                                applyWatchStateToVideo(video, pending.state);
+                            }
                         }}
                         onCanPlay={() => {
                             setStatus('ready');
@@ -603,9 +795,16 @@ export function BiliPlayer({
                             setPlaying(true);
                             setStarted(true);
                             setBuffering(false);
+                            notifyWatchListeners();
                         }}
                         onPlaying={() => setBuffering(false)}
-                        onPause={() => setPlaying(false)}
+                        onPause={() => {
+                            setPlaying(false);
+                            notifyWatchListeners();
+                        }}
+                        onEnded={() => notifyWatchListeners()}
+                        // 拖动进度结束立即通知（不等节流），暂停时的 seek 也能同步给房间里的人。
+                        onSeeked={() => notifyWatchListeners()}
                         onWaiting={() => setBuffering(true)}
                         onTimeUpdate={() => {
                             const video = videoRef.current;
@@ -613,6 +812,7 @@ export function BiliPlayer({
                                 setCurrentTime(video.currentTime);
                                 setBufferedEnd(bufferedEndAt(video));
                             }
+                            notifyWatchListeners(true);
                         }}
                         onProgress={() => {
                             const video = videoRef.current;

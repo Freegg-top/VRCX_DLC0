@@ -41,28 +41,29 @@ export const DEFAULT_PLAYER_LIST_SORTING = [{ id: 'icon', desc: true }];
 /**
  * 房内玩家列表的默认排序。
  *
- * 「实例用户按字母排序」（旧版 `VRCX_instanceUsersSortAlphabetical`）打开时，
- * 默认排序改为按显示名升序；关闭时沿用图标权重排序。用户手动改过排序后以持久化为准。
+ * 老版 VRCX-DLC 的 PlayerList 表格固定 `initialSorting: [{ id: 'icon', desc: true }]`；
+ * 「实例用户按字母排序」（`VRCX_instanceUsersSortAlphabetical`）只作用于用户/世界/群组对话框里的
+ * 实例用户列表（instance.js / user.js 的数组预排序），不会改变房内玩家列表的排序，
+ * 因此这里不接收该开关。
  */
-export function defaultPlayerListSorting(alphabetical = false): SortingState {
-    return alphabetical
-        ? [{ id: 'displayName', desc: false }]
-        : DEFAULT_PLAYER_LIST_SORTING;
+export function defaultPlayerListSorting(): SortingState {
+    return DEFAULT_PLAYER_LIST_SORTING;
 }
 
 /**
  * 共同好友/共同群组角标对图标列排序权重的贡献
  * （迁移自 VRCX_DLC fork 的 getInstanceIconWeight：共同好友数为主权重、共同群组数为次级）。
  *
- * 分档封顶保证好友档 (51-90) 全部高于群组档 (26-45)；好友行不参与共同好友计数。
+ * 分档封顶保证好友档 (51-90) 全部高于群组档 (26-45)；好友行同样计入共同好友/共同群组权重
+ * （老版好友行 = 200 + 共同好友/共同群组权重），只有自己不查询。
  * 角标未就绪（null：开关关闭、请求未返回或瞬态失败）时不参与权重计算，取中性值 0，
- * 配合 useRoomMutualBadges 的「保留上一轮角标 + 单次退避重试」，避免进房后行反复跳序。
+ * 配合 useRoomMutualBadges 的「失败不写数值、保留上一轮角标 + 退避补试」，
+ * 避免进房后行反复跳序。
  */
 export function playerListMutualBadgeWeight(row: {
-    isFriend?: boolean;
     mutualBadges?: { friends: number; groups: number } | null;
 }): number {
-    if (row.isFriend || !row.mutualBadges) {
+    if (!row.mutualBadges) {
         return 0;
     }
     const mutualFriends = row.mutualBadges.friends ?? 0;
@@ -85,12 +86,9 @@ export function writePersistedPlayerListState(patch: Record<string, unknown>) {
     writePersistedTableState(PLAYER_LIST_STORAGE_KEY, patch);
 }
 
-export function sanitizePlayerListSorting(
-    value: unknown,
-    alphabetical = false
-): SortingState {
+export function sanitizePlayerListSorting(value: unknown): SortingState {
     if (!Array.isArray(value)) {
-        return defaultPlayerListSorting(alphabetical);
+        return defaultPlayerListSorting();
     }
 
     const filtered = value.filter(
@@ -100,7 +98,7 @@ export function sanitizePlayerListSorting(
             PLAYER_LIST_SORTABLE_COLUMN_IDS.includes(entry.id)
     );
 
-    return filtered.length ? filtered : defaultPlayerListSorting(alphabetical);
+    return filtered.length ? filtered : defaultPlayerListSorting();
 }
 
 export function sanitizePlayerListColumnVisibility(

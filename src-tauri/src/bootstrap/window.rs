@@ -267,23 +267,45 @@ pub(super) fn create_main_window(
             std::io::Error::new(std::io::ErrorKind::NotFound, "missing main window config")
         })?;
 
+    let state = app.state::<AppState>();
     let mut builder = WebviewWindowBuilder::from_config(app, window_config)?;
+    #[cfg(target_os = "windows")]
+    let startup_window_icon = {
+        use vrcx_0_host_desktop::app_icon::AppIconMode;
+
+        let app_icon = state.runtime_host().app_icon();
+        match app_icon.mode() {
+            AppIconMode::Default => None,
+            AppIconMode::Transparent => vrcx_0_host_desktop::app_icon::transparent_window_icon(),
+            AppIconMode::Light => vrcx_0_host_desktop::app_icon::light_window_icon(),
+            AppIconMode::Custom => app_icon.custom_window_icon(),
+        }
+    };
     #[cfg(target_os = "windows")]
     {
         // 图标必须在创建窗口之前交给 builder：窗口一创建就会上任务栏，创建之后再发
         // WM_SETICON 的话，任务栏可能已经按「窗口没有图标 → 回退到 exe 的缓存图标」取过图，
-        // 换了新图标后任务栏仍显示旧图。创建之后 apply_window_icon 还会按 DPI 补一遍大小图标。
-        match tauri::image::Image::from_app_icon_resource(256) {
-            Ok(icon) => builder = builder.icon(icon)?,
-            Err(error) => {
-                tracing::warn!(
-                    ?error,
-                    "failed to load the embedded icon for the window builder"
-                )
+        // 换了新图标后任务栏仍显示旧图。创建之后 apply_window_icon(_image) 还会按 DPI
+        // 补一遍大小图标。
+        match startup_window_icon.as_ref() {
+            Some(icon) => {
+                builder = builder.icon(tauri::image::Image::new_owned(
+                    icon.rgba.clone(),
+                    icon.width,
+                    icon.height,
+                ))?;
             }
+            None => match tauri::image::Image::from_app_icon_resource(256) {
+                Ok(icon) => builder = builder.icon(icon)?,
+                Err(error) => {
+                    tracing::warn!(
+                        ?error,
+                        "failed to load the embedded icon for the window builder"
+                    )
+                }
+            },
         }
     }
-    let state = app.state::<AppState>();
     super::linux_rendering::resolve(app, &state);
     #[cfg(target_os = "windows")]
     {
@@ -356,7 +378,18 @@ pub(super) fn create_main_window(
     super::webview_crash::attach(&main_window);
     #[cfg(target_os = "windows")]
     if let Ok(handle) = main_window.hwnd() {
-        vrcx_0_host_desktop::window_icon::apply_window_icon(handle.0 as isize);
+        if let Some(icon) = startup_window_icon.as_ref() {
+            if !vrcx_0_host_desktop::window_icon::apply_window_icon_image(
+                handle.0 as isize,
+                icon.width,
+                icon.height,
+                &icon.rgba,
+            ) {
+                tracing::warn!("failed to apply the configured app icon after window creation");
+            }
+        } else if !vrcx_0_host_desktop::window_icon::apply_window_icon(handle.0 as isize) {
+            tracing::warn!("failed to apply the embedded window icon after window creation");
+        }
     }
     #[cfg(target_os = "windows")]
     attach_window_chrome_state_events(&main_window);
@@ -520,8 +553,10 @@ pub(super) fn configure_tray(app: &tauri::App, state: &AppState) -> Result<(), t
     #[cfg(target_os = "linux")]
     {
         let mut tray = tauri::tray::TrayIconBuilder::with_id("main").tooltip("VRCX_DLC0");
-        if let Some(icon) = crate::commands::host::window::tray_icon_image(false) {
-            tray = tray.icon(icon.clone());
+        if let Some(icon) =
+            crate::commands::host::window::tray_icon_image(state.runtime_host().app_icon(), false)
+        {
+            tray = tray.icon(icon);
         }
         if let Err(error) = tray.build(app) {
             tracing::warn!(
@@ -529,6 +564,19 @@ pub(super) fn configure_tray(app: &tauri::App, state: &AppState) -> Result<(), t
                 "system tray disabled: failed to create the tray icon"
             );
             return Ok(());
+        }
+    }
+    #[cfg(target_os = "windows")]
+    if state.runtime_host().app_icon().mode() != vrcx_0_host_desktop::app_icon::AppIconMode::Default
+    {
+        if let Some(icon) =
+            crate::commands::host::window::tray_icon_image(state.runtime_host().app_icon(), false)
+        {
+            if let Some(tray) = app.tray_by_id("main") {
+                if let Err(error) = tray.set_icon(Some(icon)) {
+                    tracing::warn!(%error, "failed to set the startup tray icon");
+                }
+            }
         }
     }
     refresh_tray_menu(app.handle(), state)

@@ -47,6 +47,9 @@ use vrcx_0_composition::{
     RuntimeHostProfileExtension, RuntimeHostState, RuntimeHostStateBuilder,
 };
 use vrcx_0_contracts::InstanceRosterObserver;
+use vrcx_0_host_desktop::app_icon::{
+    AppIconMode, AppIconRuntime, APP_ICON_CUSTOM_SOURCE_CONFIG_KEY, APP_ICON_MODE_CONFIG_KEY,
+};
 use vrcx_0_host_desktop::auto_launch::AutoAppLaunchManager;
 use vrcx_0_host_desktop::discord_rpc::DiscordRpc;
 use vrcx_0_host_desktop::host_capabilities::{
@@ -181,6 +184,8 @@ pub struct DesktopRuntimeHostState {
     game: Arc<GameRuntimeBundle>,
     desktop: Arc<DesktopRuntimeBundle>,
     extension: Arc<DesktopRuntimeProfileExtension>,
+    /// 应用图标模式与已解码图标缓存（窗口 / 托盘 / 快捷方式共用）。
+    app_icon: AppIconRuntime,
     current_user_mutations: CurrentUserMutationRuntime,
     avatars: DesktopAvatarRuntime,
     instance_launch: InstanceLaunchRuntime,
@@ -270,6 +275,7 @@ impl DesktopRuntimeHostState {
             database_maintenance_cache_dir,
             task_executor,
         } = options;
+        let app_icon_data_dir = app_data_dir.current_dir.clone();
         let builder = RuntimeHostStateBuilder::new(RuntimeHostOptions {
             realtime_origin,
             launched_from_autostart,
@@ -308,6 +314,7 @@ impl DesktopRuntimeHostState {
             &runtime,
             &desktop.host_file_access,
             &desktop.telemetry,
+            desktop.services.room_mutual_counts(),
         );
         let local = assembly::local::build_local_runtimes(
             &runtime,
@@ -334,12 +341,29 @@ impl DesktopRuntimeHostState {
                 runtime.desktop_assembly().tasks().clone(),
             );
 
+        let persisted_icon_mode = wiring
+            .profile_config
+            .get_string(APP_ICON_MODE_CONFIG_KEY, "default")
+            .ok();
+        let app_icon_mode = if cfg!(windows) {
+            AppIconMode::from_config_value(persisted_icon_mode.as_deref())
+        } else {
+            AppIconMode::Default
+        };
+        let app_icon_custom_source = wiring
+            .profile_config
+            .get_string(APP_ICON_CUSTOM_SOURCE_CONFIG_KEY, "")
+            .ok()
+            .filter(|path| !path.trim().is_empty());
+        let app_icon =
+            AppIconRuntime::new(app_icon_data_dir, app_icon_mode, app_icon_custom_source);
         Ok(Self {
             runtime,
             app_version,
             game,
             desktop,
             extension,
+            app_icon,
             current_user_mutations: remote.current_user_mutations,
             avatars: remote.avatars,
             instance_launch: remote.instance_launch,
@@ -380,6 +404,10 @@ impl DesktopRuntimeHostState {
 
     pub fn tts_engine(&self) -> Arc<dyn vrcx_0_host_desktop::tts::TtsEngine> {
         self.desktop.services.tts()
+    }
+
+    pub fn app_icon(&self) -> &AppIconRuntime {
+        &self.app_icon
     }
 
     /// 构建版本（壳层的 `CARGO_PKG_VERSION`）。

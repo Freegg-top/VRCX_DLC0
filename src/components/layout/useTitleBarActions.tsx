@@ -273,6 +273,7 @@ export function useTitleBarActions(
     );
     const {
         sidePanelOpen: rightSidebarOpen,
+        sidePanelForcedHidden: rightSidebarForcedHidden,
         toggleSidePanelOpen: toggleRightSidebar
     } = useRightSidePanelVisibility(location.pathname);
     const alwaysOnTop = useShellStore((state) => state.windowAlwaysOnTop);
@@ -291,9 +292,13 @@ export function useTitleBarActions(
             localCommunityThemePreview
         );
     const themeToggleLabel = t('nav_tooltip.toggle_theme');
-    const rightSidebarLabel = rightSidebarOpen
-        ? t('app_menu.hide_friends_sidebar')
-        : t('app_menu.show_friends_sidebar');
+    // 强制收起的页面（小B站 / 网易云）：右栏实际不可见，按钮禁用并说明原因，
+    // 不能沿用「显示好友侧栏」这种点了没反应的文案。
+    const rightSidebarLabel = rightSidebarForcedHidden
+        ? t('app_menu.friends_sidebar_forced_hidden')
+        : rightSidebarOpen
+          ? t('app_menu.hide_friends_sidebar')
+          : t('app_menu.show_friends_sidebar');
     const quickSearchShortcutLabel = getTitleBarShortcutLabel(isMacHost, 'K');
     const quickSearchLabel = t('app_menu.quick_search');
     const directAccessLabel = t('prompt.direct_access_omni.header');
@@ -728,7 +733,14 @@ export function useTitleBarActions(
             )}
             <TitleBarButton
                 label={rightSidebarLabel}
-                className="size-7 min-w-7 rounded-md px-0"
+                // 禁用态用 aria-disabled 而不是原生 disabled：原生 disabled 的按钮
+                // 不派发指针事件，悬停提示就再也弹不出来了（与 sidebarWindowModeButton 一致）。
+                aria-disabled={rightSidebarForcedHidden}
+                className={cn(
+                    'size-7 min-w-7 rounded-md px-0',
+                    rightSidebarForcedHidden &&
+                        'hover:text-muted-foreground cursor-not-allowed opacity-50 hover:bg-transparent'
+                )}
                 onClick={toggleRightSidebar}
             >
                 {rightSidebarOpen ? (

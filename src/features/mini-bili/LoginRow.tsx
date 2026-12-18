@@ -74,6 +74,15 @@ export function LoginRow({
             </Avatar>
             <span className="min-w-0 flex-1 truncate text-sm font-medium">
                 {name}
+                {/* 大会员标识：B 站的粉色小标签，紧跟在昵称后面。 */}
+                {session?.vip ? (
+                    <span
+                        className="ml-1.5 inline-flex h-4 shrink-0 translate-y-[-1px] items-center rounded-full border border-[#fb7299]/40 bg-[#fb7299]/15 px-1.5 text-[10px] leading-none font-medium text-[#fb7299]"
+                        data-testid="mini-bili-vip-badge"
+                    >
+                        {t('view.mini_bili.vip')}
+                    </span>
+                ) : null}
             </span>
             <Button
                 type="button"

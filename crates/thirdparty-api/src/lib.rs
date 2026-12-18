@@ -8,3 +8,4 @@ pub mod bili_live;
 pub mod danmaku;
 pub mod lyric;
 pub mod netease;
+pub mod netease_client;

@@ -78,8 +78,17 @@ const serviceMocks = vi.hoisted(() => ({
 
 const navigateMock = vi.hoisted(() => vi.fn());
 
+const linkParseMocks = vi.hoisted(() => ({
+    openDialog: vi.fn()
+}));
+
 vi.mock('@/features/media-library/mediaTransferRepository', () => repoMocks);
 vi.mock('@/features/media-tools/mediaToolsRepository', () => mediaToolMocks);
+vi.mock('@/features/link-parse/linkParseStore', () => ({
+    useLinkParseStore: {
+        getState: () => linkParseMocks
+    }
+}));
 vi.mock('@/platform/tauri/events', () => ({
     onTauriEvent: eventMocks.onTauriEvent
 }));
@@ -94,7 +103,6 @@ vi.mock('react-router', () => ({
 }));
 
 import { MediaLibraryPage } from './MediaLibraryPage';
-import { consumeParsePrefill } from './parsePrefillStore';
 
 function job(overrides: Partial<MediaDownloadJob> = {}): MediaDownloadJob {
     return {
@@ -175,6 +183,7 @@ beforeEach(() => {
     serviceMocks.addToast.mockReset();
     serviceMocks.copyTextToClipboard.mockReset();
     navigateMock.mockReset();
+    linkParseMocks.openDialog.mockReset();
 
     repoMocks.listHistory.mockResolvedValue([historyRow()]);
     repoMocks.removeHistory.mockResolvedValue(1);
@@ -202,8 +211,6 @@ beforeEach(() => {
 
 afterEach(() => {
     cleanup();
-    // 预填输入是模块级的，测试之间不能串。
-    consumeParsePrefill();
     window.location.hash = '';
 });
 
@@ -237,7 +244,7 @@ describe('MediaLibraryPage 解析历史', () => {
         );
     });
 
-    it('「重新解析」把输入交给解析页并跳转', async () => {
+    it('「重新解析」打开链接解析弹窗并预填原来的输入', async () => {
         render(<MediaLibraryPage />);
         await waitFor(() =>
             expect(
@@ -247,8 +254,9 @@ describe('MediaLibraryPage 解析历史', () => {
 
         fireEvent.click(screen.getByTestId('media-library-history-reparse'));
 
-        expect(navigateMock).toHaveBeenCalledWith('/video-live-parse');
-        expect(consumeParsePrefill()).toBe('BV1GJ411x7h7');
+        expect(linkParseMocks.openDialog).toHaveBeenCalledWith('BV1GJ411x7h7');
+        // 解析页已经删掉：不再跳路由，弹窗由全局宿主打开。
+        expect(navigateMock).not.toHaveBeenCalled();
     });
 
     it('「复制链接」复制的是原始输入', async () => {

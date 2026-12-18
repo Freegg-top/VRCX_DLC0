@@ -110,19 +110,23 @@ export const NAV_KEY_ALIASES: Readonly<Record<string, string>> = Object.freeze({
 });
 
 /**
- * 有意移除的导航入口（2026-12-14 用户定案）。
+ * 有意移除的导航入口。
  *
  * - `instance-history`（房间历史）已并入 `charts-friend-activity`（好友的活动记录，
- *   同一个页面组件）；
+ *   同一个页面组件）（2026-12-14 用户定案）；
  * - `explore-instances`（探索实例）：功能已下线，搜索页的「探索」页签
- *   （热门 / 发现）覆盖同一需求。
+ *   （热门 / 发现）覆盖同一需求（2026-12-14 用户定案）；
+ * - `video-live-parse`（视频/直播解析）与 `music-parse`（歌单/单曲解析）：两个页面
+ *   已删除，改由小B站 / 网易云页头的「解析链接」弹窗承担（2026-12-18 用户定案）。
  *
  * 旧布局里残留的这些 key 静默丢弃，**不进「待支持」提示**——提示文案对主动删除的
  * 入口有误导性。
  */
 export const REMOVED_NAV_KEYS: ReadonlySet<string> = new Set([
     'instance-history',
-    'explore-instances'
+    'explore-instances',
+    'video-live-parse',
+    'music-parse'
 ]);
 
 function resolveNavKey(key: string): string {
@@ -210,6 +214,9 @@ export const CHARTS_NAV_KEYS: readonly string[] = Object.freeze([
  *
  * `mini-bili`（小B站）与 `netease-music`（网易云）**不在**这里：它们是独立入口，
  * 永远住在侧栏顶层（默认布局里紧跟 DLC 文件夹），净化不会把它们收进文件夹。
+ *
+ * 旧版的 `video-live-parse` / `music-parse` 已随两个解析页面一起删除（解析改用
+ * 页头的「解析链接」弹窗），不在这里，也不再回填进旧布局。
  */
 export const DLC_NAV_KEYS: readonly string[] = Object.freeze([
     'friend-network',
@@ -218,8 +225,6 @@ export const DLC_NAV_KEYS: readonly string[] = Object.freeze([
     'friend-groups',
     'watched-users',
     'cloud-lookup',
-    'video-live-parse',
-    'music-parse',
     'media-library'
 ]);
 
@@ -247,8 +252,6 @@ export const routePathByName = Object.freeze({
     'friends-locations': '/friends-locations',
     'watched-users': '/watched-users',
     'cloud-lookup': '/cloud-lookup',
-    'video-live-parse': '/video-live-parse',
-    'music-parse': '/music-parse',
     'media-library': '/media-library',
     'mini-bili': '/mini-bili',
     'netease-music': '/netease-music',

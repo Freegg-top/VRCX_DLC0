@@ -7,6 +7,7 @@
 import {
     ArrowLeftIcon,
     InboxIcon,
+    Link2Icon,
     SearchIcon,
     TriangleAlertIcon
 } from 'lucide-react';
@@ -27,6 +28,7 @@ import {
     PageScaffold,
     PageTitle
 } from '@/components/layout/PageScaffold';
+import { useLinkParseStore } from '@/features/link-parse/linkParseStore';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/shadcn/button';
 import { Input } from '@/ui/shadcn/input';
@@ -74,7 +76,6 @@ import {
 import type { BiliFavoriteFolder } from './miniBiliRepository';
 import { ScrollControls } from './ScrollControls';
 import { UploaderPanel } from './UploaderPanel';
-import { useAutoHideFriendsSidebar } from './useAutoHideFriendsSidebar';
 import {
     useMiniBili,
     type MiniBiliErrorText,
@@ -403,7 +404,6 @@ function FavoritesPanel({
 export function MiniBiliView() {
     const { t } = useTranslation();
     const controller = useMiniBili();
-    useAutoHideFriendsSidebar();
     const {
         session,
         sessionLoading,
@@ -598,15 +598,30 @@ export function MiniBiliView() {
             <PageScaffold ref={scrollRef} className="gap-4 overflow-y-auto">
                 {detailTarget || liveRoomTarget ? null : (
                     <>
-                        <div className="min-w-0 shrink-0">
-                            <PageHeader>
-                                <PageTitle>
-                                    {t('view.mini_bili.title')}
-                                </PageTitle>
-                                <PageDescription>
-                                    {t('view.mini_bili.description')}
-                                </PageDescription>
-                            </PageHeader>
+                        <div className="flex min-w-0 shrink-0 items-start justify-between gap-3">
+                            <div className="min-w-0">
+                                <PageHeader>
+                                    <PageTitle>
+                                        {t('view.mini_bili.title')}
+                                    </PageTitle>
+                                    <PageDescription>
+                                        {t('view.mini_bili.description')}
+                                    </PageDescription>
+                                </PageHeader>
+                            </div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="shrink-0"
+                                data-testid="mini-bili-parse-link"
+                                onClick={() => {
+                                    useLinkParseStore.getState().openDialog();
+                                }}
+                            >
+                                <Link2Icon data-icon="inline-start" />
+                                {t('view.link_parse.open_button')}
+                            </Button>
                         </div>
 
                         {sessionLoading ? (

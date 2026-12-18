@@ -301,8 +301,51 @@ pub fn setup_app_with_data_dir(
         "Backend host services are ready.",
         0,
     );
+    #[cfg(target_os = "windows")]
+    schedule_shortcut_icon_reapply(app.handle().clone());
 
     Ok(())
+}
+
+/// 启动完成后在后台重新套用快捷方式图标：安装包重建快捷方式后也能纠正回来，
+/// 重复执行无副作用。
+#[cfg(target_os = "windows")]
+fn schedule_shortcut_icon_reapply(app_handle: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let task = tauri::async_runtime::spawn_blocking(move || {
+            let Some(state) = app_handle.try_state::<AppState>() else {
+                return;
+            };
+            // 与用户的「设置图标 / 选图」操作串行，避免启动任务把旧的计数写回去。
+            let _operation = crate::commands::host::app_icon::lock_app_icon_operation();
+            let app_icon = state.runtime_host().app_icon();
+            let executable = match std::env::current_exe() {
+                Ok(path) => path,
+                Err(error) => {
+                    tracing::warn!(
+                        %error,
+                        "failed to resolve the executable for startup shortcut icon reapply"
+                    );
+                    return;
+                }
+            };
+            let result = vrcx_0_host_desktop::app_icon::apply_shortcut_icons(
+                app_icon.mode(),
+                &executable,
+                app_icon.app_data_dir(),
+            );
+            app_icon.set_shortcut_count(result.updated);
+            if result.failed {
+                tracing::warn!(
+                    updated = result.updated,
+                    "failed to reapply shortcut icons after startup"
+                );
+            }
+        });
+        if let Err(error) = task.await {
+            tracing::warn!(%error, "shortcut icon reapply task failed");
+        }
+    });
 }
 
 #[cfg(unix)]

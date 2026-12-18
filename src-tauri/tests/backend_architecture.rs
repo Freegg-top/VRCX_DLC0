@@ -980,6 +980,12 @@ fn ipc_commands_that_take_paths_declare_where_the_path_is_checked() {
     const DESKTOP_MEDIA: &str = "crates/runtime-host-desktop/src/media.rs";
     const GUARDED: &[(&str, &str, &str, &str)] = &[
         (
+            "app__app_icon_pick_custom",
+            "src-tauri/src/commands/host/app_icon.rs",
+            "app__app_icon_pick_custom",
+            "validate_custom_icon_source",
+        ),
+        (
             "app__add_screenshot_metadata",
             DESKTOP_SCREENSHOTS,
             "add_metadata",

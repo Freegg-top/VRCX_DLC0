@@ -1,11 +1,12 @@
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use moka::future::Cache;
 use serde::{Deserialize, Serialize};
 use vrcx_0_application_core::{
-    RateLimitBackoff, RequestPacer, Result, RuntimeAuthScope, RuntimeAuthScopeSnapshot,
+    RateLimitBackoff, RequestPacer, Result, RuntimeAuthScope, RuntimeAuthScopeObserver,
+    RuntimeAuthScopeSnapshot,
 };
 
 use crate::scope_gate::ScopeGate;
@@ -31,7 +32,8 @@ const ROOM_MUTUAL_BACKOFF: RateLimitBackoff = RateLimitBackoff::new(Duration::fr
 #[derive(Debug, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RoomMutualCountsInput {
-    /// 当前房内需要查询的目标玩家（不含自己/好友由前端过滤）。
+    /// 当前房内需要查询的目标玩家（前端只排除自己；好友同样查询，对齐老版
+    /// VRCX-DLC 的房内玩家共同好友角标）。
     pub user_ids: Vec<String>,
 }
 
@@ -88,7 +90,8 @@ pub trait RoomMutualCountsSource: Send + Sync {
 pub struct RoomMutualCountsRuntime {
     /// 模块级共享限速器：所有房内批量查询共用 5/s 预算。
     pacer: Arc<RequestPacer>,
-    cache: Cache<RoomMutualCountsCacheKey, RoomMutualCountsValue>,
+    /// 清空时整张替换为新缓存实例，不依赖 moka `invalidate_all()` 的惰性失效时序。
+    cache: Arc<Mutex<Cache<RoomMutualCountsCacheKey, RoomMutualCountsValue>>>,
 }
 
 impl Default for RoomMutualCountsRuntime {
@@ -101,11 +104,40 @@ impl RoomMutualCountsRuntime {
     pub fn new() -> Self {
         Self {
             pacer: Arc::new(RequestPacer::new(ROOM_MUTUAL_REQUEST_INTERVAL)),
-            cache: Cache::builder()
-                .max_capacity(ROOM_MUTUAL_COUNTS_CACHE_CAPACITY)
-                .time_to_live(ROOM_MUTUAL_COUNTS_CACHE_TTL)
-                .build(),
+            cache: Arc::new(Mutex::new(Self::new_cache())),
         }
+    }
+
+    fn new_cache() -> Cache<RoomMutualCountsCacheKey, RoomMutualCountsValue> {
+        Cache::builder()
+            .max_capacity(ROOM_MUTUAL_COUNTS_CACHE_CAPACITY)
+            .time_to_live(ROOM_MUTUAL_COUNTS_CACHE_TTL)
+            .build()
+    }
+
+    fn cache_handle(&self) -> Cache<RoomMutualCountsCacheKey, RoomMutualCountsValue> {
+        self.cache
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    /// 清空全部缓存（加/删好友、登出 / 切换账号时调用）。
+    ///
+    /// 直接换一张全新的缓存实例：旧缓存里尚未过期的条目立即不可见，清理语义
+    /// 确定、不依赖 moka 的惰性失效细节；此前已开始的在途请求写入的也是旧实例
+    /// （随引用归零销毁），不会把旧好友关系下的计数写进新缓存。
+    /// 共享限速器保持原样：清缓存不会重置 5/s 限速预算。
+    pub fn invalidate_all(&self) {
+        let mut cache = self.cache.lock().unwrap_or_else(|error| error.into_inner());
+        *cache = Self::new_cache();
+    }
+
+    #[cfg(test)]
+    async fn cached_entry_count(&self) -> u64 {
+        let cache = self.cache_handle();
+        cache.run_pending_tasks().await;
+        cache.entry_count()
     }
 
     /// 批量查询房内玩家的 mutual 计数。
@@ -118,6 +150,9 @@ impl RoomMutualCountsRuntime {
         input: RoomMutualCountsInput,
     ) -> Result<Vec<RoomMutualCountsEntry>> {
         let scope = GATE.require_active(auth_scope)?;
+        // 在本次调用的开头取一张缓存句柄：中途若发生清空（加/删好友），
+        // 本次在途请求继续写旧实例（随引用归零销毁），下一次调用必然用新实例。
+        let cache = self.cache_handle();
         // 去重 + 去空白，保持输出顺序与输入首次出现顺序一致
         let mut seen = std::collections::HashSet::new();
         let mut target_ids = Vec::with_capacity(input.user_ids.len());
@@ -139,7 +174,7 @@ impl RoomMutualCountsRuntime {
                 endpoint: scope.endpoint.clone(),
                 target_user_id: user_id.clone(),
             };
-            if let Some(cached) = self.cache.get(&key).await {
+            if let Some(cached) = cache.get(&key).await {
                 // TTL 内缓存命中：直接回放缓存的计数（optedOut 时为 0），
                 // 不触发远端请求
                 entries.push(RoomMutualCountsEntry {
@@ -152,7 +187,7 @@ impl RoomMutualCountsRuntime {
             }
             match fetch_mutual_counts(&self.pacer, source.as_ref(), &scope, &user_id).await {
                 FetchedMutualCounts::Counts { friends, groups } => {
-                    self.cache
+                    cache
                         .insert(
                             key,
                             RoomMutualCountsValue {
@@ -171,7 +206,7 @@ impl RoomMutualCountsRuntime {
                 }
                 FetchedMutualCounts::OptedOut => {
                     // 403/404：目标用户隐藏共同好友，按原版写入 optedOut 缓存
-                    self.cache
+                    cache
                         .insert(
                             key,
                             RoomMutualCountsValue {
@@ -201,6 +236,26 @@ impl RoomMutualCountsRuntime {
             }
         }
         Ok(entries)
+    }
+}
+
+/// 认证作用域变化（登出 / 切换账号）时清空房内共同好友计数缓存。
+///
+/// `RuntimeAuthScope::add_observer` 只保存弱引用，调用方（桌面宿主服务层）
+/// 必须自己持有强引用，否则观察者会被提前回收。
+pub struct RoomMutualCountsAuthScopeObserver {
+    runtime: RoomMutualCountsRuntime,
+}
+
+impl RoomMutualCountsAuthScopeObserver {
+    pub fn new(runtime: RoomMutualCountsRuntime) -> Self {
+        Self { runtime }
+    }
+}
+
+impl RuntimeAuthScopeObserver for RoomMutualCountsAuthScopeObserver {
+    fn runtime_auth_scope_changed(&self, _snapshot: &RuntimeAuthScopeSnapshot) {
+        self.runtime.invalidate_all();
     }
 }
 
@@ -314,6 +369,29 @@ mod tests {
         }
     }
 
+    /// 卡住首次请求直到外部放行的远端源（验证在途请求与清空缓存的交互）。
+    struct GatedSource {
+        started: tokio::sync::Notify,
+        release: tokio::sync::Notify,
+        payload: String,
+        calls: AtomicUsize,
+    }
+
+    impl RoomMutualCountsSource for GatedSource {
+        fn mutual_counts<'a>(
+            &'a self,
+            _endpoint: &'a str,
+            _user_id: &'a str,
+        ) -> futures_util::future::BoxFuture<'a, Result<(i32, String)>> {
+            Box::pin(async move {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                self.started.notify_one();
+                self.release.notified().await;
+                Ok((200, self.payload.clone()))
+            })
+        }
+    }
+
     fn scope() -> RuntimeAuthScope {
         let scope = RuntimeAuthScope::new();
         scope.set("usr_self", "https://api.example.test/api/1/");
@@ -424,6 +502,117 @@ mod tests {
             .await
             .unwrap();
         assert!(entries.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn invalidate_all_forces_a_remote_refetch_after_cache_hit() {
+        let source = Arc::new(ScriptedSource::new(vec![
+            ok_payload(3, 2),
+            ok_payload(5, 1),
+        ]));
+        let runtime = RoomMutualCountsRuntime::new();
+        let auth_scope = scope();
+
+        let first = runtime
+            .get_room_mutual_counts(source.clone(), &auth_scope, input(&["usr_a"]))
+            .await
+            .unwrap();
+        assert_eq!(first, vec![entry("usr_a", Some(3), Some(2), false)]);
+        // 缓存命中（不发远端）→ 清空 → 下一次查询必须重新请求远端并拿到新值
+        let cached = runtime
+            .get_room_mutual_counts(source.clone(), &auth_scope, input(&["usr_a"]))
+            .await
+            .unwrap();
+        assert_eq!(cached, first);
+        assert_eq!(source.call_count(), 1);
+        assert_eq!(runtime.cached_entry_count().await, 1);
+
+        runtime.invalidate_all();
+        assert_eq!(runtime.cached_entry_count().await, 0);
+
+        let refetched = runtime
+            .get_room_mutual_counts(source.clone(), &auth_scope, input(&["usr_a"]))
+            .await
+            .unwrap();
+        assert_eq!(refetched, vec![entry("usr_a", Some(5), Some(1), false)]);
+        assert_eq!(source.call_count(), 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn invalidate_all_keeps_the_shared_pacer_budget() {
+        let runtime = RoomMutualCountsRuntime::new();
+        let start = tokio::time::Instant::now();
+
+        runtime.pacer.acquire_slot().await;
+        runtime.invalidate_all();
+        runtime.pacer.acquire_slot().await;
+
+        // 清缓存不重置限速器：第二个槽位仍要等满 200ms 间隔
+        assert_eq!(start.elapsed(), ROOM_MUTUAL_REQUEST_INTERVAL);
+    }
+
+    #[tokio::test]
+    async fn logout_through_auth_scope_observer_clears_cached_counts() {
+        let auth_scope = RuntimeAuthScope::new();
+        let runtime = RoomMutualCountsRuntime::new();
+        let observer = Arc::new(RoomMutualCountsAuthScopeObserver::new(runtime.clone()));
+        auth_scope.add_observer(observer.clone());
+        auth_scope.set("usr_self", "https://api.example.test/api/1/");
+
+        let source = Arc::new(ScriptedSource::new(vec![ok_payload(3, 2)]));
+        let first = runtime
+            .get_room_mutual_counts(source.clone(), &auth_scope, input(&["usr_a"]))
+            .await
+            .unwrap();
+        assert_eq!(first, vec![entry("usr_a", Some(3), Some(2), false)]);
+        assert_eq!(runtime.cached_entry_count().await, 1);
+
+        // 登出（auth scope 清空）→ 观察者把整张缓存换掉，不留旧会话条目
+        auth_scope.set("", "");
+        assert!(!auth_scope.snapshot().active);
+        assert_eq!(runtime.cached_entry_count().await, 0);
+        assert_eq!(source.call_count(), 1);
+        // 观察者强引用在测试结束前保持存活（RuntimeAuthScope 只持有弱引用）
+        drop(observer);
+    }
+
+    #[tokio::test(flavor = "current_thread", start_paused = true)]
+    async fn invalidating_during_an_in_flight_fetch_discards_its_cache_write() {
+        let runtime = RoomMutualCountsRuntime::new();
+        let auth_scope = scope();
+        let source = Arc::new(GatedSource {
+            started: tokio::sync::Notify::new(),
+            release: tokio::sync::Notify::new(),
+            payload: r#"{"friends":3,"groups":2}"#.into(),
+            calls: AtomicUsize::new(0),
+        });
+        let task = {
+            let runtime = runtime.clone();
+            let source = Arc::clone(&source);
+            let auth_scope = auth_scope.clone();
+            tokio::spawn(async move {
+                runtime
+                    .get_room_mutual_counts(source, &auth_scope, input(&["usr_a"]))
+                    .await
+            })
+        };
+        // 等首个远端请求真正开始，再在在途期间清空缓存
+        source.started.notified().await;
+        runtime.invalidate_all();
+        source.release.notify_waiters();
+
+        let first = task.await.unwrap().unwrap();
+        assert_eq!(first, vec![entry("usr_a", Some(3), Some(2), false)]);
+        // 在途请求写进的是已被替换掉的旧缓存，不会回填到新缓存
+        assert_eq!(runtime.cached_entry_count().await, 0);
+
+        let next_source = Arc::new(ScriptedSource::new(vec![ok_payload(5, 1)]));
+        let next = runtime
+            .get_room_mutual_counts(next_source.clone(), &auth_scope, input(&["usr_a"]))
+            .await
+            .unwrap();
+        assert_eq!(next, vec![entry("usr_a", Some(5), Some(1), false)]);
+        assert_eq!(next_source.call_count(), 1);
     }
 
     #[test]

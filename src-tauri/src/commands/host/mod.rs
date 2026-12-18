@@ -2,6 +2,8 @@
 // 日志读取/注册表/系统字体/TTS/应用启动器/自启/更新器/旧库迁移/数据目录迁移等）。
 // Android 目标不编译这些模块；`paths` 内的共用函数用函数级 cfg 保留。
 #[cfg(not(target_os = "android"))]
+pub mod app_icon;
+#[cfg(not(target_os = "android"))]
 pub mod app_launcher;
 pub mod bili_api;
 #[cfg(not(target_os = "android"))]
@@ -35,6 +37,8 @@ pub mod local_test_avatars;
 #[cfg(not(target_os = "android"))]
 pub mod media;
 pub mod media_dialog;
+#[cfg(not(target_os = "android"))]
+pub mod media_session;
 pub mod media_tools;
 pub mod media_transfer;
 pub mod netease_api;

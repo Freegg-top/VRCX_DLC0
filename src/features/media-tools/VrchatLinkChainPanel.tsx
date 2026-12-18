@@ -16,6 +16,7 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { IndeterminateProgress } from '@/components/IndeterminateProgress';
+import { openWebsiteLoginDialog } from '@/features/freegg-parse/music-parse/websiteLoginStore';
 import {
     progressPercent,
     STATUS_LABEL_KEYS
@@ -35,7 +36,7 @@ import {
     jobStageLabelKey
 } from './mediaJobModel';
 import type { MediaJob } from './mediaToolsRepository';
-import { openMiniBili, MUSIC_PARSE_HASH } from './useJobStarter';
+import { openMiniBili } from './useJobStarter';
 import type {
     VrchatChainStep,
     VrchatLinkChain,
@@ -51,12 +52,6 @@ const STEP_LABEL_KEYS: Record<VrchatChainStep, string> = {
 
 function isMediaJob(job: MediaJob | MediaDownloadJob): job is MediaJob {
     return typeof (job as MediaJob).kind === 'string';
-}
-
-function openHash(hash: string): void {
-    if (typeof window !== 'undefined') {
-        window.location.hash = hash;
-    }
 }
 
 export function VrchatLinkChainPanel({
@@ -237,9 +232,7 @@ export function VrchatLinkChainPanel({
                             variant="outline"
                             size="xs"
                             data-testid={`${testId}-login`}
-                            onClick={() => {
-                                openHash(MUSIC_PARSE_HASH);
-                            }}
+                            onClick={openWebsiteLoginDialog}
                         >
                             {t('view.freegg_parse.login')}
                         </Button>

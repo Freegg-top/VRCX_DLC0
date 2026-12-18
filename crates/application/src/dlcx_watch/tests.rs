@@ -55,6 +55,7 @@ enum Step {
 struct LiveTransport {
     status: u16,
     urls: Mutex<Vec<String>>,
+    licenses: Mutex<Vec<String>>,
     senders: Mutex<Vec<Option<mpsc::UnboundedSender<Step>>>>,
 }
 
@@ -63,6 +64,7 @@ impl LiveTransport {
         Self {
             status,
             urls: Mutex::new(Vec::new()),
+            licenses: Mutex::new(Vec::new()),
             senders: Mutex::new(Vec::new()),
         }
     }
@@ -92,8 +94,13 @@ impl LiveTransport {
 }
 
 impl DlcxWatchTransport for LiveTransport {
-    fn connect<'a>(&'a self, url: &'a str) -> BoxFuture<'a, Result<DlcxWatchConnection>> {
+    fn connect<'a>(
+        &'a self,
+        url: &'a str,
+        license_key: &'a str,
+    ) -> BoxFuture<'a, Result<DlcxWatchConnection>> {
         self.urls.lock().unwrap().push(url.to_string());
+        self.licenses.lock().unwrap().push(license_key.to_string());
         let (tx, rx) = mpsc::unbounded_channel();
         self.senders.lock().unwrap().push(Some(tx));
         let status = self.status;
@@ -118,7 +125,11 @@ struct FailingTransport {
 }
 
 impl DlcxWatchTransport for FailingTransport {
-    fn connect<'a>(&'a self, _url: &'a str) -> BoxFuture<'a, Result<DlcxWatchConnection>> {
+    fn connect<'a>(
+        &'a self,
+        _url: &'a str,
+        _license_key: &'a str,
+    ) -> BoxFuture<'a, Result<DlcxWatchConnection>> {
         let message = self.message.clone();
         Box::pin(async move { Err(Error::Custom(message)) })
     }
@@ -127,7 +138,11 @@ impl DlcxWatchTransport for FailingTransport {
 struct HangingTransport;
 
 impl DlcxWatchTransport for HangingTransport {
-    fn connect<'a>(&'a self, _url: &'a str) -> BoxFuture<'a, Result<DlcxWatchConnection>> {
+    fn connect<'a>(
+        &'a self,
+        _url: &'a str,
+        _license_key: &'a str,
+    ) -> BoxFuture<'a, Result<DlcxWatchConnection>> {
         Box::pin(std::future::pending())
     }
 }
@@ -165,9 +180,14 @@ async fn streams_live_chunks_until_eof_and_reports_closed() {
     assert_eq!(payload["message"], Value::Null);
     assert_eq!(payload["httpStatus"], Value::Null);
 
+    // 凭证通过请求头单独传给出层，网址里不能出现。
     assert_eq!(
         transport.urls(),
-        vec!["https://dlcx.example.com/v1/watch?license=lic+key".to_string()]
+        vec!["https://dlcx.example.com/v1/watch".to_string()]
+    );
+    assert_eq!(
+        transport.licenses.lock().unwrap().clone(),
+        vec!["lic key".to_string()]
     );
 }
 

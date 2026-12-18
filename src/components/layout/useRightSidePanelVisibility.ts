@@ -6,22 +6,35 @@ import {
     removeStored
 } from '@/lib/browserStorage';
 import { setRightSidebarOpenPreference } from '@/services/preferencesService';
+import { useNavigationCacheStore } from '@/state/navigationCacheStore';
 import { useShellStore } from '@/state/shellStore';
+
+import {
+    isSidePanelForcedHiddenPath,
+    resolveSidePanelPathname
+} from './sidePanelRoutes';
 
 const legacyRouteOpenStateStorageKey = STORAGE_KEYS.rightSidebarRouteOpenState;
 
 /**
- * 右栏可见性：任何路由都跟随全局开关。
+ * 右栏可见性 = 用户的全局开关为开 **且** 当前路由不在「强制收起」白名单里。
  *
- * 定案「任何页面都保持右栏（方便切换聚焦账号）」——历史上按路由默认隐藏右栏的
- * 白名单已清空（见 sidePanelRoutes.ts），这里把按路由分支的死代码一并删掉：
- * `routeKey` / `setSidePanelOpen` / 按路由的 localStorage 开关都不再有消费者。
+ * 白名单（见 sidePanelRoutes.ts）目前是小B站与网易云：这两个页面里右栏始终收起，
+ * 但**不改写**用户的开关与它的持久化值 —— 离开页面后按用户记住的开关恢复，
+ * 在页面里退出应用也不会丢偏好。
  *
- * `pathname` 形参保留是为了不改动调用方签名（AppShellLayout / 标题栏 / 全局快捷键
- * / mac 原生菜单都传了当前路径）。
+ * 三个切换入口（标题栏按钮 / 全局快捷键 / mac 原生菜单）都走 `toggleSidePanelOpen`：
+ * 在强制收起的页面里它是空操作，所以三处都不生效，用户偏好保持原样。
+ *
+ * 启动恢复上次页面时入口是 `/`，重定向要到 effect 里才发生：这一帧按「将要恢复到
+ * 的页面」判断（见 resolveSidePanelPathname），免得强制收起的页面先闪一帧右栏。
  */
-export function useRightSidePanelVisibility(_pathname: string) {
+export function useRightSidePanelVisibility(pathname: string) {
     const rightSidebarOpen = useShellStore((state) => state.rightSidebarOpen);
+    const rememberedRoute = useNavigationCacheStore((state) => state.lastRoute);
+    const sidePanelForcedHidden = isSidePanelForcedHiddenPath(
+        resolveSidePanelPathname(pathname, rememberedRoute)
+    );
 
     useEffect(() => {
         // 旧版本写下的「按路由的右栏开关」已经没有任何消费者：直接清掉，
@@ -32,11 +45,20 @@ export function useRightSidePanelVisibility(_pathname: string) {
     }, []);
 
     const toggleSidePanelOpen = useCallback(() => {
+        if (sidePanelForcedHidden) {
+            // 强制收起的页面里切换不生效：右栏保持收起，用户记住的开关原样保留。
+            return;
+        }
         void setRightSidebarOpenPreference(!rightSidebarOpen);
-    }, [rightSidebarOpen]);
+    }, [rightSidebarOpen, sidePanelForcedHidden]);
 
     return {
-        sidePanelOpen: rightSidebarOpen,
+        /** 实际是否显示右栏（已扣除强制收起的路由）。 */
+        sidePanelOpen: rightSidebarOpen && !sidePanelForcedHidden,
+        /** 当前路由是否强制收起右栏（按钮禁用态 / 悬停提示用）。 */
+        sidePanelForcedHidden,
+        /** 用户记住的开关原值（强制收起的页面里也不会被改写）。 */
+        rightSidebarOpenPreference: rightSidebarOpen,
         toggleSidePanelOpen
     };
 }

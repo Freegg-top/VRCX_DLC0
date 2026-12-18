@@ -113,7 +113,7 @@ static APPLICATION_EXIT_STARTED: AtomicBool = AtomicBool::new(false);
 static TRAY_ICON_DEFAULT_IMAGE: OnceLock<Option<tauri::image::Image<'static>>> = OnceLock::new();
 static TRAY_ICON_NOTIFY_IMAGE: OnceLock<Option<tauri::image::Image<'static>>> = OnceLock::new();
 
-pub(crate) fn tray_icon_image(notify: bool) -> Option<&'static tauri::image::Image<'static>> {
+fn default_tray_icon_image_ref(notify: bool) -> Option<&'static tauri::image::Image<'static>> {
     let cache = if notify {
         &TRAY_ICON_NOTIFY_IMAGE
     } else {
@@ -122,6 +122,105 @@ pub(crate) fn tray_icon_image(notify: bool) -> Option<&'static tauri::image::Ima
     cache
         .get_or_init(|| tauri::image::Image::from_bytes(tray_icon_bytes(notify)).ok())
         .as_ref()
+}
+
+fn default_tray_icon_image(notify: bool) -> Option<tauri::image::Image<'static>> {
+    default_tray_icon_image_ref(notify).cloned()
+}
+
+fn decoded_tray_icon_to_tauri(
+    icon: vrcx_0_host_desktop::app_icon::DecodedIcon,
+) -> tauri::image::Image<'static> {
+    tauri::image::Image::new_owned(icon.rgba, icon.width, icon.height)
+}
+
+fn transparent_tray_icon() -> Option<vrcx_0_host_desktop::app_icon::DecodedIcon> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
+        // SAFETY: GetSystemMetrics has no preconditions and only reads a system-wide metric.
+        let target = unsafe { GetSystemMetrics(SM_CXSMICON) };
+        vrcx_0_host_desktop::app_icon::transparent_tray_icon(target)
+    }
+    #[cfg(not(windows))]
+    {
+        vrcx_0_host_desktop::app_icon::transparent_window_icon()
+    }
+}
+
+fn light_tray_icon(notify: bool) -> Option<vrcx_0_host_desktop::app_icon::DecodedIcon> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
+        // SAFETY: GetSystemMetrics has no preconditions and only reads a system-wide metric.
+        let target = unsafe { GetSystemMetrics(SM_CXSMICON) };
+        vrcx_0_host_desktop::app_icon::light_tray_icon(target, notify)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = notify;
+        vrcx_0_host_desktop::app_icon::light_window_icon()
+    }
+}
+
+/// 按当前应用图标模式取托盘图标：默认模式与浅色模式保持通知/普通两套图
+/// （浅色模式的通知态使用 `tray-notify-*`）；透明/自定义模式通知态与普通态
+/// 共用同一张图（通知状态仍体现在提示文字里）。
+pub(crate) fn tray_icon_image(
+    app_icon: &vrcx_0_host_desktop::app_icon::AppIconRuntime,
+    notify: bool,
+) -> Option<tauri::image::Image<'static>> {
+    use vrcx_0_host_desktop::app_icon::AppIconMode;
+
+    match app_icon.mode() {
+        AppIconMode::Default => default_tray_icon_image(notify),
+        AppIconMode::Transparent => transparent_tray_icon()
+            .map(decoded_tray_icon_to_tauri)
+            .or_else(|| default_tray_icon_image(notify)),
+        AppIconMode::Light => light_tray_icon(notify)
+            .map(decoded_tray_icon_to_tauri)
+            .or_else(|| default_tray_icon_image(notify)),
+        AppIconMode::Custom => app_icon
+            .custom_window_icon()
+            .map(decoded_tray_icon_to_tauri)
+            .or_else(|| default_tray_icon_image(notify)),
+    }
+}
+
+pub(crate) fn apply_tray_icon(
+    app_handle: &AppHandle,
+    app_icon: &vrcx_0_host_desktop::app_icon::AppIconRuntime,
+    notify: bool,
+) -> bool {
+    let Some(tray) = app_handle.tray_by_id("main") else {
+        tracing::warn!("system tray icon is unavailable while applying the app icon");
+        return false;
+    };
+    let Some(icon) = tray_icon_image(app_icon, notify) else {
+        tracing::warn!("failed to decode the tray icon for the selected app icon mode");
+        return false;
+    };
+    match tray.set_icon(Some(icon)) {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::warn!(%error, "failed to update the tray icon");
+            false
+        }
+    }
+}
+
+fn tray_notification_state() -> bool {
+    TRAY_TOOLTIP_STATE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .notify
+}
+
+pub(crate) fn refresh_tray_icon_for_current_state(
+    app_handle: &AppHandle,
+    app_icon: &vrcx_0_host_desktop::app_icon::AppIconRuntime,
+) -> bool {
+    apply_tray_icon(app_handle, app_icon, tray_notification_state())
 }
 
 fn request_application_exit_with(
@@ -229,13 +328,13 @@ static TRAY_TOOLTIP_STATE: Mutex<TrayTooltipState> = Mutex::new(TrayTooltipState
 });
 
 pub(crate) fn set_tray_icon_notification(app_handle: &AppHandle, notify: bool) {
-    if let Some(tray) = app_handle.tray_by_id("main") {
-        if let Some(icon) = tray_icon_image(notify) {
-            let _ = tray.set_icon(Some(tauri::image::Image::new(
-                icon.rgba(),
-                icon.width(),
-                icon.height(),
-            )));
+    use tauri::Manager;
+
+    if let Some(state) = app_handle.try_state::<AppState>() {
+        let _ = apply_tray_icon(app_handle, state.runtime_host().app_icon(), notify);
+    } else if let Some(tray) = app_handle.tray_by_id("main") {
+        if let Some(icon) = default_tray_icon_image(notify) {
+            let _ = tray.set_icon(Some(icon));
         }
     }
     let state = update_tray_tooltip_state(|state| state.notify = notify).0;
@@ -614,7 +713,7 @@ mod tests {
     use std::cell::{Cell, RefCell};
     use std::sync::atomic::AtomicBool;
 
-    use super::{request_application_exit_with, tray_icon_image};
+    use super::{default_tray_icon_image_ref, request_application_exit_with};
 
     #[cfg(windows)]
     #[test]
@@ -649,14 +748,47 @@ mod tests {
 
     #[test]
     fn tray_icon_images_are_decoded_once_and_reused() {
-        let default_first = tray_icon_image(false).unwrap();
-        let default_second = tray_icon_image(false).unwrap();
-        let notify_first = tray_icon_image(true).unwrap();
-        let notify_second = tray_icon_image(true).unwrap();
+        let default_first = default_tray_icon_image_ref(false).unwrap();
+        let default_second = default_tray_icon_image_ref(false).unwrap();
+        let notify_first = default_tray_icon_image_ref(true).unwrap();
+        let notify_second = default_tray_icon_image_ref(true).unwrap();
 
         assert!(std::ptr::eq(default_first, default_second));
         assert!(std::ptr::eq(notify_first, notify_second));
         assert!(!std::ptr::eq(default_first, notify_first));
+    }
+
+    #[test]
+    fn transparent_tray_icon_ignores_notification_state() {
+        let runtime = vrcx_0_host_desktop::app_icon::AppIconRuntime::new(
+            std::env::temp_dir().join("vrcx-0-transparent-tray-test"),
+            vrcx_0_host_desktop::app_icon::AppIconMode::Transparent,
+            None,
+        );
+        let normal = super::tray_icon_image(&runtime, false).unwrap();
+        let notify = super::tray_icon_image(&runtime, true).unwrap();
+        assert_eq!(normal.rgba(), notify.rgba());
+        assert_eq!(
+            (normal.width(), normal.height()),
+            (notify.width(), notify.height())
+        );
+    }
+
+    #[test]
+    fn light_tray_icon_uses_notify_image_when_notification_is_active() {
+        let runtime = vrcx_0_host_desktop::app_icon::AppIconRuntime::new(
+            std::env::temp_dir().join("vrcx-0-light-tray-test"),
+            vrcx_0_host_desktop::app_icon::AppIconMode::Light,
+            None,
+        );
+        let normal = super::tray_icon_image(&runtime, false).unwrap();
+        let notify = super::tray_icon_image(&runtime, true).unwrap();
+        assert_eq!(
+            (normal.width(), normal.height()),
+            (notify.width(), notify.height())
+        );
+        // 浅色图标集里 tray-notify-* 与 tray-* 不同，通知态应切到另一套图。
+        assert_ne!(normal.rgba(), notify.rgba());
     }
 
     #[test]

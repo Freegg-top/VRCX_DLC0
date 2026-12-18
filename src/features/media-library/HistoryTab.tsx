@@ -7,9 +7,9 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
 
 import { EmptyState, LoadingState } from '@/components/layout/PageScaffold';
+import { useLinkParseStore } from '@/features/link-parse/linkParseStore';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
 import type { MediaParseHistoryRow } from '@/platform/tauri/bindings';
 import { copyTextToClipboard } from '@/services/clipboardService';
@@ -38,7 +38,6 @@ import {
     listHistory,
     removeHistory
 } from './mediaTransferRepository';
-import { setParsePrefill } from './parsePrefillStore';
 
 function HistoryRowCard({
     row,
@@ -145,7 +144,6 @@ function HistoryRowCard({
 
 export function HistoryTab() {
     const { t } = useTranslation();
-    const navigate = useNavigate();
     const [rows, setRows] = useState<MediaParseHistoryRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -172,14 +170,10 @@ export function HistoryTab() {
         void load();
     }, [load]);
 
-    const handleReparse = useCallback(
-        (row: MediaParseHistoryRow) => {
-            // 输入经由模块级 store 带过去，解析页挂载时取走并直接解析一次。
-            setParsePrefill(row.input);
-            navigate('/video-live-parse');
-        },
-        [navigate]
-    );
+    const handleReparse = useCallback((row: MediaParseHistoryRow) => {
+        // 打开「解析链接」弹窗并预填原来的输入，弹窗打开时直接解析一次。
+        useLinkParseStore.getState().openDialog(row.input);
+    }, []);
 
     const handleDelete = useCallback(
         async (id: number) => {

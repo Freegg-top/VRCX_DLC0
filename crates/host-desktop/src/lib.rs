@@ -1,3 +1,4 @@
+pub mod app_icon;
 pub mod asset_bundle_cache;
 pub mod auto_launch;
 pub mod background_thread;

@@ -723,6 +723,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "block"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d8c1fef690941d3e7788d328517591fecc684c084084702d6ff1641e993699a"
+
+[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1770,6 +1776,15 @@ dependencies = [
  "libc",
  "libdbus-sys",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "dbus-crossroads"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "64bff0bd181fba667660276c6b7ebdc50cff37ce593e7adf9e734f89c8f444e8"
+dependencies = [
+ "dbus",
 ]
 
 [[package]]
@@ -4550,6 +4565,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "malloc_buf"
+version = "0.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "62bb907fe88d54d8d9ce32a3cceab4218ed2f6b7d35617cafe9adf84e43919cb"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "markup5ever"
 version = "0.40.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5050,6 +5074,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "objc"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "915b1b472bc21c53464d6c8461c9d3af805ba1ef837e1cac254428f4a77177b1"
+dependencies = [
+ "malloc_buf",
 ]
 
 [[package]]
@@ -7839,6 +7872,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "souvlaki"
+version = "0.9.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "edf43785a0649d5247f4f2ce8b59bf243be2ed0c18da01753f149ae3aac4c6e7"
+dependencies = [
+ "base64 0.22.1",
+ "block",
+ "core-graphics 0.25.0",
+ "dbus",
+ "dbus-crossroads",
+ "dispatch",
+ "objc",
+ "thiserror 2.0.21",
+ "windows",
+]
+
+[[package]]
 name = "specta"
 version = "2.0.0-rc.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9590,7 +9640,7 @@ dependencies = [
 
 [[package]]
 name = "vrcx-0"
-version = "2.39.4"
+version = "2.40.0"
 dependencies = [
  "aes",
  "async-trait",
@@ -9614,6 +9664,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "souvlaki",
  "specta",
  "specta-typescript",
  "tauri",
@@ -9866,6 +9917,7 @@ dependencies = [
  "fontdb",
  "futures-util",
  "hex",
+ "ico",
  "image",
  "libc",
  "objc2 0.6.5",
@@ -9953,7 +10005,7 @@ dependencies = [
 
 [[package]]
 name = "vrcx-0-logger"
-version = "2.39.4"
+version = "2.40.0"
 dependencies = [
  "axum",
  "chrono",

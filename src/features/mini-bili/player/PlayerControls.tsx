@@ -266,6 +266,89 @@ export type PlayerControlsProps = {
 /** 控制条里可以弹出的面板。 */
 export type OpenPanel = 'danmaku' | 'download' | null;
 
+/**
+ * 音量滑杆：悬停 / 聚焦时显示，其余时候隐藏且不响应鼠标。
+ *
+ * 鼠标操作由这里自己处理。宽度始终保持不变，滑块的位置才是对的；另外组件库
+ * （Base UI）的滑块在软件里只有键盘能改取值，鼠标按下和拖动都不会生效，所以按下和
+ * 拖动时直接按指针在滑杆上的位置换算音量。
+ */
+function VolumeSlider({
+    volume,
+    onVolumeChange,
+    label
+}: {
+    volume: number;
+    onVolumeChange: (volume: number) => void;
+    label: string;
+}) {
+    const wrapRef = useRef<HTMLDivElement>(null);
+    const draggingRef = useRef(false);
+
+    const apply = (clientX: number) => {
+        const element = wrapRef.current;
+        if (!element) {
+            return;
+        }
+        const rect = element.getBoundingClientRect();
+        if (rect.width <= 0) {
+            return;
+        }
+        const ratio = Math.min(
+            1,
+            Math.max(0, (clientX - rect.left) / rect.width)
+        );
+        onVolumeChange(Math.round(ratio * 100));
+    };
+
+    const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (event.button !== 0) {
+            return;
+        }
+        draggingRef.current = true;
+        try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+            // 指针已经被别的元素接住（例如滑块本身）：事件仍会冒泡到这里，不影响。
+        }
+        apply(event.clientX);
+    };
+
+    const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+        if (draggingRef.current) {
+            apply(event.clientX);
+        }
+    };
+
+    const stop = () => {
+        draggingRef.current = false;
+    };
+
+    return (
+        <div
+            ref={wrapRef}
+            className="pointer-events-none w-24 opacity-0 transition-opacity duration-150 group-hover/volume:pointer-events-auto group-hover/volume:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={stop}
+            onPointerCancel={stop}
+        >
+            <Slider
+                className="w-20 [&_[data-slot=slider-range]]:bg-white [&_[data-slot=slider-thumb]]:border-white [&_[data-slot=slider-track]]:bg-white/30"
+                value={[volume]}
+                min={0}
+                max={100}
+                step={1}
+                onValueChange={(next) =>
+                    onVolumeChange(Array.isArray(next) ? next[0] : next)
+                }
+                aria-label={label}
+                data-testid="bili-player-volume-slider"
+            />
+        </div>
+    );
+}
+
 export function PlayerControls({
     visible,
     playing,
@@ -391,23 +474,11 @@ export function PlayerControls({
                     >
                         <VolumeIcon className="size-4" />
                     </ControlButton>
-                    {/* 悬停 / 聚焦时从喇叭图标右侧展开，和 B 站一致。 */}
-                    <div className="w-0 overflow-hidden opacity-0 transition-[width,opacity] duration-150 group-hover/volume:w-24 group-hover/volume:opacity-100 focus-within:w-24 focus-within:opacity-100">
-                        <Slider
-                            className="w-20 [&_[data-slot=slider-range]]:bg-white [&_[data-slot=slider-thumb]]:border-white [&_[data-slot=slider-track]]:bg-white/30"
-                            value={[volume]}
-                            min={0}
-                            max={100}
-                            step={1}
-                            onValueChange={(next) =>
-                                onVolumeChange(
-                                    Array.isArray(next) ? next[0] : next
-                                )
-                            }
-                            aria-label={t('view.mini_bili.player_volume')}
-                            data-testid="bili-player-volume-slider"
-                        />
-                    </div>
+                    <VolumeSlider
+                        volume={volume}
+                        onVolumeChange={onVolumeChange}
+                        label={t('view.mini_bili.player_volume')}
+                    />
                 </div>
 
                 <div className="flex-1" />

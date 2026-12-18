@@ -107,8 +107,6 @@ describe('navMenuModel defaults', () => {
             'friend-groups',
             'watched-users',
             'cloud-lookup',
-            'video-live-parse',
-            'music-parse',
             'media-library'
         ]);
         // 顶层不再重复放这些 key（净化会按出现顺序去重）。

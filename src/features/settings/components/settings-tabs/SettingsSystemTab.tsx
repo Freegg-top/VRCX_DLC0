@@ -24,6 +24,7 @@ import {
 import { Switch } from '@/ui/shadcn/switch';
 
 import { SETTINGS_DEFAULT_VALUES } from '../../settingsFieldState';
+import { AppIconSetting } from '../AppIconSetting';
 import { GpuAccelerationSetting } from '../GpuAccelerationSetting';
 import { LinuxRenderingSetting } from '../LinuxRenderingSetting';
 import { PrivacyLockSetting } from '../PrivacyLockSetting';
@@ -307,6 +308,15 @@ export function SettingsSystemTabContent({
                         />
                     </Field>
                 ) : null}
+            </SettingsCard>
+            <SettingsCard
+                cardId="system.app-icon"
+                title={t('view.settings.general.application.app_icon_header')}
+                description={t(
+                    'view.settings.general.application.app_icon_description'
+                )}
+            >
+                <AppIconSetting />
             </SettingsCard>
             <SettingsCard
                 cardId="system.vrchat"

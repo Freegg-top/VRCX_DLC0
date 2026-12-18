@@ -21,6 +21,25 @@ use thirdparty_api::netease::{
     user_playlist_request_body, NeteaseAccount, NeteaseApiError, PlaylistSummary, QrLoginStatus,
     SongSummary,
 };
+use thirdparty_api::netease_client::{
+    album_card_from_item, album_info_from_response, album_request_path, artist_albums_request_body,
+    artist_albums_request_path, artist_info_from_response, artist_request_path, clamp_limit,
+    clamp_required_limit, comment_from_item, comments_request_path, cover_data_url,
+    is_allowed_cover_url, item_ids, lyric_lines_from_response, lyric_lines_request_path,
+    missing_track_ids, new_albums_request_body, new_songs_area_id, new_songs_request_body,
+    normalize_area, normalize_cover_url, normalize_playlist_order, normalize_search_kind,
+    ordered_tracks, playlist_card_from_item, playlist_categories_from_response,
+    playlist_info_from_playlist, playlist_track_ids, recommend_playlists_request_body,
+    response_message, search_by_from_response, search_by_request_body, search_suggest_request_path,
+    search_suggestions_from_response, song_detail_batches, song_url_item_usable,
+    song_url_level_candidates, song_url_request_body, song_url_result, top_playlists_request_body,
+    toplist_card_from_item, track_fee_from_detail, tracks_from_values, validate_track_ids,
+    ARTIST_ALBUMS_LIMIT_MAX, COVER_MAX_BYTES, NEW_ALBUMS_LIMIT_MAX, NEW_SONGS_LIMIT_DEFAULT,
+    NEW_SONGS_LIMIT_MAX, PLAYLIST_INFO_MAX_TRACKS, RECOMMEND_PLAYLIST_LIMIT_DEFAULT,
+    RECOMMEND_PLAYLIST_LIMIT_MAX, SEARCH_BY_LIMIT_DEFAULT, SEARCH_BY_LIMIT_MAX,
+    SONG_COMMENTS_LIMIT_DEFAULT, SONG_COMMENTS_LIMIT_MAX, TOP_PLAYLISTS_LIMIT_MAX,
+    TRACK_DETAIL_MAX_IDS,
+};
 use vrcx_0_contracts::external_api::ExternalWebExecuteRequest;
 use vrcx_0_contracts::ConfigWriteEntry;
 
@@ -288,12 +307,20 @@ async fn send_json_with_session(
     parse_json_body(&response)
 }
 
+/// 网易云图床有些地址是不加密的 http，在软件内置网页里加载不出来：统一换成 https。
+fn secure_image_url(url: &str) -> String {
+    match url.strip_prefix("http://") {
+        Some(rest) => format!("https://{rest}"),
+        None => url.to_string(),
+    }
+}
+
 fn session_json(account: &NeteaseAccount) -> Value {
     json!({
         "loggedIn": true,
         "uid": account.uid,
         "nickname": account.nickname.clone(),
-        "avatarUrl": account.avatar_url.clone(),
+        "avatarUrl": secure_image_url(&account.avatar_url),
         "vipType": account.vip_type,
     })
 }
@@ -304,7 +331,7 @@ fn song_json(song: &SongSummary) -> Value {
         "name": &song.name,
         "artists": &song.artists,
         "album": &song.album,
-        "picUrl": &song.pic_url,
+        "picUrl": secure_image_url(&song.pic_url),
         "durationMs": song.duration_ms,
     })
 }
@@ -313,7 +340,7 @@ fn playlist_json(summary: &PlaylistSummary) -> Value {
     json!({
         "id": summary.id,
         "name": &summary.name,
-        "coverImgUrl": &summary.cover_img_url,
+        "coverImgUrl": secure_image_url(&summary.cover_img_url),
         "trackCount": summary.track_count,
         "creatorNickname": &summary.creator_nickname,
         "subscribed": summary.subscribed,
@@ -757,4 +784,1128 @@ pub async fn netease__export_cookie(app_handle: AppHandle) -> Result<String, App
         return Err(not_logged_in("netease account is not logged in"));
     };
     Ok(format!("{NETEASE_SESSION_COOKIE_NAME}={cookie}"))
+}
+
+//------------------------------------------------------------------------------
+// 只读客户端接口（歌曲详情、播放地址、发现、搜索、歌手 / 专辑、评论、歌词、封面）
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__track_detail(
+    app_handle: AppHandle,
+    ids: Vec<i64>,
+) -> Result<Value, AppError> {
+    let ids = validate_track_ids(&ids).map_err(|message| netease_custom_error(message))?;
+    let json = send_json_with_session(
+        &app_handle,
+        "POST",
+        "/api/v3/song/detail",
+        Some(song_detail_request_body(&ids)),
+    )
+    .await?;
+    let classified = classify_value(&json)?;
+    let songs = classified
+        .get("songs")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    Ok(json!({ "tracks": ordered_tracks(&songs, &ids) }))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__song_url(
+    app_handle: AppHandle,
+    id: i64,
+    level: Option<String>,
+) -> Result<Value, AppError> {
+    if id <= 0 {
+        return Err(netease_custom_error("song id is invalid"));
+    }
+    let requested_level = level.unwrap_or_default();
+    let mut last_item: Option<Value> = None;
+    let mut last_message: Option<String> = None;
+    // 请求的音质 → exhigh → standard；拿不到地址时响应里的 code 可能不是 200，
+    // 这里不走 classify，直接按约定分类返回，避免整个命令报错。
+    for candidate in song_url_level_candidates(&requested_level) {
+        let body = song_url_request_body(id, candidate);
+        let json = match send_json_with_session(
+            &app_handle,
+            "POST",
+            "/api/song/enhance/player/url/v1",
+            Some(body),
+        )
+        .await
+        {
+            Ok(json) => json,
+            Err(_) => continue,
+        };
+        if let Some(message) = response_message(&json) {
+            last_message = Some(message);
+        }
+        let Some(item) = json
+            .get("data")
+            .and_then(Value::as_array)
+            .and_then(|entries| entries.first())
+            .cloned()
+        else {
+            continue;
+        };
+        if song_url_item_usable(&item) {
+            return Ok(song_url_result(Some(&item), id, None, None));
+        }
+        if let Some(message) = response_message(&item) {
+            last_message = Some(message);
+        }
+        last_item = Some(item);
+    }
+    // 所有音质都没拿到：用歌曲详情里的 fee 区分 vip / copyright。
+    let mut fallback_fee = last_item
+        .as_ref()
+        .and_then(|item| item.get("fee"))
+        .and_then(Value::as_i64);
+    if fallback_fee.is_none() {
+        if let Ok(detail_json) = send_json_with_session(
+            &app_handle,
+            "POST",
+            "/api/v3/song/detail",
+            Some(song_detail_request_body(&[id])),
+        )
+        .await
+        {
+            fallback_fee = track_fee_from_detail(&detail_json, id);
+        }
+    }
+    Ok(song_url_result(
+        last_item.as_ref(),
+        id,
+        fallback_fee,
+        last_message.as_deref(),
+    ))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__personal_fm(app_handle: AppHandle) -> Result<Value, AppError> {
+    let session = read_stored_session(&app_handle).await?;
+    if session.cookie.is_none() {
+        return Err(not_logged_in("netease account is not logged in"));
+    }
+    let json = send_json_with_session(
+        &app_handle,
+        "POST",
+        "/api/v1/radio/get",
+        Some(String::new()),
+    )
+    .await?;
+    let classified = classify_value(&json)?;
+    let items = classified
+        .get("data")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let ids = item_ids(&items);
+    let tracks = if ids.is_empty() {
+        Vec::new()
+    } else {
+        // 私人 FM 的条目是旧字段形状，按 id 取一次歌曲详情统一成新结构。
+        let detail_ids: Vec<i64> = ids.iter().copied().take(TRACK_DETAIL_MAX_IDS).collect();
+        match send_json_with_session(
+            &app_handle,
+            "POST",
+            "/api/v3/song/detail",
+            Some(song_detail_request_body(&detail_ids)),
+        )
+        .await
+        {
+            Ok(detail_json) => {
+                let songs = classify_value(&detail_json)
+                    .ok()
+                    .and_then(|detail| detail.get("songs"))
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                let ordered = ordered_tracks(&songs, &detail_ids);
+                if ordered.is_empty() {
+                    tracks_from_values(&items)
+                } else {
+                    ordered
+                }
+            }
+            Err(_) => tracks_from_values(&items),
+        }
+    };
+    let remaining = classified
+        .get("remaining")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    Ok(json!({ "tracks": tracks, "remaining": remaining }))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__recommend_playlists(
+    app_handle: AppHandle,
+    limit: Option<u32>,
+) -> Result<Value, AppError> {
+    let limit = clamp_limit(
+        limit,
+        RECOMMEND_PLAYLIST_LIMIT_DEFAULT,
+        RECOMMEND_PLAYLIST_LIMIT_MAX,
+    );
+    let json = send_json_with_session(
+        &app_handle,
+        "POST",
+        "/api/personalized/playlist",
+        Some(recommend_playlists_request_body(limit)),
+    )
+    .await?;
+    let classified = classify_value(&json)?;
+    let playlists: Vec<Value> = classified
+        .get("result")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().map(playlist_card_from_item).collect())
+        .unwrap_or_default();
+    Ok(json!({ "playlists": playlists }))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__new_albums(
+    app_handle: AppHandle,
+    area: Option<String>,
+    offset: u32,
+    limit: u32,
+) -> Result<Value, AppError> {
+    let area = normalize_area(area.as_deref());
+    let limit = clamp_required_limit(limit, NEW_ALBUMS_LIMIT_MAX);
+    let json = send_json_with_session(
+        &app_handle,
+        "POST",
+        "/api/album/new",
+        Some(new_albums_request_body(area, offset, limit)),
+    )
+    .await?;
+    let classified = classify_value(&json)?;
+    let albums: Vec<Value> = classified
+        .get("albums")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().map(album_card_from_item).collect())
+        .unwrap_or_default();
+    let total = classified
+        .get("total")
+        .and_then(Value::as_u64)
+        .unwrap_or(albums.len() as u64);
+    let more = classified
+        .get("more")
+        .and_then(Value::as_bool)
+        .unwrap_or((offset as u64 + albums.len() as u64) < total);
+    Ok(json!({ "albums": albums, "total": total, "more": more }))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__new_songs(
+    app_handle: AppHandle,
+    area: Option<String>,
+    limit: Option<u32>,
+) -> Result<Value, AppError> {
+    let limit = clamp_limit(limit, NEW_SONGS_LIMIT_DEFAULT, NEW_SONGS_LIMIT_MAX) as usize;
+    let area_id = new_songs_area_id(area.as_deref());
+    let json = send_json_with_session(
+        &app_handle,
+        "POST",
+        "/api/v1/discovery/new/songs",
+        Some(new_songs_request_body(area_id, limit as u32)),
+    )
+    .await?;
+    let classified = classify_value(&json)?;
+    let data = classified
+        .get("data")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    // 接口固定返回 100 首，条数按 limit 截断。
+    let tracks = tracks_from_values(&data[..data.len().min(limit)]);
+    Ok(json!({ "tracks": tracks }))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__toplists(app_handle: AppHandle) -> Result<Value, AppError> {
+    let json = send_json_with_session(
+        &app_handle,
+        "POST",
+        "/api/toplist/detail",
+        Some(String::new()),
+    )
+    .await?;
+    let classified = classify_value(&json)?;
+    let lists: Vec<Value> = classified
+        .get("list")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().map(toplist_card_from_item).collect())
+        .unwrap_or_default();
+    Ok(json!({ "lists": lists }))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__playlist_categories(app_handle: AppHandle) -> Result<Value, AppError> {
+    // 实测 /api/playlist/catlist、/api/playlist/list/detail、/api/playlist/hot 都是 404，
+    // 只有 /api/playlist/tags 匿名可用（返回 tags[] 与 categories 映射）。
+    let json = send_json_with_session(&app_handle, "GET", "/api/playlist/tags", None).await?;
+    let classified = classify_value(&json)?;
+    Ok(playlist_categories_from_response(classified))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__top_playlists(
+    app_handle: AppHandle,
+    category: String,
+    order: Option<String>,
+    offset: u32,
+    limit: u32,
+) -> Result<Value, AppError> {
+    let category = category.trim().to_string();
+    let order = normalize_playlist_order(order.as_deref());
+    let limit = clamp_required_limit(limit, TOP_PLAYLISTS_LIMIT_MAX);
+    let json = send_json_with_session(
+        &app_handle,
+        "POST",
+        "/api/playlist/list",
+        Some(top_playlists_request_body(&category, order, offset, limit)),
+    )
+    .await?;
+    let classified = classify_value(&json)?;
+    let playlists: Vec<Value> = classified
+        .get("playlists")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().map(playlist_card_from_item).collect())
+        .unwrap_or_default();
+    let total = classified
+        .get("total")
+        .and_then(Value::as_u64)
+        .unwrap_or(playlists.len() as u64);
+    let more = classified
+        .get("more")
+        .and_then(Value::as_bool)
+        .unwrap_or((offset as u64 + playlists.len() as u64) < total);
+    Ok(json!({ "playlists": playlists, "total": total, "more": more }))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__playlist_info(app_handle: AppHandle, id: i64) -> Result<Value, AppError> {
+    if id <= 0 {
+        return Err(netease_custom_error("playlist id is invalid"));
+    }
+    let json = send_json_with_session(
+        &app_handle,
+        "POST",
+        "/api/v6/playlist/detail",
+        Some(playlist_detail_request_body(id)),
+    )
+    .await?;
+    if json.get("code").and_then(Value::as_i64) == Some(404) {
+        return Err(netease_custom_error("playlist not found"));
+    }
+    let classified = classify_value(&json)?;
+    let playlist = classified
+        .get("playlist")
+        .filter(|value| !value.is_null())
+        .ok_or_else(|| netease_custom_error("playlist not found"))?;
+    let mut info = playlist_info_from_playlist(playlist);
+    if info.get("id").and_then(Value::as_i64) == Some(0) {
+        info["id"] = json!(id);
+    }
+    let track_ids = playlist_track_ids(playlist);
+    // 首批详情最多 500 首：先拿歌单自带的 tracks，不够的按 id 分批补详情。
+    let wanted: Vec<i64> = track_ids
+        .iter()
+        .copied()
+        .take(PLAYLIST_INFO_MAX_TRACKS)
+        .collect();
+    let mut songs: Vec<Value> = playlist
+        .get("tracks")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let missing = missing_track_ids(&songs, &wanted);
+    for batch in song_detail_batches(&missing) {
+        let detail_json = send_json_with_session(
+            &app_handle,
+            "POST",
+            "/api/v3/song/detail",
+            Some(song_detail_request_body(&batch)),
+        )
+        .await?;
+        let detail = classify_value(&detail_json)?;
+        if let Some(entries) = detail.get("songs").and_then(Value::as_array) {
+            songs.extend(entries.iter().cloned());
+        }
+    }
+    info["tracks"] = json!(ordered_tracks(&songs, &wanted));
+    Ok(info)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__search_by(
+    app_handle: AppHandle,
+    kind: String,
+    keyword: String,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> Result<Value, AppError> {
+    let kind = normalize_search_kind(&kind).map_err(|message| netease_custom_error(message))?;
+    let keyword = keyword.trim();
+    if keyword.is_empty() {
+        return Ok(json!({ "items": [], "total": 0, "more": false }));
+    }
+    let limit = clamp_limit(limit, SEARCH_BY_LIMIT_DEFAULT, SEARCH_BY_LIMIT_MAX);
+    let offset = offset.unwrap_or(0);
+    let json = send_json_with_session(
+        &app_handle,
+        "POST",
+        "/api/search/get",
+        Some(search_by_request_body(kind, keyword, limit, offset)),
+    )
+    .await?;
+    let classified = classify_value(&json)?;
+    Ok(search_by_from_response(kind, classified, offset))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__search_suggest(
+    app_handle: AppHandle,
+    keyword: String,
+) -> Result<Value, AppError> {
+    let keyword = keyword.trim();
+    if keyword.is_empty() {
+        return Ok(json!({ "suggestions": [] }));
+    }
+    let path = search_suggest_request_path(keyword);
+    let json = send_json_with_session(&app_handle, "GET", &path, None).await?;
+    let classified = classify_value(&json)?;
+    Ok(json!({
+        "suggestions": search_suggestions_from_response(classified),
+    }))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__artist(app_handle: AppHandle, id: i64) -> Result<Value, AppError> {
+    if id <= 0 {
+        return Err(netease_custom_error("artist id is invalid"));
+    }
+    let path = artist_request_path(id);
+    let json = send_json_with_session(&app_handle, "GET", &path, None).await?;
+    if json.get("code").and_then(Value::as_i64) == Some(404) {
+        return Err(netease_custom_error("artist not found"));
+    }
+    let classified = classify_value(&json)?;
+    artist_info_from_response(classified).ok_or_else(|| netease_custom_error("artist not found"))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__artist_albums(
+    app_handle: AppHandle,
+    id: i64,
+    offset: u32,
+    limit: u32,
+) -> Result<Value, AppError> {
+    if id <= 0 {
+        return Err(netease_custom_error("artist id is invalid"));
+    }
+    let limit = clamp_required_limit(limit, ARTIST_ALBUMS_LIMIT_MAX);
+    let path = artist_albums_request_path(id);
+    let json = send_json_with_session(
+        &app_handle,
+        "POST",
+        &path,
+        Some(artist_albums_request_body(offset, limit)),
+    )
+    .await?;
+    if json.get("code").and_then(Value::as_i64) == Some(404) {
+        return Err(netease_custom_error("artist not found"));
+    }
+    let classified = classify_value(&json)?;
+    let albums: Vec<Value> = classified
+        .get("hotAlbums")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().map(album_card_from_item).collect())
+        .unwrap_or_default();
+    let more = classified
+        .get("more")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    Ok(json!({ "albums": albums, "more": more }))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__album(app_handle: AppHandle, id: i64) -> Result<Value, AppError> {
+    if id <= 0 {
+        return Err(netease_custom_error("album id is invalid"));
+    }
+    let path = album_request_path(id);
+    let json = send_json_with_session(&app_handle, "GET", &path, None).await?;
+    if json.get("code").and_then(Value::as_i64) == Some(404) {
+        return Err(netease_custom_error("album not found"));
+    }
+    let classified = classify_value(&json)?;
+    album_info_from_response(classified).ok_or_else(|| netease_custom_error("album not found"))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__song_comments(
+    app_handle: AppHandle,
+    id: i64,
+    page: u32,
+    limit: Option<u32>,
+) -> Result<Value, AppError> {
+    if id <= 0 {
+        return Err(netease_custom_error("song id is invalid"));
+    }
+    let page = page.max(1);
+    let limit = clamp_limit(limit, SONG_COMMENTS_LIMIT_DEFAULT, SONG_COMMENTS_LIMIT_MAX);
+    let offset = (page - 1).saturating_mul(limit);
+    let path = comments_request_path(id, limit, offset);
+    let json = send_json_with_session(&app_handle, "GET", &path, None).await?;
+    let classified = classify_value(&json)?;
+    let comments: Vec<Value> = classified
+        .get("comments")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().map(comment_from_item).collect())
+        .unwrap_or_default();
+    // 热门评论只有第一页才带。
+    let hot: Vec<Value> = if page == 1 {
+        classified
+            .get("hotComments")
+            .and_then(Value::as_array)
+            .map(|items| items.iter().map(comment_from_item).collect())
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let total = classified.get("total").and_then(Value::as_u64).unwrap_or(0);
+    let more = classified
+        .get("more")
+        .and_then(Value::as_bool)
+        .unwrap_or((offset as u64 + comments.len() as u64) < total);
+    Ok(json!({
+        "total": total,
+        "hot": hot,
+        "comments": comments,
+        "more": more,
+    }))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__lyric_lines(app_handle: AppHandle, id: i64) -> Result<Value, AppError> {
+    if id <= 0 {
+        return Err(netease_custom_error("song id is invalid"));
+    }
+    let path = lyric_lines_request_path(id);
+    let json = send_json_with_session(&app_handle, "GET", &path, None).await?;
+    let classified = classify_value(&json)?;
+    Ok(lyric_lines_from_response(classified))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn netease__cover_data_url(
+    app_handle: AppHandle,
+    url: String,
+) -> Result<String, AppError> {
+    let url = normalize_cover_url(&url).map_err(|message| netease_custom_error(message))?;
+    // 走桌面壳同一套代理配置下载原始字节（不经过内置网页，避免跨域限制）。
+    let proxy_url = app_handle
+        .state::<AppState>()
+        .runtime_host()
+        .web_client()
+        .proxy_url()
+        .map(str::to_string);
+    let client = super::media_transfer::build_download_client(proxy_url.as_deref())?;
+    let response = tokio::time::timeout(
+        NETEASE_REQUEST_TIMEOUT,
+        client
+            .get(&url)
+            .header(reqwest::header::USER_AGENT, NETEASE_USER_AGENT)
+            .header(reqwest::header::ACCEPT, "image/*,*/*;q=0.8")
+            .send(),
+    )
+    .await
+    .map_err(|_| AppError::WebClient("Netease cover request timed out.".into()))?
+    .map_err(|error| AppError::WebClient(error.to_string()))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(netease_custom_error(format!(
+            "cover request failed with HTTP {}",
+            status.as_u16()
+        )));
+    }
+    // 重定向后的最终地址也必须在允许的域名内。
+    if !is_allowed_cover_url(response.url().as_str()) {
+        return Err(netease_custom_error("cover redirect host is not allowed"));
+    }
+    if let Some(length) = response.content_length() {
+        if length > COVER_MAX_BYTES as u64 {
+            return Err(netease_custom_error(format!(
+                "cover image is too large ({length} > {COVER_MAX_BYTES} bytes)"
+            )));
+        }
+    }
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(ToOwned::to_owned);
+    let bytes = tokio::time::timeout(NETEASE_REQUEST_TIMEOUT, response.bytes())
+        .await
+        .map_err(|_| AppError::WebClient("Netease cover response timed out.".into()))?
+        .map_err(|error| AppError::WebClient(error.to_string()))?;
+    cover_data_url(content_type.as_deref(), &bytes).map_err(|message| netease_custom_error(message))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+    use std::time::Duration;
+
+    use super::NETEASE_USER_AGENT;
+    use serde_json::Value;
+    use thirdparty_api::netease_client::{
+        album_card_from_item, album_info_from_response, artist_info_from_response,
+        comment_from_item, lyric_lines_from_response, new_songs_request_body,
+        playlist_card_from_item, playlist_categories_from_response, playlist_info_from_playlist,
+        playlist_track_ids, search_by_from_response, search_by_request_body,
+        search_suggest_request_path, search_suggestions_from_response, song_url_result,
+        toplist_card_from_item, track_from_item, tracks_from_values, SearchKind,
+    };
+
+    /// 只打印字段名与数量，不打印响应正文（真实接口核对用）。
+    fn shape(value: &Value, depth: usize) -> String {
+        match value {
+            Value::Null => "null".to_string(),
+            Value::Bool(_) => "bool".to_string(),
+            Value::Number(_) => "number".to_string(),
+            Value::String(_) => "string".to_string(),
+            Value::Array(items) => {
+                if items.is_empty() {
+                    return "[]".to_string();
+                }
+                if depth >= 2 {
+                    return format!("[{} items]", items.len());
+                }
+                if items.iter().all(Value::is_object) {
+                    let mut keys = BTreeSet::new();
+                    for item in items.iter().take(20) {
+                        if let Some(map) = item.as_object() {
+                            keys.extend(map.keys().cloned());
+                        }
+                    }
+                    format!(
+                        "[{} x {{{}}}]",
+                        items.len(),
+                        keys.into_iter().collect::<Vec<_>>().join(",")
+                    )
+                } else {
+                    format!("[{} x {}]", items.len(), shape(&items[0], depth + 1))
+                }
+            }
+            Value::Object(map) => {
+                if depth >= 2 {
+                    return format!("{{{}}}", map.keys().cloned().collect::<Vec<_>>().join(","));
+                }
+                let entries = map
+                    .iter()
+                    .take(24)
+                    .map(|(key, value)| format!("{key}: {}", shape(value, depth + 1)))
+                    .collect::<Vec<_>>();
+                format!("{{{}}}", entries.join(", "))
+            }
+        }
+    }
+
+    fn test_client() -> reqwest::Client {
+        reqwest::Client::builder()
+            .user_agent(NETEASE_USER_AGENT)
+            .timeout(Duration::from_secs(20))
+            .build()
+            .expect("build test http client")
+    }
+
+    async fn send_json(
+        client: &reqwest::Client,
+        label: &str,
+        method: &str,
+        path: &str,
+        form: Option<&str>,
+    ) -> Value {
+        let mut request = client
+            .request(
+                reqwest::Method::from_bytes(method.as_bytes()).expect("http method"),
+                format!("https://music.163.com{path}"),
+            )
+            .header(reqwest::header::REFERER, "https://music.163.com/")
+            .header(reqwest::header::ORIGIN, "https://music.163.com")
+            .header(reqwest::header::ACCEPT, "application/json, text/plain, */*");
+        if let Some(form) = form {
+            request = request
+                .header(
+                    reqwest::header::CONTENT_TYPE,
+                    "application/x-www-form-urlencoded",
+                )
+                .body(form.to_string());
+        }
+        let response = tokio::time::timeout(Duration::from_secs(20), request.send())
+            .await
+            .unwrap_or_else(|_| panic!("{label}: request timed out"))
+            .unwrap_or_else(|error| panic!("{label}: request failed: {error}"));
+        let status = response.status();
+        let text = response
+            .text()
+            .await
+            .unwrap_or_else(|error| panic!("{label}: read body failed: {error}"));
+        assert!(
+            status.is_success(),
+            "{label}: HTTP {status}: {}",
+            text.chars().take(120).collect::<String>()
+        );
+        let json: Value = serde_json::from_str(&text)
+            .unwrap_or_else(|error| panic!("{label}: invalid JSON: {error}"));
+        println!("{label}: {}", shape(&json, 0));
+        json
+    }
+
+    /// 匿名可用接口的真实返回结构核对：打印字段名 / 数量，并用纯映射函数验证。
+    #[tokio::test]
+    #[ignore = "network: hits anonymous NetEase endpoints"]
+    async fn live_anonymous_endpoints_match_client_mappers() {
+        let client = test_client();
+
+        // 歌曲详情（新字段形状）
+        let json = send_json(
+            &client,
+            "track_detail",
+            "POST",
+            "/api/v3/song/detail",
+            Some(&thirdparty_api::netease::song_detail_request_body(&[
+                3462903358,
+            ])),
+        )
+        .await;
+        let songs = json["songs"].as_array().expect("songs array");
+        assert_eq!(songs.len(), 1);
+        let track = track_from_item(&songs[0]);
+        println!(
+            "track_detail -> id={} name={:?} keys={:?}",
+            track["id"],
+            track["name"],
+            songs[0]
+                .as_object()
+                .map(|map| map.keys().cloned().collect::<Vec<_>>())
+                .unwrap_or_default()
+        );
+        assert_eq!(track["name"], "成全");
+
+        // 播放地址（standard）
+        let json = send_json(
+            &client,
+            "song_url",
+            "POST",
+            "/api/song/enhance/player/url/v1",
+            Some("ids=[3462903358]&level=standard&encodeType=mp3"),
+        )
+        .await;
+        let item = &json["data"][0];
+        let result = song_url_result(Some(item), 3462903358, None, None);
+        println!(
+            "song_url -> reason={} code={} br={} level={:?} type={:?} url_len={}",
+            result["reason"],
+            result["code"],
+            result["br"],
+            result["level"],
+            result["type"],
+            result["url"].as_str().map(str::len).unwrap_or(0)
+        );
+        assert_eq!(result["reason"], "ok");
+        assert!(result["url"].as_str().is_some_and(|url| !url.is_empty()));
+
+        // 推荐歌单
+        let json = send_json(
+            &client,
+            "recommend_playlists",
+            "POST",
+            "/api/personalized/playlist",
+            Some("limit=3"),
+        )
+        .await;
+        let cards: Vec<_> = json["result"]
+            .as_array()
+            .expect("result array")
+            .iter()
+            .map(playlist_card_from_item)
+            .collect();
+        println!(
+            "recommend_playlists -> {} cards, first={:?}",
+            cards.len(),
+            cards.first().map(|card| (
+                &card["id"],
+                &card["name"],
+                &card["cover"],
+                &card["creatorName"]
+            ))
+        );
+        assert_eq!(cards.len(), 3);
+        assert!(cards[0]["id"].as_i64().unwrap() > 0);
+
+        // 新碟上架
+        let json = send_json(
+            &client,
+            "new_albums",
+            "POST",
+            "/api/album/new",
+            Some("area=ALL&offset=0&limit=3&total=true"),
+        )
+        .await;
+        let albums: Vec<_> = json["albums"]
+            .as_array()
+            .expect("albums array")
+            .iter()
+            .map(album_card_from_item)
+            .collect();
+        println!(
+            "new_albums -> total={} albums={} first={:?}",
+            json["total"],
+            albums.len(),
+            albums
+                .first()
+                .map(|album| (&album["name"], &album["artist"], &album["songCount"]))
+        );
+        assert_eq!(albums.len(), 3);
+        assert!(json["total"].as_u64().unwrap_or(0) > 0);
+        assert!(albums[0]["artist"]["name"]
+            .as_str()
+            .is_some_and(|name| !name.is_empty()));
+
+        // 新歌速递（华语）
+        let json = send_json(
+            &client,
+            "new_songs",
+            "POST",
+            "/api/v1/discovery/new/songs",
+            Some(&new_songs_request_body("7", 5)),
+        )
+        .await;
+        let data = json["data"].as_array().expect("data array");
+        let tracks = tracks_from_values(&data[..data.len().min(5)]);
+        println!(
+            "new_songs -> raw={} taken={} first={:?}",
+            data.len(),
+            tracks.len(),
+            tracks
+                .first()
+                .map(|track| (&track["name"], &track["durationMs"], &track["fee"]))
+        );
+        assert_eq!(tracks.len(), 5);
+        assert!(tracks[0]["id"].as_i64().unwrap() > 0);
+        assert!(tracks[0]["durationMs"].as_i64().unwrap() > 0);
+
+        // 排行榜
+        let json = send_json(&client, "toplists", "POST", "/api/toplist/detail", Some("")).await;
+        let lists: Vec<_> = json["list"]
+            .as_array()
+            .expect("list array")
+            .iter()
+            .map(toplist_card_from_item)
+            .collect();
+        println!(
+            "toplists -> {} lists, first={:?}",
+            lists.len(),
+            lists
+                .first()
+                .map(|list| (&list["name"], &list["updateFrequency"]))
+        );
+        assert!(lists.len() > 10);
+        assert!(!lists[0]["name"].as_str().unwrap_or("").is_empty());
+
+        // 歌单分类（/api/playlist/tags）
+        let json = send_json(
+            &client,
+            "playlist_categories",
+            "GET",
+            "/api/playlist/tags",
+            None,
+        )
+        .await;
+        let categories = playlist_categories_from_response(&json);
+        println!(
+            "playlist_categories -> categories={} hot={} hot_sample={:?}",
+            categories["categories"]
+                .as_array()
+                .map(Vec::len)
+                .unwrap_or(0),
+            categories["hot"].as_array().map(Vec::len).unwrap_or(0),
+            categories["hot"]
+                .as_array()
+                .map(|items| items.iter().take(6).collect::<Vec<_>>())
+                .unwrap_or_default()
+        );
+        assert!(!categories["categories"].as_array().unwrap().is_empty());
+        assert!(!categories["hot"].as_array().unwrap().is_empty());
+
+        // 分类歌单（热门）
+        let json = send_json(
+            &client,
+            "top_playlists",
+            "POST",
+            "/api/playlist/list",
+            Some(&thirdparty_api::netease_client::top_playlists_request_body(
+                "摇滚", "hot", 0, 3,
+            )),
+        )
+        .await;
+        let playlists: Vec<_> = json["playlists"]
+            .as_array()
+            .expect("playlists array")
+            .iter()
+            .map(playlist_card_from_item)
+            .collect();
+        println!(
+            "top_playlists -> total={} more={} count={} first={:?}",
+            json["total"],
+            json["more"],
+            playlists.len(),
+            playlists
+                .first()
+                .map(|card| (&card["name"], &card["creatorName"]))
+        );
+        assert_eq!(playlists.len(), 3);
+        assert!(json["total"].as_u64().unwrap_or(0) > 0);
+
+        // 歌单信息
+        let json = send_json(
+            &client,
+            "playlist_info",
+            "POST",
+            "/api/v6/playlist/detail",
+            Some(&thirdparty_api::netease::playlist_detail_request_body(
+                19723756,
+            )),
+        )
+        .await;
+        let playlist = &json["playlist"];
+        let track_ids = playlist_track_ids(playlist);
+        let info = playlist_info_from_playlist(playlist);
+        println!(
+            "playlist_info -> id={} name={:?} trackCount={} trackIds={} tracks_in_response={} shareCount={}",
+            info["id"],
+            info["name"],
+            info["trackCount"],
+            track_ids.len(),
+            playlist["tracks"].as_array().map(Vec::len).unwrap_or(0),
+            info["shareCount"]
+        );
+        assert_eq!(info["id"], 19723756);
+        assert_eq!(track_ids.len(), 100);
+        assert_eq!(playlist["tracks"].as_array().map(Vec::len), Some(100));
+
+        // 搜索（四种类型）
+        for (kind, label) in [
+            (SearchKind::Track, "search_by_track"),
+            (SearchKind::Playlist, "search_by_playlist"),
+            (SearchKind::Artist, "search_by_artist"),
+            (SearchKind::Album, "search_by_album"),
+        ] {
+            let json = send_json(
+                &client,
+                label,
+                "POST",
+                "/api/search/get",
+                Some(&search_by_request_body(kind, "周杰伦", 2, 0)),
+            )
+            .await;
+            let result = search_by_from_response(kind, &json, 0);
+            println!(
+                "{label} -> items={} total={} more={} first_keys={:?}",
+                result["items"].as_array().map(Vec::len).unwrap_or(0),
+                result["total"],
+                result["more"],
+                result["items"]
+                    .as_array()
+                    .and_then(|items| items.first())
+                    .and_then(Value::as_object)
+                    .map(|map| map.keys().cloned().collect::<Vec<_>>())
+                    .unwrap_or_default()
+            );
+            assert_eq!(result["items"].as_array().map(Vec::len), Some(2));
+            assert!(result["total"].as_u64().unwrap_or(0) > 0);
+        }
+
+        // 搜索建议
+        let path = search_suggest_request_path("周杰伦");
+        let json = send_json(&client, "search_suggest", "GET", &path, None).await;
+        let suggestions = search_suggestions_from_response(&json);
+        println!(
+            "search_suggest -> result_keys={:?} suggestions={} sample={:?}",
+            json["result"]
+                .as_object()
+                .map(|map| map.keys().cloned().collect::<Vec<_>>())
+                .unwrap_or_default(),
+            suggestions.len(),
+            suggestions.iter().take(3).collect::<Vec<_>>()
+        );
+        assert!(!suggestions.is_empty());
+        assert!(suggestions.iter().all(|item| !item.is_empty()));
+
+        // 歌手
+        let json = send_json(&client, "artist", "GET", "/api/v1/artist/6452", None).await;
+        let info = artist_info_from_response(&json).expect("artist info");
+        println!(
+            "artist -> id={} name={:?} trackCount={} hotTracks={} alias={:?}",
+            info["id"],
+            info["name"],
+            info["trackCount"],
+            info["hotTracks"].as_array().map(Vec::len).unwrap_or(0),
+            info["alias"]
+        );
+        assert_eq!(info["id"], 6452);
+        assert!(!info["hotTracks"].as_array().unwrap().is_empty());
+
+        // 歌手专辑
+        let json = send_json(
+            &client,
+            "artist_albums",
+            "POST",
+            "/api/artist/albums/6452",
+            Some("offset=0&limit=3"),
+        )
+        .await;
+        let albums: Vec<_> = json["hotAlbums"]
+            .as_array()
+            .expect("hotAlbums array")
+            .iter()
+            .map(album_card_from_item)
+            .collect();
+        println!(
+            "artist_albums -> albums={} more={} first={:?}",
+            albums.len(),
+            json["more"],
+            albums
+                .first()
+                .map(|album| (&album["name"], &album["artist"]))
+        );
+        assert_eq!(albums.len(), 3);
+        assert_eq!(json["more"], true);
+
+        // 专辑
+        let json = send_json(&client, "album", "GET", "/api/v1/album/18905", None).await;
+        let info = album_info_from_response(&json).expect("album info");
+        println!(
+            "album -> id={} name={:?} company={:?} tracks={} first={:?}",
+            info["id"],
+            info["name"],
+            info["company"],
+            info["tracks"].as_array().map(Vec::len).unwrap_or(0),
+            info["tracks"]
+                .as_array()
+                .and_then(|tracks| tracks.first())
+                .map(|track| (&track["name"], &track["durationMs"]))
+        );
+        assert_eq!(info["id"], 18905);
+        assert_eq!(info["tracks"].as_array().map(Vec::len), Some(11));
+
+        // 评论（第一页带热门评论）
+        let json = send_json(
+            &client,
+            "song_comments_page1",
+            "GET",
+            "/api/v1/resource/comments/R_SO_4_186016?limit=2&offset=0",
+            None,
+        )
+        .await;
+        let comments: Vec<_> = json["comments"]
+            .as_array()
+            .expect("comments array")
+            .iter()
+            .map(comment_from_item)
+            .collect();
+        let hot: Vec<_> = json["hotComments"]
+            .as_array()
+            .map(|items| items.iter().map(comment_from_item).collect())
+            .unwrap_or_default();
+        println!(
+            "song_comments -> total={} more={} comments={} hot={} first={:?}",
+            json["total"],
+            json["more"],
+            comments.len(),
+            hot.len(),
+            comments.first().map(|comment| (
+                &comment["id"],
+                &comment["user"]["nickname"],
+                &comment["likedCount"]
+            ))
+        );
+        assert_eq!(comments.len(), 2);
+        assert!(json["total"].as_u64().unwrap_or(0) > 0);
+        assert!(!hot.is_empty());
+
+        // 逐行歌词（含逐字 yrc 的真实歌曲）
+        let json = send_json(
+            &client,
+            "lyric_lines",
+            "GET",
+            "/api/song/lyric?id=1824045033&lv=1&tv=1&yv=1",
+            None,
+        )
+        .await;
+        let lines = lyric_lines_from_response(&json);
+        let lines = lines["lines"].as_array().expect("lines array");
+        let with_words = lines.iter().filter(|line| !line["words"].is_null()).count();
+        println!(
+            "lyric_lines -> top_keys={:?} lines={} with_words={} first={:?}",
+            json.as_object()
+                .map(|map| map.keys().cloned().collect::<Vec<_>>())
+                .unwrap_or_default(),
+            lines.len(),
+            with_words,
+            lines
+                .first()
+                .map(|line| (&line["timeMs"], &line["text"], &line["translation"]))
+        );
+        assert!(!lines.is_empty());
+        assert!(with_words > 0);
+        assert_eq!(lines[0]["timeMs"], 0);
+
+        // 封面（匿名可取，检查 Content-Type 与大小限制）
+        let cover_url = "https://p1.music.126.net/KEyTobXu64eE_5XKe1Wtsw==/109951174306188045.jpg?param=100y100";
+        let response = client.get(cover_url).send().await.expect("cover request");
+        let status = response.status();
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(ToOwned::to_owned);
+        let bytes = response.bytes().await.expect("cover bytes");
+        let data_url =
+            thirdparty_api::netease_client::cover_data_url(content_type.as_deref(), &bytes)
+                .expect("cover data url");
+        println!(
+            "cover -> status={} content_type={:?} bytes={} data_url_len={}",
+            status.as_u16(),
+            content_type,
+            bytes.len(),
+            data_url.len()
+        );
+        assert!(status.is_success());
+        assert!(data_url.starts_with("data:image/"));
+    }
 }

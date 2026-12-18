@@ -20,6 +20,13 @@ pub struct DlcxWatchConnection {
 ///
 /// 实现方负责建连、发送请求头与逐块读取响应体; 不做任何状态映射或重试,
 /// 重试与状态广播由 [`super::DlcxWatchService`] 负责。
+///
+/// `license_key` 必须通过 `Authorization: Bearer` 请求头发送, **不要拼进 `url`**:
+/// 网址里的凭证会被服务器访问日志、代理等原样记录下来。
 pub trait DlcxWatchTransport: Send + Sync {
-    fn connect<'a>(&'a self, url: &'a str) -> BoxFuture<'a, Result<DlcxWatchConnection>>;
+    fn connect<'a>(
+        &'a self,
+        url: &'a str,
+        license_key: &'a str,
+    ) -> BoxFuture<'a, Result<DlcxWatchConnection>>;
 }

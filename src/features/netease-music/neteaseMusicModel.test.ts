@@ -1,53 +1,22 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-    audioExtensionFromUrl,
-    buildDownloadFileName,
     buildNeteaseGenerateBody,
-    chunkSongIds,
-    formatArtists,
-    formatSongDuration,
-    hasMoreSearchResults,
+    buildNeteaseListAddBody,
+    buildNeteaseListCreateBody,
+    buildNeteaseListDeleteBody,
+    buildNeteaseQueueGenerateBody,
+    isCustomListLimitError,
     isQrDeadEnd,
     isSessionExpiredError,
-    mapSongUrlState,
-    mergeLyricLines,
-    NETEASE_SONG_URL_BATCH,
-    neteaseErrorKind,
+    NETEASE_LIST_MAX_TRACKS,
     neteaseErrorMessage,
+    neteaseQueueListName,
     normalizeQrStatus,
     normalizeSession,
-    parseLrc,
-    parseLyricLines
+    toNeteaseListTracks
 } from './neteaseMusicModel';
-
-describe('formatSongDuration', () => {
-    it('formats milliseconds as m:ss and h:mm:ss', () => {
-        expect(formatSongDuration(0)).toBe('0:00');
-        expect(formatSongDuration(65_000)).toBe('1:05');
-        expect(formatSongDuration(3_661_000)).toBe('1:01:01');
-    });
-
-    it('falls back to 0:00 for broken values', () => {
-        expect(formatSongDuration(-1)).toBe('0:00');
-        expect(formatSongDuration(Number.NaN)).toBe('0:00');
-    });
-});
-
-describe('formatArtists', () => {
-    it('joins trimmed names and drops blanks', () => {
-        expect(formatArtists([' 周杰伦 ', '', '温岚'])).toBe('周杰伦 / 温岚');
-        expect(formatArtists([])).toBe('');
-    });
-});
-
-describe('hasMoreSearchResults', () => {
-    it('is true only while the loaded count is below the total', () => {
-        expect(hasMoreSearchResults(30, 100)).toBe(true);
-        expect(hasMoreSearchResults(100, 100)).toBe(false);
-        expect(hasMoreSearchResults(120, 100)).toBe(false);
-    });
-});
+import type { NeteaseQueueItem } from './player/playerTypes';
 
 describe('normalizeSession', () => {
     it('treats uid 0 as no uid and fills missing fields', () => {
@@ -102,43 +71,12 @@ describe('qr status', () => {
     });
 });
 
-describe('mapSongUrlState', () => {
-    it('maps the play url codes', () => {
-        expect(mapSongUrlState({ url: 'https://audio/1.mp3', code: 200 })).toBe(
-            'playable'
-        );
-        expect(mapSongUrlState({ url: '', code: 404 })).toBe('no_copyright');
-        expect(mapSongUrlState({ url: '', code: 104853 })).toBe('vip_only');
-    });
-
-    it('needs both code 200 and a url', () => {
-        expect(mapSongUrlState({ url: '', code: 200 })).toBe('unavailable');
-        expect(mapSongUrlState({ url: 'https://audio/1.mp3', code: 500 })).toBe(
-            'unavailable'
-        );
-        expect(mapSongUrlState(null)).toBe('unavailable');
-    });
-});
-
 describe('netease errors', () => {
     // 命令桥会先套一层 `Tauri command failed: <命令名>`，前缀不一定在开头
     const wrapped = (kind: string, detail: string) =>
         new Error(
             `Tauri command failed: app__netease__search: netease:${kind}: ${detail}`
         );
-
-    it('finds the kind anywhere in the message', () => {
-        expect(neteaseErrorKind(wrapped('not_logged_in', 'x'))).toBe(
-            'not_logged_in'
-        );
-        expect(neteaseErrorKind(wrapped('no_copyright', 'x'))).toBe(
-            'no_copyright'
-        );
-        expect(neteaseErrorKind(wrapped('vip_only', 'x'))).toBe('vip_only');
-        expect(neteaseErrorKind(wrapped('error', 'x'))).toBe('error');
-        expect(neteaseErrorKind(new Error('boom'))).toBe('unknown');
-        expect(neteaseErrorKind('boom')).toBe('unknown');
-    });
 
     it('detects an expired session', () => {
         expect(isSessionExpiredError(wrapped('not_logged_in', 'x'))).toBe(true);
@@ -155,60 +93,6 @@ describe('netease errors', () => {
             )
         ).toBe('');
         expect(neteaseErrorMessage(new Error('network down'))).toBe('');
-    });
-});
-
-describe('parseLrc', () => {
-    it('parses timed lines and ignores metadata tags', () => {
-        const text = [
-            '[ti:晴天]',
-            '[ar:周杰伦]',
-            '[00:12.50]故事的小黄花',
-            '[00:15.00][00:20.00]从出生那年就飘着',
-            '[00:25]吹着前奏望着天空',
-            '没有时间标签的一行',
-            '[00:30.00]'
-        ].join('\n');
-
-        expect(parseLrc(text)).toEqual([
-            { timeMs: 12_500, text: '故事的小黄花' },
-            { timeMs: 15_000, text: '从出生那年就飘着' },
-            { timeMs: 20_000, text: '从出生那年就飘着' },
-            { timeMs: 25_000, text: '吹着前奏望着天空' }
-        ]);
-    });
-
-    it('handles millisecond fractions and sorts by time', () => {
-        expect(parseLrc('[00:02.250]b\n[00:01.5]a')).toEqual([
-            { timeMs: 1500, text: 'a' },
-            { timeMs: 2250, text: 'b' }
-        ]);
-    });
-
-    it('returns nothing for empty text', () => {
-        expect(parseLrc('')).toEqual([]);
-    });
-});
-
-describe('mergeLyricLines', () => {
-    it('aligns the translation by timestamp and keeps translation-only lines', () => {
-        const original = parseLrc('[00:01.00]a\n[00:02.00]b');
-        const translation = parseLrc('[00:02.00]B\n[00:03.00]C');
-
-        expect(mergeLyricLines(original, translation)).toEqual([
-            { timeMs: 1000, original: 'a', translation: null },
-            { timeMs: 2000, original: 'b', translation: 'B' },
-            { timeMs: 3000, original: '', translation: 'C' }
-        ]);
-    });
-
-    it('parses both sides in one call', () => {
-        expect(
-            parseLyricLines({
-                original: '[00:01.00]a',
-                translation: '[00:01.00]A'
-            })
-        ).toEqual([{ timeMs: 1000, original: 'a', translation: 'A' }]);
     });
 });
 
@@ -252,122 +136,194 @@ describe('buildNeteaseGenerateBody', () => {
     });
 });
 
-describe('chunkSongIds', () => {
-    it('splits ids into fixed-size batches without dropping any', () => {
-        const ids = Array.from({ length: 250 }, (_, index) => index + 1);
+/** 队列里的一条记录（只填转换函数关心的字段）。 */
+function queueItem(
+    id: number,
+    overrides: Partial<NeteaseQueueItem> = {},
+    uid = `uid-${id}`
+): NeteaseQueueItem {
+    return {
+        id,
+        name: `歌曲 ${id}`,
+        alias: [],
+        artists: [{ id: id * 10, name: `歌手 ${id}` }],
+        album: { id: id * 100, name: `专辑 ${id}` },
+        cover: `https://img.example/${id}.jpg`,
+        durationMs: 180_000,
+        fee: 0,
+        mvId: 0,
+        pop: 0,
+        ...overrides,
+        uid
+    };
+}
 
-        expect(chunkSongIds(ids, 100)).toEqual([
-            ids.slice(0, 100),
-            ids.slice(100, 200),
-            ids.slice(200)
+describe('toNeteaseListTracks', () => {
+    it('maps queue records onto website list tracks', () => {
+        expect(toNeteaseListTracks([queueItem(7)])).toEqual([
+            {
+                id: '7',
+                name: '歌曲 7',
+                artist: '歌手 7',
+                cover: 'https://img.example/7.jpg',
+                duration: 180,
+                platform: 'netease'
+            }
         ]);
-        expect(chunkSongIds(ids)).toHaveLength(3);
-        expect(NETEASE_SONG_URL_BATCH).toBe(100);
     });
 
-    it('handles empty lists, exact multiples and odd sizes', () => {
-        expect(chunkSongIds([])).toEqual([]);
-        expect(chunkSongIds([1, 2, 3, 4], 2)).toEqual([
-            [1, 2],
-            [3, 4]
+    it('keeps only the first record of a repeated song', () => {
+        const tracks = toNeteaseListTracks([
+            queueItem(1, { name: '第一处' }, 'uid-1'),
+            queueItem(2),
+            // 同一首歌在队列里又出现一次：网站只保留一份，顺序按第一次出现的位置
+            queueItem(1, { name: '第二处' }, 'uid-1-again'),
+            queueItem(1, { name: '第三处' }, 'uid-1-third')
         ]);
-        expect(chunkSongIds([1, 2, 3], 2)).toEqual([[1, 2], [3]]);
+
+        expect(tracks.map((track) => track.id)).toEqual(['1', '2']);
+        expect(tracks[0].name).toBe('第一处');
     });
 
-    it('falls back to the default size for broken sizes', () => {
-        const ids = Array.from({ length: 101 }, (_, index) => index + 1);
+    it('joins several artists the same way the UI does', () => {
+        const [track] = toNeteaseListTracks([
+            queueItem(1, {
+                artists: [
+                    { id: 10, name: '周杰伦' },
+                    { id: 11, name: '' },
+                    { id: 12, name: '温岚' }
+                ]
+            })
+        ]);
 
-        expect(chunkSongIds(ids, 0)).toHaveLength(2);
-        expect(chunkSongIds(ids, -5)).toHaveLength(2);
-        expect(chunkSongIds(ids, Number.NaN)).toHaveLength(2);
+        expect(track.artist).toBe('周杰伦 / 温岚');
+    });
+
+    it('turns milliseconds into whole seconds', () => {
+        const [half, down, none] = toNeteaseListTracks([
+            queueItem(1, { durationMs: 1500 }),
+            queueItem(2, { durationMs: 1499 }),
+            queueItem(3, { durationMs: 0 })
+        ]);
+
+        expect(half.duration).toBe(2);
+        expect(down.duration).toBe(1);
+        expect(none.duration).toBe(0);
+    });
+
+    it('falls back to the alias and drops ids the website cannot use', () => {
+        const tracks = toNeteaseListTracks([
+            queueItem(1, { name: '', alias: ['晴天'] }),
+            queueItem(0),
+            queueItem(-5),
+            queueItem(Number.NaN)
+        ]);
+
+        expect(tracks).toHaveLength(1);
+        expect(tracks[0]).toMatchObject({ id: '1', name: '晴天' });
+    });
+
+    it('never changes the records it was given', () => {
+        const item = queueItem(1);
+        const [track] = toNeteaseListTracks([item]);
+
+        track.name = '改过的名字';
+
+        expect(item.name).toBe('歌曲 1');
     });
 });
 
-describe('audioExtensionFromUrl', () => {
-    it('takes the audio extension from the url path', () => {
-        expect(audioExtensionFromUrl('https://audio.example/1.mp3')).toBe(
-            '.mp3'
+describe('neteaseQueueListName', () => {
+    it('stamps the local date and time', () => {
+        expect(neteaseQueueListName(new Date(2026, 11, 18, 9, 5))).toBe(
+            'VRCX_DLC0 · 当前播放 · 2026-12-18 09:05'
         );
-        expect(audioExtensionFromUrl('https://audio.example/a/b/2.flac')).toBe(
-            '.flac'
+        expect(neteaseQueueListName(new Date(2026, 0, 2, 23, 59))).toBe(
+            'VRCX_DLC0 · 当前播放 · 2026-01-02 23:59'
         );
-        expect(
-            audioExtensionFromUrl('https://audio.example/3.m4a?token=abc#t=1')
-        ).toBe('.m4a');
-        expect(audioExtensionFromUrl('https://audio.example/4.WAV')).toBe(
-            '.wav'
-        );
-        expect(audioExtensionFromUrl('https://audio.example/5.ogg')).toBe(
-            '.ogg'
-        );
-        expect(audioExtensionFromUrl('https://audio.example/6.aac')).toBe(
-            '.aac'
-        );
-    });
-
-    it('defaults to mp3 when the path has no recognisable audio extension', () => {
-        expect(
-            audioExtensionFromUrl(
-                'https://music.example/song/media/outer/url?id=7'
-            )
-        ).toBe('.mp3');
-        expect(audioExtensionFromUrl('https://audio.example/track')).toBe(
-            '.mp3'
-        );
-        expect(audioExtensionFromUrl('https://audio.example/7.mp4')).toBe(
-            '.mp3'
-        );
-        expect(audioExtensionFromUrl('https://audio.example/8.m3u8')).toBe(
-            '.mp3'
-        );
-        expect(audioExtensionFromUrl('https://audio.example/.mp3')).toBe(
-            '.mp3'
-        );
-        expect(audioExtensionFromUrl('')).toBe('.mp3');
-        expect(audioExtensionFromUrl('not a url')).toBe('.mp3');
     });
 });
 
-describe('buildDownloadFileName', () => {
-    const song = { name: '晴天', artists: ['周杰伦', '温岚'] };
+describe('queue list request bodies', () => {
+    const tracks = toNeteaseListTracks([queueItem(1), queueItem(2)]);
 
-    it('builds `<two-digit index>. <name> - <artists>` plus the url extension', () => {
-        // 歌手之间的「/」换成全角斜线：文件名里不能有半角斜线。
+    it('creates, adds, generates and deletes with the shapes the website expects', () => {
+        expect(buildNeteaseListCreateBody('我的列表')).toEqual({
+            op: 'create',
+            name: '我的列表'
+        });
+        expect(buildNeteaseListAddBody(12, tracks)).toEqual({
+            op: 'add',
+            id: 12,
+            tracks
+        });
         expect(
-            buildDownloadFileName(0, song, 'https://audio.example/1.mp3')
-        ).toBe('01. 晴天 - 周杰伦／温岚.mp3');
-        expect(
-            buildDownloadFileName(8, song, 'https://audio.example/9.flac')
-        ).toBe('09. 晴天 - 周杰伦／温岚.flac');
-        expect(
-            buildDownloadFileName(99, song, 'https://audio.example/100.mp3')
-        ).toBe('100. 晴天 - 周杰伦／温岚.mp3');
-        expect(
-            buildDownloadFileName(
-                0,
-                { name: '晴天', artists: ['周杰伦'] },
-                'https://audio.example/1.mp3'
-            )
-        ).toBe('01. 晴天 - 周杰伦.mp3');
+            buildNeteaseQueueGenerateBody({
+                listId: 12,
+                mode: 'lite',
+                quality: 'lossless',
+                order: 'shuffle'
+            })
+        ).toEqual({
+            list_id: 12,
+            mode: 'lite',
+            quality: 'lossless',
+            order: 'shuffle'
+        });
+        expect(buildNeteaseListDeleteBody(12)).toEqual({
+            op: 'delete',
+            id: 12
+        });
     });
 
-    it('strips characters that cannot appear in file names', () => {
+    it('pins video modes to the standard quality', () => {
         expect(
-            buildDownloadFileName(
-                1,
-                { name: 'a/b:c*d?e"f<g>h|i', artists: ['x\\y'] },
-                'https://audio.example/2.mp3'
-            )
-        ).toBe('02. abcdefghi - xy.mp3');
+            buildNeteaseQueueGenerateBody({
+                listId: 3,
+                mode: 'lyric',
+                quality: 'lossless',
+                order: 'list'
+            })
+        ).toEqual({
+            list_id: 3,
+            mode: 'lyric',
+            quality: 'standard',
+            order: 'list'
+        });
     });
 
-    it('keeps the index when the song has no artists', () => {
-        expect(
-            buildDownloadFileName(
-                2,
-                { name: '稻香', artists: [] },
-                'https://audio.example/3'
-            )
-        ).toBe('03. 稻香.mp3');
+    it('copies the tracks so later changes cannot leak into the request', () => {
+        const body = buildNeteaseListAddBody(1, tracks);
+
+        expect(body.tracks).not.toBe(tracks);
+        expect(body.tracks).toEqual(tracks);
+    });
+
+    it('knows the website limit of one list', () => {
+        expect(NETEASE_LIST_MAX_TRACKS).toBe(300);
+    });
+});
+
+describe('isCustomListLimitError', () => {
+    function apiError(message: string) {
+        const error = new Error(message);
+        error.name = 'FreeggApiError';
+        (error as { status?: number }).status = 400;
+        return error;
+    }
+
+    it('recognizes the full-lists reply of the website', () => {
+        expect(isCustomListLimitError(apiError('自选歌单最多 20 个'))).toBe(
+            true
+        );
+    });
+
+    it('ignores every other failure', () => {
+        expect(isCustomListLimitError(apiError('请先绑定网易云账号'))).toBe(
+            false
+        );
+        expect(isCustomListLimitError(new Error('自选歌单最多 20 个'))).toBe(
+            false
+        );
     });
 });

@@ -86,26 +86,6 @@ export const protectedRoutes: AppRouteDefinition[] = [
         )
     },
     {
-        // freegg 网站的视频/直播解析（原生界面，数据来自网站接口）。
-        path: '/video-live-parse',
-        titleKey: 'view.freegg_parse.video_title',
-        descriptionKey: 'view.freegg_parse.video_description',
-        element: lazyRouteElement(
-            () => import('@/features/freegg-parse/VideoLiveParsePage'),
-            'VideoLiveParsePage'
-        )
-    },
-    {
-        // freegg 网站的歌单/单曲解析（原生界面，需要登录网站账号）。
-        path: '/music-parse',
-        titleKey: 'view.freegg_parse.music_title',
-        descriptionKey: 'view.freegg_parse.music_description',
-        element: lazyRouteElement(
-            () => import('@/features/freegg-parse/MusicParsePage'),
-            'MusicParsePage'
-        )
-    },
-    {
         // 下载管理：解析历史、下载进度与本机链接服务。
         path: '/media-library',
         titleKey: 'view.media_library.title',

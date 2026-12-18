@@ -75,7 +75,7 @@ export type PlayerListSourceRow = PlayerListRecord &
 export type PlayerListContext = Partial<CurrentInstanceRosterContext>;
 
 export type PlayerListRow = PlayerListSourceRow & {
-    /** 房内共同好友/共同群组角标数据（仅非好友玩家；开关关闭时为 null）。 */
+    /** 房内共同好友/共同群组角标数据（除自己外的所有玩家，好友也显示；开关关闭时为 null）。 */
     mutualBadges?: RoomMutualBadge | null;
     displayName: string;
     userId: string;

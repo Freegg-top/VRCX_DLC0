@@ -2969,6 +2969,104 @@ export const commands = {
     neteaseLyric: (id: number) =>
         __TAURI_INVOKE<JsonValue>('netease__lyric', { id }),
     neteaseExportCookie: () => __TAURI_INVOKE<string>('netease__export_cookie'),
+    neteaseTrackDetail: (ids: number[]) =>
+        __TAURI_INVOKE<JsonValue>('netease__track_detail', { ids }),
+    neteaseSongUrl: (id: number, level: string | null) =>
+        __TAURI_INVOKE<JsonValue>('netease__song_url', { id, level }),
+    neteasePersonalFm: () => __TAURI_INVOKE<JsonValue>('netease__personal_fm'),
+    neteaseRecommendPlaylists: (limit: number | null) =>
+        __TAURI_INVOKE<JsonValue>('netease__recommend_playlists', { limit }),
+    neteaseNewAlbums: (area: string | null, offset: number, limit: number) =>
+        __TAURI_INVOKE<JsonValue>('netease__new_albums', {
+            area,
+            offset,
+            limit
+        }),
+    neteaseNewSongs: (area: string | null, limit: number | null) =>
+        __TAURI_INVOKE<JsonValue>('netease__new_songs', { area, limit }),
+    neteaseToplists: () => __TAURI_INVOKE<JsonValue>('netease__toplists'),
+    neteasePlaylistCategories: () =>
+        __TAURI_INVOKE<JsonValue>('netease__playlist_categories'),
+    neteaseTopPlaylists: (
+        category: string,
+        order: string | null,
+        offset: number,
+        limit: number
+    ) =>
+        __TAURI_INVOKE<JsonValue>('netease__top_playlists', {
+            category,
+            order,
+            offset,
+            limit
+        }),
+    neteasePlaylistInfo: (id: number) =>
+        __TAURI_INVOKE<JsonValue>('netease__playlist_info', { id }),
+    neteaseSearchBy: (
+        kind: string,
+        keyword: string,
+        limit: number | null,
+        offset: number | null
+    ) =>
+        __TAURI_INVOKE<JsonValue>('netease__search_by', {
+            kind,
+            keyword,
+            limit,
+            offset
+        }),
+    neteaseSearchSuggest: (keyword: string) =>
+        __TAURI_INVOKE<JsonValue>('netease__search_suggest', { keyword }),
+    neteaseArtist: (id: number) =>
+        __TAURI_INVOKE<JsonValue>('netease__artist', { id }),
+    neteaseArtistAlbums: (id: number, offset: number, limit: number) =>
+        __TAURI_INVOKE<JsonValue>('netease__artist_albums', {
+            id,
+            offset,
+            limit
+        }),
+    neteaseAlbum: (id: number) =>
+        __TAURI_INVOKE<JsonValue>('netease__album', { id }),
+    neteaseSongComments: (id: number, page: number, limit: number | null) =>
+        __TAURI_INVOKE<JsonValue>('netease__song_comments', {
+            id,
+            page,
+            limit
+        }),
+    neteaseLyricLines: (id: number) =>
+        __TAURI_INVOKE<JsonValue>('netease__lyric_lines', { id }),
+    neteaseCoverDataUrl: (url: string) =>
+        __TAURI_INVOKE<string>('netease__cover_data_url', { url }),
+    /**
+     *  设置系统媒体控制里的标题 / 歌手 / 专辑 / 封面 / 时长 / 播放状态。
+     *
+     *  第一次调用时在主线程创建系统媒体控制对象并开始接收媒体键。
+     */
+    appMediaSessionUpdate: (
+        title: string,
+        artist: string | null,
+        album: string | null,
+        coverUrl: string | null,
+        durationMs: number | null,
+        positionMs: number | null,
+        playing: boolean
+    ) =>
+        __TAURI_INVOKE<null>('app__media_session_update', {
+            title,
+            artist,
+            album,
+            coverUrl,
+            durationMs,
+            positionMs,
+            playing
+        }),
+    /**  只更新播放状态与进度（界面每隔几秒以及播放 / 暂停时调用）。 */
+    appMediaSessionPlayback: (playing: boolean, positionMs: number | null) =>
+        __TAURI_INVOKE<null>('app__media_session_playback', {
+            playing,
+            positionMs
+        }),
+    /**  清除系统里的播放项并停止接收媒体键，直到下一次 `app__media_session_update`。 */
+    appMediaSessionClear: () =>
+        __TAURI_INVOKE<null>('app__media_session_clear'),
     mediaDownloadStart: (input: MediaDownloadStartInput) =>
         __TAURI_INVOKE<MediaDownloadJob>('media__download_start', { input }),
     mediaDownloadPause: (id: string) =>
@@ -3145,6 +3243,11 @@ export const commands = {
         __TAURI_INVOKE<null>('app__language_changed', { language }),
     appSetTrayIconNotification: (notify: boolean | null) =>
         __TAURI_INVOKE<void>('app__set_tray_icon_notification', { notify }),
+    appAppIconGet: () => __TAURI_INVOKE<AppIconState>('app__app_icon_get'),
+    appAppIconSet: (mode: AppIconMode) =>
+        __TAURI_INVOKE<AppIconState>('app__app_icon_set', { mode }),
+    appAppIconPickCustom: (path: string | null) =>
+        __TAURI_INVOKE<AppIconState>('app__app_icon_pick_custom', { path }),
     appSetTaskbarOverlayNotification: (notify: boolean | null) =>
         __TAURI_INVOKE<void>('app__set_taskbar_overlay_notification', {
             notify
@@ -4612,6 +4715,25 @@ export type AppErrorPayload = {
     port?: number | null;
     feedLoggerCode?: FeedLoggerErrorCode | null;
 };
+
+export type AppIconMode = 'default' | 'transparent' | 'light' | 'custom';
+
+export type AppIconState = {
+    mode: AppIconMode;
+    /**  自定义模式下用户选择的原始图片路径；其它模式为 None */
+    customSourcePath: string | null;
+    /**  自定义图标的预览图（最长边 128 的 PNG data URL，`data:image/png;base64,...`）；没有自定义图标时为 None */
+    customPreviewDataUrl: string | null;
+    /**  本次应用图标时成功更新了图标的桌面 / 开始菜单快捷方式数量 */
+    shortcutCount: number;
+    /**  应用图标时遇到的不影响主流程的问题；没有则 None */
+    warning: AppIconWarning | null;
+};
+
+export type AppIconWarning =
+    | 'shortcut-update-failed'
+    | 'window-icon-failed'
+    | 'tray-icon-failed';
 
 export type AppLauncherEntry = {
     id: string;
@@ -9906,7 +10028,10 @@ export type RoomMutualCountsEntry = {
 };
 
 export type RoomMutualCountsInput = {
-    /**  当前房内需要查询的目标玩家（不含自己/好友由前端过滤）。 */
+    /**
+     *  当前房内需要查询的目标玩家（前端只排除自己；好友同样查询，对齐老版
+     *  VRCX-DLC 的房内玩家共同好友角标）。
+     */
     userIds: string[];
 };
 

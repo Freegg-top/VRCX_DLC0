@@ -1,6 +1,8 @@
-use std::sync::{Arc, Mutex};
+use std::collections::{hash_map::Entry, HashMap, HashSet};
+use std::sync::{Arc, Mutex, Weak};
 
 use vrcx_0_application::auth::AuthCredentialStore;
+use vrcx_0_application::social::{RoomMutualCountsAuthScopeObserver, RoomMutualCountsRuntime};
 use vrcx_0_application_activity::notification::{
     extract_file_version, fallback_file_version, reload_activity_router,
     CachedNotificationUserImageResolver, NotificationDoNotDisturbSlot, NotificationRemoteFuture,
@@ -82,6 +84,15 @@ pub struct DesktopRuntimeServices {
     now_playing: NowPlayingStore,
     chatbox: Arc<ChatboxRuntime>,
     heart_rate: Arc<HeartRateRuntime>,
+    /// 房内玩家共同好友/共同群组计数：好友变动（好友投影 / 删好友 / 接受好友）
+    /// 与登出 / 切换账号（auth scope 观察者）时清空。
+    room_mutual_counts: RoomMutualCountsRuntime,
+    /// `RuntimeAuthScope::add_observer` 只保留弱引用，这里持有强引用。
+    _room_mutual_counts_auth_observer: Arc<RoomMutualCountsAuthScopeObserver>,
+    /// 主通道各账号最近一次观察到的好友 id 集合：集合变化即好友新增 / 删除。
+    known_friend_ids_by_owner: Mutex<HashMap<String, HashSet<String>>>,
+    /// 主通道实时运行时（弱引用）：好友投影回调里读取当前好友集合。
+    realtime_runtime: Mutex<Weak<RealtimeHostRuntime>>,
 }
 
 impl DesktopRuntimeServices {
@@ -130,6 +141,12 @@ impl DesktopRuntimeServices {
         deps.notification_projection_observers
             .add(notification_indicator.clone());
         deps.auth_scope.add_observer(notification_indicator.clone());
+        let room_mutual_counts = RoomMutualCountsRuntime::new();
+        let room_mutual_counts_auth_observer = Arc::new(RoomMutualCountsAuthScopeObserver::new(
+            room_mutual_counts.clone(),
+        ));
+        deps.auth_scope
+            .add_observer(room_mutual_counts_auth_observer.clone());
         let notification_sink: Arc<dyn ActivitySink> =
             Arc::new(NotificationDispatcher::new(NotificationDispatcherDeps {
                 auth_scope: deps.auth_scope.clone(),
@@ -180,7 +197,16 @@ impl DesktopRuntimeServices {
             now_playing: NowPlayingStore::default(),
             chatbox,
             heart_rate,
+            room_mutual_counts,
+            _room_mutual_counts_auth_observer: room_mutual_counts_auth_observer,
+            known_friend_ids_by_owner: Mutex::new(HashMap::new()),
+            realtime_runtime: Mutex::new(Weak::new()),
         })
+    }
+
+    /// 房内玩家共同好友计数运行时（与好友投影 / auth scope 观察者共享同一实例）。
+    pub fn room_mutual_counts(&self) -> RoomMutualCountsRuntime {
+        self.room_mutual_counts.clone()
     }
 
     pub fn reload_overlay_activity_filters(&self) {
@@ -205,6 +231,13 @@ impl DesktopRuntimeServices {
 
     pub fn attach_realtime_runtime(&self, realtime_runtime: &Arc<RealtimeHostRuntime>) {
         self.notification_policy.attach_realtime(realtime_runtime);
+        match self.realtime_runtime.lock() {
+            Ok(mut slot) => *slot = Arc::downgrade(realtime_runtime),
+            Err(error) => tracing::warn!(
+                error = %error,
+                "failed to retain realtime runtime for room mutual counts"
+            ),
+        }
         let resolver: Arc<dyn CachedNotificationUserImageResolver> = Arc::new(
             vrcx_0_outbound_adapters::RealtimeNotificationUserImageResolver::new(realtime_runtime),
         );
@@ -305,6 +338,82 @@ impl DesktopRuntimeServices {
             });
         }
     }
+
+    /// 好友投影带名册变更（新增 / 删除）时清空房内共同好友计数缓存。
+    ///
+    /// 用实时运行时当前好友集合作差集判断：好友新增、删除、基线重建都能识别；
+    /// 仅在场状态 / 档案变化的好友投影不会误清缓存。只检查活跃账号名册（主通道
+    /// 只服务活跃账号；其他账号的名册走独立事件流，切到该账号时 auth scope
+    /// 观察者会整张清空缓存）。
+    fn invalidate_room_mutual_counts_on_friend_roster_change(&self, projection: &FriendProjection) {
+        if projection.patches.is_empty() && projection.removals.is_empty() {
+            return;
+        }
+        let owner_user_id = projection.owner_user_id.trim();
+        let active_user_id = self.auth_scope.snapshot().current_user_id;
+        if owner_user_id != active_user_id.trim() {
+            return;
+        }
+        // 先取实时好友集合再锁观察者状态，避免嵌套锁。
+        let realtime_runtime = match self.realtime_runtime.lock() {
+            Ok(slot) => slot.upgrade(),
+            Err(error) => {
+                tracing::warn!(
+                    error = %error,
+                    "failed to read realtime runtime for room mutual counts"
+                );
+                return;
+            }
+        };
+        let Some(realtime_runtime) = realtime_runtime else {
+            return;
+        };
+        let current_friend_ids = realtime_runtime.friend_user_ids_snapshot();
+        let roster_changed = match self.known_friend_ids_by_owner.lock() {
+            Ok(mut known) => record_friend_roster_and_detect_change(
+                &mut known,
+                owner_user_id,
+                current_friend_ids.as_ref(),
+            ),
+            Err(error) => {
+                tracing::warn!(
+                    error = %error,
+                    "room mutual counts friend roster lock failed"
+                );
+                false
+            }
+        };
+        if roster_changed {
+            self.room_mutual_counts.invalidate_all();
+        }
+    }
+}
+
+/// 记录某账号最近一次看到的好友 id 集合；与上次不同返回 true。
+///
+/// 首次看到该账号（`Vacant`）同样返回 true：初始好友名单为空时基线投影
+/// 没有 patches/removals、不会给该账号留下空集合基线，之后第一次新增若
+/// 被当成「首次建立基线」就会漏清；登录 / 切账号时缓存已由 auth scope
+/// 观察者清空，这里多清一次没有代价，却能保证任何真实的好友名单变化不漏。
+fn record_friend_roster_and_detect_change(
+    known: &mut HashMap<String, HashSet<String>>,
+    owner_user_id: &str,
+    current_friend_ids: &HashSet<String>,
+) -> bool {
+    match known.entry(owner_user_id.to_string()) {
+        Entry::Occupied(mut entry) => {
+            if entry.get() == current_friend_ids {
+                false
+            } else {
+                entry.insert(current_friend_ids.clone());
+                true
+            }
+        }
+        Entry::Vacant(entry) => {
+            entry.insert(current_friend_ids.clone());
+            true
+        }
+    }
 }
 
 impl GameLogSideEffectObserver for DesktopRuntimeServices {
@@ -316,6 +425,7 @@ impl GameLogSideEffectObserver for DesktopRuntimeServices {
 impl FriendProjectionObserver for DesktopRuntimeServices {
     fn on_friend_projection(&self, projection: &FriendProjection) {
         self.prefetch_online_friend_avatars(projection);
+        self.invalidate_room_mutual_counts_on_friend_roster_change(projection);
     }
 }
 

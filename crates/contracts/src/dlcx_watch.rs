@@ -66,21 +66,28 @@ crate::runtime_event_payload!(DlcxWatchChunkPayload, "dlcx-watch-chunk");
 pub enum DlcxWatchUrlError {
     #[error("DLCX watch requires a base URL.")]
     MissingBaseUrl,
+    #[error("DLCX watch requires a license key.")]
+    MissingLicenseKey,
     #[error("DLCX watch base URL must use https.")]
     InsecureScheme,
     #[error("invalid DLCX watch base URL: {0}")]
     InvalidUrl(String),
 }
 
-/// 构造 `{base_url 去尾部斜杠}/v1/watch?license={license_key}`。
+/// 构造 `{base_url 去尾部斜杠}/v1/watch`。
 ///
 /// - 只接受 https, 拒绝空地址 / 无 host / 带账号密码的地址
-/// - base_url 自带的 query 与 fragment 会被丢弃 (与旧版字符串拼接语义一致)
-/// - license 交给 `Url::query_pairs_mut` 做百分号编码, 不额外加 Authorization 头
+/// - base_url 自带的 query 与 fragment 会被丢弃
+/// - **凭证不放在网址里**：由 HTTP 出口通过 `Authorization: Bearer` 请求头携带。
+///   网址里的凭证会被服务器访问日志、代理等原样记录；服务端同时兼容
+///   `?license=` 查询参数（旧版本客户端仍在使用）。空的凭证在这里直接拒绝。
 pub fn dlcx_watch_url(base_url: &str, license_key: &str) -> Result<String, DlcxWatchUrlError> {
     let base_url = base_url.trim();
     if base_url.is_empty() {
         return Err(DlcxWatchUrlError::MissingBaseUrl);
+    }
+    if license_key.trim().is_empty() {
+        return Err(DlcxWatchUrlError::MissingLicenseKey);
     }
     let mut url = Url::parse(base_url.trim_end_matches('/'))
         .map_err(|error| DlcxWatchUrlError::InvalidUrl(error.to_string()))?;
@@ -99,33 +106,34 @@ pub fn dlcx_watch_url(base_url: &str, license_key: &str) -> Result<String, DlcxW
     url.set_fragment(None);
     let path = format!("{}/v1/watch", url.path().trim_end_matches('/'));
     url.set_path(&path);
-    url.query_pairs_mut()
-        .append_pair("license", license_key.trim());
+    // 凭证走请求头，不进网址（见函数说明）。
     Ok(url.to_string())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{dlcx_watch_url, DlcxWatchChunkPayload, DlcxWatchState, DlcxWatchStatePayload};
+    use super::{
+        dlcx_watch_url, DlcxWatchChunkPayload, DlcxWatchState, DlcxWatchStatePayload,
+        DlcxWatchUrlError,
+    };
     use crate::RuntimeEventPayload;
 
     #[test]
-    fn url_appends_watch_path_and_percent_encodes_the_license() {
-        assert_eq!(
-            dlcx_watch_url("https://dlcx.example.com", "lic key/+").unwrap(),
-            "https://dlcx.example.com/v1/watch?license=lic+key%2F%2B"
-        );
+    fn url_appends_watch_path_without_the_license() {
+        // 凭证走请求头，网址里不能出现 license。
+        let url = dlcx_watch_url("https://dlcx.example.com", "lic key/+").unwrap();
+        assert_eq!(url, "https://dlcx.example.com/v1/watch");
     }
 
     #[test]
     fn url_trims_trailing_slashes_and_keeps_a_base_path_prefix() {
         assert_eq!(
             dlcx_watch_url("  https://dlcx.example.com/api///  ", "lic").unwrap(),
-            "https://dlcx.example.com/api/v1/watch?license=lic"
+            "https://dlcx.example.com/api/v1/watch"
         );
         assert_eq!(
             dlcx_watch_url("https://dlcx.example.com/", "lic").unwrap(),
-            "https://dlcx.example.com/v1/watch?license=lic"
+            "https://dlcx.example.com/v1/watch"
         );
     }
 
@@ -133,7 +141,7 @@ mod tests {
     fn url_drops_base_query_and_fragment() {
         assert_eq!(
             dlcx_watch_url("https://dlcx.example.com/base?token=x#frag", "lic").unwrap(),
-            "https://dlcx.example.com/base/v1/watch?license=lic"
+            "https://dlcx.example.com/base/v1/watch"
         );
     }
 
@@ -144,6 +152,14 @@ mod tests {
         assert!(dlcx_watch_url("http://dlcx.example.com", "lic").is_err());
         assert!(dlcx_watch_url("dlcx.example.com", "lic").is_err());
         assert!(dlcx_watch_url("https://user:pass@dlcx.example.com", "lic").is_err());
+    }
+
+    #[test]
+    fn url_rejects_an_empty_license() {
+        assert_eq!(
+            dlcx_watch_url("https://dlcx.example.com", "   "),
+            Err(DlcxWatchUrlError::MissingLicenseKey)
+        );
     }
 
     #[test]

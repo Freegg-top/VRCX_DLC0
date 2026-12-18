@@ -54,6 +54,7 @@ pub(crate) fn build_remote_runtimes(
     runtime: &RuntimeHostState,
     host_file_access: &HostFileAccess,
     telemetry: &TelemetryRuntime,
+    room_mutual_counts: vrcx_0_application::social::RoomMutualCountsRuntime,
 ) -> RemoteRuntimes {
     let context = runtime.desktop_assembly();
     // 动作身份：按账号缓存隔离客户端（saved cookies），供社交动作、实例自助邀请等复用。
@@ -138,6 +139,7 @@ pub(crate) fn build_remote_runtimes(
         moderation_sync: context.moderation_sync().clone(),
         authenticated: runtime.authenticated_runtime().clone(),
         acting: Arc::clone(&acting),
+        room_mutual_counts,
     };
     let media_upload_adapter = Arc::new(LocalMediaUploadAdapter::new(Arc::clone(
         runtime.web_client(),

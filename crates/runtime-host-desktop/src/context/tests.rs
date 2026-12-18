@@ -100,3 +100,72 @@ fn game_log_side_effect_observer_merges_and_resets_now_playing() {
         &NowPlayingSnapshot::default()
     );
 }
+
+#[test]
+fn friend_roster_change_detection_flags_first_seen_and_membership_changes() {
+    let mut known: HashMap<String, HashSet<String>> = HashMap::new();
+    let baseline: HashSet<String> = ["usr_f1", "usr_f2"]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    // 首次看到该账号（含登录后的首个名册）也触发清空：多清一次无代价，
+    // 避免空初始名单之后第一次新增被当成「首次基线」漏掉。
+    assert!(record_friend_roster_and_detect_change(
+        &mut known, "usr_self", &baseline
+    ));
+    // 集合不变（仅在场 / 档案变化的好友投影）不触发
+    assert!(!record_friend_roster_and_detect_change(
+        &mut known, "usr_self", &baseline
+    ));
+
+    let added: HashSet<String> = ["usr_f1", "usr_f2", "usr_f3"]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    assert!(record_friend_roster_and_detect_change(
+        &mut known, "usr_self", &added
+    ));
+    assert!(!record_friend_roster_and_detect_change(
+        &mut known, "usr_self", &added
+    ));
+
+    let removed: HashSet<String> = ["usr_f1", "usr_f3"]
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    assert!(record_friend_roster_and_detect_change(
+        &mut known, "usr_self", &removed
+    ));
+
+    // 空初始名单：首次空集合建立记录，之后第一次出现非空集合必须判定为变化
+    let empty: HashSet<String> = HashSet::new();
+    assert!(record_friend_roster_and_detect_change(
+        &mut known,
+        "usr_empty",
+        &empty
+    ));
+    assert!(!record_friend_roster_and_detect_change(
+        &mut known,
+        "usr_empty",
+        &empty
+    ));
+    let first_friend: HashSet<String> = ["usr_f1"].into_iter().map(str::to_string).collect();
+    assert!(record_friend_roster_and_detect_change(
+        &mut known,
+        "usr_empty",
+        &first_friend
+    ));
+
+    // 不同账号的基线相互独立
+    let other: HashSet<String> = ["usr_x"].into_iter().map(str::to_string).collect();
+    assert!(record_friend_roster_and_detect_change(
+        &mut known,
+        "usr_other",
+        &other
+    ));
+    assert!(!record_friend_roster_and_detect_change(
+        &mut known,
+        "usr_other",
+        &other
+    ));
+}

@@ -48,6 +48,9 @@ pub struct AppState {
     auth_failure_notification: Mutex<Option<AuthFailureNotificationRecord>>,
     /// 每个直播间最多一条弹幕后台连接（房间号 -> 取消令牌 + 任务句柄）。
     bili_live_danmaku: Mutex<HashMap<i64, BiliLiveDanmakuTask>>,
+    /// 系统媒体控制（媒体键 / 系统播放浮窗）：控制对象与事件回调注册状态。
+    #[cfg(not(target_os = "android"))]
+    media_session: crate::media_session::MediaSessionState,
 }
 
 pub(crate) struct BiliLiveDanmakuTask {
@@ -94,6 +97,11 @@ impl AppState {
         &self.bili_live_danmaku
     }
 
+    #[cfg(not(target_os = "android"))]
+    pub(crate) fn media_session(&self) -> &crate::media_session::MediaSessionState {
+        &self.media_session
+    }
+
     pub fn new(
         app_data_dir: AppDataDirResolution,
         database_maintenance_cache_dir: Option<std::path::PathBuf>,
@@ -129,6 +137,8 @@ impl AppState {
             main_window_rebuild_in_progress: AtomicBool::new(false),
             auth_failure_notification: Mutex::new(None),
             bili_live_danmaku: Mutex::new(HashMap::new()),
+            #[cfg(not(target_os = "android"))]
+            media_session: crate::media_session::MediaSessionState::new(),
         })
     }
 

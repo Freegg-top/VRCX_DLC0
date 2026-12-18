@@ -104,14 +104,26 @@ function delay(ms: number): Promise<void> {
     });
 }
 
+/** 单次请求的额外选项。 */
+export type FreeggRequestOptions = {
+    /**
+     * 网关超时（52x）时是否自动重试，默认重试。
+     *
+     * 不幂等的操作要关掉：网关超时时源站可能已经执行成功，自动重试会再执行一遍，
+     * 而前端拿不到第一次的结果（例如新建自选歌单后拿不到它的 id）。
+     */
+    retry?: boolean;
+};
+
 async function requestJson<T>(
     method: 'GET' | 'POST',
     path: string,
     body: unknown,
-    auth: boolean
+    auth: boolean,
+    retry = true
 ): Promise<T> {
     let response = await freeggRequest({ method, path, body, auth });
-    for (const retryDelay of GATEWAY_RETRY_DELAYS_MS) {
+    for (const retryDelay of retry ? GATEWAY_RETRY_DELAYS_MS : []) {
         if (!isGatewayTimeoutStatus(response.status)) {
             break;
         }
@@ -142,17 +154,22 @@ async function requestJson<T>(
 }
 
 /** GET 一个 JSON 接口；出错时抛 `FreeggApiError`（带网站的提示文案）。 */
-export function freeggGet<T>(path: string, auth = true): Promise<T> {
-    return requestJson<T>('GET', path, undefined, auth);
+export function freeggGet<T>(
+    path: string,
+    auth = true,
+    options?: FreeggRequestOptions
+): Promise<T> {
+    return requestJson<T>('GET', path, undefined, auth, options?.retry ?? true);
 }
 
 /** POST 一个 JSON 接口；出错时抛 `FreeggApiError`（带网站的提示文案）。 */
 export function freeggPost<T>(
     path: string,
     body: unknown,
-    auth = true
+    auth = true,
+    options?: FreeggRequestOptions
 ): Promise<T> {
-    return requestJson<T>('POST', path, body, auth);
+    return requestJson<T>('POST', path, body, auth, options?.retry ?? true);
 }
 
 /** 登录 freegg 网站账号；登录态由程序侧保存，供之后需要登录的接口使用。 */

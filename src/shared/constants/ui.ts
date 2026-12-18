@@ -32,21 +32,6 @@ const navDefinitions = [
         routeName: 'cloud-lookup'
     },
     {
-        // freegg 网站两个常用功能的原生界面：视频/直播解析、歌单/单曲解析。
-        key: 'video-live-parse',
-        icon: 'lucide:Clapperboard',
-        tooltip: 'nav_tooltip.video_live_parse',
-        labelKey: 'nav_tooltip.video_live_parse',
-        routeName: 'video-live-parse'
-    },
-    {
-        key: 'music-parse',
-        icon: 'lucide:ListMusic',
-        tooltip: 'nav_tooltip.music_parse',
-        labelKey: 'nav_tooltip.music_parse',
-        routeName: 'music-parse'
-    },
-    {
         // 下载管理：解析历史的下载文件、下载进度与本机链接服务。
         key: 'media-library',
         icon: 'lucide:FolderDown',
@@ -259,8 +244,6 @@ export const SIMPLE_MODE_HIDDEN_NAV_KEYS: readonly string[] = Object.freeze([
     'browse-history',
     'watched-users',
     'cloud-lookup',
-    'video-live-parse',
-    'music-parse',
     'media-library',
     'mini-bili',
     'netease-music',

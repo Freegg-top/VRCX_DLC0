@@ -82,11 +82,14 @@ function SidebarWindowModeRouteEffect({
 
 function ShellSidePanel({ sidebarWindowMode }: { sidebarWindowMode: boolean }) {
     const { pathname } = useLocation();
+    // `sidePanelOpen` 已经是派生值：用户开关为开 **且** 当前路由不在「强制收起」
+    // 白名单里（见 sidePanelRoutes.ts）。这里不写开关，只决定右栏渲不渲染。
     const { sidePanelOpen } = useRightSidePanelVisibility(pathname);
     const [sidePanelWidth, setSidePanelWidth] = useState(loadSidePanelWidth);
     const sidePanelWidthRef = useRef(sidePanelWidth);
     const sidePanelElementRef = useRef<HTMLDivElement | null>(null);
     const resizeCleanupRef = useRef<((commit?: boolean) => void) | null>(null);
+    // 侧栏窗口模式下右栏就是整个窗口的内容：白名单（强制收起）不适用，照常渲染。
     const sidePanelVisible = sidebarWindowMode || sidePanelOpen;
     const sidePanelStyle = useMemo(
         () => ({

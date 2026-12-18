@@ -1,5 +1,5 @@
-// freegg 网站账号的登录界面：页面上一行紧凑的账号条 + 点开后弹出的登录对话框。
-// 网易云页也复用这里的对话框（那边只需要登录网站账号，界面不带解析面板）。
+// freegg 网站账号的登录对话框：表单本体 + 包好的对话框。
+// 网易云页与媒体工具（「登录网站账号」按钮，宿主挂在 `GlobalHosts`）共用。
 
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,65 +21,6 @@ import { Spinner } from '@/ui/shadcn/spinner';
 import type { FreeggLoginController } from './useFreeggLogin';
 
 const FREEGG_AUTH_URL = 'https://freegg.top/auth.html';
-
-/** 与页面工具栏同高的一行账号条：左边一句说明，右边一个操作。 */
-const ROW_CLASS_NAME =
-    'flex min-h-9 min-w-0 items-center justify-between gap-3 rounded-lg border px-3 py-1';
-
-/** 未登录：一句话说明 + 「登录账号」按钮，登录界面在对话框里。 */
-export function WebsiteLoginRow({ onOpenLogin }: { onOpenLogin: () => void }) {
-    const { t } = useTranslation();
-
-    return (
-        <div className={ROW_CLASS_NAME} data-testid="freegg-music-login-row">
-            <span
-                className="text-muted-foreground min-w-0 truncate text-xs"
-                data-testid="freegg-music-login-hint"
-            >
-                {t('view.freegg_music.login_row_hint')}
-            </span>
-            <Button
-                type="button"
-                size="sm"
-                data-testid="freegg-music-login-open"
-                onClick={onOpenLogin}
-            >
-                {t('view.freegg_music.login_account_action')}
-            </Button>
-        </div>
-    );
-}
-
-/** 已登录：左边网站账号，右边一个小「退出」按钮。 */
-export function WebsiteSessionRow({
-    name,
-    onLogout
-}: {
-    name: string;
-    onLogout: () => void;
-}) {
-    const { t } = useTranslation();
-
-    return (
-        <div className={ROW_CLASS_NAME} data-testid="freegg-music-session">
-            <span
-                className="min-w-0 truncate text-sm"
-                data-testid="freegg-music-session-name"
-            >
-                {t('view.freegg_parse.logged_in_as', { name })}
-            </span>
-            <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                data-testid="freegg-music-logout"
-                onClick={onLogout}
-            >
-                {t('view.freegg_music.logout_action')}
-            </Button>
-        </div>
-    );
-}
 
 /** 登录表单本体：用户名 / 密码 / 记住登录 / 报错 / 提交 / 去网站注册。 */
 export function WebsiteLoginForm({ login }: { login: FreeggLoginController }) {

@@ -10,6 +10,7 @@
 import { useCallback, type ReactElement } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { openWebsiteLoginDialog } from '@/features/freegg-parse/music-parse/websiteLoginStore';
 import { toast } from '@/services/toastService';
 
 import {
@@ -24,7 +25,6 @@ import type { MediaJob } from './mediaToolsRepository';
 
 export const JOBS_TAB_HASH = '#/media-library?tab=jobs';
 export const MINI_BILI_HASH = '#/mini-bili';
-export const MUSIC_PARSE_HASH = '#/music-parse';
 
 /** 路由是 HashRouter，直接改 hash 就能跳；不用 `useNavigate` 是为了不依赖 Router 上下文。 */
 function openHash(hash: string): void {
@@ -113,15 +113,13 @@ export function useJobStarter(): JobStarter {
                     return null;
                 }
                 if (isWebsiteLoginRequired(error)) {
-                    // 后端文案里已经写了「请先登录」，原样透出并给一个去登录的入口。
+                    // 后端文案里已经写了「请先登录」，原样透出并给一个登录入口。
                     toast.add({
                         type: 'error',
                         title: mediaErrorText(error),
                         actionProps: {
                             children: t('view.freegg_parse.login'),
-                            onClick: () => {
-                                openHash(MUSIC_PARSE_HASH);
-                            }
+                            onClick: openWebsiteLoginDialog
                         }
                     });
                     return null;

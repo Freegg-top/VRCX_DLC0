@@ -13,7 +13,13 @@ import {
     UploadIcon,
     UserIcon
 } from 'lucide-react';
-import { useCallback, useEffect, useState, type RefObject } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type RefObject
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { startDownload } from '@/features/media-library/mediaTransferRepository';
@@ -142,6 +148,32 @@ export function VideoPage({
     const title = detail?.title || 'video';
     const ownerFace = normalizeImageUrl(detail?.ownerFace);
 
+    /**
+     * 外部目标（`detailTarget`）带来的分P。
+     *
+     * - 详情回来后优先按它选（那一P确实存在才用），否则用接口给的默认分P；
+     * - 外部目标换了（同一个 BV 换分P、或重新打开同一P）：详情不用重拉，只把选中的分P对齐过去；
+     * - 用户在页面里自己换的分P不动。
+     */
+    const targetRef = useRef(target);
+    const appliedTargetRef = useRef<MiniBiliDetailTarget | null>(null);
+    useEffect(() => {
+        targetRef.current = target;
+    }, [target]);
+
+    const applyTargetCid = useCallback((pages: BiliVideoDetail['pages']) => {
+        const requested = targetRef.current.cid;
+        if (
+            requested &&
+            requested > 0 &&
+            pages.some((page) => page.cid === requested)
+        ) {
+            setCid(requested);
+            return true;
+        }
+        return false;
+    }, []);
+
     const trackedJob =
         tracked && tracked.bvid === bvid
             ? (byId.get(tracked.id) ?? null)
@@ -194,7 +226,10 @@ export function VideoPage({
                     return;
                 }
                 setDetail(data);
-                setCid(data.cid);
+                // 外部指定了分P且它存在：按它选；否则用接口给的默认分P。
+                if (!applyTargetCid(data.pages)) {
+                    setCid(data.cid);
+                }
                 // 简介短的直接展开，长的留给用户自己点开
                 setDescOpen(data.desc.length <= 120);
             } catch (loadError) {
@@ -212,7 +247,22 @@ export function VideoPage({
         return () => {
             active = false;
         };
-    }, [bvid, describeError, reloadNonce]);
+    }, [applyTargetCid, bvid, describeError, reloadNonce]);
+
+    // 外部目标换了：详情已经在了就不用重拉，只把选中的分P对齐过去。
+    useEffect(() => {
+        if (target === appliedTargetRef.current) {
+            return;
+        }
+        appliedTargetRef.current = target;
+        if (!detail || detail.bvid !== bvid) {
+            // 详情还没回来（或手里的是另一个视频的）：加载完成时按最新的目标选。
+            return;
+        }
+        if (!applyTargetCid(detail.pages)) {
+            setCid(detail.cid);
+        }
+    }, [applyTargetCid, bvid, detail, target]);
 
     // 详情或分 P 变化后拉 720P 的 mp4 直链
     useEffect(() => {
@@ -436,6 +486,7 @@ export function VideoPage({
                                     src={playUrl}
                                     poster={detail?.pic ?? null}
                                     cid={cid}
+                                    bvid={bvid}
                                     title={title}
                                     compact={compact}
                                     onOpenUploader={

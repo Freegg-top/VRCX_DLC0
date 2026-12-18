@@ -94,7 +94,8 @@ export const ConfigKeys = defineConfigKeys({
     isAgeGatedInstancesVisible: { type: 'bool', default: true },
     // 旧版 VRCX_isClosedInstancesVisible：关闭后隐藏世界的已关闭实例。
     isClosedInstancesVisible: { type: 'bool', default: true },
-    // 旧版 VRCX_instanceUsersSortAlphabetical：实例/房内玩家按显示名排序（默认按进房时间）。
+    // 旧版 VRCX_instanceUsersSortAlphabetical：用户/世界/群组对话框里的实例用户列表按显示名排序
+    // （默认按进房时间）；不作用于房内玩家列表（老版 PlayerList 表格恒按图标权重排序）。
     instanceUsersSortAlphabetical: { type: 'bool', default: false },
     showUserDialogProfileBackground: { type: 'bool', default: true },
     // 旧版 VRCX_displayVRCProfileThemes：用户对话框是否套用 VRC+ 资料主题配色。

@@ -12,6 +12,8 @@ mod error;
 mod localization;
 #[cfg(target_os = "macos")]
 mod macos_menu;
+#[cfg(not(target_os = "android"))]
+mod media_session;
 // 移动端壳在桌面目标下也参与类型检查（`cargo check -p vrcx-0` 能抓到错误），
 // 但桌面运行时绝不会调用它，所以桌面目标下允许 dead_code。
 #[cfg_attr(desktop, allow(dead_code))]

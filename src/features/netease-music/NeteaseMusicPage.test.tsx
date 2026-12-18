@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-import type { MediaJob } from '@/features/media-tools/mediaToolsRepository';
 
 const mocks = vi.hoisted(() => ({
     neteaseSessionGet: vi.fn(),
@@ -18,6 +16,11 @@ const mocks = vi.hoisted(() => ({
     neteaseSongUrls: vi.fn(),
     neteaseLyric: vi.fn(),
     neteaseExportCookie: vi.fn(),
+    // 新外壳直接调的 bindings 命令
+    commandMyPlaylists: vi.fn(),
+    commandSearchSuggest: vi.fn(),
+    commandNewSongs: vi.fn(),
+    commandSongComments: vi.fn(),
     freeggGet: vi.fn(),
     freeggPost: vi.fn(),
     freeggLogin: vi.fn(),
@@ -25,49 +28,6 @@ const mocks = vi.hoisted(() => ({
     openExternalLink: vi.fn(),
     navigate: vi.fn()
 }));
-
-const mediaToolMocks = vi.hoisted(() => ({
-    getToolStatus: vi.fn(),
-    installTool: vi.fn(),
-    setToolPath: vi.fn(),
-    startJob: vi.fn(),
-    listJobs: vi.fn(),
-    cancelJob: vi.fn(),
-    removeJob: vi.fn(),
-    getBiliSession: vi.fn(),
-    getBiliDash: vi.fn()
-}));
-
-const transferMocks = vi.hoisted(() => ({
-    startDownload: vi.fn()
-}));
-
-const toastMocks = vi.hoisted(() => ({
-    add: vi.fn(),
-    close: vi.fn()
-}));
-
-const eventMocks = vi.hoisted(() => {
-    const handlers = new Map<string, Set<(payload: unknown) => void>>();
-    return {
-        handlers,
-        onTauriEvent: vi.fn(
-            (name: string, handler: (payload: unknown) => void) => {
-                const bucket = handlers.get(name) ?? new Set();
-                bucket.add(handler);
-                handlers.set(name, bucket);
-                return Promise.resolve(() => {
-                    bucket.delete(handler);
-                });
-            }
-        ),
-        emit(name: string, payload: unknown) {
-            for (const handler of handlers.get(name) ?? []) {
-                handler(payload);
-            }
-        }
-    };
-});
 
 vi.mock('./neteaseRepository', () => ({
     neteaseSessionGet: mocks.neteaseSessionGet,
@@ -83,19 +43,37 @@ vi.mock('./neteaseRepository', () => ({
     neteaseExportCookie: mocks.neteaseExportCookie
 }));
 
-vi.mock('@/features/media-tools/mediaToolsRepository', () => mediaToolMocks);
-
-vi.mock(
-    '@/features/media-library/mediaTransferRepository',
-    () => transferMocks
-);
+// 新外壳（侧栏歌单、顶栏搜索建议）直接调 bindings 命令；其余命令保持原样
+vi.mock('@/platform/tauri/bindings', async (importOriginal) => {
+    const actual =
+        await importOriginal<typeof import('@/platform/tauri/bindings')>();
+    return {
+        ...actual,
+        commands: {
+            ...actual.commands,
+            neteaseMyPlaylists: mocks.commandMyPlaylists,
+            neteaseSearchSuggest: mocks.commandSearchSuggest,
+            neteaseNewSongs: mocks.commandNewSongs,
+            neteaseSongComments: mocks.commandSongComments
+        }
+    };
+});
 
 vi.mock('@/platform/tauri/events', () => ({
-    onTauriEvent: eventMocks.onTauriEvent
+    onTauriEvent: vi.fn(() => Promise.resolve(() => undefined)),
+    // 右栏开关（页面进入时自动收起好友栏）会用到事件客户端
+    tauriEvents: {
+        on: vi.fn(),
+        off: vi.fn(),
+        emit: vi.fn(),
+        clear: vi.fn(),
+        subscribe: vi.fn()
+    }
 }));
 
-vi.mock('@/services/toastService', () => ({
-    toast: toastMocks
+// 页面进入时会自动收起右侧好友栏（离开时还原）：这里把「保存右栏开关」换成空实现
+vi.mock('@/services/preferencesService', () => ({
+    setRightSidebarOpenPreference: vi.fn(() => Promise.resolve())
 }));
 
 vi.mock('@/features/freegg-parse/freeggApiRepository', () => ({
@@ -114,7 +92,9 @@ vi.mock('@/services/clipboardService', () => ({
 }));
 
 vi.mock('react-router', () => ({
-    useNavigate: () => mocks.navigate
+    useNavigate: () => mocks.navigate,
+    // 页面进入时自动收起好友栏的 hook 会读当前路由
+    useLocation: () => ({ pathname: '/netease-music' })
 }));
 
 // 轮询间隔压到 20ms，测试里不用假定时器也能等到扫码结果
@@ -123,23 +103,12 @@ vi.mock('./neteaseMusicModel', async (importOriginal) => {
     return { ...actual, NETEASE_QR_POLL_INTERVAL_MS: 20 };
 });
 
+import type { NeteaseTrack } from './client/types';
 import NeteaseMusicPage from './NeteaseMusicPage';
-
-function mediaJob(overrides: Partial<MediaJob> = {}): MediaJob {
-    return {
-        id: 'job-1',
-        kind: 'music_hls',
-        label: '我的歌单',
-        status: 'queued',
-        stage: 'queued',
-        progress: null,
-        message: null,
-        outputPath: null,
-        outputUrl: null,
-        createdAt: 1,
-        ...overrides
-    };
-}
+import { useNeteasePlayer } from './player';
+import { resetNeteasePlayerForTests } from './player/neteasePlayerStore';
+import { toQueueItems } from './player/queueUid';
+import { resetNeteaseNav } from './shell';
 
 const session = {
     loggedIn: true,
@@ -157,31 +126,17 @@ const loggedOutSession = {
     vipType: 0
 };
 
-const song = {
+const track: NeteaseTrack = {
     id: 1,
     name: '晴天',
-    artists: ['周杰伦'],
-    album: '叶惠美',
-    picUrl: '',
-    durationMs: 269_000
-};
-
-const playlist = {
-    id: 99,
-    name: '我的歌单',
-    coverImgUrl: 'https://img.example/cover.png',
-    trackCount: 1,
-    creatorNickname: '小明',
-    subscribed: false
-};
-
-const generateResult = {
-    success: true,
-    url: '/api/music/m3u8/tok/1/stream.m3u8',
-    ttl_days: 7,
-    expires_at: 1_800_000_000,
-    track_total: 1,
-    warning: '部分歌曲无版权，已跳过'
+    alias: [],
+    artists: [{ id: 10, name: '周杰伦' }],
+    album: { id: 100, name: '叶惠美' },
+    cover: '',
+    durationMs: 269_000,
+    fee: 0,
+    mvId: 0,
+    pop: 0
 };
 
 function apiError(status: number, message: string) {
@@ -191,51 +146,27 @@ function apiError(status: number, message: string) {
     return error;
 }
 
-/** 网站已登录；`boundUid` 为 null 表示还没绑网易云。 */
-function websiteSignedIn(boundUid: string | null) {
-    const bound = boundUid !== null;
-    mocks.freeggGet.mockImplementation(async (path: string) => {
-        if (path === '/api/local/me') {
-            return { username: 'alice', display_name: 'Alice' };
-        }
-        if (path === '/api/music/state') {
-            return {
-                success: true,
-                logged_in: true,
-                enabled: true,
-                bound,
-                account: null,
-                platforms: {
-                    netease: {
-                        bound,
-                        account: bound
-                            ? { uid: boundUid, nickname: '小明', avatar: '' }
-                            : null
-                    },
-                    qq: { bound: false, account: null }
-                },
-                sources: []
-            };
-        }
-        throw new Error(`unexpected path ${path}`);
-    });
-}
-
 function websiteSignedOut() {
     mocks.freeggGet.mockRejectedValue(apiError(200, '未登录'));
-}
-
-async function searchSong(user: ReturnType<typeof userEvent.setup>) {
-    await user.type(
-        await screen.findByTestId('netease-search-input'),
-        '周杰伦{Enter}'
-    );
-    await screen.findByTestId('netease-song-1');
 }
 
 describe('NeteaseMusicPage', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        resetNeteaseNav();
+        resetNeteasePlayerForTests();
+        mocks.commandMyPlaylists.mockResolvedValue({
+            created: [],
+            collected: []
+        });
+        mocks.commandSearchSuggest.mockResolvedValue({ suggestions: [] });
+        mocks.commandNewSongs.mockResolvedValue({ tracks: [] });
+        mocks.commandSongComments.mockResolvedValue({
+            total: 0,
+            hot: [],
+            comments: [],
+            more: false
+        });
         mocks.neteaseSessionGet.mockResolvedValue(loggedOutSession);
         mocks.neteaseLogout.mockResolvedValue(undefined);
         mocks.neteaseQrNew.mockResolvedValue({
@@ -247,94 +178,62 @@ describe('NeteaseMusicPage', () => {
             code: 801,
             session: null
         });
-        mocks.neteaseSearch.mockResolvedValue({ songs: [song], songCount: 1 });
-        mocks.neteaseMyPlaylists.mockResolvedValue({
-            created: [playlist],
-            collected: []
-        });
-        mocks.neteasePlaylistDetail.mockResolvedValue({
-            id: 99,
-            name: '我的歌单',
-            coverImgUrl: 'https://img.example/cover.png',
-            trackCount: 1,
-            tracks: [song]
-        });
         mocks.neteaseDailyRecommend.mockResolvedValue({
             date: '2026-12-17',
-            songs: [song]
+            songs: []
         });
-        mocks.neteaseSongUrls.mockResolvedValue([
-            {
-                id: 1,
-                url: 'https://audio.example/1.mp3',
-                br: 320_000,
-                level: 'exhigh',
-                code: 200
-            }
-        ]);
-        mocks.neteaseLyric.mockResolvedValue({
-            original: '[00:01.00]故事的小黄花\n[00:02.00]从出生那年就飘着',
-            translation: '[00:01.00]The little yellow flower'
+        mocks.neteaseMyPlaylists.mockResolvedValue({
+            created: [],
+            collected: []
         });
         mocks.neteaseExportCookie.mockResolvedValue('MUSIC_U=abc');
-        mocks.freeggPost.mockImplementation(async (path: string) => {
-            if (path === '/api/music/bind/netease') {
-                return { success: true, account: { uid: '42' } };
-            }
-            if (path === '/api/music/generate') {
-                return generateResult;
-            }
-            throw new Error(`unexpected path ${path}`);
-        });
-        mocks.copyTextToClipboard.mockResolvedValue(true);
+        mocks.freeggPost.mockResolvedValue({ success: true });
         mocks.freeggLogin.mockResolvedValue({
             loggedIn: true,
             username: 'alice'
         });
+        mocks.copyTextToClipboard.mockResolvedValue(true);
         mocks.openExternalLink.mockResolvedValue(undefined);
         websiteSignedOut();
-
-        for (const mock of Object.values(mediaToolMocks)) {
-            mock.mockReset();
-        }
-        mediaToolMocks.getToolStatus.mockResolvedValue({
-            installed: true,
-            installing: false,
-            version: '7.1',
-            path: 'C:/app/tools/ffmpeg.exe',
-            progress: null,
-            error: null
-        });
-        mediaToolMocks.listJobs.mockResolvedValue([]);
-        mediaToolMocks.startJob.mockImplementation(
-            async (input: { kind?: string }) => mediaJob({ kind: input.kind })
-        );
-        toastMocks.add.mockReset();
-        toastMocks.close.mockReset();
-        transferMocks.startDownload.mockReset();
-        eventMocks.handlers.clear();
-        eventMocks.onTauriEvent.mockClear();
-        window.location.hash = '';
     });
 
     afterEach(() => {
         cleanup();
-        window.location.hash = '';
     });
 
-    it('shows the compact login row and opens the QR dialog on demand', async () => {
+    it('默认显示发现音乐，侧栏各项齐全且不再有「VRChat 链接工具」', async () => {
+        render(<NeteaseMusicPage />);
+
+        expect(await screen.findByTestId('ne-daily-banner')).toBeDefined();
+        expect(screen.queryByTestId('ne-shell-placeholder')).toBeNull();
+        for (const kind of [
+            'discover',
+            'fm',
+            'daily',
+            'toplists',
+            'category',
+            'recent'
+        ]) {
+            expect(screen.getByTestId(`ne-shell-nav-${kind}`)).toBeDefined();
+        }
+        expect(screen.queryByTestId('ne-shell-nav-tools')).toBeNull();
+        expect(screen.queryByTestId('netease-login-row')).toBeNull();
+        expect(
+            screen
+                .getByTestId('ne-shell-nav-discover')
+                .getAttribute('data-active')
+        ).toBe('true');
+    });
+
+    it('未登录时点侧栏「登录账号」打开扫码登录对话框', async () => {
         const user = userEvent.setup();
 
         render(<NeteaseMusicPage />);
-
-        // 未登录：页面上只有一行提示 + 「登录账号」，二维码不占页面
-        const row = await screen.findByTestId('netease-login-row');
-        expect(row.textContent).toContain('view.netease_music.login_row_hint');
-        expect(screen.getByTestId('netease-login-open')).toBeDefined();
+        const loginButton = await screen.findByTestId('ne-shell-login');
         expect(screen.queryByTestId('netease-login-dialog')).toBeNull();
         expect(mocks.neteaseQrNew).not.toHaveBeenCalled();
 
-        await user.click(screen.getByTestId('netease-login-open'));
+        await user.click(loginButton);
 
         await screen.findByTestId('netease-login-dialog');
         const image = await screen.findByTestId('netease-qr-image');
@@ -344,37 +243,11 @@ describe('NeteaseMusicPage', () => {
         );
     });
 
-    it('closes the login dialog on Escape and on an outside click', async () => {
+    it('扫码登录成功后侧栏显示账号', async () => {
         const user = userEvent.setup();
 
         render(<NeteaseMusicPage />);
-        await screen.findByTestId('netease-login-row');
-
-        await user.click(screen.getByTestId('netease-login-open'));
-        await screen.findByTestId('netease-login-dialog');
-
-        await user.keyboard('{Escape}');
-        await waitFor(() =>
-            expect(screen.queryByTestId('netease-login-dialog')).toBeNull()
-        );
-
-        await user.click(screen.getByTestId('netease-login-open'));
-        await screen.findByTestId('netease-login-dialog');
-
-        await user.click(document.body);
-        await waitFor(() =>
-            expect(screen.queryByTestId('netease-login-dialog')).toBeNull()
-        );
-        // 关掉对话框后不再轮询
-        expect(screen.getByTestId('netease-login-row')).toBeDefined();
-    });
-
-    it('closes the login dialog and shows the account row after a successful scan', async () => {
-        const user = userEvent.setup();
-
-        render(<NeteaseMusicPage />);
-        await screen.findByTestId('netease-login-row');
-        await user.click(screen.getByTestId('netease-login-open'));
+        await user.click(await screen.findByTestId('ne-shell-login'));
         await screen.findByTestId('netease-login-dialog');
 
         mocks.neteaseQrPoll.mockResolvedValue({
@@ -386,14 +259,13 @@ describe('NeteaseMusicPage', () => {
         await waitFor(() =>
             expect(screen.queryByTestId('netease-login-dialog')).toBeNull()
         );
-        const row = await screen.findByTestId('netease-session');
-        expect(row.textContent).toContain('小明');
-        expect(screen.getByTestId('netease-vip-badge')).toBeDefined();
-        expect(screen.getByTestId('netease-logout')).toBeDefined();
-        expect(screen.queryByTestId('netease-login-row')).toBeNull();
+        const nickname = await screen.findByTestId('ne-shell-nickname');
+        expect(nickname.textContent).toBe('小明');
+        expect(screen.getByTestId('ne-shell-logout')).toBeDefined();
+        expect(screen.queryByTestId('ne-shell-login')).toBeNull();
     });
 
-    it('offers a refresh button once the QR code expired', async () => {
+    it('二维码过期后可以刷新', async () => {
         mocks.neteaseQrPoll.mockResolvedValue({
             status: 'expired',
             code: 800,
@@ -402,8 +274,7 @@ describe('NeteaseMusicPage', () => {
         const user = userEvent.setup();
 
         render(<NeteaseMusicPage />);
-        await screen.findByTestId('netease-login-row');
-        await user.click(screen.getByTestId('netease-login-open'));
+        await user.click(await screen.findByTestId('ne-shell-login'));
 
         await screen.findByTestId('netease-qr-refresh');
         expect(screen.getByTestId('netease-qr-status').textContent).toContain(
@@ -416,275 +287,33 @@ describe('NeteaseMusicPage', () => {
         );
     });
 
-    it('searches and lists the songs', async () => {
+    it('登录对话框按 Esc 关闭', async () => {
         const user = userEvent.setup();
 
         render(<NeteaseMusicPage />);
-        await searchSong(user);
-
-        expect(mocks.neteaseSearch).toHaveBeenCalledWith({
-            keyword: '周杰伦',
-            limit: 30,
-            offset: 0
-        });
-        const row = screen.getByTestId('netease-song-1');
-        expect(row.textContent).toContain('晴天');
-        expect(row.textContent).toContain('周杰伦');
-        expect(row.textContent).toContain('叶惠美');
-        expect(row.textContent).toContain('4:29');
-    });
-
-    it('requests a song url when the preview button is clicked', async () => {
-        const user = userEvent.setup();
-
-        render(<NeteaseMusicPage />);
-        await searchSong(user);
-        await user.click(screen.getByTestId('netease-preview-1'));
-
-        await waitFor(() =>
-            expect(mocks.neteaseSongUrls).toHaveBeenCalledWith([1], 'exhigh')
-        );
-        const audio = await screen.findByTestId('netease-audio-1');
-        expect(audio.getAttribute('src')).toBe('https://audio.example/1.mp3');
-    });
-
-    it('explains when the song has no copyright', async () => {
-        mocks.neteaseSongUrls.mockResolvedValue([
-            { id: 1, url: '', br: 0, level: '', code: 404 }
-        ]);
-        const user = userEvent.setup();
-
-        render(<NeteaseMusicPage />);
-        await searchSong(user);
-        await user.click(screen.getByTestId('netease-preview-1'));
-
-        const status = await screen.findByTestId('netease-preview-status-1');
-        expect(status.textContent).toContain(
-            'view.netease_music.preview_no_copyright'
-        );
-        expect(screen.queryByTestId('netease-audio-1')).toBeNull();
-    });
-
-    it('shows the lyric with the translation lined up', async () => {
-        const user = userEvent.setup();
-
-        render(<NeteaseMusicPage />);
-        await searchSong(user);
-        await user.click(screen.getByTestId('netease-lyric-open-1'));
-
-        await screen.findByTestId('netease-lyric-dialog');
-        await waitFor(() => expect(mocks.neteaseLyric).toHaveBeenCalledWith(1));
-        const lines = await screen.findByTestId('netease-lyric-lines');
-        expect(lines.textContent).toContain('故事的小黄花');
-        expect(lines.textContent).toContain('The little yellow flower');
-        expect(screen.getAllByTestId('netease-lyric-line')).toHaveLength(2);
-    });
-
-    it('generates a play link for a song and copies the absolute url', async () => {
-        mocks.neteaseSessionGet.mockResolvedValue(session);
-        websiteSignedIn('42');
-        const user = userEvent.setup();
-
-        render(<NeteaseMusicPage />);
-        await searchSong(user);
-        await user.click(screen.getByTestId('netease-generate-song-1'));
-
-        await screen.findByTestId('netease-generate-dialog');
-        await user.click(screen.getByTestId('netease-generate-confirm'));
-
-        await waitFor(() =>
-            expect(mocks.freeggPost).toHaveBeenCalledWith(
-                '/api/music/generate',
-                {
-                    pid: '1',
-                    platform: 'netease',
-                    kind: 'song',
-                    mode: 'lite',
-                    quality: 'exhigh'
-                }
-            )
-        );
-
-        const link = (await screen.findByTestId(
-            'netease-play-link'
-        )) as HTMLInputElement;
-        expect(link.value).toBe(
-            'https://api.freegg.top/api/music/m3u8/tok/1/stream.m3u8'
-        );
-        expect(screen.getByTestId('netease-link-note')).toBeDefined();
-        expect(screen.getByTestId('netease-warning').textContent).toContain(
-            '部分歌曲无版权，已跳过'
-        );
-
-        await user.click(screen.getByTestId('netease-copy'));
-        expect(mocks.copyTextToClipboard).toHaveBeenCalledWith(
-            'https://api.freegg.top/api/music/m3u8/tok/1/stream.m3u8',
-            expect.objectContaining({
-                successMessage: 'view.freegg_parse.copied',
-                errorMessage: 'view.freegg_parse.copy_failed'
-            })
-        );
-    });
-
-    it('generates a play link for a whole playlist with the play order', async () => {
-        mocks.neteaseSessionGet.mockResolvedValue(session);
-        websiteSignedIn('42');
-        const user = userEvent.setup();
-
-        render(<NeteaseMusicPage />);
-        await screen.findByTestId('netease-session');
-        await user.click(screen.getByTestId('netease-tab-created'));
-        await user.click(await screen.findByTestId('netease-playlist-99'));
-
-        await screen.findByTestId('netease-playlist-detail');
-        expect(screen.getByTestId('netease-playlist-name').textContent).toBe(
-            '我的歌单'
-        );
-        expect(mocks.neteasePlaylistDetail).toHaveBeenCalledWith(99);
-
-        await user.click(screen.getByTestId('netease-generate-playlist'));
-        await screen.findByTestId('netease-generate-dialog');
-        await user.click(screen.getByTestId('netease-order-shuffle'));
-        await user.click(screen.getByTestId('netease-generate-confirm'));
-
-        await waitFor(() =>
-            expect(mocks.freeggPost).toHaveBeenCalledWith(
-                '/api/music/generate',
-                {
-                    pid: '99',
-                    platform: 'netease',
-                    kind: 'playlist',
-                    mode: 'lite',
-                    quality: 'exhigh',
-                    order: 'shuffle'
-                }
-            )
-        );
-    });
-
-    it('imports the local cookie into the website after a QR login', async () => {
-        websiteSignedIn(null);
-        const user = userEvent.setup();
-
-        render(<NeteaseMusicPage />);
-        await screen.findByTestId('netease-login-row');
-        await user.click(screen.getByTestId('netease-login-open'));
+        await user.click(await screen.findByTestId('ne-shell-login'));
         await screen.findByTestId('netease-login-dialog');
 
-        mocks.neteaseQrPoll.mockResolvedValue({
-            status: 'confirmed',
-            code: 803,
-            session
+        await user.keyboard('{Escape}');
+
+        await waitFor(() =>
+            expect(screen.queryByTestId('netease-login-dialog')).toBeNull()
+        );
+        expect(screen.getByTestId('ne-shell-login')).toBeDefined();
+    });
+
+    it('网站账号未登录时点播放条「VRChat 链接」打开生成对话框并提示登录', async () => {
+        useNeteasePlayer.setState({
+            queue: toQueueItems([track]),
+            index: 0,
+            current: track
         });
-
-        await waitFor(() =>
-            expect(mocks.freeggPost).toHaveBeenCalledWith(
-                '/api/music/bind/netease',
-                { mode: 'cookie', cookie: 'MUSIC_U=abc' }
-            )
-        );
-        const strip = await screen.findByTestId('netease-session');
-        expect(strip.textContent).toContain('小明');
-        expect(screen.getByTestId('netease-vip-badge')).toBeDefined();
-        expect(user).toBeDefined();
-    });
-
-    it('shows placeholders on the tabs that need a login', async () => {
         const user = userEvent.setup();
 
         render(<NeteaseMusicPage />);
-        await screen.findByTestId('netease-login-row');
-
-        await user.click(screen.getByTestId('netease-tab-daily'));
-        expect(
-            await screen.findByTestId('netease-login-required')
-        ).toBeDefined();
-
-        await user.click(screen.getByTestId('netease-tab-created'));
-        expect(
-            await screen.findByTestId('netease-login-required')
-        ).toBeDefined();
-        expect(mocks.neteaseDailyRecommend).not.toHaveBeenCalled();
-        expect(mocks.neteaseMyPlaylists).not.toHaveBeenCalled();
-    });
-
-    it('sends the user to the parse page when the website account is not signed in', async () => {
-        const user = userEvent.setup();
-
-        render(<NeteaseMusicPage />);
-        await screen.findByTestId('netease-website-status');
-        await waitFor(() =>
-            expect(screen.getByTestId('netease-open-parse-page')).toBeDefined()
+        await user.click(
+            await screen.findByTestId('netease-player-vrchat-link')
         );
-
-        await user.click(screen.getByTestId('netease-open-parse-page'));
-        expect(mocks.navigate).toHaveBeenCalledWith('/music-parse');
-    });
-
-    it('signs in to the website account from the status line without leaving the page', async () => {
-        const user = userEvent.setup();
-
-        render(<NeteaseMusicPage />);
-        await screen.findByTestId('netease-login-row');
-        await waitFor(() =>
-            expect(
-                screen.getByTestId('netease-website-login-open')
-            ).toBeDefined()
-        );
-        expect(screen.queryByTestId('freegg-music-login-dialog')).toBeNull();
-
-        await user.click(screen.getByTestId('netease-website-login-open'));
-        await screen.findByTestId('freegg-music-login-dialog');
-
-        await user.type(
-            screen.getByTestId('freegg-music-login-username'),
-            'alice'
-        );
-        await user.type(
-            screen.getByTestId('freegg-music-login-password'),
-            'secret'
-        );
-        await user.click(screen.getByTestId('freegg-music-login-submit'));
-
-        expect(mocks.freeggLogin).toHaveBeenCalledWith({
-            username: 'alice',
-            password: 'secret',
-            remember: true
-        });
-        await waitFor(() =>
-            expect(screen.queryByTestId('freegg-music-login-dialog')).toBeNull()
-        );
-        expect(mocks.navigate).not.toHaveBeenCalled();
-        // 登录后重新读网站侧状态
-        await waitFor(() =>
-            expect(mocks.freeggGet).toHaveBeenCalledWith('/api/local/me')
-        );
-    });
-
-    it('opens the website login dialog from the blocked generate dialog', async () => {
-        const user = userEvent.setup();
-
-        render(<NeteaseMusicPage />);
-        await searchSong(user);
-        await user.click(screen.getByTestId('netease-generate-song-1'));
-
-        await screen.findByTestId('netease-generate-dialog');
-        await user.click(screen.getByTestId('netease-generate-confirm'));
-        await screen.findByTestId('netease-generate-blocked');
-
-        await user.click(screen.getByTestId('netease-blocked-website-login'));
-
-        await screen.findByTestId('freegg-music-login-dialog');
-        // 生成对话框还在，登录对话框叠在它上面
-        expect(screen.getByTestId('netease-generate-dialog')).toBeDefined();
-    });
-
-    it('blocks generating and explains when the website account is not signed in', async () => {
-        const user = userEvent.setup();
-
-        render(<NeteaseMusicPage />);
-        await searchSong(user);
-        await user.click(screen.getByTestId('netease-generate-song-1'));
 
         await screen.findByTestId('netease-generate-dialog');
         await user.click(screen.getByTestId('netease-generate-confirm'));
@@ -694,443 +323,131 @@ describe('NeteaseMusicPage', () => {
             'view.netease_music.generate_blocked_not_logged_in'
         );
         expect(mocks.freeggPost).not.toHaveBeenCalled();
-
-        await user.click(screen.getByTestId('netease-blocked-open-parse'));
-        expect(mocks.navigate).toHaveBeenCalledWith('/music-parse');
+        // 「歌单/单曲解析」页面已删除：拦截提示里不再有跳转过去的按钮。
+        expect(screen.queryByTestId('netease-blocked-open-parse')).toBeNull();
     });
 
-    async function openPlaylist(user: ReturnType<typeof userEvent.setup>) {
-        mocks.neteaseSessionGet.mockResolvedValue(session);
-        websiteSignedIn('42');
+    it('队列面板里的「生成播放链接」带上队列快照，默认生成整张列表', async () => {
+        const other: NeteaseTrack = { ...track, id: 2, name: '稻香' };
+        useNeteasePlayer.setState({
+            queue: toQueueItems([track, other]),
+            index: 0,
+            current: track
+        });
+        // 网站账号已登录且绑定的就是本机这个网易云账号：生成前不需要再同步
+        mocks.freeggGet.mockImplementation(async (path: string) =>
+            path === '/api/music/state'
+                ? {
+                      logged_in: true,
+                      platforms: {
+                          netease: {
+                              bound: true,
+                              account: {
+                                  uid: '42',
+                                  nickname: '小明',
+                                  avatar: ''
+                              }
+                          }
+                      }
+                  }
+                : { username: 'alice' }
+        );
+        mocks.freeggPost.mockImplementation(
+            async (path: string, body: unknown) => {
+                const op = (body as { op?: string }).op;
+                if (path === '/api/music/lists' && op === 'create') {
+                    return { success: true, list: { id: 5 } };
+                }
+                if (path === '/api/music/lists' && op === 'add') {
+                    return { success: true, added: 2 };
+                }
+                return {
+                    success: true,
+                    url: '/p/queue',
+                    ttl_days: 7,
+                    track_total: 2
+                };
+            }
+        );
+        const user = userEvent.setup();
 
         render(<NeteaseMusicPage />);
-        await screen.findByTestId('netease-session');
-        await user.click(screen.getByTestId('netease-tab-created'));
-        await user.click(await screen.findByTestId('netease-playlist-99'));
-        await screen.findByTestId('netease-playlist-detail');
-    }
+        await user.click(await screen.findByTestId('netease-player-queue'));
+        await user.click(screen.getByTestId('netease-queue-generate-link'));
 
-    async function openPlaylistBurnDialog(
-        user: ReturnType<typeof userEvent.setup>
-    ) {
-        await openPlaylist(user);
-
-        await user.click(screen.getByTestId('netease-local-burn'));
-        await screen.findByTestId('netease-local-burn-dialog');
-    }
-
-    it('本地烧录：收集播放地址与歌词后起任务，完成后给出本机链接', async () => {
-        const user = userEvent.setup();
-        await openPlaylistBurnDialog(user);
-
-        await user.click(screen.getByTestId('netease-local-burn-mode-lyric'));
-        await user.click(
-            screen.getByTestId('netease-local-burn-quality-lossless')
+        const dialog = await screen.findByTestId('netease-generate-dialog');
+        expect(dialog.textContent).toContain(
+            'view.netease_client.generate_kind_queue'
         );
-        await user.click(screen.getByTestId('netease-local-burn-confirm'));
+        expect(
+            screen
+                .getByTestId('netease-scope-queue')
+                .getAttribute('aria-pressed')
+        ).toBe('true');
 
-        await waitFor(() =>
-            expect(mocks.neteaseSongUrls).toHaveBeenCalledWith([1], 'lossless')
-        );
-        await waitFor(() => expect(mocks.neteaseLyric).toHaveBeenCalledWith(1));
-        await waitFor(() =>
-            expect(mediaToolMocks.startJob).toHaveBeenCalledWith({
-                kind: 'music_hls',
-                outputName: '我的歌单',
-                mode: 'lyric',
-                quality: 'lossless',
-                songs: [
-                    {
-                        audioUrl: 'https://audio.example/1.mp3',
-                        title: '晴天',
-                        coverUrl: null,
-                        lyric: '[00:01.00]故事的小黄花\n[00:02.00]从出生那年就飘着'
-                    }
-                ]
-            })
-        );
-        await waitFor(() =>
-            expect(screen.getByTestId('media-job-indicator')).toBeTruthy()
-        );
+        await user.click(screen.getByTestId('netease-generate-confirm'));
 
-        act(() => {
-            eventMocks.emit(
-                'media-job-progress',
-                mediaJob({
-                    status: 'completed',
-                    stage: 'completed',
-                    progress: 1,
-                    outputPath: 'C:/dl/music/我的歌单/index.m3u8',
-                    outputUrl: 'http://127.0.0.1:8787/music/我的歌单/index.m3u8'
-                })
-            );
-        });
-
-        await waitFor(() =>
-            expect(
-                screen.getByTestId('netease-local-burn-link')
-            ).toHaveProperty(
-                'value',
-                'http://127.0.0.1:8787/music/我的歌单/index.m3u8'
-            )
-        );
-        expect(screen.getByTestId('netease-local-burn-note').textContent).toBe(
-            'view.media_tools.local_link_note'
-        );
-
-        await user.click(screen.getByTestId('netease-local-burn-copy'));
-        expect(mocks.copyTextToClipboard).toHaveBeenCalledWith(
-            'http://127.0.0.1:8787/music/我的歌单/index.m3u8',
-            {
-                successMessage: 'view.freegg_parse.copied',
-                errorMessage: 'view.freegg_parse.copy_failed'
-            }
-        );
+        await waitFor(() => expect(mocks.freeggPost).toHaveBeenCalledTimes(3));
+        const add = mocks.freeggPost.mock.calls[1][1] as {
+            op: string;
+            id: number;
+            tracks: { id: string }[];
+        };
+        expect(add).toMatchObject({ op: 'add', id: 5 });
+        // 整张队列都进了歌单，不只是正在播放的那一首
+        expect(add.tracks.map((item) => item.id)).toEqual(['1', '2']);
+        expect(mocks.freeggPost.mock.calls[2][0]).toBe('/api/music/generate');
+        await screen.findByTestId('netease-generated');
     });
 
-    it('本地烧录：跳过拿不到地址的歌曲并报告数量，仅音频模式不取歌词', async () => {
-        const user = userEvent.setup();
-        mocks.neteasePlaylistDetail.mockResolvedValue({
-            id: 99,
-            name: '我的歌单',
-            coverImgUrl: '',
-            trackCount: 2,
-            tracks: [song, { ...song, id: 2, name: '稻香' }]
-        });
-        mocks.neteaseSongUrls.mockResolvedValue([
-            {
-                id: 1,
-                url: 'https://audio.example/1.mp3',
-                br: 320_000,
-                level: 'exhigh',
-                code: 200
-            },
-            { id: 2, url: '', br: 0, level: '', code: 404 }
-        ]);
-        await openPlaylistBurnDialog(user);
-
-        await user.click(screen.getByTestId('netease-local-burn-confirm'));
-
-        await waitFor(() =>
-            expect(toastMocks.add).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    type: 'info',
-                    title: 'view.media_tools.tracks_skipped'
-                })
-            )
-        );
-        await waitFor(() =>
-            expect(mediaToolMocks.startJob).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    kind: 'music_hls',
-                    mode: 'audio',
-                    quality: 'exhigh',
-                    songs: [
-                        {
-                            audioUrl: 'https://audio.example/1.mp3',
-                            title: '晴天',
-                            coverUrl: null,
-                            lyric: null
-                        }
-                    ]
-                })
-            )
-        );
-        expect(mocks.neteaseLyric).not.toHaveBeenCalled();
-    });
-
-    it('本地烧录：一首都拿不到时提示，不起任务', async () => {
-        const user = userEvent.setup();
-        mocks.neteaseSongUrls.mockResolvedValue([
-            { id: 1, url: '', br: 0, level: '', code: 404 }
-        ]);
-        await openPlaylistBurnDialog(user);
-
-        await user.click(screen.getByTestId('netease-local-burn-confirm'));
-
-        await waitFor(() =>
-            expect(
-                screen.getByTestId('netease-local-burn-error').textContent
-            ).toBe('view.media_tools.error_no_playable_tracks')
-        );
-        expect(mediaToolMocks.startJob).not.toHaveBeenCalled();
-    });
-
-    it('本地烧录：完成后可以上传歌单公开链接，跳过组件守卫并跳到任务页签', async () => {
-        const user = userEvent.setup();
-        await openPlaylistBurnDialog(user);
-
-        await user.click(screen.getByTestId('netease-local-burn-confirm'));
-        await waitFor(() =>
-            expect(mediaToolMocks.startJob).toHaveBeenCalledWith(
-                expect.objectContaining({ kind: 'music_hls' })
-            )
-        );
-
-        act(() => {
-            eventMocks.emit(
-                'media-job-progress',
-                mediaJob({
-                    status: 'completed',
-                    stage: 'completed',
-                    progress: 1,
-                    outputPath: 'C:/dl/music/我的歌单',
-                    outputUrl: 'http://127.0.0.1:8787/music/我的歌单/index.m3u8'
-                })
-            );
-        });
-
-        await user.click(
-            await screen.findByTestId('netease-local-burn-publish')
-        );
-
-        await waitFor(() =>
-            expect(mediaToolMocks.startJob).toHaveBeenLastCalledWith({
-                kind: 'upload_playlist',
-                inputPath: 'C:/dl/music/我的歌单',
-                outputName: '我的歌单'
-            })
-        );
-        await waitFor(() =>
-            expect(toastMocks.add).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    type: 'info',
-                    title: 'view.media_tools.job_started'
-                })
-            )
-        );
-        expect(window.location.hash).toBe('#/media-library?tab=jobs');
-        // 歌单上传不需要 ffmpeg：不弹安装对话框。
-        expect(screen.queryByTestId('media-tool-install-dialog')).toBeNull();
-    });
-
-    it('下载整张歌单：按歌单顺序逐首起下载，文件名带序号与扩展名', async () => {
-        const user = userEvent.setup();
-        mocks.neteasePlaylistDetail.mockResolvedValue({
-            id: 99,
-            name: '我的歌单',
-            coverImgUrl: '',
-            trackCount: 2,
-            tracks: [song, { ...song, id: 2, name: '稻香' }]
-        });
-        mocks.neteaseSongUrls.mockResolvedValue([
-            {
-                id: 1,
-                url: 'https://audio.example/1.mp3',
-                br: 128_000,
-                level: 'standard',
-                code: 200
-            },
-            {
-                id: 2,
-                url: 'https://audio.example/2.flac?token=abc',
-                br: 0,
-                level: 'standard',
-                code: 200
-            }
-        ]);
-        transferMocks.startDownload.mockResolvedValue({ id: 'dl-1' });
-        await openPlaylist(user);
-
-        await user.click(screen.getByTestId('netease-download-playlist'));
-
-        await waitFor(() =>
-            expect(mocks.neteaseSongUrls).toHaveBeenCalledWith(
-                [1, 2],
-                'standard'
-            )
-        );
-        await waitFor(() =>
-            expect(transferMocks.startDownload).toHaveBeenCalledTimes(2)
-        );
-        expect(transferMocks.startDownload).toHaveBeenNthCalledWith(1, {
-            url: 'https://audio.example/1.mp3',
-            fileName: '01. 晴天 - 周杰伦.mp3'
-        });
-        expect(transferMocks.startDownload).toHaveBeenNthCalledWith(2, {
-            url: 'https://audio.example/2.flac?token=abc',
-            fileName: '02. 稻香 - 周杰伦.flac'
-        });
-        await waitFor(() =>
-            expect(toastMocks.add).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    type: 'info',
-                    title: 'view.netease_music.download_playlist_started'
-                })
-            )
-        );
-        // 没有跳过的歌时不给第二条提示。
-        expect(toastMocks.add).not.toHaveBeenCalledWith(
-            expect.objectContaining({
-                title: 'view.media_tools.tracks_skipped'
-            })
-        );
-    });
-
-    it('下载整张歌单：拿不到地址或起不来的歌跳过并提示数量', async () => {
-        const user = userEvent.setup();
-        mocks.neteasePlaylistDetail.mockResolvedValue({
-            id: 99,
-            name: '我的歌单',
-            coverImgUrl: '',
-            trackCount: 3,
-            tracks: [
-                song,
-                { ...song, id: 2, name: '稻香' },
-                { ...song, id: 3, name: '七里香' }
-            ]
-        });
-        mocks.neteaseSongUrls.mockResolvedValue([
-            {
-                id: 1,
-                url: 'https://audio.example/1.mp3',
-                br: 128_000,
-                level: 'standard',
-                code: 200
-            },
-            { id: 2, url: '', br: 0, level: '', code: 404 },
-            {
-                id: 3,
-                url: 'https://audio.example/3',
-                br: 128_000,
-                level: 'standard',
-                code: 200
-            }
-        ]);
-        transferMocks.startDownload.mockImplementation(
-            async ({ url }: { url: string }) => {
-                if (!url.endsWith('.mp3')) {
-                    throw new Error('磁盘已满');
-                }
-                return { id: 'dl-1' };
-            }
-        );
-        await openPlaylist(user);
-
-        await user.click(screen.getByTestId('netease-download-playlist'));
-
-        await waitFor(() =>
-            expect(transferMocks.startDownload).toHaveBeenCalledTimes(2)
-        );
-        expect(transferMocks.startDownload).toHaveBeenNthCalledWith(2, {
-            url: 'https://audio.example/3',
-            fileName: '03. 七里香 - 周杰伦.mp3'
-        });
-        await waitFor(() =>
-            expect(toastMocks.add).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    type: 'info',
-                    title: 'view.netease_music.download_playlist_started'
-                })
-            )
-        );
-        expect(toastMocks.add).toHaveBeenCalledWith(
-            expect.objectContaining({
-                type: 'info',
-                title: 'view.media_tools.tracks_skipped'
-            })
-        );
-    });
-
-    it('下载整张歌单：地址分批向网易云要', async () => {
-        const user = userEvent.setup();
-        const tracks = Array.from({ length: 101 }, (_, index) => ({
-            ...song,
-            id: index + 1,
-            name: `歌曲${index + 1}`
-        }));
-        mocks.neteasePlaylistDetail.mockResolvedValue({
-            id: 99,
-            name: '我的歌单',
-            coverImgUrl: '',
-            trackCount: tracks.length,
-            tracks
-        });
-        mocks.neteaseSongUrls.mockImplementation(async (ids: number[]) =>
-            ids.map((id) => ({
-                id,
-                url: `https://audio.example/${id}.mp3`,
-                br: 128_000,
-                level: 'standard',
-                code: 200
-            }))
-        );
-        transferMocks.startDownload.mockResolvedValue({ id: 'dl-1' });
-        await openPlaylist(user);
-
-        await user.click(screen.getByTestId('netease-download-playlist'));
-
-        await waitFor(() =>
-            expect(transferMocks.startDownload).toHaveBeenCalledTimes(101)
-        );
-        expect(mocks.neteaseSongUrls).toHaveBeenCalledTimes(2);
-        expect(mocks.neteaseSongUrls).toHaveBeenNthCalledWith(
-            1,
-            tracks.slice(0, 100).map((track) => track.id),
-            'standard'
-        );
-        expect(mocks.neteaseSongUrls).toHaveBeenNthCalledWith(
-            2,
-            [101],
-            'standard'
-        );
-        expect(transferMocks.startDownload).toHaveBeenLastCalledWith({
-            url: 'https://audio.example/101.mp3',
-            fileName: '101. 歌曲101 - 周杰伦.mp3'
-        });
-    });
-
-    it('下载整张歌单：排队期间按钮禁用', async () => {
-        const user = userEvent.setup();
-        let resolveUrls: (value: unknown) => void = () => {};
-        mocks.neteaseSongUrls.mockImplementation(
-            () =>
-                new Promise((resolve) => {
-                    resolveUrls = resolve;
-                })
-        );
-        transferMocks.startDownload.mockResolvedValue({ id: 'dl-1' });
-        await openPlaylist(user);
-
-        await user.click(screen.getByTestId('netease-download-playlist'));
-        const button = screen.getByTestId(
-            'netease-download-playlist'
-        ) as HTMLButtonElement;
-        await waitFor(() => expect(button.disabled).toBe(true));
-
-        await act(async () => {
-            resolveUrls([
+    it('歌曲行点「查看评论」只看那首歌的评论，不切歌', async () => {
+        const other: NeteaseTrack = { ...track, id: 2, name: '稻香' };
+        mocks.commandNewSongs.mockResolvedValue({ tracks: [track, other] });
+        mocks.commandSongComments.mockResolvedValue({
+            total: 1,
+            hot: [],
+            comments: [
                 {
-                    id: 1,
-                    url: 'https://audio.example/1.mp3',
-                    br: 128_000,
-                    level: 'standard',
-                    code: 200
+                    id: 9,
+                    content: '好听',
+                    time: 1_700_000_000_000,
+                    likedCount: 3,
+                    user: { id: 5, nickname: '路人', avatar: '' }
                 }
-            ]);
+            ],
+            more: false
         });
-
-        await waitFor(() => expect(button.disabled).toBe(false));
-        expect(transferMocks.startDownload).toHaveBeenCalledTimes(1);
-    });
-
-    it('下载整张歌单：要地址失败时提示错误，不起下载', async () => {
+        useNeteasePlayer.setState({
+            queue: toQueueItems([track]),
+            index: 0,
+            current: track
+        });
         const user = userEvent.setup();
-        mocks.neteaseSongUrls.mockRejectedValue(
-            new Error('netease:error: 网络错误')
-        );
-        await openPlaylist(user);
 
-        await user.click(screen.getByTestId('netease-download-playlist'));
+        render(<NeteaseMusicPage />);
+        await user.click(await screen.findByTestId('ne-track-comments-2'));
 
+        // 抽屉开的是这一首歌的评论，标题是它的歌名和歌手
+        const song = await screen.findByTestId('netease-comments-song');
+        expect(song.textContent).toContain('稻香');
+        expect(song.textContent).toContain('周杰伦');
         await waitFor(() =>
-            expect(toastMocks.add).toHaveBeenCalledWith(
-                expect.objectContaining({
-                    type: 'error',
-                    title: 'netease:error: 网络错误'
-                })
-            )
+            expect(mocks.commandSongComments).toHaveBeenCalledWith(2, 1, 20)
         );
-        expect(transferMocks.startDownload).not.toHaveBeenCalled();
+        expect(mocks.commandSongComments).not.toHaveBeenCalledWith(1, 1, 20);
+        // 播放什么都没变：没有切歌，也没有开始取播放地址
+        const state = useNeteasePlayer.getState();
+        expect(state.current).toBe(track);
+        expect(state.index).toBe(0);
+        expect(state.loading).toBe(false);
+
+        // 底栏的评论按钮：切回当前播放的歌
+        await user.click(screen.getByTestId('netease-player-comments'));
+        await waitFor(() =>
+            expect(mocks.commandSongComments).toHaveBeenCalledWith(1, 1, 20)
+        );
+        expect(
+            screen.getByTestId('netease-comments-song').textContent
+        ).toContain('晴天');
     });
 });

@@ -88,6 +88,56 @@ describe('freeggGet / freeggPost 的网关超时重试', () => {
         });
         expect(apiRequest).toHaveBeenCalledTimes(1);
     });
+
+    it('retry: false 时网关超时只发一次请求', async () => {
+        apiRequest.mockResolvedValue({ status: 524, data: '' });
+
+        const pending = freeggPost('/api/music/lists', { op: 'create' }, true, {
+            retry: false
+        });
+        const assertion = expect(pending).rejects.toMatchObject({
+            name: 'FreeggApiError',
+            status: 524,
+            message: 'HTTP 524'
+        });
+        await vi.advanceTimersByTimeAsync(3000);
+        await assertion;
+        expect(apiRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('retry: false 时 52x 之后的成功结果不会被采用', async () => {
+        apiRequest
+            .mockResolvedValueOnce({ status: 524, data: '' })
+            .mockResolvedValueOnce({
+                status: 200,
+                data: JSON.stringify({ success: true, list: { id: 9 } })
+            });
+
+        const pending = freeggPost('/api/music/lists', { op: 'create' }, true, {
+            retry: false
+        });
+        const assertion = expect(pending).rejects.toMatchObject({
+            status: 524
+        });
+        await vi.advanceTimersByTimeAsync(3000);
+        await assertion;
+        expect(apiRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('默认（不传选项）仍然自动重试', async () => {
+        apiRequest
+            .mockResolvedValueOnce({ status: 524, data: '' })
+            .mockResolvedValueOnce({
+                status: 200,
+                data: JSON.stringify({ success: true, added: 2 })
+            });
+
+        const pending = freeggPost('/api/music/lists', { op: 'add' });
+        await vi.advanceTimersByTimeAsync(1000);
+
+        await expect(pending).resolves.toEqual({ success: true, added: 2 });
+        expect(apiRequest).toHaveBeenCalledTimes(2);
+    });
 });
 
 describe('freeggLogin 的网关超时重试', () => {
