@@ -134,9 +134,16 @@ export function moderationRowRoleIds(row: unknown): string[] {
         : Array.isArray(user.roleIds)
           ? user.roleIds
           : [];
-    return roleIds
+    // 非管理视角下 VRChat 只回 `mRoleIds`（管理角色），并进当前角色集合，
+    // 否则角色列、按角色搜索和批量增删角色都会对不上。
+    const managementRoleIds = [
+        ...(Array.isArray(source.mRoleIds) ? source.mRoleIds : []),
+        ...(Array.isArray(user.mRoleIds) ? user.mRoleIds : [])
+    ];
+    const ids = [...roleIds, ...managementRoleIds]
         .map((roleId) => text(roleId))
         .filter((roleId): roleId is string => Boolean(roleId));
+    return Array.from(new Set(ids));
 }
 
 export function moderationRowRoles(row: unknown, group: unknown) {

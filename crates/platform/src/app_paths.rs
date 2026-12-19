@@ -23,6 +23,19 @@ const LEGACY_PROFILE_CONFIG_FILE: &str = "VRCX-0.json";
 const TAURI_IDENTIFIER: &str = "com.vrcx-dlc0.app";
 const LEGACY_TAURI_IDENTIFIER: &str = "com.vrcx-0.app";
 
+/// 当前 Tauri bundle identifier（与 `tauri.conf.json` 的 `identifier` 一致）。
+///
+/// Tauri 初始化之前就要用到它的地方（例如单实例守卫按 `<identifier>-sic` 找
+/// tauri-plugin-single-instance 的消息窗口）拿不到运行期配置，从这里取。
+pub fn tauri_identifier() -> &'static str {
+    TAURI_IDENTIFIER
+}
+
+/// 改名前的 Tauri bundle identifier，只用于兼容查找旧窗口名。
+pub fn legacy_tauri_identifier() -> &'static str {
+    LEGACY_TAURI_IDENTIFIER
+}
+
 #[derive(Clone)]
 pub struct AppPaths {
     pub app_data: PathBuf,

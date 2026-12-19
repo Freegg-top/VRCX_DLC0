@@ -122,6 +122,8 @@ vi.mock('@/ui/shadcn/spinner', () => ({
     Spinner: () => null
 }));
 
+import { openWorldDialog } from '@/services/dialogService';
+
 import { getFavoritesDensityConfig } from '../favoritesDensity';
 import { FavoriteCard, type FavoriteCardItem } from './FavoriteCard';
 
@@ -384,6 +386,47 @@ describe('FavoriteCard selection and avatar actions', () => {
             true,
             false
         );
+    });
+
+    it('toggles selection on card click and pins the checkbox in bulk mode', () => {
+        const item: FavoriteCardItem = {
+            id: WORLD_ID,
+            key: 'world:bulk',
+            kind: 'world',
+            source: 'remote',
+            title: 'Bulk world'
+        };
+        const onToggleSelect = vi.fn();
+
+        render(
+            <FavoriteCard
+                item={item}
+                selectionActive
+                selectionPinned
+                selected={false}
+                densityConfig={getFavoritesDensityConfig('world', 'standard')}
+                onToggleSelect={onToggleSelect}
+            />
+        );
+
+        // 复选框常显（不必悬停），未选中时也可见。
+        const checkbox = screen.getByRole('checkbox', {
+            name: 'common.actions.select Bulk world'
+        });
+        const checkboxAnchor = checkbox.parentElement;
+        expect(checkboxAnchor?.className).toContain('opacity-100');
+        expect(checkboxAnchor?.className).not.toContain('opacity-0');
+
+        // 点击卡片切换选中，而不是打开详情。
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'common.actions.select Bulk world'
+            })
+        );
+
+        expect(onToggleSelect).toHaveBeenCalledTimes(1);
+        expect(onToggleSelect).toHaveBeenCalledWith('world:bulk', true, false);
+        expect(openWorldDialog).not.toHaveBeenCalled();
     });
 
     it('passes the selected avatar item to the avatar action', () => {

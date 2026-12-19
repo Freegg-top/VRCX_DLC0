@@ -19,7 +19,7 @@ import { LinkParseDialogHost } from '@/features/link-parse/LinkParseDialogHost';
 import { LocalNowPlayingBridge } from '@/features/netease-music/mini/LocalNowPlayingBridge';
 import { NeteasePlayerHost } from '@/features/netease-music/player';
 import { VrcNotificationCenterHost } from '@/features/notifications/VrcNotificationCenterHost';
-import { PartyHost } from '@/features/party/PartyHost';
+import { ChannelHost } from '@/features/party/ChannelHost';
 import { PrivacyLockDialogHost } from '@/features/privacy-lock/PrivacyLockDialogHost';
 import { PrivacyLockOverlay } from '@/features/privacy-lock/PrivacyLockOverlay';
 import { CommunityThemeUpdateToastHost } from '@/features/themes/CommunityThemeUpdateToastHost';
@@ -60,8 +60,8 @@ export function GlobalHosts() {
             <NeteasePlayerHost />
             {/* 把正在播放的歌同步给底栏：在任何页面都能看到并控制播放。 */}
             <LocalNowPlayingBridge />
-            {/* 一起听 / 一起看：入口按钮、房间胶囊与面板。 */}
-            <PartyHost />
+            {/* 频道：控制器生命周期、在线好友定时刷新、操作失败提示（顶栏胶囊在标题栏里）。 */}
+            <ChannelHost />
         </>
     );
 }

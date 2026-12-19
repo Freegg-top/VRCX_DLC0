@@ -33,7 +33,10 @@ vi.mock('@/state/runtimeStore', () => ({
 
 import { useFavoriteRevisionStore } from '@/state/favoriteRevisionStore';
 
-import { useFavoriteRemoteDetails } from './useFavoriteRemoteDetails';
+import {
+    fetchFavoriteRemoteDetailsChunk,
+    useFavoriteRemoteDetails
+} from './useFavoriteRemoteDetails';
 
 describe('useFavoriteRemoteDetails', () => {
     afterEach(() => {
@@ -427,5 +430,68 @@ describe('useFavoriteRemoteDetails', () => {
         expect(result.current.detail).toBe('hydrate failed');
         expect(result.current.data).toEqual({});
         expect(result.current.availabilityById).toEqual({});
+    });
+
+    it('shares one in-flight chunk request and normalizes its output', async () => {
+        mocks.appFavoriteDetailsHydrate.mockResolvedValue({
+            detailsById: {
+                wrld_1: {
+                    id: 'wrld_1',
+                    name: 'World One',
+                    releaseStatus: 'public',
+                    tags: [' a ', 'a', '']
+                }
+            },
+            availabilityById: {
+                wrld_1: 'deleted',
+                ' wrld_2 ': 'private',
+                wrld_3: '   '
+            },
+            cachedCount: 0,
+            fetchedAt: '2026-12-19T00:00:00.000Z'
+        });
+        const input = {
+            kind: 'world' as const,
+            favoriteIds: ['wrld_1', 'wrld_2'],
+            requestedIds: ['wrld_1', 'wrld_2'],
+            avatarTags: [],
+            groupTags: []
+        };
+
+        const [first, second] = await Promise.all([
+            fetchFavoriteRemoteDetailsChunk('chunk-key', input),
+            fetchFavoriteRemoteDetailsChunk('chunk-key', input)
+        ]);
+
+        expect(mocks.appFavoriteDetailsHydrate).toHaveBeenCalledTimes(1);
+        expect(first).toEqual(second);
+        expect(first).toEqual({
+            data: {
+                wrld_1: {
+                    id: 'wrld_1',
+                    name: 'World One',
+                    releaseStatus: 'public',
+                    tags: ['a']
+                }
+            },
+            availabilityById: {
+                wrld_1: 'deleted',
+                wrld_2: 'private'
+            }
+        });
+    });
+
+    it('treats a hydrate chunk without output as empty', async () => {
+        mocks.appFavoriteDetailsHydrate.mockResolvedValue(undefined);
+
+        await expect(
+            fetchFavoriteRemoteDetailsChunk('empty-chunk', {
+                kind: 'world',
+                favoriteIds: ['wrld_1'],
+                requestedIds: ['wrld_1'],
+                avatarTags: [],
+                groupTags: []
+            })
+        ).resolves.toEqual({ data: {}, availabilityById: {} });
     });
 });

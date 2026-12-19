@@ -83,7 +83,8 @@ export function useFavoritesViewData({
     selectedGroupKey,
     selectedSource,
     sortValue,
-    worldAvailabilityById
+    worldAvailabilityById,
+    worldAvailabilityResolvedIds
 }: FavoritesViewDataInputs) {
     const { t } = useTranslation();
 
@@ -197,6 +198,7 @@ export function useFavoritesViewData({
             avatarDetailFallbacksById: normalizedAvatarDetailFallbacksById,
             worldDetailsById: normalizedWorldDetailsById,
             worldAvailabilityById,
+            worldAvailabilityResolvedIds,
             friendsById,
             knownUsersById,
             customOrderByGroup,
@@ -216,7 +218,8 @@ export function useFavoritesViewData({
         localWorldFavorites,
         sortValue,
         t,
-        worldAvailabilityById
+        worldAvailabilityById,
+        worldAvailabilityResolvedIds
     ]);
 
     const avatarHistoryItems = useMemo(() => {

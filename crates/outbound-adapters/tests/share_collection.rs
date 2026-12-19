@@ -73,15 +73,29 @@ fn is_lowercase_hex_sha256(value: &str) -> bool {
 }
 
 #[test]
-fn owner_token_requires_versioned_32_byte_base64url_format() {
-    let token = format!("w1.{}", "A".repeat(43));
+fn owner_token_accepts_signed_format_and_legacy_base64url_format() {
+    let legacy = format!("w1.{}", "A".repeat(43));
+    let signed = format!("w1.{}.{}", "P".repeat(120), "S".repeat(86));
 
-    assert!(is_valid_share_owner_token(&token));
-    assert!(!is_valid_share_owner_token(token.trim_start_matches("w1.")));
+    assert!(is_valid_share_owner_token(&legacy));
+    assert!(is_valid_share_owner_token(&signed));
+    assert!(!is_valid_share_owner_token(
+        legacy.trim_start_matches("w1.")
+    ));
     assert!(!is_valid_share_owner_token("w1.not+base64"));
+    assert!(!is_valid_share_owner_token("w1.not+base64.signature"));
+    assert!(!is_valid_share_owner_token(&format!(
+        "w1.{}.",
+        "P".repeat(120)
+    )));
     assert!(!is_valid_share_owner_token(&format!(
         "w1.{}",
         "A".repeat(42)
+    )));
+    assert!(!is_valid_share_owner_token(&format!(
+        "w1.{}.{}",
+        "A".repeat(300),
+        "B".repeat(212)
     )));
 }
 

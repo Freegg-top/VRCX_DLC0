@@ -124,9 +124,22 @@ export function useFavoritesPageController({ kind }: { kind: FavoriteKind }) {
             instanceActionGateTargets
         ]
     );
+    // 多账号（第二波）：聚焦切换 / 账号增减会改变数据范围。本地世界收藏走 ownerUserIds
+    // 范围链，只有这里会按新范围重拉；baseline 由全局订阅（state/favoriteStore）按新
+    // 目标账号重拉，页面不再重复发同一个请求（单账号用户范围恒为 ''，不会触发）。
+    const ownerScopeKey = useOwnerDataScopeKey();
+    // 切换分组 / 账号 / 收藏类型：清空选择并退出多选模式（离开页面时组件卸载自然清空）。
+    const selectionResetToken = [
+        kind,
+        filters.selectedSource,
+        filters.selectedGroupKey,
+        runtime.targetUserId,
+        ownerScopeKey
+    ].join(':');
     const selection = useFavoritesSelectionState({
         contentItems: viewData.contentItems,
-        kind
+        kind,
+        resetToken: selectionResetToken
     });
     const actions = useFavoritesActions({
         allItems: viewData.allItems,
@@ -180,7 +193,6 @@ export function useFavoritesPageController({ kind }: { kind: FavoriteKind }) {
     // 多账号（第二波）：聚焦切换 / 账号增减会改变数据范围。本地世界收藏走 ownerUserIds
     // 范围链，只有这里会按新范围重拉；baseline 由全局订阅（state/favoriteStore）按新
     // 目标账号重拉，页面不再重复发同一个请求（单账号用户范围恒为 ''，不会触发）。
-    const ownerScopeKey = useOwnerDataScopeKey();
     const previousOwnerScopeKeyRef = useRef(ownerScopeKey);
     const reloadLocalWorldFavorites =
         collections.actionInputs.reloadLocalWorldFavorites;
@@ -270,7 +282,8 @@ export function useFavoritesPageController({ kind }: { kind: FavoriteKind }) {
             if (layout.sortValue !== 'custom') {
                 layout.handleSortValueChange('custom');
             }
-            selection.clearSelection();
+            // 多选模式与调整顺序互斥：进入调整顺序时先退出多选。
+            selection.exitBulkMode();
             setOrderEditing(true);
         },
         stop() {
@@ -303,8 +316,26 @@ export function useFavoritesPageController({ kind }: { kind: FavoriteKind }) {
         }
     };
 
+    // 批量操作（多选模式）：与调整顺序互斥，进入时先停掉调整顺序并清空旧选择。
+    const bulk = {
+        active: selection.bulkModeActive,
+        toggle() {
+            if (selection.bulkModeActive) {
+                selection.exitBulkMode();
+                return;
+            }
+            setOrderEditing(false);
+            selection.clearSelection();
+            selection.enterBulkMode();
+        },
+        exit() {
+            selection.exitBulkMode();
+        }
+    };
+
     return {
         actions,
+        bulk,
         instanceActionGatesByItemKey,
         collections,
         creatingLocalGroup,

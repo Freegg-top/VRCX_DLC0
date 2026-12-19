@@ -40,6 +40,11 @@ export type NeteasePlayerState = {
      * 自动跳到下一首时保留到下一首真正开始播为止，连续失败停下来后一直留着。
      */
     error: string | null;
+    /**
+     * 当前这首歌只有试听片段时的可播范围（毫秒）；能完整播放 / 没有地址时为 null。
+     * 「一起听」遇到 VIP 专属歌曲时靠它判断是不是只能试听。
+     */
+    trial: { startMs: number; endMs: number } | null;
     /** 最近播放：最多 100 首，同一首歌只保留最新一条。 */
     recent: NeteaseTrack[];
 };
@@ -47,6 +52,11 @@ export type NeteasePlayerState = {
 export type NeteasePlayerActions = {
     /** 把这个列表作为新的播放队列，并从 `index` 开始播放。 */
     playTracks(tracks: NeteaseTrack[], index: number): void;
+    /**
+     * 把这些歌追加到当前播放列表末尾（每条都生成新的记录 id），然后立刻播放
+     * 其中第一条（视为用户主动播放）。播放列表原本为空时等同于 `playTracks`。
+     */
+    playNow(tracks: NeteaseTrack[]): void;
     playNext(): void;
     playPrevious(): void;
     togglePlay(): void;

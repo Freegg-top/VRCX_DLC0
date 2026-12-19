@@ -5,7 +5,7 @@ use std::time::Instant;
 use chrono::{Local, Utc};
 use vrcx_0_application_core::{ConfigStore, HostSessionRuntime, RuntimeEventBus};
 use vrcx_0_application_game::chatbox::{
-    build_chatbox_facts, render_line_previews, sample_chatbox_facts, ChatboxConfig,
+    build_chatbox_facts, render_line_previews, sample_chatbox_facts, ChatboxChannel, ChatboxConfig,
     ChatboxEditorState, ChatboxFactNeeds, ChatboxFactSources, ChatboxFacts, ChatboxFormats,
     ChatboxGate, ChatboxGpuStats, ChatboxHeadset, ChatboxLabels, ChatboxLinePreviewInput,
     ChatboxMedia, ChatboxPauseReason, ChatboxScheduler, ChatboxSendOutcome, ChatboxStatus,
@@ -56,6 +56,7 @@ struct ChatboxRuntimeState {
     gpu_usage: GpuUsageSampler,
     settings: Option<ChatboxSettings>,
     status: Option<ChatboxStatus>,
+    channel: ChatboxChannel,
 }
 
 #[derive(Clone)]
@@ -198,6 +199,15 @@ impl ChatboxRuntime {
             .set_manual_afk(Instant::now(), afk);
     }
 
+    /// 保存前端拼好的频道显示项；空字符串表示清空。
+    pub fn set_channel(&self, channel: String, together: String, status: String) {
+        self.lock_state().channel = ChatboxChannel {
+            name: channel,
+            together,
+            status,
+        };
+    }
+
     pub fn render_samples(&self, lines: &[ChatboxLinePreviewInput]) -> Vec<String> {
         render_line_previews(lines, &sample_chatbox_facts(Local::now().time()))
     }
@@ -248,6 +258,7 @@ impl ChatboxRuntime {
             is_game_running,
             last_game_started_at,
             heart_rate,
+            channel: state.channel.clone(),
         })
     }
 
@@ -349,5 +360,94 @@ impl ChatboxRuntime {
         self.state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use vrcx_0_application_core::{
+        HostSessionGameProcessStatus, HostSessionRuntime, RuntimeEventBus,
+    };
+
+    use super::*;
+    use crate::game_isolation::GameIsolationRuntime;
+    use crate::notification::test_support::test_local_config;
+    use crate::RuntimeHost;
+    use vrcx_0_application_game::chatbox::{ChatboxPage, ChatboxPageLine};
+
+    #[test]
+    fn channel_values_written_through_the_runtime_render_on_status_pages() {
+        let (_dir, local_config) = test_local_config("chatbox-channel");
+        let config: Arc<dyn ConfigStore> = local_config;
+        let chatbox_config = ChatboxConfig {
+            enabled: true,
+            status_enabled: true,
+            pages: vec![ChatboxPage {
+                id: "channel".into(),
+                enabled: true,
+                seconds: 8,
+                lines: vec![ChatboxPageLine {
+                    id: "status".into(),
+                    template: "{channelstatus}".into(),
+                    formats: ChatboxFormats::default(),
+                }],
+            }],
+            ..ChatboxConfig::default()
+        };
+        config
+            .set_string(
+                CHATBOX_CONFIG_KEY,
+                &serde_json::to_string(&chatbox_config).unwrap(),
+            )
+            .unwrap();
+        let session = HostSessionRuntime::new();
+        session.apply_game_process_status(HostSessionGameProcessStatus {
+            is_game_running: true,
+            is_steamvr_running: false,
+            changed_at: "2026-12-18T00:00:00Z".into(),
+        });
+        let isolation =
+            GameIsolationRuntime::new(config.clone(), RuntimeEventBus::new(), RuntimeHost::new())
+                .unwrap();
+        let heart_rate = Arc::new(HeartRateRuntime::new(
+            config.clone(),
+            session.clone(),
+            isolation.clone(),
+            RuntimeEventBus::new(),
+        ));
+        let runtime = ChatboxRuntime::new(
+            config,
+            session,
+            isolation,
+            RuntimeEventBus::new(),
+            heart_rate,
+        );
+        let editor = runtime.editor_state();
+        for variable in [
+            ChatboxVariable::Channel,
+            ChatboxVariable::Together,
+            ChatboxVariable::ChannelStatus,
+        ] {
+            assert!(editor.variables.contains(&variable));
+        }
+
+        runtime.set_channel(
+            "夜航的频道".into(),
+            "和 青柠、夜航 一起听（3 人）".into(),
+            "♪ 正在听《Supermarket Flowers》· 和 青柠、夜航 一起听（3 人）".into(),
+        );
+        runtime.tick();
+        let status = runtime.status().expect("status after tick");
+        assert_eq!(status.page_id.as_deref(), Some("channel"));
+        assert_eq!(
+            status.preview,
+            "♪ 正在听《Supermarket Flowers》· 和 青柠、夜航 一起听（3 人）"
+        );
+
+        runtime.set_channel(String::new(), String::new(), String::new());
+        runtime.tick();
+        let status = runtime.status().expect("status after clearing");
+        assert_eq!(status.page_id, None);
+        assert_eq!(status.preview, "");
     }
 }

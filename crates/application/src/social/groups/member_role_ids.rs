@@ -14,6 +14,8 @@ const MEMBER_ROLE_LOOKUP_CONCURRENCY: usize = 3;
 const MEMBER_ROLE_LOOKUP_BACKOFF: RateLimitBackoff =
     RateLimitBackoff::new(Duration::from_secs(1), 3);
 const RATE_LIMITED_STATUS: i32 = 429;
+/// VRChat 对「这个用户不是该群成员」返回 404；只有它才允许映射成 `None`。
+const NOT_A_MEMBER_STATUS: i32 = 404;
 
 static MEMBER_ROLE_LOOKUP_SLOTS: Semaphore = Semaphore::const_new(MEMBER_ROLE_LOOKUP_CONCURRENCY);
 
@@ -51,19 +53,43 @@ pub async fn get_member_role_ids(
             message: "Group member lookup is rate limited.".into(),
         });
     }
-    Ok(member_role_ids(&response))
+    member_role_ids(&response)
 }
 
-fn member_role_ids(response: &VrchatResponse) -> Option<Vec<String>> {
-    if !(200..300).contains(&response.status) {
-        return None;
+/// 把响应解析成成员的角色 id。
+///
+/// `None` **只**表示「确认不是成员」（404）。其它任何非 2xx 状态（500 / 401 / 403 …）
+/// 以及解析不出成员的 2xx 响应都返回错误：调用方（群组频道的核实人）把 `None` 当成
+/// 「不是成员」提交给服务器，一个错误的否定结论会把人挡在频道外，所以宁可报错让核实
+/// 请求超时，也不能把「查失败」说成「不是成员」。
+fn member_role_ids(response: &VrchatResponse) -> Result<Option<Vec<String>>> {
+    if response.status == NOT_A_MEMBER_STATUS {
+        return Ok(None);
     }
-    let member: Value = serde_json::from_str(&response.data).ok()?;
-    member
+    if !(200..300).contains(&response.status) {
+        return Err(Error::VrchatApi {
+            status_code: response.status,
+            message: format!(
+                "Group member lookup failed with status {}.",
+                response.status
+            ),
+        });
+    }
+    let member: Value = serde_json::from_str(&response.data).map_err(|error| Error::VrchatApi {
+        status_code: response.status,
+        message: format!("Group member lookup returned invalid JSON: {error}"),
+    })?;
+    let user_id = member
         .get("userId")
         .and_then(Value::as_str)
-        .filter(|user_id| !user_id.is_empty())?;
-    Some(
+        .filter(|user_id| !user_id.is_empty());
+    if user_id.is_none() {
+        return Err(Error::VrchatApi {
+            status_code: response.status,
+            message: "Group member lookup returned no member.".into(),
+        });
+    }
+    Ok(Some(
         member
             .get("roleIds")
             .and_then(Value::as_array)
@@ -74,7 +100,7 @@ fn member_role_ids(response: &VrchatResponse) -> Option<Vec<String>> {
                     .collect()
             })
             .unwrap_or_default(),
-    )
+    ))
 }
 
 #[cfg(test)]
@@ -203,6 +229,7 @@ mod tests {
         port.script("usr_outsider", &[(404, r#"{"error":"not a member"}"#)]);
         port.script("usr_blank", &[(200, r#"{"roleIds":["grol_mod"]}"#)]);
         port.script("usr_plain", &[(200, r#"{"userId":"usr_plain"}"#)]);
+        port.script("usr_server_error", &[(500, r#"{"error":"boom"}"#)]);
         port.fail("usr_offline", "connection reset");
 
         let results = lookup_all(
@@ -212,6 +239,7 @@ mod tests {
                 "usr_outsider",
                 "usr_blank",
                 "usr_plain",
+                "usr_server_error",
                 "usr_offline",
             ],
         )
@@ -221,11 +249,27 @@ mod tests {
             results[0].as_ref().unwrap(),
             &Some(vec!["grol_mod".to_string(), "grol_vip".to_string()])
         );
+        // 404 = 确认不是成员
         assert_eq!(results[1].as_ref().unwrap(), &None);
-        assert_eq!(results[2].as_ref().unwrap(), &None);
+        // 2xx 但解析不出成员：不能当成「不是成员」，必须报错
+        assert!(matches!(
+            results[2],
+            Err(Error::VrchatApi {
+                status_code: 200,
+                ..
+            })
+        ));
         assert_eq!(results[3].as_ref().unwrap(), &Some(Vec::new()));
+        // 500 也是失败，不是「不是成员」
+        assert!(matches!(
+            results[4],
+            Err(Error::VrchatApi {
+                status_code: 500,
+                ..
+            })
+        ));
         assert_eq!(
-            results[4].as_ref().unwrap_err().to_string(),
+            results[5].as_ref().unwrap_err().to_string(),
             "connection reset"
         );
     }

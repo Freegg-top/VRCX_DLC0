@@ -14,11 +14,14 @@ import { useRuntimeStore } from '@/state/runtimeStore';
 
 type FavoriteRemoteDetailKind = FavoriteDetailsHydrateKind;
 
-type FavoriteRemoteEntityDetail = FavoriteEntityDetail & {
+export type FavoriteRemoteEntityDetail = FavoriteEntityDetail & {
     id: string;
 };
 
-type FavoriteRemoteDetailsById = Record<string, FavoriteRemoteEntityDetail>;
+export type FavoriteRemoteDetailsById = Record<
+    string,
+    FavoriteRemoteEntityDetail
+>;
 
 interface UseFavoriteRemoteDetailsOptions {
     type: FavoriteRemoteDetailKind;
@@ -240,6 +243,30 @@ function mapDetailsById(detailsById: unknown): FavoriteRemoteDetailsById {
         byId[detail.id] = detail;
     }
     return byId;
+}
+
+export interface FavoriteRemoteDetailsChunk {
+    data: FavoriteRemoteDetailsById;
+    availabilityById: Record<string, string>;
+}
+
+/**
+ * 复用同一个 hydrate 命令与在途去重，取回一批 id 的详情与可用性
+ * （public / private / unverified / deleted）。本地世界收藏的分块探测走这里，
+ * 语义与官方收藏完全一致：id 同时作为 favoriteIds 传入，后端才会逐个探测，
+ * 而不是因为命中本地世界缓存就跳过探测。
+ */
+export async function fetchFavoriteRemoteDetailsChunk(
+    requestKey: string,
+    input: FavoriteDetailsHydrateInput
+): Promise<FavoriteRemoteDetailsChunk> {
+    const output = (await hydrateFavoriteDetails(requestKey, input)) as
+        | FavoriteDetailsHydrateOutput
+        | undefined;
+    return {
+        data: mapDetailsById(output?.detailsById),
+        availabilityById: mapAvailabilityById(output?.availabilityById ?? {})
+    };
 }
 
 export function useFavoriteRemoteDetails({

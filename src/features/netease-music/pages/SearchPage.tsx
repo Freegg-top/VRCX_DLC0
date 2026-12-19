@@ -103,9 +103,12 @@ export function SearchPage({
                                 tracks={tabs.track.items}
                                 currentTrackId={actions.currentTrackId}
                                 playing={actions.playing}
-                                onPlay={(index) =>
-                                    actions.onPlay(tabs.track.items, index)
-                                }
+                                onPlay={(index) => {
+                                    const track = tabs.track.items[index];
+                                    if (track) {
+                                        actions.onPlay([track], 0);
+                                    }
+                                }}
                                 onPlayNext={actions.onPlayNext}
                                 onVrchatLink={actions.onVrchatLink}
                                 onOpenArtist={actions.onOpenArtist}

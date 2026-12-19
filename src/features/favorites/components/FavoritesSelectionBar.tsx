@@ -242,4 +242,4 @@ function FavoritesSelectionBar({
     );
 }
 
-export { FavoritesSelectionBar };
+export { FavoriteTransferTargetsMenu, FavoritesSelectionBar };

@@ -471,6 +471,7 @@ function startTrack(index: number, options: StartOptions): void {
         loading: true,
         positionMs: options.seekMs ?? 0,
         durationMs: track.durationMs,
+        trial: null,
         ...(options.userInitiated ? { error: null } : {})
     });
     loadLyrics(track.id);
@@ -516,7 +517,8 @@ async function loadAndPlay(
     }
     useNeteasePlayer.setState({
         loading: engine.wantPlaying,
-        error: null
+        error: null,
+        trial: engine.trial
     });
 
     const audio = engine.audio;
@@ -565,7 +567,7 @@ function stopPlayback(): void {
     engine.switching = false;
     engine.wantPlaying = false;
     detachAudio();
-    useNeteasePlayer.setState({ playing: false, loading: false });
+    useNeteasePlayer.setState({ playing: false, loading: false, trial: null });
 }
 
 /** 队列播到末尾又不循环：停下来，播放位置归零（地址留着，点播放从头再放）。 */
@@ -777,7 +779,8 @@ function selectPaused(index: number): void {
         loading: false,
         positionMs: 0,
         durationMs: track.durationMs,
-        error: null
+        error: null,
+        trial: null
     });
     loadLyrics(track.id);
 }
@@ -798,6 +801,7 @@ function emptyState(): NeteasePlayerState {
         lyrics: null,
         lyricsLoading: false,
         error: null,
+        trial: null,
         recent: []
     };
 }
@@ -853,6 +857,20 @@ const playerStore = create<NeteasePlayerStoreWithRecent>()((set, get) => ({
         }
         const startIndex = clamp(Math.trunc(index), 0, queue.length - 1);
         set({ queue });
+        startTrack(startIndex, { autoPlay: true, userInitiated: true });
+    },
+
+    playNow(tracks) {
+        const items = tracks.filter(
+            (track) => track !== null && track !== undefined
+        );
+        if (items.length === 0) {
+            return;
+        }
+        const { queue } = get();
+        const added = newQueueItems(items);
+        const startIndex = queue.length;
+        set({ queue: [...queue, ...added] });
         startTrack(startIndex, { autoPlay: true, userInitiated: true });
     },
 

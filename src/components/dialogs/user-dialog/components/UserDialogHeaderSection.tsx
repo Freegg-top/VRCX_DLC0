@@ -82,6 +82,22 @@ import { UserDialogProfileDecorationImage } from './UserDialogProfileDecorationI
 const displayNameMaxFontSizePx = 18;
 const displayNameMinFontSizePx = 12;
 
+// 名牌 / 资料特效装扮压在名字上时给名字加的轻微文字阴影（Tailwind 任意值工具类）。
+// 只在有装扮时套用：没有任何装扮的名字保持原样。
+// 要直接挂在承载名字的元素上：浏览器默认样式给 <button> 设了 text-shadow: none，
+// 挂在名字行容器上的话，按钮里的名字继承不到。
+const decoratedNameShadowClassName =
+    'text-shadow-[0_1px_2px_rgba(0,0,0,0.55),0_0_3px_rgba(0,0,0,0.35)]';
+// 只有资料特效、没有名牌时，名字用的是主题的文字色：浅色主题下是深色字，配黑色阴影
+// 会发糊，改成浅色光晕把它从特效图上衬出来。有名牌时文字固定是白色，两种主题都用上面的黑色阴影。
+const decoratedNameLightGlowClassName =
+    'text-shadow-[0_1px_2px_rgba(255,255,255,0.75),0_0_3px_rgba(255,255,255,0.65)]';
+// 有名牌时名字固定是白色：给名字加一圈贴字的深色描边 + 多层深色阴影，把白字从浅色名牌上衬出来。
+// 只描字、完全没有整块衬底 —— 名牌自己的图案 / 高光（尤其左端）不再被盖掉一块；
+// 名牌图片本身的大小 / 位置 / 圆角不变。
+const nameplateNameOutlineClassName =
+    'text-shadow-[0_0_1px_rgba(0,0,0,0.75),0_1px_2px_rgba(0,0,0,0.6),0_0_4px_rgba(0,0,0,0.45)] [-webkit-text-stroke:0.06em_rgba(0,0,0,0.35)] [paint-order:stroke_fill]';
+
 function AutoFitDisplayName({ text }: { text: string }) {
     const textRef = useRef<HTMLSpanElement>(null);
 
@@ -124,7 +140,11 @@ function AutoFitDisplayName({ text }: { text: string }) {
     }, [text]);
 
     return (
-        <span ref={textRef} className="min-w-0 flex-1 truncate">
+        <span
+            ref={textRef}
+            // 与外层按钮同理：裁切框放宽 3px 并用反向边距抵消，第一个字的左边不被切掉
+            className="-mx-[3px] min-w-0 flex-1 truncate px-[3px]"
+        >
             {text}
         </span>
     );
@@ -638,6 +658,25 @@ export function UserDialogHeaderSection({
         nameplateAssets.animatedUrl ||
         nameplateAssets.staticUrl
     );
+    // 资料特效是一张盖在资料头上部的动画图，会压在名字上；和名牌一样只取
+    // 「真的渲染得出来」的情况（装扮被隐藏或没有素材时名字保持原样）。
+    const profileEffectAssets = resolveProfileDecorationAssetUrls(
+        appearanceVisibility.profileEffect
+            ? profileAppearance.profileEffect
+            : undefined
+    );
+    const hasProfileEffectAppearance = Boolean(
+        profileEffectAssets.animatedUrl || profileEffectAssets.staticUrl
+    );
+    const hasDecoratedName =
+        hasNameplateAppearance || hasProfileEffectAppearance;
+    const decoratedNameClassName = !hasDecoratedName
+        ? undefined
+        : hasNameplateAppearance
+          ? nameplateNameOutlineClassName
+          : isDarkTheme
+            ? decoratedNameShadowClassName
+            : decoratedNameLightGlowClassName;
     const copyableDisplayName = String(
         profile.displayName || profile.username || ''
     ).trim();
@@ -727,7 +766,13 @@ export function UserDialogHeaderSection({
                                             <Button
                                                 type="button"
                                                 variant="ghost"
-                                                className="h-auto min-w-0 flex-1 shrink justify-start overflow-hidden p-0 text-left text-lg leading-tight font-semibold shadow-none hover:bg-transparent hover:text-inherit hover:shadow-none dark:hover:bg-transparent"
+                                                className={cn(
+                                                    // 裁切框左右各放宽 3px、再用反向边距抵消（文字位置不变）：
+                                                    // 省略号的裁切边缘原来正好压在第一个字的笔画上，
+                                                    // 伪粗体与描边超出字身的那一点会被竖着切掉，名字第一个字左边就缺一块。
+                                                    '-mx-[3px] h-auto min-w-0 flex-1 shrink justify-start overflow-hidden px-[3px] py-0 text-left text-lg leading-tight font-semibold shadow-none hover:bg-transparent hover:text-inherit hover:shadow-none dark:hover:bg-transparent',
+                                                    decoratedNameClassName
+                                                )}
                                                 onClick={() =>
                                                     onCopyDisplayName(
                                                         copyableDisplayName
@@ -746,7 +791,10 @@ export function UserDialogHeaderSection({
                                 </Tooltip>
                             ) : (
                                 <span
-                                    className="min-w-0 truncate"
+                                    className={cn(
+                                        '-mx-[3px] min-w-0 truncate px-[3px]',
+                                        decoratedNameClassName
+                                    )}
                                     title={profileTitle}
                                 >
                                     {profileTitle}

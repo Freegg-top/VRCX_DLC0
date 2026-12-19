@@ -34,8 +34,13 @@ export type PageActions = {
     onOpenAlbum: (id: number) => void;
     /** 用关键词打开搜索结果页 */
     onOpenSearch: (keyword: string) => void;
-    /** 把列表作为播放队列、从 index 开始播放 */
+    /** 播放（追加到当前播放列表末尾并立刻播放）：行内按钮 / 双击行只传被点的那一首 */
     onPlay: (tracks: NeteaseTrack[], index: number) => void;
+    /**
+     * 把整个列表作为新的播放队列，从第一首开始播放（页头的「播放全部」）。
+     * 没提供时页面退回 `onPlay(tracks, 0)`。
+     */
+    onPlayAll?: (tracks: NeteaseTrack[]) => void;
     /** 下一首播放（插到当前歌曲后面） */
     onPlayNext: (tracks: NeteaseTrack[]) => void;
     /** 打开现有的「生成 VRChat 播放链接」对话框 */

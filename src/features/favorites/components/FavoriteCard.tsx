@@ -34,6 +34,8 @@ type FavoriteCardProps = {
     item: FavoriteItem;
     instanceActionGate?: LocalInstanceActionGates;
     selectionActive?: boolean;
+    /** 多选模式：复选框常显（不必悬停），点击卡片切换选中。 */
+    selectionPinned?: boolean;
     selected?: boolean;
     showGroupLabel?: boolean;
     densityConfig: FavoritesDensityConfig;
@@ -55,6 +57,7 @@ const FavoriteCard = memo(function FavoriteCard({
     item,
     instanceActionGate,
     selectionActive,
+    selectionPinned,
     selected,
     showGroupLabel,
     densityConfig,
@@ -157,7 +160,10 @@ const FavoriteCard = memo(function FavoriteCard({
         item.kind === 'avatar' && item.id && item.id === currentAvatarId
     );
     const showPlayerCountBadge = Boolean(
-        item.kind === 'world' && (item.playerCount || 0) > 0
+        item.kind === 'world' &&
+        (item.playerCount || 0) > 0 &&
+        // 多选模式下复选框常显在左上角，与人数徽章位置重叠 —— 徽章让位。
+        !selectionPinned
     );
     const friendStatusSource: SidebarFriendRecord | null =
         isFriendCard && !item.isNonFriend
@@ -227,7 +233,7 @@ const FavoriteCard = memo(function FavoriteCard({
             role="presentation"
             className={cn(
                 TILE_SELECT_TOGGLE,
-                selected && TILE_SELECT_TOGGLE_VISIBLE
+                (selected || selectionPinned) && TILE_SELECT_TOGGLE_VISIBLE
             )}
             onClickCapture={handleCheckboxClickCapture}
             onClick={stopCardInteraction}

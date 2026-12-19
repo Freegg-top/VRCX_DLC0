@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import type { FavoriteRecord } from '@/domain/favorites/types';
-import type { FavoriteTransferItemResult } from '@/platform/tauri/bindings';
+import type {
+    FavoriteTransferItemResult,
+    FavoriteTransferSelectionResult
+} from '@/platform/tauri/bindings';
 
 import type { FavoriteGroupView, FavoriteItem } from './favoritesTypes';
 import {
@@ -12,8 +15,10 @@ import {
     buildFavoriteTransferSuccessfulKeys,
     buildFavoriteTransferTargets,
     filterFavoriteTransferTargetsForOnlineUniqueness,
+    favoriteTransferSelectionItemFailureMessage,
     groupFavoriteItemsBySourceGroup,
     isFavoriteMoveTargetOverCapacity,
+    isFavoriteTransferSelectionItemSucceeded,
     resolveFavoriteSourceGroup,
     selectedItemsHaveOnlineFavoriteConflict,
     summarizeFavoriteTransferStatuses
@@ -439,5 +444,111 @@ describe('favorite transfer helpers', () => {
             targetAddedSourceDeleteFailed: 1,
             failed: 1
         });
+    });
+    it('judges a single item-by-item transfer result by its own status', () => {
+        const result = (itemResult: FavoriteTransferItemResult) =>
+            ({
+                total: 1,
+                succeeded: itemResult.status === 'moved' ? 1 : 0,
+                failed: itemResult.status === 'moved' ? 0 : 1,
+                localChanged: true,
+                remoteChanged: true,
+                items: [itemResult],
+                lastError: null
+            }) satisfies FavoriteTransferSelectionResult;
+
+        for (const status of [
+            'moved',
+            'copied',
+            'skippedAlreadyPresent'
+        ] as const) {
+            expect(
+                isFavoriteTransferSelectionItemSucceeded(
+                    result({ ...successfulTransferResult, status }),
+                    successfulTransferResult.key
+                )
+            ).toBe(true);
+        }
+        // 回滚 / 兜底分组 / 目标已加但来源没删掉：都不是用户要的「移动到分组」。
+        for (const status of [
+            'failed',
+            'restoredToSource',
+            'savedToLocalFallback',
+            'targetAddedSourceDeleteFailed'
+        ] as const) {
+            expect(
+                isFavoriteTransferSelectionItemSucceeded(
+                    result({
+                        ...successfulTransferResult,
+                        status,
+                        message: 'nope'
+                    }),
+                    successfulTransferResult.key
+                )
+            ).toBe(false);
+        }
+        // 没有逐条明细时退回整体计数。
+        expect(
+            isFavoriteTransferSelectionItemSucceeded(
+                {
+                    total: 1,
+                    succeeded: 1,
+                    failed: 0,
+                    localChanged: true,
+                    remoteChanged: true,
+                    items: [],
+                    lastError: null
+                },
+                successfulTransferResult.key
+            )
+        ).toBe(true);
+        expect(
+            isFavoriteTransferSelectionItemSucceeded(
+                {
+                    total: 1,
+                    succeeded: 0,
+                    failed: 0,
+                    localChanged: false,
+                    remoteChanged: false,
+                    items: [],
+                    lastError: null
+                },
+                successfulTransferResult.key
+            )
+        ).toBe(false);
+    });
+
+    it('prefers the item message, then the command error, for a failed transfer', () => {
+        const base: FavoriteTransferSelectionResult = {
+            total: 1,
+            succeeded: 0,
+            failed: 1,
+            localChanged: false,
+            remoteChanged: false,
+            items: [failedTransferResult],
+            lastError: 'command failed'
+        };
+
+        expect(
+            favoriteTransferSelectionItemFailureMessage(
+                base,
+                failedTransferResult.key,
+                'fallback'
+            )
+        ).toBe('Favorite limit reached');
+        expect(
+            favoriteTransferSelectionItemFailureMessage(
+                { ...base, items: [] },
+                failedTransferResult.key,
+                'fallback'
+            )
+        ).toBe('command failed');
+        expect(
+            favoriteTransferSelectionItemFailureMessage(
+                { ...base, items: [], lastError: null },
+                failedTransferResult.key,
+                'fallback'
+            )
+        ).toBe('fallback');
     });
 });

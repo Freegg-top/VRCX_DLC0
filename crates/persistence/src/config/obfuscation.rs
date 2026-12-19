@@ -28,6 +28,7 @@ const OBFUSCATED_CONFIG_KEYS: &[&str] = &[
     "config:vrcx_oversee_licensekey",
     "config:vrcx_screenshotsharetargets",
     "config:vrcx_shareownerkeys",
+    "config:vrcx_shareownerkeys_dlcx",
     "config:vrcx_translationapikey",
     "config:vrcx_webhookurl",
     "config:vrcx_youtubeapikey",
@@ -140,6 +141,7 @@ mod tests {
             "mcpServerToken",
             "screenshotShareTargets",
             "VRCX_ShareOwnerKeys",
+            "VRCX_ShareOwnerKeys_DLCX",
             "translationAPIKey",
             "webhookUrl",
             "youtubeAPIKey",
@@ -169,6 +171,22 @@ mod tests {
         // 同前缀的普通开关不在白名单里：保持明文（前端设置页直接展示布尔值）。
         assert!(!is_obfuscated_config_key("VRCX_oversee_enableTrace"));
         assert!(!is_obfuscated_config_key("oversee_ingestEnabled"));
+    }
+
+    #[test]
+    fn dlcx_share_owner_token_store_is_obfuscated() {
+        let key = "VRCX_ShareOwnerKeys_DLCX";
+        let plaintext = r#"{"usr_current":"w1.example-token"}"#;
+        let stored = encode_config_value(key, plaintext);
+
+        assert!(is_obfuscated_config_key(key));
+        assert!(stored.starts_with(CONFIG_OBFUSCATION_PREFIX));
+        assert!(!stored.contains("w1.example-token"));
+        assert_eq!(decode_config_value(key, stored.clone()), plaintext);
+        assert_eq!(
+            decode_config_value("config:vrcx_shareownerkeys_dlcx", stored),
+            plaintext
+        );
     }
 
     #[test]

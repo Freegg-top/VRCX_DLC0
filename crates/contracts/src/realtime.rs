@@ -93,6 +93,21 @@ pub struct UserBioHistoryRow {
     pub previous_known: bool,
 }
 
+/// 玩家资料卡本地查看计数（全局 `user_profile_views` 表的一行）。
+///
+/// 每次打开玩家资料对话框记录一次查看：`view_count` 递增，
+/// `first_viewed_at` 保留首次查看时间，`last_viewed_at` 刷新为最近一次。
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UserProfileViewRecord {
+    pub user_id: String,
+    pub view_count: i64,
+    /// ISO 8601 UTC with milliseconds (same format as the bio history rows)
+    pub first_viewed_at: String,
+    /// ISO 8601 UTC with milliseconds (same format as the bio history rows)
+    pub last_viewed_at: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RealtimePersistenceBatch {

@@ -560,6 +560,7 @@ describe('favorites page data helpers', () => {
         expect(buildLocal({ wrld_local: 'deleted' })[0]?.isLoadingDetail).toBe(
             false
         );
+        expect(buildLocal({ wrld_local: 'deleted' })[0]?.isDeleted).toBe(true);
     });
 
     it('keeps full and compact image urls separate for avatar history cards', () => {
@@ -584,5 +585,230 @@ describe('favorites page data helpers', () => {
                     'https://api.vrchat.cloud/api/1/image/file_0c0c/1/128'
             })
         ]);
+    });
+});
+
+describe('local favorite world availability', () => {
+    function buildLocalWorldItem({
+        detail,
+        availability,
+        resolved = true
+    }: {
+        detail?: Record<string, unknown>;
+        availability?: string;
+        resolved?: boolean;
+    }) {
+        return buildFavoriteLocalItemsByGroup({
+            kind: 'world',
+            localGroups: [{ key: 'Worlds', label: 'Worlds' }],
+            localWorldFavorites: { Worlds: ['wrld_local'] },
+            worldDetailsById: detail
+                ? { wrld_local: { id: 'wrld_local', ...detail } }
+                : {},
+            worldAvailabilityById: availability
+                ? { wrld_local: availability }
+                : {},
+            worldAvailabilityResolvedIds: resolved ? ['wrld_local'] : [],
+            sortValue: 'date',
+            t: (key: string) => key
+        })['Worlds'][0];
+    }
+
+    it('marks a deleted local world with the official deleted copy', () => {
+        expect(buildLocalWorldItem({ availability: 'deleted' })).toEqual(
+            expect.objectContaining({
+                id: 'wrld_local',
+                title: 'view.favorites.empty.world_fallback',
+                subtitle: 'view.favorites.error.world_deleted',
+                seedData: null,
+                isPrivate: false,
+                isDeleted: true,
+                isUnavailable: true,
+                isLoadingDetail: false
+            })
+        );
+    });
+
+    it('keeps cached details on a deleted local world without a lock', () => {
+        expect(
+            buildLocalWorldItem({
+                detail: {
+                    name: 'Deleted World',
+                    authorName: 'Birch',
+                    releaseStatus: 'public'
+                },
+                availability: 'deleted'
+            })
+        ).toEqual(
+            expect.objectContaining({
+                title: 'Deleted World',
+                subtitle: 'Birch',
+                isPrivate: false,
+                isDeleted: true,
+                isUnavailable: false,
+                isLoadingDetail: false
+            })
+        );
+    });
+
+    it('locks a local world the probe reported as private', () => {
+        expect(
+            buildLocalWorldItem({
+                detail: { name: 'Probed Private World', authorName: 'Aspen' },
+                availability: 'private'
+            })
+        ).toEqual(
+            expect.objectContaining({
+                isPrivate: true,
+                isDeleted: false,
+                isUnavailable: false
+            })
+        );
+    });
+
+    it('keeps a conservative lock on unverified local world details', () => {
+        expect(
+            buildLocalWorldItem({
+                detail: {
+                    name: 'Cached Public World',
+                    authorName: 'Birch',
+                    releaseStatus: 'public'
+                },
+                availability: 'unverified'
+            })
+        ).toEqual(
+            expect.objectContaining({
+                isPrivate: true,
+                isDeleted: false,
+                isUnavailable: false
+            })
+        );
+    });
+
+    it('unlocks a local world once the probe confirms it is public', () => {
+        expect(
+            buildLocalWorldItem({
+                detail: {
+                    name: 'Probed Public World',
+                    authorName: 'Birch',
+                    releaseStatus: 'public'
+                },
+                availability: 'public'
+            })
+        ).toEqual(
+            expect.objectContaining({
+                isPrivate: false,
+                isDeleted: false,
+                isUnavailable: false
+            })
+        );
+    });
+
+    it('locks a local world whose details report a private release status', () => {
+        expect(
+            buildLocalWorldItem({
+                detail: {
+                    name: 'Private World',
+                    authorName: 'Aspen',
+                    releaseStatus: 'private'
+                }
+            })
+        ).toEqual(
+            expect.objectContaining({
+                isPrivate: true,
+                isDeleted: false,
+                isUnavailable: false
+            })
+        );
+    });
+
+    it('keeps a local world loading until its availability probe finishes', () => {
+        expect(buildLocalWorldItem({ resolved: false })).toEqual(
+            expect.objectContaining({
+                title: '',
+                subtitle: '',
+                isLoadingDetail: true,
+                isUnavailable: false,
+                isDeleted: false
+            })
+        );
+    });
+
+    it('marks a probed local world with no details as unavailable', () => {
+        expect(buildLocalWorldItem({})).toEqual(
+            expect.objectContaining({
+                title: 'view.favorites.empty.world_fallback',
+                subtitle: 'view.favorites.error.world_details_unavailable',
+                seedData: null,
+                isLoadingDetail: false,
+                isUnavailable: true,
+                isDeleted: false
+            })
+        );
+    });
+
+    it('renders a deleted local world exactly like a deleted official one', () => {
+        const official = buildWorldItems({
+            worldAvailabilityById: { wrld_favorite: 'deleted' }
+        })[0];
+        const officialWithDetails = buildWorldItems({
+            remoteWorldDetail: {
+                name: 'Deleted World',
+                authorName: 'Birch',
+                releaseStatus: 'public'
+            },
+            worldAvailabilityById: { wrld_favorite: 'deleted' }
+        })[0];
+        const local = buildLocalWorldItem({ availability: 'deleted' });
+        const localWithDetails = buildLocalWorldItem({
+            detail: {
+                name: 'Deleted World',
+                authorName: 'Birch',
+                releaseStatus: 'public'
+            },
+            availability: 'deleted'
+        });
+
+        for (const field of [
+            'title',
+            'subtitle',
+            'isDeleted',
+            'isUnavailable',
+            'isPrivate',
+            'isLoadingDetail'
+        ] as const) {
+            expect(local[field]).toBe(official[field]);
+            expect(localWithDetails[field]).toBe(officialWithDetails[field]);
+        }
+    });
+
+    it('leaves local avatar favorites untouched', () => {
+        const buildAvatarItem = (
+            worldAvailabilityById: Record<string, string | undefined>
+        ) =>
+            buildFavoriteLocalItemsByGroup({
+                kind: 'avatar',
+                localGroups: [{ key: 'Avatars', label: 'Avatars' }],
+                localAvatarFavorites: { Avatars: ['avtr_local'] },
+                avatarDetailFallbacksById: {},
+                worldAvailabilityById,
+                worldAvailabilityResolvedIds: ['avtr_local'],
+                sortValue: 'date',
+                t: (key: string) => key
+            })['Avatars'][0];
+
+        const pending = buildAvatarItem({});
+        expect(pending).toEqual(
+            expect.objectContaining({
+                isLoadingDetail: true,
+                isUnavailable: false,
+                isPrivate: false
+            })
+        );
+        expect(pending?.isDeleted).toBeUndefined();
+
+        const withAvailability = buildAvatarItem({ avtr_local: 'deleted' });
+        expect(withAvailability?.isUnavailable).toBe(false);
+        expect(withAvailability?.isDeleted).toBeUndefined();
     });
 });

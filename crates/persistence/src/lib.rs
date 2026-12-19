@@ -43,6 +43,7 @@ pub mod secrets;
 pub mod social_aggregates;
 pub mod storage;
 pub mod user_bio_history;
+pub mod user_profile_views;
 pub mod watched_users;
 pub mod worlds;
 

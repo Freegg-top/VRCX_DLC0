@@ -1,30 +1,20 @@
-import { SearchIcon } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
-
 import { usePrivacyLockCovering } from '@/state/privacyLockPhase';
 import { useShellStore } from '@/state/shellStore';
 
-import {
-    TitleBarBuildBadge,
-    TitleBarButton,
-    useTitleBarActions
-} from './useTitleBarActions';
+import { TitleBarBuildBadge, useTitleBarActions } from './useTitleBarActions';
 
 export function MacOverlayTitleBar() {
-    const { t } = useTranslation();
     const sidebarWindowMode = useShellStore(
         (state) => state.windowDisplayMode === 'sidebar'
     );
     const {
         actions,
         isSessionReady,
-        openQuickSearch,
         alwaysOnTopButton,
         sidebarWindowModeButton,
         notificationAction,
-        appearanceAction,
-        simpleMode,
-        simpleModeButton
+        sidebarMoreMenuAction,
+        simpleMode
     } = useTitleBarActions('px-2');
     const privacyLockCovering = usePrivacyLockCovering();
 
@@ -50,20 +40,10 @@ export function MacOverlayTitleBar() {
                 </div>
                 {privacyLockCovering ? null : sidebarWindowMode ? (
                     <div className="flex h-full shrink-0 items-center gap-1 px-2">
-                        {isSessionReady ? (
-                            <TitleBarButton
-                                label={t('app_menu.quick_search')}
-                                className="size-7 min-w-7 rounded-md px-0"
-                                onClick={openQuickSearch}
-                            >
-                                <SearchIcon data-icon="icon" />
-                            </TitleBarButton>
-                        ) : null}
+                        {isSessionReady ? sidebarMoreMenuAction : null}
                         {notificationAction}
                         {/* 简洁模式只留「切回完整模式」与「还原完整窗口」两个出口。 */}
-                        {simpleMode ? null : appearanceAction}
                         {simpleMode ? null : alwaysOnTopButton}
-                        {isSessionReady ? simpleModeButton : null}
                         {sidebarWindowModeButton}
                     </div>
                 ) : (

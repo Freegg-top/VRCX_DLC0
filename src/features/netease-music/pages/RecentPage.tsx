@@ -92,7 +92,12 @@ export function RecentPage({ actions }: { actions: PageActions }) {
                     tracks={recent}
                     currentTrackId={actions.currentTrackId}
                     playing={actions.playing}
-                    onPlay={(index) => actions.onPlay(recent, index)}
+                    onPlay={(index) => {
+                        const track = recent[index];
+                        if (track) {
+                            actions.onPlay([track], 0);
+                        }
+                    }}
                     onPlayNext={actions.onPlayNext}
                     onVrchatLink={actions.onVrchatLink}
                     onOpenArtist={actions.onOpenArtist}

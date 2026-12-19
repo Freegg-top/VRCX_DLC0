@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => ({
     commandSearchSuggest: vi.fn(),
     commandNewSongs: vi.fn(),
     commandSongComments: vi.fn(),
+    commandSongUrl: vi.fn(),
+    commandLyricLines: vi.fn(),
+    commandDailyRecommend: vi.fn(),
     freeggGet: vi.fn(),
     freeggPost: vi.fn(),
     freeggLogin: vi.fn(),
@@ -54,7 +57,10 @@ vi.mock('@/platform/tauri/bindings', async (importOriginal) => {
             neteaseMyPlaylists: mocks.commandMyPlaylists,
             neteaseSearchSuggest: mocks.commandSearchSuggest,
             neteaseNewSongs: mocks.commandNewSongs,
-            neteaseSongComments: mocks.commandSongComments
+            neteaseSongComments: mocks.commandSongComments,
+            neteaseSongUrl: mocks.commandSongUrl,
+            neteaseLyricLines: mocks.commandLyricLines,
+            neteaseDailyRecommend: mocks.commandDailyRecommend
         }
     };
 });
@@ -166,6 +172,32 @@ describe('NeteaseMusicPage', () => {
             hot: [],
             comments: [],
             more: false
+        });
+        mocks.commandSongUrl.mockResolvedValue({
+            id: 0,
+            url: 'https://audio.example.com/x.mp3',
+            br: 0,
+            level: '',
+            type: '',
+            size: 0,
+            code: 0,
+            reason: 'ok',
+            freeTrial: null,
+            message: null
+        });
+        mocks.commandLyricLines.mockResolvedValue({ lines: [] });
+        mocks.commandDailyRecommend.mockResolvedValue({
+            date: '2026-12-18',
+            songs: [
+                {
+                    id: 7,
+                    name: '晴天',
+                    artists: ['周杰伦'],
+                    album: '叶惠美',
+                    picUrl: '',
+                    durationMs: 269_000
+                }
+            ]
         });
         mocks.neteaseSessionGet.mockResolvedValue(loggedOutSession);
         mocks.neteaseLogout.mockResolvedValue(undefined);
@@ -449,5 +481,56 @@ describe('NeteaseMusicPage', () => {
         expect(
             screen.getByTestId('netease-comments-song').textContent
         ).toContain('晴天');
+    });
+
+    it('歌曲行点播放只把这一首追加到当前播放列表并立刻播放', async () => {
+        const old: NeteaseTrack = { ...track, id: 99, name: '旧歌' };
+        const other: NeteaseTrack = { ...track, id: 2, name: '稻香' };
+        useNeteasePlayer.setState({
+            queue: toQueueItems([old]),
+            index: 0,
+            current: old
+        });
+        mocks.commandNewSongs.mockResolvedValue({ tracks: [track, other] });
+        const user = userEvent.setup();
+
+        render(<NeteaseMusicPage />);
+        const row = await screen.findByTestId('ne-track-row-2');
+        await user.hover(row);
+        await user.click(screen.getByTestId('ne-track-play-2'));
+
+        await waitFor(() =>
+            expect(
+                useNeteasePlayer.getState().queue.map((item) => item.id)
+            ).toEqual([99, 2])
+        );
+        const state = useNeteasePlayer.getState();
+        expect(state.index).toBe(1);
+        expect(state.current?.id).toBe(2);
+    });
+
+    it('每日推荐页头的播放全部用整份列表替换播放列表并从第一首开始', async () => {
+        mocks.neteaseSessionGet.mockResolvedValue(session);
+        const old: NeteaseTrack = { ...track, id: 99, name: '旧歌' };
+        useNeteasePlayer.setState({
+            queue: toQueueItems([old]),
+            index: 0,
+            current: old
+        });
+        const user = userEvent.setup();
+
+        render(<NeteaseMusicPage />);
+        await screen.findByTestId('ne-shell-nickname');
+        await user.click(screen.getByTestId('ne-shell-nav-daily'));
+        await user.click(await screen.findByTestId('ne-play-all'));
+
+        await waitFor(() =>
+            expect(
+                useNeteasePlayer.getState().queue.map((item) => item.id)
+            ).toEqual([7])
+        );
+        const state = useNeteasePlayer.getState();
+        expect(state.index).toBe(0);
+        expect(state.current?.id).toBe(7);
     });
 });

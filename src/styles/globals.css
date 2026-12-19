@@ -1848,6 +1848,20 @@ html[data-magicui-theme-vt='active']::view-transition-new(root) {
 }
 
 /*
+ * 「简介变更历史」里的红绿差异：标记去掉上下内边距（左右照旧）。
+ *
+ * 行内标记的上下内边距不占行高，但底色会画到行框之外；收起态用 `line-clamp` 截断时，
+ * 第一个被隐藏那一行的标记底色会往上溢出 2px，落在省略号下面露出一条红绿细边，
+ * 最后一个可见行的底色圆角反而被裁掉。去掉上下内边距后底色正好落在行框里，
+ * 隐藏的行不会再露头。
+ * 只改这一处：好友动态里的标记不截断，保持原来的上下内边距。
+ */
+.bio-history-diff .x-text-removed,
+.bio-history-diff .x-text-added {
+    padding-block: 0;
+}
+
+/*
  * 用户资料页滚动条（老版 `.user-dialog-scrollbars`）：滑块颜色取玩家 VRC+ 主题的
  * buttonColor（`--user-dialog-scrollbar-thumb`，在 UserDialogTabbedView 上设）；
  * 没有主题色时不设这个变量，滑块保持全局默认的 `--border`。

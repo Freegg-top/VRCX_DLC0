@@ -96,8 +96,11 @@ export function NeteaseMusicPage() {
             onOpenAlbum: (id) => nav.navigate({ kind: 'album', id }),
             onOpenSearch: (keyword) =>
                 nav.navigate({ kind: 'search', keyword }),
-            onPlay: (tracks, index) => {
-                useNeteasePlayer.getState().playTracks(tracks, index);
+            onPlay: (tracks) => {
+                useNeteasePlayer.getState().playNow(tracks);
+            },
+            onPlayAll: (tracks) => {
+                useNeteasePlayer.getState().playTracks(tracks, 0);
             },
             onPlayNext: (tracks) => {
                 useNeteasePlayer.getState().queueAddNext(tracks);

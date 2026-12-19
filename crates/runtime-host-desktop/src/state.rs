@@ -90,7 +90,7 @@ const REGISTRY_BACKUP_MAINTENANCE_JOB: &str = "registryBackupMaintenance";
 const REGISTRY_BACKUP_MAINTENANCE_CADENCE_SECONDS: u64 = 3 * 60 * 60;
 const REGISTRY_BACKUP_FOREGROUND_REUSE_WINDOW: Duration = Duration::from_secs(60);
 const DESKTOP_MAINTENANCE_STOP_POLL_INTERVAL: Duration = Duration::from_millis(50);
-const SHARE_EDITOR_ORIGIN: &str = "https://worlds.vrcx-0.dev";
+const SHARE_EDITOR_ORIGIN: &str = "https://api.freegg.top";
 
 pub(crate) fn build_desktop_runtime_services_deps(
     context: &RuntimeHostDesktopAssemblyDeps,

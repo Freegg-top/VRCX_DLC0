@@ -6,9 +6,11 @@
 
 import {
     ArrowLeftIcon,
+    ClapperboardIcon,
     DownloadIcon,
     ExternalLinkIcon,
     Link2Icon,
+    ListPlusIcon,
     TriangleAlertIcon,
     UploadIcon,
     UserIcon
@@ -21,6 +23,7 @@ import {
     type RefObject
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate } from 'react-router';
 
 import { startDownload } from '@/features/media-library/mediaTransferRepository';
 import {
@@ -40,9 +43,23 @@ import {
     type VrchatLinkChainInput
 } from '@/features/media-tools/useVrchatLinkChain';
 import { VrchatLinkChainPanel } from '@/features/media-tools/VrchatLinkChainPanel';
+import type { WatchItem } from '@/features/party/channel/channelProtocol';
+import { channelErrorTextKey } from '@/features/party/channel/channelSelectors';
+import {
+    CHANNEL_ROUTE,
+    CINEMA_ROUTE,
+    useChannelStore
+} from '@/features/party/channel/channelStore';
+import { cinemaOriginState } from '@/features/party/cinema/cinemaOrigin';
+import { createWatchItemUid } from '@/features/party/cinema/watchItemUid';
+// 控制器只在用户点击时才加载：小B站的页面（和它们的单测）不应该因为「送进放映厅」
+// 这个按钮就背上整个频道会话层和网易云播放器。
+import { runChannelAction } from '@/features/party/shell/controller';
 import { cn } from '@/lib/utils';
 import { openExternalLink } from '@/services/entityMediaService';
 import { toast } from '@/services/toastService';
+import { useModalStore } from '@/state/modalStore';
+import { useRuntimeStore } from '@/state/runtimeStore';
 import { Avatar, AvatarFallback, AvatarImage } from '@/ui/shadcn/avatar';
 import { Button } from '@/ui/shadcn/button';
 import {
@@ -114,6 +131,10 @@ export function VideoPage({
     reloadNonce?: number;
 }) {
     const { t, i18n } = useTranslation();
+    const navigate = useNavigate();
+    const location = useLocation();
+    const confirm = useModalStore((state) => state.confirm);
+    const myUserId = useRuntimeStore((state) => state.auth.currentUserId);
 
     const [detail, setDetail] = useState<BiliVideoDetail | null>(null);
     const [cid, setCid] = useState<number | null>(null);
@@ -440,6 +461,79 @@ export function VideoPage({
     const currentPage = pages.find((page) => page.cid === cid) ?? null;
     const pubDate = formatPubDate(detail?.pubdate, i18n.language);
 
+    /**
+     * 把当前视频送进频道放映厅：`playNow` = 加进去并立刻播放，否则只排进待播清单。
+     *
+     * 两种情况都先二次确认：没在频道里时确认后才跳频道页；在频道里时确认后才
+     * 点播，成功后直接跳到放映厅页（视频在那儿播），返回按钮能回到这个页面。
+     */
+    const handleCinema = async (playNow: boolean) => {
+        if (!useChannelStore.getState().channel) {
+            const confirmed = await confirm({
+                title: t('view.channel.cinema.confirm_join_title'),
+                description: t('view.channel.cinema.confirm_join_description'),
+                confirmText: t('view.channel.cinema.go_to_channel'),
+                cancelText: t('dialog.alertdialog.cancel')
+            });
+            if (!confirmed.ok) {
+                return;
+            }
+            navigate(CHANNEL_ROUTE);
+            return;
+        }
+        const item: WatchItem = {
+            uid: createWatchItemUid(),
+            bvid,
+            cid: cid ?? null,
+            title:
+                currentPage && pages.length > 1
+                    ? `${detail?.title || bvid} - ${pageLabel(currentPage)}`
+                    : detail?.title || bvid,
+            cover: normalizeImageUrl(detail?.pic) ?? '',
+            durationMs: Math.max(
+                0,
+                Math.round(
+                    (currentPage?.duration ?? detail?.duration ?? 0) * 1000
+                )
+            ),
+            live: false,
+            addedBy: myUserId ?? ''
+        };
+        const confirmed = await confirm({
+            title: t(
+                playNow
+                    ? 'view.channel.cinema.confirm_play_title'
+                    : 'view.channel.cinema.confirm_queue_title'
+            ),
+            description: t(
+                playNow
+                    ? 'view.channel.cinema.confirm_play_description'
+                    : 'view.channel.cinema.confirm_queue_description',
+                { title: item.title }
+            ),
+            confirmText: t('dialog.alertdialog.ok'),
+            cancelText: t('dialog.alertdialog.cancel')
+        });
+        if (!confirmed.ok) {
+            return;
+        }
+        const result = await runChannelAction((controller) =>
+            controller.enqueueWatchItems([item], playNow)
+        );
+        if (result?.ok) {
+            navigate(CINEMA_ROUTE, {
+                state: cinemaOriginState(
+                    `${location.pathname}${location.search}`
+                )
+            });
+        } else {
+            toast.add({
+                type: 'error',
+                title: t(channelErrorTextKey(result?.code ?? 'unknown'))
+            });
+        }
+    };
+
     return (
         <div
             className="flex min-w-0 flex-col gap-4"
@@ -725,6 +819,32 @@ export function VideoPage({
                             <Link2Icon data-icon="inline-start" />
                         )}
                         {t('view.mini_bili.copy_play_link')}
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={!bvid}
+                        data-testid="mini-bili-video-cinema-play"
+                        onClick={() => {
+                            void handleCinema(true);
+                        }}
+                    >
+                        <ClapperboardIcon data-icon="inline-start" />
+                        {t('view.channel.bili.play_in_cinema')}
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={!bvid}
+                        data-testid="mini-bili-video-cinema-queue"
+                        onClick={() => {
+                            void handleCinema(false);
+                        }}
+                    >
+                        <ListPlusIcon data-icon="inline-start" />
+                        {t('view.channel.bili.add_to_cinema_queue')}
                     </Button>
                     <Button
                         type="button"

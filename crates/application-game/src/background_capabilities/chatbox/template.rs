@@ -31,10 +31,14 @@ pub enum ChatboxVariable {
     Session,
     #[serde(rename = "heartrate")]
     HeartRate,
+    Channel,
+    Together,
+    #[serde(rename = "channelstatus")]
+    ChannelStatus,
 }
 
 impl ChatboxVariable {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 18] = [
         Self::Time,
         Self::Track,
         Self::Title,
@@ -50,6 +54,9 @@ impl ChatboxVariable {
         Self::GpuTemp,
         Self::Session,
         Self::HeartRate,
+        Self::Channel,
+        Self::Together,
+        Self::ChannelStatus,
     ];
 
     fn name(self) -> &'static str {
@@ -69,6 +76,9 @@ impl ChatboxVariable {
             Self::GpuTemp => "gputemp",
             Self::Session => "session",
             Self::HeartRate => "heartrate",
+            Self::Channel => "channel",
+            Self::Together => "together",
+            Self::ChannelStatus => "channelstatus",
         }
     }
 
@@ -166,8 +176,16 @@ impl ChatboxVariable {
                 .game_session_seconds
                 .map(|seconds| session(seconds, formats.show_seconds)),
             Self::HeartRate => facts.heart_rate.map(|bpm| bpm.to_string()),
+            Self::Channel => non_empty(&facts.channel.name),
+            Self::Together => non_empty(&facts.channel.together),
+            Self::ChannelStatus => non_empty(&facts.channel.status),
         }
     }
+}
+
+fn non_empty(text: &str) -> Option<String> {
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_string())
 }
 
 pub(super) fn template_variables(template: &str) -> impl Iterator<Item = ChatboxVariable> + '_ {

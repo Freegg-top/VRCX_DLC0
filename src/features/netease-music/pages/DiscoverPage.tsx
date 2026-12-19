@@ -127,10 +127,12 @@ function NewSongs({
                         tracks={column.tracks}
                         currentTrackId={actions.currentTrackId}
                         playing={actions.playing}
-                        // 双击播放的是整份新歌列表，不是这一栏
-                        onPlay={(index) =>
-                            actions.onPlay(songs, column.offset + index)
-                        }
+                        onPlay={(index) => {
+                            const track = column.tracks[index];
+                            if (track) {
+                                actions.onPlay([track], 0);
+                            }
+                        }}
                         onPlayNext={actions.onPlayNext}
                         onVrchatLink={actions.onVrchatLink}
                         onOpenArtist={actions.onOpenArtist}

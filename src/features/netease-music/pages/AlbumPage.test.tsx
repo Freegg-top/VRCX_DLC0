@@ -107,7 +107,7 @@ describe('AlbumPage', () => {
         ).toBe(true);
     });
 
-    it('播放全部 / 下一首播放 / VRChat 链接 / 双击播放', async () => {
+    it('播放全部走 onPlayAll，行内播放 / 双击行只播放被点的那一首', async () => {
         const user = userEvent.setup();
         const actions = createActions();
         render(<AlbumPage actions={actions} albumId={200} />);
@@ -116,7 +116,8 @@ describe('AlbumPage', () => {
         );
 
         await user.click(screen.getByTestId('ne-play-all'));
-        expect(actions.onPlay).toHaveBeenCalledWith(tracks, 0);
+        expect(actions.onPlayAll).toHaveBeenCalledWith(tracks);
+        expect(actions.onPlay).not.toHaveBeenCalled();
 
         await user.click(screen.getByTestId('ne-play-next'));
         expect(actions.onPlayNext).toHaveBeenCalledWith(tracks);
@@ -125,7 +126,24 @@ describe('AlbumPage', () => {
         expect(actions.onVrchatLink).toHaveBeenCalledWith(tracks);
 
         await user.dblClick(screen.getByTestId('ne-track-row-2'));
-        expect(actions.onPlay).toHaveBeenCalledWith(tracks, 1);
+        expect(actions.onPlay).toHaveBeenLastCalledWith([tracks[1]], 0);
+
+        await user.hover(screen.getByTestId('ne-track-row-1'));
+        await user.click(screen.getByTestId('ne-track-play-1'));
+        expect(actions.onPlay).toHaveBeenLastCalledWith([tracks[0]], 0);
+        expect(actions.onPlay).toHaveBeenCalledTimes(2);
+    });
+
+    it('调用方没提供 onPlayAll 时，页头播放退回 onPlay(tracks, 0)', async () => {
+        const user = userEvent.setup();
+        const actions = createActions({ onPlayAll: undefined });
+        render(<AlbumPage actions={actions} albumId={200} />);
+        await waitFor(() =>
+            expect(screen.getByTestId('ne-play-all')).toBeTruthy()
+        );
+
+        await user.click(screen.getByTestId('ne-play-all'));
+        expect(actions.onPlay).toHaveBeenCalledWith(tracks, 0);
     });
 
     it('点击歌手名打开歌手页', async () => {

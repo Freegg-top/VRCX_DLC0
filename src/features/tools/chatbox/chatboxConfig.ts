@@ -29,7 +29,11 @@ export const CHATBOX_VARIABLE_LABEL_KEYS: Record<ChatboxVariable, string> = {
     vram: 'view.tools.chatbox.variables.vram',
     gputemp: 'view.tools.chatbox.variables.gputemp',
     session: 'view.tools.chatbox.variables.session',
-    heartrate: 'view.tools.chatbox.variables.heartrate'
+    heartrate: 'view.tools.chatbox.variables.heartrate',
+    // 频道（一起听 / 放映厅）：由前端在频道状态变化时写入，不在频道里时为空、整行跳过
+    channel: 'view.tools.chatbox.variables.channel',
+    together: 'view.tools.chatbox.variables.together',
+    channelstatus: 'view.tools.chatbox.variables.channelstatus'
 };
 
 export function createChatboxLine(

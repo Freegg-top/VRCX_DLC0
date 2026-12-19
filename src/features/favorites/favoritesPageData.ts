@@ -584,6 +584,7 @@ export function buildFavoriteLocalItemsByGroup({
     avatarDetailFallbacksById = {},
     worldDetailsById = {},
     worldAvailabilityById = {},
+    worldAvailabilityResolvedIds,
     friendsById,
     knownUsersById = {},
     customOrderByGroup,
@@ -599,6 +600,8 @@ export function buildFavoriteLocalItemsByGroup({
     avatarDetailFallbacksById?: FavoriteDetailMap;
     worldDetailsById?: FavoriteDetailMap;
     worldAvailabilityById?: Record<string, string | undefined>;
+    /** 可用性探测已结束（可能没结果）的世界 id —— 用来区分「加载中」与「详情不可用」。 */
+    worldAvailabilityResolvedIds?: readonly string[];
     friendsById?: FavoriteProfileMap;
     knownUsersById?: FavoriteProfileMap;
     sortValue?: FavoriteSortValue;
@@ -636,19 +639,73 @@ export function buildFavoriteLocalItemsByGroup({
         kind === 'avatar' ? localAvatarFavorites : localWorldFavorites;
     const localDetailsById =
         kind === 'avatar' ? avatarDetailFallbacksById : worldDetailsById;
+    const resolvedWorldIds = new Set(worldAvailabilityResolvedIds ?? []);
 
     for (const group of localGroups) {
         const ids = localFavorites?.[group.key] ?? [];
         const items: FavoriteItem[] = ids.map((entityId, index) => {
             const normalizedId = normalizeEntityId(entityId);
-            const detail = localDetailsById?.[normalizedId] || {
-                id: normalizedId
-            };
+            const sourceDetail = localDetailsById?.[normalizedId];
+            const detail = sourceDetail || { id: normalizedId };
+
+            if (kind !== 'world') {
+                const isLoadingDetail =
+                    !hasDisplayableEntityDetail(detail) &&
+                    !worldAvailabilityById[normalizedId];
+                return {
+                    key: `local:${group.key}:${normalizedId}`,
+                    kind,
+                    source: 'local',
+                    groupKey: group.key,
+                    groupLabel: group.label,
+                    id: normalizedId,
+                    title: isLoadingDetail
+                        ? ''
+                        : textValue(detail.name) ||
+                          defaultFavoriteEntityTitle(kind, translate),
+                    subtitle: textValue(detail.authorName),
+                    authorName: textValue(detail.authorName),
+                    description: textValue(detail.description),
+                    seedData: favoriteSeedData(detail),
+                    ...favoriteImagePair(detail),
+                    isPrivate: textValue(detail.releaseStatus) === 'private',
+                    isUnavailable: false,
+                    isLoadingDetail,
+                    tags: stringArray(detail.tags),
+                    playerCount: favoritePlayerCount(detail),
+                    orderIndex: index
+                };
+            }
+
+            // 本地世界与官方收藏走同一套可用性语义：已删除 / 私有 / 未核实 / 不可用 /
+            // 加载中，卡片状态与文案保持一致。
+            const displayDetail = hasDisplayableEntityDetail(sourceDetail)
+                ? sourceDetail
+                : null;
+            const availabilityStatus = worldAvailabilityById[normalizedId];
+            const isDeleted = availabilityStatus === 'deleted';
+            const isUnavailable =
+                resolvedWorldIds.has(normalizedId) && !displayDetail;
+            const releaseStatusPrivate =
+                textValue(displayDetail?.releaseStatus) === 'private';
+            const isPrivate =
+                !isDeleted &&
+                (releaseStatusPrivate ||
+                    availabilityStatus === 'private' ||
+                    availabilityStatus === 'unverified');
             const isLoadingDetail =
-                !hasDisplayableEntityDetail(detail) &&
-                !worldAvailabilityById[normalizedId];
-            const playerCount = favoritePlayerCount(detail);
-            const imagePair = favoriteImagePair(detail);
+                !displayDetail && !isUnavailable && !isDeleted;
+            const authorName = textValue(displayDetail?.authorName);
+            const subtitle = isLoadingDetail
+                ? ''
+                : authorName ||
+                  unavailableFavoriteDetailSubtitle(
+                      kind,
+                      isUnavailable,
+                      translate,
+                      isDeleted
+                  );
+
             return {
                 key: `local:${group.key}:${normalizedId}`,
                 kind,
@@ -658,18 +715,19 @@ export function buildFavoriteLocalItemsByGroup({
                 id: normalizedId,
                 title: isLoadingDetail
                     ? ''
-                    : textValue(detail.name) ||
+                    : textValue(displayDetail?.name) ||
                       defaultFavoriteEntityTitle(kind, translate),
-                subtitle: textValue(detail.authorName),
-                authorName: textValue(detail.authorName),
-                description: textValue(detail.description),
-                seedData: favoriteSeedData(detail),
-                ...imagePair,
-                isPrivate: textValue(detail.releaseStatus) === 'private',
-                isUnavailable: false,
+                subtitle,
+                authorName,
+                description: textValue(displayDetail?.description),
+                seedData: favoriteSeedData(displayDetail),
+                ...favoriteImagePair(displayDetail),
+                isPrivate,
+                isDeleted,
+                isUnavailable,
                 isLoadingDetail,
-                tags: stringArray(detail.tags),
-                playerCount,
+                tags: stringArray(displayDetail?.tags),
+                playerCount: favoritePlayerCount(displayDetail),
                 orderIndex: index
             };
         });

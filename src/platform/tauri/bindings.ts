@@ -990,6 +990,18 @@ export const commands = {
     /**  任意玩家的 bio 变更历史条数。 */
     appUserBioHistoryCount: (userId: string) =>
         __TAURI_INVOKE<number>('app__user_bio_history_count', { userId }),
+    /**  记录一次玩家资料卡查看（首次插入，否则计数 +1 并刷新最近查看时间）。 */
+    appUserProfileViewRecord: (userId: string) =>
+        __TAURI_INVOKE<UserProfileViewRecord | null>(
+            'app__user_profile_view_record',
+            { userId }
+        ),
+    /**  读取玩家资料卡本地查看计数；从未查看过返回 None。 */
+    appUserProfileViewGet: (userId: string) =>
+        __TAURI_INVOKE<UserProfileViewRecord | null>(
+            'app__user_profile_view_get',
+            { userId }
+        ),
     appNotificationListQuery: (query: NotificationListQueryInput) =>
         __TAURI_INVOKE<NotificationListPageOutput>(
             'app__notification_list_query',
@@ -2463,6 +2475,12 @@ export const commands = {
         __TAURI_INVOKE<void>('app__chatbox_afk_set', { afk }),
     appChatboxTypingSet: (typing: boolean) =>
         __TAURI_INVOKE<void>('app__chatbox_typing_set', { typing }),
+    appChatboxChannelSet: (channel: string, together: string, status: string) =>
+        __TAURI_INVOKE<void>('app__chatbox_channel_set', {
+            channel,
+            together,
+            status
+        }),
     appChatboxSamplesRender: (lines: ChatboxLinePreviewInput[]) =>
         __TAURI_INVOKE<string[]>('app__chatbox_samples_render', { lines }),
     appHeartRateStatusGet: () =>
@@ -3229,6 +3247,23 @@ export const commands = {
             defaultPath,
             defaultName,
             json
+        }),
+    /**
+     *  把一段文字写到「用户刚用另存为对话框保存的文件」旁边。
+     *
+     *  群组频道的聊天记录备份会同时生成一份数据文件和一份可阅读的网页；网页就是用它写在
+     *  数据文件旁边的。范围刻意很窄：只能写到 `sibling_of` 所在的那个文件夹，文件名不能带路径，
+     *  所以网页一侧没有办法借着它把文件写到别的地方。
+     */
+    appWriteTextFileNextTo: (
+        siblingOf: string,
+        fileName: string,
+        contents: string
+    ) =>
+        __TAURI_INVOKE<string>('app__write_text_file_next_to', {
+            siblingOf,
+            fileName,
+            contents
         }),
     appCommunityThemeDebugLoadLocalTheme: (folderPath: string) =>
         __TAURI_INVOKE<CommunityThemeDebugLocalThemeOutput>(
@@ -5651,7 +5686,10 @@ export type ChatboxVariable =
     | 'vram'
     | 'gputemp'
     | 'session'
-    | 'heartrate';
+    | 'heartrate'
+    | 'channel'
+    | 'together'
+    | 'channelstatus';
 
 export type CleanupWarning = {
     kind: CleanupWarningKind;
@@ -10868,6 +10906,21 @@ export type UserNoteOutput = {
     displayName: string;
     note: string;
     createdAt: string;
+};
+
+/**
+ *  玩家资料卡本地查看计数（全局 `user_profile_views` 表的一行）。
+ *
+ *  每次打开玩家资料对话框记录一次查看：`view_count` 递增，
+ *  `first_viewed_at` 保留首次查看时间，`last_viewed_at` 刷新为最近一次。
+ */
+export type UserProfileViewRecord = {
+    userId: string;
+    viewCount: number;
+    /**  ISO 8601 UTC with milliseconds (same format as the bio history rows) */
+    firstViewedAt: string;
+    /**  ISO 8601 UTC with milliseconds (same format as the bio history rows) */
+    lastViewedAt: string;
 };
 
 export type UserSearchCustomField = 'displayName';

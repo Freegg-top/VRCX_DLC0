@@ -12,7 +12,9 @@ use vrcx_0_contracts::hot_worlds::{HotWorldFriendDetailOutput, HotWorldOutput};
 use vrcx_0_contracts::local_moderation::LocalModerationOutput;
 use vrcx_0_contracts::mutual_graph::MutualGraphSnapshotOutput;
 use vrcx_0_contracts::profile_bio::ProfileBioOutput;
-use vrcx_0_contracts::realtime::{SelfProfileBioHistoryRow, UserBioHistoryRow};
+use vrcx_0_contracts::realtime::{
+    SelfProfileBioHistoryRow, UserBioHistoryRow, UserProfileViewRecord,
+};
 use vrcx_0_contracts::social_aggregates::{FriendWorldsOutput, FriendWorldsSort};
 use vrcx_0_contracts::watched_users::WatchedUser;
 use vrcx_0_core::OwnerId;
@@ -208,6 +210,29 @@ impl LocalDataStore {
     pub fn user_bio_history_count(&self, user_id: String) -> Result<i64> {
         Ok(
             vrcx_0_persistence::user_bio_history::user_bio_history_count(
+                self.db.as_ref(),
+                &user_id,
+            )?,
+        )
+    }
+
+    /// 记录一次玩家资料卡查看（首次插入，否则计数 +1 并刷新最近查看时间）。
+    pub fn user_profile_view_record(
+        &self,
+        user_id: String,
+    ) -> Result<Option<UserProfileViewRecord>> {
+        Ok(
+            vrcx_0_persistence::user_profile_views::user_profile_view_record(
+                self.db.as_ref(),
+                &user_id,
+            )?,
+        )
+    }
+
+    /// 读取玩家资料卡本地查看计数；从未查看过返回 None。
+    pub fn user_profile_view_get(&self, user_id: String) -> Result<Option<UserProfileViewRecord>> {
+        Ok(
+            vrcx_0_persistence::user_profile_views::user_profile_view_get(
                 self.db.as_ref(),
                 &user_id,
             )?,

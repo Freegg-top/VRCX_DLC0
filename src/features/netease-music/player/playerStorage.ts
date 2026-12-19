@@ -26,7 +26,8 @@ export const PLAYER_STORAGE_KEYS = {
     recent: `${KEY_PREFIX}Recent`
 } as const;
 
-export const DEFAULT_PLAYER_VOLUME = 80;
+// 默认音量 50%（用户 2026-12-20 定：B站视频和网易云的默认音量都是 50%）。
+export const DEFAULT_PLAYER_VOLUME = 50;
 export const DEFAULT_PLAYER_LEVEL: SongLevel = 'exhigh';
 export const RECENT_LIMIT = 100;
 /** 队列最多存这么多首，免得一个超长歌单把本地存储撑爆。 */

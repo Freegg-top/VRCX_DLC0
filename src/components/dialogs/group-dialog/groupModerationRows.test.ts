@@ -5,6 +5,7 @@ import {
     getGroupModerationTabs,
     moderationRowDate,
     moderationRowLabel,
+    moderationRowRoleIds,
     moderationRowRoles,
     moderationRowSearchText,
     moderationRowStatus,
@@ -125,6 +126,25 @@ describe('groupModerationRows', () => {
             'nested user usr_direct member, role ban 2026-06-22t10:00:00z repeated reports'
         );
         expect(moderationRowLabel(null)).toBe('—');
+    });
+
+    it('unions mRoleIds into the roles of a member row', () => {
+        // 非管理视角下 VRChat 只回 `mRoleIds`，角色列 / 按角色搜索 / 批量改角色都要对得上。
+        const row = {
+            userId: 'usr_staff',
+            roleIds: null,
+            mRoleIds: ['grol_mod']
+        };
+
+        expect(moderationRowRoleIds(row)).toEqual(['grol_mod']);
+        expect(moderationRowRoles(row, group)).toBe('Moderator');
+        expect(
+            moderationRowRoleIds({
+                userId: 'usr_both',
+                roleIds: ['grol_member', 'grol_mod'],
+                mRoleIds: ['grol_mod']
+            })
+        ).toEqual(['grol_member', 'grol_mod']);
     });
 
     it('returns tab-specific actions only when a row resolves to a user id', () => {

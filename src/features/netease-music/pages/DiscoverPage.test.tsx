@@ -214,7 +214,7 @@ describe('DiscoverPage', () => {
         expect(actions.onOpenAlbum).toHaveBeenCalledWith(200);
     });
 
-    it('双击新歌行播放整份新歌列表', async () => {
+    it('行内播放 / 双击新歌行只播放被点的那一首', async () => {
         const user = userEvent.setup();
         const actions = createActions();
         render(<DiscoverPage actions={actions} />);
@@ -223,6 +223,11 @@ describe('DiscoverPage', () => {
         );
 
         await user.dblClick(screen.getByTestId('ne-track-row-2'));
-        expect(actions.onPlay).toHaveBeenCalledWith(newSongs, 1);
+        expect(actions.onPlay).toHaveBeenLastCalledWith([newSongs[1]], 0);
+
+        await user.hover(screen.getByTestId('ne-track-row-1'));
+        await user.click(screen.getByTestId('ne-track-play-1'));
+        expect(actions.onPlay).toHaveBeenLastCalledWith([newSongs[0]], 0);
+        expect(actions.onPlay).toHaveBeenCalledTimes(2);
     });
 });

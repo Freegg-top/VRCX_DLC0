@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ComponentType, type ReactElement } from 'react';
 import { Navigate, useLocation } from 'react-router';
 
+import { GROUP_CHANNEL_CINEMA_ROUTE } from '@/features/party/group/ui/groupCinemaRoute';
 import { Spinner } from '@/ui/shadcn/spinner';
 
 /** 旧「房间历史」链接 → 「好友的活动记录」，查询串原样带过去。 */
@@ -113,6 +114,44 @@ export const protectedRoutes: AppRouteDefinition[] = [
         element: lazyRouteElement(
             () => import('@/features/netease-music/NeteaseMusicPage'),
             'NeteaseMusicPage'
+        )
+    },
+    {
+        // 频道：没在频道里是起始页（创建 / 加入），在频道里是三栏（频道内 | 聊天室 | 成员）。
+        path: '/channel',
+        titleKey: 'view.channel.common.channel',
+        descriptionKey: 'view.channel.shell.start_description',
+        element: lazyRouteElement(
+            () => import('@/features/party/shell/ChannelPage'),
+            'ChannelPage'
+        )
+    },
+    {
+        // 放映厅：只能从频道内进入（左侧导航不注册这个入口）。
+        path: '/channel/cinema',
+        titleKey: 'view.channel.common.cinema',
+        element: lazyRouteElement(
+            () => import('@/features/party/cinema'),
+            'CinemaPage'
+        )
+    },
+    {
+        // 群组频道：一个 VRChat 群组对应一个长期频道（只能从频道起始页或群组资料进入）。
+        path: '/channel/group/:groupId',
+        titleKey: 'view.channel_group.title',
+        element: lazyRouteElement(
+            () => import('@/features/party/group/ui/GroupChannelPage'),
+            'GroupChannelPage'
+        )
+    },
+    {
+        // 群组频道的放映厅：只能从群组频道里进入（左侧导航不注册这个入口）。
+        // 界面复用普通频道的放映厅，状态与操作走群组频道的来源。
+        path: GROUP_CHANNEL_CINEMA_ROUTE,
+        titleKey: 'view.channel.common.cinema',
+        element: lazyRouteElement(
+            () => import('@/features/party/group/ui/GroupCinemaPage'),
+            'GroupCinemaPage'
         )
     },
     {

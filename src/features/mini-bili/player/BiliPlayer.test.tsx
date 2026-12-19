@@ -10,10 +10,12 @@ import {
     within
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BiliPlayer } from './BiliPlayer';
 import { PLAYER_STORAGE_KEYS } from './playerSettings';
+import type { BiliPlayerHandle } from './playerTypes';
 
 const commandMocks = vi.hoisted(() => ({
     biliDanmaku: vi.fn()
@@ -410,10 +412,11 @@ describe('BiliPlayer keyboard shortcuts', () => {
         fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
         expect(video.currentTime).toBe(20);
 
+        // 默认音量 50%：方向键每次调 5%。
         fireEvent.keyDown(document.body, { key: 'ArrowDown' });
-        expect(video.volume).toBeCloseTo(0.95);
+        expect(video.volume).toBeCloseTo(0.45);
         fireEvent.keyDown(document.body, { key: 'ArrowUp' });
-        expect(video.volume).toBeCloseTo(1);
+        expect(video.volume).toBeCloseTo(0.5);
 
         fireEvent.keyDown(document.body, { key: 'm' });
         expect(video.muted).toBe(true);
@@ -913,5 +916,129 @@ describe('BiliPlayer control bar visibility', () => {
             vi.advanceTimersByTime(2600);
         });
         expect(controls.className).toContain('opacity-0');
+    });
+});
+
+describe('BiliPlayer playback handle', () => {
+    it('reports the playback state through the ref', () => {
+        const ref = createRef<BiliPlayerHandle>();
+        const { video } = renderPlayer({
+            ref,
+            itemUid: 'item-1',
+            bvid: 'BV1handle',
+            cid: 42
+        });
+
+        expect(ref.current?.getPlaybackState()).toMatchObject({
+            uid: 'item-1',
+            bvid: 'BV1handle',
+            cid: 42,
+            positionMs: 0,
+            durationMs: 120_000,
+            playing: false,
+            status: 'loading'
+        });
+
+        markReady(video);
+        expect(ref.current?.getPlaybackState().status).toBe('ready');
+
+        video.currentTime = 12;
+        expect(ref.current?.getPlaybackState().positionMs).toBe(12_000);
+
+        fireEvent.error(video);
+        expect(ref.current?.getPlaybackState().status).toBe('error');
+    });
+
+    it('applies a requested position and play state', async () => {
+        const ref = createRef<BiliPlayerHandle>();
+        const { video } = renderPlayer({ ref });
+        markReady(video);
+
+        await act(async () => {
+            ref.current?.applyPlaybackState({
+                positionMs: 30_000,
+                playing: true
+            });
+        });
+        expect(video.currentTime).toBe(30);
+        expect(video.paused).toBe(false);
+        expect(ref.current?.getPlaybackState()).toMatchObject({
+            positionMs: 30_000,
+            playing: true,
+            status: 'ready'
+        });
+
+        // 相差不到半个秒时不跳转，只改播放状态。
+        await act(async () => {
+            ref.current?.applyPlaybackState({
+                positionMs: 30_200,
+                playing: false
+            });
+        });
+        expect(video.currentTime).toBe(30);
+        expect(video.paused).toBe(true);
+    });
+
+    it('surfaces a blocked autoplay with the big play button', async () => {
+        const user = userEvent.setup();
+        const ref = createRef<BiliPlayerHandle>();
+        const onPlaybackStateChange = vi.fn();
+        const { video } = renderPlayer({ ref, onPlaybackStateChange });
+        markReady(video);
+
+        mediaMocks.play.mockImplementationOnce(() =>
+            Promise.reject(new Error('NotAllowedError'))
+        );
+        await act(async () => {
+            ref.current?.applyPlaybackState({
+                positionMs: 5_000,
+                playing: true
+            });
+        });
+
+        expect(video.paused).toBe(true);
+        expect(ref.current?.getPlaybackState().status).toBe('blocked');
+        const bigPlay = screen.getByTestId('bili-player-big-play');
+        expect(bigPlay.dataset.blocked).toBe('true');
+        expect(onPlaybackStateChange.mock.calls.at(-1)?.[0].status).toBe(
+            'blocked'
+        );
+
+        // 用户点一下大播放键：恢复可播放。
+        await user.click(bigPlay);
+        expect(ref.current?.getPlaybackState().status).toBe('ready');
+        expect(screen.queryByTestId('bili-player-big-play')).toBeNull();
+    });
+
+    it('notifies playback changes, throttling progress with a trailing flush', () => {
+        vi.useFakeTimers();
+        const onPlaybackStateChange = vi.fn();
+        const { video } = renderPlayer({ onPlaybackStateChange });
+
+        markReady(video);
+        expect(onPlaybackStateChange).toHaveBeenCalled();
+        expect(onPlaybackStateChange.mock.calls.at(-1)?.[0].status).toBe(
+            'ready'
+        );
+
+        onPlaybackStateChange.mockClear();
+        video.currentTime = 1;
+        video.currentTime = 2;
+        expect(onPlaybackStateChange).not.toHaveBeenCalled();
+
+        act(() => {
+            vi.advanceTimersByTime(1000);
+        });
+        expect(onPlaybackStateChange).toHaveBeenCalledTimes(1);
+        expect(onPlaybackStateChange.mock.calls.at(-1)?.[0].positionMs).toBe(
+            2000
+        );
+
+        // 播放 / 暂停立即通知，不受节流限制。
+        onPlaybackStateChange.mockClear();
+        fireEvent.play(video);
+        expect(onPlaybackStateChange).toHaveBeenCalledTimes(1);
+        fireEvent.pause(video);
+        expect(onPlaybackStateChange).toHaveBeenCalledTimes(2);
     });
 });

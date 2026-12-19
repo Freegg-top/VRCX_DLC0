@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet};
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -11,14 +10,18 @@ use vrcx_0_contracts::WorldSummaryOutput;
 use vrcx_0_core::vrchat_ids::is_world_id;
 
 use super::blocking_db::run_blocking_db;
-use super::ports::{WorldCollectionRemote, WorldCollectionStore};
+use super::ports::{WorldCollectionRemote, WorldCollectionRemoteError, WorldCollectionStore};
 use vrcx_0_application_core::Error;
 
 pub const SHARE_COLLECTION_MAX_WORLDS: usize = 1_000;
+pub const CLOUD_CREDENTIAL_REQUIRED_MESSAGE: &str =
+    "Cloud token / license key is not configured. Please configure it in Settings before sharing collections or registering worlds.";
 const SHARE_COLLECTION_WORLD_BATCH_SIZE: usize = 500;
 const SHARE_OWNER_TOKEN_PREFIX: &str = "w1.";
-const SHARE_OWNER_TOKEN_BYTES: usize = 32;
-const WORLD_COLLECTIONS_SITE_ORIGIN: &str = "https://worlds.vrcx-0.dev";
+const SHARE_OWNER_TOKEN_MAX_LEN: usize = 512;
+/// 旧上游 token 是 `w1.<32 字节 base64url>`（43 个字符、无签名段），保留兼容。
+const SHARE_OWNER_TOKEN_LEGACY_LEN: usize = 43;
+const WORLD_COLLECTIONS_SITE_ORIGIN: &str = "https://api.freegg.top";
 static SHARE_OWNER_TOKENS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Clone, Debug, Deserialize, specta::Type)]
@@ -176,9 +179,19 @@ async fn share_collection_create_with_remote(
     let current_user_id = deps.current_user_id;
     let prepared = run_blocking_db(move || prepare_share_collection_payload(deps, input))?;
     let owner_token = get_or_create_share_owner_token(store, remote, current_user_id).await?;
-    let response = remote
+    let response = match remote
         .create_collection(&owner_token, &prepared.payload)
-        .await?;
+        .await
+    {
+        Ok(response) => response,
+        Err(WorldCollectionRemoteError::Unauthorized(_)) => {
+            let owner_token = reissue_share_owner_token(store, remote, current_user_id).await?;
+            remote
+                .create_collection(&owner_token, &prepared.payload)
+                .await?
+        }
+        Err(error) => return Err(error.into()),
+    };
     let server_skipped_count = response.skipped_worlds.len();
     let world_count = prepared
         .payload
@@ -193,13 +206,17 @@ async fn share_collection_create_with_remote(
         }
     }));
     let id = response.id;
-    let url = format!("{WORLD_COLLECTIONS_SITE_ORIGIN}/c/{id}");
+    let url = share_collection_url(&id);
     Ok(ShareCollectionCreateResult {
         id,
         url,
         world_count,
         skipped_worlds,
     })
+}
+
+fn share_collection_url(id: &str) -> String {
+    format!("{WORLD_COLLECTIONS_SITE_ORIGIN}/collections/{id}")
 }
 
 pub(crate) fn payload_world_from_row(
@@ -239,16 +256,67 @@ pub async fn get_or_create_share_owner_token(
     if let Some(owner_token) = share_owner_token_for_user(&owner_tokens, user_id)? {
         return Ok(owner_token);
     }
+    mint_and_store_share_owner_token(store, remote, user_id, &mut owner_tokens).await
+}
 
+/// 缓存的分享 token 失效（401）时清掉当前用户的缓存项并重新签发一次。
+pub(super) async fn reissue_share_owner_token(
+    store: &dyn WorldCollectionStore,
+    remote: &dyn WorldCollectionRemote,
+    user_id: &str,
+) -> Result<String, Error> {
+    let user_id = require_current_user_id(user_id)?;
+    let _guard = SHARE_OWNER_TOKENS_LOCK.lock().await;
+    let mut owner_tokens = run_blocking_db(|| read_share_owner_tokens(store))?;
+    remove_share_owner_token(&mut owner_tokens, user_id)?;
+    run_blocking_db(|| store.write_owner_tokens(&owner_tokens))?;
+    mint_and_store_share_owner_token(store, remote, user_id, &mut owner_tokens).await
+}
+
+/// 打开「管理我的分享」前校验缓存 token：有效则直接用；遇到 401 清缓存并重签一次。
+/// 新 token 校验失败时仍返回新 token，让管理页自己显示错误，而不是阻止打开。
+pub async fn prepare_shared_collection_manager_token(
+    store: &dyn WorldCollectionStore,
+    remote: &dyn WorldCollectionRemote,
+    user_id: &str,
+) -> Result<String, Error> {
+    let owner_token = get_or_create_share_owner_token(store, remote, user_id).await?;
+    match remote.list_my_collections(&owner_token).await {
+        Ok(()) => Ok(owner_token),
+        Err(WorldCollectionRemoteError::Unauthorized(_)) => {
+            let refreshed_token = reissue_share_owner_token(store, remote, user_id).await?;
+            if let Err(error) = remote.list_my_collections(&refreshed_token).await {
+                tracing::warn!(
+                    error = %error,
+                    "share collection manager token revalidation failed; opening manager with refreshed token"
+                );
+            }
+            Ok(refreshed_token)
+        }
+        Err(_) => Ok(owner_token),
+    }
+}
+
+async fn mint_and_store_share_owner_token(
+    store: &dyn WorldCollectionStore,
+    remote: &dyn WorldCollectionRemote,
+    user_id: &str,
+    owner_tokens: &mut serde_json::Value,
+) -> Result<String, Error> {
     let owner_hint = share_collection_owner_hint(user_id);
-    let response = remote.mint_token(&owner_hint).await?;
+    let license_key = run_blocking_db(|| store.license_key())?;
+    let license_key = license_key.trim();
+    if license_key.is_empty() {
+        return Err(Error::Custom(CLOUD_CREDENTIAL_REQUIRED_MESSAGE.into()));
+    }
+    let response = remote.mint_token(&owner_hint, license_key).await?;
     if !is_valid_share_owner_token(&response.token) {
         return Err(Error::Custom(
             "Share collection token service returned an invalid token.".into(),
         ));
     }
-    set_share_owner_token(&mut owner_tokens, user_id, &response.token)?;
-    run_blocking_db(|| store.write_owner_tokens(&owner_tokens))?;
+    set_share_owner_token(owner_tokens, user_id, &response.token)?;
+    run_blocking_db(|| store.write_owner_tokens(owner_tokens))?;
     Ok(response.token)
 }
 
@@ -257,13 +325,24 @@ pub fn share_collection_owner_hint(user_id: &str) -> String {
 }
 
 pub fn is_valid_share_owner_token(token: &str) -> bool {
-    let Some(encoded) = token.strip_prefix(SHARE_OWNER_TOKEN_PREFIX) else {
+    let Some(rest) = token.strip_prefix(SHARE_OWNER_TOKEN_PREFIX) else {
         return false;
     };
-    URL_SAFE_NO_PAD
-        .decode(encoded)
-        .map(|bytes| bytes.len() == SHARE_OWNER_TOKEN_BYTES)
-        .unwrap_or(false)
+    if rest.is_empty() || rest.len() > SHARE_OWNER_TOKEN_MAX_LEN {
+        return false;
+    }
+    let valid_chars = rest
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'));
+    if !valid_chars {
+        return false;
+    }
+    let segments = rest.split('.').collect::<Vec<_>>();
+    if segments.iter().any(|segment| segment.is_empty()) {
+        return false;
+    }
+    // 新格式是 `w1.<payload>.<signature>`；单段只接受旧的 43 字符上游 token。
+    segments.len() > 1 || segments[0].len() == SHARE_OWNER_TOKEN_LEGACY_LEN
 }
 
 fn require_current_user_id(user_id: &str) -> Result<&str, Error> {
@@ -316,6 +395,17 @@ fn set_share_owner_token(
     Ok(())
 }
 
+fn remove_share_owner_token(
+    owner_tokens: &mut serde_json::Value,
+    user_id: &str,
+) -> Result<(), Error> {
+    let owner_tokens = owner_tokens.as_object_mut().ok_or_else(|| {
+        Error::Custom("Share collection token storage is not a JSON object.".into())
+    })?;
+    owner_tokens.remove(user_id);
+    Ok(())
+}
+
 fn normalize_title(title: &str) -> Result<String, Error> {
     let title = title.trim();
     if title.is_empty() {
@@ -342,6 +432,7 @@ fn normalize_world_ids(world_ids: &[String]) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
         Mutex,
@@ -358,6 +449,7 @@ mod tests {
 
     struct FakeStore {
         tokens: Mutex<Value>,
+        license_key: Option<String>,
         worlds: Vec<WorldSummaryOutput>,
     }
 
@@ -401,36 +493,83 @@ mod tests {
                 .unwrap_or_else(|poisoned| poisoned.into_inner()) = owner_tokens.clone();
             Ok(())
         }
+
+        fn license_key(&self) -> Result<String, Error> {
+            match self.license_key.as_deref() {
+                Some(key) if !key.trim().is_empty() => Ok(key.trim().to_string()),
+                _ => Err(Error::Custom(CLOUD_CREDENTIAL_REQUIRED_MESSAGE.into())),
+            }
+        }
     }
 
-    struct RejectingRemote {
+    struct CreateRetryRemote {
+        mint_tokens: Mutex<VecDeque<String>>,
         mint_calls: AtomicUsize,
         create_calls: AtomicUsize,
+        create_tokens: Mutex<Vec<String>>,
+        create_errors: Mutex<VecDeque<WorldCollectionRemoteError>>,
     }
 
-    impl WorldCollectionRemote for RejectingRemote {
+    impl CreateRetryRemote {
+        fn new(mint_tokens: Vec<String>, create_errors: Vec<WorldCollectionRemoteError>) -> Self {
+            Self {
+                mint_tokens: Mutex::new(mint_tokens.into()),
+                mint_calls: AtomicUsize::new(0),
+                create_calls: AtomicUsize::new(0),
+                create_tokens: Mutex::new(Vec::new()),
+                create_errors: Mutex::new(create_errors.into()),
+            }
+        }
+
+        fn create_tokens(&self) -> Vec<String> {
+            self.create_tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .clone()
+        }
+    }
+
+    impl WorldCollectionRemote for CreateRetryRemote {
         fn mint_token<'a>(
             &'a self,
             _owner_hint: &'a str,
+            _cloud_credential: &'a str,
         ) -> super::super::WorldCollectionFuture<'a, WorldCollectionTokenMintResponse> {
             Box::pin(async move {
                 self.mint_calls.fetch_add(1, Ordering::SeqCst);
-                Ok(WorldCollectionTokenMintResponse {
-                    token: valid_token(),
-                })
+                let token = self
+                    .mint_tokens
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .pop_front()
+                    .unwrap_or_else(valid_token);
+                Ok(WorldCollectionTokenMintResponse { token })
             })
         }
 
         fn create_collection<'a>(
             &'a self,
-            _token: &'a str,
+            token: &'a str,
             _payload: &'a WorldCollectionCreatePayload,
         ) -> super::super::WorldCollectionFuture<'a, WorldCollectionCreateResponse> {
             Box::pin(async move {
                 self.create_calls.fetch_add(1, Ordering::SeqCst);
-                Err(Error::Custom(
-                    "share collection upload returned HTTP 401 Unauthorized".into(),
-                ))
+                self.create_tokens
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .push(token.to_string());
+                if let Some(error) = self
+                    .create_errors
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .pop_front()
+                {
+                    return Err(error);
+                }
+                Ok(WorldCollectionCreateResponse {
+                    id: "AbC123z".into(),
+                    skipped_worlds: Vec::new(),
+                })
             })
         }
 
@@ -448,10 +587,215 @@ mod tests {
         ) -> super::super::WorldCollectionFuture<'a, ()> {
             Box::pin(async { unreachable!() })
         }
+
+        fn list_my_collections<'a>(
+            &'a self,
+            _token: &'a str,
+        ) -> super::super::WorldCollectionFuture<'a, ()> {
+            Box::pin(async { unreachable!() })
+        }
     }
 
     fn valid_token() -> String {
         format!("w1.{}", "A".repeat(43))
+    }
+
+    fn refreshed_token() -> String {
+        format!("w1.{}", "B".repeat(43))
+    }
+
+    fn sample_world() -> WorldSummaryOutput {
+        WorldSummaryOutput {
+            id: "wrld_11111111-1111-1111-1111-111111111111".into(),
+            author_id: "usr_author".into(),
+            author_name: "World Author".into(),
+            created_at: "2026-01-01T00:00:00.000Z".into(),
+            description: "Description".into(),
+            image_url: "https://images.example/world.png".into(),
+            name: "World".into(),
+            release_status: ReleaseStatus::Public,
+            thumbnail_image_url: String::new(),
+            updated_at: "2026-01-02T00:00:00.000Z".into(),
+            version: 1,
+        }
+    }
+
+    struct MintRecordingRemote {
+        mint_calls: AtomicUsize,
+        owner_hints: Mutex<Vec<String>>,
+        cloud_credentials: Mutex<Vec<String>>,
+    }
+
+    impl MintRecordingRemote {
+        fn new() -> Self {
+            Self {
+                mint_calls: AtomicUsize::new(0),
+                owner_hints: Mutex::new(Vec::new()),
+                cloud_credentials: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl WorldCollectionRemote for MintRecordingRemote {
+        fn mint_token<'a>(
+            &'a self,
+            owner_hint: &'a str,
+            cloud_credential: &'a str,
+        ) -> super::super::WorldCollectionFuture<'a, WorldCollectionTokenMintResponse> {
+            Box::pin(async move {
+                self.mint_calls.fetch_add(1, Ordering::SeqCst);
+                self.owner_hints
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .push(owner_hint.to_string());
+                self.cloud_credentials
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .push(cloud_credential.to_string());
+                Ok(WorldCollectionTokenMintResponse {
+                    token: valid_token(),
+                })
+            })
+        }
+
+        fn create_collection<'a>(
+            &'a self,
+            _token: &'a str,
+            _payload: &'a WorldCollectionCreatePayload,
+        ) -> super::super::WorldCollectionFuture<'a, WorldCollectionCreateResponse> {
+            Box::pin(async { unreachable!() })
+        }
+
+        fn fetch_collection<'a>(
+            &'a self,
+            _id: &'a str,
+        ) -> super::super::WorldCollectionFuture<'a, WorldCollectionSnapshotResponse> {
+            Box::pin(async { unreachable!() })
+        }
+
+        fn register_world<'a>(
+            &'a self,
+            _token: &'a str,
+            _payload: &'a WorldOpenRegisterPayload,
+        ) -> super::super::WorldCollectionFuture<'a, ()> {
+            Box::pin(async { unreachable!() })
+        }
+
+        fn list_my_collections<'a>(
+            &'a self,
+            _token: &'a str,
+        ) -> super::super::WorldCollectionFuture<'a, ()> {
+            Box::pin(async { unreachable!() })
+        }
+    }
+
+    struct CreateRecordingRemote {
+        create_calls: AtomicUsize,
+        tokens: Mutex<Vec<String>>,
+        create_id: String,
+    }
+
+    impl CreateRecordingRemote {
+        fn new(create_id: &str) -> Self {
+            Self {
+                create_calls: AtomicUsize::new(0),
+                tokens: Mutex::new(Vec::new()),
+                create_id: create_id.to_string(),
+            }
+        }
+    }
+
+    impl WorldCollectionRemote for CreateRecordingRemote {
+        fn mint_token<'a>(
+            &'a self,
+            _owner_hint: &'a str,
+            _cloud_credential: &'a str,
+        ) -> super::super::WorldCollectionFuture<'a, WorldCollectionTokenMintResponse> {
+            Box::pin(async { unreachable!() })
+        }
+
+        fn create_collection<'a>(
+            &'a self,
+            token: &'a str,
+            _payload: &'a WorldCollectionCreatePayload,
+        ) -> super::super::WorldCollectionFuture<'a, WorldCollectionCreateResponse> {
+            Box::pin(async move {
+                self.create_calls.fetch_add(1, Ordering::SeqCst);
+                self.tokens
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .push(token.to_string());
+                Ok(WorldCollectionCreateResponse {
+                    id: self.create_id.clone(),
+                    skipped_worlds: Vec::new(),
+                })
+            })
+        }
+
+        fn fetch_collection<'a>(
+            &'a self,
+            _id: &'a str,
+        ) -> super::super::WorldCollectionFuture<'a, WorldCollectionSnapshotResponse> {
+            Box::pin(async { unreachable!() })
+        }
+
+        fn register_world<'a>(
+            &'a self,
+            _token: &'a str,
+            _payload: &'a WorldOpenRegisterPayload,
+        ) -> super::super::WorldCollectionFuture<'a, ()> {
+            Box::pin(async { unreachable!() })
+        }
+
+        fn list_my_collections<'a>(
+            &'a self,
+            _token: &'a str,
+        ) -> super::super::WorldCollectionFuture<'a, ()> {
+            Box::pin(async { unreachable!() })
+        }
+    }
+
+    #[test]
+    fn share_owner_token_accepts_signed_and_legacy_formats() {
+        let legacy = format!("w1.{}", "A".repeat(43));
+        let signed = format!("w1.{}.{}", "P".repeat(120), "S".repeat(86));
+        let max_len = format!("w1.{}.{}", "A".repeat(300), "B".repeat(211));
+
+        assert!(is_valid_share_owner_token(&legacy));
+        assert!(is_valid_share_owner_token(&signed));
+        assert!(is_valid_share_owner_token(&max_len));
+        assert!(is_valid_share_owner_token(&format!(
+            "w1.{}.{}",
+            "a-_".repeat(10),
+            "b-_".repeat(10)
+        )));
+
+        assert!(!is_valid_share_owner_token(&format!(
+            "w2.{}",
+            "A".repeat(43)
+        )));
+        assert!(!is_valid_share_owner_token(&"A".repeat(43)));
+        assert!(!is_valid_share_owner_token("w1."));
+        assert!(!is_valid_share_owner_token("w1.not+base64"));
+        assert!(!is_valid_share_owner_token("w1.not+base64.signature"));
+        assert!(!is_valid_share_owner_token("w1.not/base64.signature"));
+        assert!(!is_valid_share_owner_token(&format!(
+            "w1.{}.{}",
+            "A".repeat(300),
+            "B".repeat(212)
+        )));
+        assert!(!is_valid_share_owner_token(&format!(
+            "w1.{}.",
+            "P".repeat(120)
+        )));
+        assert!(!is_valid_share_owner_token(&format!(
+            "w1..{}",
+            "S".repeat(86)
+        )));
+        assert!(!is_valid_share_owner_token(&format!(
+            "w1.{}",
+            "P".repeat(64)
+        )));
     }
 
     #[test]
@@ -486,27 +830,68 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn create_401_preserves_valid_token_without_mint_or_retry() {
+    async fn create_401_reissues_token_and_retries_once() {
         let store = FakeStore {
             tokens: Mutex::new(json!({ "usr_current": valid_token() })),
-            worlds: vec![WorldSummaryOutput {
-                id: "wrld_11111111-1111-1111-1111-111111111111".into(),
-                author_id: "usr_author".into(),
-                author_name: "World Author".into(),
-                created_at: "2026-01-01T00:00:00.000Z".into(),
-                description: "Description".into(),
-                image_url: "https://images.example/world.png".into(),
-                name: "World".into(),
-                release_status: ReleaseStatus::Public,
-                thumbnail_image_url: String::new(),
-                updated_at: "2026-01-02T00:00:00.000Z".into(),
-                version: 1,
-            }],
+            license_key: Some("DLCX-CLOUD-KEY".into()),
+            worlds: vec![sample_world()],
         };
-        let remote = RejectingRemote {
-            mint_calls: AtomicUsize::new(0),
-            create_calls: AtomicUsize::new(0),
+        let remote = CreateRetryRemote::new(
+            vec![refreshed_token()],
+            vec![WorldCollectionRemoteError::Unauthorized(
+                "share collection upload returned HTTP 401 Unauthorized".into(),
+            )],
+        );
+
+        let result = share_collection_create_with_remote(
+            ShareCollectionDeps {
+                store: &store,
+                remote: &remote,
+                current_user_id: "usr_current",
+                current_user_display_name: "Current User",
+            },
+            ShareCollectionCreateInput {
+                title: "Worlds".into(),
+                listed: false,
+                include_notes: false,
+                world_ids: vec!["wrld_11111111-1111-1111-1111-111111111111".into()],
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(result.id, "AbC123z");
+        assert_eq!(result.url, "https://api.freegg.top/collections/AbC123z");
+        assert_eq!(remote.mint_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(remote.create_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            remote.create_tokens(),
+            vec![valid_token(), refreshed_token()]
+        );
+        assert_eq!(
+            store.read_owner_tokens().unwrap(),
+            json!({ "usr_current": refreshed_token() })
+        );
+    }
+
+    #[tokio::test]
+    async fn create_stops_after_one_retry_when_401_repeats() {
+        let store = FakeStore {
+            tokens: Mutex::new(json!({ "usr_current": valid_token() })),
+            license_key: Some("DLCX-CLOUD-KEY".into()),
+            worlds: vec![sample_world()],
         };
+        let remote = CreateRetryRemote::new(
+            vec![refreshed_token()],
+            vec![
+                WorldCollectionRemoteError::Unauthorized(
+                    "share collection upload returned HTTP 401 Unauthorized".into(),
+                ),
+                WorldCollectionRemoteError::Unauthorized(
+                    "share collection upload returned HTTP 401 Unauthorized".into(),
+                ),
+            ],
+        );
 
         let error = share_collection_create_with_remote(
             ShareCollectionDeps {
@@ -526,11 +911,158 @@ mod tests {
         .unwrap_err();
 
         assert!(error.to_string().contains("401 Unauthorized"));
-        assert_eq!(remote.create_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(remote.mint_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(remote.create_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            remote.create_tokens(),
+            vec![valid_token(), refreshed_token()]
+        );
+        assert_eq!(
+            store.read_owner_tokens().unwrap(),
+            json!({ "usr_current": refreshed_token() })
+        );
+    }
+
+    #[tokio::test]
+    async fn create_403_does_not_reissue_token() {
+        let store = FakeStore {
+            tokens: Mutex::new(json!({ "usr_current": valid_token() })),
+            license_key: Some("DLCX-CLOUD-KEY".into()),
+            worlds: vec![sample_world()],
+        };
+        let remote = CreateRetryRemote::new(
+            vec![refreshed_token()],
+            vec![WorldCollectionRemoteError::Other(
+                "share collection upload returned HTTP 403 Forbidden".into(),
+            )],
+        );
+
+        let error = share_collection_create_with_remote(
+            ShareCollectionDeps {
+                store: &store,
+                remote: &remote,
+                current_user_id: "usr_current",
+                current_user_display_name: "Current User",
+            },
+            ShareCollectionCreateInput {
+                title: "Worlds".into(),
+                listed: false,
+                include_notes: false,
+                world_ids: vec!["wrld_11111111-1111-1111-1111-111111111111".into()],
+            },
+        )
+        .await
+        .unwrap_err();
+
+        assert!(error.to_string().contains("403 Forbidden"));
         assert_eq!(remote.mint_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(remote.create_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(remote.create_tokens(), vec![valid_token()]);
         assert_eq!(
             store.read_owner_tokens().unwrap(),
             json!({ "usr_current": valid_token() })
+        );
+    }
+
+    #[tokio::test]
+    async fn missing_cloud_credential_returns_clear_error_without_minting() {
+        let store = FakeStore {
+            tokens: Mutex::new(json!({})),
+            license_key: None,
+            worlds: vec![sample_world()],
+        };
+        let remote = MintRecordingRemote::new();
+
+        let error = get_or_create_share_owner_token(&store, &remote, "usr_current")
+            .await
+            .unwrap_err();
+
+        assert_eq!(error.to_string(), CLOUD_CREDENTIAL_REQUIRED_MESSAGE);
+        assert!(error.to_string().contains("Settings"));
+        assert_eq!(remote.mint_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(store.read_owner_tokens().unwrap(), json!({}));
+    }
+
+    #[tokio::test]
+    async fn mints_with_cloud_credential_and_reuses_cached_token() {
+        let store = FakeStore {
+            tokens: Mutex::new(json!({})),
+            license_key: Some(" DLCX-CLOUD-KEY ".into()),
+            worlds: vec![sample_world()],
+        };
+        let remote = MintRecordingRemote::new();
+
+        let token = get_or_create_share_owner_token(&store, &remote, "usr_current")
+            .await
+            .unwrap();
+        assert_eq!(token, valid_token());
+        assert_eq!(remote.mint_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            *remote
+                .owner_hints
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+            vec![share_collection_owner_hint("usr_current")]
+        );
+        assert_eq!(
+            *remote
+                .cloud_credentials
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+            vec!["DLCX-CLOUD-KEY".to_string()]
+        );
+        assert_eq!(
+            store.read_owner_tokens().unwrap(),
+            json!({ "usr_current": valid_token() })
+        );
+
+        let cached = get_or_create_share_owner_token(&store, &remote, "usr_current")
+            .await
+            .unwrap();
+        assert_eq!(cached, valid_token());
+        assert_eq!(remote.mint_calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn share_url_uses_our_service_collections_path() {
+        let store = FakeStore {
+            tokens: Mutex::new(json!({ "usr_current": valid_token() })),
+            license_key: Some("DLCX-CLOUD-KEY".into()),
+            worlds: vec![sample_world()],
+        };
+        let remote = CreateRecordingRemote::new("AbC123z");
+
+        let result = share_collection_create_with_remote(
+            ShareCollectionDeps {
+                store: &store,
+                remote: &remote,
+                current_user_id: "usr_current",
+                current_user_display_name: "Current User",
+            },
+            ShareCollectionCreateInput {
+                title: "Worlds".into(),
+                listed: false,
+                include_notes: false,
+                world_ids: vec!["wrld_11111111-1111-1111-1111-111111111111".into()],
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(result.id, "AbC123z");
+        assert_eq!(result.url, "https://api.freegg.top/collections/AbC123z");
+        assert_eq!(
+            share_collection_url("AbC123z"),
+            "https://api.freegg.top/collections/AbC123z"
+        );
+        assert_eq!(result.world_count, 1);
+        assert_eq!(remote.create_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            *remote
+                .tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+            vec![valid_token()]
         );
     }
 }

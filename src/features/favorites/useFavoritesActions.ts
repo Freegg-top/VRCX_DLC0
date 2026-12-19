@@ -13,6 +13,7 @@ import type {
     FavoriteSource
 } from './favoritesTypes';
 import { useFavoritesBulkActions } from './useFavoritesBulkActions';
+import { useFavoritesBulkItemActions } from './useFavoritesBulkItemActions';
 import { useFavoritesCollectionActions } from './useFavoritesCollectionActions';
 import { useFavoritesItemActions } from './useFavoritesItemActions';
 
@@ -130,6 +131,16 @@ export function useFavoritesActions({
         selectedSource,
         setSelectedKeys
     });
+    // 多选模式的批量移动 / 删除：复用单条操作的底层调用，逐条执行并汇总结果。
+    const bulkItemActions = useFavoritesBulkItemActions({
+        kind,
+        localGroups,
+        remoteGroups,
+        removeLocalFavorite: collectionActions.handleRemoveLocalFavorite,
+        removeRemoteFavorite: collectionActions.handleRemoveRemoteFavorite,
+        selectedContentItems,
+        setSelectedKeys
+    });
 
     function importFavorites() {
         navigate(`/favorites/import/${kind}`);
@@ -137,6 +148,7 @@ export function useFavoritesActions({
 
     return {
         ...bulkActions,
+        ...bulkItemActions,
         ...collectionActions,
         ...itemActions,
         importFavorites,

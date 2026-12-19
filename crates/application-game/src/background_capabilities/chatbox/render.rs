@@ -13,6 +13,14 @@ pub struct ChatboxMedia {
     pub duration_seconds: Option<u64>,
 }
 
+/// 前端拼好的频道显示项；空字符串表示当前不在频道里。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChatboxChannel {
+    pub name: String,
+    pub together: String,
+    pub status: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ChatboxSystemStats {
     pub cpu_percent: f32,
@@ -36,6 +44,7 @@ pub struct ChatboxFacts {
     pub gpu: Option<ChatboxGpuStats>,
     pub game_session_seconds: Option<u64>,
     pub heart_rate: Option<u16>,
+    pub channel: ChatboxChannel,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

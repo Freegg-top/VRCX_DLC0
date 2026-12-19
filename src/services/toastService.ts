@@ -25,6 +25,34 @@ const VRCHAT_STATUS_HOST = new URL(links.vrchatStatus).hostname.toLowerCase();
 const URL_PATTERN = /\bhttps?:\/\/[^\s"'<>]+/gi;
 const VRCHAT_API_UNAVAILABLE_TIMEOUT_MS = 6000;
 
+/**
+ * 每条通知的出现时刻（毫秒）。
+ *
+ * Base UI 的自动收起计时在窗口失焦 / 最小化时是暂停的（见 `AppToaster`），
+ * 恢复可见时要靠这份记录判断「按墙上时间它本来该消失了没有」。
+ */
+const toastCreatedAt = new Map<string, number>();
+/** 记录只给「恢复可见」那一下用，封顶并按先后淘汰，免得自然收起的通知把表撑大。 */
+const MAX_TRACKED_TOASTS = 256;
+
+function rememberToastCreatedAt(id: string): void {
+    // 同 id 再次 add 等于原地更新、计时从头算：出现时刻跟着刷新。
+    toastCreatedAt.delete(id);
+    toastCreatedAt.set(id, Date.now());
+    while (toastCreatedAt.size > MAX_TRACKED_TOASTS) {
+        const oldest = toastCreatedAt.keys().next().value;
+        if (oldest === undefined) {
+            break;
+        }
+        toastCreatedAt.delete(oldest);
+    }
+}
+
+/** 某条通知的出现时刻；不是经 `toast.add` 加进来的（或记录已被挤掉）返回 undefined。 */
+export function readAppToastCreatedAt(id: string): number | undefined {
+    return toastCreatedAt.get(id);
+}
+
 function isVrchatApiUnavailableMessage(message: unknown): boolean {
     if (typeof message !== 'string') {
         return false;
@@ -82,10 +110,16 @@ function add({ position = 'top-center', ...options }: AppToastOptions): string {
             closeLabel: i18n.t('common.actions.close')
         }
     });
+    rememberToastCreatedAt(id);
     return id;
 }
 
 function close(id?: string): void {
+    if (id === undefined) {
+        toastCreatedAt.clear();
+    } else {
+        toastCreatedAt.delete(id);
+    }
     for (const manager of Object.values(appToastManagers)) {
         manager.close(id);
     }

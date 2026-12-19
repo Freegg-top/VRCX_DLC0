@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
+import { useListeningTogether } from '@/features/party/group/ui/useGroupListenState';
 import { cn } from '@/lib/utils';
 import { Spinner } from '@/ui/shadcn/spinner';
 
@@ -124,6 +125,8 @@ export function PlayerBar({
     } = useNeteasePlayer();
 
     const title = trackTitle(current);
+    // 我正在和频道里的大家一起听（普通频道或群组频道）：歌名旁边挂一枚红色描边小标签。
+    const listeningTogether = useListeningTogether();
     const ModeIcon = MODE_ICON[mode];
     const VolumeIcon =
         muted || volume === 0
@@ -181,6 +184,14 @@ export function PlayerBar({
                                 {title ||
                                     t('view.netease_client.unknown_track')}
                             </span>
+                            {listeningTogether ? (
+                                <span
+                                    className="inline-flex h-[18px] shrink-0 items-center rounded-full border border-(--ne-accent)/55 px-1.5 text-[10.5px] leading-4 text-(--ne-accent)"
+                                    data-testid="netease-player-listen-tag"
+                                >
+                                    {t('view.channel.netease.listening_tag')}
+                                </span>
+                            ) : null}
                             {error ? (
                                 <span
                                     className="max-w-[60%] min-w-0 shrink-0 truncate text-xs text-(--ne-text-2)"

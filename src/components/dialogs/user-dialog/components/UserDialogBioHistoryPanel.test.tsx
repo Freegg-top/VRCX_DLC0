@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen } from '@testing-library/react';
+import {
+    act,
+    cleanup,
+    fireEvent,
+    render,
+    screen,
+    within
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SelfProfileBioHistoryRow } from '@/platform/tauri/bindings';
@@ -18,6 +25,8 @@ import { UserDialogBioHistoryPanel } from './UserDialogBioHistoryPanel';
 const EMPTY_TEXT = 'dialog.user.info.bio_history_empty';
 const BASELINE_TEXT = 'dialog.user.info.bio_history_baseline';
 const TITLE_TEXT = 'dialog.user.info.bio_history_title';
+const EXPAND_TEXT = 'dialog.user.info.bio_history_expand';
+const COLLAPSE_TEXT = 'dialog.user.info.bio_history_collapse';
 
 function createRow(
     overrides: Partial<SelfProfileBioHistoryRow> = {}
@@ -34,6 +43,52 @@ function createRow(
 
 function entries(container: HTMLElement) {
     return [...container.querySelectorAll('li')];
+}
+
+function entryIds(container: HTMLElement) {
+    return entries(container).map((entry) =>
+        entry.querySelector('time')?.getAttribute('dateTime')
+    );
+}
+
+function contentOf(entry: Element) {
+    const content = entry.querySelector('[data-bio-history-content]');
+    if (!content) throw new Error('Missing entry content');
+    return content;
+}
+
+/** jsdom 没有布局：把渲染尺寸钉成指定值（决定这条有没有被截断）。 */
+function setRenderedHeights(scrollHeight: number, clientHeight: number) {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(
+        scrollHeight
+    );
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(
+        clientHeight
+    );
+}
+
+function threeRows() {
+    return [
+        createRow({
+            id: 3,
+            createdAt: '2026-12-15T10:00:00Z',
+            value: 'newest',
+            previousValue: 'middle'
+        }),
+        createRow({
+            id: 2,
+            createdAt: '2026-12-10T10:00:00Z',
+            value: 'middle',
+            previousValue: 'oldest'
+        }),
+        createRow({
+            id: 1,
+            createdAt: '2026-12-01T10:00:00Z',
+            value: 'oldest',
+            previousValue: '',
+            previousKnown: false
+        })
+    ];
 }
 
 beforeEach(() => {
@@ -56,29 +111,15 @@ describe('UserDialogBioHistoryPanel', () => {
     });
 
     it('keeps the entries newest first with a word diff when the previous bio is known', async () => {
-        mocks.getSelfProfileBioHistory.mockResolvedValue([
-            createRow({
-                id: 2,
-                createdAt: '2026-12-15T10:00:00Z',
-                value: 'hello there',
-                previousValue: 'hello world'
-            }),
-            createRow({
-                id: 1,
-                createdAt: '2026-12-01T10:00:00Z',
-                value: 'hello world',
-                previousValue: '',
-                previousKnown: false
-            })
-        ]);
+        mocks.getSelfProfileBioHistory.mockResolvedValue(threeRows());
 
         const { container } = render(
             <UserDialogBioHistoryPanel userId="usr_self" />
         );
         await screen.findByText(BASELINE_TEXT);
 
-        const [latest, oldest] = entries(container);
-        expect(entries(container)).toHaveLength(2);
+        const [latest, , oldest] = entries(container);
+        expect(entries(container)).toHaveLength(3);
         expect(latest.querySelector('time')?.dateTime).toBe(
             '2026-12-15T10:00:00Z'
         );
@@ -89,14 +130,15 @@ describe('UserDialogBioHistoryPanel', () => {
         // 有旧值：红绿词级差异。
         const diff = latest.querySelector('pre');
         expect(diff?.querySelector('.x-text-removed')?.textContent).toBe(
-            'world'
+            'middle'
         );
-        expect(diff?.querySelector('.x-text-added')?.textContent).toBe('there');
-        expect(diff?.textContent).toContain('hello');
+        expect(diff?.querySelector('.x-text-added')?.textContent).toBe(
+            'newest'
+        );
 
         // 第一条记录：只有原文，没有差异标记。
         expect(oldest.textContent).toContain(BASELINE_TEXT);
-        expect(oldest.textContent).toContain('hello world');
+        expect(oldest.textContent).toContain('oldest');
         expect(oldest.querySelector('.x-text-removed')).toBeNull();
         expect(oldest.querySelector('.x-text-added')).toBeNull();
     });
@@ -111,9 +153,11 @@ describe('UserDialogBioHistoryPanel', () => {
         );
         await screen.findByRole('list');
 
+        // 符号先还原再比：没动的「hi @」保持原文，只有改掉的词被标记。
         const diff = container.querySelector('li pre');
-        expect(diff?.querySelector('.x-text-removed')?.textContent).toBe('@me');
-        expect(diff?.querySelector('.x-text-added')?.textContent).toBe('@you');
+        expect(diff?.textContent).toContain('hi @');
+        expect(diff?.querySelector('.x-text-removed')?.textContent).toBe('me');
+        expect(diff?.querySelector('.x-text-added')?.textContent).toBe('you');
     });
 
     it('labels the first recorded bio without a diff', async () => {
@@ -148,7 +192,6 @@ describe('UserDialogBioHistoryPanel', () => {
 
         const [entry] = entries(container);
         expect(entry.querySelector('.x-text-removed')?.textContent).toBe('bye');
-        expect(entry.querySelector('.x-text-added')).toBeNull();
         expect(entry.textContent).toContain('\u2014');
     });
 
@@ -163,25 +206,175 @@ describe('UserDialogBioHistoryPanel', () => {
         const time = container.querySelector<HTMLTimeElement>('li time');
         expect(time?.dateTime).toBe('2026-12-15T10:00:00Z');
         expect(time?.parentElement?.getAttribute('title')).toContain('2026');
+        // 时间用小字、数字等宽（不用等宽字体，和正文的字重保持一致）。
+        expect(time?.parentElement?.className).toContain('tabular-nums');
+        expect(time?.parentElement?.className).not.toContain('font-mono');
     });
 
-    it('caps the list height and keeps the entries compact', async () => {
-        mocks.getSelfProfileBioHistory.mockResolvedValue([
-            createRow({ id: 2 }),
-            createRow({ id: 1 })
-        ]);
+    it('lists every entry and keeps each one collapsed by default', async () => {
+        setRenderedHeights(200, 60);
+        mocks.getSelfProfileBioHistory.mockResolvedValue(threeRows());
 
         const { container } = render(
             <UserDialogBioHistoryPanel userId="usr_self" />
         );
         await screen.findByRole('list');
 
+        // 条目一条不少，顺序照旧。
+        expect(entryIds(container)).toEqual([
+            '2026-12-15T10:00:00Z',
+            '2026-12-10T10:00:00Z',
+            '2026-12-01T10:00:00Z'
+        ]);
+        // 每一条都只露开头几行（省略号截断），并带自己的「展开」。
+        for (const entry of entries(container)) {
+            const content = contentOf(entry);
+            expect(content.className).toContain('line-clamp-3');
+            expect(content.className).toContain('@max-[420px]:line-clamp-2');
+            expect(content.className).toContain('@min-[700px]:line-clamp-4');
+            expect(
+                within(entry as HTMLElement)
+                    .getByRole('button', {
+                        name: EXPAND_TEXT
+                    })
+                    .getAttribute('aria-expanded')
+            ).toBe('false');
+        }
+
+        // 条目之间用更轻的分隔线；全部收起时列表封顶并在卡片内部滚动。
         const list = container.querySelector('ul');
+        expect(list?.className).toContain('divide-y');
         expect(list?.className).toContain('max-h-60');
         expect(list?.className).toContain('overflow-y-auto');
-        expect(container.querySelector('li pre')?.className).toContain(
-            'text-xs'
+    });
+
+    it('expands only the clicked entry and collapses it again', async () => {
+        setRenderedHeights(200, 60);
+        mocks.getSelfProfileBioHistory.mockResolvedValue(threeRows());
+
+        const { container } = render(
+            <UserDialogBioHistoryPanel userId="usr_self" />
         );
+        await screen.findByRole('list');
+
+        const [newest, middle, oldest] = entries(container);
+        fireEvent.click(
+            within(middle as HTMLElement).getByRole('button', {
+                name: EXPAND_TEXT
+            })
+        );
+
+        // 只有被点的那条完整显示，另外两条保持截断。
+        expect(contentOf(middle).className).not.toContain('line-clamp-3');
+        expect(contentOf(newest).className).toContain('line-clamp-3');
+        expect(contentOf(oldest).className).toContain('line-clamp-3');
+        expect(
+            within(middle as HTMLElement)
+                .getByRole('button', {
+                    name: COLLAPSE_TEXT
+                })
+                .getAttribute('aria-expanded')
+        ).toBe('true');
+        expect(
+            within(newest as HTMLElement).getByRole('button', {
+                name: EXPAND_TEXT
+            })
+        ).toBeTruthy();
+        expect(
+            within(oldest as HTMLElement).getByRole('button', {
+                name: EXPAND_TEXT
+            })
+        ).toBeTruthy();
+
+        // 有条目展开时列表放开高度，完整内容不被卡片内的滚动区截掉。
+        const expandedList = container.querySelector('ul');
+        expect(expandedList?.className).toContain('max-h-none');
+        expect(expandedList?.className).not.toContain('max-h-60');
+
+        fireEvent.click(
+            within(middle as HTMLElement).getByRole('button', {
+                name: COLLAPSE_TEXT
+            })
+        );
+
+        expect(contentOf(middle).className).toContain('line-clamp-3');
+        expect(contentOf(newest).className).toContain('line-clamp-3');
+        expect(contentOf(oldest).className).toContain('line-clamp-3');
+        expect(container.querySelector('ul')?.className).toContain('max-h-60');
+    });
+
+    it('leaves entries that fit without a toggle', async () => {
+        setRenderedHeights(40, 60);
+        mocks.getSelfProfileBioHistory.mockResolvedValue(threeRows());
+
+        const { container } = render(
+            <UserDialogBioHistoryPanel userId="usr_self" />
+        );
+        await screen.findByRole('list');
+
+        expect(entries(container)).toHaveLength(3);
+        for (const entry of entries(container)) {
+            expect(
+                within(entry as HTMLElement).queryByRole('button')
+            ).toBeNull();
+        }
+    });
+
+    it('expands the located entry on its own', async () => {
+        const scrollIntoView = vi.fn();
+        Object.defineProperty(Element.prototype, 'scrollIntoView', {
+            configurable: true,
+            writable: true,
+            value: scrollIntoView
+        });
+        setRenderedHeights(200, 60);
+        mocks.getSelfProfileBioHistory.mockResolvedValue(threeRows());
+
+        const { container } = render(
+            <UserDialogBioHistoryPanel highlightRowId={1} userId="usr_self" />
+        );
+        await screen.findByRole('list');
+
+        const [newest, middle, oldest] = entries(container);
+        expect(contentOf(oldest).className).not.toContain('line-clamp-3');
+        expect(contentOf(newest).className).toContain('line-clamp-3');
+        expect(contentOf(middle).className).toContain('line-clamp-3');
+
+        const highlighted = container.querySelectorAll(
+            '[data-bio-history-highlighted="true"]'
+        );
+        expect(highlighted).toHaveLength(1);
+        expect(highlighted[0].textContent).toContain('oldest');
+        expect(scrollIntoView).toHaveBeenCalled();
+        expect(
+            within(oldest as HTMLElement).getByRole('button', {
+                name: COLLAPSE_TEXT
+            })
+        ).toBeTruthy();
+    });
+
+    it('lets the located entry be collapsed again by hand', async () => {
+        setRenderedHeights(200, 60);
+        mocks.getSelfProfileBioHistory.mockResolvedValue(threeRows());
+
+        const { container } = render(
+            <UserDialogBioHistoryPanel highlightRowId={1} userId="usr_self" />
+        );
+        await screen.findByRole('list');
+
+        const oldest = entries(container)[2];
+        fireEvent.click(
+            within(oldest as HTMLElement).getByRole('button', {
+                name: COLLAPSE_TEXT
+            })
+        );
+
+        expect(contentOf(oldest).className).toContain('line-clamp-3');
+        expect(
+            within(oldest as HTMLElement).getByRole('button', {
+                name: EXPAND_TEXT
+            })
+        ).toBeTruthy();
     });
 
     it('renders nothing in the card body while loading', async () => {

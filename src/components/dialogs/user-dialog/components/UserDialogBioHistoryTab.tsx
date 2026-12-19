@@ -4,10 +4,17 @@ import { useTranslation } from 'react-i18next';
 import { DialogErrorState } from '@/components/dialogs/previous-instances-table/PreviousInstancesViewParts';
 import { PageBackButton } from '@/components/layout/PageScaffold';
 import { formatDateTime, formatRelativeTime } from '@/lib/dateTime';
-import { replaceBioSymbols } from '@/shared/utils/string';
+import { cn } from '@/lib/utils';
 import { Spinner } from '@/ui/shadcn/spinner';
 
 import { EntityDialogTabContent } from '../../EntityDialogScaffold';
+import {
+    useBioHistoryExpanded,
+    useBioHistoryHighlightScroll,
+    useBioHistoryTruncation
+} from './userDialogBioHistoryEntry';
+import { UserDialogBioHistoryEntryBody } from './UserDialogBioHistoryEntryBody';
+import { UserDialogBioHistoryEntryHeader } from './UserDialogBioHistoryEntryHeader';
 import {
     loadBioHistoryRows,
     type UserDialogBioHistoryRow
@@ -18,13 +25,25 @@ import { UserDialogTabCard } from './UserDialogTabCard';
 type BioHistoryLoadStatus = 'idle' | 'running' | 'ready' | 'error';
 
 /**
- * 详情页里的一条简介变更：时间行 + 旧简介（标「之前」）+ 新简介。
+ * 详情页里的一条简介变更：时间行 + 内容行。
  *
- * 与简介下方的卡片不同：这里不画红绿差异，两段简介都按原文列出，方便直接选中
- * 复制；清空的简介用破折号占位，看得出是一次变更。
+ * 正文与简介下方那张卡片完全一致（走 `UserDialogBioHistoryEntryBody`）：
+ * 有旧值时画红绿差异（红删除线 = 删掉的、绿底 = 新加的），没有旧值时标「首次记录的简介」
+ * 并列出原文，清空的简介用破折号占位。两处只有时间口径不同：详情页位置宽裕，
+ * 正文显示绝对时间、相对时间放 title。
  */
-function BioHistoryDetailEntry({ row }: { row: UserDialogBioHistoryRow }) {
-    const { i18n, t } = useTranslation();
+function BioHistoryDetailEntry({
+    expanded,
+    highlighted,
+    onToggle,
+    row
+}: {
+    expanded: boolean;
+    highlighted: boolean;
+    onToggle: () => void;
+    row: UserDialogBioHistoryRow;
+}) {
+    const { i18n } = useTranslation();
     const locale = i18n.resolvedLanguage || i18n.language;
     // 详情页位置宽裕：正文显示绝对时间，相对时间放 title。
     const changedAtText = formatDateTime(
@@ -36,34 +55,31 @@ function BioHistoryDetailEntry({ row }: { row: UserDialogBioHistoryRow }) {
         appLocale: locale || undefined,
         fallback: INFO_DASH
     });
-    const bio = replaceBioSymbols(row.value);
-    const previousBio = replaceBioSymbols(row.previousValue);
+    const { contentRef, isTruncated } =
+        useBioHistoryTruncation<HTMLPreElement>(!expanded);
 
     return (
-        <li className="flex min-w-0 flex-col gap-1.5 py-2 first:pt-0 last:pb-0">
-            <span
-                className="text-muted-foreground text-xs leading-none"
-                title={changedAtTitle}
-            >
-                <time dateTime={row.createdAt}>{changedAtText}</time>
-            </span>
-            {row.previousKnown ? (
-                <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="text-muted-foreground text-[11px] leading-none">
-                        {t('dialog.user.info.bio_history_previous')}
-                    </span>
-                    <pre className="text-muted-foreground m-0 min-w-0 font-sans text-xs break-words whitespace-pre-wrap select-text">
-                        {previousBio.trim() ? previousBio : INFO_DASH}
-                    </pre>
-                </div>
-            ) : (
-                <span className="text-muted-foreground text-xs">
-                    {t('dialog.user.info.bio_history_baseline')}
-                </span>
+        <li
+            className={cn(
+                'flex min-w-0 flex-col gap-1 py-2 first:pt-0 last:pb-0',
+                highlighted && 'bg-muted/40 -mx-1 rounded-md px-1'
             )}
-            <pre className="text-foreground/90 m-0 min-w-0 font-sans text-xs break-words whitespace-pre-wrap select-text">
-                {bio.trim() ? bio : INFO_DASH}
-            </pre>
+            data-bio-history-highlighted={highlighted ? 'true' : undefined}
+        >
+            <UserDialogBioHistoryEntryHeader
+                changedAtText={changedAtText}
+                changedAtTitle={changedAtTitle}
+                createdAt={row.createdAt}
+                expanded={expanded}
+                onToggle={onToggle}
+                // 没被截断的条目没有可展开的内容：不放按钮。
+                showToggle={expanded || isTruncated}
+            />
+            <UserDialogBioHistoryEntryBody
+                contentRef={contentRef}
+                expanded={expanded}
+                row={row}
+            />
         </li>
     );
 }
@@ -72,14 +88,17 @@ function BioHistoryDetailEntry({ row }: { row: UserDialogBioHistoryRow }) {
  * 「简介变更历史」详情页（从「VRCX 信息」里那一行进来，对所有玩家开放）。
  *
  * 隐藏页签：标签栏里没有它，返回按钮回到信息页，与动态 / 房间历史同一套骨架。
+ * 所有条目都列出来，每一条默认只露开头几行（「展开」只展开它自己）。
  */
 export function UserDialogBioHistoryTab({
     active,
+    highlightRowId = null,
     isCurrentUser,
     onBack,
     userId
 }: {
     active: boolean;
+    highlightRowId?: number | string | null;
     isCurrentUser: boolean;
     onBack: () => void;
     userId: string;
@@ -87,6 +106,11 @@ export function UserDialogBioHistoryTab({
     const { t } = useTranslation();
     const [rows, setRows] = useState<UserDialogBioHistoryRow[]>([]);
     const [loadStatus, setLoadStatus] = useState<BioHistoryLoadStatus>('idle');
+    const expanded = useBioHistoryExpanded({
+        highlightRowId,
+        resetKey: `${userId}:${isCurrentUser}`
+    });
+    const listRef = useBioHistoryHighlightScroll(highlightRowId, rows);
 
     useEffect(() => {
         if (!active || !userId) {
@@ -142,9 +166,21 @@ export function UserDialogBioHistoryTab({
                         {t('dialog.user.info.bio_history_load_failed')}
                     </DialogErrorState>
                 ) : rows.length ? (
-                    <ul className="m-0 flex min-h-0 flex-1 list-none flex-col overflow-y-auto overscroll-contain px-0 py-0.5">
+                    <ul
+                        ref={listRef}
+                        className="divide-border/40 @container m-0 flex min-h-0 flex-1 list-none flex-col divide-y overflow-y-auto overscroll-contain px-0 py-0.5"
+                    >
                         {rows.map((row) => (
-                            <BioHistoryDetailEntry key={row.id} row={row} />
+                            <BioHistoryDetailEntry
+                                key={row.id}
+                                expanded={expanded.isExpanded(row.id)}
+                                highlighted={
+                                    highlightRowId !== null &&
+                                    String(row.id) === String(highlightRowId)
+                                }
+                                onToggle={() => expanded.toggle(row.id)}
+                                row={row}
+                            />
                         ))}
                     </ul>
                 ) : loadStatus === 'ready' ? (

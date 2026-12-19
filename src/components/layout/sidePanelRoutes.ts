@@ -5,17 +5,26 @@ import { parsePath } from 'react-router';
  *
  * 规则（2026-12-18 用户定案）：
  * - 小B站 `/mini-bili` 与网易云 `/netease-music` 里好友侧栏始终收起；
+ * - 放映厅 `/channel/cinema` 需要整幅画面，同样收起；
+ * - 频道页 `/channel` 自己就是三栏（成员栏已经占了右边），也收起；
  * - 其它页面跟随用户的全局开关（`useShellStore.rightSidebarOpen`）。
  *
  * 白名单只决定「实际是否显示」，不改写用户的开关与它的持久化值：
- * 在这两个页面里退出应用、切换页面，都不会丢掉用户「展开」的偏好。
+ * 在这些页面里退出应用、切换页面，都不会丢掉用户「展开」的偏好。
  *
  * 模块保留下来，是为了让「哪些路由强制收起右栏」有唯一、可测试的落点：
  * 以后要按路由收起右栏，只需要往这里加路径。
  */
 const sidePanelHiddenPaths: readonly string[] = [
     '/mini-bili',
-    '/netease-music'
+    '/netease-music',
+    // 更具体的路径排在前面：`/channel/cinema` 命中的是它自己，而不是父路径 `/channel`。
+    '/channel/cinema',
+    // 群组频道页和频道页一样是整幅聊天界面，右栏（好友侧栏）同样收起。
+    // 群组频道的放映厅（`/channel/group/:groupId/cinema`）也在这个前缀下面：
+    // `matchesPath` 认「等于或以 `路径/` 开头」，所以不需要单独写一条。
+    '/channel/group',
+    '/channel'
 ];
 
 function matchesPath(pathname: string, path: string) {

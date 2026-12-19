@@ -235,6 +235,62 @@ describe('netease player core', () => {
         expect(stored.map((item: NeteaseTrack) => item.id)).toEqual([2, 1]);
     });
 
+    it('playNow appends the tracks to the end and plays the first appended one', async () => {
+        await mountHost();
+        await playFrom([track(1), track(2)], 1);
+        const before = state().queue;
+        commandMocks.songUrl.mockClear();
+
+        await act(async () => {
+            useNeteasePlayer.getState().playNow([track(3), track(4)]);
+        });
+        await waitFor(() => expect(state().playing).toBe(true));
+
+        expect(state().queue.map((item) => item.id)).toEqual([1, 2, 3, 4]);
+        expect(state().index).toBe(2);
+        expect(state().current?.id).toBe(3);
+        expect(commandMocks.songUrl).toHaveBeenCalledWith(3, 'exhigh');
+        // 原有记录不变，新追加的每条都有新的记录 id
+        expect(
+            state()
+                .queue.slice(0, 2)
+                .map((item) => item.uid)
+        ).toEqual(before.map((item) => item.uid));
+        expect(new Set(state().queue.map((item) => item.uid)).size).toBe(4);
+        expect(state().recent.map((item) => item.id)).toEqual([3, 2]);
+    });
+
+    it('playNow gives a new record id even when the song is already in the queue', async () => {
+        await mountHost();
+        await playFrom([track(1)], 0);
+        const oldUid = state().queue[0].uid;
+
+        await act(async () => {
+            useNeteasePlayer.getState().playNow([track(1)]);
+        });
+        await waitFor(() => expect(state().index).toBe(1));
+
+        expect(state().queue.map((item) => item.id)).toEqual([1, 1]);
+        expect(state().queue[1].uid).not.toBe(oldUid);
+        expect(state().queue[0].uid).toBe(oldUid);
+        expect(state().current?.id).toBe(1);
+    });
+
+    it('playNow on an empty queue behaves like playTracks from the first track', async () => {
+        await mountHost();
+
+        await act(async () => {
+            useNeteasePlayer.getState().playNow([track(5), track(6)]);
+        });
+        await waitFor(() => expect(state().playing).toBe(true));
+
+        expect(state().queue.map((item) => item.id)).toEqual([5, 6]);
+        expect(state().index).toBe(0);
+        expect(state().current?.id).toBe(5);
+        expect(new Set(state().queue.map((item) => item.uid)).size).toBe(2);
+        expect(state().error).toBeNull();
+    });
+
     it('keeps the reason visible while the next song loads, then clears it', async () => {
         await mountHost();
         let release: (() => void) | null = null;

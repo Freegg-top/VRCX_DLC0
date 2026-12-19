@@ -78,6 +78,9 @@ import { useGroupTransfer } from './useGroupTransfer';
 
 let lastGroupDialogTab = 'overview';
 
+/** 「频道」入口的页签值：排在页签行末尾，样式与其它页签一致，但它不切内容而是跳转。 */
+const GROUP_CHANNEL_TAB = 'channel';
+
 const MemoGroupDialogHeaderSection = memo(
     GroupDialogHeaderSection,
     (prev, next) =>
@@ -177,25 +180,30 @@ export function GroupDialogTabbedView({
     const groupEventsRequestRef = useRef(0);
     const groupFollowingRequestRef = useRef(0);
     const followingEventIdsRef = useRef<Set<string>>(new Set());
-    const tabs = getGroupDialogTabs(
-        t,
-        Boolean(group.storeId),
-        activeInstances.length > 0
-    ).map((tab) =>
-        tab.value === 'instances'
-            ? {
-                  ...tab,
-                  label: (
-                      <span className="inline-flex items-baseline gap-1.5">
-                          <span>{tab.label}</span>
-                          <span className="text-muted-foreground text-[11px] leading-none font-medium tabular-nums">
-                              {activeInstances.length}
+    const tabs = [
+        ...getGroupDialogTabs(
+            t,
+            Boolean(group.storeId),
+            activeInstances.length > 0
+        ).map((tab) =>
+            tab.value === 'instances'
+                ? {
+                      ...tab,
+                      label: (
+                          <span className="inline-flex items-baseline gap-1.5">
+                              <span>{tab.label}</span>
+                              <span className="text-muted-foreground text-[11px] leading-none font-medium tabular-nums">
+                                  {activeInstances.length}
+                              </span>
                           </span>
-                      </span>
-                  )
-              }
-            : tab
-    );
+                      )
+                  }
+                : tab
+        ),
+        // 群组频道入口：路由与 `buildGroupChannelRoute` 保持一致（`/channel/group/:groupId`）。
+        // 这里不 import 特性模块（共享组件不允许依赖 `@/features/**`），直接按同一形状拼路径。
+        { value: GROUP_CHANNEL_TAB, label: t('view.channel_group.dialog.tab') }
+    ];
     const posts =
         remoteStatus.posts === 'ready'
             ? remoteData.posts
@@ -528,6 +536,15 @@ export function GroupDialogTabbedView({
     }
 
     function changeTab(tab: string) {
+        // 「频道」不是内容页签：关掉资料面板，跳到这个群的频道页。
+        if (tab === GROUP_CHANNEL_TAB) {
+            if (!group.id) {
+                return;
+            }
+            closeDialog();
+            navigate(`/channel/group/${group.id}`);
+            return;
+        }
         lastGroupDialogTab = resolveGroupDialogTab(tabs, tab);
         setActiveTab(lastGroupDialogTab);
         recordDialogTabSwitch('group', lastGroupDialogTab);

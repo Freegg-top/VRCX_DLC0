@@ -5,7 +5,8 @@ import type {
     FavoriteTransferItemResult,
     FavoriteTransferItemStatus,
     FavoriteTransferLocation,
-    FavoriteTransferMode
+    FavoriteTransferMode,
+    FavoriteTransferSelectionResult
 } from '@/platform/tauri/bindings';
 
 import { favoriteGroupType, normalizeFavoriteEntityId } from './favoritesItems';
@@ -300,6 +301,41 @@ const FAVORITE_TRANSFER_SUCCESS_STATUSES = new Set<FavoriteTransferItemStatus>([
     'moved',
     'copied'
 ]);
+
+/** 逐条执行时算「成功」的状态: 真正落到目标分组, 或目标分组里本来就有。 */
+const FAVORITE_TRANSFER_ITEM_DONE_STATUSES =
+    new Set<FavoriteTransferItemStatus>([
+        ...FAVORITE_TRANSFER_SUCCESS_STATUSES,
+        'skippedAlreadyPresent'
+    ]);
+
+/**
+ * 逐条执行（一次命令只带一条）时判断这一条有没有成功。
+ *
+ * 有逐条明细就按明细算：回滚到来源分组 / 落到本地兜底分组 / 目标已加但来源没删掉
+ * 都算失败 —— 用户要的是「移动到指定分组」，这些结果都不是。
+ * 没有明细（后端旧形状）时退回整体计数：零失败且至少成功一条。
+ */
+export function isFavoriteTransferSelectionItemSucceeded(
+    result: FavoriteTransferSelectionResult,
+    key: string
+): boolean {
+    const itemResult = result.items.find((entry) => entry.key === key);
+    if (itemResult) {
+        return FAVORITE_TRANSFER_ITEM_DONE_STATUSES.has(itemResult.status);
+    }
+    return result.failed === 0 && result.succeeded > 0;
+}
+
+/** 逐条失败原因：优先这一条自己的 message，其次命令级 lastError。 */
+export function favoriteTransferSelectionItemFailureMessage(
+    result: FavoriteTransferSelectionResult,
+    key: string,
+    fallbackMessage: string
+): string {
+    const itemResult = result.items.find((entry) => entry.key === key);
+    return itemResult?.message || result.lastError || fallbackMessage;
+}
 
 export function summarizeFavoriteTransferStatuses(
     results: FavoriteTransferItemResult[]

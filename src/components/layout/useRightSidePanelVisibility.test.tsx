@@ -35,6 +35,19 @@ describe('getDefaultHiddenSidePanelPath', () => {
         );
     });
 
+    it('forces the right panel hidden on the channel and cinema routes', () => {
+        expect(getDefaultHiddenSidePanelPath('/channel')).toBe('/channel');
+        // 放映厅命中的是它自己，而不是父路径。
+        expect(getDefaultHiddenSidePanelPath('/channel/cinema')).toBe(
+            '/channel/cinema'
+        );
+        expect(getDefaultHiddenSidePanelPath('/channel/cinema/anything')).toBe(
+            '/channel/cinema'
+        );
+        // 频道页的其它子路径命中频道页。
+        expect(getDefaultHiddenSidePanelPath('/channel/chat')).toBe('/channel');
+    });
+
     it('leaves every other route alone', () => {
         for (const pathname of [
             '/friends-locations',
@@ -45,7 +58,9 @@ describe('getDefaultHiddenSidePanelPath', () => {
             '/settings',
             // 只是前缀相同、不是子路径：不能被误伤。
             '/mini-bili-extra',
-            '/netease-music2'
+            '/netease-music2',
+            '/channel-other',
+            '/channels'
         ]) {
             expect(getDefaultHiddenSidePanelPath(pathname)).toBeUndefined();
         }
@@ -120,6 +135,42 @@ describe('useRightSidePanelVisibility', () => {
         }
     });
 
+    it('keeps the panel hidden on the channel page and the cinema without touching the switch', () => {
+        // 使用频道 / 放映厅时自动收起好友侧栏；开关本身不动。
+        for (const pathname of ['/channel', '/channel/cinema']) {
+            const { result, unmount } = renderHook(() =>
+                useRightSidePanelVisibility(pathname)
+            );
+
+            expect(result.current.sidePanelOpen).toBe(false);
+            expect(result.current.sidePanelForcedHidden).toBe(true);
+            expect(result.current.rightSidebarOpenPreference).toBe(true);
+            expect(useShellStore.getState().rightSidebarOpen).toBe(true);
+            expect(mocks.setRightSidebarOpenPreference).not.toHaveBeenCalled();
+
+            act(() => {
+                result.current.toggleSidePanelOpen();
+            });
+            expect(mocks.setRightSidebarOpenPreference).not.toHaveBeenCalled();
+            expect(useShellStore.getState().rightSidebarOpen).toBe(true);
+
+            unmount();
+        }
+    });
+
+    it('restores the remembered switch when leaving the channel page', () => {
+        const { result, rerender } = renderHook(
+            ({ pathname }: { pathname: string }) =>
+                useRightSidePanelVisibility(pathname),
+            { initialProps: { pathname: '/channel' } }
+        );
+        expect(result.current.sidePanelOpen).toBe(false);
+
+        rerender({ pathname: '/feed' });
+        expect(result.current.sidePanelOpen).toBe(true);
+        expect(useShellStore.getState().rightSidebarOpen).toBe(true);
+    });
+
     it('hides the panel on the forced routes when the switch is off too', () => {
         useShellStore.setState({ rightSidebarOpen: false });
 
@@ -192,7 +243,11 @@ describe('useRightSidePanelVisibility', () => {
     it('stays hidden on the entry frame of / while the redirect is pending', () => {
         // `/` 上的重定向要到 effect 里才发生：这一帧按「将要恢复到的页面」判断，
         // 否则强制收起的页面会先闪一帧右栏。
-        for (const rememberedRoute of ['/mini-bili', '/netease-music']) {
+        for (const rememberedRoute of [
+            '/mini-bili',
+            '/netease-music',
+            '/channel'
+        ]) {
             useNavigationCacheStore.setState({ lastRoute: rememberedRoute });
 
             const { result, unmount } = renderHook(() =>

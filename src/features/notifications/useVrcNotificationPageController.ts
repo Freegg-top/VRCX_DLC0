@@ -7,6 +7,7 @@ import {
 
 import type { NotificationFeedHandlers } from './components/NotificationRow';
 import { useSessionUnreadKeys } from './notificationSessionUnread';
+import { useBoopAutoRead } from './useBoopAutoRead';
 import { useNotificationActions } from './useNotificationActions';
 import { useNotificationDialogs } from './useNotificationDialogs';
 import { useNotificationFilters } from './useNotificationFilters';
@@ -59,6 +60,9 @@ export function useVrcNotificationPageController() {
         onSendInviteResponseWithMessage: actions.sendInviteResponseWithMessage,
         onSendNotificationResponse: actions.sendNotificationResponse
     };
+
+    // 通知历史页开着时，未读的戳一戳自动标已读（与「标记已读」按钮同一个 markSeen）。
+    useBoopAutoRead(true, actions.markSeen);
 
     return {
         actions,

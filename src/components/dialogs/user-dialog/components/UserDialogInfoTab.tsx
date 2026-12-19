@@ -73,6 +73,7 @@ import {
     UserDialogInfoCard,
     UserDialogInfoRow
 } from './UserDialogInfoCard';
+import { UserProfileViewsRow } from './UserProfileViewsRow';
 
 type PresenceModel = {
     presenceLocation?: string;
@@ -132,6 +133,7 @@ export type UserDialogActivitySummarySectionProps = {
     isCurrentUser: boolean;
     isOnline: boolean;
     lastSeen: string | null | undefined;
+    offlineSince?: string | null;
     offlineDurationMs: number | null | undefined;
     onlineDurationMs: number | null | undefined;
     onlineSinceMs?: number | null;
@@ -796,6 +798,7 @@ export function UserDialogActivitySummaryPanel({
     isCurrentUser,
     isOnline,
     lastSeen,
+    offlineSince,
     offlineDurationMs,
     onlineDurationMs,
     onlineSinceMs,
@@ -812,7 +815,7 @@ export function UserDialogActivitySummaryPanel({
     const timeSpentText = formatStatsDuration(userTimeSpent);
     const presenceStartText = isOnline
         ? formatDateFilter(onlineSinceMs, 'long')
-        : lastSeenAbsoluteText;
+        : formatDateFilter(offlineSince, 'long');
 
     return (
         <UserDialogInfoCard
@@ -871,6 +874,12 @@ export function UserDialogActivitySummaryPanel({
                 <UserBioHistoryStat
                     isCurrentUser={isCurrentUser}
                     onOpen={onOpenBioHistory}
+                    userId={profile.id}
+                />
+            ) : null}
+            {profile.id ? (
+                <UserProfileViewsRow
+                    isCurrentUser={isCurrentUser}
                     userId={profile.id}
                 />
             ) : null}
@@ -1075,6 +1084,7 @@ export function UserDialogInfoTab({
                             isCurrentUser={activitySummarySection.isCurrentUser}
                             isOnline={activitySummarySection.isOnline}
                             lastSeen={activitySummarySection.lastSeen}
+                            offlineSince={activitySummarySection.offlineSince}
                             offlineDurationMs={
                                 activitySummarySection.offlineDurationMs
                             }

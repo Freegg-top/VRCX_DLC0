@@ -444,8 +444,160 @@ pub async fn app__save_vrc_reg_json_file(
     }
 }
 
+/// 备份导出里「写在另存为文件旁边」的那个文件名：只允许纯文件名（不带路径、不是 `.` / `..`、
+/// 不是 Windows 的设备名、结尾不是点或空格）。
+fn sibling_file_name(file_name: &str) -> Option<&str> {
+    let name = file_name.trim();
+    if name.is_empty() || name == "." || name == ".." {
+        return None;
+    }
+    if name.contains(['/', '\\']) || name.contains(':') {
+        return None;
+    }
+    // Windows 会把结尾的点 / 空格吃掉，`CON.txt` 这类名字会指向设备而不是文件。
+    if name.ends_with('.') || name.ends_with(' ') {
+        return None;
+    }
+    let stem = name.split('.').next().unwrap_or(name);
+    let upper = stem.to_ascii_uppercase();
+    let is_device = matches!(
+        upper.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || ((upper.starts_with("COM") || upper.starts_with("LPT"))
+        && upper.len() == 4
+        && matches!(upper.as_bytes()[3], b'1'..=b'9'));
+    if is_device {
+        return None;
+    }
+    Some(name)
+}
+
+/// 「写在哪个文件旁边」的那个文件：必须是绝对路径（`D:file` 这种只有盘符的不算），
+/// 不能含 `..`，要带文件名，而且结尾不能是路径分隔符（那会被当成文件夹）。
+fn sibling_base(sibling_of: &str) -> Option<PathBuf> {
+    let raw = sibling_of.trim();
+    if raw.ends_with(['/', '\\']) {
+        return None;
+    }
+    let base = PathBuf::from(raw);
+    if !base.is_absolute() || base.file_name().is_none() {
+        return None;
+    }
+    use std::path::Component;
+    if base
+        .components()
+        .any(|part| matches!(part, Component::ParentDir))
+    {
+        return None;
+    }
+    Some(base)
+}
+
+/// 把一段文字写到「用户刚用另存为对话框保存的文件」旁边。
+///
+/// 群组频道的聊天记录备份会同时生成一份数据文件和一份可阅读的网页；网页就是用它写在
+/// 数据文件旁边的。范围刻意很窄：
+/// - `sibling_of` 必须是本次运行里用户通过另存为对话框选定（并已登记）的文件，
+///   或位于应用自己可写的目录里；随便报一个路径会被拒绝，所以它没法覆盖别处的文件；
+/// - 文件名不能带路径、不能是设备名；
+/// - 不能覆盖 `sibling_of` 自己。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__write_text_file_next_to(
+    state: State<'_, AppState>,
+    sibling_of: String,
+    file_name: String,
+    contents: String,
+) -> Result<String, AppError> {
+    let Some(name) = sibling_file_name(&file_name) else {
+        return Err(AppError::Custom(
+            "backup sidecar file name must be a plain file name".into(),
+        ));
+    };
+    let Some(base) = sibling_base(&sibling_of) else {
+        return Err(AppError::Custom(
+            "backup sidecar needs the absolute path of the saved file".into(),
+        ));
+    };
+    let path = base.with_file_name(name);
+    if path == base {
+        return Err(AppError::Custom(
+            "backup sidecar must not overwrite the saved file".into(),
+        ));
+    }
+    // 只有用户刚另存为选定的文件（或应用可写目录里的文件）旁边才允许写。
+    state.runtime_host().ensure_host_write_allowed(&base)?;
+    run_blocking(
+        "write backup sidecar file",
+        move || -> Result<PathBuf, AppError> {
+            // 另存为的数据文件此时一定已经落盘；不存在或是文件夹，说明这个路径不是刚保存的文件。
+            if !base.is_file() {
+                return Err(AppError::Custom(
+                    "backup sidecar base must be the saved file".into(),
+                ));
+            }
+            shell_actions::write_string_file(&path, &contents)?;
+            Ok(path.clone())
+        },
+    )
+    .await
+    .map(|path| {
+        state.runtime_host().register_host_file_access(&path);
+        path.to_string_lossy().to_string()
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    use super::sibling_file_name;
+
+    #[test]
+    fn backup_sidecar_name_only_accepts_a_plain_file_name() {
+        assert_eq!(sibling_file_name("备份.html"), Some("备份.html"));
+        assert_eq!(sibling_file_name("  notes.txt "), Some("notes.txt"));
+        for bad in ["", "  ", ".", "..", "a/b.html", "a\\b.html", "C:x.html"] {
+            assert_eq!(sibling_file_name(bad), None, "{bad:?} must be rejected");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn backup_sidecar_name_rejects_windows_device_names() {
+        for bad in ["CON", "PRN.html", "AUX", "NUL.txt", "COM1", "LPT9"] {
+            assert_eq!(sibling_file_name(bad), None, "{bad:?} must be rejected");
+        }
+        // 结尾的点会被 Windows 吃掉，也拒绝；首尾的空格会先被去掉，所以不算。
+        for bad in ["notes."] {
+            assert_eq!(sibling_file_name(bad), None, "{bad:?} must be rejected");
+        }
+        // 只有 1–9 号才是设备名；COM10 / console 这类是普通文件名。
+        assert_eq!(sibling_file_name("com10.txt"), Some("com10.txt"));
+        assert_eq!(sibling_file_name("console.html"), Some("console.html"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn backup_sidecar_base_must_be_an_absolute_file_path() {
+        use super::sibling_base;
+        assert_eq!(
+            sibling_base("C:\\Exports\\backup.json"),
+            Some(PathBuf::from("C:\\Exports\\backup.json"))
+        );
+        for bad in [
+            "backup.json",
+            "C:backup.json",
+            "\\backup.json",
+            "C:\\Exports\\",
+        ] {
+            assert_eq!(sibling_base(bad), None, "{bad:?} must be rejected");
+        }
+        assert_eq!(
+            sibling_base("C:\\Exports\\..\\backup.json"),
+            None,
+            "parent directories must be rejected"
+        );
+    }
+
     use super::with_fixed_extension;
     use std::path::PathBuf;
 

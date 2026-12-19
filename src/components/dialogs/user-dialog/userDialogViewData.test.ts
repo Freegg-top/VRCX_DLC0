@@ -304,6 +304,69 @@ describe('userDialogViewData', () => {
         expect(summary.relationshipHistory).toEqual([]);
     });
 
+    it('computes offline duration from the offline transition, not last seen together', () => {
+        const nowMs = Date.parse('2026-12-19T18:00:00Z');
+        const summary = buildUserDialogProfileSummary({
+            profile: {
+                id: 'usr_target',
+                $presence: { kind: 'offline' }
+            },
+            userStats: {
+                lastSeen: '2026-12-07T12:00:00Z'
+            },
+            offlineSince: '2026-12-19T17:30:00Z',
+            isCurrentUser: false,
+            vrchatConfigConstants: {},
+            currentUserSnapshot: null,
+            nowMs
+        });
+
+        expect(summary.offlineDurationMs).toBe(30 * 60 * 1000);
+        expect(summary.offlineSince).toBe('2026-12-19T17:30:00Z');
+        expect(summary.lastSeen).toBe('2026-12-07T12:00:00Z');
+    });
+
+    it('keeps unknown and future offline starts empty and preserves online duration', () => {
+        const nowMs = Date.parse('2026-12-19T18:00:00Z');
+        const base = {
+            userStats: { lastSeen: '2026-12-01T00:00:00Z' },
+            isCurrentUser: false,
+            vrchatConfigConstants: {},
+            currentUserSnapshot: null,
+            nowMs
+        };
+        expect(
+            buildUserDialogProfileSummary({
+                ...base,
+                profile: { id: 'usr_target', $presence: { kind: 'offline' } },
+                offlineSince: '2026-12-19T18:00:01Z'
+            }).offlineDurationMs
+        ).toBe(0);
+        expect(
+            buildUserDialogProfileSummary({
+                ...base,
+                profile: { id: 'usr_target', $presence: { kind: 'offline' } }
+            }).offlineDurationMs
+        ).toBe(0);
+
+        const onlineSinceMs = Date.parse('2026-12-19T16:00:00Z');
+        const online = buildUserDialogProfileSummary({
+            ...base,
+            profile: {
+                id: 'usr_target',
+                $presence: {
+                    kind: 'online',
+                    place: { location: {}, travelingTo: null },
+                    platform: 'standalonewindows',
+                    onlineSinceMs
+                }
+            },
+            offlineSince: '2026-12-19T17:00:00Z'
+        });
+        expect(online.onlineDurationMs).toBe(2 * 60 * 60 * 1000);
+        expect(online.offlineDurationMs).toBe(0);
+    });
+
     it('splits own, mutual and remaining groups with their limits', () => {
         const groupSummary = buildUserDialogGroupSummary({
             profile: { id: 'usr_me' },

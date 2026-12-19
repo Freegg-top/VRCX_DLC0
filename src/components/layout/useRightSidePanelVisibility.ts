@@ -19,7 +19,7 @@ const legacyRouteOpenStateStorageKey = STORAGE_KEYS.rightSidebarRouteOpenState;
 /**
  * 右栏可见性 = 用户的全局开关为开 **且** 当前路由不在「强制收起」白名单里。
  *
- * 白名单（见 sidePanelRoutes.ts）目前是小B站与网易云：这两个页面里右栏始终收起，
+ * 白名单（见 sidePanelRoutes.ts）目前是小B站、网易云、频道页与放映厅：这些页面里右栏始终收起，
  * 但**不改写**用户的开关与它的持久化值 —— 离开页面后按用户记住的开关恢复，
  * 在页面里退出应用也不会丢偏好。
  *

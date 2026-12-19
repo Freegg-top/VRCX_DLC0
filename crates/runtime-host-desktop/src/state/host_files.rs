@@ -13,6 +13,13 @@ impl DesktopRuntimeHostState {
             .ensure_read_allowed(path, self.runtime.paths())
     }
 
+    /// 写入前的放行检查：路径必须是用户在对话框里选过（已登记）的，或位于应用可写的目录里。
+    pub fn ensure_host_write_allowed(&self, path: impl AsRef<std::path::Path>) -> Result<()> {
+        self.desktop
+            .host_file_access
+            .ensure_write_allowed(path, self.runtime.paths())
+    }
+
     pub fn is_known_runtime_root_path(&self, path: impl AsRef<std::path::Path>) -> bool {
         self.desktop
             .host_file_access

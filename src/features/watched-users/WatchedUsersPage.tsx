@@ -15,12 +15,9 @@ import { useAccountBoundActionLock } from '@/components/accounts/accountBoundAct
 import {
     EmptyState,
     LoadingState,
-    PageScaffold,
-    PageToolbar,
-    PageToolbarRow
+    PageScaffold
 } from '@/components/layout/PageScaffold';
 import {
-    ToolbarActions,
     ToolbarRefreshButton,
     ToolbarSearch
 } from '@/components/layout/ToolbarControls';
@@ -40,6 +37,7 @@ import {
     normalizeWatchId,
     useDLCXWatchlistStore
 } from '@/state/dlcxWatchlistStore';
+import { useModalStore } from '@/state/modalStore';
 import {
     getOwnerDataScope,
     useOwnerDataScopeKey
@@ -71,6 +69,7 @@ export function WatchedUsersPage() {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
+    const confirm = useModalStore((state) => state.confirm);
     const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
     const ownerUserId = currentUserId?.trim() || '';
     const ownerScopeKey = useOwnerDataScopeKey();
@@ -312,6 +311,29 @@ export function WatchedUsersPage() {
         [entriesById, ownerScopeKey, ownerUserId, queryClient, removeWatch, t]
     );
 
+    // 取消关注是破坏性操作: 先弹项目统一的确认对话框, 确认后才真正移除。
+    const requestRemoveWatchedUser = useCallback(
+        async (user: WatchedUser) => {
+            const entry = entriesById.get(user.userId);
+            if (!entry) {
+                return;
+            }
+            const name = entry.displayName.trim() || entry.userId;
+            const result = await confirm({
+                title: t('watchedUsers.remove_confirm.title', { name }),
+                description: t('watchedUsers.remove_confirm.description'),
+                confirmText: t('watchedUsers.remove_confirm.action'),
+                cancelText: t('common.actions.cancel'),
+                destructive: true
+            });
+            if (!result.ok) {
+                return;
+            }
+            await removeWatchedUser(user);
+        },
+        [confirm, entriesById, removeWatchedUser, t]
+    );
+
     const addWatchedUser = useCallback(
         async (userId: string, displayName: string) => {
             const id = normalizeWatchId(userId);
@@ -431,25 +453,7 @@ export function WatchedUsersPage() {
 
     return (
         <PageScaffold>
-            <PageToolbar>
-                <PageToolbarRow>
-                    <ToolbarSearch
-                        className="ms-auto"
-                        value={search}
-                        onValueChange={setSearch}
-                        placeholder={t('watchedUsers.search_placeholder')}
-                    />
-                    <ToolbarActions>
-                        <ToolbarRefreshButton
-                            onRefresh={handleRefresh}
-                            loading={loading || watchedUsersQuery.isRefetching}
-                            disabled={!ownerUserId}
-                        />
-                    </ToolbarActions>
-                </PageToolbarRow>
-            </PageToolbar>
-
-            <div className="mt-3 flex min-h-0 flex-1 flex-col gap-3">
+            <div className="flex min-h-0 flex-1 flex-col gap-3">
                 {showLicenseBanner ? (
                     <div
                         role="status"
@@ -483,6 +487,28 @@ export function WatchedUsersPage() {
                     onAdd={addWatchedUser}
                     disabled={!available && accountActionsLocked}
                     disabledHint={lockHint}
+                    toolbar={
+                        <>
+                            <ToolbarSearch
+                                className="w-auto min-w-0 flex-1 shrink sm:w-auto"
+                                value={search}
+                                onValueChange={setSearch}
+                                placeholder={t(
+                                    'watchedUsers.search_placeholder'
+                                )}
+                            />
+                            <span className="shrink-0">
+                                <ToolbarRefreshButton
+                                    onRefresh={handleRefresh}
+                                    loading={
+                                        loading ||
+                                        watchedUsersQuery.isRefetching
+                                    }
+                                    disabled={!ownerUserId}
+                                />
+                            </span>
+                        </>
+                    }
                 />
 
                 {loading ? (
@@ -532,7 +558,7 @@ export function WatchedUsersPage() {
                                         `${ownerUserId}:${entry.userId}`
                                     )}
                                     onRemove={(target) =>
-                                        void removeWatchedUser(target)
+                                        void requestRemoveWatchedUser(target)
                                     }
                                     onAddToCloudLookup={(target) =>
                                         void addToCloudLookup(target)

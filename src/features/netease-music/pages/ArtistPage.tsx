@@ -77,7 +77,11 @@ export function ArtistPage({
                         description={info.briefDesc}
                         playLabel={t('view.netease_client.play_hot')}
                         actionsDisabled={hotTracks.length === 0}
-                        onPlayAll={() => actions.onPlay(hotTracks, 0)}
+                        onPlayAll={() =>
+                            actions.onPlayAll
+                                ? actions.onPlayAll(hotTracks)
+                                : actions.onPlay(hotTracks, 0)
+                        }
                         onPlayNext={() => actions.onPlayNext(hotTracks)}
                         onVrchatLink={() => actions.onVrchatLink(hotTracks)}
                     />
@@ -95,9 +99,12 @@ export function ArtistPage({
                                 tracks={hotTracks}
                                 currentTrackId={actions.currentTrackId}
                                 playing={actions.playing}
-                                onPlay={(index) =>
-                                    actions.onPlay(hotTracks, index)
-                                }
+                                onPlay={(index) => {
+                                    const track = hotTracks[index];
+                                    if (track) {
+                                        actions.onPlay([track], 0);
+                                    }
+                                }}
                                 onPlayNext={actions.onPlayNext}
                                 onVrchatLink={actions.onVrchatLink}
                                 onOpenArtist={actions.onOpenArtist}

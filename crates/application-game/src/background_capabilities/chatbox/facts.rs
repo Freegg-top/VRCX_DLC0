@@ -3,7 +3,9 @@ use serde::Deserialize;
 use vrcx_0_osc::fit_chatbox_text;
 
 use super::config::{ChatboxConfig, ChatboxFormats};
-use super::render::{ChatboxFacts, ChatboxGpuStats, ChatboxMedia, ChatboxSystemStats};
+use super::render::{
+    ChatboxChannel, ChatboxFacts, ChatboxGpuStats, ChatboxMedia, ChatboxSystemStats,
+};
 use super::template::{render_template, template_variables};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,6 +56,7 @@ pub struct ChatboxFactSources<'a> {
     pub is_game_running: bool,
     pub last_game_started_at: Option<&'a str>,
     pub heart_rate: Option<u16>,
+    pub channel: ChatboxChannel,
 }
 
 pub fn build_chatbox_facts(sources: ChatboxFactSources<'_>) -> ChatboxFacts {
@@ -70,6 +73,7 @@ pub fn build_chatbox_facts(sources: ChatboxFactSources<'_>) -> ChatboxFacts {
             sources.now,
         ),
         heart_rate: sources.heart_rate,
+        channel: sources.channel,
     }
 }
 
@@ -97,6 +101,11 @@ pub fn sample_chatbox_facts(local_time: NaiveTime) -> ChatboxFacts {
         }),
         game_session_seconds: Some(3_900),
         heart_rate: Some(72),
+        channel: ChatboxChannel {
+            name: "青柠的频道".into(),
+            together: "和 青柠、夜航 一起听（3 人）".into(),
+            status: "♪ 正在听《Supermarket Flowers》· 和 青柠、夜航 一起听（3 人）".into(),
+        },
     }
 }
 

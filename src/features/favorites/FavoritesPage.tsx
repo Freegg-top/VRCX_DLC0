@@ -47,6 +47,7 @@ function FavoritesPage({
     const shareCoachmarkDismissedRef = useRef(false);
     const {
         actions,
+        bulk,
         collections,
         creatingLocalGroup,
         exportDialogOpen,
@@ -66,6 +67,7 @@ function FavoritesPage({
     const handleToggleOrderEditing = useStableEvent(() =>
         order.editing ? order.stop() : order.start()
     );
+    const handleToggleBulkMode = useStableEvent(() => bulk.toggle());
     const handleGroupRailRefresh = useStableEvent(() =>
         actions.refreshFavorites()
     );
@@ -177,7 +179,9 @@ function FavoritesPage({
                 }
                 canEditOrder={order.canEdit}
                 orderEditing={order.editing}
+                bulkModeActive={bulk.active}
                 onToggleOrderEditing={handleToggleOrderEditing}
+                onToggleBulkMode={handleToggleBulkMode}
                 onSortValueChange={layout.handleSortValueChange}
                 onSearchChange={filters.setSearchQuery}
                 onSearchModeChange={filters.setSearchMode}
@@ -250,6 +254,7 @@ function FavoritesPage({
                         className="min-w-0"
                     >
                         <FavoritesContentPanel
+                            bulk={bulk}
                             kind={kind}
                             favoriteCommands={actions}
                             collections={collections}

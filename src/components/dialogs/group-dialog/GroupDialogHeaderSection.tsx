@@ -65,6 +65,8 @@ import {
 import type { GroupActionStatus } from './groupDialogTypes';
 import { groupValueLabel } from './groupDialogUtils';
 import { GroupTitleLanguages } from './GroupDialogViewParts';
+import { groupRoleDisplayName } from './GroupMembersPanel';
+import { memberRoleIds } from './memberRoleIds';
 import { SavedGroupFavoriteButton } from './SavedGroupFavoriteButton';
 
 interface GroupHeaderModel {
@@ -227,6 +229,26 @@ export function GroupDialogHeaderSection({
         group.shortCode && group.discriminator
             ? `${group.shortCode}.${group.discriminator}`
             : group.url || '';
+    // 「所属身份组」显示我在这个群里的身份组名字（群组所有者 / Admin……），
+    // 不是「成员」这种加入状态；只有还没正式加入（受邀 / 申请中 / 被封禁等）时才显示状态。
+    const myMembershipStatus = memberStatus || group.membershipStatus;
+    // 与成员列表同一套合并规则：管理角色可能只出现在 `mRoleIds` 里。
+    const myRoleIds = memberRoleIds(group.myMember);
+    const myRoleNames = (Array.isArray(group.roles) ? group.roles : [])
+        .filter(
+            (role) =>
+                typeof role.id === 'string' &&
+                myRoleIds.includes(role.id) &&
+                role.name !== 'Everyone' &&
+                (role.order ?? 0) < 99_999_990
+        )
+        .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
+        .map((role) => groupRoleDisplayName(role.name, t))
+        .filter(Boolean);
+    const membershipValue =
+        myMembershipStatus === 'member' && myRoleNames.length
+            ? myRoleNames.join(' / ')
+            : groupValueLabel(t, 'membership', myMembershipStatus ?? '');
     const primaryAction: {
         icon: ComponentType;
         label: string;
@@ -729,11 +751,7 @@ export function GroupDialogHeaderSection({
                 />
                 <GroupRailMetric
                     label={t('dialog.group.label.membership')}
-                    value={groupValueLabel(
-                        t,
-                        'membership',
-                        memberStatus || group.membershipStatus
-                    )}
+                    value={membershipValue}
                 />
             </div>
 

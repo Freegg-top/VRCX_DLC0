@@ -163,7 +163,11 @@ export function PlaylistPage({
                         ]}
                         description={data.description}
                         actionsDisabled={tracks.length === 0}
-                        onPlayAll={() => actions.onPlay(tracks, 0)}
+                        onPlayAll={() =>
+                            actions.onPlayAll
+                                ? actions.onPlayAll(tracks)
+                                : actions.onPlay(tracks, 0)
+                        }
                         onPlayNext={() => actions.onPlayNext(tracks)}
                         onVrchatLink={() => {
                             if (actions.onVrchatPlaylistLink) {
@@ -188,9 +192,12 @@ export function PlaylistPage({
                                 tracks={tracks}
                                 currentTrackId={actions.currentTrackId}
                                 playing={actions.playing}
-                                onPlay={(index) =>
-                                    actions.onPlay(tracks, index)
-                                }
+                                onPlay={(index) => {
+                                    const track = tracks[index];
+                                    if (track) {
+                                        actions.onPlay([track], 0);
+                                    }
+                                }}
                                 onPlayNext={actions.onPlayNext}
                                 onVrchatLink={actions.onVrchatLink}
                                 onOpenArtist={actions.onOpenArtist}

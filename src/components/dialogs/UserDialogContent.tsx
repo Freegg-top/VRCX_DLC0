@@ -54,6 +54,7 @@ import type {
     ExtendedModerationType,
     ModerationType
 } from './user-dialog/useUserModerationActions';
+import { useUserProfileViewRecord } from './user-dialog/useUserProfileViewRecord';
 import { UserDialogTabbedView } from './UserDialogTabbedView';
 
 const userDialogSkeletonDelayMs = 160;
@@ -94,6 +95,8 @@ export function UserDialogContent({
     const isTargetCurrentUser = Boolean(
         normalizedUserId && normalizedUserId === normalizedCurrentUserId
     );
+    // 打开资料页记一次浏览（自己的资料不记），「VRCX 信息」里的浏览次数行读它。
+    useUserProfileViewRecord(normalizedUserId, currentUserId);
     const isKnownFriend = Boolean(targetFriend);
     const localSnapshot = useMemo(
         () =>

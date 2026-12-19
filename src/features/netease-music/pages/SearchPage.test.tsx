@@ -250,6 +250,37 @@ describe('SearchPage', () => {
         );
     });
 
+    it('行内播放 / 双击行只播放被点的那一首', async () => {
+        const user = userEvent.setup();
+        const actions = createActions();
+        commandMocks.neteaseSearchBy.mockResolvedValue({
+            items: [
+                makeTrack({ id: 1, name: '晴天' }),
+                makeTrack({ id: 2, name: '七里香' })
+            ],
+            total: 2,
+            more: false
+        });
+        render(<SearchPage actions={actions} keyword={keyword} />);
+        await waitFor(() =>
+            expect(screen.getByTestId('ne-track-row-2')).toBeTruthy()
+        );
+
+        await user.dblClick(screen.getByTestId('ne-track-row-2'));
+        expect(actions.onPlay).toHaveBeenLastCalledWith(
+            [expect.objectContaining({ id: 2, name: '七里香' })],
+            0
+        );
+
+        await user.hover(screen.getByTestId('ne-track-row-1'));
+        await user.click(screen.getByTestId('ne-track-play-1'));
+        expect(actions.onPlay).toHaveBeenLastCalledWith(
+            [expect.objectContaining({ id: 1, name: '晴天' })],
+            0
+        );
+        expect(actions.onPlay).toHaveBeenCalledTimes(2);
+    });
+
     it('点击卡片打开对应页面', async () => {
         const user = userEvent.setup();
         const actions = createActions();

@@ -24,8 +24,10 @@ import {
 import type { FavoriteSource } from './favoritesTypes';
 import { useAvatarDetailFallbacks } from './useAvatarDetailFallbacks';
 import { useFavoriteRemoteDetails } from './useFavoriteRemoteDetails';
+import { useLocalWorldAvailability } from './useLocalWorldAvailability';
 
 const EMPTY_WORLD_DETAILS: Record<string, unknown> = {};
+const EMPTY_WORLD_IDS: string[] = [];
 const EMPTY_FRIENDS: FriendRosterById = {};
 
 function selectRequestedRemoteEntityIds({
@@ -192,26 +194,40 @@ export function useFavoritesCollectionsState({
         selectedRemoteEntityIds,
         selectedSource
     });
-    const requestedEntityIds = useMemo(() => {
+    // 本地世界收藏的可用性（是否被删除 / 私有）单独走分块探测，不再混进官方 hydrate 的
+    // requestedIds：后端对不在 favoriteIds 里的 id 只查本地世界缓存、不做探测，命中缓存的
+    // 已删除世界就永远查不出来。官方收藏的请求范围保持原样。
+    const localWorldAvailabilityIds = useMemo(() => {
         if (kind !== 'world') {
-            return requestedRemoteEntityIds;
+            return EMPTY_WORLD_IDS;
         }
-        const worldIds = new Set(requestedRemoteEntityIds);
-        const localIds = loadAllRemoteDetails
-            ? Object.values(localWorldFavorites.favoritesByGroup).flat()
-            : visibleWorldIds;
-        for (const worldId of localIds) {
+        const ids: string[] = [];
+        const seen = new Set<string>();
+        const addWorldId = (worldId: string) => {
             const normalizedWorldId = worldId.trim();
-            if (normalizedWorldId) {
-                worldIds.add(normalizedWorldId);
+            if (normalizedWorldId && !seen.has(normalizedWorldId)) {
+                seen.add(normalizedWorldId);
+                ids.push(normalizedWorldId);
+            }
+        };
+        // 可见的排在前面：先补齐屏幕上的卡片，再补其余的。
+        for (const worldId of visibleWorldIds) {
+            addWorldId(worldId);
+        }
+        if (loadAllRemoteDetails) {
+            for (const groupIds of Object.values(
+                localWorldFavorites.favoritesByGroup
+            )) {
+                for (const worldId of groupIds) {
+                    addWorldId(worldId);
+                }
             }
         }
-        return Array.from(worldIds);
+        return ids;
     }, [
         kind,
         loadAllRemoteDetails,
         localWorldFavorites.favoritesByGroup,
-        requestedRemoteEntityIds,
         visibleWorldIds
     ]);
     const remoteEntityDetails = useFavoriteRemoteDetails({
@@ -222,17 +238,31 @@ export function useFavoritesCollectionsState({
                 : kind === 'avatar'
                   ? favoriteState.favoriteAvatarIds
                   : [],
-        requestedIds: requestedEntityIds,
+        requestedIds: requestedRemoteEntityIds,
         avatarTags,
         groupTags: worldGroupTags,
         cacheKey: favoriteState.favoriteLastLoadedAt || '',
         enabled:
             kind !== 'friend' &&
             favoriteState.favoriteLoadStatus === 'ready' &&
-            requestedEntityIds.length > 0
+            requestedRemoteEntityIds.length > 0
     });
-    const worldDetailsById =
-        kind === 'world' ? remoteEntityDetails.data : EMPTY_WORLD_DETAILS;
+    const localWorldAvailability = useLocalWorldAvailability({
+        ids: localWorldAvailabilityIds,
+        groupTags: worldGroupTags,
+        cacheKey: favoriteState.favoriteLastLoadedAt || '',
+        enabled: kind === 'world' && localWorldAvailabilityIds.length > 0
+    });
+    const worldDetailsById = useMemo(
+        () =>
+            kind === 'world'
+                ? {
+                      ...remoteEntityDetails.data,
+                      ...localWorldAvailability.data
+                  }
+                : EMPTY_WORLD_DETAILS,
+        [kind, localWorldAvailability.data, remoteEntityDetails.data]
+    );
     const requestedAvatarIds = useMemo(() => {
         return buildFavoriteAvatarDetailIds({
             favoriteAvatarIds: favoriteState.favoriteAvatarIds,
@@ -253,7 +283,20 @@ export function useFavoritesCollectionsState({
                 ? 'ready'
                 : remoteEntityDetails.status
     });
-    const worldAvailabilityById = remoteEntityDetails.availabilityById;
+    const worldAvailabilityById = useMemo(
+        () =>
+            kind === 'world'
+                ? {
+                      ...remoteEntityDetails.availabilityById,
+                      ...localWorldAvailability.availabilityById
+                  }
+                : remoteEntityDetails.availabilityById,
+        [
+            kind,
+            localWorldAvailability.availabilityById,
+            remoteEntityDetails.availabilityById
+        ]
+    );
 
     useEffect(() => {
         let active = true;
@@ -322,7 +365,8 @@ export function useFavoritesCollectionsState({
             remoteFavoritesById: favoriteState.remoteFavoritesById,
             worldDetailsById,
             avatarDetailFallbacksById,
-            worldAvailabilityById
+            worldAvailabilityById,
+            worldAvailabilityResolvedIds: localWorldAvailability.resolvedIds
         }
     };
 }

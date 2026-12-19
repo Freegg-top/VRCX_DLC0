@@ -127,7 +127,7 @@ describe('PlaylistPage', () => {
         expect(screen.queryByTestId('ne-track-table')).toBeNull();
     });
 
-    it('播放全部 / 下一首播放 / VRChat 链接 / 双击播放', async () => {
+    it('播放全部走 onPlayAll，行内播放 / 双击行只播放被点的那一首', async () => {
         const user = userEvent.setup();
         const actions = createActions();
         render(<PlaylistPage actions={actions} playlistId={100} />);
@@ -136,7 +136,8 @@ describe('PlaylistPage', () => {
         );
 
         await user.click(screen.getByTestId('ne-play-all'));
-        expect(actions.onPlay).toHaveBeenCalledWith(info.tracks, 0);
+        expect(actions.onPlayAll).toHaveBeenCalledWith(info.tracks);
+        expect(actions.onPlay).not.toHaveBeenCalled();
 
         await user.click(screen.getByTestId('ne-play-next'));
         expect(actions.onPlayNext).toHaveBeenCalledWith(info.tracks);
@@ -145,7 +146,12 @@ describe('PlaylistPage', () => {
         expect(actions.onVrchatLink).toHaveBeenCalledWith(info.tracks);
 
         await user.dblClick(screen.getByTestId('ne-track-row-2'));
-        expect(actions.onPlay).toHaveBeenCalledWith(info.tracks, 1);
+        expect(actions.onPlay).toHaveBeenLastCalledWith([info.tracks[1]], 0);
+
+        await user.hover(screen.getByTestId('ne-track-row-1'));
+        await user.click(screen.getByTestId('ne-track-play-1'));
+        expect(actions.onPlay).toHaveBeenLastCalledWith([info.tracks[0]], 0);
+        expect(actions.onPlay).toHaveBeenCalledTimes(2);
     });
 
     it('点创建者按昵称搜索', async () => {

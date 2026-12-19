@@ -151,8 +151,15 @@ describe('Feed bio display', () => {
                 row={bioRow}
             />
         );
-        expect(container.textContent).toContain('discord: maple');
+        // 展开行是红绿差异：符号同样先还原（`＠` → `@`、`˸` → `:`）再比，
+        // 没动的部分保持原文，改掉的词各自进标记。
+        expect(container.querySelector('.x-text-added')?.textContent).toContain(
+            'discord'
+        );
+        expect(container.textContent).toContain('@');
+        expect(container.textContent).toContain(':');
         expect(container.textContent).not.toContain('˸');
+        expect(container.textContent).not.toContain('＠');
     });
 });
 

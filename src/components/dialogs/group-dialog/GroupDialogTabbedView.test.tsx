@@ -139,6 +139,9 @@ vi.mock('./GroupDialogTabPanels', () => ({
             <span data-testid="posts-status">
                 {tabModel.remoteStatus.posts}
             </span>
+            <span data-testid="tab-values">
+                {tabModel.tabs.map((tab) => tab.value).join(',')}
+            </span>
             <button
                 type="button"
                 onClick={() => tabCommands.onChangeTab('events')}
@@ -150,6 +153,12 @@ vi.mock('./GroupDialogTabPanels', () => ({
                 onClick={() => tabCommands.onChangeTab('posts')}
             >
                 Open posts
+            </button>
+            <button
+                type="button"
+                onClick={() => tabCommands.onChangeTab('channel')}
+            >
+                Open channel
             </button>
         </div>
     )
@@ -449,6 +458,36 @@ describe('GroupDialogTabbedView remote loading', () => {
             expect(mocks.getFollowingGroupCalendars).toHaveBeenCalledOnce();
         });
         expect(mocks.getGroupCalendar).toHaveBeenCalledOnce();
+    });
+});
+
+describe('GroupDialogTabbedView 频道入口', () => {
+    afterEach(cleanup);
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.getAllGroupPosts.mockResolvedValue([]);
+        mocks.getGroupCalendar.mockResolvedValue({ results: [] });
+        mocks.getFollowingGroupCalendars.mockResolvedValue({ results: [] });
+    });
+
+    it('页签行末尾有「频道」入口：点击跳到群组频道页，不切内容', () => {
+        render(
+            <GroupDialogTabbedView
+                groupControls={groupControls}
+                groupResource={groupResource}
+                groupView={groupView}
+            />
+        );
+
+        const values = screen.getByTestId('tab-values').textContent ?? '';
+        expect(values.split(',').at(-1)).toBe('channel');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Open channel' }));
+
+        expect(mocks.navigate).toHaveBeenCalledWith('/channel/group/grp_test');
+        // 不是内容页签：当前页签没有切到「频道」。
+        expect(screen.queryByText('channel')).toBeNull();
     });
 });
 

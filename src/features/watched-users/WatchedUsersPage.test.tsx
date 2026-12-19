@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+    act,
     cleanup,
     render,
     screen,
@@ -25,6 +26,7 @@ import {
     resetDLCXWatchlistStoreForTests,
     useDLCXWatchlistStore
 } from '@/state/dlcxWatchlistStore';
+import { useModalStore } from '@/state/modalStore';
 import { useMultiAccountStore } from '@/state/multiAccountStore';
 import { useWatchedUsersStore } from '@/state/watchedUsersStore';
 
@@ -195,6 +197,38 @@ function rowFor(displayName: string) {
     return row;
 }
 
+function unwatchButtonFor(displayName: string) {
+    return within(rowFor(displayName)).getByRole('button', {
+        name: 'watchedUsers.actions.unwatch'
+    });
+}
+
+/** 确认对话框走项目统一的 modalStore：这里直接驱动它的确定 / 取消。 */
+async function confirmUnwatchDialog() {
+    await act(async () => {
+        useModalStore.getState().handleOk();
+    });
+}
+
+async function cancelUnwatchDialog() {
+    await act(async () => {
+        useModalStore.getState().handleCancel();
+    });
+}
+
+function expectUnwatchDialogOpen() {
+    const { alertDialog } = useModalStore.getState();
+    expect(alertDialog.open).toBe(true);
+    expect(alertDialog.mode).toBe('confirm');
+    expect(alertDialog.title).toBe('watchedUsers.remove_confirm.title');
+    expect(alertDialog.description).toBe(
+        'watchedUsers.remove_confirm.description'
+    );
+    expect(alertDialog.confirmText).toBe('watchedUsers.remove_confirm.action');
+    expect(alertDialog.cancelText).toBe('common.actions.cancel');
+    expect(alertDialog.destructive).toBe(true);
+}
+
 function setLicensed(licensed: boolean) {
     useDLCXSettingsStore.setState({
         status: 'ready',
@@ -252,6 +286,7 @@ describe('WatchedUsersPage', () => {
                 usr_bob: 'Bob'
             }
         });
+        useModalStore.getState().resetModalState();
     });
 
     afterEach(() => {
@@ -409,11 +444,8 @@ describe('WatchedUsersPage', () => {
 
         renderPage();
         expect(await screen.findByText('Alice')).not.toBeNull();
-        await user.click(
-            within(rowFor('Alice')).getByRole('button', {
-                name: 'watchedUsers.actions.unwatch'
-            })
-        );
+        await user.click(unwatchButtonFor('Alice'));
+        await confirmUnwatchDialog();
 
         await waitFor(() =>
             expect(mocks.appWatchedUsersRemove).toHaveBeenCalledWith(
@@ -429,6 +461,47 @@ describe('WatchedUsersPage', () => {
         expect(mocks.toastAdd).not.toHaveBeenCalled();
     });
 
+    it('asks for confirmation before unwatching and removes nothing until it is confirmed', async () => {
+        const user = userEvent.setup();
+        mocks.appWatchedUsersList.mockResolvedValue([watchedUser()]);
+
+        renderPage();
+        expect(await screen.findByText('Alice')).not.toBeNull();
+        await user.click(unwatchButtonFor('Alice'));
+
+        expectUnwatchDialogOpen();
+        expect(mocks.appWatchedUsersRemove).not.toHaveBeenCalled();
+        expect(screen.getByText('Alice')).not.toBeNull();
+
+        await confirmUnwatchDialog();
+
+        await waitFor(() =>
+            expect(mocks.appWatchedUsersRemove).toHaveBeenCalledWith(
+                'usr_alice',
+                null
+            )
+        );
+        expect(useModalStore.getState().alertDialog.open).toBe(false);
+    });
+
+    it('keeps the player when the unwatch confirmation is cancelled', async () => {
+        const user = userEvent.setup();
+        mocks.appWatchedUsersList.mockResolvedValue([watchedUser()]);
+
+        renderPage();
+        expect(await screen.findByText('Alice')).not.toBeNull();
+        await user.click(unwatchButtonFor('Alice'));
+        await cancelUnwatchDialog();
+
+        expect(mocks.appWatchedUsersRemove).not.toHaveBeenCalled();
+        expect(screen.getByText('Alice')).not.toBeNull();
+        expect(useWatchedUsersStore.getState().userIds).toHaveProperty(
+            'usr_alice',
+            'Alice'
+        );
+        expect(useModalStore.getState().alertDialog.open).toBe(false);
+    });
+
     it('keeps the row and store entry when unwatching fails', async () => {
         const user = userEvent.setup();
         mocks.appWatchedUsersList.mockResolvedValue([watchedUser()]);
@@ -438,11 +511,8 @@ describe('WatchedUsersPage', () => {
 
         renderPage();
         expect(await screen.findByText('Alice')).not.toBeNull();
-        await user.click(
-            within(rowFor('Alice')).getByRole('button', {
-                name: 'watchedUsers.actions.unwatch'
-            })
-        );
+        await user.click(unwatchButtonFor('Alice'));
+        await confirmUnwatchDialog();
 
         await waitFor(() =>
             expect(mocks.toastAdd).toHaveBeenCalledWith({
@@ -455,6 +525,25 @@ describe('WatchedUsersPage', () => {
             'usr_alice',
             'Alice'
         );
+    });
+
+    it('puts the search box and refresh button on the add-player row', async () => {
+        renderPage();
+
+        const addRow = await screen.findByTestId('watched-users-add-row');
+        expect(
+            within(addRow).getByTestId('watched-users-add-input')
+        ).not.toBeNull();
+        expect(
+            within(addRow).getByPlaceholderText(
+                'watchedUsers.search_placeholder'
+            )
+        ).not.toBeNull();
+        expect(
+            within(addRow).getByRole('button', {
+                name: 'common.actions.refresh'
+            })
+        ).not.toBeNull();
     });
 
     it('shows the error state and retries loading', async () => {
@@ -515,6 +604,7 @@ describe('WatchedUsersPage cloud source', () => {
             status: 'ready',
             userIds: {}
         });
+        useModalStore.getState().resetModalState();
     });
 
     afterEach(() => {
@@ -687,11 +777,8 @@ describe('WatchedUsersPage cloud source', () => {
 
         renderPage();
         expect(await screen.findByText('Alice')).not.toBeNull();
-        await user.click(
-            within(rowFor('Alice')).getByRole('button', {
-                name: 'watchedUsers.actions.unwatch'
-            })
-        );
+        await user.click(unwatchButtonFor('Alice'));
+        await confirmUnwatchDialog();
 
         await waitFor(() =>
             expect(mocks.appWatchedUsersRemove).toHaveBeenCalledWith(
@@ -762,6 +849,7 @@ describe('WatchedUsersPage account scope', () => {
         useMultiAccountStore.setState({ enabled: true });
         useAccountRegistryStore.setState({ accounts: [], order: [] });
         useAccountScopeStore.setState({ focusedUserId: null });
+        useModalStore.getState().resetModalState();
     });
 
     afterEach(() => {
@@ -775,11 +863,8 @@ describe('WatchedUsersPage account scope', () => {
 
         renderPage();
         expect(await screen.findByText('Alice')).not.toBeNull();
-        await user.click(
-            within(rowFor('Alice')).getByRole('button', {
-                name: 'watchedUsers.actions.unwatch'
-            })
-        );
+        await user.click(unwatchButtonFor('Alice'));
+        await confirmUnwatchDialog();
 
         await waitFor(() =>
             expect(mocks.appWatchedUsersRemove).toHaveBeenCalledWith(

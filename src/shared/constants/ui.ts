@@ -56,6 +56,14 @@ const navDefinitions = [
         routeName: 'netease-music'
     },
     {
+        // 频道：和好友一起听歌、一起看视频、聊天。放映厅（/channel/cinema）不注册入口。
+        key: 'channel',
+        icon: 'lucide:Hash',
+        tooltip: 'nav_tooltip.channel',
+        labelKey: 'nav_tooltip.channel',
+        routeName: 'channel'
+    },
+    {
         key: 'game-log',
         icon: 'lucide:History',
         tooltip: 'nav_tooltip.game_log',
@@ -247,6 +255,7 @@ export const SIMPLE_MODE_HIDDEN_NAV_KEYS: readonly string[] = Object.freeze([
     'media-library',
     'mini-bili',
     'netease-music',
+    'channel',
     'game-log',
     'moderation',
     'favorite-friends',

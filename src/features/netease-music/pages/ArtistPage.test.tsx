@@ -121,7 +121,7 @@ describe('ArtistPage', () => {
         ).toBe(true);
     });
 
-    it('播放热门 / 下一首播放 / VRChat 链接 / 双击播放', async () => {
+    it('播放热门走 onPlayAll，行内播放 / 双击行只播放被点的那一首', async () => {
         const user = userEvent.setup();
         const actions = createActions();
         render(<ArtistPage actions={actions} artistId={11} />);
@@ -130,7 +130,8 @@ describe('ArtistPage', () => {
         );
 
         await user.click(screen.getByTestId('ne-play-all'));
-        expect(actions.onPlay).toHaveBeenCalledWith(hotTracks, 0);
+        expect(actions.onPlayAll).toHaveBeenCalledWith(hotTracks);
+        expect(actions.onPlay).not.toHaveBeenCalled();
 
         await user.click(screen.getByTestId('ne-play-next'));
         expect(actions.onPlayNext).toHaveBeenCalledWith(hotTracks);
@@ -139,7 +140,12 @@ describe('ArtistPage', () => {
         expect(actions.onVrchatLink).toHaveBeenCalledWith(hotTracks);
 
         await user.dblClick(screen.getByTestId('ne-track-row-2'));
-        expect(actions.onPlay).toHaveBeenCalledWith(hotTracks, 1);
+        expect(actions.onPlay).toHaveBeenLastCalledWith([hotTracks[1]], 0);
+
+        await user.hover(screen.getByTestId('ne-track-row-1'));
+        await user.click(screen.getByTestId('ne-track-play-1'));
+        expect(actions.onPlay).toHaveBeenLastCalledWith([hotTracks[0]], 0);
+        expect(actions.onPlay).toHaveBeenCalledTimes(2);
     });
 
     it('点击专辑卡片打开专辑页', async () => {

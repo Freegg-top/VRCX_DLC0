@@ -1,7 +1,8 @@
-// 网易云客户端的顶栏：搜索框（带搜索建议）与音质选择。
+// 网易云客户端的顶栏：搜索框（带搜索建议）、音质选择与频道状态胶囊。
 //
 // 搜索词与音质都不在顶栏里保存：回车 / 点建议后交给 `onSearch`，音质由属性 `level` /
 // `onLevelChange` 传进来（主会话放在播放设置里）。
+// 频道胶囊（`NeteaseListenStatus`）自己读频道状态：不在频道里 / 参加一起听 / 退出一起听。
 
 import {
     ChevronDownIcon,
@@ -15,6 +16,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useLinkParseStore } from '@/features/link-parse/linkParseStore';
+import { NeteaseListenStatus } from '@/features/party/shell/NeteaseListenStatus';
 import { cn } from '@/lib/utils';
 import {
     DropdownMenu,
@@ -323,6 +325,8 @@ export function TopBar({
                         </DropdownMenuRadioGroup>
                     </DropdownMenuContent>
                 </DropdownMenu>
+                {/* 频道状态胶囊：一起听 / N 人已同步；旁边是「邀请好友」。 */}
+                <NeteaseListenStatus />
                 {extra}
             </div>
         </header>

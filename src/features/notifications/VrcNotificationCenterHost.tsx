@@ -40,6 +40,7 @@ import {
 import { Spinner } from '@/ui/shadcn/spinner';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/shadcn/tooltip';
 
+import { useBoopAutoRead } from './useBoopAutoRead';
 import { useFinishingProgress } from './useFinishingProgress';
 import { useNotificationRuntime } from './useNotificationRuntime';
 
@@ -119,6 +120,9 @@ export function VrcNotificationCenterHost() {
     function markAllRead() {
         void markAllSeen();
     }
+
+    // 通知中心开着时，未读的戳一戳自动标已读（与「标记已读」按钮同一个 markSeen）。
+    useBoopAutoRead(isCenterOpen, markSeen);
 
     // 旧 VRCX 口径：关掉通知中心 = 看过的那批戳一戳算已读。
     // 只认 open → closed 这一次转换（挂载即关闭、没开过都无事可做）；

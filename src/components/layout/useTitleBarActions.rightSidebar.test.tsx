@@ -247,6 +247,28 @@ describe('标题栏好友侧栏按钮在强制收起的页面里', () => {
         expect(useShellStore.getState().rightSidebarOpen).toBe(true);
     });
 
+    it('频道页 / 放映厅：按钮禁用并说明原因，点击不改开关', async () => {
+        for (const pathname of ['/channel', '/channel/cinema']) {
+            const view = renderTitleBar(pathname);
+
+            const button = screen.getByRole('button', {
+                name: 'app_menu.friends_sidebar_forced_hidden'
+            });
+            expect(button.getAttribute('aria-disabled')).toBe('true');
+            // 图标与「当前实际不可见」一致。
+            expect(iconClass(button)).toContain('lucide-panel-right-open');
+
+            await act(async () => {
+                fireEvent.click(button);
+            });
+
+            expect(mocks.setRightSidebarOpenPreference).not.toHaveBeenCalled();
+            expect(useShellStore.getState().rightSidebarOpen).toBe(true);
+
+            view.unmount();
+        }
+    });
+
     it('离开强制收起的页面：按钮恢复可用', async () => {
         const { rerender } = renderTitleBar('/mini-bili');
         expect(

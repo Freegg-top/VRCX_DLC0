@@ -114,13 +114,10 @@ function onlineSince(profile: DialogRecord) {
         : null;
 }
 
-/**
- * 离线时长：老版的 `$offline_for`（观察到离线的那一刻）我们没有存，
- * 用「最后见面时间」到现在的间隔顶上；在线时返回 0。
- */
+/** 离线时长：现在 - 最近一条 Offline 在场事件；未知或在线时返回 0。 */
 function offlineDuration(
     profile: DialogRecord,
-    lastSeen: string,
+    offlineSince: string,
     nowMs?: number
 ) {
     if (typeof nowMs !== 'number' || !Number.isFinite(nowMs)) {
@@ -129,8 +126,10 @@ function offlineDuration(
     if (isPresenceOnline(profile)) {
         return 0;
     }
-    const lastSeenMs = validTimestampMs(lastSeen);
-    return lastSeenMs > 0 && lastSeenMs <= nowMs ? nowMs - lastSeenMs : 0;
+    const offlineSinceMs = validTimestampMs(offlineSince);
+    return offlineSinceMs > 0 && offlineSinceMs <= nowMs
+        ? nowMs - offlineSinceMs
+        : 0;
 }
 
 function resolveFriendedAt(profile: DialogRecord) {
@@ -425,11 +424,13 @@ export function buildUserDialogProfileSummary({
     isCurrentUser,
     vrchatConfigConstants,
     currentUserSnapshot,
-    nowMs
+    nowMs,
+    offlineSince: observedOfflineSince = ''
 }: {
     profile: DialogRecord;
     userStats: DialogRecord;
     isCurrentUser: boolean;
+    offlineSince?: string;
     vrchatConfigConstants: unknown;
     currentUserSnapshot: DialogRecord | null;
     nowMs?: number;
@@ -463,6 +464,9 @@ export function buildUserDialogProfileSummary({
             userStats.joinCount ?? profile.joinCount ?? profile.$joinCount ?? 0
         ) || 0;
     const lastSeen = normalizedText(userStats.lastSeen || profile.lastSeen);
+    const offlineSince = normalizedText(
+        observedOfflineSince || profile.offlineSince || profile.$offline_for
+    );
     const languageOptions = normalizeLanguageOptionsFromConfig({
         constants: vrchatConfigConstants
     });
@@ -481,7 +485,7 @@ export function buildUserDialogProfileSummary({
     const friendNumber =
         Number(profile.$friendNumber ?? profile.friendNumber ?? 0) || 0;
     const estimatedOnlineDurationMs = estimatedOnlineDuration(profile, nowMs);
-    const offlineDurationMs = offlineDuration(profile, lastSeen, nowMs);
+    const offlineDurationMs = offlineDuration(profile, offlineSince, nowMs);
     const onlineSinceMs = onlineSince(profile);
     const presenceActivityAt = validTimestampValue(profile?.last_activity);
     const friendedAt = normalizedText(
@@ -500,6 +504,7 @@ export function buildUserDialogProfileSummary({
         friendNumber,
         estimatedOnlineDurationMs,
         isOnline: isPresenceOnline(profile),
+        offlineSince,
         offlineDurationMs,
         onlineDurationMs: estimatedOnlineDurationMs,
         onlineSinceMs,

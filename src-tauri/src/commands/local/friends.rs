@@ -11,7 +11,9 @@ use vrcx_0_contracts::friend_log::{
     FriendLogHistoryRowOutput,
 };
 use vrcx_0_contracts::profile_bio::ProfileBioOutput;
-use vrcx_0_contracts::realtime::{SelfProfileBioHistoryRow, UserBioHistoryRow};
+use vrcx_0_contracts::realtime::{
+    SelfProfileBioHistoryRow, UserBioHistoryRow, UserProfileViewRecord,
+};
 use vrcx_0_core::OwnerId;
 
 #[tauri::command]
@@ -118,6 +120,42 @@ pub async fn app__user_bio_history_count(
         .clone();
     run_blocking("user bio history count", move || {
         local_data.user_bio_history_count(user_id)
+    })
+    .await
+}
+
+/// 记录一次玩家资料卡查看（首次插入，否则计数 +1 并刷新最近查看时间）。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__user_profile_view_record(
+    app_handle: AppHandle,
+    user_id: String,
+) -> Result<Option<UserProfileViewRecord>, AppError> {
+    let local_data = app_handle
+        .state::<AppState>()
+        .runtime_host()
+        .local_data()
+        .clone();
+    run_blocking("user profile view record", move || {
+        local_data.user_profile_view_record(user_id)
+    })
+    .await
+}
+
+/// 读取玩家资料卡本地查看计数；从未查看过返回 None。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__user_profile_view_get(
+    app_handle: AppHandle,
+    user_id: String,
+) -> Result<Option<UserProfileViewRecord>, AppError> {
+    let local_data = app_handle
+        .state::<AppState>()
+        .runtime_host()
+        .local_data()
+        .clone();
+    run_blocking("user profile view get", move || {
+        local_data.user_profile_view_get(user_id)
     })
     .await
 }

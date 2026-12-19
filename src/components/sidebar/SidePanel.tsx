@@ -9,6 +9,7 @@ import { forwardRef, useEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { getNavIconComponent } from '@/components/layout/navIconRegistry';
+import { SimpleModeToggleButton } from '@/components/layout/SimpleModeToggleButton';
 import { cn } from '@/lib/utils';
 import configRepository from '@/repositories/configRepository';
 import { refreshFriendAndFavoriteSnapshots } from '@/services/backgroundMaintenanceService';
@@ -645,6 +646,10 @@ export const SidePanel = forwardRef<HTMLElement, SidePanelProps>(
                             </HintTooltip>
                         )}
                         <div className="mt-auto shrink-0">
+                            {/* 简洁模式开关（原顶栏按钮）：必须两种模式都渲染，否则切不回完整模式。 */}
+                            <div className="flex justify-center pb-0.5">
+                                <SimpleModeToggleButton />
+                            </div>
                             <SidePanelSettingsPopover
                                 open={settingsPopoverOpen}
                                 onOpenChange={setSettingsPopoverOpen}

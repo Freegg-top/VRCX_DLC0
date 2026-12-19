@@ -4,14 +4,15 @@ import {
     FoldHorizontalIcon,
     HistoryIcon,
     KeyboardIcon,
-    Maximize2Icon,
-    Minimize2Icon,
+    MoonIcon,
+    MoreHorizontalIcon,
     PanelRightIcon,
     PanelRightOpenIcon,
     PinIcon,
     SearchIcon,
     ShuffleIcon,
     SparklesIcon,
+    SunIcon,
     UnfoldHorizontalIcon,
     UsersIcon
 } from 'lucide-react';
@@ -28,16 +29,18 @@ import { useLocation, useNavigate } from 'react-router';
 import { KeyboardShortcut } from '@/components/keyboard/KeyboardShortcut';
 import { useShortcutHandler } from '@/components/keyboard/shortcutDispatcher';
 import { ShortcutHintPanel } from '@/components/keyboard/ShortcutHintPanel';
+// 频道胶囊必须待在标题栏这一行里（搜索框左侧、所有页面可见），而胶囊属于 features：
+// 这是 `components → features` 唯一的一处依赖，和 `UserDialogBioHistoryPanel` 复用好友动态的
+// 差异渲染同一性质——只借用、不反过来让 features 依赖 components。
+// eslint-disable-next-line no-restricted-imports
+import { TitleBarChannelCapsule } from '@/features/party/TitleBarChannelCapsule';
 import { cn } from '@/lib/utils';
 import {
     isBackgroundImageCustomSourceRotating,
     refreshBackgroundImage
 } from '@/services/background-image/backgroundImageService';
 import { markAllNotificationsSeenWithFeedback } from '@/services/notificationMarkAllSeenService';
-import {
-    setSimpleModePreference,
-    setThemeModePreference
-} from '@/services/preferencesService';
+import { setThemeModePreference } from '@/services/preferencesService';
 import { removeShellMenuNotify } from '@/services/shellNotificationDotService';
 import { useResolvedThemeMode } from '@/services/themeService';
 import { toast } from '@/services/toastService';
@@ -81,6 +84,14 @@ import {
     ContextMenuItem,
     ContextMenuTrigger
 } from '@/ui/shadcn/context-menu';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuShortcut,
+    DropdownMenuTrigger
+} from '@/ui/shadcn/dropdown-menu';
 import { Separator } from '@/ui/shadcn/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/shadcn/tooltip';
 
@@ -181,8 +192,9 @@ interface TitleBarActionsResult {
     sidebarWindowModeButton: ReactNode;
     notificationAction: ReactNode;
     appearanceAction: ReactNode;
+    /** 侧边栏窗口模式专用的「更多」按钮 + 下拉菜单（快速搜索 / 切换主题）。 */
+    sidebarMoreMenuAction: ReactNode;
     simpleMode: boolean;
-    simpleModeButton: ReactNode;
     openQuickSearch: () => void;
     openDirectAccessFromClipboard: () => void;
     openNotificationCenter: () => void;
@@ -327,40 +339,6 @@ export function useTitleBarActions(
             );
         });
     }, [alwaysOnTop]);
-
-    const toggleSimpleMode = useCallback(() => {
-        void setSimpleModePreference(!simpleMode).catch((error: unknown) => {
-            console.warn('Failed to change the simple mode state:', error);
-        });
-    }, [simpleMode]);
-
-    // 简洁模式切换：两种模式下都必须渲染（否则切不回来）。
-    // 默认显示**当前**状态；鼠标放上去时换成「点了会切到哪个模式」的文案与图标
-    // （完整模式 → 显示简洁模式，反之亦然）。2026-12-14 用户定案。
-    const [simpleModeHovered, setSimpleModeHovered] = useState(false);
-    const simpleModeShown = simpleModeHovered ? !simpleMode : simpleMode;
-    const simpleModeLabel = simpleModeShown
-        ? t('app_menu.simple_mode')
-        : t('app_menu.full_mode');
-    const SimpleModeIcon = simpleModeShown ? Minimize2Icon : Maximize2Icon;
-    const simpleModeButton = (
-        <TitleBarButton
-            label={simpleModeLabel}
-            aria-pressed={simpleMode}
-            data-simple-mode={simpleMode ? 'true' : 'false'}
-            className={cn(
-                'size-7 min-w-7 rounded-md px-0',
-                simpleMode && STATUS_BAR_TOGGLE_ACTIVE
-            )}
-            onClick={toggleSimpleMode}
-            onMouseEnter={() => setSimpleModeHovered(true)}
-            onMouseLeave={() => setSimpleModeHovered(false)}
-            onFocus={() => setSimpleModeHovered(true)}
-            onBlur={() => setSimpleModeHovered(false)}
-        >
-            <SimpleModeIcon data-icon="icon" strokeWidth={1.7} />
-        </TitleBarButton>
-    );
 
     const alwaysOnTopButton = alwaysOnTopSupported ? (
         <StatusBarHoverCard
@@ -637,6 +615,81 @@ export function useTitleBarActions(
         </TitleBarButton>
     ) : null;
 
+    function changeThemeMode() {
+        const nextThemeMode = resolvedThemeMode === 'dark' ? 'light' : 'dark';
+        void setThemeModePreference(nextThemeMode).catch((error: unknown) => {
+            console.warn('Theme mode change failed:', error);
+        });
+    }
+
+    // 侧边栏窗口模式：顶栏右边只留「更多」按钮，点开是快速搜索 + 切换日/夜间模式
+    // （用户 2026-12-19 定案）。简洁模式下照样显示，两项都在。
+    const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+    const moreMenuLabel = t('app_menu.more');
+    const sidebarMoreMenuAction = (
+        <DropdownMenu open={moreMenuOpen} onOpenChange={setMoreMenuOpen}>
+            <Tooltip>
+                <TooltipTrigger
+                    render={
+                        <DropdownMenuTrigger
+                            render={
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={moreMenuLabel}
+                                    data-titlebar-more="true"
+                                    className={cn(
+                                        TITLE_BAR_ICON_BUTTON_CLASS,
+                                        'aria-expanded:bg-(--state-hover-surface)'
+                                    )}
+                                >
+                                    <MoreHorizontalIcon data-icon="icon" />
+                                </Button>
+                            }
+                        />
+                    }
+                />
+                <TooltipContent hidden={hintsVisible}>
+                    {moreMenuLabel}
+                </TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end" className="min-w-52">
+                <DropdownMenuGroup>
+                    <DropdownMenuItem
+                        className="whitespace-nowrap"
+                        onClick={() => {
+                            setMoreMenuOpen(false);
+                            openQuickSearch();
+                        }}
+                    >
+                        <SearchIcon data-icon="inline-start" />
+                        {quickSearchLabel}
+                        <DropdownMenuShortcut>
+                            {quickSearchShortcutLabel}
+                        </DropdownMenuShortcut>
+                    </DropdownMenuItem>
+                    {themeToggleVisible ? (
+                        <DropdownMenuItem
+                            className="whitespace-nowrap"
+                            onClick={() => {
+                                setMoreMenuOpen(false);
+                                changeThemeMode();
+                            }}
+                        >
+                            {resolvedThemeMode === 'dark' ? (
+                                <SunIcon data-icon="inline-start" />
+                            ) : (
+                                <MoonIcon data-icon="inline-start" />
+                            )}
+                            {themeToggleLabel}
+                        </DropdownMenuItem>
+                    ) : null}
+                </DropdownMenuGroup>
+            </DropdownMenuContent>
+        </DropdownMenu>
+    );
+
     const actions = isSessionReady ? (
         <div
             ref={actionsRef}
@@ -645,6 +698,8 @@ export function useTitleBarActions(
                 actionsClassName
             )}
         >
+            {/* 频道胶囊：搜索框左侧，所有页面都能看到（放在最前面，更新按钮之前）。 */}
+            <TitleBarChannelCapsule />
             {showUpdateUi ? (
                 <TitleBarUpdateButton
                     onClick={() => {
@@ -749,7 +804,6 @@ export function useTitleBarActions(
                     <PanelRightOpenIcon data-icon="icon" />
                 )}
             </TitleBarButton>
-            {simpleModeButton}
             {hintsVisible ? (
                 <ShortcutHintPanel
                     ref={placeShortcutHintPanel}
@@ -817,7 +871,7 @@ export function useTitleBarActions(
         sidebarWindowModeButton,
         notificationAction,
         appearanceAction,
-        simpleMode,
-        simpleModeButton
+        sidebarMoreMenuAction,
+        simpleMode
     };
 }

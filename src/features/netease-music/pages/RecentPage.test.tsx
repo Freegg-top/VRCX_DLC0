@@ -41,7 +41,7 @@ afterEach(() => {
 });
 
 describe('RecentPage', () => {
-    it('渲染本地记录里的歌曲，双击一行从那一行开始播放', async () => {
+    it('渲染本地记录里的歌曲，行内播放 / 双击一行只播放被点的那一首', async () => {
         const user = userEvent.setup();
         const actions = createActions();
         useNeteasePlayer.setState({ recent });
@@ -55,7 +55,12 @@ describe('RecentPage', () => {
         );
 
         await user.dblClick(screen.getByTestId('ne-track-row-2'));
-        expect(actions.onPlay).toHaveBeenCalledWith(recent, 1);
+        expect(actions.onPlay).toHaveBeenLastCalledWith([recent[1]], 0);
+
+        await user.hover(screen.getByTestId('ne-track-row-1'));
+        await user.click(screen.getByTestId('ne-track-play-1'));
+        expect(actions.onPlay).toHaveBeenLastCalledWith([recent[0]], 0);
+        expect(actions.onPlay).toHaveBeenCalledTimes(2);
 
         await user.click(screen.getByTestId('ne-track-next-1'));
         expect(actions.onPlayNext).toHaveBeenCalledWith([recent[0]]);

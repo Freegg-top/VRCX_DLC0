@@ -98,6 +98,20 @@ pub fn app__chatbox_typing_set(state: State<'_, AppState>, typing: bool) {
 
 #[tauri::command(async)]
 #[specta::specta]
+pub fn app__chatbox_channel_set(
+    state: State<'_, AppState>,
+    channel: String,
+    together: String,
+    status: String,
+) {
+    state
+        .runtime_host()
+        .chatbox()
+        .set_channel(channel, together, status);
+}
+
+#[tauri::command(async)]
+#[specta::specta]
 pub fn app__chatbox_samples_render(
     state: State<'_, AppState>,
     lines: Vec<ChatboxLinePreviewInput>,

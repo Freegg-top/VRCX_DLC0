@@ -1,10 +1,4 @@
-import {
-    CopyIcon,
-    MinusIcon,
-    SearchIcon,
-    SquareIcon,
-    XIcon
-} from 'lucide-react';
+import { CopyIcon, MinusIcon, SquareIcon, XIcon } from 'lucide-react';
 import type { ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -73,13 +67,11 @@ export function AppTitleBar() {
     const {
         isSessionReady,
         actions,
-        openQuickSearch,
         alwaysOnTopButton,
         sidebarWindowModeButton,
         notificationAction,
-        appearanceAction,
-        simpleMode,
-        simpleModeButton
+        sidebarMoreMenuAction,
+        simpleMode
     } = useTitleBarActions('px-1');
 
     const MaximizeIcon = isMaximized ? CopyIcon : SquareIcon;
@@ -102,21 +94,41 @@ export function AppTitleBar() {
                     className="flex h-full min-w-0 flex-1 items-center gap-2 pr-3"
                 >
                     {isSessionReady && !privacyLockCovering ? (
-                        <div
-                            role="presentation"
-                            data-titlebar-interactive="true"
-                            className="h-full shrink-0"
-                            onMouseDown={(event) => {
-                                event.stopPropagation();
-                            }}
-                            onDoubleClick={(event) => {
-                                event.stopPropagation();
-                            }}
-                        >
-                            <AppMenuBar
-                                showHelp={!sidebarWindowMode && !simpleMode}
-                            />
-                        </div>
+                        sidebarWindowMode ? (
+                            /* 侧边栏窗口模式：品牌名只是一行字（不是按钮、点不出菜单、
+                                键盘聚焦不到），这块区域是窗口拖动区 —— 按住拖动就能移动
+                                窗口。文字自己 pointer-events-none，鼠标按下的目标就是这层
+                                带 data-tauri-drag-region 的容器；双击不触发最大化。 */
+                            <div
+                                data-tauri-drag-region
+                                data-titlebar-brand="true"
+                                className="text-muted-foreground flex h-full shrink-0 items-center px-3 text-xs"
+                                onDoubleClick={(event) => {
+                                    event.stopPropagation();
+                                }}
+                            >
+                                <span
+                                    data-tauri-drag-region
+                                    className="vrcx-0-brand pointer-events-none"
+                                >
+                                    VRCX_DLC0
+                                </span>
+                            </div>
+                        ) : (
+                            <div
+                                role="presentation"
+                                data-titlebar-interactive="true"
+                                className="h-full shrink-0"
+                                onMouseDown={(event) => {
+                                    event.stopPropagation();
+                                }}
+                                onDoubleClick={(event) => {
+                                    event.stopPropagation();
+                                }}
+                            >
+                                <AppMenuBar showHelp={!simpleMode} />
+                            </div>
+                        )
                     ) : null}
                     <div
                         data-tauri-drag-region
@@ -125,20 +137,10 @@ export function AppTitleBar() {
                 </div>
                 {privacyLockCovering ? null : sidebarWindowMode ? (
                     <div className="flex h-full shrink-0 items-center gap-1 px-1">
-                        {isSessionReady ? (
-                            <TitleBarButton
-                                label={t('app_menu.quick_search')}
-                                className="size-7 min-w-7 rounded-md px-0"
-                                onClick={openQuickSearch}
-                            >
-                                <SearchIcon data-icon="icon" />
-                            </TitleBarButton>
-                        ) : null}
+                        {isSessionReady ? sidebarMoreMenuAction : null}
                         {notificationAction}
                         {/* 简洁模式只留「切回完整模式」与「还原完整窗口」两个出口。 */}
-                        {simpleMode ? null : appearanceAction}
                         {simpleMode ? null : alwaysOnTopButton}
-                        {isSessionReady ? simpleModeButton : null}
                         {sidebarWindowModeButton}
                     </div>
                 ) : (

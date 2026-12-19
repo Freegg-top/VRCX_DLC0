@@ -3,7 +3,13 @@
 // 提交时按 dlcxResolve 解析 (本地唯一命中直接选中, 否则调用一次 VRChat 搜索)。
 
 import { PlusIcon, UserIcon } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useRef,
+    useState,
+    type ReactNode
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { cn } from '@/lib/utils';
@@ -29,13 +35,16 @@ const RESOLVED_CANDIDATE_LIMIT = 8;
 export function WatchedUserAddForm({
     onAdd,
     disabled = false,
-    disabledHint = ''
+    disabledHint = '',
+    toolbar
 }: {
     /** 返回 true 表示添加成功 (输入框会被清空)。 */
     onAdd: (userId: string, displayName: string) => Promise<boolean>;
     /** 聚合态等场景下禁止写入本地关注表。 */
     disabled?: boolean;
     disabledHint?: string;
+    /** 排在「添加」按钮右侧空位的工具控件 (搜索框 / 刷新)，放不下时整块换行。 */
+    toolbar?: ReactNode;
 }) {
     const { t } = useTranslation();
     const [value, setValue] = useState('');
@@ -195,8 +204,11 @@ export function WatchedUserAddForm({
             <Label htmlFor="watched-users-add" className="text-sm">
                 {t('watchedUsers.add.label')}
             </Label>
-            <div className="flex min-w-0 flex-wrap items-start gap-2">
-                <div className="relative min-w-0 flex-1 sm:max-w-md">
+            <div
+                className="flex min-w-0 flex-wrap items-start gap-2"
+                data-testid="watched-users-add-row"
+            >
+                <div className="relative min-w-0 shrink grow basis-44 sm:max-w-md">
                     <Input
                         id="watched-users-add"
                         value={value}
@@ -313,6 +325,11 @@ export function WatchedUserAddForm({
                         ? t('watchedUsers.add.resolving')
                         : t('watchedUsers.add.submit')}
                 </Button>
+                {toolbar ? (
+                    <div className="flex min-w-[min(11rem,100%)] shrink grow basis-48 items-center gap-2">
+                        {toolbar}
+                    </div>
+                ) : null}
             </div>
             <p className="text-muted-foreground text-xs">
                 {disabled && disabledHint

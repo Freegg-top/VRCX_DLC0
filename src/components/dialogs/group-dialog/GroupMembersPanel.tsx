@@ -38,19 +38,23 @@ import {
 
 import { getGroupRowImage, getGroupRowLabel } from './groupDialogUtils';
 import { GroupListState } from './GroupListState';
+import { memberRoleIds } from './memberRoleIds';
 import { useFriendMemberIds } from './useFriendMemberIds';
-import type { GroupDialogMembersModel } from './useGroupDialogMembers';
+import type {
+    GroupDialogMembersModel,
+    StaffRolePlan
+} from './useGroupDialogMembers';
 import {
     appendUniqueMemberRows,
     groupMemberRowKey,
     groupMemberUserId
 } from './useGroupMemberPages';
 
-type StaffRole = GroupRoleRecord & { id: string };
+export type StaffRole = GroupRoleRecord & { id: string };
 
-type MemberViewMode = 'all' | 'friends';
+export type MemberViewMode = 'all' | 'friends';
 
-type MemberBucket = {
+export type MemberBucket = {
     key: string;
     title: string;
     roleId: string | null;
@@ -60,6 +64,8 @@ type MemberBucket = {
 const ROLE_CHIP_LIMIT = 2;
 const BASE_BUCKET_KEY = 'members';
 const AUTO_COLLAPSE_COUNT = 100;
+/** VRChat 给默认角色（Everyone）的 `order`，带权限也不能当管理角色用。 */
+const DEFAULT_ROLE_ORDER = 99_999_990;
 const ROLE_NAME_KEYS: Record<string, string> = {
     'Group Owner': 'dialog.group.role_name.group_owner',
     Everyone: 'dialog.group.role_name.everyone',
@@ -71,12 +77,38 @@ function roleLabel(name: string | undefined, t: TFunction) {
     return key ? t(key) : name || '';
 }
 
-function rankedRoles(group: GroupProfileRecord | null): StaffRole[] {
+/** 身份组名字的显示文案（默认身份组本地化，其余照 VRChat 里的名字）。资料页左侧信息卡也在用。 */
+export function groupRoleDisplayName(
+    name: string | undefined,
+    t: TFunction
+): string {
+    return roleLabel(name, t);
+}
+
+/**
+ * 成员实际持有的角色 id 统一走 {@link memberRoleIds}（`roleIds` ∪ `mRoleIds`），
+ * 这里只做转发：列表与资料页信息卡必须用同一套规则。
+ */
+export { memberRoleIds } from './memberRoleIds';
+
+/**
+ * 默认角色（Everyone）不是管理角色：按它过滤回来的是整群人，
+ * 当成分组 / 标签 / 拉取目标都会在「所有人」旁边多出一个同名分组。
+ */
+function isDefaultRole(role: GroupRoleRecord) {
+    return (
+        role.name === 'Everyone' ||
+        (typeof role.order === 'number' && role.order >= DEFAULT_ROLE_ORDER)
+    );
+}
+
+export function rankedRoles(group: GroupProfileRecord | null): StaffRole[] {
     const roles = Array.isArray(group?.roles) ? group.roles : [];
     return roles
         .filter(
             (role): role is StaffRole =>
                 Boolean(role.id) &&
+                !isDefaultRole(role) &&
                 (role.isManagementRole === true ||
                     Boolean(role.permissions?.length))
         )
@@ -87,7 +119,7 @@ function rankedRoles(group: GroupProfileRecord | null): StaffRole[] {
         );
 }
 
-function bucketRows(
+export function bucketRows(
     rows: GroupMemberRow[],
     roles: StaffRole[],
     t: TFunction
@@ -95,7 +127,7 @@ function bucketRows(
     const byRole = new Map<string, GroupMemberRow[]>();
     const base: GroupMemberRow[] = [];
     for (const row of rows) {
-        const roleIds = Array.isArray(row.roleIds) ? row.roleIds : [];
+        const roleIds = memberRoleIds(row);
         const top = roles.find((role) => roleIds.includes(role.id));
         if (top) {
             const list = byRole.get(top.id) ?? [];
@@ -126,8 +158,43 @@ function bucketRows(
     return buckets;
 }
 
-export function staffRoleIdsOf(group: GroupProfileRecord | null): string[] {
-    return rankedRoles(group).map((role) => role.id);
+export function staffRoleIdsOf(
+    group: GroupProfileRecord | null
+): StaffRolePlan {
+    const roles = rankedRoles(group);
+    return {
+        // 管理角色全取；只有权限的角色排在后面，由 hook 限量。
+        managementRoleIds: roles
+            .filter((role) => role.isManagementRole === true)
+            .map((role) => role.id),
+        permissionRoleIds: roles
+            .filter((role) => role.isManagementRole !== true)
+            .map((role) => role.id)
+    };
+}
+
+/**
+ * 分组是否展开：非群主视角下「所有人」默认展开（否则大群组要手动点开才看得到成员，
+ * 也会连带停掉自动加载）；其余分组按人数自动折叠。手动点过以手动为准。
+ */
+export function isMemberBucketOpen({
+    key,
+    count,
+    isOwner,
+    toggled,
+    viewMode
+}: {
+    key: string;
+    count: number;
+    isOwner: boolean;
+    toggled: ReadonlySet<string>;
+    viewMode: MemberViewMode;
+}): boolean {
+    const defaultOpen =
+        key === BASE_BUCKET_KEY && !isOwner
+            ? true
+            : count <= AUTO_COLLAPSE_COUNT;
+    return toggled.has(`${viewMode}:${key}`) ? !defaultOpen : defaultOpen;
 }
 
 function GroupMemberTile({
@@ -146,11 +213,9 @@ function GroupMemberTile({
     const image = getGroupRowImage(row, 'members');
     const user = row.user ?? null;
     const userId = groupMemberUserId(row);
+    const roleIds = memberRoleIds(row);
     const notableRoles = roles.filter(
-        (role) =>
-            role.id !== omitRoleId &&
-            Array.isArray(row.roleIds) &&
-            row.roleIds.includes(role.id)
+        (role) => role.id !== omitRoleId && roleIds.includes(role.id)
     );
     const visibleRoles = notableRoles.slice(0, ROLE_CHIP_LIMIT);
     const hiddenRoles = notableRoles.slice(ROLE_CHIP_LIMIT);
@@ -273,6 +338,7 @@ function MemberTileGrid({
 export function GroupMembersPanel({
     active,
     group,
+    isOwner,
     members,
     onExport,
     onLoadMore,
@@ -281,6 +347,7 @@ export function GroupMembersPanel({
 }: {
     active: boolean;
     group: GroupProfileRecord;
+    isOwner: boolean;
     members: GroupDialogMembersModel;
     onExport: (scope: 'loaded' | 'all') => void;
     onLoadMore: () => void;
@@ -317,7 +384,7 @@ export function GroupMembersPanel({
         bucket.roleId ? bucket.rows.length > 0 : baseCount > 0
     );
     const isBucketOpen = (key: string, count: number) =>
-        toggled.has(`${viewMode}:${key}`) === count > AUTO_COLLAPSE_COUNT;
+        isMemberBucketOpen({ key, count, isOwner, toggled, viewMode });
     const autoLoad =
         members.hasMore &&
         !members.error &&

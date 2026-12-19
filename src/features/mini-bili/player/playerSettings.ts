@@ -26,7 +26,8 @@ export const PLAYER_STORAGE_KEYS = {
     volume: 'VRCX_0_MiniBiliPlayerVolume'
 } as const;
 
-export const DEFAULT_PLAYER_VOLUME = 100;
+// 默认音量 50%（用户 2026-12-20 定：B站视频和网易云的默认音量都是 50%）。
+export const DEFAULT_PLAYER_VOLUME = 50;
 export const MAX_DANMAKU_KEYWORDS = 200;
 
 export const DEFAULT_DANMAKU_SETTINGS: DanmakuSettings = {

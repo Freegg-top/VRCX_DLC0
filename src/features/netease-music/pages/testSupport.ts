@@ -188,6 +188,7 @@ export function createActions(
         onOpenAlbum: vi.fn(),
         onOpenSearch: vi.fn(),
         onPlay: vi.fn(),
+        onPlayAll: vi.fn(),
         onPlayNext: vi.fn(),
         onVrchatLink: vi.fn(),
         onOpenComments: vi.fn(),

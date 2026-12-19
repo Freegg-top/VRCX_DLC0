@@ -212,7 +212,7 @@ describe('DailyPage', () => {
         ).toBe(true);
     });
 
-    it('播放全部从第一首开始，双击一行从那一行开始', async () => {
+    it('播放全部走 onPlayAll，行内播放 / 双击行只播放被点的那一首', async () => {
         const user = userEvent.setup();
         const actions = createActions();
         render(<DailyPage actions={actions} />);
@@ -221,21 +221,24 @@ describe('DailyPage', () => {
         );
 
         await user.click(screen.getByTestId('ne-play-all'));
-        expect(actions.onPlay).toHaveBeenCalledWith(
-            [
-                expect.objectContaining({ id: 1, name: '晴天' }),
-                expect.objectContaining({ id: 2, name: '七里香' })
-            ],
-            0
-        );
+        expect(actions.onPlayAll).toHaveBeenCalledWith([
+            expect.objectContaining({ id: 1, name: '晴天' }),
+            expect.objectContaining({ id: 2, name: '七里香' })
+        ]);
+        expect(actions.onPlay).not.toHaveBeenCalled();
 
         await user.dblClick(screen.getByTestId('ne-track-row-2'));
         expect(actions.onPlay).toHaveBeenLastCalledWith(
-            [
-                expect.objectContaining({ id: 1 }),
-                expect.objectContaining({ id: 2 })
-            ],
-            1
+            [expect.objectContaining({ id: 2, name: '七里香' })],
+            0
         );
+
+        await user.hover(screen.getByTestId('ne-track-row-1'));
+        await user.click(screen.getByTestId('ne-track-play-1'));
+        expect(actions.onPlay).toHaveBeenLastCalledWith(
+            [expect.objectContaining({ id: 1, name: '晴天' })],
+            0
+        );
+        expect(actions.onPlay).toHaveBeenCalledTimes(2);
     });
 });

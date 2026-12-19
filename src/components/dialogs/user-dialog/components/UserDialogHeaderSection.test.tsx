@@ -229,6 +229,118 @@ describe('UserDialogHeaderSection nameplate', () => {
     });
 });
 
+describe('UserDialogHeaderSection name readability', () => {
+    const nameShadowClassName =
+        'text-shadow-[0_1px_2px_rgba(0,0,0,0.55),0_0_3px_rgba(0,0,0,0.35)]';
+    // 只有资料特效时，浅色主题下名字是深色字：改用浅色光晕，不用黑色阴影。
+    const nameLightGlowClassName =
+        'text-shadow-[0_1px_2px_rgba(255,255,255,0.75),0_0_3px_rgba(255,255,255,0.65)]';
+    // 有名牌时：白字 + 贴字描边 + 多层深色阴影，没有任何整块衬底。
+    const nameplateOutlineShadowClassName =
+        'text-shadow-[0_0_1px_rgba(0,0,0,0.75),0_1px_2px_rgba(0,0,0,0.6),0_0_4px_rgba(0,0,0,0.45)]';
+    const nameplateOutlineStrokeClassName =
+        '[-webkit-text-stroke:0.06em_rgba(0,0,0,0.35)]';
+
+    function renderHeader(headerModel: UserHeaderModel) {
+        return render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+    }
+
+    function nameRow() {
+        return screen.getByText('Map1en_').closest('[data-slot="card-title"]');
+    }
+
+    // 承载名字文字的元素：可复制时是名字按钮，否则是纯文本 span。
+    // 阴影类名挂在这一层（浏览器默认样式给 <button> 设了 text-shadow: none，
+    // 挂在名字行容器上继承不到按钮里的文字）。
+    function nameText() {
+        const text = screen.getByText('Map1en_');
+        return text.closest('button') ?? text;
+    }
+
+    it('outlines the white name instead of covering the nameplate image', () => {
+        const { container } = renderHeader(createHeaderModel(nameplateEffect));
+
+        // 名牌图片照旧渲染；整块衬底已经没有了（以前那层左深右浅的渐变会把名牌
+        // 左端自己的图案 / 高光盖掉一块）。
+        const nameplateImage = container.querySelector(
+            'img[src="https://example.test/nameplate.webp"]'
+        );
+        expect(nameplateImage).not.toBeNull();
+        expect(
+            container.querySelector('[data-nameplate-scrim="true"]')
+        ).toBeNull();
+
+        // 名字仍是白字，可读性靠贴字描边 + 深色阴影。
+        const title = nameRow();
+        expect(title?.className).toContain('text-white');
+        expect(nameText().className).toContain(nameplateOutlineShadowClassName);
+        expect(nameText().className).toContain(nameplateOutlineStrokeClassName);
+        expect(nameText().className).toContain('[paint-order:stroke_fill]');
+    });
+
+    it('outlines the plain-text name when it cannot be copied', () => {
+        const headerModel = createHeaderModel(nameplateEffect);
+        headerModel.profile.displayName = '';
+        headerModel.profile.username = '';
+
+        renderHeader(headerModel);
+
+        const name = screen.getByText('Map1en_');
+        expect(name.tagName).toBe('SPAN');
+        expect(name.className).toContain(nameplateOutlineShadowClassName);
+        expect(name.className).toContain(nameplateOutlineStrokeClassName);
+    });
+
+    it('keeps the plain name untouched without any decoration', () => {
+        const { container } = renderHeader(createHeaderModel());
+
+        expect(
+            container.querySelector('[data-nameplate-scrim="true"]')
+        ).toBeNull();
+        expect(nameText().className).not.toContain('text-shadow');
+        expect(nameText().className).not.toContain('-webkit-text-stroke');
+        expect(nameRow()?.className).not.toContain('text-white');
+    });
+
+    it('shadows the name when a profile effect covers it', () => {
+        const headerModel = createHeaderModel();
+        headerModel.profileAppearance.profileEffect = profileEffect;
+
+        const { container } = renderHeader(headerModel);
+
+        expect(
+            container.querySelector(
+                'img[src="https://example.test/profile-effect.webp"]'
+            )
+        ).not.toBeNull();
+        // 资料特效不带衬底，只给名字加衬底效果：测试环境是浅色主题，名字是深色字，用浅色光晕。
+        expect(
+            container.querySelector('[data-nameplate-scrim="true"]')
+        ).toBeNull();
+        expect(nameText().className).toContain(nameLightGlowClassName);
+        expect(nameText().className).not.toContain(nameShadowClassName);
+    });
+
+    it('leaves the name untouched when the decorations are hidden', () => {
+        const headerModel = createHeaderModel(nameplateEffect);
+        headerModel.profileAppearance.profileEffect = profileEffect;
+        headerModel.appearanceVisibility.nameplateEffect = false;
+        headerModel.appearanceVisibility.profileEffect = false;
+
+        const { container } = renderHeader(headerModel);
+
+        expect(
+            container.querySelector('[data-nameplate-scrim="true"]')
+        ).toBeNull();
+        expect(nameText().className).not.toContain('text-shadow');
+    });
+});
+
 describe('UserDialogHeaderSection identity lines', () => {
     it('puts the pronouns directly under the display name', () => {
         const headerModel = createHeaderModel();

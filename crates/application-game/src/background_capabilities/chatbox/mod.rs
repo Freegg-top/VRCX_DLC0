@@ -14,7 +14,9 @@ pub use facts::{
     build_chatbox_facts, render_line_previews, sample_chatbox_facts, ChatboxFactNeeds,
     ChatboxFactSources, ChatboxHeadset, ChatboxLinePreviewInput,
 };
-pub use render::{ChatboxFacts, ChatboxGpuStats, ChatboxLabels, ChatboxMedia, ChatboxSystemStats};
+pub use render::{
+    ChatboxChannel, ChatboxFacts, ChatboxGpuStats, ChatboxLabels, ChatboxMedia, ChatboxSystemStats,
+};
 pub use scheduler::{
     ChatboxActivity, ChatboxGate, ChatboxPauseReason, ChatboxScheduler, ChatboxSendError,
     ChatboxSendOutcome, ChatboxStatus, ChatboxTickInput, ChatboxTickOutput,

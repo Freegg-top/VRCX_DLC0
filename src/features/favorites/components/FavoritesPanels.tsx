@@ -49,6 +49,7 @@ import type { FavoriteGroupView, FavoriteItem } from '../favoritesTypes';
 import type { useFavoritesPageController } from '../useFavoritesPageController';
 import { useFavoritesVirtualGrid } from '../useFavoritesVirtualGrid';
 import { FavoriteCard } from './FavoriteCard';
+import { FavoritesBulkActionBar } from './FavoritesBulkActionBar';
 import { GroupRailSection } from './FavoritesGroupRail';
 import { FavoritesSelectionBar } from './FavoritesSelectionBar';
 import {
@@ -81,6 +82,7 @@ type FavoritesGroupRailPanelProps = {
 };
 
 type FavoritesContentPanelProps = {
+    bulk: FavoritesController['bulk'];
     collections: FavoritesController['collections'];
     favoriteCommands: FavoritesController['actions'];
     filters: FavoritesController['filters'];
@@ -316,6 +318,7 @@ export function FavoritesGroupRailPanel({
 }
 
 export function FavoritesContentPanel({
+    bulk,
     collections,
     favoriteCommands,
     filters,
@@ -442,6 +445,20 @@ export function FavoritesContentPanel({
             selection.selectItem(itemKey, checked, { shift });
         }
     );
+    // 全选 = 当前分组里可见的全部；已全选时再点不取消（取消由「取消选择」负责）。
+    const handleSelectAllVisible = useStableEvent(() => {
+        if (!selection.isAllSelected) {
+            selection.toggleSelectAll();
+        }
+    });
+    const handleBulkMoveSelection = useStableEvent(
+        (target: FavoriteGroupView) =>
+            favoriteCommands.bulkMoveSelectionItemByItem(target)
+    );
+    const handleBulkDeleteSelection = useStableEvent(() =>
+        favoriteCommands.bulkDeleteSelectionItemByItem()
+    );
+    const handleExitBulkMode = useStableEvent(() => bulk.exit());
     const handleMoveSelectionToTop = useStableEvent(() =>
         order.moveSelectionToEdge('top')
     );
@@ -457,6 +474,11 @@ export function FavoritesContentPanel({
             event.defaultPrevented ||
             isTextEntryTarget(event.target)
         ) {
+            return;
+        }
+        // 多选模式：Esc 退出模式并清空选择；否则只清空选择。
+        if (bulk.active) {
+            bulk.exit();
             return;
         }
         selection.clearSelection();
@@ -503,12 +525,12 @@ export function FavoritesContentPanel({
     );
 
     useEffect(() => {
-        if (!selection.hasSelection) {
+        if (!selection.hasSelection && !bulk.active) {
             return;
         }
         window.addEventListener('keydown', handleEscapeKeyDown);
         return () => window.removeEventListener('keydown', handleEscapeKeyDown);
-    }, [selection.hasSelection, handleEscapeKeyDown]);
+    }, [bulk.active, selection.hasSelection, handleEscapeKeyDown]);
 
     const favoritesGrid = (
         <div
@@ -536,8 +558,11 @@ export function FavoritesContentPanel({
                                     item.key
                                 )}
                                 selectionActive={
-                                    selection.hasSelection || order.editing
+                                    selection.hasSelection ||
+                                    order.editing ||
+                                    bulk.active
                                 }
+                                selectionPinned={bulk.active}
                                 selected={selection.selectedKeysSet.has(
                                     item.key
                                 )}
@@ -609,6 +634,19 @@ export function FavoritesContentPanel({
                     />
                 ) : null}
             </div>
+            {bulk.active ? (
+                <FavoritesBulkActionBar
+                    selectedCount={selection.selectedContentItems.length}
+                    moveTargets={favoriteCommands.moveTargets}
+                    actionsDisabled={selection.avatarSelectionActionsDisabled}
+                    pending={favoriteCommands.bulkItemPending}
+                    onSelectAll={handleSelectAllVisible}
+                    onClearSelection={handleClearSelection}
+                    onMoveSelection={handleBulkMoveSelection}
+                    onDeleteSelection={handleBulkDeleteSelection}
+                    onExit={handleExitBulkMode}
+                />
+            ) : null}
             <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
                 <div
                     ref={virtualGridViewportRef}
@@ -688,30 +726,34 @@ export function FavoritesContentPanel({
                         favoritesGrid
                     )}
                 </div>
-                <FavoritesSelectionBar
-                    selectedCount={selection.selectedContentItems.length}
-                    isAllSelected={selection.isAllSelected}
-                    moveTargets={favoriteCommands.moveTargets}
-                    copyTargets={favoriteCommands.copyTargets}
-                    showCopyIdsButton={showCopyIdsButton}
-                    actionsDisabled={selection.avatarSelectionActionsDisabled}
-                    onSelectAll={selection.toggleSelectAll}
-                    onClearSelection={handleClearSelection}
-                    onCopyIds={handleCopyIds}
-                    onCopySelection={handleCopySelection}
-                    onMoveSelection={handleMoveSelection}
-                    onBulkRemove={handleBulkRemoveSelection}
-                    onMoveToTop={
-                        order.canMoveSelection
-                            ? handleMoveSelectionToTop
-                            : undefined
-                    }
-                    onMoveToBottom={
-                        order.canMoveSelection
-                            ? handleMoveSelectionToBottom
-                            : undefined
-                    }
-                />
+                {bulk.active ? null : (
+                    <FavoritesSelectionBar
+                        selectedCount={selection.selectedContentItems.length}
+                        isAllSelected={selection.isAllSelected}
+                        moveTargets={favoriteCommands.moveTargets}
+                        copyTargets={favoriteCommands.copyTargets}
+                        showCopyIdsButton={showCopyIdsButton}
+                        actionsDisabled={
+                            selection.avatarSelectionActionsDisabled
+                        }
+                        onSelectAll={selection.toggleSelectAll}
+                        onClearSelection={handleClearSelection}
+                        onCopyIds={handleCopyIds}
+                        onCopySelection={handleCopySelection}
+                        onMoveSelection={handleMoveSelection}
+                        onBulkRemove={handleBulkRemoveSelection}
+                        onMoveToTop={
+                            order.canMoveSelection
+                                ? handleMoveSelectionToTop
+                                : undefined
+                        }
+                        onMoveToBottom={
+                            order.canMoveSelection
+                                ? handleMoveSelectionToBottom
+                                : undefined
+                        }
+                    />
+                )}
             </div>
         </div>
     );

@@ -37,6 +37,12 @@ vi.mock('@/services/backgroundMaintenanceService', () => ({
     refreshFriendAndFavoriteSnapshots: mocks.refreshFriendAndFavoriteSnapshots
 }));
 
+// rail 底部的简洁模式开关要读 / 写偏好：这里不验证它，直接打桩。
+vi.mock('@/services/preferencesService', () => ({
+    setSimpleModePreference: vi.fn(() => Promise.resolve(true)),
+    setThemeModePreference: vi.fn()
+}));
+
 vi.mock('@/services/sidebarTabService', () => ({
     hydrateSidebarTabLayout: vi.fn(() => Promise.resolve()),
     saveSidebarTabLayout: vi.fn(() => Promise.resolve())

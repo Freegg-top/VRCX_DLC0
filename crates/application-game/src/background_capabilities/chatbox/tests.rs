@@ -18,6 +18,7 @@ fn facts() -> ChatboxFacts {
         gpu: None,
         game_session_seconds: None,
         heart_rate: None,
+        channel: ChatboxChannel::default(),
     }
 }
 
@@ -788,6 +789,7 @@ fn fact_sources() -> ChatboxFactSources<'static> {
         is_game_running: true,
         last_game_started_at: Some("2026-11-03T10:30:00Z"),
         heart_rate: None,
+        channel: ChatboxChannel::default(),
     }
 }
 
@@ -848,6 +850,9 @@ fn style_samples_render_every_value_with_sample_data() {
         preview_input("⌚ {time}"),
         preview_input("♪ {track}"),
         preview_input("CPU {cpu} · {session}"),
+        preview_input("#{channel}"),
+        preview_input("{together}"),
+        preview_input("{channelstatus}"),
     ];
 
     assert_eq!(
@@ -855,11 +860,147 @@ fn style_samples_render_every_value_with_sample_data() {
         vec![
             "⌚ 21:05".to_string(),
             "♪ Idol - YOASOBI".to_string(),
-            "CPU 23% · 1:05".to_string()
+            "CPU 23% · 1:05".to_string(),
+            "#青柠的频道".to_string(),
+            "和 青柠、夜航 一起听（3 人）".to_string(),
+            "♪ 正在听《Supermarket Flowers》· 和 青柠、夜航 一起听（3 人）".to_string(),
         ]
     );
     assert_eq!(
         render_line_previews(&lines[1..2], &facts()),
+        vec![String::new()]
+    );
+}
+
+fn channel_facts() -> ChatboxFacts {
+    ChatboxFacts {
+        channel: ChatboxChannel {
+            name: "夜航的频道".into(),
+            together: "和 青柠、夜航 一起听（3 人）".into(),
+            status: "♪ 正在听《Supermarket Flowers》· 和 青柠、夜航 一起听（3 人）".into(),
+        },
+        ..facts()
+    }
+}
+
+#[test]
+fn channel_variables_are_listed_for_the_editor_with_lowercase_names() {
+    let names = ChatboxVariable::ALL
+        .into_iter()
+        .map(|variable| serde_json::to_value(variable).unwrap())
+        .collect::<Vec<_>>();
+
+    for name in ["channel", "together", "channelstatus"] {
+        assert!(
+            names.contains(&serde_json::Value::String(name.into())),
+            "变量列表缺少 {name}"
+        );
+    }
+}
+
+#[test]
+fn channel_variables_render_name_together_and_status() {
+    assert_eq!(
+        render(
+            module(&["#{channel}", "{together}", "{channelstatus}"]),
+            channel_facts()
+        )
+        .as_deref(),
+        Some(
+            "#夜航的频道\n和 青柠、夜航 一起听（3 人）\n♪ 正在听《Supermarket Flowers》· 和 青柠、夜航 一起听（3 人）"
+        )
+    );
+}
+
+#[test]
+fn channel_lines_are_skipped_when_the_values_are_empty() {
+    assert_eq!(
+        render(
+            module(&["{time}", "♪ {channelstatus}", "频道 {channel} · {together}"]),
+            facts()
+        )
+        .as_deref(),
+        Some("21:05")
+    );
+    assert_eq!(
+        render(
+            module(&["{channel}", "{together}", "♪ {channelstatus}"]),
+            facts()
+        ),
+        None
+    );
+    let partial = ChatboxFacts {
+        channel: ChatboxChannel {
+            name: "夜航的频道".into(),
+            together: "  ".into(),
+            status: String::new(),
+        },
+        ..facts()
+    };
+    assert_eq!(
+        render(
+            module(&["#{channel}", "{together}", "♪ {channelstatus}"]),
+            partial
+        )
+        .as_deref(),
+        Some("#夜航的频道")
+    );
+}
+
+#[test]
+fn pages_with_only_channel_lines_are_skipped_while_outside_a_channel() {
+    let mut harness = Harness::new(config(vec![
+        page(
+            "channel",
+            5,
+            vec![module(&["#{channel}", "{together}", "♪ {channelstatus}"])],
+        ),
+        page("clock", 5, vec![module(&["{time}"])]),
+    ]));
+
+    let output = harness.tick(0.0);
+    assert_eq!(output.outgoing.as_deref(), Some("21:05"));
+    assert_eq!(output.status.page_id.as_deref(), Some("clock"));
+
+    let mut only_channel = Harness::new(config(vec![page(
+        "channel",
+        5,
+        vec![module(&["♪ {channelstatus}"])],
+    )]));
+    let output = only_channel.tick(0.0);
+    assert_eq!(output.outgoing, None);
+    assert_eq!(output.status.page_id, None);
+    assert_eq!(output.status.preview, "");
+}
+
+#[test]
+fn channel_state_flows_from_facts_sources_into_rendering() {
+    let channel = ChatboxChannel {
+        name: "夜航的频道".into(),
+        together: "和 青柠、夜航 一起听（3 人）".into(),
+        status: "♪ 正在听《Supermarket Flowers》· 和 青柠、夜航 一起听（3 人）".into(),
+    };
+    let facts = build_chatbox_facts(ChatboxFactSources {
+        channel: channel.clone(),
+        ..fact_sources()
+    });
+
+    assert_eq!(facts.channel, channel);
+    assert_eq!(
+        render_line_previews(
+            &[preview_input("{channel} / {together} / {channelstatus}")],
+            &facts
+        ),
+        vec![
+            "夜航的频道 / 和 青柠、夜航 一起听（3 人） / ♪ 正在听《Supermarket Flowers》· 和 青柠、夜航 一起听（3 人）"
+                .to_string()
+        ]
+    );
+    assert_eq!(
+        render_line_previews(
+            &[preview_input("{channelstatus}")],
+            &build_chatbox_facts(fact_sources())
+        ),
         vec![String::new()]
     );
 }

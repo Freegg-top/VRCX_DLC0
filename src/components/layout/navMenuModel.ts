@@ -255,6 +255,7 @@ export const routePathByName = Object.freeze({
     'media-library': '/media-library',
     'mini-bili': '/mini-bili',
     'netease-music': '/netease-music',
+    channel: '/channel',
     'game-log': '/game-log',
     'instance-history': '/instance-history',
     'player-list': '/player-list',
@@ -322,9 +323,10 @@ export function createBaseDefaultNavLayout(t: TranslateKey): NavLayoutEntry[] {
             icon: 'lucide:Sparkles',
             items: [...DLC_NAV_KEYS]
         },
-        // 小B站 / 网易云是独立入口，留在顶层（紧跟 DLC 文件夹），不进文件夹。
+        // 小B站 / 网易云 / 频道是独立入口，留在顶层（紧跟 DLC 文件夹），不进文件夹。
         { type: 'item', key: 'mini-bili' },
         { type: 'item', key: 'netease-music' },
+        { type: 'item', key: 'channel' },
         { type: 'item', key: 'search' },
         { type: 'item', key: 'browse-history' },
         {

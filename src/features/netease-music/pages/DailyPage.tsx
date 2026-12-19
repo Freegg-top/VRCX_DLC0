@@ -271,7 +271,13 @@ export function DailyPage({ actions }: { actions: PageActions }) {
             <DailyHeader
                 date={date}
                 count={tracks.length}
-                onPlayAll={() => actions.onPlay(tracks, 0)}
+                onPlayAll={() => {
+                    if (actions.onPlayAll) {
+                        actions.onPlayAll(tracks);
+                    } else {
+                        actions.onPlay(tracks, 0);
+                    }
+                }}
             />
             {tracks.length === 0 ? (
                 <PageEmpty message={t('view.netease_client.daily_empty')} />
@@ -280,7 +286,12 @@ export function DailyPage({ actions }: { actions: PageActions }) {
                     tracks={tracks}
                     currentTrackId={actions.currentTrackId}
                     playing={actions.playing}
-                    onPlay={(index) => actions.onPlay(tracks, index)}
+                    onPlay={(index) => {
+                        const track = tracks[index];
+                        if (track) {
+                            actions.onPlay([track], 0);
+                        }
+                    }}
                     onPlayNext={actions.onPlayNext}
                     onVrchatLink={actions.onVrchatLink}
                     onOpenArtist={actions.onOpenArtist}

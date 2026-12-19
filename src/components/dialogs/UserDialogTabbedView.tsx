@@ -73,6 +73,7 @@ import type {
     ExtendedModerationState,
     ModerationState
 } from './user-dialog/useUserDialogModerationState';
+import { useUserDialogOfflineSince } from './user-dialog/useUserDialogOfflineSince';
 import { useUserDialogProfileAppearance } from './user-dialog/useUserDialogProfileAppearance';
 import { useUserDialogProfileBackground } from './user-dialog/useUserDialogProfileBackground';
 import { useUserDialogProfileDecorations } from './user-dialog/useUserDialogProfileDecorations';
@@ -397,6 +398,12 @@ export function UserDialogTabbedView({
     } = useUserDialogTabbedRuntimeState();
     const { copyUserText, openDiscordProfile } =
         useUserDialogClipboardActions();
+    const offlineSince = useUserDialogOfflineSince({
+        currentUserId,
+        enabled: !isCurrentUser,
+        endpoint: currentEndpoint,
+        userId: profile.id ?? ''
+    });
 
     useEffect(() => {
         const intervalId = window.setInterval(() => {
@@ -527,6 +534,7 @@ export function UserDialogTabbedView({
         friendNumber,
         estimatedOnlineDurationMs,
         isOnline,
+        offlineSince: resolvedOfflineSince,
         offlineDurationMs,
         onlineDurationMs,
         onlineSinceMs,
@@ -541,11 +549,13 @@ export function UserDialogTabbedView({
                 isCurrentUser,
                 vrchatConfigConstants,
                 currentUserSnapshot: summaryCurrentUserSnapshot,
-                nowMs
+                nowMs,
+                offlineSince
             }),
         [
             isCurrentUser,
             nowMs,
+            offlineSince,
             profile,
             summaryCurrentUserSnapshot,
             userStats,
@@ -852,6 +862,7 @@ export function UserDialogTabbedView({
             friendedAt,
             relationshipHistory,
             isOnline,
+            offlineSince: resolvedOfflineSince,
             offlineDurationMs,
             onlineDurationMs,
             onlineSinceMs,

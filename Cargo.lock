@@ -9640,7 +9640,7 @@ dependencies = [
 
 [[package]]
 name = "vrcx-0"
-version = "2.40.0"
+version = "2.41.0"
 dependencies = [
  "aes",
  "async-trait",
@@ -10005,7 +10005,7 @@ dependencies = [
 
 [[package]]
 name = "vrcx-0-logger"
-version = "2.40.0"
+version = "2.41.0"
 dependencies = [
  "axum",
  "chrono",

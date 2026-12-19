@@ -138,11 +138,14 @@ export function PageToolbarRow({
 export function PageBackButton({
     label,
     onClick,
-    className = ''
+    className = '',
+    testId
 }: {
     label: ReactNode;
     onClick: () => void;
     className?: string;
+    /** 单测按它找按钮（`data-testid`）。 */
+    testId?: string;
 }) {
     return (
         <Button
@@ -153,6 +156,7 @@ export function PageBackButton({
                 'text-muted-foreground hover:text-foreground -ml-1 h-8 shrink-0 gap-1.5 rounded-md px-1.5 font-medium',
                 className
             )}
+            data-testid={testId}
             onClick={onClick}
         >
             <ArrowLeftIcon data-icon="inline-start" className="size-4" />

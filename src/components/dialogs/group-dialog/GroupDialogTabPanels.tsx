@@ -632,6 +632,11 @@ export function GroupDialogTabPanels({
                     <GroupMembersPanel
                         active={activeTab === 'members'}
                         group={group}
+                        // 与 `buildGroupDialogViewState` 同口径：只有群主才按人数折叠「所有人」。
+                        isOwner={
+                            Boolean(currentUserId) &&
+                            group.ownerId === currentUserId
+                        }
                         members={members}
                         onExport={onExportMembers}
                         onLoadMore={onLoadMoreMembers}

@@ -2,6 +2,7 @@ import {
     ArrowUpDownIcon,
     DownloadIcon,
     ExternalLinkIcon,
+    ListChecksIcon,
     ListFilterIcon,
     UploadIcon
 } from 'lucide-react';
@@ -66,7 +67,9 @@ type FavoritesToolbarProps = {
     refreshing: boolean;
     canEditOrder: boolean;
     orderEditing: boolean;
+    bulkModeActive: boolean;
     onToggleOrderEditing: () => void;
+    onToggleBulkMode: () => void;
     onSortValueChange: (value: FavoriteSortValue) => void;
     onSearchChange: (value: string) => void;
     onSearchModeChange: (mode: FavoriteSearchMode) => void;
@@ -87,7 +90,9 @@ function FavoritesToolbar({
     refreshing,
     canEditOrder,
     orderEditing,
+    bulkModeActive,
     onToggleOrderEditing,
+    onToggleBulkMode,
     onSortValueChange,
     onSearchChange,
     onSearchModeChange,
@@ -210,6 +215,22 @@ function FavoritesToolbar({
                 />
 
                 <ToolbarActions>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant={bulkModeActive ? 'secondary' : 'outline'}
+                        aria-pressed={bulkModeActive}
+                        data-testid="favorites-bulk-toggle"
+                        title={lockedTitle}
+                        disabled={accountActionsLocked}
+                        onClick={onToggleBulkMode}
+                    >
+                        <ListChecksIcon
+                            data-icon="inline-start"
+                            strokeWidth={1.75}
+                        />
+                        {t('view.favorite.bulk.enter')}
+                    </Button>
                     {canEditOrder || orderEditing ? (
                         <Button
                             type="button"

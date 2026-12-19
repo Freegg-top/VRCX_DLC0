@@ -65,7 +65,9 @@ use vrcx_0_contracts::notifications::{
 };
 use vrcx_0_contracts::player_list::InstanceActivityRowOutput;
 use vrcx_0_contracts::profile_bio::ProfileBioOutput;
-use vrcx_0_contracts::realtime::{SelfProfileBioHistoryRow, UserBioHistoryRow};
+use vrcx_0_contracts::realtime::{
+    SelfProfileBioHistoryRow, UserBioHistoryRow, UserProfileViewRecord,
+};
 use vrcx_0_contracts::social_aggregates::{FriendWorldsOutput, FriendWorldsSort};
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
 use vrcx_0_contracts::watched_users::WatchedUser;
@@ -1185,6 +1187,17 @@ impl LocalDataRuntime {
 
     pub fn user_bio_history_count(&self, user_id: String) -> Result<i64> {
         self.store.user_bio_history_count(user_id)
+    }
+
+    pub fn user_profile_view_record(
+        &self,
+        user_id: String,
+    ) -> Result<Option<UserProfileViewRecord>> {
+        self.store.user_profile_view_record(user_id)
+    }
+
+    pub fn user_profile_view_get(&self, user_id: String) -> Result<Option<UserProfileViewRecord>> {
+        self.store.user_profile_view_get(user_id)
     }
 
     pub fn memo_list_users(&self) -> Result<Vec<UserMemoOutput>> {

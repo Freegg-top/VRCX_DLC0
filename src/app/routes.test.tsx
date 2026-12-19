@@ -48,4 +48,23 @@ describe('protectedRoutes', () => {
         // 不是跳转：element 是懒加载页面，没有 Navigate 的 to。
         expect(friendActivityRoute?.element?.props?.to).toBeUndefined();
     });
+
+    it('registers the group channel page under /channel/group/:groupId', () => {
+        const groupChannelRoute = protectedRoutes.find(
+            (route) => route.path === '/channel/group/:groupId'
+        );
+        expect(groupChannelRoute).toBeDefined();
+        expect(groupChannelRoute?.titleKey).toBe('view.channel_group.title');
+        // 懒加载页面，不是跳转。
+        expect(groupChannelRoute?.element?.props?.to).toBeUndefined();
+    });
+
+    it('registers the group channel cinema under /channel/group/:groupId/cinema', () => {
+        const cinemaRoute = protectedRoutes.find(
+            (route) => route.path === '/channel/group/:groupId/cinema'
+        );
+        expect(cinemaRoute).toBeDefined();
+        expect(cinemaRoute?.titleKey).toBe('view.channel.common.cinema');
+        expect(cinemaRoute?.element?.props?.to).toBeUndefined();
+    });
 });
