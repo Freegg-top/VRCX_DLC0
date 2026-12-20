@@ -134,16 +134,17 @@ fn decoded_tray_icon_to_tauri(
     tauri::image::Image::new_owned(icon.rgba, icon.width, icon.height)
 }
 
-fn transparent_tray_icon() -> Option<vrcx_0_host_desktop::app_icon::DecodedIcon> {
+fn transparent_tray_icon(notify: bool) -> Option<vrcx_0_host_desktop::app_icon::DecodedIcon> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
         // SAFETY: GetSystemMetrics has no preconditions and only reads a system-wide metric.
         let target = unsafe { GetSystemMetrics(SM_CXSMICON) };
-        vrcx_0_host_desktop::app_icon::transparent_tray_icon(target)
+        vrcx_0_host_desktop::app_icon::transparent_tray_icon(target, notify)
     }
     #[cfg(not(windows))]
     {
+        let _ = notify;
         vrcx_0_host_desktop::app_icon::transparent_window_icon()
     }
 }
@@ -163,8 +164,8 @@ fn light_tray_icon(notify: bool) -> Option<vrcx_0_host_desktop::app_icon::Decode
     }
 }
 
-/// 按当前应用图标模式取托盘图标：默认模式与浅色模式保持通知/普通两套图
-/// （浅色模式的通知态使用 `tray-notify-*`）；透明/自定义模式通知态与普通态
+/// 按当前应用图标模式取托盘图标：默认 / 浅色 / 透明模式都保持通知、普通两套图
+/// （有新消息时切到带红点的那套）；自定义模式没有通知态的图，通知状态与普通态
 /// 共用同一张图（通知状态仍体现在提示文字里）。
 pub(crate) fn tray_icon_image(
     app_icon: &vrcx_0_host_desktop::app_icon::AppIconRuntime,
@@ -174,7 +175,7 @@ pub(crate) fn tray_icon_image(
 
     match app_icon.mode() {
         AppIconMode::Default => default_tray_icon_image(notify),
-        AppIconMode::Transparent => transparent_tray_icon()
+        AppIconMode::Transparent => transparent_tray_icon(notify)
             .map(decoded_tray_icon_to_tauri)
             .or_else(|| default_tray_icon_image(notify)),
         AppIconMode::Light => light_tray_icon(notify)
@@ -759,7 +760,7 @@ mod tests {
     }
 
     #[test]
-    fn transparent_tray_icon_ignores_notification_state() {
+    fn transparent_tray_icon_uses_notify_image_when_notification_is_active() {
         let runtime = vrcx_0_host_desktop::app_icon::AppIconRuntime::new(
             std::env::temp_dir().join("vrcx-0-transparent-tray-test"),
             vrcx_0_host_desktop::app_icon::AppIconMode::Transparent,
@@ -767,11 +768,12 @@ mod tests {
         );
         let normal = super::tray_icon_image(&runtime, false).unwrap();
         let notify = super::tray_icon_image(&runtime, true).unwrap();
-        assert_eq!(normal.rgba(), notify.rgba());
         assert_eq!(
             (normal.width(), normal.height()),
             (notify.width(), notify.height())
         );
+        // 透明图标集里 tray-notify-* 与 tray-* 不同（带红点），通知态应切到另一套图。
+        assert_ne!(normal.rgba(), notify.rgba());
     }
 
     #[test]
