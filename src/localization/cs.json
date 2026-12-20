@@ -6216,10 +6216,10 @@
             "backup_html_footer": "Vytvořeno zálohou skupinového kanálu VRCX_DLC0",
             "settings_menu": "Nastavení kanálu",
             "settings_title": "Nastavení kanálu",
-            "settings_description": "Přejmenovat kanál (max. {max} znaků).",
+            "settings_description": "Změňte název kanálu (až {max} znaků) a zvolte, jak se noví členové připojují.",
             "settings_name_label": "Název kanálu",
             "settings_name_empty": "Zadejte název kanálu",
-            "settings_saved": "Název kanálu byl aktualizován",
+            "settings_saved": "Nastavení kanálu bylo aktualizováno",
             "mod_mute": "Ztlumit",
             "mod_mute_10m": "10 min",
             "mod_mute_1h": "1 hod.",
@@ -6238,7 +6238,7 @@
             "cinema_guide": "Nejprve otevřete kanál této skupiny",
             "back_to_group": "Zpět na kanál skupiny",
             "netease_listen_with_group": "Posloucháte s {count} lidmi ve skupině {name}",
-            "invite_to_group": "Pozvat přátele do skupiny",
+            "invite_to_group": "Pozvat přátele",
             "invite_search_placeholder": "Hledat přátele podle jména nebo ID",
             "invite_friends_count": "{count} přátel",
             "invite_friends_loading": "Načítání přátel…",
@@ -6250,7 +6250,16 @@
             "invite_presence_active": "Aktivní",
             "invite_presence_offline": "Offline",
             "invite_by_user_id": "Pozvat podle ID uživatele",
-            "invite_no_permission": "Nemáte oprávnění zvát lidi do této skupiny"
+            "settings_verify_label": "Ověřit členství ve skupině před připojením",
+            "settings_verify_on_hint": "Když je zapnuto, nový člen může vstoupit, jen pokud je v kanálu online nějaký ověřený člen; jeho aplikace potvrdí, zda patří do skupiny. Členové, kteří vstoupili bez ověření, budou ověřeni při příštím vstupu.",
+            "settings_verify_off_hint": "Když je vypnuto, kdokoli používající VRCX_DLC0 může do tohoto kanálu vstoupit přímo, bez ověření a bez čekání na správce skupiny.",
+            "invite_channel_invited": "Pozván do kanálu",
+            "invite_target_offline": "Je právě offline, nebo má vypnuté „Najít mě přátelé“",
+            "invite_target_outdated": "Verze VRCX_DLC0 daného uživatele je příliš stará; požádejte ho o aktualizaci a zkuste to znovu",
+            "invite_target_banned": "Tento uživatel je v kanálu zabanován",
+            "invite_toast": "{name} vás pozval do skupinového kanálu „{title}“",
+            "invite_by_user_id_title": "Pozvat do kanálu podle ID uživatele",
+            "invite_account_changed": "Účet byl změněn. Začněte pozvánku znovu."
         }
     },
     "dialog": {
@@ -6468,7 +6477,9 @@
                 "profile_views_count_one": "1 zobrazení",
                 "profile_views_first": "První zobrazení",
                 "profile_views_last": "Naposledy {time}",
-                "profile_views_title": "První: {first} · Předchozí: {last}"
+                "profile_views_title": "První: {first} · Předchozí: {last}",
+                "bio_history_show_remaining": "Zobrazit dalších {count} záznamů",
+                "bio_history_show_remaining_one": "Zobrazit 1 další záznam"
             },
             "groups": {
                 "header": "Skupiny",

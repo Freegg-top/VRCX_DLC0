@@ -9,6 +9,7 @@
 // 创建 / 加入失败时，错误码同时写进 `store.joining.error`，界面可以在状态卡里直接读。
 
 import type {
+    GroupChannelApiError,
     GroupChannelStageResponse,
     GroupChannelUpdateInput
 } from './groupChannelApi';
@@ -97,6 +98,20 @@ export type GroupChannelControllerApi = {
 
     /** 备份：分页取完全部消息（含已撤回 / 删除的标记）。 */
     exportAll(): Promise<GroupChannelMessage[]>;
+
+    // ── 邀请进入频道（约定 §9） ──
+
+    /**
+     * 邀请对方进入频道（`POST /{groupId}/invites`）。不要求当前正开着这个频道的会话。
+     *
+     * 失败不抛异常，返回 `{ ok: false, error }`（`error.code` 是界面要翻译的错误码：
+     * `target_offline` / `target_outdated` / `target_banned` / `forbidden` / `muted` /
+     * `rate_limited` / `busy` / `presence_disabled` …）。
+     */
+    inviteToChannel(
+        groupId: string,
+        userId: string
+    ): Promise<{ ok: true } | { ok: false; error: GroupChannelApiError }>;
 
     // ── 一起听 / 放映厅（约定 §7） ──
 

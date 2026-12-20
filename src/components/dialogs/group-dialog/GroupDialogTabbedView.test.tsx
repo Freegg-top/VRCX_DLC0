@@ -11,6 +11,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GroupProfileRecord } from '@/domain/entities/group';
+import { createRequestError } from '@/repositories/vrchatRequest';
 
 import type {
     GroupDialogControls,
@@ -25,7 +26,17 @@ const mocks = vi.hoisted(() => ({
     getGroupCalendar: vi.fn(),
     getAllGroupPosts: vi.fn(),
     navigate: vi.fn(),
-    recordToolOpen: vi.fn()
+    prompt: vi.fn(
+        (): Promise<{ ok: boolean; reason: string; value?: string }> =>
+            Promise.resolve({
+                ok: true,
+                reason: 'confirm',
+                value: 'usr_target'
+            })
+    ),
+    recordToolOpen: vi.fn(),
+    sendGroupInvite: vi.fn(() => Promise.resolve()),
+    toastAdd: vi.fn()
 }));
 
 vi.mock('react-router', () => ({
@@ -46,7 +57,8 @@ vi.mock('@/repositories/vrchatToolsRepository', () => ({
 
 vi.mock('@/repositories/groupProfileRepository', () => ({
     default: {
-        getAllGroupPosts: mocks.getAllGroupPosts
+        getAllGroupPosts: mocks.getAllGroupPosts,
+        sendGroupInvite: mocks.sendGroupInvite
     }
 }));
 
@@ -86,26 +98,39 @@ vi.mock('./GroupDialogHeaderSection', () => ({
         headerCommands: {
             onEditProfile: () => void;
             onEditProfileMedia: () => void;
+            onInviteUserToGroup: () => void;
             onOpenModeration: () => void;
         };
         headerModel: { canEditProfile: boolean };
-    }) =>
-        headerModel.canEditProfile ? (
-            <div>
-                <button type="button" onClick={headerCommands.onEditProfile}>
-                    Edit details
-                </button>
-                <button
-                    type="button"
-                    onClick={headerCommands.onEditProfileMedia}
-                >
-                    Edit banner and icon
-                </button>
-                <button type="button" onClick={headerCommands.onOpenModeration}>
-                    Open moderation
-                </button>
-            </div>
-        ) : null
+    }) => (
+        <div>
+            <button type="button" onClick={headerCommands.onInviteUserToGroup}>
+                Invite user to group
+            </button>
+            {headerModel.canEditProfile ? (
+                <>
+                    <button
+                        type="button"
+                        onClick={headerCommands.onEditProfile}
+                    >
+                        Edit details
+                    </button>
+                    <button
+                        type="button"
+                        onClick={headerCommands.onEditProfileMedia}
+                    >
+                        Edit banner and icon
+                    </button>
+                    <button
+                        type="button"
+                        onClick={headerCommands.onOpenModeration}
+                    >
+                        Open moderation
+                    </button>
+                </>
+            ) : null}
+        </div>
+    )
 }));
 
 vi.mock('../ProfileMediaPanel', () => ({
@@ -190,7 +215,7 @@ vi.mock('./useGroupDialogTabbedRuntimeState', () => ({
         currentEndpoint: 'https://api.example.test',
         currentUserId: 'usr_current',
         openImagePreview: vi.fn(),
-        prompt: vi.fn()
+        prompt: mocks.prompt
     })
 }));
 
@@ -492,5 +517,78 @@ describe('GroupDialogTabbedView 频道入口', () => {
 });
 
 vi.mock('@/services/toastService', () => ({
-    toast: { add: vi.fn(), close: vi.fn() }
+    toast: { add: mocks.toastAdd, close: vi.fn() }
 }));
+
+describe('GroupDialogTabbedView 邀请用户进群', () => {
+    afterEach(cleanup);
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        mocks.getAllGroupPosts.mockResolvedValue([]);
+        mocks.getGroupCalendar.mockResolvedValue({ results: [] });
+        mocks.getFollowingGroupCalendars.mockResolvedValue({ results: [] });
+        mocks.prompt.mockResolvedValue({
+            ok: true,
+            reason: 'confirm',
+            value: 'usr_target'
+        });
+        mocks.sendGroupInvite.mockResolvedValue(undefined);
+    });
+
+    async function inviteWith(error: unknown) {
+        mocks.sendGroupInvite.mockRejectedValue(error);
+        render(
+            <GroupDialogTabbedView
+                groupControls={groupControls}
+                groupResource={groupResource}
+                groupView={groupView}
+            />
+        );
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Invite user to group' })
+        );
+
+        await waitFor(() => {
+            expect(mocks.sendGroupInvite).toHaveBeenCalledWith({
+                groupId: 'grp_test',
+                userId: 'usr_target'
+            });
+        });
+        await waitFor(() => {
+            expect(mocks.toastAdd).toHaveBeenCalled();
+        });
+        return mocks.toastAdd.mock.calls.at(-1)?.[0];
+    }
+
+    it.each([
+        'Zed Yang is already a member of this group.',
+        'Zed Yang is already a member of this group․',
+        'User Zed Yang is already a member of this group.'
+    ])('已经是群成员（%s）→ 本地化提示', async (message) => {
+        await expect(
+            inviteWith(
+                createRequestError(message, 400, 'groups/grp_test/invites')
+            )
+        ).resolves.toEqual({
+            type: 'info',
+            title: 'dialog.user.toast.user_already_group_member'
+        });
+    });
+
+    it('真的失败（403 权限不足）→ 仍然显示失败原因', async () => {
+        await expect(
+            inviteWith(
+                createRequestError(
+                    'You do not have permission.',
+                    403,
+                    'groups/grp_test/invites'
+                )
+            )
+        ).resolves.toEqual({
+            type: 'error',
+            title: 'You do not have permission.'
+        });
+    });
+});

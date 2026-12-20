@@ -6160,10 +6160,10 @@
             "backup_html_footer": "VRCX_DLC0 のグループチャンネルバックアップで作成",
             "settings_menu": "チャンネル設定",
             "settings_title": "チャンネル設定",
-            "settings_description": "チャンネル名を変更します（最大 {max} 文字）。",
+            "settings_description": "チャンネル名の変更（最大 {max} 文字）と、新しいメンバーの参加方法を設定します。",
             "settings_name_label": "チャンネル名",
             "settings_name_empty": "チャンネル名を入力してください",
-            "settings_saved": "チャンネル名を更新しました",
+            "settings_saved": "チャンネル設定を更新しました",
             "mod_mute": "ミュート",
             "mod_mute_10m": "10 分",
             "mod_mute_1h": "1 時間",
@@ -6182,7 +6182,7 @@
             "cinema_guide": "先にこのグループのチャンネルを開いてください",
             "back_to_group": "グループチャンネルに戻る",
             "netease_listen_with_group": "{name} の {count} 人と一緒に聴いています",
-            "invite_to_group": "好友をグループに招待",
+            "invite_to_group": "フレンドを招待",
             "invite_search_placeholder": "名前または ID でフレンドを検索",
             "invite_friends_count": "{count} 人のフレンド",
             "invite_friends_loading": "フレンド一覧を読み込み中…",
@@ -6194,7 +6194,16 @@
             "invite_presence_active": "アクティブ",
             "invite_presence_offline": "オフライン",
             "invite_by_user_id": "ユーザー ID で招待",
-            "invite_no_permission": "このグループに人を招待する権限がありません"
+            "settings_verify_label": "参加前にグループのメンバーか確認する",
+            "settings_verify_on_hint": "オンにすると、新しいメンバーが初めて入るときに、確認済みのメンバーがチャンネルにオンラインでいる必要があります。そのメンバーのアプリが、相手がグループのメンバーかどうかを確認します。確認なしで参加したメンバーは、次に参加するときに確認されます。",
+            "settings_verify_off_hint": "オフにすると、VRCX_DLC0 を使っている人は誰でも確認なしでこのチャンネルに直接参加できます。オーナーがオンラインである必要もありません。",
+            "invite_channel_invited": "チャンネルに招待しました",
+            "invite_target_offline": "相手は現在オフラインか、「フレンドに見つけてもらう」がオフになっています",
+            "invite_target_outdated": "相手の VRCX_DLC0 は旧バージョンです。更新してもらってからもう一度お試しください",
+            "invite_target_banned": "相手はこのチャンネルから追放されています",
+            "invite_toast": "{name} さんがあなたをグループチャンネル「{title}」に招待しました",
+            "invite_by_user_id_title": "ユーザー ID でチャンネルに招待",
+            "invite_account_changed": "アカウントが切り替わりました。もう一度招待してください"
         }
     },
     "dialog": {
@@ -6412,7 +6421,9 @@
                 "profile_views_count_one": "1 回",
                 "profile_views_first": "初めて閲覧",
                 "profile_views_last": "前回 {time}",
-                "profile_views_title": "初回：{first}　前回：{last}"
+                "profile_views_title": "初回：{first}　前回：{last}",
+                "bio_history_show_remaining": "他 {count} 件を表示",
+                "bio_history_show_remaining_one": "他 1 件を表示"
             },
             "groups": {
                 "header": "グループ",

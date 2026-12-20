@@ -11,6 +11,7 @@ import type { LoadStatus } from '@/domain/shared/types';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
 import { useStableCommands } from '@/lib/useStableCommands';
 import groupProfileRepository from '@/repositories/groupProfileRepository';
+import { isAlreadyGroupMemberError } from '@/repositories/vrchatGroupInviteError';
 import vrchatToolsRepository, {
     type GroupCalendarEventRecord
 } from '@/repositories/vrchatToolsRepository';
@@ -646,12 +647,15 @@ export function GroupDialogTabbedView({
                 title: t('dialog.group.success.group_invite_sent')
             });
         } catch (error) {
+            // 对方已经是群组成员：邀请根本没发出去，按提示处理，别把英文原话摆给用户看。
+            const alreadyMember = isAlreadyGroupMemberError(error);
             toast.add({
-                type: 'error',
-                title:
-                    error instanceof Error
-                        ? error.message
-                        : t('dialog.group.toast.failed_to_send_group_invite')
+                type: alreadyMember ? 'info' : 'error',
+                title: alreadyMember
+                    ? t('dialog.user.toast.user_already_group_member')
+                    : error instanceof Error
+                      ? error.message
+                      : t('dialog.group.toast.failed_to_send_group_invite')
             });
         }
     }

@@ -21,7 +21,7 @@
 import { ArrowLeftIcon, UsersIcon } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 
 import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { FadeInImage } from '@/components/media/FadeInImage';
@@ -131,6 +131,7 @@ export function GroupChannelPage() {
 function GroupChannelPageBody() {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const location = useLocation();
     const params = useParams();
     const groupId = String(params.groupId ?? '').trim();
     const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
@@ -157,6 +158,13 @@ function GroupChannelPageBody() {
     const [openAttempt, setOpenAttempt] = useState<OpenAttempt | null>(null);
     const joinAttemptRef = useRef<string | null>(null);
     const openAttemptRef = useRef<string | null>(null);
+    // 收件箱提示里点了「加入频道」：路由状态 `{ groupChannelInvite: true }`。
+    // 「处理过」按 `location.key` 记（同一次挂载里再次带新的邀请状态进来仍会处理），
+    // 处理完就把状态清掉，刷新 / 重进页面不会又自动加入。
+    const inviteRequested =
+        (location.state as { groupChannelInvite?: unknown } | null)
+            ?.groupChannelInvite === true;
+    const inviteJoinRef = useRef(new Set<string>());
 
     const entry = lookupEntry as LookupEntryLike | undefined;
     const joined = Boolean(active && active.groupId === groupId);
@@ -303,6 +311,59 @@ function GroupChannelPageBody() {
             enterChannel();
         });
     }, [groupId, ownerProfile, t, enterChannel, handleJoin]);
+
+    // 3a) 收件箱提示里点了「加入频道」：带着 `groupChannelInvite` 路由状态进来时，
+    //     等到能下结论（身份就绪、频道信息查回来了、不在忙）就处理这一次邀请：
+    //     不需要 / 不能加入（已经是成员、频道不存在、会话被终止）→ 只把路由状态清掉；
+    //     该加入 → 走 `handleJoin`，和点「加入频道」按钮完全一样。
+    //     必须排在下面「进页面自动加入」的 effect 前面：它先发请求并占住 `joinAttemptRef`，
+    //     免得同一个挂载里两边各发一次。
+    useEffect(() => {
+        if (!inviteRequested || !groupId) {
+            return;
+        }
+        const inviteKey = `${groupId}::${location.key}`;
+        if (inviteJoinRef.current.has(inviteKey)) {
+            return;
+        }
+        if (!readGroupChannelIdentity() || !entry || busyStatus) {
+            // 身份还没就绪 / 频道信息还没查回来 / 正在忙：等条件具备再决定。
+            return;
+        }
+        const noJoinNeeded =
+            joined ||
+            !entry.exists ||
+            Boolean(entry.joined && !entry.reverifyRequired) ||
+            Boolean(sessionError);
+        if (!noJoinNeeded && !presenceEnabled) {
+            // 没开「允许好友找到我」：没有凭证加入不了，等开关打开再处理。
+            return;
+        }
+        inviteJoinRef.current.add(inviteKey);
+        // 状态清掉：之后刷新 / 重进页面都不会再自动加入。
+        navigate(`${location.pathname}${location.search}`, {
+            replace: true,
+            state: null
+        });
+        if (noJoinNeeded) {
+            return;
+        }
+        joinAttemptRef.current = groupId;
+        handleJoin();
+    }, [
+        inviteRequested,
+        groupId,
+        presenceEnabled,
+        joined,
+        sessionError,
+        busyStatus,
+        entry,
+        handleJoin,
+        navigate,
+        location.key,
+        location.pathname,
+        location.search
+    ]);
 
     // 3) 频道存在而我还没加入：进页面就直接申请加入（入口按钮写的就是「加入」）。
     useEffect(() => {

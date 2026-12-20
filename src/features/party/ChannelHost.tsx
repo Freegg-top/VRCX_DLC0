@@ -40,8 +40,12 @@ export function ChannelHost() {
     const presenceStatus = useChannelStore((state) => state.presenceStatus);
 
     useEffect(() => {
-        const go = (path: string) => {
-            navigate(path);
+        const go = (path: string, state?: unknown) => {
+            if (state === undefined) {
+                navigate(path);
+                return;
+            }
+            navigate(path, { state });
         };
         channelController.setNavigate(go);
         setChannelNavigate(go);

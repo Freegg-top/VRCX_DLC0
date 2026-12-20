@@ -1,6 +1,6 @@
-// 频道设置（仅群主）：改频道名。
+// 频道设置（仅群主）：改频道名 + 「加入频道前核实群成员身份」开关。
 //
-// `hostOnlyControls` / `vipSongPolicy` 暂时没有界面，这一版只改名字，其余字段原样不动。
+// `hostOnlyControls` / `vipSongPolicy` 暂时没有界面，这里不碰，其余字段原样不动。
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,6 +17,7 @@ import {
 } from '@/ui/shadcn/dialog';
 import { Field, FieldGroup, FieldLabel } from '@/ui/shadcn/field';
 import { Input } from '@/ui/shadcn/input';
+import { Switch } from '@/ui/shadcn/switch';
 
 import { GROUP_CHANNEL_MAX_TITLE_CHARS } from '../groupChannelProtocol';
 import type { GroupChannelInfo } from './core';
@@ -37,17 +38,24 @@ export function GroupChannelSettingsDialog({
     channel: GroupChannelInfo;
 }) {
     const { t } = useTranslation();
+    // 服务器是否支持「加入前核实」这个频道设置：频道信息里带 `verifyRequired` 字段才算支持。
+    // 不支持（旧服务器）时不显示开关，保存时也不提交这个字段，只改名字的请求不受影响。
+    const verifySupported = channel.verifyRequired !== undefined;
     const [title, setTitle] = useState(channel.title ?? '');
+    const [verifyRequired, setVerifyRequired] = useState(
+        channel.verifyRequired === true
+    );
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    // 每次打开都从当前的频道名开始。
+    // 每次打开都从当前的频道名与核实开关开始。
     useEffect(() => {
         if (open) {
             setTitle(channel.title ?? '');
+            setVerifyRequired(channel.verifyRequired === true);
             setError(null);
         }
-    }, [open, channel.title]);
+    }, [open, channel.title, channel.verifyRequired]);
 
     const save = useCallback(async () => {
         const next = title.trim();
@@ -58,7 +66,11 @@ export function GroupChannelSettingsDialog({
         setBusy(true);
         setError(null);
         const outcome = await runGroupChannelActionDetailed((controller) =>
-            controller.updateChannel({ title: next })
+            controller.updateChannel(
+                verifySupported
+                    ? { title: next, verifyRequired }
+                    : { title: next }
+            )
         );
         setBusy(false);
         if (!outcome.ok) {
@@ -73,7 +85,7 @@ export function GroupChannelSettingsDialog({
             title: t('view.channel_group.settings_saved')
         });
         onOpenChange(false);
-    }, [onOpenChange, t, title]);
+    }, [onOpenChange, t, title, verifyRequired, verifySupported]);
 
     return (
         <Dialog
@@ -115,6 +127,39 @@ export function GroupChannelSettingsDialog({
                             }}
                         />
                     </Field>
+                    {verifySupported ? (
+                        <Field>
+                            <div className="flex items-center justify-between gap-3">
+                                <FieldLabel className="min-w-0">
+                                    {t(
+                                        'view.channel_group.settings_verify_label'
+                                    )}
+                                </FieldLabel>
+                                <Switch
+                                    className="shrink-0"
+                                    data-testid="group-settings-verify"
+                                    checked={verifyRequired}
+                                    disabled={busy}
+                                    aria-label={t(
+                                        'view.channel_group.settings_verify_label'
+                                    )}
+                                    onCheckedChange={(checked: boolean) =>
+                                        setVerifyRequired(checked)
+                                    }
+                                />
+                            </div>
+                            <p
+                                className="text-muted-foreground text-[12px] leading-[1.6]"
+                                data-testid="group-settings-verify-hint"
+                            >
+                                {t(
+                                    verifyRequired
+                                        ? 'view.channel_group.settings_verify_on_hint'
+                                        : 'view.channel_group.settings_verify_off_hint'
+                                )}
+                            </p>
+                        </Field>
+                    ) : null}
                 </FieldGroup>
                 {error ? (
                     <p

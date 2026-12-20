@@ -6181,10 +6181,10 @@
             "backup_html_footer": "Generado por la copia de seguridad del canal de grupo de VRCX_DLC0",
             "settings_menu": "Ajustes del canal",
             "settings_title": "Ajustes del canal",
-            "settings_description": "Cambia el nombre del canal (máximo {max} caracteres).",
+            "settings_description": "Cambia el nombre del canal (hasta {max} caracteres) y elige cómo se unen los nuevos miembros.",
             "settings_name_label": "Nombre del canal",
             "settings_name_empty": "Escribe un nombre de canal",
-            "settings_saved": "Nombre del canal actualizado",
+            "settings_saved": "Configuración del canal actualizada",
             "mod_mute": "Silenciar",
             "mod_mute_10m": "10 min",
             "mod_mute_1h": "1 hora",
@@ -6203,7 +6203,7 @@
             "cinema_guide": "Abre primero el canal de este grupo",
             "back_to_group": "Volver al canal del grupo",
             "netease_listen_with_group": "Escuchando con {count} personas de {name}",
-            "invite_to_group": "Invitar amigos al grupo",
+            "invite_to_group": "Invitar amigos",
             "invite_search_placeholder": "Buscar amigos por nombre o ID",
             "invite_friends_count": "{count} amigos",
             "invite_friends_loading": "Cargando amigos…",
@@ -6215,7 +6215,16 @@
             "invite_presence_active": "Activo",
             "invite_presence_offline": "Desconectado",
             "invite_by_user_id": "Invitar por ID de usuario",
-            "invite_no_permission": "No tienes permiso para invitar a personas a este grupo"
+            "settings_verify_label": "Verificar la membresía del grupo antes de unirse",
+            "settings_verify_on_hint": "Cuando está activado, un miembro nuevo solo puede entrar si hay algún miembro verificado del canal en línea; la app de ese miembro confirma si pertenece al grupo. Los miembros que entraron sin verificar se comprobarán la próxima vez que entren.",
+            "settings_verify_off_hint": "Cuando está desactivado, cualquier persona que use VRCX_DLC0 puede unirse a este canal directamente, sin verificación y sin esperar a que el propietario esté en línea.",
+            "invite_channel_invited": "Invitado al canal",
+            "invite_target_offline": "Ahora mismo está desconectado, o tiene desactivado «Permitir que mis amigos me encuentren»",
+            "invite_target_outdated": "La versión de VRCX_DLC0 de esa persona es demasiado antigua; pídele que se actualice y vuelve a intentarlo",
+            "invite_target_banned": "Esa persona está expulsada de este canal",
+            "invite_toast": "{name} te invitó al canal del grupo «{title}»",
+            "invite_by_user_id_title": "Invitar al canal mediante ID de usuario",
+            "invite_account_changed": "La cuenta ha cambiado. Vuelve a iniciar la invitación."
         }
     },
     "dialog": {
@@ -6433,7 +6442,9 @@
                 "profile_views_count_one": "1 vez",
                 "profile_views_first": "Primera vez",
                 "profile_views_last": "Última vez {time}",
-                "profile_views_title": "Primera: {first} · Anterior: {last}"
+                "profile_views_title": "Primera: {first} · Anterior: {last}",
+                "bio_history_show_remaining": "Ver {count} registros más",
+                "bio_history_show_remaining_one": "Ver 1 registro más"
             },
             "groups": {
                 "header": "Grupos",

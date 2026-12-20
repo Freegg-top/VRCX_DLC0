@@ -6177,10 +6177,10 @@
             "backup_html_footer": "Erstellt von der VRCX_DLC0-Gruppenkanal-Sicherung",
             "settings_menu": "Kanaleinstellungen",
             "settings_title": "Kanaleinstellungen",
-            "settings_description": "Kanal umbenennen (höchstens {max} Zeichen).",
+            "settings_description": "Benenne den Kanal um (bis zu {max} Zeichen) und lege fest, wie neue Mitglieder beitreten.",
             "settings_name_label": "Kanalname",
             "settings_name_empty": "Gib einen Kanalnamen ein",
-            "settings_saved": "Kanalname aktualisiert",
+            "settings_saved": "Kanaleinstellungen aktualisiert",
             "mod_mute": "Stummschalten",
             "mod_mute_10m": "10 Min.",
             "mod_mute_1h": "1 Std.",
@@ -6199,7 +6199,7 @@
             "cinema_guide": "Öffne zuerst den Kanal dieser Gruppe",
             "back_to_group": "Zurück zum Gruppenkanal",
             "netease_listen_with_group": "Du hörst mit {count} Leuten in {name}",
-            "invite_to_group": "Freunde in die Gruppe einladen",
+            "invite_to_group": "Freunde einladen",
             "invite_search_placeholder": "Freunde nach Name oder ID suchen",
             "invite_friends_count": "{count} Freunde",
             "invite_friends_loading": "Freunde werden geladen…",
@@ -6211,7 +6211,16 @@
             "invite_presence_active": "Aktiv",
             "invite_presence_offline": "Offline",
             "invite_by_user_id": "Nach Benutzer-ID einladen",
-            "invite_no_permission": "Du hast keine Berechtigung, Leute in diese Gruppe einzuladen"
+            "settings_verify_label": "Gruppenmitgliedschaft vor dem Beitritt prüfen",
+            "settings_verify_on_hint": "Wenn aktiviert, kann ein neues Mitglied nur eintreten, solange ein verifiziertes Mitglied des Kanals online ist; dessen App bestätigt, ob die Person zur Gruppe gehört. Mitglieder, die ohne Prüfung beigetreten sind, werden beim nächsten Eintreten geprüft.",
+            "settings_verify_off_hint": "Wenn deaktiviert, kann jeder, der VRCX_DLC0 verwendet, diesem Kanal direkt beitreten – ohne Prüfung und ohne dass der Gruppeninhaber online sein muss.",
+            "invite_channel_invited": "In den Kanal eingeladen",
+            "invite_target_offline": "Die Person ist gerade offline oder hat „Von Freunden findbar“ deaktiviert",
+            "invite_target_outdated": "Die VRCX_DLC0-Version der Person ist zu alt; bitte um ein Update und versuche es dann erneut",
+            "invite_target_banned": "Die Person ist in diesem Kanal gesperrt",
+            "invite_toast": "{name} hat dich in den Gruppenkanal „{title}“ eingeladen",
+            "invite_by_user_id_title": "Über Benutzer-ID in den Kanal einladen",
+            "invite_account_changed": "Das Konto wurde gewechselt. Bitte starte die Einladung erneut."
         }
     },
     "dialog": {
@@ -6429,7 +6438,9 @@
                 "profile_views_count_one": "1 Aufruf",
                 "profile_views_first": "Erster Aufruf",
                 "profile_views_last": "Zuletzt {time}",
-                "profile_views_title": "Erster Aufruf: {first} · Vorheriger Aufruf: {last}"
+                "profile_views_title": "Erster Aufruf: {first} · Vorheriger Aufruf: {last}",
+                "bio_history_show_remaining": "{count} weitere Einträge anzeigen",
+                "bio_history_show_remaining_one": "1 weiteren Eintrag anzeigen"
             },
             "groups": {
                 "header": "Gruppen",

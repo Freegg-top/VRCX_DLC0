@@ -1,9 +1,13 @@
-// 「邀请好友进群」浮层：和普通频道的「邀请好友」一样 —— 直接列好友、点一下就发群组邀请，
+// 「邀请好友」浮层：和普通频道的「邀请好友」一样 —— 直接列好友、点一下就发邀请，
 // 不用再手动搜用户 ID。
 //
 // 列表数据来自好友侧栏那份名册（`useFriendsSidebarRosterState`）：在线 → 活跃中 → 离线，
-// 已经在频道里的人和自己不再列。点一行就调 `groupProfileRepository.sendGroupInvite`，
-// 行上有「进行中 → 已邀请 / 失败原因」三态；本次会话里邀请过的人不会重复发。
+// 已经在频道里的人和自己不再列。
+//
+// 点一行只做一件事：发「进入频道」的邀请（约定 §9 的 `inviteToChannel`）。
+// 发送期间行上显示「邀请中…」并且点不动；成功后行上变「已邀请进频道」，本次会话内不再重复发；
+// 失败时行下面给原因（`target_offline` / `target_outdated` / `target_banned` / 通用错误），
+// 这一行可以重试。
 //
 // 底部保留「按用户 ID 邀请」（原来的输入框流程，`useGroupChannelInvite`），给不是好友的人用。
 
@@ -16,7 +20,6 @@ import {
 import {
     cloneElement,
     useCallback,
-    useEffect,
     useMemo,
     useRef,
     useState,
@@ -24,9 +27,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { hasGroupPermission } from '@/components/dialogs/group-dialog/groupDialogUtils';
 import { useFriendsSidebarRosterState } from '@/components/sidebar/useFriendsSidebarRosterState';
-import type { GroupProfileRecord } from '@/domain/entities/group';
 import {
     ChannelAvatar,
     safeAvatarUrl
@@ -36,23 +37,19 @@ import {
     CHANNEL_OVERLAY_SHADOW_CLASS,
     CHANNEL_THEME_VARS
 } from '@/features/party/shell/channelTheme';
-import { queryKeys } from '@/lib/entityQueryCache';
-import { queryClient } from '@/lib/queryClient';
 import { cn } from '@/lib/utils';
-import groupProfileRepository from '@/repositories/groupProfileRepository';
-import { resolveActingUserId } from '@/services/actingIdentityService';
 import { refreshFriendAndFavoriteSnapshots } from '@/services/backgroundMaintenanceService';
 import { toast } from '@/services/toastService';
-import { isRecord } from '@/shared/utils/record';
-import { DEFAULT_VRCHAT_API_ENDPOINT } from '@/shared/vrchatEndpoint';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { Input } from '@/ui/shadcn/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/shadcn/popover';
 
+import { runGroupChannelAction } from './core';
 import { useGroupChannelInvite } from './groupChannelInvite';
-
-/** 邀请群组需要的权限（与群组对话框里 `canInviteToGroup` 的判定一致）。 */
-const INVITE_PERMISSION = 'group-invites-manage';
+import {
+    groupChannelErrorCodeOf,
+    groupChannelInviteErrorKey
+} from './groupChannelUiUtils';
 
 type FriendRow = {
     userId: string;
@@ -78,62 +75,6 @@ function normalizeId(value: unknown): string {
     return typeof value === 'string' ? value.trim() : '';
 }
 
-/**
- * 从查询缓存里读「我能不能邀请人进这个群」。
- *
- * 只读缓存、不发请求：群组对话框打开过才有条目，没有就返回 null（未知 → 入口照常可用，
- * 由服务器报错兜底）。缓存里我的成员身份对不上当前动作身份（聚焦副号时）同样按未知处理，
- * 免得拿主会话的权限把副号的入口禁掉。
- */
-function readCanInviteToGroup(
-    groupId: string,
-    actingUserId: string
-): boolean | null {
-    if (!groupId) {
-        return null;
-    }
-    const cached = queryClient.getQueryData(
-        queryKeys.group(groupId, true, DEFAULT_VRCHAT_API_ENDPOINT)
-    );
-    if (!isRecord(cached)) {
-        return null;
-    }
-    const profile = cached as GroupProfileRecord;
-    const myMember = isRecord(profile.myMember) ? profile.myMember : null;
-    const memberUserId = normalizeId(myMember?.userId);
-    if (!memberUserId || (actingUserId && memberUserId !== actingUserId)) {
-        return null;
-    }
-    if (normalizeId(profile.ownerId) === memberUserId) {
-        return true;
-    }
-    if (hasGroupPermission(profile, INVITE_PERMISSION)) {
-        return true;
-    }
-    // 角色没随缓存带回来时判不了（直接权限里没有 ≠ 没有权限），按未知处理。
-    const roles = Array.isArray(profile.roles) ? profile.roles : [];
-    return roles.length ? false : null;
-}
-
-/** 缓存条目变化时跟着重算（群组对话框刷新资料后，入口的可用状态要跟着变）。 */
-function useCanInviteToGroup(groupId: string): boolean | null {
-    const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
-    const [, setRevision] = useState(0);
-
-    useEffect(() => {
-        const cache = queryClient.getQueryCache();
-        return cache.subscribe(() => {
-            setRevision((current) => current + 1);
-        });
-    }, []);
-
-    // 只读缓存、算起来很便宜：每次渲染直接算，不 memo（缓存变了由上面的订阅触发重渲染）。
-    return readCanInviteToGroup(
-        groupId,
-        resolveActingUserId() ?? normalizeId(currentUserId)
-    );
-}
-
 export type GroupChannelInviteFriendsPopoverProps = {
     groupId: string;
     /** 触发按钮（会被包一层 `PopoverTrigger`）。 */
@@ -154,7 +95,6 @@ export function GroupChannelInviteFriendsPopover({
     const { t } = useTranslation();
     const roster = useFriendsSidebarRosterState();
     const myUserId = useRuntimeStore((state) => state.auth.currentUserId);
-    const canInvite = useCanInviteToGroup(groupId);
     const inviteByUserId = useGroupChannelInvite(groupId);
 
     const [open, setOpen] = useState(false);
@@ -232,6 +172,18 @@ export function GroupChannelInviteFriendsPopover({
         [t]
     );
 
+    /** 频道邀请失败的原因：三种专门的原因各有一句话，其余走通用错误文案。 */
+    const channelInviteErrorText = useCallback(
+        (error: unknown) =>
+            t(groupChannelInviteErrorKey(groupChannelErrorCodeOf(error))),
+        [t]
+    );
+
+    const markInvited = useCallback((userId: string) => {
+        invitedRef.current.add(userId);
+        setInvitedIds((current) => ({ ...current, [userId]: true }));
+    }, []);
+
     const invite = useCallback(
         async (row: FriendRow) => {
             const { userId } = row;
@@ -245,27 +197,24 @@ export function GroupChannelInviteFriendsPopover({
             setPendingIds((current) => ({ ...current, [userId]: true }));
             setErrorsById((current) => withoutKey(current, userId));
             try {
-                await groupProfileRepository.sendGroupInvite({
-                    groupId,
-                    userId
-                });
-                invitedRef.current.add(userId);
-                setInvitedIds((current) => ({ ...current, [userId]: true }));
-                toast.add({
-                    type: 'success',
-                    title: t('dialog.group.success.group_invite_sent')
-                });
-            } catch (error: unknown) {
+                // 只发「进入频道」的邀请：成功记「已邀请进频道」，失败把原因写到行下面。
+                const outcome = await runGroupChannelAction((controller) =>
+                    controller.inviteToChannel(groupId, userId)
+                );
+                if (outcome?.ok) {
+                    markInvited(userId);
+                    return;
+                }
                 setErrorsById((current) => ({
                     ...current,
-                    [userId]: errorText(error)
+                    [userId]: channelInviteErrorText(outcome?.error ?? null)
                 }));
             } finally {
                 pendingRef.current.delete(userId);
                 setPendingIds((current) => withoutKey(current, userId));
             }
         },
-        [errorText, groupId, t]
+        [channelInviteErrorText, groupId, markInvited]
     );
 
     const refresh = useCallback(async () => {
@@ -288,12 +237,11 @@ export function GroupChannelInviteFriendsPopover({
     }, [errorText]);
 
     const loading = refreshing || roster.loadStatus === 'running';
+    // 入口不做本地权限判断：频道邀请只要求「调用者是频道的有效成员且没被禁言」，由服务器校验，
+    // 失败（`forbidden` / `muted` …）按现有错误文案显示在行下面。
     const triggerElement = cloneElement(trigger, {
-        disabled: trigger.props.disabled || canInvite === false,
-        title:
-            canInvite === false
-                ? t('view.channel_group.invite_no_permission')
-                : trigger.props.title
+        disabled: trigger.props.disabled,
+        title: trigger.props.title
     });
 
     return (
@@ -438,12 +386,12 @@ export function GroupChannelInviteFriendsPopover({
                                                     <>
                                                         <CheckIcon className="size-3" />
                                                         {t(
-                                                            'view.channel_group.invite_invited'
+                                                            'view.channel_group.invite_channel_invited'
                                                         )}
                                                     </>
                                                 ) : pending ? (
                                                     t(
-                                                        'view.channel.shell.inviting'
+                                                        'view.channel.chat.inviting'
                                                     )
                                                 ) : (
                                                     t(

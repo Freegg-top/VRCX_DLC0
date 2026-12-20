@@ -6211,10 +6211,10 @@
             "backup_html_footer": "Создано резервной копией группового канала VRCX_DLC0",
             "settings_menu": "Настройки канала",
             "settings_title": "Настройки канала",
-            "settings_description": "Переименовать канал (не более {max} символов).",
+            "settings_description": "Переименуйте канал (до {max} символов) и выберите, как новые участники вступают в него.",
             "settings_name_label": "Название канала",
             "settings_name_empty": "Введите название канала",
-            "settings_saved": "Название канала обновлено",
+            "settings_saved": "Настройки канала обновлены",
             "mod_mute": "Заглушить",
             "mod_mute_10m": "10 мин",
             "mod_mute_1h": "1 час",
@@ -6233,7 +6233,7 @@
             "cinema_guide": "Сначала откройте канал этой группы",
             "back_to_group": "Назад в канал группы",
             "netease_listen_with_group": "Слушаем вместе с {count} людьми из {name}",
-            "invite_to_group": "Пригласить друзей в группу",
+            "invite_to_group": "Пригласить друзей",
             "invite_search_placeholder": "Поиск друзей по имени или ID",
             "invite_friends_count": "Друзей: {count}",
             "invite_friends_loading": "Загрузка списка друзей…",
@@ -6245,7 +6245,16 @@
             "invite_presence_active": "Активен",
             "invite_presence_offline": "Не в сети",
             "invite_by_user_id": "Пригласить по ID пользователя",
-            "invite_no_permission": "У вас нет прав приглашать людей в эту группу"
+            "settings_verify_label": "Проверять участие в группе перед входом",
+            "settings_verify_on_hint": "Когда включено, новый участник может войти, только если в канале онлайн есть проверенный участник; его приложение подтверждает, что человек состоит в группе. Участники, вошедшие без проверки, будут проверены при следующем входе.",
+            "settings_verify_off_hint": "Когда выключено, любой пользователь VRCX_DLC0 может войти в этот канал напрямую, без проверки и не дожидаясь, пока владелец группы будет онлайн.",
+            "invite_channel_invited": "Приглашён в канал",
+            "invite_target_offline": "Человек сейчас не в сети или отключил «Разрешить друзьям находить меня»",
+            "invite_target_outdated": "Версия VRCX_DLC0 у этого человека слишком старая; попросите его обновиться и повторите попытку",
+            "invite_target_banned": "Этот человек заблокирован в этом канале",
+            "invite_toast": "{name} приглашает вас в канал группы «{title}»",
+            "invite_by_user_id_title": "Пригласить в канал по ID пользователя",
+            "invite_account_changed": "Аккаунт изменился. Начните приглашение заново."
         }
     },
     "dialog": {
@@ -6463,7 +6472,9 @@
                 "profile_views_count_one": "1 раз",
                 "profile_views_first": "Первый просмотр",
                 "profile_views_last": "Последний просмотр {time}",
-                "profile_views_title": "Первый: {first} · Предыдущий: {last}"
+                "profile_views_title": "Первый: {first} · Предыдущий: {last}",
+                "bio_history_show_remaining": "Показать ещё {count}",
+                "bio_history_show_remaining_one": "Показать ещё 1"
             },
             "groups": {
                 "header": "Группы",

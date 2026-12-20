@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-// 群组频道的「邀请好友进群」浮层：在线好友排在离线好友前面、搜索过滤、点一行发群组邀请
-// （进行中 → 已邀请 / 失败原因）、本次会话不重复发、刷新重读名册、空态 / 失败态、
-// 底部「按用户 ID 邀请」走原来的输入框流程，以及没有邀请权限时入口禁用。
+// 群组频道的「邀请好友」浮层：在线好友排在离线好友前面、搜索过滤、点一行直接发
+// 「进入频道」的邀请（邀请中 → 已邀请进频道 / 失败原因）、本次会话不重复发、刷新重读名册、
+// 空态 / 失败态、底部「按用户 ID 邀请」走原来的输入框流程，以及没有邀请权限时入口禁用。
 
 import {
     cleanup,
@@ -26,7 +26,11 @@ const mocks = vi.hoisted(() => ({
             })
     ),
     sendGroupInvite: vi.fn(() => Promise.resolve()),
-    refreshFriendAndFavoriteSnapshots: vi.fn(() => Promise.resolve())
+    refreshFriendAndFavoriteSnapshots: vi.fn(() => Promise.resolve()),
+    inviteToChannel: vi.fn(
+        (): Promise<{ ok: true } | { ok: false; error: unknown }> =>
+            Promise.resolve({ ok: true })
+    )
 }));
 
 vi.mock('@/services/toastService', () => ({ toast: mocks.toast }));
@@ -39,6 +43,18 @@ vi.mock('@/repositories/groupProfileRepository', () => ({
 vi.mock('@/state/modalStore', () => ({
     useModalStore: <T,>(selector: (state: unknown) => T): T =>
         selector({ prompt: mocks.prompt })
+}));
+// 会话层由 `./core` 桥接：浮层只用得到「邀请进入频道」这一个方法。
+vi.mock('./core', () => ({
+    runGroupChannelAction: async (action: (controller: unknown) => unknown) => {
+        try {
+            return await action({
+                inviteToChannel: mocks.inviteToChannel
+            });
+        } catch {
+            return null;
+        }
+    }
 }));
 // jsdom 不会真的加载图片：头像组件换成直接渲染子节点的替身。
 vi.mock('@/ui/shadcn/avatar', () => ({
@@ -107,7 +123,7 @@ function renderPopover(props: { excludeUserIds?: string[] } = {}) {
             excludeUserIds={props.excludeUserIds}
             trigger={
                 <button type="button" data-testid="group-settings-invite">
-                    邀请好友进群
+                    邀请好友
                 </button>
             }
         />
@@ -117,6 +133,16 @@ function renderPopover(props: { excludeUserIds?: string[] } = {}) {
 async function openPopover(user: ReturnType<typeof userEvent.setup>) {
     await user.click(screen.getByTestId('group-settings-invite'));
     return screen.findByTestId('group-invite-popover');
+}
+
+/** 让频道邀请以某个错误码失败。 */
+function failWith(code: string) {
+    mocks.inviteToChannel.mockImplementation(() =>
+        Promise.resolve({
+            ok: false,
+            error: Object.assign(new Error(code), { code })
+        })
+    );
 }
 
 beforeEach(() => {
@@ -130,6 +156,9 @@ beforeEach(() => {
     mocks.prompt.mockImplementation(() =>
         Promise.resolve({ ok: true, reason: 'confirm', value: 'usr_stranger' })
     );
+    mocks.inviteToChannel.mockImplementation(() =>
+        Promise.resolve({ ok: true })
+    );
 });
 
 afterEach(() => {
@@ -140,7 +169,7 @@ afterEach(() => {
 });
 
 describe('GroupChannelInviteFriendsPopover 列表', () => {
-    it('在线好友排在离线好友前面；自己在频道里的人不列', async () => {
+    it('在线好友排在离线好友前面；自己和已经在频道里的人不列', async () => {
         const user = userEvent.setup();
         seedRoster();
         renderPopover({ excludeUserIds: [ACTIVE_ID] });
@@ -157,6 +186,8 @@ describe('GroupChannelInviteFriendsPopover 列表', () => {
             within(panel).getByTestId(`group-invite-state-${ONLINE_ID}`)
                 .textContent
         ).toBe('view.channel.shell.invite');
+        // 说明小字已经删掉：只有一种行为，不需要解释。
+        expect(within(panel).queryByTestId('group-invite-hint')).toBeNull();
     });
 
     it('搜索：按显示名 / 用户 ID 过滤；没有匹配时给提示', async () => {
@@ -212,7 +243,7 @@ describe('GroupChannelInviteFriendsPopover 列表', () => {
 });
 
 describe('GroupChannelInviteFriendsPopover 邀请', () => {
-    it('点一行：发一次群组邀请 → 行上变「已邀请」，再点不重复发', async () => {
+    it('点一行：直接发「进入频道」的邀请 → 行上变「已邀请进频道」，再点不重复发', async () => {
         const user = userEvent.setup();
         seedRoster();
         renderPopover();
@@ -223,73 +254,96 @@ describe('GroupChannelInviteFriendsPopover 邀请', () => {
         );
 
         await waitFor(() => {
-            expect(mocks.sendGroupInvite).toHaveBeenCalledWith({
-                groupId: GROUP_ID,
-                userId: ONLINE_ID
-            });
+            expect(mocks.inviteToChannel).toHaveBeenCalledWith(
+                GROUP_ID,
+                ONLINE_ID
+            );
         });
-        expect(mocks.sendGroupInvite).toHaveBeenCalledTimes(1);
+        expect(mocks.inviteToChannel).toHaveBeenCalledTimes(1);
+        // 不再发 VRChat 入群邀请。
+        expect(mocks.sendGroupInvite).not.toHaveBeenCalled();
         await waitFor(() => {
             expect(
                 within(panel).getByTestId(`group-invite-state-${ONLINE_ID}`)
                     .textContent
-            ).toBe('view.channel_group.invite_invited');
+            ).toBe('view.channel_group.invite_channel_invited');
         });
-        expect(mocks.toast.add).toHaveBeenCalledWith(
-            expect.objectContaining({ type: 'success' })
-        );
 
         const row = within(panel).getByTestId(`group-invite-${ONLINE_ID}`);
         expect((row as HTMLButtonElement).disabled).toBe(true);
         // 已邀请的行再点一次（合成事件绕过 user-event 的禁用检查）也不会重复发。
         fireEvent.click(row);
-        expect(mocks.sendGroupInvite).toHaveBeenCalledTimes(1);
+        expect(mocks.inviteToChannel).toHaveBeenCalledTimes(1);
     });
 
-    it('邀请失败：行下面显示原因，可以重试', async () => {
+    it.each([
+        ['target_offline', 'view.channel_group.invite_target_offline'],
+        ['target_outdated', 'view.channel_group.invite_target_outdated'],
+        ['target_banned', 'view.channel_group.invite_target_banned']
+    ])('%s：行下面给专门的原因，可以重试', async (code, key) => {
         const user = userEvent.setup();
         seedRoster();
-        mocks.sendGroupInvite.mockImplementation(() =>
-            Promise.reject(new Error('对方已关闭群组邀请'))
-        );
+        failWith(code);
         renderPopover();
 
         const panel = await openPopover(user);
         await user.click(
-            within(panel).getByTestId(`group-invite-${OFFLINE_ID}`)
+            within(panel).getByTestId(`group-invite-${ONLINE_ID}`)
         );
 
         await waitFor(() => {
             expect(
-                within(panel).getByTestId(`group-invite-error-${OFFLINE_ID}`)
+                within(panel).getByTestId(`group-invite-error-${ONLINE_ID}`)
                     .textContent
-            ).toBe('对方已关闭群组邀请');
+            ).toBe(key);
         });
+
         // 失败的那一行还能再点一次（这次成功）。
-        mocks.sendGroupInvite.mockImplementation(() => Promise.resolve());
+        mocks.inviteToChannel.mockImplementation(() =>
+            Promise.resolve({ ok: true })
+        );
         await user.click(
-            within(panel).getByTestId(`group-invite-${OFFLINE_ID}`)
+            within(panel).getByTestId(`group-invite-${ONLINE_ID}`)
         );
         await waitFor(() => {
             expect(
-                within(panel).getByTestId(`group-invite-state-${OFFLINE_ID}`)
+                within(panel).getByTestId(`group-invite-state-${ONLINE_ID}`)
                     .textContent
-            ).toBe('view.channel_group.invite_invited');
+            ).toBe('view.channel_group.invite_channel_invited');
         });
         expect(
-            within(panel).queryByTestId(`group-invite-error-${OFFLINE_ID}`)
+            within(panel).queryByTestId(`group-invite-error-${ONLINE_ID}`)
         ).toBeNull();
-        expect(mocks.sendGroupInvite).toHaveBeenCalledTimes(2);
+        expect(mocks.inviteToChannel).toHaveBeenCalledTimes(2);
     });
 
-    it('邀请进行中：行上显示「进行中」并且点不动', async () => {
+    it('其它失败原因（rate_limited）：走通用错误文案', async () => {
+        const user = userEvent.setup();
+        seedRoster();
+        failWith('rate_limited');
+        renderPopover();
+
+        const panel = await openPopover(user);
+        await user.click(
+            within(panel).getByTestId(`group-invite-${ONLINE_ID}`)
+        );
+
+        await waitFor(() => {
+            expect(
+                within(panel).getByTestId(`group-invite-error-${ONLINE_ID}`)
+                    .textContent
+            ).toBe('view.channel_group.errors.rate_limited');
+        });
+    });
+
+    it('邀请中：行上显示「邀请中…」并且点不动', async () => {
         const user = userEvent.setup();
         seedRoster();
         let release = (): void => {};
-        mocks.sendGroupInvite.mockImplementation(
+        mocks.inviteToChannel.mockImplementation(
             () =>
-                new Promise<void>((resolve) => {
-                    release = () => resolve();
+                new Promise<{ ok: true }>((resolve) => {
+                    release = () => resolve({ ok: true });
                 })
         );
         renderPopover();
@@ -301,7 +355,7 @@ describe('GroupChannelInviteFriendsPopover 邀请', () => {
         expect(
             within(panel).getByTestId(`group-invite-state-${ONLINE_ID}`)
                 .textContent
-        ).toBe('view.channel.shell.inviting');
+        ).toBe('view.channel.chat.inviting');
         expect(
             (
                 within(panel).getByTestId(
@@ -309,13 +363,16 @@ describe('GroupChannelInviteFriendsPopover 邀请', () => {
                 ) as HTMLButtonElement
             ).disabled
         ).toBe(true);
+        // 邀请期间再点一次（合成事件绕过禁用）也不会再发一次。
+        fireEvent.click(within(panel).getByTestId(`group-invite-${ONLINE_ID}`));
+        expect(mocks.inviteToChannel).toHaveBeenCalledTimes(1);
 
         release();
         await waitFor(() => {
             expect(
                 within(panel).getByTestId(`group-invite-state-${ONLINE_ID}`)
                     .textContent
-            ).toBe('view.channel_group.invite_invited');
+            ).toBe('view.channel_group.invite_channel_invited');
         });
     });
 });
@@ -356,7 +413,7 @@ describe('GroupChannelInviteFriendsPopover 刷新 / 其他入口', () => {
         );
     });
 
-    it('底部「按用户 ID 邀请」：走原来的输入框流程', async () => {
+    it('底部「按用户 ID 邀请」：走输入框流程，同样发「进入频道」的邀请', async () => {
         const user = userEvent.setup();
         seedRoster();
         renderPopover();
@@ -368,14 +425,16 @@ describe('GroupChannelInviteFriendsPopover 刷新 / 其他入口', () => {
             expect(mocks.prompt).toHaveBeenCalled();
         });
         await waitFor(() => {
-            expect(mocks.sendGroupInvite).toHaveBeenCalledWith({
-                groupId: GROUP_ID,
-                userId: 'usr_stranger'
-            });
+            expect(mocks.inviteToChannel).toHaveBeenCalledWith(
+                GROUP_ID,
+                'usr_stranger'
+            );
         });
+        expect(mocks.sendGroupInvite).not.toHaveBeenCalled();
     });
 
-    it('群资料说我没有邀请权限：入口禁用并说明原因', () => {
+    it('入口不做本地权限判断：群资料里没有 VRChat 群邀请权限也照常可用', async () => {
+        const user = userEvent.setup();
         seedRoster();
         queryClient.setQueryData(
             queryKeys.group(GROUP_ID, true, DEFAULT_VRCHAT_API_ENDPOINT),
@@ -395,40 +454,8 @@ describe('GroupChannelInviteFriendsPopover 刷新 / 其他入口', () => {
         const trigger = screen.getByTestId(
             'group-settings-invite'
         ) as HTMLButtonElement;
-        expect(trigger.disabled).toBe(true);
-        expect(trigger.title).toBe('view.channel_group.invite_no_permission');
-
-        fireEvent.click(trigger);
-        expect(screen.queryByTestId('group-invite-popover')).toBeNull();
-    });
-
-    it('群主 / 有邀请权限：入口照常可用', async () => {
-        const user = userEvent.setup();
-        seedRoster();
-        queryClient.setQueryData(
-            queryKeys.group(GROUP_ID, true, DEFAULT_VRCHAT_API_ENDPOINT),
-            {
-                id: GROUP_ID,
-                ownerId: 'usr_owner',
-                roles: [
-                    {
-                        id: 'grol_member',
-                        permissions: ['group-invites-manage']
-                    }
-                ],
-                myMember: {
-                    userId: MY_USER_ID,
-                    roleIds: ['grol_member'],
-                    permissions: []
-                }
-            }
-        );
-        renderPopover();
-
-        const trigger = screen.getByTestId(
-            'group-settings-invite'
-        ) as HTMLButtonElement;
         expect(trigger.disabled).toBe(false);
+        expect(trigger.title).toBe('');
         await openPopover(user);
     });
 });

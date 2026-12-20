@@ -11,6 +11,8 @@
 //
 // 核实人处理全程对用户无感：只记 `console.debug`，不弹提示、不抛异常。
 
+import type { MouseEvent } from 'react';
+
 import { commands } from '@/platform/tauri/bindings';
 import { unwrapVrchatGroupResponse } from '@/repositories/group-profile/shared';
 import { isVrchatRequestError } from '@/repositories/vrchatRequest';
@@ -48,6 +50,7 @@ import type {
     ListenPlayerLike,
     StageQueueItem
 } from '../channel/stageSyncPorts';
+import { channelNavigate } from '../shell/navigation';
 import {
     groupChannelApi,
     groupChannelApiErrorCode,
@@ -76,6 +79,8 @@ import {
     GROUP_CHANNEL_MAX_TITLE_CHARS,
     GROUP_CHANNEL_REPORT_INTERVAL_MS,
     GROUP_CHANNEL_STAGE_TICK_INTERVAL_MS,
+    buildGroupChannelRoute,
+    isGroupChannelInviteInboxItem,
     isGroupChannelStageEvent,
     isGroupVerifyInboxItem,
     normalizeGroupStageKind,
@@ -86,6 +91,7 @@ import {
     type GroupChannelErrorCode,
     type GroupChannelEvent,
     type GroupChannelIdentity,
+    type GroupChannelInviteInboxItem,
     type GroupChannelListItem,
     type GroupChannelMessage,
     type GroupChannelProfile,
@@ -130,11 +136,33 @@ export const GROUP_CHANNEL_VERIFY_TIMEOUT_MS = 20_000;
 /** 已处理过的核实请求最多记多少条（超出按过期时间清理）。 */
 const VERIFY_MEMORY_LIMIT = 200;
 
+/**
+ * 已经提示过的「邀请进入频道」最多记多少条。
+ *
+ * 与服务器同时存活的邀请上限对齐（约定 §9：默认 5000 条）。超过这个数只记日志，
+ * **不淘汰仍未过期的记录** —— 挤掉一条仍在有效期内的去重记录，下一轮收件箱批次就会
+ * 把同一条邀请再弹一遍。
+ */
+const SHOWN_INVITE_LIMIT = 5000;
+
 export type GroupChannelClock = {
     now(): number;
     setTimeout(handler: () => void, ms: number): unknown;
     clearTimeout(handle: unknown): void;
     isHidden(): boolean;
+};
+
+/** 提示条上的按钮（与频道控制器的写法一致）。 */
+export type GroupChannelToastAction = {
+    label: string;
+    onClick: () => void;
+};
+
+/** 控制器对外发出的一条提示（缺省用全局 toast）。 */
+export type GroupChannelNotifyPayload = {
+    type: 'info' | 'error' | 'success';
+    title: string;
+    actions?: GroupChannelToastAction[];
 };
 
 /** VRChat 群组相关的三个命令（测试里换成假实现）。 */
@@ -236,6 +264,16 @@ export type GroupChannelControllerDeps = {
     translate?: (key: string, values?: Record<string, unknown>) => string;
     /** 一起听引擎的提示（缺省用全局 toast）。 */
     toast?: (key: string, values?: Record<string, unknown>) => void;
+    /**
+     * 控制器主动发出的一条提示（缺省用全局 toast）。
+     * 收件箱里的「邀请进入频道」用它弹标题 + 「加入频道」按钮。
+     */
+    notify?: (payload: GroupChannelNotifyPayload) => void;
+    /**
+     * 点「加入频道」时的路由跳转：路径 + 路由状态（缺省走 `ChannelHost` 登记的跳转函数，
+     * 与频道控制器 `go()` 同一套机制）。
+     */
+    navigateTo?: (path: string, state?: unknown) => void;
 };
 
 type GroupChannelToken = {
@@ -445,6 +483,8 @@ export function createGroupChannelController(
     const delays = new Set<DelayEntry>();
     /** 已处理过的核实请求 id → 过期时刻（毫秒）。 */
     const handledVerifyRequests = new Map<string, number>();
+    /** 已经提示过的「邀请进入频道」id → 过期时刻（毫秒）。 */
+    const shownInvites = new Map<string, number>();
     /**
      * 已经为哪些群补报过自己的昵称 / 头像（`open()` 里发现成员资料没有昵称时 join 一次）。
      * 每次打开最多补一次，同一个会话里也不会反复补 —— 不会变成 join 风暴。
@@ -471,6 +511,16 @@ export function createGroupChannelController(
 
     function identityUserId(): string | null {
         return deps.getIdentity()?.userId ?? null;
+    }
+
+    /** 控制器自己发提示时用的翻译（缺省用 i18n）。 */
+    function translateText(
+        key: string,
+        values?: Record<string, unknown>
+    ): string {
+        return deps.translate
+            ? deps.translate(key, values)
+            : String(i18n.t(key, values));
     }
 
     /**
@@ -2095,15 +2145,107 @@ export function createGroupChannelController(
         }
     }
 
+    // ───────────────────────── 邀请进入频道（收件箱里的 group_channel_invite） ─────────────────────────
+
+    /** 清掉已过期的去重记录；超过上限只记日志，不淘汰仍未过期的记录。 */
+    function pruneShownInvites(now: number): void {
+        for (const [id, expiresAtMs] of shownInvites) {
+            if (expiresAtMs <= now) {
+                shownInvites.delete(id);
+            }
+        }
+        if (shownInvites.size > SHOWN_INVITE_LIMIT) {
+            console.debug(
+                '[group-channel] shown invite ids over the limit:',
+                shownInvites.size
+            );
+        }
+    }
+
+    function rememberInvite(inviteId: string, expiresAtMs: number): void {
+        shownInvites.set(inviteId, expiresAtMs);
+    }
+
+    /**
+     * 这一条「邀请进入频道」现在要不要提示。
+     *
+     * 过期 / 已经提示过 / 不是发给我的 / 没有当前身份 → 不提示（收件箱会一直带着没过期
+     * 的邀请，所以必须按 id 去重，否则每次长轮询都会再弹一次）。
+     */
+    function shouldShowInviteItem(item: GroupChannelInviteInboxItem): boolean {
+        if (disposed) {
+            return false;
+        }
+        const selfUserId = identityUserId();
+        if (!selfUserId) {
+            return false;
+        }
+        const inviteId = textOf(item.id);
+        const groupId = textOf(item.group_id);
+        if (!inviteId || !groupId) {
+            return false;
+        }
+        if (textOf(item.to_user_id) !== selfUserId) {
+            return false;
+        }
+        const now = clock.now();
+        const expiresAtMs = Number(item.expires_at) * 1000;
+        if (Number.isFinite(expiresAtMs) && expiresAtMs <= now) {
+            return false;
+        }
+        return !shownInvites.has(inviteId);
+    }
+
+    /** 弹一条「某某邀请你加入频道」+「加入频道」按钮；点按钮带路由状态跳到那个频道。 */
+    function showInviteItem(item: GroupChannelInviteInboxItem): void {
+        const inviteId = textOf(item.id);
+        const groupId = textOf(item.group_id);
+        const expiresAtMs = Number(item.expires_at) * 1000;
+        rememberInvite(
+            inviteId,
+            Number.isFinite(expiresAtMs)
+                ? expiresAtMs
+                : clock.now() + 10 * 60_000
+        );
+        const name =
+            textOf(item.from_display_name) || textOf(item.from_user_id);
+        const notify = deps.notify ?? defaultNotify;
+        const navigateTo = deps.navigateTo ?? channelNavigate;
+        notify({
+            type: 'info',
+            title: translateText('view.channel_group.invite_toast', {
+                name,
+                title: textOf(item.channel_title)
+            }),
+            actions: [
+                {
+                    label: translateText('view.channel_group.state.join'),
+                    onClick: () => {
+                        navigateTo(buildGroupChannelRoute(groupId), {
+                            groupChannelInvite: true
+                        });
+                    }
+                }
+            ]
+        });
+    }
+
     function handleInboxItems(items: readonly unknown[]): void {
+        // 每批收件箱处理前先清掉已过期的去重记录。
+        pruneShownInvites(clock.now());
         for (const item of items) {
-            if (!isGroupVerifyInboxItem(item)) {
+            if (isGroupVerifyInboxItem(item)) {
+                if (shouldHandleVerifyItem(item)) {
+                    void handleVerifyItem(item);
+                }
                 continue;
             }
-            if (!shouldHandleVerifyItem(item)) {
+            if (!isGroupChannelInviteInboxItem(item)) {
                 continue;
             }
-            void handleVerifyItem(item);
+            if (shouldShowInviteItem(item)) {
+                showInviteItem(item);
+            }
         }
     }
 
@@ -2161,6 +2303,7 @@ export function createGroupChannelController(
             unsubscribeInboxIfNeeded();
             unsubscribeChannelStageIfNeeded();
             handledVerifyRequests.clear();
+            shownInvites.clear();
             selfProfileRefreshAttempted.clear();
             store.getState().resetSession();
         },
@@ -2174,6 +2317,8 @@ export function createGroupChannelController(
             joinToken += 1;
             teardownSession();
             handledVerifyRequests.clear();
+            // 换账号后收件箱是另一个人的：邀请去重记录也要清掉，新账号的邀请重新提示。
+            shownInvites.clear();
             selfProfileRefreshAttempted.clear();
             store.getState().resetSession();
         },
@@ -2265,6 +2410,39 @@ export function createGroupChannelController(
                         );
                 }
                 return {};
+            }
+        },
+
+        /**
+         * 邀请对方进入频道（约定 §9）。不需要当前正开着这个频道的会话。
+         * 失败不抛异常：把错误码交给界面翻译成一句话。
+         */
+        async inviteToChannel(
+            groupId: string,
+            userId: string
+        ): Promise<{ ok: true } | { ok: false; error: GroupChannelApiError }> {
+            const id = textOf(groupId);
+            const target = textOf(userId);
+            const notReady = disposed ? unavailableCode() : notReadyCode();
+            if (notReady) {
+                return { ok: false, error: actionError(notReady) };
+            }
+            if (!id || !target) {
+                return { ok: false, error: actionError('not_found') };
+            }
+            const token = operationToken();
+            try {
+                const credential = await operationCredential(token);
+                if (!credential) {
+                    return {
+                        ok: false,
+                        error: actionError(unavailableCode())
+                    };
+                }
+                await api.inviteToChannel(id, target, credential);
+                return { ok: true };
+            } catch (error) {
+                return { ok: false, error: toActionError(error) };
             }
         },
 
@@ -2990,6 +3168,9 @@ export function createGroupChannelController(
             if (input?.vipSongPolicy !== undefined) {
                 body.vipSongPolicy = input.vipSongPolicy;
             }
+            if (input?.verifyRequired !== undefined) {
+                body.verifyRequired = Boolean(input.verifyRequired);
+            }
             await enqueueSend(token, async () => {
                 const response = await withReverify(
                     current.groupId,
@@ -3010,7 +3191,16 @@ export function createGroupChannelController(
                     return;
                 }
                 if (response?.channel) {
-                    store.getState().applyChannelInfo(response.channel);
+                    // 服务器回的频道里还没带这个字段时按刚提交的值记，免得界面上的开关弹回去。
+                    const channel =
+                        body.verifyRequired !== undefined &&
+                        response.channel.verifyRequired === undefined
+                            ? {
+                                  ...response.channel,
+                                  verifyRequired: body.verifyRequired
+                              }
+                            : response.channel;
+                    store.getState().applyChannelInfo(channel);
                 }
             });
         },
@@ -3423,6 +3613,30 @@ const defaultClock: GroupChannelClock = {
     clearTimeout: (handle) =>
         clearTimeout(handle as ReturnType<typeof setTimeout>),
     isHidden: () => typeof document !== 'undefined' && document.hidden === true
+};
+
+/** 缺省提示：全局 toast（带按钮的写法与频道控制器一致）。 */
+const defaultNotify = (payload: GroupChannelNotifyPayload): void => {
+    const action = payload.actions?.[0];
+    let toastId: string | null = null;
+    toastId = toast.add({
+        type: payload.type,
+        title: payload.title,
+        ...(action
+            ? {
+                  actionProps: {
+                      children: action.label,
+                      onClick: (event: MouseEvent<HTMLButtonElement>) => {
+                          event.preventDefault();
+                          action.onClick();
+                          if (toastId) {
+                              toast.close(toastId);
+                          }
+                      }
+                  }
+              }
+            : {})
+    });
 };
 
 const defaultVrchat: GroupChannelVrchatCommands = {

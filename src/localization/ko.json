@@ -6100,10 +6100,10 @@
             "backup_html_footer": "VRCX_DLC0 그룹 채널 백업으로 생성됨",
             "settings_menu": "채널 설정",
             "settings_title": "채널 설정",
-            "settings_description": "채널 이름을 바꿉니다(최대 {max}자).",
+            "settings_description": "채널 이름 변경(최대 {max}자)과 새 멤버의 참여 방식을 설정합니다.",
             "settings_name_label": "채널 이름",
             "settings_name_empty": "채널 이름을 입력하세요",
-            "settings_saved": "채널 이름을 업데이트했습니다",
+            "settings_saved": "채널 설정이 업데이트되었습니다",
             "mod_mute": "채팅 금지",
             "mod_mute_10m": "10분",
             "mod_mute_1h": "1시간",
@@ -6122,7 +6122,7 @@
             "cinema_guide": "먼저 이 그룹의 채널에 들어가세요",
             "back_to_group": "그룹 채널로 돌아가기",
             "netease_listen_with_group": "{name}의 {count}명과 함께 듣는 중",
-            "invite_to_group": "친구를 그룹에 초대",
+            "invite_to_group": "친구 초대",
             "invite_search_placeholder": "이름 또는 ID로 친구 검색",
             "invite_friends_count": "친구 {count}명",
             "invite_friends_loading": "친구 목록을 불러오는 중…",
@@ -6134,7 +6134,16 @@
             "invite_presence_active": "활동 중",
             "invite_presence_offline": "오프라인",
             "invite_by_user_id": "사용자 ID로 초대",
-            "invite_no_permission": "이 그룹에 사람을 초대할 권한이 없습니다"
+            "settings_verify_label": "참여 전에 그룹 멤버인지 확인",
+            "settings_verify_on_hint": "켜면 새 멤버가 처음 들어올 때 채널에 확인된 멤버가 온라인 상태여야 하고, 그 멤버의 앱이 상대가 그룹 멤버인지 확인합니다. 확인 없이 들어온 멤버는 다음에 들어올 때 확인을 받게 됩니다.",
+            "settings_verify_off_hint": "끄면 VRCX_DLC0을 사용하는 누구나 확인 없이 이 채널에 바로 참여할 수 있으며, 소유자가 온라인일 필요도 없습니다.",
+            "invite_channel_invited": "채널에 초대함",
+            "invite_target_offline": "상대가 지금 오프라인이거나 \"친구 찾기 허용\"이 꺼져 있습니다",
+            "invite_target_outdated": "상대의 VRCX_DLC0 버전이 너무 오래되었습니다. 업데이트한 뒤 다시 시도하세요",
+            "invite_target_banned": "상대는 이 채널에서 차단되어 있습니다",
+            "invite_toast": "{name}님이 그룹 채널 “{title}”에 초대했습니다",
+            "invite_by_user_id_title": "사용자 ID로 채널에 초대",
+            "invite_account_changed": "계정이 전환되었습니다. 초대를 다시 시작하세요"
         }
     },
     "dialog": {
@@ -6352,7 +6361,9 @@
                 "profile_views_count_one": "1회",
                 "profile_views_first": "첫 조회",
                 "profile_views_last": "마지막 {time}",
-                "profile_views_title": "처음: {first} · 이전: {last}"
+                "profile_views_title": "처음: {first} · 이전: {last}",
+                "bio_history_show_remaining": "나머지 {count}개 보기",
+                "bio_history_show_remaining_one": "나머지 1개 보기"
             },
             "groups": {
                 "header": "그룹",

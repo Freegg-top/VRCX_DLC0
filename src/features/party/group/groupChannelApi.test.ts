@@ -489,6 +489,30 @@ describe('groupChannelApi 管理操作、导出与核实', () => {
             roleIds: ['role_1']
         });
     });
+
+    it('改设置：verifyRequired 原样进 /{groupId}/settings 的请求体', async () => {
+        const h = createHarness(() => ({
+            status: 200,
+            data: '{"channel":{"groupId":"grp_1","verifyRequired":true}}'
+        }));
+
+        await h.api.updateChannel(
+            'grp_1',
+            { title: '新名字', verifyRequired: true },
+            'p_1'
+        );
+        expect(last(h.requests).url).toBe(
+            'https://dlcx.example.com/v1/party/group-channels/grp_1/settings'
+        );
+        expect(last(h.requests).method).toBe('POST');
+        expect(bodyOf(last(h.requests))).toEqual({
+            title: '新名字',
+            verifyRequired: true
+        });
+
+        await h.api.updateChannel('grp_1', { verifyRequired: false }, 'p_1');
+        expect(bodyOf(last(h.requests))).toEqual({ verifyRequired: false });
+    });
 });
 
 describe('groupChannelApi 活动接口（约定 §7）', () => {
@@ -652,6 +676,53 @@ describe('groupChannelApi 活动接口（约定 §7）', () => {
                 })
                 .catch((e: unknown) => e);
             expect(groupChannelApiErrorKind(reportError)).toBe(kind);
+        }
+    });
+});
+
+describe('groupChannelApi 邀请进入频道（约定 §9）', () => {
+    it('inviteToChannel：POST /{groupId}/invites，请求体只有 userId，带 party_token', async () => {
+        const h = createHarness(() => ({
+            status: 200,
+            data: JSON.stringify({ invite: { id: 'gci_1', groupId: 'grp_1' } })
+        }));
+
+        const result = await h.api.inviteToChannel(
+            'grp_1',
+            'usr_target',
+            'p_token'
+        );
+
+        const request = last(h.requests);
+        expect(request.method).toBe('POST');
+        expect(request.url).toBe(
+            'https://dlcx.example.com/v1/party/group-channels/grp_1/invites'
+        );
+        expect(request.headers.Authorization).toBe('Bearer p_token');
+        expect(bodyOf(request)).toEqual({ userId: 'usr_target' });
+        expect(result.invite.id).toBe('gci_1');
+    });
+
+    it('target_offline / target_outdated / target_banned 映射成约定的错误码', async () => {
+        const cases: Array<[number, string, string]> = [
+            [404, 'target_offline', 'target_offline'],
+            [409, 'target_outdated', 'target_outdated'],
+            [409, 'target_banned', 'target_banned'],
+            [404, 'not_found', 'not_found'],
+            [403, 'forbidden', 'forbidden'],
+            [403, 'muted', 'muted'],
+            [400, 'bad_request', 'unknown'],
+            [429, 'rate_limited', 'rate_limited'],
+            [503, 'busy', 'busy']
+        ];
+        for (const [status, detail, kind] of cases) {
+            const h = createHarness(() => ({
+                status,
+                data: JSON.stringify({ detail })
+            }));
+            await expect(
+                h.api.inviteToChannel('grp_1', 'usr_target', 'p_token')
+            ).rejects.toMatchObject({ kind, code: kind, detail });
         }
     });
 });

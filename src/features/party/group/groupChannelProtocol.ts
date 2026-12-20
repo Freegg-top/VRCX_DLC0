@@ -43,6 +43,11 @@ export type GroupChannelInfo = {
     createdAtMs: number;
     hostOnlyControls: boolean;
     vipSongPolicy: 'skip' | 'trial';
+    /**
+     * 「加入频道前核实群成员身份」。关闭（默认）时新成员可以直接加入；打开后新成员第一次
+     * 进入需要频道里有已核实的成员在线来核实。旧服务器不返回这个字段，所以是可选的。
+     */
+    verifyRequired?: boolean;
     pinned: number[]; // 置顶消息的 seq，最多 5 个，新的在前
     memberCount: number; // 已核实的成员总数
     lastSeq: number; // 最新消息 seq（0 = 还没有消息）
@@ -286,6 +291,41 @@ export type GroupVerifyInboxItem = {
 };
 
 // ---------------------------------------------------------------------------
+// 邀请进入频道（约定 §9）
+// ---------------------------------------------------------------------------
+
+/** `POST /{groupId}/invites` 发出去的那条邀请（线上形状，camelCase）。 */
+export type GroupChannelInvite = {
+    id: string; // "gci_" + 16 位十六进制
+    groupId: string;
+    groupName: string;
+    groupIconUrl: string | null;
+    channelTitle: string;
+    fromUserId: string;
+    fromDisplayName: string;
+    fromAvatarUrl: string | null;
+    toUserId: string;
+    createdAtMs: number;
+    expiresAtMs: number;
+};
+
+/** 「邀请进入频道」下发到收件箱的条目（约定 §9；收件箱保持 snake_case）。 */
+export type GroupChannelInviteInboxItem = {
+    id: string;
+    kind: 'group_channel_invite';
+    group_id: string;
+    group_name: string;
+    group_icon_url: string | null;
+    channel_title: string;
+    from_user_id: string;
+    from_display_name: string;
+    from_avatar_url: string | null;
+    to_user_id: string;
+    created_at: number; // 秒（和频道邀请条目一致）
+    expires_at: number; // 秒；默认 300 秒后过期
+};
+
+// ---------------------------------------------------------------------------
 // 错误码
 // ---------------------------------------------------------------------------
 
@@ -297,6 +337,8 @@ export type GroupVerifyInboxItem = {
  * `not_a_member` / `banned` / `muted` / `reverify_required`）
  * + 活动相关的两个（`host_only` = 开了「仅房主可控制」而我不是群主 / 管理员；
  * `not_in_stage` = 我不在这个活动里）
+ * + 邀请进入频道的三个（约定 §9：`target_offline` = 对方没有在线的频道登记 /
+ * `target_outdated` = 对方客户端协议太旧 / `target_banned` = 对方已被这个频道封禁）
  * + 只在客户端用的 `creator_not_owner` / `presence_disabled`（拿不到频道的
  * `party_token`：一张卡密可能绑定多个 VRChat 账号，服务器分不出是哪个账号，所以必须带
  * `party_token`；「允许好友找到我」没打开时就是这个错）
@@ -322,6 +364,9 @@ export type GroupChannelErrorCode =
     | 'banned'
     | 'muted'
     | 'reverify_required'
+    | 'target_offline'
+    | 'target_outdated'
+    | 'target_banned'
     | 'creator_not_owner'
     | 'presence_disabled'
     | 'export_truncated';
@@ -448,4 +493,15 @@ export function isGroupVerifyInboxItem(
     }
     const item = value as Partial<GroupVerifyInboxItem>;
     return item.kind === 'group_verify';
+}
+
+/** 收件箱条目里「邀请进入频道」的那一种（约定 §9）。 */
+export function isGroupChannelInviteInboxItem(
+    value: unknown
+): value is GroupChannelInviteInboxItem {
+    if (value === null || typeof value !== 'object') {
+        return false;
+    }
+    const item = value as Partial<GroupChannelInviteInboxItem>;
+    return item.kind === 'group_channel_invite';
 }

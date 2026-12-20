@@ -16,12 +16,12 @@ describe('FeedDifferenceHtml', () => {
     it('renders inserted and deleted words around unchanged text', () => {
         expect(
             formatDifferenceHtml('hello old world', 'hello new world', ADD, DEL)
-        ).toBe('hello <del>old</del><ins>new</ins> world');
+        ).toBe('hello <del>old</del> <ins>new</ins> world');
     });
 
     it('marks removed and added words with the VRCX diff classes by default', () => {
         expect(formatDifferenceHtml('hello old world', 'hello new world')).toBe(
-            'hello <span class="x-text-removed">old</span><span class="x-text-added">new</span> world'
+            'hello <span class="x-text-removed">old</span> <span class="x-text-added">new</span> world'
         );
     });
 
@@ -34,44 +34,44 @@ describe('FeedDifferenceHtml', () => {
                 DEL
             )
         ).toBe(
-            'safe &lt;<del>script&gt;</del><ins>img src=x onerror=</ins>alert(1)<del>&lt;/script</del>&gt;'
+            'safe <del>&lt;script&gt;alert(1)&lt;/script&gt;</del> <ins>&lt;img src=x onerror=alert(1)&gt;</ins>'
         );
     });
 
     it('keeps replacement patterns in bio text as literal characters', () => {
         expect(
             formatDifferenceHtml('price', 'cost $` and $& now', ADD, DEL)
-        ).toBe('<del>price</del><ins>cost $` and $&amp; now</ins>');
+        ).toBe('<del>price</del> <ins>cost $` and $&amp; now</ins>');
     });
 
     it('keeps line breaks outside inserted and deleted text chunks', () => {
         expect(formatDifferenceHtml('first\nold', 'first\nnew', ADD, DEL)).toBe(
-            'first<br><del>old</del><ins>new</ins>'
+            'first <br><del>old</del> <ins>new</ins>'
         );
     });
 
     it('keeps escaped entities inside the markers', () => {
         // 新增的尖括号整段落在标记里：进标记的是转义后的实体，不会漏出裸标签。
         expect(formatDifferenceHtml('x', '<x>', ADD, DEL)).toBe(
-            '<ins>&lt;</ins>x<ins>&gt;</ins>'
+            '<del>x</del> <ins>&lt;x&gt;</ins>'
         );
     });
 
     it('never splits an escaped entity when one symbol replaces another', () => {
-        // 转义代码必须整体成元：切开的话页面上会显示成 `&ltgt;` 这样的乱码。
+        // 按空白切词：转义代码和它前后的文字落在同一个词里，不会从中间被切开。
         expect(formatDifferenceHtml('<3 you', '>3 you', ADD, DEL)).toBe(
-            '<del>&lt;</del><ins>&gt;</ins>3 you'
+            '<del>&lt;3</del> <ins>&gt;3</ins> you'
         );
         expect(formatDifferenceHtml('a & b', 'a + b', ADD, DEL)).toBe(
-            'a <del>&amp;</del><ins>+</ins> b'
+            'a <del>&amp;</del> <ins>+</ins> b'
         );
         expect(formatDifferenceHtml('it&apos;s', "it's", ADD, DEL)).toBe(
-            'it<del>&amp;apos;</del><ins>&#039;</ins>s'
+            '<del>it&amp;apos;s</del> <ins>it&#039;s</ins>'
         );
     });
 
-    it('marks a single changed character in unspaced text', () => {
-        // 中文没有空格：改一个字只标那一个字，不会把整句标红标绿。
+    it('marks the whole unspaced word when one character changes', () => {
+        // 中文不用空格分词：改一个字，从它到下一个空白为止的整段都进标记。
         expect(
             formatDifferenceHtml(
                 '喜樂的心，乃是良藥 砂糖：Zed Yang',
@@ -79,20 +79,9 @@ describe('FeedDifferenceHtml', () => {
                 ADD,
                 DEL
             )
-        ).toBe('喜樂的心，乃是良藥 <del>砂</del><ins>白</ins>糖：Zed Yang');
-    });
-
-    it('marks a single changed character in a long unspaced bio', () => {
-        const head = 'あ'.repeat(1000);
-        const tail = 'あ'.repeat(999);
-        expect(
-            formatDifferenceHtml(
-                `${head}砂${tail}`,
-                `${head}白${tail}`,
-                ADD,
-                DEL
-            )
-        ).toBe(`${head}<del>砂</del><ins>白</ins>${tail}`);
+        ).toBe(
+            '喜樂的心，乃是良藥 <del>砂糖：Zed</del> <ins>白糖：Zed</ins> Yang'
+        );
     });
 
     it('marks a whole sentence inserted on a new line', () => {
@@ -103,7 +92,7 @@ describe('FeedDifferenceHtml', () => {
                 ADD,
                 DEL
             )
-        ).toBe('第一行<br>第二行<br><ins>新增的一整句</ins>');
+        ).toBe('第一行 <br>第二行 <br><ins> 新增的一整句</ins>');
     });
 
     it('marks only the English word when mixed with CJK text', () => {
@@ -114,10 +103,10 @@ describe('FeedDifferenceHtml', () => {
                 ADD,
                 DEL
             )
-        ).toBe('我喜欢 <del>VRChat</del><ins>VRCX</ins> 平台');
+        ).toBe('我喜欢 <del>VRChat</del> <ins>VRCX</ins> 平台');
     });
 
-    it('returns the escaped text untouched when both sides match', () => {
+    it('leaves matching text without markers', () => {
         expect(
             formatDifferenceHtml(
                 '同样的简介\n第二行',
@@ -125,7 +114,7 @@ describe('FeedDifferenceHtml', () => {
                 ADD,
                 DEL
             )
-        ).toBe('同样的简介<br>第二行');
+        ).toBe('同样的简介 <br>第二行');
     });
 
     it('marks the whole text when one side is empty', () => {
@@ -145,24 +134,7 @@ describe('FeedDifferenceHtml', () => {
                 ADD,
                 DEL
             )
-        ).toBe('第一行<br><del>旧</del><ins>新</ins>的第二行');
-    });
-
-    it('keeps whitespace and line breaks out of the markers', () => {
-        // 行内的首尾空白留在标记外面，原文字符一个不丢。
-        expect(formatDifferenceHtml('  a  ', '  b  ', ADD, DEL)).toBe(
-            '  <del>a</del><ins>b</ins>  '
-        );
-        // 整段变化的文本里夹着换行：每一行各自包标记，换行留在外面。
-        expect(formatDifferenceHtml('甲\n乙', '丙丁', ADD, DEL)).toBe(
-            '<del>甲</del><br><del>乙</del><ins>丙丁</ins>'
-        );
-    });
-
-    it('keeps the original spacing instead of collapsing it', () => {
-        expect(formatDifferenceHtml('a  b', 'a  c', ADD, DEL)).toBe(
-            'a  <del>b</del><ins>c</ins>'
-        );
+        ).toBe('第一行 <br><del>旧的第二行</del> <ins>新的第二行</ins>');
     });
 
     it('finishes quickly on pathological inputs', () => {

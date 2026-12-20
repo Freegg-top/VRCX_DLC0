@@ -13,7 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
     controller: {
         updateChannel: vi.fn(() => Promise.resolve()),
-        setStage: vi.fn(() => Promise.resolve({ ok: true }))
+        setStage: vi.fn(() => Promise.resolve({ ok: true })),
+        inviteToChannel: vi.fn(() => Promise.resolve({ ok: true as const }))
     },
     toast: { add: vi.fn(), close: vi.fn() },
     prompt: vi.fn(
@@ -360,7 +361,7 @@ describe('GroupChannelSidePanel 设置', () => {
         expect(onOpenBackup).toHaveBeenCalled();
     });
 
-    it('邀请好友进群：左栏入口打开浮层（好友列表），底部「按用户 ID 邀请」走输入框', async () => {
+    it('邀请好友：左栏入口打开浮层（好友列表），底部「按用户 ID 邀请」走输入框', async () => {
         const user = userEvent.setup();
         renderPanel('member');
 
@@ -371,21 +372,23 @@ describe('GroupChannelSidePanel 设置', () => {
         ).toBeTruthy();
         // 没点「按用户 ID 邀请」之前不会弹输入框、也不会发请求。
         expect(mocks.prompt).not.toHaveBeenCalled();
-        expect(mocks.sendGroupInvite).not.toHaveBeenCalled();
+        expect(mocks.controller.inviteToChannel).not.toHaveBeenCalled();
 
         await user.click(within(panel).getByTestId('group-invite-by-user-id'));
         await waitFor(() => {
-            expect(mocks.sendGroupInvite).toHaveBeenCalledWith({
-                groupId: GROUP_ID,
-                userId: 'usr_friend'
-            });
+            expect(mocks.controller.inviteToChannel).toHaveBeenCalledWith(
+                GROUP_ID,
+                'usr_friend'
+            );
         });
+        // 不再发 VRChat 入群邀请。
+        expect(mocks.sendGroupInvite).not.toHaveBeenCalled();
         expect(mocks.toast.add).toHaveBeenCalledWith(
             expect.objectContaining({ type: 'success' })
         );
     });
 
-    it('邀请好友进群：取消输入框就不发请求', async () => {
+    it('邀请好友：取消输入框就不发请求', async () => {
         const user = userEvent.setup();
         mocks.prompt.mockImplementation(() =>
             Promise.resolve({ ok: false, reason: 'cancel' })
@@ -398,6 +401,7 @@ describe('GroupChannelSidePanel 设置', () => {
         await waitFor(() => {
             expect(mocks.prompt).toHaveBeenCalled();
         });
+        expect(mocks.controller.inviteToChannel).not.toHaveBeenCalled();
         expect(mocks.sendGroupInvite).not.toHaveBeenCalled();
     });
 

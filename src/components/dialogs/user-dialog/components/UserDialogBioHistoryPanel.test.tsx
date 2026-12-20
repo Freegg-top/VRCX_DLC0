@@ -27,6 +27,10 @@ const BASELINE_TEXT = 'dialog.user.info.bio_history_baseline';
 const TITLE_TEXT = 'dialog.user.info.bio_history_title';
 const EXPAND_TEXT = 'dialog.user.info.bio_history_expand';
 const COLLAPSE_TEXT = 'dialog.user.info.bio_history_collapse';
+const SHOW_REMAINING_TEXT = 'dialog.user.info.bio_history_show_remaining';
+const SHOW_REMAINING_ONE_TEXT =
+    'dialog.user.info.bio_history_show_remaining_one';
+const TOGGLE_REMAINING_TESTID = 'bio-history-toggle-remaining';
 
 function createRow(
     overrides: Partial<SelfProfileBioHistoryRow> = {}
@@ -55,6 +59,11 @@ function contentOf(entry: Element) {
     const content = entry.querySelector('[data-bio-history-content]');
     if (!content) throw new Error('Missing entry content');
     return content;
+}
+
+/** 点开「查看其余 N 条」：把默认折叠起来的记录也列出来。 */
+async function expandRemaining() {
+    fireEvent.click(await screen.findByTestId(TOGGLE_REMAINING_TESTID));
 }
 
 /** jsdom 没有布局：把渲染尺寸钉成指定值（决定这条有没有被截断）。 */
@@ -116,6 +125,8 @@ describe('UserDialogBioHistoryPanel', () => {
         const { container } = render(
             <UserDialogBioHistoryPanel userId="usr_self" />
         );
+        // 默认只有最新一条：先点开其余记录，再核对顺序与差异。
+        await expandRemaining();
         await screen.findByText(BASELINE_TEXT);
 
         const [latest, , oldest] = entries(container);
@@ -153,11 +164,11 @@ describe('UserDialogBioHistoryPanel', () => {
         );
         await screen.findByRole('list');
 
-        // 符号先还原再比：没动的「hi @」保持原文，只有改掉的词被标记。
+        // 符号先还原再比：没动的「hi」保持原文，只有改掉的词被标记。
         const diff = container.querySelector('li pre');
         expect(diff?.textContent).toContain('hi @');
-        expect(diff?.querySelector('.x-text-removed')?.textContent).toBe('me');
-        expect(diff?.querySelector('.x-text-added')?.textContent).toBe('you');
+        expect(diff?.querySelector('.x-text-removed')?.textContent).toBe('@me');
+        expect(diff?.querySelector('.x-text-added')?.textContent).toBe('@you');
     });
 
     it('labels the first recorded bio without a diff', async () => {
@@ -219,6 +230,7 @@ describe('UserDialogBioHistoryPanel', () => {
             <UserDialogBioHistoryPanel userId="usr_self" />
         );
         await screen.findByRole('list');
+        await expandRemaining();
 
         // 条目一条不少，顺序照旧。
         expect(entryIds(container)).toEqual([
@@ -256,6 +268,7 @@ describe('UserDialogBioHistoryPanel', () => {
             <UserDialogBioHistoryPanel userId="usr_self" />
         );
         await screen.findByRole('list');
+        await expandRemaining();
 
         const [newest, middle, oldest] = entries(container);
         fireEvent.click(
@@ -311,6 +324,7 @@ describe('UserDialogBioHistoryPanel', () => {
             <UserDialogBioHistoryPanel userId="usr_self" />
         );
         await screen.findByRole('list');
+        await expandRemaining();
 
         expect(entries(container)).toHaveLength(3);
         for (const entry of entries(container)) {
@@ -318,6 +332,64 @@ describe('UserDialogBioHistoryPanel', () => {
                 within(entry as HTMLElement).queryByRole('button')
             ).toBeNull();
         }
+    });
+
+    it('shows only the newest entry until the rest are requested', async () => {
+        mocks.getSelfProfileBioHistory.mockResolvedValue(threeRows());
+
+        const { container } = render(
+            <UserDialogBioHistoryPanel userId="usr_self" />
+        );
+        await screen.findByRole('list');
+
+        // 默认只列最新一条（数据按时间倒序，第一条即最新）。
+        expect(entryIds(container)).toEqual(['2026-12-15T10:00:00Z']);
+        const toggle = screen.getByTestId(TOGGLE_REMAINING_TESTID);
+        expect(toggle.textContent).toBe(SHOW_REMAINING_TEXT);
+        expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+        // 点一下：全部记录列出来，按钮换成「收起」。
+        fireEvent.click(toggle);
+        expect(entryIds(container)).toEqual([
+            '2026-12-15T10:00:00Z',
+            '2026-12-10T10:00:00Z',
+            '2026-12-01T10:00:00Z'
+        ]);
+        const expandedToggle = screen.getByTestId(TOGGLE_REMAINING_TESTID);
+        expect(expandedToggle.textContent).toBe(COLLAPSE_TEXT);
+        expect(expandedToggle.getAttribute('aria-expanded')).toBe('true');
+
+        // 再点一下：收回最新一条。
+        fireEvent.click(expandedToggle);
+        expect(entryIds(container)).toEqual(['2026-12-15T10:00:00Z']);
+        expect(screen.getByTestId(TOGGLE_REMAINING_TESTID).textContent).toBe(
+            SHOW_REMAINING_TEXT
+        );
+    });
+
+    it('uses the singular key when one entry is left', async () => {
+        mocks.getSelfProfileBioHistory.mockResolvedValue(
+            threeRows().slice(0, 2)
+        );
+
+        render(<UserDialogBioHistoryPanel userId="usr_self" />);
+        await screen.findByRole('list');
+
+        expect(screen.getByTestId(TOGGLE_REMAINING_TESTID).textContent).toBe(
+            SHOW_REMAINING_ONE_TEXT
+        );
+    });
+
+    it('has no remaining toggle when there is a single entry', async () => {
+        mocks.getSelfProfileBioHistory.mockResolvedValue([createRow()]);
+
+        const { container } = render(
+            <UserDialogBioHistoryPanel userId="usr_self" />
+        );
+        await screen.findByRole('list');
+
+        expect(entries(container)).toHaveLength(1);
+        expect(screen.queryByTestId(TOGGLE_REMAINING_TESTID)).toBeNull();
     });
 
     it('expands the located entry on its own', async () => {
@@ -333,7 +405,13 @@ describe('UserDialogBioHistoryPanel', () => {
         const { container } = render(
             <UserDialogBioHistoryPanel highlightRowId={1} userId="usr_self" />
         );
-        await screen.findByRole('list');
+        // 定位到的那条不是最新一条：其余记录自动展开（没有点过任何按钮），等它出现。
+        await screen.findByText(BASELINE_TEXT);
+
+        expect(entries(container)).toHaveLength(3);
+        const remainingToggle = screen.getByTestId(TOGGLE_REMAINING_TESTID);
+        expect(remainingToggle.textContent).toBe(COLLAPSE_TEXT);
+        expect(remainingToggle.getAttribute('aria-expanded')).toBe('true');
 
         const [newest, middle, oldest] = entries(container);
         expect(contentOf(oldest).className).not.toContain('line-clamp-3');
@@ -360,7 +438,8 @@ describe('UserDialogBioHistoryPanel', () => {
         const { container } = render(
             <UserDialogBioHistoryPanel highlightRowId={1} userId="usr_self" />
         );
-        await screen.findByRole('list');
+        // 同上：等被定位的那条（自动展开后）出现。
+        await screen.findByText(BASELINE_TEXT);
 
         const oldest = entries(container)[2];
         fireEvent.click(

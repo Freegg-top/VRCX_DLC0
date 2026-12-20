@@ -11,7 +11,7 @@ import {
     useAccountBoundActionLock
 } from '@/components/accounts/accountBoundActionLock';
 import groupProfileRepository from '@/repositories/groupProfileRepository';
-import { isVrchatRequestError } from '@/repositories/vrchatRequest';
+import { isAlreadyGroupMemberError } from '@/repositories/vrchatGroupInviteError';
 import { convertFileUrlToImageUrl } from '@/services/entityMediaService';
 import { toast } from '@/services/toastService';
 import { Alert, AlertAction, AlertDescription } from '@/ui/shadcn/alert';
@@ -43,15 +43,6 @@ interface UserDialogGroupInviteDialogProps {
     targetUserId: string;
     targetLabel?: string;
     onOpenChange: (open: boolean) => void;
-}
-
-function isAlreadyGroupMemberError(error: unknown) {
-    return Boolean(
-        isVrchatRequestError(error) &&
-        error.status === 400 &&
-        error.message.startsWith('User ') &&
-        error.message.endsWith(' is already a member of this group.')
-    );
 }
 
 export function UserDialogGroupInviteDialog({
@@ -112,10 +103,13 @@ export function UserDialogGroupInviteDialog({
             });
             onOpenChange(false);
         } catch (error) {
+            // 对方已经是群组成员：邀请根本没发出去，按普通提示处理（与另外两处入口一致）；
+            // 其它失败才是错误样式。
+            const alreadyMember = isAlreadyGroupMemberError(error);
             toast.add({
-                type: 'error',
+                type: alreadyMember ? 'info' : 'error',
                 title: t(
-                    isAlreadyGroupMemberError(error)
+                    alreadyMember
                         ? 'dialog.user.toast.user_already_group_member'
                         : 'dialog.user.toast.failed_to_send_group_invite'
                 )

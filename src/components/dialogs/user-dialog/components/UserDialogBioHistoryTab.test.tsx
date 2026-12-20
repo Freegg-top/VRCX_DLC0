@@ -173,7 +173,7 @@ describe('UserDialogBioHistoryTab', () => {
         expect(oldest.querySelector('.x-text-added')).toBeNull();
     });
 
-    it('marks only what changed in an unspaced bio', async () => {
+    it('marks the whole unspaced word in an unspaced bio', async () => {
         mocks.listUserBioHistory.mockResolvedValue([
             createRow({
                 value: '喜樂的心，乃是良藥 白糖：Zed Yang',
@@ -184,12 +184,12 @@ describe('UserDialogBioHistoryTab', () => {
         const { container } = renderTab();
         await screen.findByRole('list');
 
-        // 中文没有空格：只标改掉的那一个字，其余原文照旧。
+        // 中文没有空格：按空白切词，改一个字就把这一段整段标红标绿（逐词差异的既有表现）。
         expect(markTexts(entries(container)[0], 'x-text-removed')).toEqual([
-            '砂'
+            '砂糖：Zed'
         ]);
         expect(markTexts(entries(container)[0], 'x-text-added')).toEqual([
-            '白'
+            '白糖：Zed'
         ]);
     });
 

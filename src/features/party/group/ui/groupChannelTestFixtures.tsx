@@ -102,6 +102,8 @@ export function makeSnapshot(
             createdAtMs: 1,
             hostOnlyControls: false,
             vipSongPolicy: 'skip',
+            // 现在的服务器总会返回这个字段；要模拟旧服务器时在用例里显式传 undefined。
+            verifyRequired: false,
             pinned: [],
             memberCount: 12,
             lastSeq: 0
@@ -245,10 +247,15 @@ export function LocationProbe() {
 /** 在 `/channel/group/:groupId` 上渲染一个组件，并挂一个路径探针。 */
 export function renderInGroupChannelRouter(
     ui: ReactElement,
-    { path = `/channel/group/${GROUP_ID}` }: { path?: string } = {}
+    {
+        path = `/channel/group/${GROUP_ID}`,
+        state
+    }: { path?: string; state?: unknown } = {}
 ) {
     return render(
-        <MemoryRouter initialEntries={[path]}>
+        <MemoryRouter
+            initialEntries={[{ pathname: path, state: state ?? null }]}
+        >
             <Routes>
                 <Route path="/channel/group/:groupId" element={ui} />
                 <Route

@@ -17,7 +17,13 @@ import {
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PropsWithChildren } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import {
+    MemoryRouter,
+    Route,
+    Routes,
+    useLocation,
+    useNavigate
+} from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
@@ -46,6 +52,8 @@ const mocks = vi.hoisted(() => {
         ban: vi.fn(() => Promise.resolve()),
         unban: vi.fn(() => Promise.resolve()),
         setStage: vi.fn(() => Promise.resolve({ ok: true })),
+        // 邀请浮层：点一行就发「进入频道」的邀请。
+        inviteToChannel: vi.fn(() => Promise.resolve({ ok: true as const })),
         exportAll: vi.fn((): Promise<GroupChannelMessage[]> =>
             Promise.resolve([])
         )
@@ -1007,7 +1015,7 @@ describe('GroupChannelPage 三栏', () => {
         expect(screen.queryByTestId('group-channel-members')).toBeNull();
     });
 
-    it('右栏成员面板底部：打开邀请浮层，点好友一行就发群组邀请', async () => {
+    it('右栏成员面板底部：打开邀请浮层，点好友一行就发「进入频道」的邀请', async () => {
         const user = userEvent.setup();
         seedJoined();
         useFriendRosterStore.getState().setRosterSnapshot({
@@ -1035,11 +1043,13 @@ describe('GroupChannelPage 三栏', () => {
         ).toBeNull();
         await user.click(within(panel).getByTestId('group-invite-usr_friend'));
         await waitFor(() => {
-            expect(mocks.sendGroupInvite).toHaveBeenCalledWith({
-                groupId: GROUP_ID,
-                userId: 'usr_friend'
-            });
+            expect(mocks.controller.inviteToChannel).toHaveBeenCalledWith(
+                GROUP_ID,
+                'usr_friend'
+            );
         });
+        // 不再发 VRChat 入群邀请。
+        expect(mocks.sendGroupInvite).not.toHaveBeenCalled();
     });
 
     it('一起听：向控制器申请参加，成功后跳到网易云页', async () => {
@@ -1542,7 +1552,8 @@ describe('GroupChannelPage 频道设置', () => {
         await user.click(screen.getByTestId('group-settings-save'));
 
         expect(mocks.controller.updateChannel).toHaveBeenCalledWith({
-            title: '新的频道名'
+            title: '新的频道名',
+            verifyRequired: false
         });
         expect(mocks.toast.add).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -2141,5 +2152,157 @@ describe('GroupChannelPage 卡住与失败', () => {
         // 「重试」是手动的：控制器重新 join / open 时会清掉这条终止原因
         await user.click(screen.getByTestId('group-channel-primary'));
         expect(mocks.controller.open).toHaveBeenCalledWith(GROUP_ID);
+    });
+});
+
+describe('GroupChannelPage 带着邀请进来', () => {
+    beforeEach(() => {
+        mocks.controller.join.mockImplementation(() => Promise.resolve());
+        mocks.controller.open.mockImplementation(() => Promise.resolve());
+    });
+
+    it('带 groupChannelInvite 状态进入、还不是成员：自动加入一次', async () => {
+        mocks.state.lookup = { [GROUP_ID]: LOOKUP_EXISTS };
+        renderInGroupChannelRouter(<GroupChannelPage />, {
+            state: { groupChannelInvite: true }
+        });
+
+        await waitFor(() => {
+            expect(mocks.controller.join).toHaveBeenCalledWith(GROUP_ID, {
+                displayName: '阿七',
+                avatarUrl: ''
+            });
+        });
+        // 只发一次：邀请触发的加入和进页面的自动加入不会各发一遍。
+        expect(mocks.controller.join).toHaveBeenCalledTimes(1);
+    });
+
+    it('已经是成员：不调用 join（直接打开频道）', async () => {
+        mocks.state.lookup = {
+            [GROUP_ID]: { ...LOOKUP_EXISTS, joined: true }
+        };
+        renderInGroupChannelRouter(<GroupChannelPage />, {
+            state: { groupChannelInvite: true }
+        });
+
+        await waitFor(() => {
+            expect(mocks.controller.open).toHaveBeenCalledWith(GROUP_ID);
+        });
+        expect(mocks.controller.join).not.toHaveBeenCalled();
+    });
+
+    it('join 失败：不反复重试', async () => {
+        mocks.state.lookup = { [GROUP_ID]: LOOKUP_EXISTS };
+        mocks.controller.join.mockImplementation(() =>
+            Promise.reject(
+                Object.assign(new Error('verify_timeout'), {
+                    code: 'verify_timeout'
+                })
+            )
+        );
+        renderInGroupChannelRouter(<GroupChannelPage />, {
+            state: { groupChannelInvite: true }
+        });
+
+        await waitFor(() => {
+            expect(mocks.controller.join).toHaveBeenCalledTimes(1);
+        });
+        // 失败之后的重渲染、路由状态被清掉都不会再发一次。
+        await act(async () => {
+            await Promise.resolve();
+        });
+        await new Promise((resolve) => {
+            setTimeout(resolve, 30);
+        });
+        expect(mocks.controller.join).toHaveBeenCalledTimes(1);
+    });
+});
+
+/** 把当前路由状态打出来（用来确认邀请状态被清掉）。 */
+function InviteStateProbe() {
+    const location = useLocation();
+    return (
+        <div data-testid="invite-state">
+            {JSON.stringify(location.state ?? null)}
+        </div>
+    );
+}
+
+/** 同一次挂载里再带着邀请状态进来一次（新的 location.key）。 */
+function ReenterWithInviteButton() {
+    const navigate = useNavigate();
+    return (
+        <button
+            type="button"
+            data-testid="reenter-with-invite"
+            onClick={() => {
+                navigate(`/channel/group/${GROUP_ID}`, {
+                    state: { groupChannelInvite: true }
+                });
+            }}
+        >
+            reenter
+        </button>
+    );
+}
+
+describe('GroupChannelPage 邀请状态的清理', () => {
+    beforeEach(() => {
+        mocks.controller.join.mockImplementation(() => Promise.resolve());
+        mocks.controller.open.mockImplementation(() => Promise.resolve());
+    });
+
+    it('已经是成员：不加入，并把路由状态清掉（不留在这条历史里）', async () => {
+        mocks.state.lookup = {
+            [GROUP_ID]: { ...LOOKUP_EXISTS, joined: true }
+        };
+        renderInGroupChannelRouter(
+            <>
+                <GroupChannelPage />
+                <InviteStateProbe />
+            </>,
+            { state: { groupChannelInvite: true } }
+        );
+
+        await waitFor(() => {
+            expect(screen.getByTestId('invite-state').textContent).toBe('null');
+        });
+        expect(mocks.controller.join).not.toHaveBeenCalled();
+    });
+
+    it('频道不存在：不加入，并把路由状态清掉', async () => {
+        mocks.state.lookup = { [GROUP_ID]: { exists: false } };
+        renderInGroupChannelRouter(
+            <>
+                <GroupChannelPage />
+                <InviteStateProbe />
+            </>,
+            { state: { groupChannelInvite: true } }
+        );
+
+        await waitFor(() => {
+            expect(screen.getByTestId('invite-state').textContent).toBe('null');
+        });
+        expect(mocks.controller.join).not.toHaveBeenCalled();
+    });
+
+    it('同一次挂载里再次带新的邀请状态进来：仍然处理（再加入一次）', async () => {
+        const user = userEvent.setup();
+        mocks.state.lookup = { [GROUP_ID]: LOOKUP_EXISTS };
+        renderInGroupChannelRouter(
+            <>
+                <GroupChannelPage />
+                <ReenterWithInviteButton />
+            </>,
+            { state: { groupChannelInvite: true } }
+        );
+
+        await waitFor(() => {
+            expect(mocks.controller.join).toHaveBeenCalledTimes(1);
+        });
+        await user.click(screen.getByTestId('reenter-with-invite'));
+        await waitFor(() => {
+            expect(mocks.controller.join).toHaveBeenCalledTimes(2);
+        });
     });
 });

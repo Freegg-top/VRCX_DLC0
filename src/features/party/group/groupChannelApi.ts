@@ -12,7 +12,8 @@
 //
 // 错误码：400 → `unknown`，401 → `unauthorized`，403 → `forbidden`
 // （`not_a_member` / `muted` / `reverify_required` / `host_only` / `not_in_stage` 单独映射），
-// 404 → `not_found`，409 → `already_exists` / `banned` / `expired`（其余 `unknown`），
+// 404 → `not_found`（`target_offline` 单独映射），409 → `already_exists` / `banned` /
+// `expired` / `target_outdated` / `target_banned`（其余 `unknown`），
 // 413 → `too_large`，429 → `rate_limited`，503 → `busy` / `verify_unavailable`，
 // 504 → `verify_timeout`，网络错误 → `network`。
 //
@@ -43,6 +44,7 @@ import {
     type GroupChannelErrorCode,
     type GroupChannelEvent,
     type GroupChannelInfo,
+    type GroupChannelInvite,
     type GroupChannelListItem,
     type GroupChannelMe,
     type GroupChannelMessage,
@@ -171,6 +173,9 @@ function statusToErrorKind(
             }
             return 'forbidden';
         case 404:
+            if (detail === 'target_offline') {
+                return 'target_offline';
+            }
             return 'not_found';
         case 409:
             if (detail === 'already_exists') {
@@ -181,6 +186,12 @@ function statusToErrorKind(
             }
             if (detail === 'expired') {
                 return 'expired';
+            }
+            if (detail === 'target_outdated') {
+                return 'target_outdated';
+            }
+            if (detail === 'target_banned') {
+                return 'target_banned';
             }
             return 'unknown';
         case 413:
@@ -348,6 +359,11 @@ export type GroupChannelInfoResponse = {
     channel: GroupChannelInfo;
 };
 
+/** `POST /{groupId}/invites` 的返回：发出去的那条邀请（约定 §9）。 */
+export type GroupChannelInviteResponse = {
+    invite: GroupChannelInvite;
+};
+
 export type GroupChannelReadResponse = {
     unread: number;
 };
@@ -414,6 +430,8 @@ export type GroupChannelUpdateInput = {
     title?: string;
     hostOnlyControls?: boolean;
     vipSongPolicy?: 'skip' | 'trial';
+    /** 「加入频道前核实群成员身份」（服务器还没上线时不认识这个字段，会原样忽略）。 */
+    verifyRequired?: boolean;
 };
 
 export type GroupChannelApi = ReturnType<typeof createGroupChannelApi>;
@@ -789,6 +807,26 @@ export function createGroupChannelApi(deps: GroupChannelApiDeps) {
             return request(deps, '/verify', {
                 method: 'POST',
                 body: input,
+                credential
+            });
+        },
+
+        /**
+         * 邀请对方进入频道（约定 §9）。
+         *
+         * 对方必须是 VRChat 群成员且有在线的频道登记；不是成员时由界面先发 VRChat 入群邀请。
+         * 失败：`target_offline`（对方不在线 / 没开「允许好友找到我」）、`target_outdated`
+         * （对方客户端太旧）、`target_banned`（对方被这个频道封禁）、`forbidden` / `muted` /
+         * `rate_limited` / `busy` …。
+         */
+        inviteToChannel(
+            groupId: string,
+            userId: string,
+            credential?: string | null
+        ): Promise<GroupChannelInviteResponse> {
+            return request(deps, groupPath(groupId, '/invites'), {
+                method: 'POST',
+                body: { userId },
                 credential
             });
         },

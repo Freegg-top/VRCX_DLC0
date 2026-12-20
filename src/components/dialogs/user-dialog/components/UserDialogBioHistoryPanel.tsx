@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { formatDateTime, formatRelativeTime } from '@/lib/dateTime';
 import { cn } from '@/lib/utils';
 import selfProfileRepository from '@/repositories/selfProfileRepository';
+import { Button } from '@/ui/shadcn/button';
 
 import {
     useBioHistoryExpanded,
@@ -82,8 +84,13 @@ function BioHistoryEntry({
 /**
  * 自己的「简介变更历史」卡片（只在看自己资料时挂载）。
  *
- * 所有条目都列出来，每一条默认只露开头几行（「展开」只展开它自己）；全部收起时
- * 列表在卡片内部滚动并封顶高度，有条目展开时放开高度让整条完整显示。
+ * 默认只列最新的一条（数据按时间倒序，第一条即最新），其余的收在下面的
+ * 「查看其余 N 条」后面：点一下把全部记录列出来，再点一下收起只留最新一条。
+ * 0 条 / 1 条时没有这个按钮。
+ *
+ * 每一条默认只露开头几行（「展开」只展开它自己）；全部收起时列表在卡片内部滚动
+ * 并封顶高度，有条目展开时放开高度让整条完整显示。从好友动态定位进来
+ * （`highlightRowId`）的那条不是最新一条时自动展开，保证它可见。
  *
  * 任意玩家的入口在「VRCX 信息」里的「简介变更历史」行（`UserDialogBioHistoryTab`）；
  * 这里保留的是自己资料页上紧跟简介的那张卡片。
@@ -95,16 +102,23 @@ export function UserDialogBioHistoryPanel({
     const { t } = useTranslation();
     const [rows, setRows] = useState<UserDialogBioHistoryRow[]>([]);
     const [loaded, setLoaded] = useState(false);
+    // 默认只露最新一条；点下面的文字按钮才把剩下的都列出来。
+    const [showAll, setShowAll] = useState(false);
     const expanded = useBioHistoryExpanded({
         highlightRowId,
         resetKey: userId
     });
-    const listRef = useBioHistoryHighlightScroll(highlightRowId, rows);
+    const visibleRows = useMemo(
+        () => (showAll ? rows : rows.slice(0, 1)),
+        [rows, showAll]
+    );
+    const listRef = useBioHistoryHighlightScroll(highlightRowId, visibleRows);
 
     useEffect(() => {
         let active = true;
         setRows([]);
         setLoaded(false);
+        setShowAll(false);
         if (!userId) {
             setLoaded(true);
             return undefined;
@@ -135,6 +149,31 @@ export function UserDialogBioHistoryPanel({
         };
     }, [userId]);
 
+    // 定位到的那条不是最新一条：自动展开，保证它可见（滚进可视区仍由 useBioHistoryHighlightScroll 负责）。
+    useEffect(() => {
+        if (highlightRowId === null) {
+            return;
+        }
+        const locatedIndex = rows.findIndex(
+            (row) => String(row.id) === String(highlightRowId)
+        );
+        if (locatedIndex > 0) {
+            setShowAll(true);
+        }
+    }, [highlightRowId, rows]);
+
+    const remainingCount = rows.length - 1;
+    // 数量为 1 时用单数文案（与「共 N 条」同一套 `_one` 复数键）。
+    const remainingLabel =
+        remainingCount === 1
+            ? t('dialog.user.info.bio_history_show_remaining_one', {
+                  count: remainingCount
+              })
+            : t('dialog.user.info.bio_history_show_remaining', {
+                  count: remainingCount
+              });
+    const ToggleIcon = showAll ? ChevronUpIcon : ChevronDownIcon;
+
     return (
         <UserDialogInfoCard
             title={t('dialog.user.info.bio_history_title')}
@@ -142,29 +181,55 @@ export function UserDialogBioHistoryPanel({
         >
             {loaded ? (
                 rows.length ? (
-                    /* 上下各留 2px：行高按小数排版时内容会比容器高出 1px，不留余量的话短列表也会冒出滚动条。 */
-                    <ul
-                        ref={listRef}
-                        className={cn(
-                            'divide-border/40 @container m-0 flex min-w-0 list-none flex-col divide-y px-0 py-0.5',
-                            expanded.hasExpanded
-                                ? 'max-h-none'
-                                : 'max-h-60 overflow-y-auto overscroll-contain'
-                        )}
-                    >
-                        {rows.map((row) => (
-                            <BioHistoryEntry
-                                key={row.id}
-                                expanded={expanded.isExpanded(row.id)}
-                                highlighted={
-                                    highlightRowId !== null &&
-                                    String(row.id) === String(highlightRowId)
+                    <>
+                        {/* 上下各留 2px：行高按小数排版时内容会比容器高出 1px，不留余量的话短列表也会冒出滚动条。 */}
+                        <ul
+                            ref={listRef}
+                            className={cn(
+                                'divide-border/40 @container m-0 flex min-w-0 list-none flex-col divide-y px-0 py-0.5',
+                                expanded.hasExpanded
+                                    ? 'max-h-none'
+                                    : 'max-h-60 overflow-y-auto overscroll-contain'
+                            )}
+                        >
+                            {visibleRows.map((row) => (
+                                <BioHistoryEntry
+                                    key={row.id}
+                                    expanded={expanded.isExpanded(row.id)}
+                                    highlighted={
+                                        highlightRowId !== null &&
+                                        String(row.id) ===
+                                            String(highlightRowId)
+                                    }
+                                    onToggle={() => expanded.toggle(row.id)}
+                                    row={row}
+                                />
+                            ))}
+                        </ul>
+                        {rows.length > 1 ? (
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="xs"
+                                className="text-muted-foreground mt-1 gap-1 self-start"
+                                aria-expanded={showAll}
+                                data-testid="bio-history-toggle-remaining"
+                                onClick={() =>
+                                    setShowAll((current) => !current)
                                 }
-                                onToggle={() => expanded.toggle(row.id)}
-                                row={row}
-                            />
-                        ))}
-                    </ul>
+                            >
+                                <ToggleIcon
+                                    aria-hidden="true"
+                                    className="size-3.5"
+                                    data-icon="inline-start"
+                                    strokeWidth={1.75}
+                                />
+                                {showAll
+                                    ? t('dialog.user.info.bio_history_collapse')
+                                    : remainingLabel}
+                            </Button>
+                        ) : null}
+                    </>
                 ) : (
                     <span className="text-muted-foreground text-xs">
                         {t('dialog.user.info.bio_history_empty')}

@@ -6320,10 +6320,10 @@
             "backup_html_footer": "由 VRCX_DLC0 的群組頻道備份產生",
             "settings_menu": "頻道設定",
             "settings_title": "頻道設定",
-            "settings_description": "修改頻道名稱（最多 {max} 個字元）。",
+            "settings_description": "修改頻道名稱（最多 {max} 個字元），以及新成員加入頻道的方式。",
             "settings_name_label": "頻道名稱",
             "settings_name_empty": "請輸入頻道名稱",
-            "settings_saved": "頻道名稱已更新",
+            "settings_saved": "頻道設定已更新",
             "mod_mute": "禁言",
             "mod_mute_10m": "10 分鐘",
             "mod_mute_1h": "1 小時",
@@ -6342,7 +6342,7 @@
             "cinema_guide": "先進入這個群組的頻道",
             "back_to_group": "回到群組頻道",
             "netease_listen_with_group": "和 {name} 的 {count} 人一起聽",
-            "invite_to_group": "邀請好友進群",
+            "invite_to_group": "邀請好友",
             "invite_search_placeholder": "搜尋好友名字或 ID",
             "invite_friends_count": "{count} 位好友",
             "invite_friends_loading": "正在讀取好友列表…",
@@ -6354,7 +6354,16 @@
             "invite_presence_active": "活躍中",
             "invite_presence_offline": "離線",
             "invite_by_user_id": "按使用者 ID 邀請",
-            "invite_no_permission": "你沒有邀請人進這個群的權限"
+            "settings_verify_label": "加入頻道前核實群成員身分",
+            "settings_verify_on_hint": "打開後，新成員第一次進入時，頻道裡需要有已核實的成員在線，由對方的軟體確認是不是群成員。之前沒核實過就加入的成員，下次進入時也要核實。",
+            "settings_verify_off_hint": "關閉時，任何使用 VRCX_DLC0 的人都可以直接加入這個頻道，不需要核實，也不用等群主在線。",
+            "invite_channel_invited": "已邀請進頻道",
+            "invite_target_offline": "對方現在不線上，或者沒有打開「允許好友找到我」",
+            "invite_target_outdated": "對方的 VRCX_DLC0 版本太舊，請讓對方更新後再試",
+            "invite_target_banned": "對方已被這個頻道封禁",
+            "invite_toast": "{name} 邀請你加入群組頻道「{title}」",
+            "invite_by_user_id_title": "按用戶 ID 邀請進頻道",
+            "invite_account_changed": "帳號已切換，請重新發起邀請"
         }
     },
     "dialog": {
@@ -6572,7 +6581,9 @@
                 "profile_views_count_one": "1 次",
                 "profile_views_first": "首次查看",
                 "profile_views_last": "上次 {time}",
-                "profile_views_title": "首次：{first}　上次：{last}"
+                "profile_views_title": "首次：{first}　上次：{last}",
+                "bio_history_show_remaining": "查看其餘 {count} 條",
+                "bio_history_show_remaining_one": "查看其餘 1 條"
             },
             "groups": {
                 "header": "群組",

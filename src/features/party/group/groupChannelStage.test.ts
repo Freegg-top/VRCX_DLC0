@@ -494,6 +494,23 @@ function createFakeApi(order: string[]) {
         submitVerify: vi.fn<GroupChannelApi['submitVerify']>(async () => ({
             ok: true as const
         })),
+        inviteToChannel: vi.fn<GroupChannelApi['inviteToChannel']>(
+            async () => ({
+                invite: {
+                    id: 'gci_1',
+                    groupId: GROUP,
+                    groupName: '群',
+                    groupIconUrl: null,
+                    channelTitle: '频道',
+                    fromUserId: ME,
+                    fromDisplayName: '我',
+                    fromAvatarUrl: null,
+                    toUserId: OTHER,
+                    createdAtMs: 1,
+                    expiresAtMs: 2
+                }
+            })
+        ),
         setStage: vi.fn<GroupChannelApi['setStage']>(
             async (_groupId, stage) => {
                 order.push('setStage');

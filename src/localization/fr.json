@@ -5618,10 +5618,10 @@
             "backup_html_footer": "Généré par la sauvegarde du salon de groupe VRCX_DLC0",
             "settings_menu": "Paramètres du salon",
             "settings_title": "Paramètres du salon",
-            "settings_description": "Renommer le salon (au maximum {max} caractères).",
+            "settings_description": "Renommez le canal (jusqu'à {max} caractères) et choisissez comment les nouveaux membres rejoignent.",
             "settings_name_label": "Nom du salon",
             "settings_name_empty": "Saisissez un nom de salon",
-            "settings_saved": "Nom du salon mis à jour",
+            "settings_saved": "Les paramètres du canal ont été mis à jour",
             "mod_mute": "Mettre en sourdine",
             "mod_mute_10m": "10 min",
             "mod_mute_1h": "1 h",
@@ -5640,7 +5640,7 @@
             "cinema_guide": "Ouvrez d'abord le salon de ce groupe",
             "back_to_group": "Retour au salon du groupe",
             "netease_listen_with_group": "Vous écoutez avec {count} personnes de {name}",
-            "invite_to_group": "Inviter des amis dans le groupe",
+            "invite_to_group": "Inviter des amis",
             "invite_search_placeholder": "Rechercher des amis par nom ou ID",
             "invite_friends_count": "{count} amis",
             "invite_friends_loading": "Chargement des amis…",
@@ -5652,7 +5652,16 @@
             "invite_presence_active": "Actif",
             "invite_presence_offline": "Hors ligne",
             "invite_by_user_id": "Inviter par ID utilisateur",
-            "invite_no_permission": "Vous n'avez pas la permission d'inviter des gens dans ce groupe"
+            "settings_verify_label": "Vérifier l'appartenance au groupe avant de rejoindre",
+            "settings_verify_on_hint": "Lorsque cette option est activée, un nouveau membre ne peut entrer que si un membre vérifié du canal est en ligne ; l'application de ce membre confirme qu'il appartient au groupe. Les membres entrés sans vérification seront vérifiés à leur prochaine entrée.",
+            "settings_verify_off_hint": "Lorsque cette option est désactivée, toute personne utilisant VRCX_DLC0 peut rejoindre ce canal directement, sans vérification et sans attendre que le propriétaire soit en ligne.",
+            "invite_channel_invited": "Invité dans le canal",
+            "invite_target_offline": "La personne est hors ligne pour le moment, ou a désactivé « Être trouvé par mes amis »",
+            "invite_target_outdated": "La version de VRCX_DLC0 de cette personne est trop ancienne ; demandez-lui de se mettre à jour et réessayez",
+            "invite_target_banned": "Cette personne est bannie de ce canal",
+            "invite_toast": "{name} vous a invité dans le canal de groupe « {title} »",
+            "invite_by_user_id_title": "Inviter dans le canal par identifiant utilisateur",
+            "invite_account_changed": "Le compte a changé. Relancez l'invitation."
         }
     },
     "dialog": {
@@ -5869,7 +5878,9 @@
                 "profile_views_count_one": "1 fois",
                 "profile_views_first": "Première consultation",
                 "profile_views_last": "Dernière consultation {time}",
-                "profile_views_title": "Première : {first} · Précédente : {last}"
+                "profile_views_title": "Première : {first} · Précédente : {last}",
+                "bio_history_show_remaining": "Afficher {count} enregistrements de plus",
+                "bio_history_show_remaining_one": "Afficher 1 enregistrement de plus"
             },
             "groups": {
                 "header": "Groupes",

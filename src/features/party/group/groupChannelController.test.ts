@@ -17,13 +17,16 @@ import {
     GROUP_CHANNEL_VERIFY_TIMEOUT_MS,
     type GroupChannelClock,
     type GroupChannelControllerDeps,
+    type GroupChannelNotifyPayload,
     type GroupChannelVrchatCommands
 } from './groupChannelController';
 import type { GroupChannelControllerApi } from './groupChannelControllerApi';
 import type {
+    GroupChannelApiErrorKind,
     GroupChannelEvent,
     GroupChannelIdentity,
     GroupChannelInfo,
+    GroupChannelInviteInboxItem,
     GroupChannelListItem,
     GroupChannelMessage,
     GroupChannelPresent,
@@ -217,6 +220,42 @@ function verifyItem(
     };
 }
 
+function inviteItem(
+    overrides: Partial<GroupChannelInviteInboxItem> = {}
+): GroupChannelInviteInboxItem {
+    return {
+        id: 'gci_1',
+        kind: 'group_channel_invite',
+        group_id: GROUP,
+        group_name: '群',
+        group_icon_url: null,
+        channel_title: '摸鱼频道',
+        from_user_id: OTHER,
+        from_display_name: '别人',
+        from_avatar_url: null,
+        to_user_id: ME,
+        created_at: 1000,
+        expires_at: 1300,
+        ...overrides
+    };
+}
+
+function groupChannelInvite() {
+    return {
+        id: 'gci_1',
+        groupId: GROUP,
+        groupName: '群',
+        groupIconUrl: null,
+        channelTitle: '摸鱼频道',
+        fromUserId: ME,
+        fromDisplayName: '我',
+        fromAvatarUrl: null,
+        toUserId: OTHER,
+        createdAtMs: 1_000_000,
+        expiresAtMs: 1_300_000
+    };
+}
+
 function createFakeApi() {
     return {
         list: vi.fn<GroupChannelApi['list']>(async () => ({
@@ -286,6 +325,9 @@ function createFakeApi() {
         submitVerify: vi.fn<GroupChannelApi['submitVerify']>(async () => ({
             ok: true as const
         })),
+        inviteToChannel: vi.fn<GroupChannelApi['inviteToChannel']>(
+            async () => ({ invite: groupChannelInvite() })
+        ),
         setStage: vi.fn<GroupChannelApi['setStage']>(async () => ({
             listen: emptyStage(),
             watch: emptyStage(),
@@ -325,6 +367,9 @@ type Harness = {
     emitInbox: (items: readonly unknown[]) => void;
     setIdentity: (identity: GroupChannelIdentity | null) => void;
     inboxListeners: Set<(items: readonly unknown[]) => void>;
+    /** 传进来的假提示 / 假跳转（没传时控制器用缺省实现）。 */
+    notify: GroupChannelControllerDeps['notify'];
+    navigateTo: GroupChannelControllerDeps['navigateTo'];
 };
 
 function createHarness(
@@ -334,6 +379,10 @@ function createHarness(
         realInbox?: boolean;
         /** 频道控制器的 `getPartyCredential()` 的返回值（默认有一份 party_token）。 */
         credential?: string | null;
+        /** 提示 / 跳转 / 翻译的假实现（不传就用控制器自带的缺省实现）。 */
+        notify?: GroupChannelControllerDeps['notify'];
+        navigateTo?: GroupChannelControllerDeps['navigateTo'];
+        translate?: GroupChannelControllerDeps['translate'];
     } = {}
 ): Harness {
     const clock = createFakeClock();
@@ -390,6 +439,15 @@ function createHarness(
             };
         };
     }
+    if (options.notify) {
+        deps.notify = options.notify;
+    }
+    if (options.navigateTo) {
+        deps.navigateTo = options.navigateTo;
+    }
+    if (options.translate) {
+        deps.translate = options.translate;
+    }
     const controller = createGroupChannelController(deps);
     return {
         controller,
@@ -397,6 +455,8 @@ function createHarness(
         vrchat,
         clock,
         inboxListeners,
+        notify: options.notify,
+        navigateTo: options.navigateTo,
         emitInbox: (items) => {
             for (const listener of Array.from(inboxListeners)) {
                 listener(items);
@@ -416,6 +476,9 @@ function harness(
         license?: boolean;
         realInbox?: boolean;
         credential?: string | null;
+        notify?: GroupChannelControllerDeps['notify'];
+        navigateTo?: GroupChannelControllerDeps['navigateTo'];
+        translate?: GroupChannelControllerDeps['translate'];
     } = {}
 ): Harness {
     const h = createHarness(options);
@@ -864,6 +927,61 @@ describe('聊天、已读、更早的消息与导出', () => {
         await h.controller.ban(OTHER, '刷屏');
         expect(h.api.ban).toHaveBeenCalledWith(GROUP, OTHER, '刷屏', 'p_token');
         await h.controller.unban(OTHER);
+    });
+
+    it('改设置：verifyRequired 原样进请求体，频道信息更新为新值', async () => {
+        const h = harness();
+        await h.controller.open(GROUP);
+        h.api.updateChannel.mockResolvedValue({
+            channel: channelInfo({ title: '新名字', verifyRequired: true })
+        });
+        await h.controller.updateChannel({
+            title: '  新名字  ',
+            verifyRequired: true
+        });
+        expect(h.api.updateChannel).toHaveBeenCalledWith(
+            GROUP,
+            { title: '新名字', verifyRequired: true },
+            'p_token'
+        );
+        expect(
+            useGroupChannelStore.getState().active?.snapshot?.channel
+                .verifyRequired
+        ).toBe(true);
+    });
+
+    it('改设置：服务器回的频道没带 verifyRequired 时按刚提交的值记', async () => {
+        const h = harness();
+        await h.controller.open(GROUP);
+        h.api.updateChannel.mockResolvedValue({ channel: channelInfo() });
+        await h.controller.updateChannel({ verifyRequired: true });
+        expect(h.api.updateChannel).toHaveBeenCalledWith(
+            GROUP,
+            { verifyRequired: true },
+            'p_token'
+        );
+        expect(
+            useGroupChannelStore.getState().active?.snapshot?.channel
+                .verifyRequired
+        ).toBe(true);
+    });
+
+    it('改设置：没传 verifyRequired 就不进请求体，服务器回的值原样进 store', async () => {
+        const h = harness();
+        await h.controller.open(GROUP);
+        h.api.updateChannel.mockResolvedValue({
+            channel: channelInfo({ verifyRequired: true })
+        });
+        await h.controller.updateChannel({ title: '新名字' });
+        expect(h.api.updateChannel).toHaveBeenCalledWith(
+            GROUP,
+            { title: '新名字' },
+            'p_token'
+        );
+        expect(
+            useGroupChannelStore.getState().active?.snapshot?.channel
+                .verifyRequired
+        ).toBe(true);
     });
 
     it('发送失败时抛带错误码的异常（界面据此弹提示）', async () => {
@@ -1697,5 +1815,125 @@ describe('成员身份没了（banned / not_a_member）：拆掉会话，不再�
         await h.controller.open(GROUP);
         expect(useGroupChannelStore.getState().sessionError).toBeNull();
         expect(useGroupChannelStore.getState().active?.groupId).toBe(GROUP);
+    });
+});
+
+describe('邀请进入频道（约定 §9）', () => {
+    /** 把提示与跳转换成假实现，翻译原样带回 key 与参数，方便断言。 */
+    function inviteHarness() {
+        const notify = vi.fn<(payload: GroupChannelNotifyPayload) => void>();
+        const navigateTo = vi.fn<(path: string, state?: unknown) => void>();
+        const h = harness({
+            notify,
+            navigateTo,
+            translate: (key, values) =>
+                values ? `${key} ${JSON.stringify(values)}` : key
+        });
+        return { h, notify, navigateTo };
+    }
+
+    it('inviteToChannel：成功返回 { ok: true }，带上 party_token', async () => {
+        const h = harness();
+        await expect(
+            h.controller.inviteToChannel(GROUP, OTHER)
+        ).resolves.toEqual({ ok: true });
+        expect(h.api.inviteToChannel).toHaveBeenCalledWith(
+            GROUP,
+            OTHER,
+            'p_token'
+        );
+    });
+
+    it('inviteToChannel：各错误码原样交给界面翻译', async () => {
+        const h = harness();
+        const cases: Array<[number, GroupChannelApiErrorKind, string]> = [
+            [404, 'target_offline', 'target_offline'],
+            [409, 'target_outdated', 'target_outdated'],
+            [409, 'target_banned', 'target_banned'],
+            [404, 'not_found', 'not_found'],
+            [403, 'forbidden', 'forbidden'],
+            [403, 'muted', 'muted'],
+            [429, 'rate_limited', 'rate_limited'],
+            [503, 'busy', 'busy']
+        ];
+        for (const [status, kind, detail] of cases) {
+            h.api.inviteToChannel.mockRejectedValueOnce(
+                new GroupChannelApiError(status, kind, detail, 'invite failed')
+            );
+            const result = await h.controller.inviteToChannel(GROUP, OTHER);
+            expect(result.ok).toBe(false);
+            expect(result.ok === false && result.error.code).toBe(kind);
+        }
+    });
+
+    it('inviteToChannel：拿不到 party_token 时失败 presence_disabled，且不发请求', async () => {
+        const h = harness({ credential: null });
+        const result = await h.controller.inviteToChannel(GROUP, OTHER);
+        expect(result.ok).toBe(false);
+        expect(result.ok === false && result.error.code).toBe(
+            'presence_disabled'
+        );
+        expect(h.api.inviteToChannel).not.toHaveBeenCalled();
+    });
+
+    it('收件箱里的 group_channel_invite：弹提示（带 name / title）+「加入频道」按钮跳转', () => {
+        const { h, notify, navigateTo } = inviteHarness();
+        h.emitInbox([inviteItem()]);
+
+        expect(notify).toHaveBeenCalledTimes(1);
+        const payload = notify.mock.calls[0][0];
+        expect(payload.type).toBe('info');
+        expect(payload.title).toBe(
+            'view.channel_group.invite_toast {"name":"别人","title":"摸鱼频道"}'
+        );
+        expect(payload.actions?.[0].label).toBe(
+            'view.channel_group.state.join'
+        );
+
+        payload.actions?.[0].onClick();
+        expect(navigateTo).toHaveBeenCalledWith('/channel/group/grp_1', {
+            groupChannelInvite: true
+        });
+    });
+
+    it('没有显示名时用 from_user_id', () => {
+        const { h, notify } = inviteHarness();
+        h.emitInbox([inviteItem({ from_display_name: '' })]);
+
+        expect(notify.mock.calls[0][0].title).toContain('"name":"usr_other"');
+    });
+
+    it('同一个 id 只提示一次；过期的、不是发给我的条目不提示', () => {
+        const { h, notify } = inviteHarness();
+        h.emitInbox([inviteItem()]);
+        // 长轮询会把同一条再下发一遍
+        h.emitInbox([inviteItem()]);
+        expect(notify).toHaveBeenCalledTimes(1);
+
+        h.emitInbox([
+            inviteItem({ id: 'gci_expired', expires_at: 900 }),
+            inviteItem({ id: 'gci_other', to_user_id: OTHER }),
+            { id: 'inv_1', kind: 'channel', channel_id: 'chan_1' }
+        ]);
+        expect(notify).toHaveBeenCalledTimes(1);
+    });
+
+    it('没有当前身份时什么都不做', () => {
+        const notify = vi.fn<(payload: GroupChannelNotifyPayload) => void>();
+        const h = harness({ identity: null, notify });
+        h.emitInbox([inviteItem()]);
+        expect(notify).not.toHaveBeenCalled();
+    });
+
+    it('dispose 后去重记录清空：重新挂载后同一条会再提示一次', () => {
+        const { h, notify } = inviteHarness();
+        h.emitInbox([inviteItem()]);
+        expect(notify).toHaveBeenCalledTimes(1);
+
+        h.controller.dispose();
+        expect(h.inboxListeners.size).toBe(0);
+        h.controller.init();
+        h.emitInbox([inviteItem()]);
+        expect(notify).toHaveBeenCalledTimes(2);
     });
 });

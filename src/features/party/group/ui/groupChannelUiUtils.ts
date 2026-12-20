@@ -277,3 +277,24 @@ export function groupChannelErrorCodeOf(error: unknown): string | null {
     const code = record.code ?? record.kind;
     return typeof code === 'string' && code ? code : null;
 }
+
+/** 「邀请进入频道」失败时专门给一句话的三种原因（约定 §9）。 */
+const CHANNEL_INVITE_ERROR_KEYS: Record<string, string> = {
+    target_offline: 'view.channel_group.invite_target_offline',
+    target_outdated: 'view.channel_group.invite_target_outdated',
+    target_banned: 'view.channel_group.invite_target_banned'
+};
+
+/**
+ * 频道邀请失败的原因 → 文案键：三种专门的原因各有一句话，其余走通用错误文案。
+ * 邀请浮层与「按用户 ID 邀请」共用这一份映射。
+ */
+export function groupChannelInviteErrorKey(
+    code: string | null | undefined
+): string {
+    const normalized = String(code ?? '').trim();
+    return (
+        CHANNEL_INVITE_ERROR_KEYS[normalized] ??
+        groupChannelErrorKey(normalized)
+    );
+}
