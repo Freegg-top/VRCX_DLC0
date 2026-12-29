@@ -5,8 +5,8 @@ use crate::state::AppState;
 use tauri::State;
 
 use vrcx_0_contracts::feed::{
-    FeedLatestQueryInput, FeedReadModelOutput, FeedRowOutput, FeedRowsPageOutput,
-    FeedRowsQueryInput, FeedSearchQueryInput,
+    FeedLatestQueryInput, FeedReadModelOutput, FeedRowsPageOutput, FeedRowsQueryInput,
+    FeedSearchQueryInput,
 };
 
 #[tauri::command(async)]
