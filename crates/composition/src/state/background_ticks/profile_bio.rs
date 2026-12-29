@@ -4,7 +4,7 @@ use chrono::Utc;
 use vrcx_0_application::social::{
     scan_next_profile_bio, ProfileBioOutcome, ProfileBioScanDeps, ProfileBioScanOutcome,
     ProfileBioScanPacer, BACKGROUND_PROFILE_BIO_SCAN_JOB, PROFILE_BIO_SCAN_CONFIG_KEY,
-    PROFILE_BIO_SCAN_INTERVAL, PROFILE_BIO_SCAN_PAUSE,
+    PROFILE_BIO_SCAN_IDLE_RETRY, PROFILE_BIO_SCAN_INTERVAL, PROFILE_BIO_SCAN_PAUSE,
 };
 use vrcx_0_core::OwnerId;
 
@@ -45,7 +45,15 @@ pub(in crate::state) async fn run_background_profile_bio_scan(
         owner: OwnerId::new(session.current_user_id),
         endpoint: session.endpoint,
     };
+    let mut idle = false;
     match scan_next_profile_bio(&deps, now).await {
+        Ok(ProfileBioScanOutcome::Idle) => {
+            idle = true;
+            context.background_jobs.mark_completed(
+                BACKGROUND_PROFILE_BIO_SCAN_JOB,
+                scan_detail(&ProfileBioScanOutcome::Idle),
+            );
+        }
         Ok(outcome) => {
             context
                 .background_jobs
@@ -64,7 +72,9 @@ pub(in crate::state) async fn run_background_profile_bio_scan(
             pacer.pause(now);
         }
     }
-    let delay = if pacer.is_paused(now) {
+    let delay = if idle {
+        PROFILE_BIO_SCAN_IDLE_RETRY
+    } else if pacer.is_paused(now) {
         PROFILE_BIO_SCAN_PAUSE
     } else {
         PROFILE_BIO_SCAN_INTERVAL
