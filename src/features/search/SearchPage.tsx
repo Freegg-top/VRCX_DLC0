@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react';
+
 import { AccountBoundPageGate } from '@/components/accounts/AccountBoundPageGate';
 import { PageScaffold } from '@/components/layout/PageScaffold';
 import { AvatarProviderSettingsDialog } from '@/components/search/AvatarProviderSettingsDialog';
@@ -14,6 +16,7 @@ import {
     SearchUserTabPanel,
     SearchWorldTabPanel
 } from './components/SearchTabPanels';
+import { clearQuickSearchRequest, useSearchPageStore } from './searchPageStore';
 import { useSearchPageController } from './useSearchPageController';
 
 /**
@@ -33,8 +36,37 @@ export function SearchPage({ embedded = false }: { embedded?: boolean } = {}) {
 
 function SearchPageContent({ embedded }: { embedded: boolean }) {
     const { config, filters, results } = useSearchPageController();
+    const { handleSearch } = results;
     // 视角账号换了：热门页签的实例列表与好友数都按账号读，整块重挂载后重拉。
     const ownerScopeKey = useOwnerDataScopeKey();
+    const quickSearchRequest = useSearchPageStore(
+        (state) => state.quickSearchRequest
+    );
+    const handledQuickSearchTokenRef = useRef<number | null>(null);
+    useEffect(() => {
+        if (!quickSearchRequest) {
+            return;
+        }
+        if (handledQuickSearchTokenRef.current === quickSearchRequest.token) {
+            return;
+        }
+        // handleSearch 读的是闭包里的搜索词 / 页签：必须等这一轮渲染真的拿到
+        // 请求里的值（URL 上的页签、store 里的文字）再调，否则搜的是旧内容。
+        if (
+            filters.searchText !== quickSearchRequest.text ||
+            filters.activeTab !== quickSearchRequest.tab
+        ) {
+            return;
+        }
+        handledQuickSearchTokenRef.current = quickSearchRequest.token;
+        handleSearch();
+        clearQuickSearchRequest(quickSearchRequest.token);
+    }, [
+        filters.activeTab,
+        filters.searchText,
+        handleSearch,
+        quickSearchRequest
+    ]);
     const searchedByTab: Record<string, boolean> = {
         user: results.hasUserSearched,
         world: results.hasWorldSearched,

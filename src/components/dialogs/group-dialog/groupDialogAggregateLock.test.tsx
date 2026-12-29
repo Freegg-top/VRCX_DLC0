@@ -418,7 +418,9 @@ describe('group dialog aggregate lock', () => {
             />
         );
         expect(
-            screen.getByRole('button', { name: 'Create Post' })
+            screen.getByRole('button', {
+                name: 'dialog.group_post_edit.create_post'
+            })
         ).toHaveProperty('disabled', true);
         unmount();
 
@@ -435,7 +437,9 @@ describe('group dialog aggregate lock', () => {
             />
         );
         expect(
-            screen.getByRole('button', { name: 'Create Post' })
+            screen.getByRole('button', {
+                name: 'dialog.group_post_edit.create_post'
+            })
         ).toHaveProperty('disabled', false);
     });
 

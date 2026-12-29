@@ -661,7 +661,7 @@ function InstanceHistoryPageContent({
         { value: 'date', label: t('table.previous_instances.date') },
         {
             value: 'location',
-            label: t('dialog.previous_instances.label.location')
+            label: t('table.playerList.location')
         },
         { value: 'duration', label: t('table.previous_instances.time') }
     ];

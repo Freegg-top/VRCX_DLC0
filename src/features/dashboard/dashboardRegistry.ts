@@ -68,7 +68,7 @@ export const DASHBOARD_INSTANCE_WIDGET_COLUMN_DEFINITIONS: readonly DashboardCol
         { key: 'timer', labelKey: 'dashboard.registry.timer' },
         { key: 'platform', labelKey: 'dashboard.registry.platform' },
         { key: 'language', labelKey: 'dashboard.registry.language' },
-        { key: 'status', labelKey: 'dashboard.registry.status' }
+        { key: 'status', labelKey: 'table.playerList.status' }
     ]);
 
 export const DASHBOARD_INSTANCE_WIDGET_DEFAULT_COLUMNS = Object.freeze([

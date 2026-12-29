@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { NotificationRow } from '@/repositories/notificationPersistenceRepository';
@@ -53,6 +53,18 @@ function markedIds(markSeen: ReturnType<typeof vi.fn>): string[] {
     return markSeen.mock.calls.map(([notification]) => String(notification.id));
 }
 
+/** jsdom 的 document.hidden 是原型上的 getter：这里盖一个实例属性来模拟窗口隐藏。 */
+function setDocumentHidden(hidden: boolean) {
+    Object.defineProperty(document, 'hidden', {
+        configurable: true,
+        get: () => hidden
+    });
+}
+
+function restoreDocumentVisibility() {
+    delete (document as unknown as { hidden?: boolean }).hidden;
+}
+
 beforeEach(() => {
     vi.useFakeTimers();
     useVrcNotificationStore.getState().reset();
@@ -61,6 +73,7 @@ beforeEach(() => {
 afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    restoreDocumentVisibility();
     useVrcNotificationStore.getState().reset();
 });
 
@@ -199,5 +212,91 @@ describe('useBoopAutoRead', () => {
             'notif_boop_unseen',
             'notif_boop_unseen'
         ]);
+    });
+
+    it('leaves the boops unread while the window is hidden', async () => {
+        setDocumentHidden(true);
+        const markSeen = vi.fn(async () => undefined);
+        renderHook(() => useBoopAutoRead(true, markSeen));
+
+        await act(async () => {
+            useVrcNotificationStore
+                .getState()
+                .upsertNotification(
+                    row({ id: 'notif_boop_hidden', type: 'boop' }),
+                    'usr_me'
+                );
+        });
+        await act(async () => {
+            vi.advanceTimersByTime(5000);
+        });
+
+        expect(markSeen).not.toHaveBeenCalled();
+    });
+
+    it('marks the boops as read as soon as the window becomes visible again', async () => {
+        setDocumentHidden(true);
+        const markSeen = vi.fn(async () => undefined);
+        renderHook(() => useBoopAutoRead(true, markSeen));
+
+        await act(async () => {
+            useVrcNotificationStore
+                .getState()
+                .upsertNotification(
+                    row({ id: 'notif_boop_hidden', type: 'boop' }),
+                    'usr_me'
+                );
+        });
+        await act(async () => {
+            vi.advanceTimersByTime(5000);
+        });
+        expect(markSeen).not.toHaveBeenCalled();
+
+        await act(async () => {
+            setDocumentHidden(false);
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+
+        // 隐藏期间不记进 attempted：重新可见时照常标记。
+        expect(markedIds(markSeen)).toEqual(['notif_boop_hidden']);
+    });
+
+    it('still marks the unread boops right away while the window is visible', async () => {
+        seedRows();
+        const markSeen = vi.fn(async () => undefined);
+
+        await act(async () => {
+            renderHook(() => useBoopAutoRead(true, markSeen));
+        });
+
+        expect(markedIds(markSeen)).toEqual(['notif_boop_unseen']);
+    });
+
+    it('stops listening for visibility changes once the panel closes', async () => {
+        setDocumentHidden(true);
+        const markSeen = vi.fn(async () => undefined);
+        const { rerender } = renderHook(
+            ({ isOpen }: { isOpen: boolean }) =>
+                useBoopAutoRead(isOpen, markSeen),
+            { initialProps: { isOpen: true } }
+        );
+
+        await act(async () => {
+            useVrcNotificationStore
+                .getState()
+                .upsertNotification(
+                    row({ id: 'notif_boop_hidden', type: 'boop' }),
+                    'usr_me'
+                );
+        });
+        await act(async () => {
+            rerender({ isOpen: false });
+        });
+        await act(async () => {
+            setDocumentHidden(false);
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+
+        expect(markSeen).not.toHaveBeenCalled();
     });
 });

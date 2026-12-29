@@ -12,7 +12,7 @@ import { Spinner } from '@/ui/shadcn/spinner';
 
 export function GroupListState({
     title = 'No rows',
-    description = 'No matching entries.',
+    description,
     loading = false,
     error = '',
     className = ''
@@ -24,6 +24,8 @@ export function GroupListState({
     className?: string;
 }) {
     const { t } = useTranslation();
+    // 未传 description 时用现成的中文空态文案（传空串则保持不显示）。
+    const resolvedDescription = description ?? t('common.no_matching_entries');
 
     if (loading) {
         return (
@@ -51,8 +53,8 @@ export function GroupListState({
         <Empty className={cn('min-h-32 border', className)}>
             <EmptyHeader>
                 <EmptyTitle>{title}</EmptyTitle>
-                {description ? (
-                    <EmptyDescription>{description}</EmptyDescription>
+                {resolvedDescription ? (
+                    <EmptyDescription>{resolvedDescription}</EmptyDescription>
                 ) : null}
             </EmptyHeader>
         </Empty>

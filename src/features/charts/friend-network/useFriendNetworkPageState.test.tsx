@@ -3,11 +3,13 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import friendNetworkRepository from '@/repositories/friendNetworkRepository';
+import userProfileRepository from '@/repositories/userProfileRepository';
 import {
     resetDLCXSettingsStoreForTests,
     useDLCXSettingsStore
 } from '@/state/dlcxSettingsStore';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
+import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSecondaryFriendRosterStore } from '@/state/secondaryFriendRosterStore';
 import {
     focusOwnerScopeAccount,
@@ -15,11 +17,16 @@ import {
     seedOwnerScopeAccounts
 } from '@/test/ownerScopeFixtures';
 
-import { useFriendNetworkPageState } from './useFriendNetworkPageState';
+import { resetFriendNetworkAnalysis } from './friendNetworkAnalysisEngine';
+import {
+    resetFriendNetworkPageSessionForTests,
+    useFriendNetworkPageState
+} from './useFriendNetworkPageState';
 
 const mocks = vi.hoisted(() => ({
     loadCloudMutualFallback: vi.fn(),
-    getIsolatedUserIds: vi.fn()
+    getIsolatedUserIds: vi.fn(),
+    resetFriendNetworkAnalysis: vi.fn()
 }));
 
 vi.mock('@/repositories/friendNetworkRepository', () => ({
@@ -37,6 +44,19 @@ vi.mock('@/repositories/userProfileRepository', () => ({
             .mockResolvedValue({ rows: [], persisted: false })
     }
 }));
+
+// 引擎只包一层探针：页面自己调用的 reset 才计数，引擎内部的调用不计数。
+vi.mock('./friendNetworkAnalysisEngine', async (importOriginal) => {
+    const actual =
+        await importOriginal<typeof import('./friendNetworkAnalysisEngine')>();
+    return {
+        ...actual,
+        resetFriendNetworkAnalysis: () => {
+            mocks.resetFriendNetworkAnalysis();
+            actual.resetFriendNetworkAnalysis();
+        }
+    };
+});
 
 vi.mock('@/services/dialogService', () => ({ openUserDialog: vi.fn() }));
 
@@ -123,6 +143,8 @@ function seedActiveRoster() {
 
 describe('useFriendNetworkPageState friend picker', () => {
     beforeEach(() => {
+        resetFriendNetworkPageSessionForTests();
+        resetFriendNetworkAnalysis();
         resetOwnerScopeStores();
         useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
         useFriendRosterStore.getState().resetRoster();
@@ -131,6 +153,8 @@ describe('useFriendNetworkPageState friend picker', () => {
 
     afterEach(() => {
         cleanup();
+        resetFriendNetworkPageSessionForTests();
+        resetFriendNetworkAnalysis();
         resetOwnerScopeStores();
         useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
         useFriendRosterStore.getState().resetRoster();
@@ -172,6 +196,8 @@ describe('useFriendNetworkPageState friend picker', () => {
 describe('useFriendNetworkPageState cloud predictions', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        resetFriendNetworkPageSessionForTests();
+        resetFriendNetworkAnalysis();
         resetOwnerScopeStores();
         useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
         useFriendRosterStore.getState().resetRoster();
@@ -214,6 +240,8 @@ describe('useFriendNetworkPageState cloud predictions', () => {
 
     afterEach(() => {
         cleanup();
+        resetFriendNetworkPageSessionForTests();
+        resetFriendNetworkAnalysis();
         resetOwnerScopeStores();
         useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
         useFriendRosterStore.getState().resetRoster();
@@ -293,5 +321,156 @@ describe('useFriendNetworkPageState cloud predictions', () => {
         expect(result.current.pagedResult.map((row) => row.userId)).toEqual([
             'usr_met_a'
         ]);
+    });
+});
+
+describe('useFriendNetworkPageState scope restore', () => {
+    const initialAuth = useRuntimeStore.getState().auth;
+    const manyMetUsers = Array.from({ length: 60 }, (_, index) => ({
+        userId: `usr_many_${index}`,
+        displayName: `Many ${index}`,
+        joinCount: 1,
+        lastSeen: '2026-01-01T00:00:00Z'
+    }));
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        resetFriendNetworkPageSessionForTests();
+        resetFriendNetworkAnalysis();
+        resetOwnerScopeStores();
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
+        useFriendRosterStore.getState().resetRoster();
+        seedActiveRoster();
+        resetDLCXSettingsStoreForTests();
+        useRuntimeStore.setState({
+            auth: { ...initialAuth, currentUserId: 'usr_self' }
+        });
+        vi.mocked(friendNetworkRepository.getMetUsers).mockResolvedValue(
+            metUsers
+        );
+        vi.mocked(friendNetworkRepository.getAnalysis).mockResolvedValue([]);
+        // 反查挂起：循环停在第一个人身上，running 一直为 true。
+        vi.mocked(userProfileRepository.getAllMutualFriends).mockImplementation(
+            () => new Promise(() => {})
+        );
+    });
+
+    afterEach(() => {
+        cleanup();
+        resetFriendNetworkPageSessionForTests();
+        resetFriendNetworkAnalysis();
+        resetOwnerScopeStores();
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
+        useFriendRosterStore.getState().resetRoster();
+        resetDLCXSettingsStoreForTests();
+        useRuntimeStore.setState({ auth: initialAuth });
+        vi.mocked(userProfileRepository.getAllMutualFriends).mockResolvedValue({
+            rows: [],
+            persisted: false
+        });
+    });
+
+    async function loadAndSelect() {
+        const hook = renderHook(useFriendNetworkPageState);
+        await act(async () => {
+            await hook.result.current.actions.loadMetUsers();
+        });
+        await act(async () => {
+            hook.result.current.actions.selectFriend(SELECTED_FRIEND_ID);
+        });
+        await act(async () => {});
+        return hook;
+    }
+
+    it('restores the pool, loaded flag and selected friend and keeps the analysis running', async () => {
+        const first = await loadAndSelect();
+
+        expect(first.result.current.metLoaded).toBe(true);
+        expect(
+            first.result.current.pool.map((user) => user.userId).sort()
+        ).toEqual(['usr_met_a', 'usr_private']);
+        expect(first.result.current.analysis.running).toBe(true);
+
+        first.unmount();
+        mocks.resetFriendNetworkAnalysis.mockClear();
+
+        const second = renderHook(useFriendNetworkPageState);
+
+        expect(second.result.current.metLoaded).toBe(true);
+        expect(
+            second.result.current.pool.map((user) => user.userId).sort()
+        ).toEqual(['usr_met_a', 'usr_private']);
+        expect(second.result.current.selectedFriendId).toBe(SELECTED_FRIEND_ID);
+        // 同一账号 + 范围回来：不重置引擎，反查继续跑，也不重新拉池子。
+        expect(mocks.resetFriendNetworkAnalysis).not.toHaveBeenCalled();
+        expect(second.result.current.analysis.running).toBe(true);
+        expect(
+            vi.mocked(friendNetworkRepository.getMetUsers)
+        ).toHaveBeenCalledTimes(1);
+        // 已经分析过 / 已入队的人不再发请求。
+        expect(
+            vi.mocked(userProfileRepository.getAllMutualFriends)
+        ).toHaveBeenCalledTimes(1);
+    });
+
+    it('restores the page number for the same scope', async () => {
+        vi.mocked(friendNetworkRepository.getMetUsers).mockResolvedValue(
+            manyMetUsers
+        );
+        vi.mocked(friendNetworkRepository.getAnalysis).mockResolvedValue(
+            manyMetUsers.map((user) => ({
+                userId: user.userId,
+                friendIds: [SELECTED_FRIEND_ID],
+                lastFetchedAt: new Date().toISOString(),
+                optedOut: false
+            }))
+        );
+
+        const first = await loadAndSelect();
+        expect(first.result.current.page.total).toBe(2);
+        await act(async () => {
+            first.result.current.actions.setPageNum(2);
+        });
+        expect(first.result.current.page.num).toBe(2);
+
+        first.unmount();
+
+        const second = renderHook(useFriendNetworkPageState);
+
+        expect(second.result.current.page.num).toBe(2);
+        expect(second.result.current.pagedResult).toHaveLength(10);
+    });
+
+    it('clears everything when the account changed while the page was closed', async () => {
+        const first = await loadAndSelect();
+        first.unmount();
+
+        useRuntimeStore.setState({
+            auth: { ...initialAuth, currentUserId: 'usr_other' }
+        });
+        mocks.resetFriendNetworkAnalysis.mockClear();
+
+        const second = renderHook(useFriendNetworkPageState);
+
+        expect(second.result.current.metLoaded).toBe(false);
+        expect(second.result.current.pool).toEqual([]);
+        expect(second.result.current.selectedFriendId).toBe('');
+        expect(mocks.resetFriendNetworkAnalysis).toHaveBeenCalled();
+    });
+
+    it('clears everything when the data scope changed while the page was closed', async () => {
+        const first = await loadAndSelect();
+        first.unmount();
+
+        seedOwnerScopeAccounts(['usr_self', 'usr_other']);
+        focusOwnerScopeAccount('usr_other');
+        mocks.resetFriendNetworkAnalysis.mockClear();
+
+        const second = renderHook(useFriendNetworkPageState);
+
+        expect(second.result.current.metLoaded).toBe(false);
+        expect(second.result.current.pool).toEqual([]);
+        expect(second.result.current.selectedFriendId).toBe('');
+        expect(mocks.resetFriendNetworkAnalysis).toHaveBeenCalled();
     });
 });

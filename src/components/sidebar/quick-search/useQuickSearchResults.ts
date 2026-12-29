@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { GroupInstanceRecord } from '@/domain/entities/group';
+import i18n from '@/services/i18nService';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
 import {
@@ -88,7 +89,7 @@ export function useQuickSearchResults({
                                 'error',
                                 error instanceof Error
                                     ? error.message
-                                    : 'Search failed.'
+                                    : String(i18n.t('side_panel.search_failed'))
                             )
                         );
                     }

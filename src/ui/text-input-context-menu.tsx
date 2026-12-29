@@ -1,5 +1,6 @@
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import {
+    Fragment,
     useCallback,
     useEffect,
     useLayoutEffect,
@@ -21,6 +22,18 @@ type MenuState = {
 };
 
 const VIEWPORT_MARGIN = 8;
+
+/**
+ * 「快捷搜索」的处理函数由应用层注入：`src/ui/**` 不能依赖 features / 路由，
+ * 所以这里只留一个注册口，挂载点（app 层）负责真正的跳转与写搜索页状态。
+ */
+let quickSearchHandler: ((text: string) => void) | null = null;
+
+export function setTextInputContextMenuQuickSearchHandler(
+    handler: ((text: string) => void) | null
+): void {
+    quickSearchHandler = handler;
+}
 
 function selectionRange(target: TextControl): [number, number] | null {
     try {
@@ -161,6 +174,15 @@ function TextInputContextMenu({
             label: t('common.actions.select_all'),
             disabled: !target.value,
             run: selectAll
+        },
+        {
+            key: 'quick_search',
+            label: t('context_menu.quick_search'),
+            disabled: quickSearchHandler === null || !canCopy,
+            separatorBefore: true,
+            run: () => {
+                quickSearchHandler?.(selectedText.trim());
+            }
         }
     ];
 
@@ -176,22 +198,30 @@ function TextInputContextMenu({
             onContextMenu={(event) => event.preventDefault()}
         >
             {items.map((item) => (
-                <button
-                    key={item.key}
-                    type="button"
-                    role="menuitem"
-                    disabled={item.disabled}
-                    className={cn(
-                        'hover:bg-accent hover:text-accent-foreground flex w-full items-center rounded-md px-1.5 py-1 text-left text-sm outline-none',
-                        'disabled:pointer-events-none disabled:opacity-50'
-                    )}
-                    onClick={() => {
-                        onClose();
-                        void item.run();
-                    }}
-                >
-                    {item.label}
-                </button>
+                <Fragment key={item.key}>
+                    {'separatorBefore' in item && item.separatorBefore ? (
+                        <div
+                            aria-hidden="true"
+                            data-slot="text-input-context-menu-separator"
+                            className="bg-border -mx-1 my-1 h-px"
+                        />
+                    ) : null}
+                    <button
+                        type="button"
+                        role="menuitem"
+                        disabled={item.disabled}
+                        className={cn(
+                            'hover:bg-accent hover:text-accent-foreground flex w-full items-center rounded-md px-1.5 py-1 text-left text-sm outline-none',
+                            'disabled:pointer-events-none disabled:opacity-50'
+                        )}
+                        onClick={() => {
+                            onClose();
+                            void item.run();
+                        }}
+                    >
+                        {item.label}
+                    </button>
+                </Fragment>
             ))}
         </div>
     );

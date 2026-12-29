@@ -1065,7 +1065,7 @@ export function WorldNewInstanceDialog({
                     <FieldGroup className="gap-4">
                         <Field>
                             <FieldLabel htmlFor="world-created-location">
-                                {t('dialog.world.label.location')}
+                                {t('table.playerList.location')}
                             </FieldLabel>
                             <Input
                                 id="world-created-location"

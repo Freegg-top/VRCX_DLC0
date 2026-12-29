@@ -124,7 +124,7 @@ export function NotificationsPage() {
                         actionFailure.message ===
                             MOBILE_NOTIFICATION_ROW_OWNER_MISSING
                     ) {
-                        setActionError(t('accounts.row_action.owner_missing'));
+                        setActionError(t('row_action.owner_missing'));
                         return;
                     }
                     setActionError(

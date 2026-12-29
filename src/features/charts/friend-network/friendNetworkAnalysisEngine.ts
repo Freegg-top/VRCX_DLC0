@@ -17,6 +17,14 @@ import { useRuntimeStore } from '@/state/runtimeStore';
 
 /** 持久化结果的保鲜期：14 天内不重复反查（旧版 STALE_MS）。 */
 export const FRIEND_NETWORK_STALE_MS = 14 * 24 * 60 * 60 * 1000;
+/**
+ * 403/404（落库成 `optedOut`）结果的保鲜期：24 小时。
+ *
+ * 这类目标只是「此刻官方接口不可用」，不等于「没有」，所以只短期落库：
+ * 缓存期内不重复反查（省掉每次重启 / 回页都要 1 人/秒重查同一批人），
+ * 24 小时后照常重新排队 —— 对方一旦公开好友列表就能补回来。
+ */
+export const FRIEND_NETWORK_UNAVAILABLE_STALE_MS = 24 * 60 * 60 * 1000;
 const LOOKUP_DELAY_MS = 1000;
 
 /**
@@ -24,8 +32,9 @@ const LOOKUP_DELAY_MS = 1000;
  * - `some` = 官方有结果（TA 是我某些好友的好友）；
  * - `none` = 官方明确答复「没有」（终态，落库，14 天保鲜）；
  * - `unavailable` = 官方接口不可用（403/404：对方未公开 / 接口不存在）。
- *   这**不是**「确实没有」，所以不再写成 `optedOut` 落库——那会把这些目标
- *   永久钉死成无结果，云端关系也补不回来。
+ *   这**不是**「确实没有」：按 `optedOut` 短期落库（24 小时保鲜）只为不重复
+ *   反查，过期后重新排队；读回时仍映射成 `unavailable`，绝不会被钉死成
+ *   「没有」，云端关系照样能把这些人补回查询结果。
  */
 export type FriendNetworkAnalysisState = 'some' | 'none' | 'unavailable';
 
@@ -75,13 +84,17 @@ function setProgress(patch: Partial<FriendNetworkAnalysisStoreState>) {
     useFriendNetworkAnalysisStore.setState(patch);
 }
 
+/** 按行类型区分保鲜期：`optedOut`（403/404）只有 24 小时，其余仍是 14 天。 */
 function isFresh(row: FriendNetworkAnalysisRow): boolean {
     const fetchedAt = Date.parse(row.lastFetchedAt || '');
     if (!Number.isFinite(fetchedAt)) {
         return false;
     }
     const age = Date.now() - fetchedAt;
-    return age >= 0 && age < FRIEND_NETWORK_STALE_MS;
+    const staleMs = row.optedOut
+        ? FRIEND_NETWORK_UNAVAILABLE_STALE_MS
+        : FRIEND_NETWORK_STALE_MS;
+    return age >= 0 && age < staleMs;
 }
 
 /** 目标玩家关闭了共同好友显示（403/404）：官方接口不可用，不是「没有共同好友」。 */
@@ -221,13 +234,14 @@ async function runLoop() {
             }
             if (isMutualsUnavailable(error)) {
                 // 403/404：对方未公开 / 接口不可用 —— 记成 unavailable 而不是 none，
-                // 并且**不落库**（不写 optedOut）：这些目标下次加载仍会重新反查，
-                // 云端同处关系也能把它们补回查询结果。
+                // 并按 optedOut 短期落库（24 小时保鲜）：缓存期内不再重复反查，
+                // 过期后重新排队；云端同处关系照样能把这些人补回查询结果。
                 results.set(userId, {
                     state: 'unavailable',
                     friendIds: new Set()
                 });
                 bumpResults();
+                void persistAnalysis(userId, [], true, ownerUserId);
             } else {
                 // 瞬态失败：保持未分析状态，后续刷新可重试。
                 console.error(
@@ -282,8 +296,8 @@ export async function ensurePersistedLoaded(): Promise<void> {
  * 用已持久化且未过期的结果填充内存（避免重复反查）。
  * 过期的条目保持未分析状态，等待本轮重新反查。
  *
- * 旧版本把 403/404 的目标写成 `optedOut: true` 落库；这里按 `unavailable`
- * 读回（不是 `none`），保鲜期内同样不重复反查，但它们不再被当成「确实没有」。
+ * `optedOut` 行（403/404，旧版与现在都这么写）按 `unavailable` 读回
+ * （不是 `none`），保鲜期只有 24 小时；其它行仍是 14 天。
  */
 export function seedPersistedResults(userIds: readonly string[]): void {
     let changed = false;

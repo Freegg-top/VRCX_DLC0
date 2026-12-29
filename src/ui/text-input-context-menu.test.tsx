@@ -22,6 +22,8 @@ vi.mock('@/platform/tauri/bindings', () => ({
 import { Dialog, DialogContent, DialogTitle } from '@/ui/shadcn/dialog';
 import { Input } from '@/ui/shadcn/input';
 
+import { setTextInputContextMenuQuickSearchHandler } from './text-input-context-menu';
+
 describe('text input context menu', () => {
     const execCommand = vi.fn();
 
@@ -41,6 +43,7 @@ describe('text input context menu', () => {
     afterEach(() => {
         cleanup();
         vi.clearAllMocks();
+        setTextInputContextMenuQuickSearchHandler(null);
     });
 
     it('pastes inside a dialog without dismissing it', async () => {
@@ -156,5 +159,50 @@ describe('text input context menu', () => {
         fireEvent.contextMenu(screen.getByLabelText('field'));
 
         expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('runs quick search through the registered handler', () => {
+        const handler = vi.fn();
+        setTextInputContextMenuQuickSearchHandler(handler);
+        render(<Input aria-label="field" defaultValue="hello world" />);
+        const input = screen.getByLabelText<HTMLInputElement>('field');
+        input.setSelectionRange(0, 5);
+
+        fireEvent.contextMenu(input);
+        const quickSearch = screen.getByRole('menuitem', {
+            name: 'context_menu.quick_search'
+        });
+        expect(quickSearch).toHaveProperty('disabled', false);
+        fireEvent.click(quickSearch);
+
+        expect(handler).toHaveBeenCalledWith('hello');
+        expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('disables quick search without a handler, a selection or on passwords', () => {
+        render(<Input aria-label="field" defaultValue="hello world" />);
+        fireEvent.contextMenu(screen.getByLabelText('field'));
+        expect(
+            screen.getByRole('menuitem', { name: 'context_menu.quick_search' })
+        ).toHaveProperty('disabled', true);
+        cleanup();
+
+        const handler = vi.fn();
+        setTextInputContextMenuQuickSearchHandler(handler);
+        render(<Input aria-label="field" defaultValue="hello world" />);
+        fireEvent.contextMenu(screen.getByLabelText('field'));
+        expect(
+            screen.getByRole('menuitem', { name: 'context_menu.quick_search' })
+        ).toHaveProperty('disabled', true);
+        cleanup();
+
+        render(<Input aria-label="secret" type="password" defaultValue="pw" />);
+        const secret = screen.getByLabelText<HTMLInputElement>('secret');
+        secret.setSelectionRange(0, 2);
+        fireEvent.contextMenu(secret);
+        expect(
+            screen.getByRole('menuitem', { name: 'context_menu.quick_search' })
+        ).toHaveProperty('disabled', true);
+        expect(handler).not.toHaveBeenCalled();
     });
 });

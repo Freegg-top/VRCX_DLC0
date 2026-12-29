@@ -1251,7 +1251,9 @@ describe('UserDialogHeaderSection header attributes', () => {
         );
 
         const items = [
-            screen.getByText('Trusted User'),
+            screen.getByText(
+                'view.settings.appearance.user_colors.trust_levels.trusted_user'
+            ),
             screen.getByText('18+'),
             screen.getByText('dialog.user.label.economy_creator'),
             screen.getByText('PC'),

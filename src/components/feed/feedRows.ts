@@ -4,6 +4,7 @@ import {
 } from '@/domain/favorites/favoriteGroupSelection';
 import type { FavoriteGroupMap } from '@/domain/favorites/types';
 import type { FriendRecordInput } from '@/domain/friends/types';
+import i18n from '@/services/i18nService';
 import { isUserId } from '@/shared/constants/vrchatIds';
 import {
     SOLID_USER_STATUS_DOT_CLASS_NAMES,
@@ -13,7 +14,22 @@ import { isRecord } from '@/shared/utils/record';
 
 import type { FeedRow } from './feedTypes';
 
+/** 数据里的未知显示名哨兵（后端 / 日志原样带出），逻辑判断用，不要翻译。 */
 export const UNKNOWN_FEED_USER_DISPLAY_NAME = 'Unknown';
+
+/** 界面显示用的未知显示名（走 t()，非 React 模块用 i18n 实例）。 */
+export function unknownFeedUserDisplayName() {
+    return String(i18n.t('view.feed.label.unknown_display_name'));
+}
+
+/** 显示名是否是「未知」兜底（英文哨兵与本地化文案都算）。 */
+export function isUnknownFeedUserDisplayName(value: unknown) {
+    const normalized = normalizeFeedId(value);
+    return (
+        normalized === UNKNOWN_FEED_USER_DISPLAY_NAME ||
+        normalized === unknownFeedUserDisplayName()
+    );
+}
 
 /**
  * 共同好友事件的四个类型（名字与后端契约 / 老项目保持一致）。
@@ -97,7 +113,7 @@ export function resolveFeedUserDisplayName(
     if (friendDisplayName) {
         return friendDisplayName;
     }
-    return logDisplayName || UNKNOWN_FEED_USER_DISPLAY_NAME;
+    return logDisplayName || unknownFeedUserDisplayName();
 }
 
 function normalizePresenceState(value: unknown) {

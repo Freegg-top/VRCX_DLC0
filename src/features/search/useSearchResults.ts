@@ -330,6 +330,17 @@ export function useSearchResults({
         ) {
             return;
         }
+        // 有待处理的「快捷搜索」请求时让位：请求本身就带着页签 + 文字，
+        // 搜索页会在同一轮渲染里执行一次搜索，这里再发一次就重复了。
+        const pendingQuickSearch =
+            useSearchPageStore.getState().quickSearchRequest;
+        if (
+            pendingQuickSearch &&
+            pendingQuickSearch.tab === activeTab &&
+            pendingQuickSearch.text === searchText
+        ) {
+            return;
+        }
         handleSearch();
     }, [activeTab, handleSearch, searchText]);
 

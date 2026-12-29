@@ -88,7 +88,7 @@ function DashboardPagePreview({
     let metrics = [
         <PreviewMetric
             key="status"
-            label={t('view.dashboard.label.status')}
+            label={t('table.playerList.status')}
             value={t('view.dashboard.label.route_available')}
         />
     ];

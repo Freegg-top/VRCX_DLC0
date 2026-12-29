@@ -643,6 +643,9 @@
         "login_method_qr": "QR code",
         "qr_requires_update": "Update the recorder to sign in with a QR code."
     },
+    "context_menu": {
+        "quick_search": "Rechercher la sélection"
+    },
     "common": {
         "no_data": "Aucune donnée",
         "no_matching_records": "Aucun enregistrement correspondant",
@@ -1212,6 +1215,7 @@
         "search_pages_and_tools": "Pages et outils",
         "search_scope_pages_and_tools": "Aller à une page ou ouvrir un outil",
         "search_no_results": "Aucun résultat trouvé",
+        "search_failed": "Échec de la recherche.",
         "search_categories": "Rechercher...",
         "search_recent": "Récemment ouverts",
         "search_scope_all": "Nom, note locale et note",
@@ -1689,7 +1693,9 @@
                 "rows": "lignes",
                 "rows_this_page": "{count} entrées sur cette page",
                 "favorites_are_still_hydrating": "Les favoris sont encore en cours de chargement",
-                "favorites_only": "Favoris uniquement"
+                "favorites_only": "Favoris uniquement",
+                "resolving_avatar_info": "Résolution des informations de l'avatar",
+                "unknown_display_name": "Inconnu"
             },
             "success": {
                 "vrchat_launch_request_sent": "Ouvert dans VRChat",
@@ -2545,6 +2551,7 @@
             "rename_tooltip": "Renommer",
             "label": {
                 "favorite": "Favori",
+                "favorites": "Favoris",
                 "favorited": "Mis en favori",
                 "favorite_added": "Favori ajouté",
                 "local_favorite_added": "Favori local ajouté",
@@ -2588,6 +2595,9 @@
             "action": {
                 "remove_favorite": "Retirer le favori",
                 "export_favorite": "Exporter le favori",
+                "export_friend_favorites": "Exporter les amis favoris",
+                "export_avatar_favorites": "Exporter les avatars favoris",
+                "export_world_favorites": "Exporter les mondes favoris",
                 "move": "Déplacer",
                 "move_to": "Déplacer vers",
                 "copy_ids": "Copier les ID",
@@ -6042,7 +6052,8 @@
                 "age_verified": "Âge vérifié",
                 "platform": "Dernière plateforme utilisée",
                 "economy_creator": "Créateur",
-                "economy_creator_hint": "Vend du contenu sur le VRChat Marketplace"
+                "economy_creator_hint": "Vend du contenu sur le VRChat Marketplace",
+                "this_user": "cet utilisateur"
             },
             "success": {
                 "status_preset_saved": "Préréglage de statut enregistré",
@@ -7644,7 +7655,16 @@
             }
         },
         "group_post_edit": {
-            "title": "Titre"
+            "create_header": "Créer une publication de groupe",
+            "edit_header": "Modifier une publication de groupe",
+            "title": "Titre",
+            "content": "Contenu de la publication",
+            "send_notification": "Notifier les membres lorsque la publication est créée",
+            "post_visibility": "Visibilité de la publication",
+            "visibility_public": "Publique",
+            "visibility_group": "Groupe",
+            "create_post": "Créer une publication",
+            "edit_post": "Modifier la publication"
         },
         "group_event_edit": {
             "create_header": "Créer un évènement de groupe",

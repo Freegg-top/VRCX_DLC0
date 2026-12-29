@@ -788,6 +788,9 @@
         "login_method_qr": "QR コード",
         "qr_requires_update": "レコーダーを更新すると QR コードでログインできます。"
     },
+    "context_menu": {
+        "quick_search": "選択した文字を検索"
+    },
     "common": {
         "no_data": "データがありません",
         "no_matching_records": "一致するレコードがありません",
@@ -1400,6 +1403,7 @@
         "search_pages_and_tools": "ページとツール",
         "search_scope_pages_and_tools": "ページへ移動、またはツールを開く",
         "search_no_results": "結果が見つかりません",
+        "search_failed": "検索に失敗しました。",
         "search_categories": "検索",
         "search_recent": "最近開いた項目",
         "search_scope_all": "名前、ローカルノート、VRChat のノート",
@@ -1884,7 +1888,9 @@
                 "favorites_only": "お気に入りのみ",
                 "previous_location": "前の場所",
                 "current_location": "現在地",
-                "stayed": "滞在 {duration}"
+                "stayed": "滞在 {duration}",
+                "resolving_avatar_info": "アバター情報を解析中",
+                "unknown_display_name": "不明"
             },
             "success": {
                 "vrchat_launch_request_sent": "VRChat で開きました"
@@ -2749,6 +2755,7 @@
             "rename_tooltip": "名前を変更",
             "label": {
                 "favorite": "お気に入り",
+                "favorites": "お気に入り",
                 "favorited": "お気に入り済み",
                 "favorite_added": "お気に入りを追加しました",
                 "local_favorite_added": "ローカルお気に入りを追加しました",
@@ -2790,6 +2797,9 @@
             "action": {
                 "remove_favorite": "お気に入りから削除",
                 "export_favorite": "お気に入りをエクスポート",
+                "export_friend_favorites": "フレンドのお気に入りをエクスポート",
+                "export_avatar_favorites": "アバターのお気に入りをエクスポート",
+                "export_world_favorites": "ワールドのお気に入りをエクスポート",
                 "move": "移動",
                 "move_to": "移動先",
                 "copy_ids": "ID をコピー",
@@ -6586,7 +6596,8 @@
                 "age_verified": "年齢確認済み",
                 "platform": "最後に使用したプラットフォーム",
                 "economy_creator": "クリエイター",
-                "economy_creator_hint": "VRChat Marketplace で商品を販売しています"
+                "economy_creator_hint": "VRChat Marketplace で商品を販売しています",
+                "this_user": "このユーザー"
             },
             "success": {
                 "status_preset_saved": "ステータスプリセットを保存しました",
@@ -8349,7 +8360,16 @@
             }
         },
         "group_post_edit": {
-            "title": "タイトル"
+            "create_header": "グループ投稿を作成",
+            "edit_header": "グループ投稿を編集",
+            "title": "タイトル",
+            "content": "投稿内容",
+            "send_notification": "作成時にメンバーへ通知する",
+            "post_visibility": "投稿の表示範囲",
+            "visibility_public": "パブリック",
+            "visibility_group": "グループ",
+            "create_post": "投稿を作成",
+            "edit_post": "投稿を編集"
         },
         "group_event_edit": {
             "create_header": "グループイベントを作成",

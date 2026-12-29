@@ -10,6 +10,12 @@ import {
     seedOwnerScopeAccounts
 } from '@/test/ownerScopeFixtures';
 
+import {
+    requestQuickSearch,
+    resetSearchPageState,
+    useSearchPageStore
+} from './searchPageStore';
+
 const mocks = vi.hoisted(() => ({
     useSearchPageController: vi.fn()
 }));
@@ -95,6 +101,7 @@ function controllerFixture() {
 describe('SearchPage', () => {
     beforeEach(() => {
         resetOwnerScopeStores();
+        resetSearchPageState();
         mocks.useSearchPageController.mockReset();
         mocks.useSearchPageController.mockReturnValue(controllerFixture());
     });
@@ -102,6 +109,7 @@ describe('SearchPage', () => {
     afterEach(() => {
         cleanup();
         resetOwnerScopeStores();
+        resetSearchPageState();
     });
 
     it('locks the page in the aggregate view without mounting the page body', () => {
@@ -147,5 +155,53 @@ describe('SearchPage', () => {
         expect(
             document.querySelector('[data-account-bound-page-gate]')
         ).toBeNull();
+    });
+
+    it('runs the pending quick search exactly once', () => {
+        seedOwnerScopeAccounts(['usr_self']);
+        const controller = controllerFixture();
+        controller.filters.activeTab = 'user';
+        controller.filters.searchText = 'ocean';
+        mocks.useSearchPageController.mockReturnValue(controller);
+        requestQuickSearch('ocean');
+
+        const { rerender } = render(<SearchPage />);
+
+        expect(controller.results.handleSearch).toHaveBeenCalledTimes(1);
+        // 处理完就把请求清掉，后续渲染不会再触发。
+        expect(useSearchPageStore.getState().quickSearchRequest).toBeNull();
+
+        rerender(<SearchPage />);
+        expect(controller.results.handleSearch).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits until the page shows the requested tab and text', () => {
+        seedOwnerScopeAccounts(['usr_self']);
+        const controller = controllerFixture();
+        controller.filters.activeTab = 'hot';
+        controller.filters.searchText = '';
+        mocks.useSearchPageController.mockReturnValue(controller);
+        requestQuickSearch('ocean');
+
+        const { rerender } = render(<SearchPage />);
+        expect(controller.results.handleSearch).not.toHaveBeenCalled();
+
+        controller.filters.activeTab = 'user';
+        controller.filters.searchText = 'ocean';
+        rerender(<SearchPage />);
+
+        expect(controller.results.handleSearch).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not search without a quick search request', () => {
+        seedOwnerScopeAccounts(['usr_self']);
+        const controller = controllerFixture();
+        controller.filters.activeTab = 'user';
+        controller.filters.searchText = 'ocean';
+        mocks.useSearchPageController.mockReturnValue(controller);
+
+        render(<SearchPage />);
+
+        expect(controller.results.handleSearch).not.toHaveBeenCalled();
     });
 });

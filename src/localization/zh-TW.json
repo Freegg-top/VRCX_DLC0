@@ -753,6 +753,9 @@
         "login_method_qr": "掃碼登入",
         "qr_requires_update": "更新記錄端後即可使用掃碼登入。"
     },
+    "context_menu": {
+        "quick_search": "快捷搜尋"
+    },
     "common": {
         "no_data": "無資料",
         "no_matching_records": "無符合記錄",
@@ -1369,6 +1372,7 @@
         "search_pages_and_tools": "頁面與工具",
         "search_scope_pages_and_tools": "前往頁面或開啟工具",
         "search_no_results": "沒有找到結果",
+        "search_failed": "搜尋失敗。",
         "search_categories": "搜尋",
         "search_recent": "最近開啟",
         "search_scope_all": "名稱、本機備註與備註",
@@ -1853,7 +1857,9 @@
                 "favorites_only": "僅收藏",
                 "previous_location": "上一個位置",
                 "current_location": "目前位置",
-                "stayed": "停留 {duration}"
+                "stayed": "停留 {duration}",
+                "resolving_avatar_info": "正在解析角色資訊",
+                "unknown_display_name": "未知"
             },
             "success": {
                 "vrchat_launch_request_sent": "已在 VRChat 中開啟"
@@ -2843,6 +2849,7 @@
             "rename_tooltip": "重新命名",
             "label": {
                 "favorite": "收藏",
+                "favorites": "收藏",
                 "favorited": "已收藏",
                 "favorite_added": "收藏已新增",
                 "local_favorite_added": "本機收藏已新增",
@@ -2884,6 +2891,9 @@
             "action": {
                 "remove_favorite": "移除收藏",
                 "export_favorite": "匯出收藏",
+                "export_friend_favorites": "匯出好友收藏",
+                "export_avatar_favorites": "匯出角色收藏",
+                "export_world_favorites": "匯出世界收藏",
                 "move": "移動",
                 "move_to": "移動至",
                 "copy_ids": "複製 ID",
@@ -6746,7 +6756,8 @@
                 "age_verified": "已通過年齡驗證",
                 "platform": "最近使用的平台",
                 "economy_creator": "創作者",
-                "economy_creator_hint": "在 VRChat Marketplace 販售內容"
+                "economy_creator_hint": "在 VRChat Marketplace 販售內容",
+                "this_user": "該用戶"
             },
             "success": {
                 "status_preset_saved": "狀態範本已儲存",
@@ -8523,7 +8534,16 @@
             }
         },
         "group_post_edit": {
-            "title": "標題"
+            "create_header": "創建群組貼文",
+            "edit_header": "編輯群組貼文",
+            "title": "標題",
+            "content": "貼文內容",
+            "send_notification": "建立後通知群組成員",
+            "post_visibility": "貼文可見度",
+            "visibility_public": "公開",
+            "visibility_group": "僅群組內可見",
+            "create_post": "創建貼文",
+            "edit_post": "編輯貼文"
         },
         "group_event_edit": {
             "create_header": "建立群組活動",

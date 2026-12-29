@@ -789,6 +789,9 @@
         "login_method_qr": "QR-Code",
         "qr_requires_update": "Aktualisiere den Rekorder, um dich per QR-Code anzumelden."
     },
+    "context_menu": {
+        "quick_search": "Auswahl suchen"
+    },
     "common": {
         "no_data": "Keine Daten",
         "no_matching_records": "Keine passenden Einträge",
@@ -1405,6 +1408,7 @@
         "search_pages_and_tools": "Seiten und Werkzeuge",
         "search_scope_pages_and_tools": "Zu einer Seite springen oder ein Werkzeug öffnen",
         "search_no_results": "Keine Ergebnisse gefunden",
+        "search_failed": "Suche fehlgeschlagen.",
         "search_categories": "Suchen nach",
         "search_recent": "Zuletzt geöffnet",
         "search_scope_all": "Name, lokale Notiz & Notiz",
@@ -1891,7 +1895,9 @@
                 "favorites_only": "Nur Favoriten",
                 "previous_location": "Vorheriger Ort",
                 "current_location": "Aktueller Ort",
-                "stayed": "Aufenthalt {duration}"
+                "stayed": "Aufenthalt {duration}",
+                "resolving_avatar_info": "Avatar-Informationen werden ermittelt",
+                "unknown_display_name": "Unbekannt"
             },
             "success": {
                 "vrchat_launch_request_sent": "In VRChat geöffnet"
@@ -2759,6 +2765,7 @@
             "rename_tooltip": "Umbenennen",
             "label": {
                 "favorite": "Favorit",
+                "favorites": "Favoriten",
                 "favorited": "Favorisiert",
                 "favorite_added": "Favorit hinzugefügt",
                 "local_favorite_added": "Lokaler Favorit hinzugefügt",
@@ -2800,6 +2807,9 @@
             "action": {
                 "remove_favorite": "Favorit entfernen",
                 "export_favorite": "Favorit exportieren",
+                "export_friend_favorites": "Favorisierte Freunde exportieren",
+                "export_avatar_favorites": "Favorisierte Avatare exportieren",
+                "export_world_favorites": "Favorisierte Welten exportieren",
                 "move": "Verschieben",
                 "move_to": "Verschieben nach",
                 "copy_ids": "IDs kopieren",
@@ -6603,7 +6613,8 @@
                 "age_verified": "Alter verifiziert",
                 "platform": "Zuletzt genutzte Plattform",
                 "economy_creator": "Creator",
-                "economy_creator_hint": "Verkauft Inhalte im VRChat Marketplace"
+                "economy_creator_hint": "Verkauft Inhalte im VRChat Marketplace",
+                "this_user": "diesen Nutzer"
             },
             "success": {
                 "status_preset_saved": "Status-Vorlage gespeichert",
@@ -8331,7 +8342,16 @@
             }
         },
         "group_post_edit": {
-            "title": "Titel"
+            "create_header": "Gruppenbeitrag erstellen",
+            "edit_header": "Gruppenbeitrag bearbeiten",
+            "title": "Titel",
+            "content": "Beitragsinhalt",
+            "send_notification": "Mitglieder beim Erstellen benachrichtigen",
+            "post_visibility": "Sichtbarkeit des Beitrags",
+            "visibility_public": "Öffentlich",
+            "visibility_group": "Gruppe",
+            "create_post": "Beitrag erstellen",
+            "edit_post": "Beitrag bearbeiten"
         },
         "group_event_edit": {
             "create_header": "Gruppen-Event erstellen",

@@ -755,6 +755,9 @@
         "login_method_qr": "QR code",
         "qr_requires_update": "Update the recorder to sign in with a QR code."
     },
+    "context_menu": {
+        "quick_search": "Search selection"
+    },
     "common": {
         "no_data": "No data",
         "no_matching_records": "No matching records",
@@ -1371,6 +1374,7 @@
         "search_pages_and_tools": "Pages & tools",
         "search_scope_pages_and_tools": "Jump to a page or open a tool",
         "search_no_results": "No results found",
+        "search_failed": "Search failed.",
         "search_categories": "Search for",
         "search_recent": "Recently opened",
         "search_scope_all": "Name, local note & VRChat note",
@@ -1857,7 +1861,9 @@
                 "favorites_only": "Favorites only",
                 "previous_location": "Previous location",
                 "current_location": "Current location",
-                "stayed": "Stayed {duration}"
+                "stayed": "Stayed {duration}",
+                "resolving_avatar_info": "Resolving avatar info",
+                "unknown_display_name": "Unknown"
             },
             "success": {
                 "vrchat_launch_request_sent": "Opened in VRChat"
@@ -2852,6 +2858,7 @@
             "rename_tooltip": "Rename",
             "label": {
                 "favorite": "Favorite",
+                "favorites": "Favorites",
                 "favorited": "Favorited",
                 "favorite_added": "Favorite added",
                 "local_favorite_added": "Local favorite added",
@@ -2893,6 +2900,9 @@
             "action": {
                 "remove_favorite": "Remove favorite",
                 "export_favorite": "Export favorite",
+                "export_friend_favorites": "Export Friend Favorites",
+                "export_avatar_favorites": "Export Avatar Favorites",
+                "export_world_favorites": "Export World Favorites",
                 "move": "Move",
                 "move_to": "Move to",
                 "copy_ids": "Copy IDs",
@@ -6763,7 +6773,8 @@
                 "age_verified": "Age verified",
                 "platform": "Last used platform",
                 "economy_creator": "Creator",
-                "economy_creator_hint": "Sells content in the VRChat Marketplace"
+                "economy_creator_hint": "Sells content in the VRChat Marketplace",
+                "this_user": "this user"
             },
             "success": {
                 "status_preset_saved": "Status preset saved",
@@ -8550,7 +8561,16 @@
             }
         },
         "group_post_edit": {
-            "title": "Title"
+            "create_header": "Create group post",
+            "edit_header": "Edit group post",
+            "title": "Title",
+            "content": "Post Content",
+            "send_notification": "Notify members when the post is created",
+            "post_visibility": "Post Visibility",
+            "visibility_public": "Public",
+            "visibility_group": "Group",
+            "create_post": "Create Post",
+            "edit_post": "Edit Post"
         },
         "group_event_edit": {
             "create_header": "Create Group Event",

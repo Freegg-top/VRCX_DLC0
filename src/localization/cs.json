@@ -791,6 +791,9 @@
         "login_method_qr": "QR kód",
         "qr_requires_update": "Aktualizujte záznamník, abyste se mohli přihlásit QR kódem."
     },
+    "context_menu": {
+        "quick_search": "Hledat výběr"
+    },
     "common": {
         "no_data": "Žádná data",
         "no_matching_records": "Žádné odpovídající záznamy",
@@ -1415,6 +1418,7 @@
         "search_pages_and_tools": "Stránky a nástroje",
         "search_scope_pages_and_tools": "Přejít na stránku nebo otevřít nástroj",
         "search_no_results": "Nenalezeny žádné výsledky",
+        "search_failed": "Vyhledávání selhalo.",
         "search_categories": "Hledat",
         "search_recent": "Naposledy otevřené",
         "search_scope_all": "Jméno, lokální poznámka a poznámka",
@@ -1905,7 +1909,9 @@
                 "favorites_only": "Pouze oblíbení",
                 "previous_location": "Předchozí místo",
                 "current_location": "Aktuální místo",
-                "stayed": "Pobyt {duration}"
+                "stayed": "Pobyt {duration}",
+                "resolving_avatar_info": "Zjišťování informací o avatarovi",
+                "unknown_display_name": "Neznámé"
             },
             "success": {
                 "vrchat_launch_request_sent": "Otevřeno ve VRChatu"
@@ -2783,6 +2789,7 @@
             "rename_tooltip": "Přejmenovat",
             "label": {
                 "favorite": "Oblíbené",
+                "favorites": "Oblíbené",
                 "favorited": "Přidáno do oblíbených",
                 "favorite_added": "Přidáno do oblíbených",
                 "local_favorite_added": "Přidáno do lokálních oblíbených",
@@ -2824,6 +2831,9 @@
             "action": {
                 "remove_favorite": "Odebrat z oblíbených",
                 "export_favorite": "Exportovat oblíbené",
+                "export_friend_favorites": "Exportovat oblíbené přátele",
+                "export_avatar_favorites": "Exportovat oblíbené avatary",
+                "export_world_favorites": "Exportovat oblíbené světy",
                 "move": "Přesunout",
                 "move_to": "Přesunout do",
                 "copy_ids": "Kopírovat ID",
@@ -6642,7 +6652,8 @@
                 "age_verified": "Věk ověřen",
                 "platform": "Naposledy použitá platforma",
                 "economy_creator": "Tvůrce",
-                "economy_creator_hint": "Prodává obsah na VRChat Marketplace"
+                "economy_creator_hint": "Prodává obsah na VRChat Marketplace",
+                "this_user": "tohoto uživatele"
             },
             "success": {
                 "status_preset_saved": "Předvolba stavu uložena",
@@ -8371,7 +8382,16 @@
             }
         },
         "group_post_edit": {
-            "title": "Název"
+            "create_header": "Vytvořit příspěvek skupiny",
+            "edit_header": "Upravit příspěvek skupiny",
+            "title": "Název",
+            "content": "Obsah příspěvku",
+            "send_notification": "Při vytvoření upozornit členy",
+            "post_visibility": "Viditelnost příspěvku",
+            "visibility_public": "Veřejné",
+            "visibility_group": "Skupina",
+            "create_post": "Vytvořit příspěvek",
+            "edit_post": "Upravit příspěvek"
         },
         "group_event_edit": {
             "create_header": "Vytvořit událost skupiny",

@@ -1,10 +1,11 @@
 import { BellIcon, CheckCheckIcon, RefreshCcwIcon, XIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { InviteMessageDialog } from '@/components/dialogs/InviteMessageDialog';
 import { BoopReplyDialog } from '@/features/notifications/components/NotificationViewParts';
 import { NotificationDrawerList } from '@/features/notifications/drawer/NotificationDrawerList';
+import { mergeSessionReadBoops } from '@/features/notifications/drawer/sessionReadBoops';
 import { NotificationActionPendingContext } from '@/features/notifications/notificationActionPending';
 import type {
     NotificationDialogRequest,
@@ -67,6 +68,7 @@ export function VrcNotificationCenterHost() {
     );
     const isCenterOpen = useVrcNotificationStore((state) => state.isCenterOpen);
     const categories = useVrcNotificationStore((state) => state.categories);
+    const rows = useVrcNotificationStore((state) => state.rows);
     const unseenCount = useVrcNotificationStore((state) => state.unseenCount);
     const canMarkAllSeen = useVrcNotificationStore(selectCanMarkAllSeen);
     const markAllSeenDone = useVrcNotificationStore(
@@ -120,6 +122,61 @@ export function VrcNotificationCenterHost() {
     function markAllRead() {
         void markAllSeen();
     }
+
+    // 本次打开期间见过未读的戳一戳：被自动标已读之后仍然要留在抽屉里（store 的派生
+    // 逻辑会把已读的戳一戳从 recent 里过滤掉），否则用户点开通知中心只会看到它闪一下
+    // 就消失，抽屉看起来是空的。
+    // 集合记在 ref 里（订阅在 store 变更时同步执行，早于本次重渲染）；渲染读的是它的
+    // state 镜像 —— 集合真的变大了才同步一次，既不漏行也不做无谓重渲染。
+    const sessionBoopIdsRef = useRef<Set<string>>(new Set());
+    const [sessionBoopIds, setSessionBoopIds] = useState<ReadonlySet<string>>(
+        () => new Set()
+    );
+    useEffect(() => {
+        if (!isCenterOpen) {
+            sessionBoopIdsRef.current = new Set();
+            setSessionBoopIds(new Set());
+            return undefined;
+        }
+        const collectUnreadBoops = (nextRows: readonly NotificationRow[]) => {
+            const ids = sessionBoopIdsRef.current;
+            let added = false;
+            for (const row of nextRows) {
+                const id = typeof row?.id === 'string' ? row.id : '';
+                if (
+                    id &&
+                    !ids.has(id) &&
+                    row.type === 'boop' &&
+                    isUnseenNotification(row)
+                ) {
+                    ids.add(id);
+                    added = true;
+                }
+            }
+            if (added) {
+                setSessionBoopIds(new Set(ids));
+            }
+        };
+        // 关 → 开：清空后重新记；开着期间 rows 一变就把新到的未读戳一戳记下来。
+        sessionBoopIdsRef.current = new Set();
+        collectUnreadBoops(useVrcNotificationStore.getState().rows);
+        const unsubscribe = useVrcNotificationStore.subscribe(
+            (state, previousState) => {
+                if (state.rows !== previousState.rows) {
+                    collectUnreadBoops(state.rows);
+                }
+            }
+        );
+        return () => {
+            unsubscribe();
+            sessionBoopIdsRef.current = new Set();
+        };
+    }, [isCenterOpen]);
+
+    const drawerCategories = useMemo(
+        () => mergeSessionReadBoops(categories, sessionBoopIds, rows),
+        [categories, rows, sessionBoopIds]
+    );
 
     // 通知中心开着时，未读的戳一戳自动标已读（与「标记已读」按钮同一个 markSeen）。
     useBoopAutoRead(isCenterOpen, markSeen);
@@ -331,7 +388,7 @@ export function VrcNotificationCenterHost() {
                         value={pendingNotificationKeys}
                     >
                         <NotificationDrawerList
-                            categories={categories}
+                            categories={drawerCategories}
                             currentUserId={currentUserId ?? undefined}
                             canInviteFromCurrentLocation={
                                 canInviteFromCurrentLocation

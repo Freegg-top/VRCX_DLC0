@@ -28,6 +28,7 @@ function isUnreadBoop(notification: NotificationRow): boolean {
  *
  * - 打开的那一刻扫一遍当前视图里的未读戳一戳；
  * - 开着期间新到的戳一戳在 `BOOP_AUTO_READ_DELAY_MS` 后标已读（远小于 1 秒）；
+ * - 窗口不可见（最小化 / 隐藏）时什么都不标，重新可见时立刻补扫一次；
  * - 关着就什么都不做。
  *
  * 标记走的是和「标记已读」按钮同一个处理函数 `markSeen`（按行归属账号发请求、
@@ -58,6 +59,11 @@ export function useBoopAutoRead(
     const sweep = useCallback(() => {
         timerRef.current = null;
         if (!isOpenRef.current) {
+            return;
+        }
+        // 窗口不可见（最小化 / 隐藏到托盘）：用户根本看不到，不标已读，也不记进 attempted，
+        // 等窗口重新可见时再扫。
+        if (document.hidden === true) {
             return;
         }
         const attempted = attemptedRef.current;
@@ -113,6 +119,25 @@ export function useBoopAutoRead(
         }
         return clearTimer;
     }, [clearTimer, isOpen]);
+
+    // 打开期间：窗口重新可见时立刻补扫一次（隐藏期间到的新戳一戳这时才标已读）。
+    useEffect(() => {
+        if (!isOpen) {
+            return undefined;
+        }
+        const handleVisibilityChange = () => {
+            if (document.hidden === false) {
+                sweep();
+            }
+        };
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        return () => {
+            document.removeEventListener(
+                'visibilitychange',
+                handleVisibilityChange
+            );
+        };
+    }, [isOpen, sweep]);
 
     // 开着期间行变了（补拉、新通知到达）：排一次延迟扫描；已经排着就不再排，
     // 到点时读的是最新状态。

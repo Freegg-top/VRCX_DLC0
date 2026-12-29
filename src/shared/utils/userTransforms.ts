@@ -76,6 +76,30 @@ export function trustRankFromTags(tags: string[]): TrustRank {
     return 'visitor';
 }
 
+const TRUST_LEVEL_MESSAGE_KEYS: Readonly<Record<string, string>> =
+    Object.freeze({
+        Visitor: 'view.settings.appearance.user_colors.trust_levels.visitor',
+        'New User':
+            'view.settings.appearance.user_colors.trust_levels.new_user',
+        User: 'view.settings.appearance.user_colors.trust_levels.user',
+        'Known User':
+            'view.settings.appearance.user_colors.trust_levels.known_user',
+        'Trusted User':
+            'view.settings.appearance.user_colors.trust_levels.trusted_user'
+    });
+
+/**
+ * 信任等级的显示名：数据里一直存英文（`$trustLevel` 会被比较、落库、导出），
+ * 只有显示的时候才按界面语言翻译。认不出的值原样返回。
+ */
+export function translateTrustLevel(
+    level: string,
+    t: (key: string) => string
+): string {
+    const key = TRUST_LEVEL_MESSAGE_KEYS[level];
+    return key ? t(key) : level;
+}
+
 export function computeTrustLevel(
     tags: string[],
     developerType: string

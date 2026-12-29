@@ -791,6 +791,9 @@
         "login_method_qr": "QR-код",
         "qr_requires_update": "Обновите регистратор, чтобы входить по QR-коду."
     },
+    "context_menu": {
+        "quick_search": "Найти выделенное"
+    },
     "common": {
         "no_data": "Нет данных",
         "no_matching_records": "Нет совпадающих записей",
@@ -1415,6 +1418,7 @@
         "search_pages_and_tools": "Страницы и инструменты",
         "search_scope_pages_and_tools": "Перейти на страницу или открыть инструмент",
         "search_no_results": "Ничего не найдено",
+        "search_failed": "Поиск не удался.",
         "search_categories": "Ищите",
         "search_recent": "Недавно открытые",
         "search_scope_all": "Имя, местная нота",
@@ -1905,7 +1909,9 @@
                 "favorites_only": "Только избранное",
                 "previous_location": "Предыдущее место",
                 "current_location": "Текущее место",
-                "stayed": "Пребывание: {duration}"
+                "stayed": "Пребывание: {duration}",
+                "resolving_avatar_info": "Определение информации об аватаре",
+                "unknown_display_name": "Неизвестно"
             },
             "success": {
                 "vrchat_launch_request_sent": "Открыто VRChat"
@@ -2783,6 +2789,7 @@
             "rename_tooltip": "Переименовать",
             "label": {
                 "favorite": "Избранное",
+                "favorites": "Избранное",
                 "favorited": "Очаровательно.",
                 "favorite_added": "Избранная добавлена",
                 "local_favorite_added": "Местный избранный добавлен",
@@ -2824,6 +2831,9 @@
             "action": {
                 "remove_favorite": "Удалить избранный",
                 "export_favorite": "Экспорт избранное",
+                "export_friend_favorites": "Экспорт избранных друзей",
+                "export_avatar_favorites": "Экспорт избранных аватаров",
+                "export_world_favorites": "Экспорт избранных миров",
                 "move": "Двигайся.",
                 "move_to": "Перейти к",
                 "copy_ids": "Копировать ID",
@@ -6637,7 +6647,8 @@
                 "age_verified": "Возраст подтверждён",
                 "platform": "Последняя использованная платформа",
                 "economy_creator": "Создатель",
-                "economy_creator_hint": "Продаёт контент в VRChat Marketplace"
+                "economy_creator_hint": "Продаёт контент в VRChat Marketplace",
+                "this_user": "этот пользователь"
             },
             "success": {
                 "status_preset_saved": "Пресет статуса сохранён",
@@ -8366,7 +8377,16 @@
             }
         },
         "group_post_edit": {
-            "title": "Заголовок"
+            "create_header": "Создать объявление группы",
+            "edit_header": "Редактировать объявление группы",
+            "title": "Заголовок",
+            "content": "Содержимое объявления",
+            "send_notification": "Уведомить участников при создании объявления",
+            "post_visibility": "Видимость объявления",
+            "visibility_public": "Публичное",
+            "visibility_group": "Группа",
+            "create_post": "Создать объявление",
+            "edit_post": "Редактировать объявление"
         },
         "group_event_edit": {
             "create_header": "Создать мероприятие группы",

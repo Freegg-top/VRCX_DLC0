@@ -788,6 +788,9 @@
         "login_method_qr": "QR 코드",
         "qr_requires_update": "기록기를 업데이트하면 QR 코드로 로그인할 수 있습니다."
     },
+    "context_menu": {
+        "quick_search": "선택 항목 검색"
+    },
     "common": {
         "no_data": "데이터 없음",
         "no_matching_records": "일치하는 기록이 없습니다",
@@ -1340,6 +1343,7 @@
         "search_pages_and_tools": "페이지 및 도구",
         "search_scope_pages_and_tools": "페이지로 이동하거나 도구 열기",
         "search_no_results": "검색 결과가 없습니다",
+        "search_failed": "검색에 실패했습니다.",
         "search_categories": "검색",
         "search_recent": "최근에 연 항목",
         "search_scope_all": "이름, 로컬 메모, VRChat 메모",
@@ -1824,7 +1828,9 @@
                 "favorites_only": "즐겨찾기만",
                 "previous_location": "이전 위치",
                 "current_location": "현재 위치",
-                "stayed": "체류 {duration}"
+                "stayed": "체류 {duration}",
+                "resolving_avatar_info": "아바타 정보를 확인하는 중",
+                "unknown_display_name": "알 수 없음"
             },
             "success": {
                 "vrchat_launch_request_sent": "VRChat에서 열었습니다."
@@ -2689,6 +2695,7 @@
             "rename_tooltip": "이름 변경",
             "label": {
                 "favorite": "즐겨찾기",
+                "favorites": "즐겨찾기",
                 "favorited": "즐겨찾기",
                 "favorite_added": "즐겨찾기가 추가되었습니다",
                 "local_favorite_added": "로컬 즐겨찾기 추가됨",
@@ -2730,6 +2737,9 @@
             "action": {
                 "remove_favorite": "즐겨찾기 삭제",
                 "export_favorite": "즐겨찾기 내보내기",
+                "export_friend_favorites": "친구 즐겨찾기 내보내기",
+                "export_avatar_favorites": "아바타 즐겨찾기 내보내기",
+                "export_world_favorites": "월드 즐겨찾기 내보내기",
                 "move": "이동",
                 "move_to": "다른 그룹으로 이동",
                 "copy_ids": "ID 복사",
@@ -6526,7 +6536,8 @@
                 "age_verified": "연령 인증 완료",
                 "platform": "마지막으로 사용한 플랫폼",
                 "economy_creator": "크리에이터",
-                "economy_creator_hint": "VRChat Marketplace에서 콘텐츠를 판매합니다"
+                "economy_creator_hint": "VRChat Marketplace에서 콘텐츠를 판매합니다",
+                "this_user": "이 사용자"
             },
             "success": {
                 "status_preset_saved": "상태 프리셋이 저장되었습니다.",
@@ -8290,7 +8301,16 @@
             }
         },
         "group_post_edit": {
-            "title": "제목"
+            "create_header": "그룹 게시물 작성",
+            "edit_header": "그룹 게시물 편집",
+            "title": "제목",
+            "content": "게시물 내용",
+            "send_notification": "만들 때 멤버에게 알림 보내기",
+            "post_visibility": "게시물 표시 범위",
+            "visibility_public": "공개",
+            "visibility_group": "그룹",
+            "create_post": "게시물 작성",
+            "edit_post": "게시물 편집"
         },
         "group_event_edit": {
             "create_header": "그룹 이벤트 만들기",

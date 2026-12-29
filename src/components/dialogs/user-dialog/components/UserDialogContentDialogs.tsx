@@ -1,3 +1,5 @@
+import { useTranslation } from 'react-i18next';
+
 import { BoopEmojiDialog } from '../../BoopEmojiDialog';
 import { InviteMessageDialog } from '../../InviteMessageDialog';
 import { CurrentUserSocialStatusDialog } from '../UserSelfEditDialogs';
@@ -76,6 +78,8 @@ export function UserDialogContentDialogs({
     socialStatusDialog,
     inviteMessageDialog
 }: UserDialogContentDialogsProps) {
+    const { t } = useTranslation();
+
     return (
         <>
             <UserNoteMemoDialog
@@ -111,7 +115,7 @@ export function UserDialogContentDialogs({
                 targetLabel={
                     inviteMessageDialog.request?.context?.targetLabel ||
                     inviteMessageDialog.targetLabel ||
-                    'this user'
+                    t('dialog.user.label.this_user')
                 }
                 allowEdit={false}
                 allowImageUpload={Boolean(inviteMessageDialog.allowImageUpload)}
@@ -122,7 +126,10 @@ export function UserDialogContentDialogs({
                 isLocalUserVrcPlusSupporter={
                     boopDialog.isLocalUserVrcPlusSupporter
                 }
-                targetLabel={boopDialog.request?.targetLabel || 'this user'}
+                targetLabel={
+                    boopDialog.request?.targetLabel ||
+                    t('dialog.user.label.this_user')
+                }
                 sendDisabled={actionStatus !== 'idle'}
                 onOpenChange={boopDialog.onOpenChange}
                 onSend={boopDialog.onSend}

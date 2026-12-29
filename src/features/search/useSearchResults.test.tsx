@@ -11,15 +11,16 @@ import {
     seedOwnerScopeAccounts
 } from '@/test/ownerScopeFixtures';
 
-import { resetSearchPageState } from './searchPageStore';
+import { resetSearchPageState, requestQuickSearch } from './searchPageStore';
 import { useSearchResults } from './useSearchResults';
 
-const { getGroups, toastAdd } = vi.hoisted(() => ({
+const { getGroups, getUsers, toastAdd } = vi.hoisted(() => ({
     getGroups: vi.fn(),
+    getUsers: vi.fn(),
     toastAdd: vi.fn()
 }));
 vi.mock('@/repositories/vrchatSearchRepository', () => ({
-    default: { getGroups }
+    default: { getGroups, getUsers }
 }));
 vi.mock('@/repositories/avatarSearchProviderRepository', () => ({
     default: {}
@@ -27,6 +28,8 @@ vi.mock('@/repositories/avatarSearchProviderRepository', () => ({
 vi.mock('@/repositories/userProfileRepository', () => ({ default: {} }));
 vi.mock('@/repositories/worldProfileRepository', () => ({ default: {} }));
 vi.mock('@/services/toastService', () => ({ toast: { add: toastAdd } }));
+
+type SearchResultsOptions = Parameters<typeof useSearchResults>[0];
 
 const options = {
     activeTab: 'group' as const,
@@ -153,4 +156,31 @@ describe('search page session', () => {
             restored.unmount();
         }
     );
+
+    it('leaves a pending quick search to the page instead of searching twice', () => {
+        requestQuickSearch('ocean');
+        const { rerender, unmount } = renderHook(
+            (props: SearchResultsOptions) => useSearchResults(props),
+            { initialProps: options as SearchResultsOptions }
+        );
+
+        rerender({ ...options, activeTab: 'user' } as SearchResultsOptions);
+
+        // 请求本身带着页签 + 文字，搜索页会在同一轮渲染里搜一次。
+        expect(getUsers).not.toHaveBeenCalled();
+        expect(getGroups).not.toHaveBeenCalled();
+        unmount();
+    });
+
+    it('still searches on a tab switch without a pending quick search', () => {
+        const { rerender, unmount } = renderHook(
+            (props: SearchResultsOptions) => useSearchResults(props),
+            { initialProps: options as SearchResultsOptions }
+        );
+
+        rerender({ ...options, activeTab: 'user' } as SearchResultsOptions);
+
+        expect(getUsers).toHaveBeenCalledTimes(1);
+        unmount();
+    });
 });

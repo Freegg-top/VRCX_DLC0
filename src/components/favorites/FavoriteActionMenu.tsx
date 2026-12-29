@@ -595,7 +595,7 @@ function useFavoriteMenu({
                             )
                         }
                     >
-                        {`${DEFAULT_LOCAL_GROUP_NAME} (0)`}
+                        {`${t('view.favorite.label.favorites')} (0)`}
                     </DropdownMenuCheckboxItem>
                 ) : (
                     <DropdownMenuItem disabled>

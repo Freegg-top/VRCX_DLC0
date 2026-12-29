@@ -1,6 +1,7 @@
 import { createInstance } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 
+import { setUserFacingErrorTranslator } from '@/lib/errorDisplay';
 import {
     FALLBACK_LOCALE_CODE,
     fallbackLocaleMessages,
@@ -64,3 +65,7 @@ export function getTimeUnitLabels(): TimeUnitLabels {
         s: i18n.t('common.time_units.s')
     };
 }
+
+// 错误提示的兜底文案跟随界面语言：errorDisplay 是底层工具，不直接依赖这里，
+// 由翻译服务在加载时把翻译函数注册进去。
+setUserFacingErrorTranslator((key) => String(i18n.t(key)));

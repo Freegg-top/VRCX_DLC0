@@ -26,6 +26,8 @@ import { CommunityThemeUpdateToastHost } from '@/features/themes/CommunityThemeU
 import { FreeStoreItemNoticeHost } from '@/features/vrchat-store/free-store/FreeStoreItemNoticeHost';
 import { VrchatStoreDialogHost } from '@/features/vrchat-store/VrchatStoreDialogHost';
 
+import { TextContextMenuHost } from './TextContextMenuHost';
+
 export function GlobalHosts() {
     return (
         <>
@@ -62,6 +64,8 @@ export function GlobalHosts() {
             <LocalNowPlayingBridge />
             {/* 频道：控制器生命周期、在线好友定时刷新、操作失败提示（顶栏胶囊在标题栏里）。 */}
             <ChannelHost />
+            {/* 全局文字右键菜单：复制 / 粘贴 / 快捷搜索，全应用只挂一次。 */}
+            <TextContextMenuHost />
         </>
     );
 }

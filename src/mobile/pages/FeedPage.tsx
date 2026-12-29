@@ -193,11 +193,11 @@ export function FeedPage() {
                     error instanceof Error &&
                     error.message === MOBILE_FEED_ROW_OWNER_MISSING
                 ) {
-                    setActionError(t('accounts.row_action.owner_missing'));
+                    setActionError(t('row_action.owner_missing'));
                     return;
                 }
                 console.warn('[mobile-feed] update exclusions failed:', error);
-                setActionError(t('accounts.row_action.failed'));
+                setActionError(t('row_action.failed'));
             }
         );
     };

@@ -34,7 +34,10 @@ import {
 } from '@/services/entityMediaService';
 import type { UserNameColourStyle } from '@/shared/utils/entityMedia';
 import { getTrustColor, type TrustColorMap } from '@/shared/utils/trustColors';
-import { computeTrustLevel } from '@/shared/utils/userTransforms';
+import {
+    computeTrustLevel,
+    translateTrustLevel
+} from '@/shared/utils/userTransforms';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { HintTooltip } from '@/ui/hint-tooltip';
 import { Button } from '@/ui/shadcn/button';
@@ -409,7 +412,10 @@ export function useFriendListColumns({
                             textValue(row.original?.$trustClass)
                         )}
                     >
-                        {textValue(row.original?.$trustLevel)}
+                        {translateTrustLevel(
+                            textValue(row.original?.$trustLevel),
+                            t
+                        )}
                     </span>
                 )
             },

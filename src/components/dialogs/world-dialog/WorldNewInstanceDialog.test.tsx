@@ -568,9 +568,7 @@ describe('WorldNewInstanceDialog', () => {
                 name: 'dialog.world.action.launch'
             })
         ).toBeNull();
-        expect(
-            screen.queryByLabelText('dialog.world.label.location')
-        ).toBeNull();
+        expect(screen.queryByLabelText('table.playerList.location')).toBeNull();
     });
 
     it('disables every legacy instance side effect while submitting', () => {

@@ -43,6 +43,13 @@ type FavoriteExportDialogProps = {
     remoteDetailsStatus: string;
 };
 
+/** 导出对话框标题按收藏类型各用一条完整文案（不拼单位键 / 复数后缀）。 */
+const EXPORT_TITLE_KEYS: Record<FavoriteKind, string> = {
+    friend: 'view.favorite.action.export_friend_favorites',
+    avatar: 'view.favorite.action.export_avatar_favorites',
+    world: 'view.favorite.action.export_world_favorites'
+};
+
 function FavoriteExportDialog({
     open,
     onOpenChange,
@@ -116,10 +123,7 @@ function FavoriteExportDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
                 <DialogHeader>
-                    <DialogTitle>
-                        {t('view.favorite.action.export_favorite')} {kind}
-                        {t('common.time_units.s')}
-                    </DialogTitle>
+                    <DialogTitle>{t(EXPORT_TITLE_KEYS[kind])}</DialogTitle>
                     <DialogDescription>
                         {t(
                             'view.favorite.label.review_the_csv_content_before_copying_it_to_the_clipboard'

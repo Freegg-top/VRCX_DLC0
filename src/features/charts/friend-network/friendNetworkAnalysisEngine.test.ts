@@ -109,7 +109,7 @@ describe('friend network analysis engine', () => {
         });
     });
 
-    it('records hidden mutual lists as unavailable without persisting an opt-out', async () => {
+    it('records hidden mutual lists as unavailable and persists a short-lived opt-out', async () => {
         mocks.getAllMutualFriends.mockRejectedValue(
             new Error(
                 'VRChat mutual friends request is unavailable (403 or 404).'
@@ -119,13 +119,101 @@ describe('friend network analysis engine', () => {
         await startFriendNetworkAnalysis(['usr_private']);
         await flushLoop();
 
-        // 403/404 = 对方未公开 / 接口不可用：不是「确实没有」，更不能永久落库，
-        // 否则这些目标永远查不出东西（云端关系也补不回来）。
+        // 403/404 = 对方未公开 / 接口不可用：记成 unavailable（不是「确实没有」），
+        // 并按 optedOut 短期落库 —— 24 小时内不重复反查，过期后重新排队。
         expect(getFriendNetworkAnalysisResults().get('usr_private')).toEqual({
             state: 'unavailable',
             friendIds: new Set()
         });
-        expect(mocks.saveAnalysis).not.toHaveBeenCalled();
+        expect(mocks.saveAnalysis).toHaveBeenCalledWith({
+            userId: 'usr_private',
+            friendIds: [],
+            optedOut: true
+        });
+    });
+
+    it('keeps a fresh opt-out out of the queue and reads it back as unavailable', async () => {
+        mocks.getAnalysis.mockResolvedValue([
+            {
+                userId: 'usr_private',
+                friendIds: [],
+                lastFetchedAt: new Date(
+                    Date.now() - 60 * 60 * 1000
+                ).toISOString(),
+                optedOut: true
+            }
+        ]);
+
+        await ensurePersistedLoaded();
+        seedPersistedResults(['usr_private']);
+        await startFriendNetworkAnalysis(['usr_private']);
+        await flushLoop();
+
+        // 24 小时内的 optedOut 行：读回 unavailable，不重新入队反查。
+        expect(getFriendNetworkAnalysisResults().get('usr_private')).toEqual({
+            state: 'unavailable',
+            friendIds: new Set()
+        });
+        expect(mocks.getAllMutualFriends).not.toHaveBeenCalled();
+    });
+
+    it('re-queues an opt-out older than 24 hours', async () => {
+        mocks.getAnalysis.mockResolvedValue([
+            {
+                userId: 'usr_private',
+                friendIds: [],
+                lastFetchedAt: new Date(
+                    Date.now() - 25 * 60 * 60 * 1000
+                ).toISOString(),
+                optedOut: true
+            }
+        ]);
+
+        await ensurePersistedLoaded();
+        seedPersistedResults(['usr_private']);
+        await startFriendNetworkAnalysis(['usr_private']);
+        await flushLoop();
+
+        // 超过 24 小时的 403/404 目标必须重新反查（对方可能已经公开好友列表）。
+        expect(mocks.getAllMutualFriends).toHaveBeenCalledWith({
+            userId: 'usr_private'
+        });
+    });
+
+    it('keeps the 14-day freshness for regular results', async () => {
+        mocks.getAnalysis.mockResolvedValue([
+            {
+                userId: 'usr_met_13d',
+                friendIds: ['usr_friend_1'],
+                lastFetchedAt: new Date(
+                    Date.now() - 13 * 24 * 60 * 60 * 1000
+                ).toISOString(),
+                optedOut: false
+            },
+            {
+                userId: 'usr_met_15d',
+                friendIds: [],
+                lastFetchedAt: new Date(
+                    Date.now() - 15 * 24 * 60 * 60 * 1000
+                ).toISOString(),
+                optedOut: false
+            }
+        ]);
+
+        await ensurePersistedLoaded();
+        seedPersistedResults(['usr_met_13d', 'usr_met_15d']);
+        await startFriendNetworkAnalysis(['usr_met_13d', 'usr_met_15d']);
+        await flushLoop();
+
+        expect(getFriendNetworkAnalysisResults().get('usr_met_13d')).toEqual({
+            state: 'some',
+            friendIds: new Set(['usr_friend_1'])
+        });
+        // 14 天保鲜期不变：只有过期的那条重新反查。
+        expect(mocks.getAllMutualFriends).toHaveBeenCalledTimes(1);
+        expect(mocks.getAllMutualFriends).toHaveBeenCalledWith({
+            userId: 'usr_met_15d'
+        });
     });
 
     it('reads legacy opted-out rows back as unavailable, not as a final answer', async () => {

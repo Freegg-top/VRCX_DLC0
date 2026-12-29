@@ -477,7 +477,7 @@ export function UserProfileDetailsFields({
             <Field>
                 <div className="flex items-center justify-between gap-2">
                     <FieldLabel htmlFor="user-profile-bio">
-                        {t('dialog.user.label.bio')}
+                        {t('dialog.user.info.bio')}
                     </FieldLabel>
                     <FieldDescription className="text-xs">
                         {bioLength}/512

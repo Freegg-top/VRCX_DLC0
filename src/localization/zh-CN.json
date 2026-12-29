@@ -753,6 +753,9 @@
         "login_method_qr": "扫码登录",
         "qr_requires_update": "更新记录端后可以使用扫码登录。"
     },
+    "context_menu": {
+        "quick_search": "快捷搜索"
+    },
     "common": {
         "no_data": "这里空空如也~",
         "no_matching_records": "无匹配记录",
@@ -1369,6 +1372,7 @@
         "search_pages_and_tools": "页面和工具",
         "search_scope_pages_and_tools": "跳转到页面或打开工具",
         "search_no_results": "未找到结果",
+        "search_failed": "搜索失败。",
         "search_categories": "搜点什么",
         "search_recent": "最近打开",
         "search_scope_all": "名称、本地备注和线上备注",
@@ -1853,7 +1857,9 @@
                 "favorites_only": "仅显示收藏（分组）",
                 "previous_location": "上一个位置",
                 "current_location": "当前位置",
-                "stayed": "停留 {duration}"
+                "stayed": "停留 {duration}",
+                "resolving_avatar_info": "正在解析模型信息",
+                "unknown_display_name": "未知"
             },
             "success": {
                 "vrchat_launch_request_sent": "已在 VRChat 中打开"
@@ -2843,6 +2849,7 @@
             "rename_tooltip": "重命名",
             "label": {
                 "favorite": "收藏",
+                "favorites": "收藏",
                 "favorited": "已收藏",
                 "favorite_added": "已添加收藏",
                 "local_favorite_added": "已添加本地收藏",
@@ -2884,6 +2891,9 @@
             "action": {
                 "remove_favorite": "移除收藏",
                 "export_favorite": "导出收藏",
+                "export_friend_favorites": "导出好友收藏",
+                "export_avatar_favorites": "导出模型收藏",
+                "export_world_favorites": "导出世界收藏",
                 "move": "移动",
                 "move_to": "移动到",
                 "copy_ids": "复制 ID",
@@ -3883,7 +3893,7 @@
                 },
                 "name": "名称",
                 "name_description": "选择模型时会作为分组名显示。",
-                "base_url": "Base URL",
+                "base_url": "基础 URL",
                 "base_url_invalid": "请填写完整的 http:// 或 https:// 地址。",
                 "models": "模型",
                 "models_description": "检测可用模型后，勾选要在 Social AI 和翻译中使用的模型。",
@@ -4674,6 +4684,8 @@
                         "notification_filters": "桌面通知筛选器",
                         "desktop_notification_while_afk": "当处于 AFK 状态时显示桌面通知",
                         "notification_sound": "通知音",
+                        "queue_ready_sound_follows_notification_sound": "房间排队就绪提示音跟随通知音",
+                        "queue_ready_sound_follows_notification_sound_description": "关闭后，房间排队就绪通知始终播放自己的提示音。",
                         "friend_icons": "显示好友头像"
                     },
                     "desktop_widget": {
@@ -6746,7 +6758,8 @@
                 "age_verified": "已通过年龄验证",
                 "platform": "最近使用的平台",
                 "economy_creator": "创作者",
-                "economy_creator_hint": "在 VRChat Marketplace 出售内容"
+                "economy_creator_hint": "在 VRChat Marketplace 出售内容",
+                "this_user": "该用户"
             },
             "success": {
                 "status_preset_saved": "状态预设已保存",
@@ -7184,7 +7197,7 @@
                 "private": "私人",
                 "fallback": "备用",
                 "impostor": "模型替身",
-                "future_proofing": "Future Proofing",
+                "future_proofing": "未来兼容",
                 "cache": "缓存",
                 "marketplace": "商店模型"
             },
@@ -7780,6 +7793,7 @@
                 "furry": "福瑞",
                 "horror": "恐怖",
                 "karaoke": "K 歌",
+                "liminal": "阈限空间",
                 "meme": "玩梗",
                 "military": "军事",
                 "newcomer_friendly": "新人友好",
@@ -8532,7 +8546,16 @@
             }
         },
         "group_post_edit": {
-            "title": "标题"
+            "create_header": "创建群组帖子",
+            "edit_header": "编辑群组帖子",
+            "title": "标题",
+            "content": "帖子内容",
+            "send_notification": "创建后通知群组成员",
+            "post_visibility": "帖子可见性",
+            "visibility_public": "公开",
+            "visibility_group": "仅群组内可见",
+            "create_post": "创建帖子",
+            "edit_post": "编辑帖子"
         },
         "group_event_edit": {
             "create_header": "创建群组活动",

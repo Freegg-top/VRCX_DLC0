@@ -76,10 +76,15 @@ export function GroupPostEditorDialog({
             <DialogContent className="sm:max-w-2xl">
                 <DialogHeader>
                     <DialogTitle>
-                        {isEdit ? 'Edit group post' : 'Create group post'}
+                        {t(
+                            isEdit
+                                ? 'dialog.group_post_edit.edit_header'
+                                : 'dialog.group_post_edit.create_header'
+                        )}
                     </DialogTitle>
                     <DialogDescription>
-                        {group?.name || 'Group'}
+                        {group?.name ||
+                            t('dialog.group_post_edit.visibility_group')}
                     </DialogDescription>
                 </DialogHeader>
                 <FieldGroup className="gap-4">
@@ -98,7 +103,7 @@ export function GroupPostEditorDialog({
                     </Field>
                     <Field>
                         <FieldLabel htmlFor="group-post-text">
-                            {t('table.notification.message')}
+                            {t('dialog.group_post_edit.content')}
                         </FieldLabel>
                         <Textarea
                             id="group-post-text"
@@ -127,13 +132,13 @@ export function GroupPostEditorDialog({
                                 }
                             />
                             <FieldLabel htmlFor="group-post-send-notification">
-                                {t('dialog.shared_feed_filters.notification')}
+                                {t('dialog.group_post_edit.send_notification')}
                             </FieldLabel>
                         </Field>
                     ) : null}
                     <Field>
                         <FieldLabel>
-                            {t('dialog.group.posts.visibility')}
+                            {t('dialog.group_post_edit.post_visibility')}
                         </FieldLabel>
                         <ToggleGroup
                             variant="outline"
@@ -156,9 +161,11 @@ export function GroupPostEditorDialog({
                                         <ToggleGroupSeparator />
                                     ) : null}
                                     <ToggleGroupItem value={visibility}>
-                                        {visibility === 'public'
-                                            ? 'Public'
-                                            : 'Group'}
+                                        {t(
+                                            visibility === 'public'
+                                                ? 'dialog.group_post_edit.visibility_public'
+                                                : 'dialog.group_post_edit.visibility_group'
+                                        )}
                                     </ToggleGroupItem>
                                 </Fragment>
                             ))}
@@ -245,7 +252,11 @@ export function GroupPostEditorDialog({
                             disabled={submitting || accountActionsLocked}
                             onClick={() => onSubmit(form)}
                         >
-                            {isEdit ? 'Edit Post' : 'Create Post'}
+                            {t(
+                                isEdit
+                                    ? 'dialog.group_post_edit.edit_post'
+                                    : 'dialog.group_post_edit.create_post'
+                            )}
                         </Button>
                     </AccountBoundActionTooltip>
                 </DialogFooter>

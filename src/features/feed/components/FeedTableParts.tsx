@@ -21,10 +21,11 @@ import {
 import { DeferredContextMenu } from '@/components/DeferredContextMenu';
 import { FeedDetailCell } from '@/components/feed/FeedDetailCell';
 import {
+    isUnknownFeedUserDisplayName,
     normalizeFeedId as normalizeId,
     resolveFeedUserDisplayName,
     resolveFeedUserId,
-    UNKNOWN_FEED_USER_DISPLAY_NAME
+    unknownFeedUserDisplayName
 } from '@/components/feed/feedRows';
 import type {
     FeedFriendActions,
@@ -190,7 +191,7 @@ function FeedUserLink({
     const showWatchedBadge = Boolean(userId) && !friend && isWatchedUser;
 
     useEffect(() => {
-        if (!userId || displayName !== UNKNOWN_FEED_USER_DISPLAY_NAME) {
+        if (!userId || !isUnknownFeedUserDisplayName(displayName)) {
             return;
         }
 
@@ -199,7 +200,7 @@ function FeedUserLink({
         });
     }, [currentEndpoint, displayName, userId]);
 
-    const userLabel = displayName || UNKNOWN_FEED_USER_DISPLAY_NAME;
+    const userLabel = displayName || unknownFeedUserDisplayName();
     const imageUrl = showAvatar ? userImage(displayUser || null, 64) : '';
     // 动作目标必须带**行**的 ownerUserId：好友名册记录里没有 owner 字段，
     // 直接用 friend 会把行归属丢掉（聚合态就无从判断「以谁的身份执行」）。
@@ -500,7 +501,7 @@ function FeedUserAvatarButton({
     const displayName = resolveFeedUserDisplayName(row, displayUser);
 
     useEffect(() => {
-        if (!userId || displayName !== UNKNOWN_FEED_USER_DISPLAY_NAME) {
+        if (!userId || !isUnknownFeedUserDisplayName(displayName)) {
             return;
         }
 
@@ -509,7 +510,7 @@ function FeedUserAvatarButton({
         });
     }, [currentEndpoint, displayName, userId]);
 
-    const userLabel = displayName || UNKNOWN_FEED_USER_DISPLAY_NAME;
+    const userLabel = displayName || unknownFeedUserDisplayName();
     const imageUrl = userImage(displayUser || null, 64);
 
     return (

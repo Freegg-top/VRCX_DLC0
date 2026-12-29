@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { convertFileUrlToImageUrl } from '@/services/entityMediaService';
 import { isRecord } from '@/shared/utils/record';
 import { getTrustColor } from '@/shared/utils/trustColors';
+import { translateTrustLevel } from '@/shared/utils/userTransforms';
 import { useFavoriteStore } from '@/state/favoriteStore';
 import { usePreferencesStore } from '@/state/preferencesStore';
 import { Badge } from '@/ui/shadcn/badge';
@@ -252,7 +253,7 @@ export function UserDialogHeaderAttributes({
                                 aria-hidden="true"
                                 className="size-3.5 shrink-0"
                             />
-                            {trustLevel}
+                            {translateTrustLevel(trustLevel, t)}
                         </span>
                     }
                 />

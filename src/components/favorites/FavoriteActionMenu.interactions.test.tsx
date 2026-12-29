@@ -248,7 +248,9 @@ describe('FavoriteActionMenu local group creation', () => {
             );
 
             fireEvent.click(
-                screen.getByRole('menuitemcheckbox', { name: 'Favorites (0)' })
+                screen.getByRole('menuitemcheckbox', {
+                    name: 'view.favorite.label.favorites (0)'
+                })
             );
 
             await waitFor(() =>

@@ -17,9 +17,17 @@ import type {
     WorldSearchRequest
 } from './searchTypes';
 
+/** 「快捷搜索」的一次性请求：搜索页拿到后执行一次搜索并清掉。 */
+export interface QuickSearchRequest {
+    text: string;
+    tab: SearchActiveTab;
+    token: number;
+}
+
 interface SearchPageState {
     activeTab: SearchPageTab;
     searchText: string;
+    quickSearchRequest: QuickSearchRequest | null;
     searchUserSortByLastLoggedIn: boolean;
     selectedWorldCategory: string;
     includeCommunityLabs: boolean;
@@ -42,6 +50,7 @@ function createSearchPageState(): SearchPageState {
     return {
         activeTab: 'hot',
         searchText: '',
+        quickSearchRequest: null,
         searchUserSortByLastLoggedIn: false,
         selectedWorldCategory: '',
         includeCommunityLabs: false,
@@ -64,6 +73,34 @@ function createSearchPageState(): SearchPageState {
 export const useSearchPageStore = create<SearchPageState>(() =>
     createSearchPageState()
 );
+
+/** 每次请求都换一个新 token：搜索页靠它判断「这条请求处理过没有」，避免重复触发。 */
+let quickSearchToken = 0;
+
+/**
+ * 记下一次「快捷搜索」：把文字写进搜索框、切到指定页签（默认玩家），
+ * 并留下一条一次性请求，搜索页渲染出对应状态后执行一次搜索。
+ */
+export function requestQuickSearch(
+    text: string,
+    tab: SearchActiveTab = 'user'
+) {
+    quickSearchToken += 1;
+    useSearchPageStore.setState({
+        searchText: text,
+        activeTab: tab,
+        quickSearchRequest: { text, tab, token: quickSearchToken }
+    });
+}
+
+/** 处理完就清掉；期间若又来了新请求（token 不同），保留新的那条。 */
+export function clearQuickSearchRequest(token: number) {
+    useSearchPageStore.setState((state) =>
+        state.quickSearchRequest?.token === token
+            ? { quickSearchRequest: null }
+            : state
+    );
+}
 
 export function resetSearchPageState() {
     const sequence = useSearchPageStore.getState().searchSequence;

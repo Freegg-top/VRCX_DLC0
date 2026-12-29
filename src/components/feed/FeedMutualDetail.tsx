@@ -9,7 +9,7 @@ import {
     normalizeFeedId,
     resolveDisplayNameCandidate,
     resolveFeedUserId,
-    UNKNOWN_FEED_USER_DISPLAY_NAME
+    unknownFeedUserDisplayName
 } from './feedRows';
 import type { FeedRow } from './feedTypes';
 
@@ -50,7 +50,7 @@ function MutualUserLink({ displayName, userId }: MutualUserLinkProps) {
             knownUser?.displayName || knownUser?.username,
             userId
         ) ||
-        UNKNOWN_FEED_USER_DISPLAY_NAME;
+        unknownFeedUserDisplayName();
 
     if (!userId) {
         return <span className="min-w-0 truncate">{label}</span>;

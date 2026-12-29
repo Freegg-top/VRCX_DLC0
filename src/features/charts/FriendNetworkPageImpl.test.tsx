@@ -98,6 +98,7 @@ vi.mock('@/lib/dateTime', () => ({
 
 import { resetFriendNetworkAnalysis } from './friend-network/friendNetworkAnalysisEngine';
 import { useFriendNetworkAnalysisStore } from './friend-network/friendNetworkAnalysisEngine';
+import { resetFriendNetworkPageSessionForTests } from './friend-network/useFriendNetworkPageState';
 import { FriendNetworkPage } from './FriendNetworkPageImpl';
 
 function metRow(
@@ -183,6 +184,7 @@ describe('FriendNetworkPage', () => {
                 })
         );
         mocks.confirm.mockResolvedValue({ ok: false, reason: 'cancel' });
+        resetFriendNetworkPageSessionForTests();
         resetFriendNetworkAnalysis();
         setRoster({
             usr_friend_a: {
@@ -194,6 +196,7 @@ describe('FriendNetworkPage', () => {
 
     afterEach(() => {
         cleanup();
+        resetFriendNetworkPageSessionForTests();
         resetFriendNetworkAnalysis();
         resetOwnerScopeStores();
         for (const queryClient of queryClients) {
