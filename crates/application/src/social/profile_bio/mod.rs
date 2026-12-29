@@ -7,7 +7,8 @@ use vrcx_0_application_core::Result;
 use vrcx_0_application_realtime::{FriendProfileBioLoader, RealtimeHostRuntime};
 use vrcx_0_contracts::feed_live::FeedLiveEntry;
 pub use vrcx_0_contracts::profile_bio::{
-    ProfileBioObservation, ProfileBioRecord, PROFILE_BIO_SCAN_INTERVAL, PROFILE_BIO_SCAN_MIN_AGE,
+    ProfileBioObservation, ProfileBioRecord, PROFILE_BIO_RECHECK_INTERVAL,
+    PROFILE_BIO_SCAN_IDLE_RETRY, PROFILE_BIO_SCAN_INTERVAL, PROFILE_BIO_SCAN_MIN_AGE,
     PROFILE_BIO_SCAN_PAUSE,
 };
 use vrcx_0_contracts::vrchat_api::{
@@ -205,6 +206,14 @@ impl ProfileBioScanPacer {
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = Some(now + PROFILE_BIO_SCAN_PAUSE);
     }
+
+    /// 没有到重查时间的好友：只等一小会儿再看，不像被限流那样等 5 分钟。
+    pub fn wait_for_next_due(&self, now: DateTime<Utc>) {
+        *self
+            .paused_until
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(now + PROFILE_BIO_SCAN_IDLE_RETRY);
+    }
 }
 
 pub struct ProfileBioScanDeps<'a> {
@@ -240,9 +249,9 @@ pub async fn scan_next_profile_bio(
     if deps.pacer.is_paused(now) {
         return Ok(ProfileBioScanOutcome::Paused);
     }
-    let checked_before = iso_millis(now - PROFILE_BIO_SCAN_MIN_AGE);
+    let checked_before = iso_millis(now - PROFILE_BIO_RECHECK_INTERVAL);
     let Some(user_id) = deps.store.next_stale_friend(&deps.owner, &checked_before)? else {
-        deps.pacer.pause(now);
+        deps.pacer.wait_for_next_due(now);
         return Ok(ProfileBioScanOutcome::Idle);
     };
     let request = vrcx_0_vrchat_protocol::users::profile_get_input(

@@ -373,7 +373,7 @@ async fn scan_checks_the_next_stale_friend_and_pauses_when_vrchat_pushes_back() 
     );
 
     store.candidates.lock().unwrap().push("usr_friend".into());
-    let resumed = now + PROFILE_BIO_SCAN_PAUSE;
+    let resumed = now + PROFILE_BIO_SCAN_IDLE_RETRY;
     assert_eq!(
         scan_next_profile_bio(&deps, resumed).await?,
         ProfileBioScanOutcome::Checked {
@@ -499,5 +499,115 @@ async fn bulk_loader_refreshes_stale_profiles_with_their_links() -> Result<()> {
     assert!(loader
         .stale_user_ids(owner.as_str(), vec!["usr_new".into()])?
         .is_empty());
+    Ok(())
+}
+
+/// 和真实存储一样按「上次检查时间」判断谁到期了（`MemoryProfileBioStore` 本身不看时间）。
+struct DueAwareStore(MemoryProfileBioStore);
+
+impl ProfileBioStore for DueAwareStore {
+    fn last_seen(&self, owner: &OwnerId, user_id: &str) -> Result<Option<ProfileBioRecord>> {
+        self.0.last_seen(owner, user_id)
+    }
+
+    fn record(&self, owner: &OwnerId, user_id: &str, record: &ProfileBioRecord) -> Result<()> {
+        self.0.record(owner, user_id, record)
+    }
+
+    fn mark_checked(&self, owner: &OwnerId, user_id: &str, checked_at: &str) -> Result<()> {
+        self.0.mark_checked(owner, user_id, checked_at)
+    }
+
+    fn next_stale_friend(&self, owner: &OwnerId, checked_before: &str) -> Result<Option<String>> {
+        let candidate = self.0.candidates.lock().unwrap().first().cloned();
+        Ok(candidate.filter(|user_id| {
+            self.0
+                .last_seen(owner, user_id)
+                .ok()
+                .flatten()
+                .is_none_or(|record| record.checked_at.as_str() < checked_before)
+        }))
+    }
+
+    fn checked_user_ids(&self, owner: &OwnerId, checked_since: &str) -> Result<HashSet<String>> {
+        self.0.checked_user_ids(owner, checked_since)
+    }
+
+    fn observe_self_bio(&self, owner: &OwnerId, bio: &str, observed_at: &str) -> Result<()> {
+        self.0.observe_self_bio(owner, bio, observed_at)
+    }
+}
+
+#[tokio::test]
+async fn background_scan_rechecks_each_friend_when_the_recheck_interval_passes() -> Result<()> {
+    let (_dir, runtime, owner) = runtime_with_friend("profile-bio-recheck-interval")?;
+    let store = DueAwareStore(MemoryProfileBioStore::default());
+    let remote = ScriptedRequestPort {
+        responses: ScriptedResults::new([
+            response(
+                200,
+                json!({ "id": "usr_friend", "displayName": "Friend", "bio": "first" }),
+            ),
+            response(
+                200,
+                json!({ "id": "usr_friend", "displayName": "Friend", "bio": "second" }),
+            ),
+        ]),
+        requests: CallRecorder::default(),
+    };
+    let pacer = ProfileBioScanPacer::default();
+    let deps = ProfileBioScanDeps {
+        store: &store,
+        remote: &remote,
+        realtime: runtime.runtime(),
+        pacer: &pacer,
+        owner: owner.clone(),
+        endpoint: "https://api.vrchat.cloud/api/1".into(),
+    };
+    let now = at("2026-09-18T12:00:00Z");
+    store.0.candidates.lock().unwrap().push("usr_friend".into());
+
+    assert_eq!(
+        scan_next_profile_bio(&deps, now).await?,
+        ProfileBioScanOutcome::Checked {
+            user_id: "usr_friend".into(),
+            outcome: ProfileBioOutcome::Baseline,
+        }
+    );
+    // 刚查过：不到重查间隔不再请求，只是短暂等待后再看。
+    assert_eq!(
+        scan_next_profile_bio(&deps, now + PROFILE_BIO_SCAN_INTERVAL).await?,
+        ProfileBioScanOutcome::Idle
+    );
+    assert_eq!(
+        scan_next_profile_bio(
+            &deps,
+            now + PROFILE_BIO_SCAN_INTERVAL + chrono::Duration::seconds(1)
+        )
+        .await?,
+        ProfileBioScanOutcome::Paused
+    );
+    let idle_at = now + PROFILE_BIO_RECHECK_INTERVAL
+        - PROFILE_BIO_SCAN_IDLE_RETRY
+        - chrono::Duration::seconds(1);
+    assert_eq!(
+        scan_next_profile_bio(&deps, idle_at).await?,
+        ProfileBioScanOutcome::Idle
+    );
+    assert!(!pacer.is_paused(now + PROFILE_BIO_RECHECK_INTERVAL));
+    // 到了重查间隔：再查一次，并且能发现简介变了。
+    let changed = scan_next_profile_bio(
+        &deps,
+        now + PROFILE_BIO_RECHECK_INTERVAL + chrono::Duration::seconds(1),
+    )
+    .await?;
+    assert_eq!(
+        changed,
+        ProfileBioScanOutcome::Checked {
+            user_id: "usr_friend".into(),
+            outcome: ProfileBioOutcome::Changed,
+        }
+    );
+    assert_eq!(remote.requests.snapshot().len(), 2);
     Ok(())
 }

@@ -157,8 +157,8 @@ pub use profile_bio::{
     observe_profile_bio, observe_profile_response, scan_next_profile_bio,
     FriendProfileBioBulkLoader, ProfileBioObservation, ProfileBioOutcome, ProfileBioRecord,
     ProfileBioScanDeps, ProfileBioScanOutcome, ProfileBioScanPacer, ProfileBioStore,
-    PROFILE_BIO_SCAN_CONFIG_KEY, PROFILE_BIO_SCAN_INTERVAL, PROFILE_BIO_SCAN_MIN_AGE,
-    PROFILE_BIO_SCAN_PAUSE,
+    PROFILE_BIO_RECHECK_INTERVAL, PROFILE_BIO_SCAN_CONFIG_KEY, PROFILE_BIO_SCAN_IDLE_RETRY,
+    PROFILE_BIO_SCAN_INTERVAL, PROFILE_BIO_SCAN_MIN_AGE, PROFILE_BIO_SCAN_PAUSE,
 };
 pub use quick_search_catalog::{
     QuickSearchDetailStore, QuickSearchEntityType, QuickSearchMatchedField, QuickSearchQueryInput,

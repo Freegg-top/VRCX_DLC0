@@ -9,7 +9,8 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use vrcx_0_contracts::profile_bio::{
-    PROFILE_BIO_SCAN_INTERVAL, PROFILE_BIO_SCAN_MIN_AGE, PROFILE_BIO_SCAN_PAUSE,
+    PROFILE_BIO_RECHECK_INTERVAL, PROFILE_BIO_SCAN_IDLE_RETRY, PROFILE_BIO_SCAN_INTERVAL,
+    PROFILE_BIO_SCAN_PAUSE,
 };
 use vrcx_0_contracts::vrchat_api::{classify_vrchat_response, VrchatResponseClass};
 use vrcx_0_logger_protocol::wire::{FrameKind, SessionState, SnapshotPayload};
@@ -447,9 +448,9 @@ impl Recorder {
             return PROFILE_BIO_SCAN_INTERVAL;
         }
         let now = Utc::now();
-        let min_age = i64::try_from(PROFILE_BIO_SCAN_MIN_AGE.as_secs()).unwrap_or(i64::MAX);
-        let Some(user_id) = self.profile_scan.next_stale(now.timestamp() - min_age) else {
-            return PROFILE_BIO_SCAN_PAUSE;
+        let recheck = i64::try_from(PROFILE_BIO_RECHECK_INTERVAL.as_secs()).unwrap_or(i64::MAX);
+        let Some(user_id) = self.profile_scan.next_stale(now.timestamp() - recheck) else {
+            return PROFILE_BIO_SCAN_IDLE_RETRY;
         };
         let response = self.client.profile(&user_id).await;
         match classify_vrchat_response(response.status).class {
