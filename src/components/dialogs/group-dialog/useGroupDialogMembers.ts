@@ -84,6 +84,31 @@ function mergeStaffRows(rows: GroupMemberRow[]): GroupMemberRow[] {
     return merged;
 }
 
+export async function fetchGroupStaffRows(
+    groupId: string,
+    roleIds: readonly string[],
+    force: boolean
+): Promise<GroupMemberRow[]> {
+    const staffPages = await Promise.allSettled(
+        roleIds.slice(0, STAFF_ROLE_FETCH_LIMIT).map((roleId) =>
+            groupProfileRepository.getGroupMembers({
+                groupId,
+                n: VRCHAT_API_DEFAULT_PAGE_SIZE,
+                offset: 0,
+                roleId,
+                force
+            })
+        )
+    );
+    let merged: GroupMemberRow[] = [];
+    for (const staffPage of staffPages) {
+        if (staffPage.status === 'fulfilled') {
+            merged = appendUniqueMemberRows(merged, staffPage.value);
+        }
+    }
+    return merged;
+}
+
 export type GroupDialogMembersModel = {
     rows: GroupMemberRow[];
     staffRows: GroupMemberRow[];

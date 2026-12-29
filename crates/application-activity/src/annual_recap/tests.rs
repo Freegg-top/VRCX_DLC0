@@ -1367,13 +1367,13 @@ impl ActivityPageStore for EmptyPageStore {
         Ok(BTreeSet::new())
     }
 
-    fn encountered_user_ids(
+    fn encounter_counts(
         &self,
         _owner: &OwnerId,
         _from_ms: Option<i64>,
-        _to_ms: Option<i64>,
-    ) -> Result<BTreeSet<String>> {
-        Ok(BTreeSet::new())
+        _to_ms: i64,
+    ) -> Result<vrcx_0_contracts::activity_page::ActivityEncounterCounts> {
+        Ok(Default::default())
     }
 
     fn copresence_summary(

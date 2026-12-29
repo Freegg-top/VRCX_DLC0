@@ -138,6 +138,10 @@ function useStageScale() {
     return { ref: setElement, scale };
 }
 
+// 上游把这段抽成了共享的 `@/lib/useWindowAway`，但那个版本开场就按
+// 「隐藏 或 失焦」判定 —— 回顾在窗口没有焦点时打开会以暂停态开场，入场动画被
+// 冻在 opacity 0 上（舞台空白）。这里保留本地实现：开场只看 hidden，
+// 之后的失焦 / 隐藏照常暂停。
 function useWindowAway(): boolean {
     // 开场只看「窗口是否被隐藏」，不看焦点：回顾总是用户刚在应用里点开的，
     // 正常情况下窗口有焦点；万一没有（焦点被别的窗口抢走 / 自动化驱动），

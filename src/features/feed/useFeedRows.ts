@@ -26,6 +26,7 @@ import {
     prepareFeedRowsForCommit
 } from '@/services/feedLiveMergeService';
 import type { AccountRecord } from '@/shared/accounts/identity';
+import { DEFAULT_SEARCH_LIMIT } from '@/shared/constants/settings';
 import {
     selectOrderedAccounts,
     useAccountRegistryStore
@@ -59,6 +60,7 @@ type UseFeedRowsOptions = {
     favoritesOnly: boolean;
     scopedUserIds: readonly string[];
     preferencesReady: boolean;
+    loadAllSearchResults: boolean;
 };
 
 /** 单账号态的稳定空范围（避免每次渲染新建数组触发依赖抖动）。 */
@@ -74,7 +76,8 @@ export function useFeedRows({
     deferredSearchQuery,
     favoritesOnly,
     scopedUserIds,
-    preferencesReady
+    preferencesReady,
+    loadAllSearchResults
 }: UseFeedRowsOptions) {
     const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
     const isFavoritesLoaded = useSessionStore(
@@ -93,6 +96,12 @@ export function useFeedRows({
     const maxLoadedRows = usePreferencesStore(
         (state) => state.tableLimits.searchLimit
     );
+    // 合流态搜索「一页到底」的读取条数：同一个「最大读取记录数」配置
+    // （配置非法时退回默认上限），避免搜索结果被默认页大小截断。
+    const searchMaxEntries =
+        Number.isFinite(maxLoadedRows) && maxLoadedRows > 0
+            ? Math.floor(maxLoadedRows)
+            : DEFAULT_SEARCH_LIMIT;
     const friendLogRevision = useFriendLogStore((state) => state.revision);
     const backfillRevision = useOfflineRecordStore(
         (state) => state.backfillRevision
@@ -568,7 +577,9 @@ export function useFeedRows({
                 let seededHasMore = false;
                 if (!feedPersistenceDisabled) {
                     if (searchMode) {
-                        // 搜索态一页到底：不播种游标，也不翻页。
+                        // 搜索态一页到底：不播种游标，也不翻页（合流态的游标分页
+                        // 只覆盖非搜索态）。页大小显式给到「最大读取记录数」上限 ——
+                        // 搜索查询默认只取 maxTableSize 一页，不给就会把结果截断。
                         persistedRows = await feedRepository.queryFeed({
                             userId: currentUserId,
                             ownerUserIds,
@@ -580,7 +591,8 @@ export function useFeedRows({
                             scopedUserIds,
                             dateFrom: toIsoRangeStart(dateFrom),
                             dateTo: toIsoRangeEnd(dateTo),
-                            favoritesOnly
+                            favoritesOnly,
+                            maxEntries: searchMaxEntries
                         });
                     } else {
                         const result = await feedRepository.queryFeedLatest({
@@ -656,7 +668,7 @@ export function useFeedRows({
         }
         if (searchMode) {
             feedRepository
-                .queryFeed({
+                .queryFeedSearch({
                     userId: currentUserId,
                     search: deferredSearchQuery,
                     filters: activeFilters,
@@ -666,14 +678,22 @@ export function useFeedRows({
                     scopedUserIds,
                     dateFrom: toIsoRangeStart(dateFrom),
                     dateTo: toIsoRangeEnd(dateTo),
-                    favoritesOnly
+                    favoritesOnly,
+                    maxRows: loadAllSearchResults ? undefined : FEED_PAGE_SIZE
                 })
-                .then((searchRows) => {
+                .then((result) => {
                     if (requestIdRef.current !== requestId) {
                         return;
                     }
-                    rowsRef.current = searchRows;
-                    setRows(searchRows);
+                    cursorRef.current = result.persistedCursor ?? null;
+                    setHasMore(
+                        !loadAllSearchResults &&
+                            !feedPersistenceDisabled &&
+                            result.persistedHasMore === true &&
+                            cursorRef.current !== null
+                    );
+                    rowsRef.current = result.rows;
+                    setRows(result.rows);
                     setLoadStatus('ready');
                 })
                 .catch((error: unknown) => {
@@ -765,10 +785,12 @@ export function useFeedRows({
         hiddenUserIds,
         isFavoritesLoaded,
         latestReloadToken,
+        loadAllSearchResults,
         preferencesReady,
         rowsSemanticsKey,
         scope,
         scopeOwnerKey,
+        searchMaxEntries,
         searchMode,
         scopedUserIds,
         updateHasUnloadedLatest,
@@ -848,7 +870,6 @@ export function useFeedRows({
         const cursor = cursorRef.current;
         const aggregateCursor = aggregateCursorRef.current;
         if (
-            searchMode ||
             loadingOlder ||
             loadStatus !== 'ready' ||
             !hasMore ||
@@ -922,10 +943,14 @@ export function useFeedRows({
         feedRepository
             .queryFeedPage({
                 userId: currentUserId,
+                search: deferredSearchQuery,
                 filters: activeFilters,
                 excludedFavoriteUserIds: hiddenExcludedUserIds,
                 locationHiddenUserIds: hiddenUserIds,
                 favoriteUserIds,
+                scopedUserIds,
+                dateFrom: toIsoRangeStart(dateFrom),
+                dateTo: toIsoRangeEnd(dateTo),
                 favoritesOnly,
                 maxEntries: FEED_PAGE_SIZE,
                 cursor
@@ -940,6 +965,9 @@ export function useFeedRows({
                 setHasMore(
                     nextCursor !== null && pageRows.length >= FEED_PAGE_SIZE
                 );
+                // 单账号续拉：已加载的行全部保留（不裁剪窗口），游标 / hasMore 沿用
+                // 后端给的那份 —— 裁剪窗口后重算游标正是旧版翻页死循环的成因。
+                // 搜索态（上游新增的游标分页）同样走这里：追加即可，不需要区分。
                 commitSingleRows(
                     appendUniqueFeedRows(rowsRef.current, pageRows)
                 );
@@ -962,6 +990,9 @@ export function useFeedRows({
         commitScopedRows,
         commitSingleRows,
         currentUserId,
+        dateFrom,
+        dateTo,
+        deferredSearchQuery,
         favoriteUserIds,
         favoritesOnly,
         feedPersistenceDisabled,
@@ -973,7 +1004,7 @@ export function useFeedRows({
         maxLoadedRows,
         scope,
         scopeOwnerKey,
-        searchMode
+        scopedUserIds
     ]);
 
     // 单账号查询的持久化行 owner 为 NULL（实时行带 owner），渲染前把空 owner

@@ -2992,11 +2992,14 @@ fn queued_baseline_carries_the_database_online_since() -> Result<()> {
     assert!(outcome.result.accepted);
     let snapshot = outcome.snapshot.expect("queued baseline snapshot");
     let PresenceView::Online {
-        online_since_ms, ..
+        online_since_ms,
+        online_since_lower_bound,
+        ..
     } = &snapshot.presence_by_id["usr_friend"].view
     else {
         panic!("queued friend should be online");
     };
     assert_eq!(*online_since_ms, Some(DB_SINCE));
+    assert!(!*online_since_lower_bound, "库内来的起点是确切起点");
     Ok(())
 }

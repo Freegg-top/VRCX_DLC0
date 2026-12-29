@@ -16,7 +16,7 @@ const ACTIVE_ROW: FriendRecord = {
     statusDescription: '',
     iconUrl: '',
     tags: [],
-    $presence: { kind: 'offline' },
+    $presence: { kind: 'offline', sinceMs: null },
     $trustLevel: '',
     $friendNumber: 0,
     $trustClass: '',

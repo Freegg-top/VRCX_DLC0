@@ -56,7 +56,7 @@ VRCX의 나머지 기능도 VRCX-0에 대부분 있습니다.
 
 #### 플레이 중
 
-- **채팅박스** — [VRCOSC](https://github.com/VolcanicArts/VRCOSC) 같은 채팅박스 기능을 내장해 별도 앱 없이 사용. 상태와 재생 중인 곡을 번갈아 표시하고, PC 블루투스로 밴드나 가슴 스트랩을 바로 연결해 심박수도 표시. 보내는 메시지 자동 번역 지원
+- **채팅박스** — [VRCOSC](https://github.com/VolcanicArts/VRCOSC) 같은 채팅박스 기능을 내장해 별도 앱 없이 사용. 상태와 재생 중인 곡을 번갈아 표시하고, PC 블루투스로 밴드나 가슴 스트랩을 바로 연결해 심박수도 표시. Apple Watch나 Galaxy Watch도 [Pulsoid](https://pulsoid.net/)로 연결 가능(2.38.0 지원 예정). 보내는 메시지 자동 번역 지원
 - **월드 사이드바 고정** — 해당 월드의 공개 인스턴스와 친구가 있는 인스턴스를 언제든 확인하고 바로 참가
 
 #### 데스크톱
@@ -177,7 +177,7 @@ npm run tauri:build -- --no-sign --no-bundle
 
 VRCX_DLC0은 GNU General Public License v3.0 (GPLv3)에 따라 배포됩니다(VRCX-0에서 이어받음).
 
-[crates/vrchat-output-log](crates/vrchat-output-log)의 `vrchat-output-log` crate와 [crates/vrchat-location](crates/vrchat-location)의 `vrchat-location` crate는 별도로 MIT 또는 Apache-2.0 라이선스로 배포됩니다.
+[crates/vrchat-output-log](crates/vrchat-output-log)의 `vrchat-output-log` crate, [crates/vrchat-location](crates/vrchat-location)의 `vrchat-location` crate, [crates/vrchat-output-log-js](crates/vrchat-output-log-js)에서 빌드하는 npm 패키지 `vrchat-output-log`는 별도로 MIT 또는 Apache-2.0 라이선스로 배포됩니다.
 
 VRCX_DLC0은 VRChat Inc.의 승인을 받은 프로젝트가 아닙니다. VRChat 및 관련된 모든 명칭과 로고는 VRChat Inc.의 상표 또는 등록 상표입니다.
 

@@ -41,8 +41,9 @@ use background_ticks::{
     run_background_group_instance_notification_refresh, run_background_group_instance_refresh,
     run_background_moderation_refresh, run_background_print_cleanup,
     run_background_profile_bio_scan, run_background_social_baseline_refresh,
-    run_background_warm_account_sync, run_background_watched_user_mutual_refresh,
-    run_background_watched_user_refresh, BackgroundTickContext,
+    run_background_user_notes_sync, run_background_warm_account_sync,
+    run_background_watched_user_mutual_refresh, run_background_watched_user_refresh,
+    BackgroundTickContext,
 };
 pub use combined_snapshot::BackendRuntimeCombinedSnapshot;
 use profile_lock::{AtomicFlagGuard, SharedAtomicFlagGuard};

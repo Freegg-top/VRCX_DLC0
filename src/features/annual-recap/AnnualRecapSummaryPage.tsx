@@ -185,7 +185,7 @@ export function RecapSummaryPage({
         Partial<Record<ShareCardTemplate, HTMLCanvasElement>>
     >({});
     const screenshotsReadable = useRuntimeStore(
-        (state) => state.hostCapabilities.screenshotCache?.available === true
+        (state) => state.hostCapabilities.screenshotCache?.state === 'available'
     );
     // 分享卡上的头像必须是**这份回顾**的账号（聚焦账号优先），不是会话账号。
     const owner = useAnnualRecapOwnerProfile();

@@ -1,4 +1,8 @@
-import { presenceOf, presenceOnlineForMs } from '@/domain/friends/presence';
+import {
+    presenceOf,
+    presenceOnlineForMs,
+    presenceOnlineSinceLowerBound
+} from '@/domain/friends/presence';
 import { normalizeUserRelationshipHistory } from '@/services/userDialogSessionCacheService';
 
 import { formatPreviousInstanceCount } from '../previous-instances-table/previousInstancesRows';
@@ -112,6 +116,15 @@ function onlineSince(profile: DialogRecord) {
     return presence?.kind === 'online' || presence?.kind === 'pendingOffline'
         ? presence.onlineSinceMs
         : null;
+}
+
+/**
+ * 在线起点是否只是**下界**（只知道「现在在线」，起点是第一次看到他在线的时刻）。
+ *
+ * 只有在线档才可能为 true；起点确切 / 不在线时恒 false。
+ */
+function onlineSinceIsLowerBound(profile: DialogRecord) {
+    return presenceOnlineSinceLowerBound(presenceOf(profile));
 }
 
 /** 离线时长：现在 - 最近一条 Offline 在场事件；未知或在线时返回 0。 */
@@ -487,6 +500,7 @@ export function buildUserDialogProfileSummary({
     const estimatedOnlineDurationMs = estimatedOnlineDuration(profile, nowMs);
     const offlineDurationMs = offlineDuration(profile, offlineSince, nowMs);
     const onlineSinceMs = onlineSince(profile);
+    const onlineSinceLowerBound = onlineSinceIsLowerBound(profile);
     const presenceActivityAt = validTimestampValue(profile?.last_activity);
     const friendedAt = normalizedText(
         userStats.friendedAt || resolveFriendedAt(profile)
@@ -508,6 +522,7 @@ export function buildUserDialogProfileSummary({
         offlineDurationMs,
         onlineDurationMs: estimatedOnlineDurationMs,
         onlineSinceMs,
+        onlineSinceLowerBound,
         presenceActivityAt,
         friendedAt,
         relationshipHistory: normalizeUserRelationshipHistory(

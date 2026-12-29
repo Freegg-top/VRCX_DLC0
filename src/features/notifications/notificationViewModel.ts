@@ -223,6 +223,10 @@ function groupActor(
     };
 }
 
+export function getNotificationGroupId(notification: NotificationRow) {
+    return groupActor(notification).id;
+}
+
 function userActor(
     notification: NotificationRow,
     includeNotificationImage = true
@@ -246,7 +250,8 @@ function userActor(
 }
 
 function boopEmoji(
-    notification: NotificationRow
+    notification: NotificationRow,
+    t: TFunction
 ): NotificationViewModelEmoji | null {
     const rawImage = firstText(
         notification.details?.imageUrl,
@@ -274,7 +279,8 @@ function boopEmoji(
             id,
             imageUrl: defaultEmojiPreviewUrl(id),
             kind: 'default',
-            name: defaultEmojiName(id)
+            // 默认表情名跟随界面语言。
+            name: defaultEmojiName(id, (key) => String(t(key)))
         };
     }
     if (!rawImage) {
@@ -429,7 +435,7 @@ export function toNotificationViewModel(
 
     if (PERSON_TYPES.has(type)) {
         const actor = userActor(notification, type !== 'boop');
-        const emoji = type === 'boop' ? boopEmoji(notification) : null;
+        const emoji = type === 'boop' ? boopEmoji(notification, t) : null;
         return {
             ...base,
             template: 'compact',

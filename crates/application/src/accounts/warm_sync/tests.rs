@@ -578,6 +578,47 @@ async fn presence_reconciliation_marks_friends_online_when_the_api_says_so() {
         patches[0]["presence"]["view"]["platform"],
         json!("standalonewindows")
     );
+    assert!(
+        patches[0]["presence"]["view"]["onlineSinceMs"]
+            .as_i64()
+            .is_some_and(|since_ms| since_ms > 0),
+        "第一次看到在线：当次投影就带上本轮轮询时刻作为起点"
+    );
+    assert_eq!(
+        patches[0]["presence"]["view"]["onlineSinceLowerBound"],
+        json!(true),
+        "温备轮询只知道这一轮看到他在线，起点必须标记为下界"
+    );
+}
+
+#[test]
+fn online_correction_projection_uses_the_poll_time_as_a_lower_bound() {
+    let correction = |state| WarmSyncPresenceCorrection {
+        user_id: "usr_bravo".into(),
+        display_name: "Bravo".into(),
+        state,
+        location: "wrld_b:2".into(),
+        traveling_to: String::new(),
+        platform: "standalonewindows".into(),
+        online_since: None,
+        record: vrcx_0_core::friends::FriendRecord::default(),
+    };
+    let view = serde_json::to_value(correction(WarmSyncFriendState::Online).presence_view(1_234))
+        .expect("serialize online view");
+    assert_eq!(view["kind"], json!("online"));
+    assert_eq!(view["onlineSinceMs"], json!(1_234));
+    assert_eq!(view["onlineSinceLowerBound"], json!(true));
+
+    let active = serde_json::to_value(correction(WarmSyncFriendState::Active).presence_view(1_234))
+        .expect("serialize active view");
+    assert_eq!(active["kind"], json!("active"));
+    assert!(active.get("onlineSinceMs").is_none());
+
+    let offline =
+        serde_json::to_value(correction(WarmSyncFriendState::Offline).presence_view(1_234))
+            .expect("serialize offline view");
+    assert_eq!(offline["kind"], json!("offline"));
+    assert!(offline.get("onlineSinceMs").is_none());
 }
 
 #[tokio::test]

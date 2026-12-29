@@ -1,8 +1,8 @@
 // 「从旧版导入数据」这一条件步骤的状态与动作。
 //
 // 检测走后端启动时缓存的 app__get_legacy_vrcx_migration_status: 只有「新版还没有任何
-// 数据 + %APPDATA%\VRCX 里有可导入的旧库」时才是 detected && available, 其余情况
-// (没装过旧版 / 已经导入过 / 旧库版本太新) 一律不加这一步。
+// 数据 + %APPDATA%\VRCX 里有可导入的旧库」时 state 才是 available, 其余情况
+// (没装过旧版 notFound / 已经导入过 / 旧库版本太新 blocked) 一律不加这一步。
 //
 // 导入本身完全复用既有的 promptLegacyVrcxForceMigration (与登录页、设置 → 高级里的
 // 入口同一条链路), 这里只多做一件事: 导入前先看旧版是不是还在运行, 在运行就先提示
@@ -22,7 +22,7 @@ import { ONBOARDING_NS } from './onboardingI18n';
 export type LegacyVrcxImport = {
     /** 旧版数据状态 (null = 还没查到 / 查询失败, 一律按「没有旧数据」处理)。 */
     status: LegacyVrcxMigrationStatus | null;
-    /** detected && available: 只有这时向导才多出这一步。 */
+    /** state === 'available': 只有这时向导才多出这一步。 */
     importable: boolean;
     /** 旧版 VRCX 是否正在运行 (走到这一步才查)。 */
     legacyRunning: boolean;
@@ -139,7 +139,7 @@ export function useLegacyVrcxImport(): LegacyVrcxImport {
 
     return {
         status,
-        importable: status?.detected === true && status?.available === true,
+        importable: status?.state === 'available',
         legacyRunning,
         busy,
         refreshLegacyRunning,

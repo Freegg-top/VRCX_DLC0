@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { AccountAvatar } from '@/components/accounts/AccountAvatar';
 import { commands } from '@/platform/tauri/bindings';
 import { maximizeWindow } from '@/platform/tauri/webview';
+import { recordTelemetryEvent } from '@/services/telemetry/telemetryEvent';
 import { toast } from '@/services/toastService';
 import { Button } from '@/ui/shadcn/button';
 import {
@@ -59,6 +60,18 @@ function LazyAnnualRecapPreloader() {
 
 function LazyAnnualRecapOverlay() {
     const open = useAnnualRecapStore((state) => state.overlayOpen);
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+        recordTelemetryEvent({
+            type: 'overlayChange',
+            overlay: 'annual_recap'
+        });
+        return () => {
+            recordTelemetryEvent({ type: 'overlayChange', overlay: null });
+        };
+    }, [open]);
     return open ? (
         <Suspense fallback={null}>
             <AnnualRecapOverlay />

@@ -1,8 +1,10 @@
 import { BellIcon, CheckCheckIcon, RefreshCcwIcon, XIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
 
 import { InviteMessageDialog } from '@/components/dialogs/InviteMessageDialog';
+import { invalidateGroupJoinRequestCount } from '@/components/hosts/tools-dialogs/group-moderation/useGroupJoinRequestCounts';
 import { BoopReplyDialog } from '@/features/notifications/components/NotificationViewParts';
 import { NotificationDrawerList } from '@/features/notifications/drawer/NotificationDrawerList';
 import { mergeSessionReadBoops } from '@/features/notifications/drawer/sessionReadBoops';
@@ -17,6 +19,7 @@ import { userFacingErrorMessage } from '@/lib/errorDisplay';
 import { preserveAppTitleBarOnOpenChange } from '@/lib/overlayTitlebar';
 import { cn } from '@/lib/utils';
 import { openWorldDialog } from '@/services/dialogService';
+import { recordToolOpen } from '@/services/telemetry/telemetryToolUsage';
 import { toast } from '@/services/toastService';
 import {
     markVrcNotificationsRead,
@@ -119,6 +122,8 @@ export function VrcNotificationCenterHost() {
         setInviteResponseRequest
     });
 
+    const navigate = useNavigate();
+
     function markAllRead() {
         void markAllSeen();
     }
@@ -210,6 +215,21 @@ export function VrcNotificationCenterHost() {
         });
     }, [isCenterOpen]);
 
+    // 上游把刷新抽成了函数（顶栏按钮与错误态的「重试」共用同一套报错文案）。
+    function refresh() {
+        refreshVrcNotificationsForCurrentUser().catch((error: unknown) => {
+            toast.add({
+                type: 'error',
+                title: userFacingErrorMessage(
+                    error,
+                    t(
+                        'host.vrc_notification_center.toast.failed_to_refresh_notifications'
+                    )
+                )
+            });
+        });
+    }
+
     function handleOpenChange(open: boolean) {
         if (!open) {
             setInviteResponseRequest(null);
@@ -230,6 +250,13 @@ export function VrcNotificationCenterHost() {
                 notification?.details?.worldName ||
                 ''
         });
+    }
+
+    function openGroupModeration(groupId: string) {
+        handleOpenChange(false);
+        void invalidateGroupJoinRequestCount(groupId);
+        recordToolOpen('group-moderation');
+        navigate(`/tools/group-moderation/${groupId}`);
     }
 
     function navigateToTable() {
@@ -274,6 +301,8 @@ export function VrcNotificationCenterHost() {
                                 ) : null}
                             </SheetTitle>
                             <div className="flex items-center gap-0.5">
+                                {/* 顶栏布局按我们的：「全部已读」带文字 + 独立的刷新按钮
+                                    （上游把它们收进了「更多操作」下拉，这里不采用）。 */}
                                 {isMarkingAllSeen ? (
                                     <span className="text-muted-foreground mr-1 text-xs tabular-nums">
                                         {markAllSeenDone} / {markAllSeenTotal}
@@ -308,21 +337,7 @@ export function VrcNotificationCenterHost() {
                                                 disabled={
                                                     loadStatus === 'running'
                                                 }
-                                                onClick={() => {
-                                                    refreshVrcNotificationsForCurrentUser().catch(
-                                                        (error: unknown) => {
-                                                            toast.add({
-                                                                type: 'error',
-                                                                title: userFacingErrorMessage(
-                                                                    error,
-                                                                    t(
-                                                                        'host.vrc_notification_center.toast.failed_to_refresh_notifications'
-                                                                    )
-                                                                )
-                                                            });
-                                                        }
-                                                    );
-                                                }}
+                                                onClick={refresh}
                                             >
                                                 {loadStatus === 'running' ? (
                                                     <Spinner data-icon="inline-start" />
@@ -353,13 +368,30 @@ export function VrcNotificationCenterHost() {
                             </div>
                         </div>
                         {detail ? (
-                            <div className="text-muted-foreground text-xs">
-                                {userFacingErrorMessage(
-                                    detail,
-                                    t(
-                                        'view.notifications.toast.failed_to_load_notifications'
-                                    )
-                                )}
+                            <div className="text-muted-foreground flex flex-wrap items-center gap-x-1 text-xs">
+                                <span>
+                                    {userFacingErrorMessage(
+                                        detail,
+                                        t(
+                                            'view.notifications.toast.failed_to_load_notifications'
+                                        )
+                                    )}
+                                </span>
+                                {loadStatus === 'error' ? (
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="xs"
+                                        className="shrink-0"
+                                        onClick={() => {
+                                            refreshVrcNotificationsForCurrentUser().catch(
+                                                () => {}
+                                            );
+                                        }}
+                                    >
+                                        {t('common.action.retry')}
+                                    </Button>
+                                ) : null}
                             </div>
                         ) : null}
                         {markAllSeenBar.isVisible ? (
@@ -403,6 +435,7 @@ export function VrcNotificationCenterHost() {
                                 onHideNotification: hideNotification,
                                 onDeleteNotification: deleteNotification,
                                 onMarkSeen: markSeen,
+                                onOpenGroupModeration: openGroupModeration,
                                 onJoinQueueReady: joinQueueReady
                             }}
                             onNavigateToTable={navigateToTable}

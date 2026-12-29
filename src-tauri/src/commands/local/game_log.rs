@@ -20,6 +20,7 @@ use vrcx_0_contracts::game_log::{
     GameLogWriteKind,
 };
 use vrcx_0_contracts::game_log_query::{GameLogQuery, GameLogQueryOutput};
+use vrcx_0_contracts::social_aggregates::ResolvedUserRow;
 use vrcx_0_core::OwnerId;
 #[cfg(not(target_os = "android"))]
 use vrcx_0_host_desktop::host_capabilities::{require_host_capability_supported, HostCapability};
@@ -152,6 +153,20 @@ pub async fn app__game_log_sessions_query(
 }
 
 /// 实例历史；`ownerUserIds` 显式给出时跨账号合并（None / 空 = 当前活跃会话）。
+#[tauri::command]
+#[specta::specta]
+pub async fn app__seen_players_search(
+    state: State<'_, AppState>,
+    name_query: String,
+    limit: i64,
+) -> Result<Vec<ResolvedUserRow>, AppError> {
+    let local_data = state.runtime_host().local_data().clone();
+    run_blocking("seen players search", move || {
+        local_data.seen_players_search(name_query, limit)
+    })
+    .await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn app__instance_history_query(

@@ -3,17 +3,19 @@
 use std::path::PathBuf;
 
 use tauri::{AppHandle, Manager, State};
+use vrcx_0_runtime_host_desktop::ScreenshotBackfillReport;
 
 use crate::commands::blocking::run_blocking;
 use crate::error::AppError;
 use crate::state::AppState;
 use vrcx_0_core::screenshots::{
-    FavoriteScreenshots, ScreenshotExportProgress, ScreenshotExternalDirectory,
-    ScreenshotExternalDirectoryChange, ScreenshotFacet, ScreenshotFilter, ScreenshotFolderTree,
-    ScreenshotLibraryImage, ScreenshotLibraryScanStatus, ScreenshotPrintInput,
-    ScreenshotQueryResult, ScreenshotShareFacts, ScreenshotShareMessage, ScreenshotShareProgress,
-    ScreenshotShareRecord, ScreenshotShareSendResult, ScreenshotShareTarget,
-    ScreenshotShareTargetInput, ScreenshotTimeWindow, ScreenshotWindowImages,
+    FavoriteScreenshots, ScreenshotExportProgress, ScreenshotExportStatus,
+    ScreenshotExternalDirectory, ScreenshotExternalDirectoryChange, ScreenshotFacet,
+    ScreenshotFilter, ScreenshotFolderTree, ScreenshotLibraryImage, ScreenshotLibraryScanStatus,
+    ScreenshotPrintInput, ScreenshotQueryResult, ScreenshotShareFacts, ScreenshotShareMessage,
+    ScreenshotShareProgress, ScreenshotShareRecord, ScreenshotShareSendResult,
+    ScreenshotShareTarget, ScreenshotShareTargetInput, ScreenshotTimeWindow,
+    ScreenshotWindowImages,
 };
 
 use vrcx_0_host_desktop::host_capabilities::{require_host_capability, HostCapability};
@@ -39,6 +41,95 @@ pub async fn app__get_extra_screenshot_data(
         screenshots.extra_data(&path, carousel_cache)
     })
     .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn app__screenshot_backfill_accounts(
+    state: State<'_, AppState>,
+) -> Result<std::collections::BTreeMap<String, String>, AppError> {
+    require_host_capability(HostCapability::ScreenshotCache)?;
+    let screenshots = state.runtime_host().screenshots().clone();
+    run_blocking("screenshot history accounts", move || {
+        screenshots.backfill_accounts()
+    })
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn app__pick_screenshot_backfill_folder(
+    app_handle: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, AppError> {
+    use tauri_plugin_dialog::DialogExt;
+    require_host_capability(HostCapability::ScreenshotCache)?;
+    let Some(selected) = super::dialog::pick_folder(app_handle.dialog().file()).await else {
+        return Ok(None);
+    };
+    let path = selected
+        .into_path()
+        .map_err(|e| AppError::Custom(e.to_string()))?;
+    Ok(Some(
+        state
+            .runtime_host()
+            .screenshots()
+            .grant_backfill_folder(path),
+    ))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn app__preview_screenshot_backfill(
+    state: State<'_, AppState>,
+    folder: String,
+    include_subfolders: bool,
+    account: String,
+) -> Result<Option<ScreenshotBackfillReport>, AppError> {
+    require_host_capability(HostCapability::ScreenshotCache)?;
+    let screenshots = state.runtime_host().screenshots().clone();
+    run_blocking("preview screenshot backfill", move || {
+        screenshots.preview_backfill(folder, include_subfolders, account)
+    })
+    .await
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub fn app__cancel_screenshot_backfill_check(state: State<'_, AppState>) -> Result<(), AppError> {
+    require_host_capability(HostCapability::ScreenshotCache)?;
+    state.runtime_host().screenshots().cancel_backfill_check();
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn app__run_screenshot_backfill(
+    state: State<'_, AppState>,
+    id: u32,
+) -> Result<ScreenshotBackfillReport, AppError> {
+    require_host_capability(HostCapability::ScreenshotCache)?;
+    let screenshots = state.runtime_host().screenshots().clone();
+    let report = run_blocking("screenshot backfill", move || screenshots.run_backfill(id)).await?;
+    if state
+        .runtime_host()
+        .screenshots()
+        .should_scan_after_backfill(&report)
+    {
+        state.runtime_host().start_screenshot_library_scan(false);
+    }
+    Ok(report)
+}
+
+#[tauri::command(async)]
+#[specta::specta]
+pub fn app__cancel_screenshot_backfill(
+    state: State<'_, AppState>,
+    id: u32,
+) -> Result<(), AppError> {
+    require_host_capability(HostCapability::ScreenshotCache)?;
+    state.runtime_host().screenshots().cancel_backfill(id);
+    Ok(())
 }
 
 #[tauri::command]
@@ -413,7 +504,7 @@ pub async fn app__export_screenshots_zip(
     state.runtime_host().register_host_file_access(&output_path);
 
     screenshots.emit_export_progress(ScreenshotExportProgress {
-        running: true,
+        status: ScreenshotExportStatus::Writing,
         total_files,
         total_bytes,
         ..Default::default()
@@ -431,6 +522,7 @@ pub async fn app__export_screenshots_zip(
         Ok(Ok(outcome)) => outcome,
         Ok(Err(error)) => {
             screenshots.emit_export_progress(ScreenshotExportProgress {
+                status: ScreenshotExportStatus::Failed,
                 total_files,
                 total_bytes,
                 error: Some(error.to_string()),
@@ -440,6 +532,7 @@ pub async fn app__export_screenshots_zip(
         }
         Err(error) => {
             screenshots.emit_export_progress(ScreenshotExportProgress {
+                status: ScreenshotExportStatus::Failed,
                 total_files,
                 total_bytes,
                 error: Some(error.to_string()),
@@ -451,14 +544,16 @@ pub async fn app__export_screenshots_zip(
 
     let output_display = output_path.to_string_lossy().into_owned();
     screenshots.emit_export_progress(ScreenshotExportProgress {
-        running: false,
-        finalizing: false,
+        status: if outcome.cancelled {
+            ScreenshotExportStatus::Cancelled
+        } else {
+            ScreenshotExportStatus::Completed
+        },
         total_files,
         written_files: outcome.written_files,
         skipped_files: outcome.skipped_files,
         total_bytes,
         written_bytes: outcome.written_bytes,
-        cancelled: outcome.cancelled,
         error: None,
         output_path: Some(output_display.clone()),
     });

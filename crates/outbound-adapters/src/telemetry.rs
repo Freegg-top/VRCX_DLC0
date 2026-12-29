@@ -4,6 +4,7 @@ use vrcx_0_application::telemetry::{
     TelemetryClientErrorInput, TelemetryDatabaseScale, TelemetryEnvironment, TelemetryPostFuture,
     TelemetryTransport,
 };
+use vrcx_0_contracts::LegacyVrcxMigrationState;
 use vrcx_0_integrations::telemetry::TelemetryClient;
 use vrcx_0_persistence::{database_scale_estimate, DatabaseService};
 
@@ -76,7 +77,6 @@ impl TelemetryEnvironment for LocalTelemetryEnvironment {
         match database_scale_estimate(&self.database) {
             Ok(estimate) => TelemetryDatabaseScale {
                 db_bytes: estimate.db_bytes,
-                feed_rows: estimate.feed_rows,
                 friend_count: estimate.friend_count,
             },
             Err(error) => {
@@ -89,7 +89,8 @@ impl TelemetryEnvironment for LocalTelemetryEnvironment {
     fn legacy_vrcx_detected(&self) -> bool {
         vrcx_0_persistence::legacy_vrcx::discover_supported_legacy_source()
             .status
-            .detected
+            .state
+            != LegacyVrcxMigrationState::NotFound
     }
 }
 

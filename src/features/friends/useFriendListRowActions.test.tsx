@@ -130,7 +130,7 @@ const friend: FriendListRow = {
     id: 'usr_friend',
     displayName: 'Friend',
     // 真实名册行一定带 $presence（合并名册按它分桶）。
-    $presence: { kind: 'offline' }
+    $presence: { kind: 'offline', sinceMs: null }
 };
 
 function renderActions() {

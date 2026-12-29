@@ -81,7 +81,7 @@ export function SocialSettingsSection() {
     const profileBioScanEnabled = readMobileConfigBool(
         values,
         'profileBioScanEnabled',
-        false
+        true
     );
     const mutualIntervalMinutes = normalizeMutualSyncInterval(
         readMobileConfigInt(

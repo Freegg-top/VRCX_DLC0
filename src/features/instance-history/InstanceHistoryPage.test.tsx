@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => ({
     confirm: vi.fn(),
     deleteGameLogInstance: vi.fn(),
     queryInstanceHistoryRows: vi.fn(),
+    seenPlayersSearch: vi.fn(),
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
     pickerOptions: [] as {
@@ -60,6 +62,11 @@ vi.mock('@/services/toastService', () => ({
             }
         }
     }
+}));
+
+vi.mock('@/platform/tauri/bindings', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/platform/tauri/bindings')>()),
+    commands: { appSeenPlayersSearch: mocks.seenPlayersSearch }
 }));
 
 vi.mock('@/repositories/gameLogRepository', () => ({
@@ -388,9 +395,11 @@ function row(
 
 function renderPage() {
     return render(
-        <MemoryRouter>
-            <InstanceHistoryPage />
-        </MemoryRouter>
+        <QueryClientProvider client={new QueryClient()}>
+            <MemoryRouter>
+                <InstanceHistoryPage />
+            </MemoryRouter>
+        </QueryClientProvider>
     );
 }
 
@@ -399,9 +408,11 @@ function renderPageWithDefaultMode(
     entry = '/instance-history'
 ) {
     return render(
-        <MemoryRouter initialEntries={[entry]}>
-            <InstanceHistoryPage defaultMode={defaultMode} />
-        </MemoryRouter>
+        <QueryClientProvider client={new QueryClient()}>
+            <MemoryRouter initialEntries={[entry]}>
+                <InstanceHistoryPage defaultMode={defaultMode} />
+            </MemoryRouter>
+        </QueryClientProvider>
     );
 }
 
@@ -451,6 +462,9 @@ describe('InstanceHistoryPage', () => {
                 }
             }
         });
+        // 上游：从游戏日志里找「见过的玩家」。
+        mocks.seenPlayersSearch.mockReset();
+        mocks.seenPlayersSearch.mockResolvedValue([]);
     });
 
     it('renders the page body in the aggregate view', async () => {
@@ -573,6 +587,48 @@ describe('InstanceHistoryPage', () => {
         expect(
             document.querySelector('[data-account-bound-page-gate]')
         ).toBeNull();
+    });
+
+    // 上游新增：从游戏日志里找见过的玩家（不在已知好友名单里的也能选）。
+    it('offers players seen in the game log that are not already known', async () => {
+        const user = userEvent.setup();
+        mocks.seenPlayersSearch.mockResolvedValue([
+            {
+                userId: 'usr_other',
+                displayName: 'Other User',
+                matchedName: 'Other User',
+                isFriend: false,
+                encounterCount: 3,
+                lastSeen: '2026-05-01T00:00:00.000Z'
+            },
+            {
+                userId: 'usr_stranger',
+                displayName: 'Old Stranger',
+                matchedName: 'Old Stranger',
+                isFriend: false,
+                encounterCount: 20,
+                lastSeen: '2025-05-09T02:33:59.000Z'
+            }
+        ]);
+        renderPage();
+        await waitFor(() =>
+            expect(mocks.queryInstanceHistoryRows).toHaveBeenCalledTimes(1)
+        );
+
+        await user.type(screen.getByPlaceholderText(/placeholder.user/), 'er');
+
+        await user.click(
+            await screen.findByRole('button', { name: 'Old Stranger' })
+        );
+        expect(mocks.seenPlayersSearch).toHaveBeenLastCalledWith('er', 25);
+        expect(
+            screen.getAllByRole('button', { name: 'Other User' })
+        ).toHaveLength(1);
+        await waitFor(() =>
+            expect(mocks.queryInstanceHistoryRows).toHaveBeenLastCalledWith(
+                expect.objectContaining({ userId: 'usr_stranger' })
+            )
+        );
     });
 
     it('ignores stale failures after a user switch and stale successes after a range switch', async () => {

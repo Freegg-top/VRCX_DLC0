@@ -99,7 +99,7 @@ function seedRoster() {
                 id: OFFLINE_ID,
                 displayName: '离线好友',
                 iconUrl: 'https://example.com/offline.png',
-                $presence: { kind: 'offline' }
+                $presence: { kind: 'offline', sinceMs: null }
             },
             [ONLINE_ID]: {
                 id: ONLINE_ID,

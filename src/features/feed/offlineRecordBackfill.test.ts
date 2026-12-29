@@ -48,7 +48,8 @@ const FEED_VIEW: Parameters<typeof useFeedRows>[0] = {
     deferredSearchQuery: '',
     favoritesOnly: false,
     scopedUserIds: [],
-    preferencesReady: true
+    preferencesReady: true,
+    loadAllSearchResults: false
 };
 
 async function openFeed() {

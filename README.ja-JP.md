@@ -56,7 +56,7 @@ VRCX のそのほかの機能も、VRCX-0 にほぼ揃っています。
 
 #### プレイ中
 
-- **チャットボックス** — [VRCOSC](https://github.com/VolcanicArts/VRCOSC) のようなチャットボックス機能を内蔵。別アプリを立ち上げなくても、ステータスや再生中の曲を順番に表示。心拍数も、PC の Bluetooth でバンドや胸ベルトと直接つなぐだけで表示。送るメッセージの自動翻訳にも対応
+- **チャットボックス** — [VRCOSC](https://github.com/VolcanicArts/VRCOSC) のようなチャットボックス機能を内蔵。別アプリを立ち上げなくても、ステータスや再生中の曲を順番に表示。心拍数も、PC の Bluetooth でバンドや胸ベルトと直接つなぐだけで表示。Apple Watch や Galaxy Watch なども [Pulsoid](https://pulsoid.net/) 経由で使えるように（2.38.0 で対応予定）。送るメッセージの自動翻訳にも対応
 - **ワールドをサイドバーに固定** — そのワールドの公開インスタンスやフレンドの居場所をいつでも確認し、そのまま参加
 
 #### デスクトップ
@@ -177,7 +177,7 @@ npm run tauri:build -- --no-sign --no-bundle
 
 VRCX_DLC0 は GNU General Public License v3.0（GPLv3）の下で公開されています（VRCX-0 から引き継ぎ）。
 
-なお、[crates/vrchat-output-log](crates/vrchat-output-log) の `vrchat-output-log` crate と [crates/vrchat-location](crates/vrchat-location) の `vrchat-location` crate は、MIT または Apache-2.0 のライセンスで別途公開しています。
+なお、[crates/vrchat-output-log](crates/vrchat-output-log) の `vrchat-output-log` crate、[crates/vrchat-location](crates/vrchat-location) の `vrchat-location` crate、[crates/vrchat-output-log-js](crates/vrchat-output-log-js) からビルドする npm パッケージ `vrchat-output-log` は、MIT または Apache-2.0 のライセンスで別途公開しています。
 
 VRCX_DLC0 は VRChat Inc. の公認を受けたものではありません。VRChat および関連するすべての名称・ロゴは VRChat Inc. の商標または登録商標です。
 

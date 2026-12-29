@@ -6,6 +6,7 @@ use super::evidence::{Claim, Evidence};
 pub(crate) enum Phase {
     Offline {
         changed_ms: Option<i64>,
+        left_ms: Option<i64>,
     },
     Active {
         changed_ms: Option<i64>,
@@ -16,6 +17,7 @@ pub(crate) enum Phase {
         held: OnlineState,
         target: LeaveTarget,
         deadline_ms: i64,
+        left_ms: Option<i64>,
     },
 }
 
@@ -26,6 +28,9 @@ pub(crate) struct OnlineState {
     pub(crate) travel_from: Option<Stay>,
     pub(crate) platform: String,
     pub(crate) online_since_ms: Option<i64>,
+    /// `true` 表示 `online_since_ms` 只是下界（第一次看到在线的时刻），
+    /// 不是确切的本次会话起点。
+    pub(crate) online_since_lower_bound: bool,
     pub(crate) live_ms: Option<i64>,
 }
 
@@ -37,25 +42,36 @@ pub(crate) struct Stay {
 
 impl Phase {
     pub(crate) fn offline() -> Self {
-        Self::Offline { changed_ms: None }
+        Self::Offline {
+            changed_ms: None,
+            left_ms: None,
+        }
     }
 
     /// 用一条证据从零构造阶段。
     ///
     /// 在线起点：基线证据带来的库内回填（[`Evidence::baseline_online_since_ms`]）
-    /// 优先；实时证据（如可信新增）才用 `now_ms`；两者都没有就是未知（`None`）——
-    /// 基线（`live = false`）绝不能拿「现在」冒充会话起点。
+    /// 是确切起点（`lower_bound = false`）；没有回填时，实时证据（`live = true`）
+    /// 用事件时间作确切起点；基线（`live = false`）只知道「现在在线」，把基线
+    /// 构建时刻 `now_ms` 当作下界起点并标记 `lower_bound = true`。
     pub(crate) fn initial(evidence: &Evidence, now_ms: i64, live: bool) -> Self {
         match &evidence.claim {
-            Claim::Online { place, platform } => Self::Online(OnlineState::arrive(
-                place.clone(),
-                platform.clone(),
-                now_ms,
-                live,
-                evidence
-                    .baseline_online_since_ms
-                    .or_else(|| live.then_some(now_ms)),
-            )),
+            Claim::Online { place, platform } => {
+                let (online_since_ms, online_since_lower_bound) =
+                    match evidence.baseline_online_since_ms {
+                        Some(since_ms) => (Some(since_ms), false),
+                        None if live => (Some(now_ms), false),
+                        None => (Some(now_ms), true),
+                    };
+                Self::Online(OnlineState::arrive(
+                    place.clone(),
+                    platform.clone(),
+                    now_ms,
+                    live,
+                    online_since_ms,
+                    online_since_lower_bound,
+                ))
+            }
             Claim::Active { platform } => Self::Active {
                 changed_ms: None,
                 platform: platform.clone(),
@@ -82,10 +98,16 @@ impl Phase {
         }
     }
 
-    pub(crate) fn left(target: LeaveTarget, platform: String, now_ms: i64) -> Self {
+    pub(crate) fn left(
+        target: LeaveTarget,
+        platform: String,
+        now_ms: i64,
+        left_ms: Option<i64>,
+    ) -> Self {
         match target {
             LeaveTarget::Offline => Self::Offline {
                 changed_ms: Some(now_ms),
+                left_ms,
             },
             LeaveTarget::Active => Self::Active {
                 changed_ms: Some(now_ms),
@@ -102,6 +124,7 @@ impl OnlineState {
         now_ms: i64,
         live: bool,
         online_since_ms: Option<i64>,
+        online_since_lower_bound: bool,
     ) -> Self {
         Self {
             place,
@@ -109,6 +132,7 @@ impl OnlineState {
             travel_from: None,
             platform,
             online_since_ms,
+            online_since_lower_bound,
             live_ms: live.then_some(now_ms),
         }
     }

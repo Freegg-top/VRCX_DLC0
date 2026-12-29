@@ -13,6 +13,7 @@ import { commands } from '@/platform/tauri/bindings';
 import groupProfileRepository from '@/repositories/groupProfileRepository';
 import { blockAccountBoundAction } from '@/services/accountBoundActionGuard';
 import { resolveActingUserId } from '@/services/actingIdentityService';
+import { toSearchKey } from '@/services/confusables';
 import { toast } from '@/services/toastService';
 import { useMyGroupsRevisionStore } from '@/state/myGroupsRevisionStore';
 import { useOwnerDataScope } from '@/state/ownerDataScope';
@@ -67,7 +68,7 @@ function matchesSearch(group: MyGroupRow, query: string) {
         return true;
     }
     return (
-        (group.name || '').toLowerCase().includes(needle) ||
+        toSearchKey(group.name || '').includes(toSearchKey(needle)) ||
         (group.shortCode || '').toLowerCase().includes(needle)
     );
 }
@@ -92,7 +93,7 @@ export function useMyGroupsPageState() {
     const [error, setError] = useState('');
     const [search, setSearch] = useState('');
     const [sort, setSortValue] = useState<UserDialogGroupSort>(() =>
-        registryPrefs.available ? 'inGame' : 'alphabetical'
+        registryPrefs.state === 'available' ? 'inGame' : 'alphabetical'
     );
     const [reorderMode, setReorderMode] = useState(false);
     const [draftOrder, setDraftOrder] = useState<string[] | null>(null);
@@ -106,7 +107,7 @@ export function useMyGroupsPageState() {
     const reorderSequenceRef = useRef(0);
     const sortManuallyChangedRef = useRef(false);
 
-    const orderCapable = registryPrefs.available;
+    const orderCapable = registryPrefs.state === 'available';
 
     useEffect(() => {
         if (orderCapable && !sortManuallyChangedRef.current) {

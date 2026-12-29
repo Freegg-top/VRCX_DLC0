@@ -10,7 +10,7 @@ import type {
 import { useMinuteNowMs } from '@/lib/useMinuteNowMs';
 import { cn } from '@/lib/utils';
 import type { FeedTimeDisplayModePreference } from '@/state/preferencesStore';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/shadcn/tooltip';
+import { IntentTooltip } from '@/ui/hint-tooltip';
 
 import { FeedRowOwnerSigil } from '../components/FeedOwnerCell';
 import {
@@ -60,7 +60,7 @@ function FeedRelativeTimeTitle({
     return formatFeedRelativeTime(value, Date.now());
 }
 
-function FeedRelativeTimeLabel({
+function FeedColumnRelativeTime({
     value
 }: {
     value: string | null | undefined;
@@ -68,46 +68,25 @@ function FeedRelativeTimeLabel({
     const nowMs = useMinuteNowMs();
     const minWidth = getFeedRelativeTimeMinWidth(useDateFormatPreferenceKey());
     return (
-        <span
-            className="text-muted-foreground inline-block text-right text-[11px] tabular-nums"
-            style={{ minWidth }}
-        >
-            {formatFeedRelativeTime(value, nowMs)}
-        </span>
+        <IntentTooltip content={formatFeedExactTime(value, 'long')}>
+            <span
+                className="text-muted-foreground ml-auto inline-block shrink-0 text-right text-[11px] tabular-nums"
+                style={{ minWidth }}
+            >
+                {formatFeedRelativeTime(value, nowMs)}
+            </span>
+        </IntentTooltip>
     );
 }
 
-function FeedColumnTime({
-    mode,
-    value
-}: {
-    mode: FeedTimeDisplayModePreference;
-    value: string | null | undefined;
-}) {
+function FeedColumnExactTime({ value }: { value: string | null | undefined }) {
     useDateFormatPreferenceKey();
     return (
-        <div className="ml-auto flex shrink-0 items-center">
-            <Tooltip>
-                <TooltipTrigger
-                    render={
-                        mode === 'relative' ? (
-                            <FeedRelativeTimeLabel value={value} />
-                        ) : (
-                            <span className="text-muted-foreground text-[11px] tabular-nums">
-                                {formatFeedExactTime(value, 'short')}
-                            </span>
-                        )
-                    }
-                />
-                <TooltipContent>
-                    {mode === 'relative' ? (
-                        formatFeedExactTime(value, 'long')
-                    ) : (
-                        <FeedRelativeTimeTitle value={value} />
-                    )}
-                </TooltipContent>
-            </Tooltip>
-        </div>
+        <IntentTooltip content={<FeedRelativeTimeTitle value={value} />}>
+            <span className="text-muted-foreground ml-auto shrink-0 text-[11px] tabular-nums">
+                {formatFeedExactTime(value, 'short')}
+            </span>
+        </IntentTooltip>
     );
 }
 
@@ -128,7 +107,7 @@ export function FeedColumnItem(props: FeedColumnItemProps) {
         <>
             <div
                 className={cn(
-                    'border-border/35 group/feed-column-item bg-background/20 flex min-w-0 items-start border-b transition-colors hover:bg-(--state-hover-surface)',
+                    'border-border/35 flex min-w-0 items-start border-b transition-colors hover:bg-(--state-hover-surface)',
                     animateEntry && 'feed-column-row-new',
                     densityConfig.rowPaddingClassName
                 )}
@@ -178,10 +157,13 @@ export function FeedColumnItem(props: FeedColumnItemProps) {
                             ) : null}
                             {/* 来源纹章：位于类型标签与时间之间 */}
                             <FeedRowOwnerSigil row={row} />
-                            <FeedColumnTime
-                                mode={timeDisplayMode}
-                                value={row?.created_at}
-                            />
+                            {timeDisplayMode === 'relative' ? (
+                                <FeedColumnRelativeTime
+                                    value={row?.created_at}
+                                />
+                            ) : (
+                                <FeedColumnExactTime value={row?.created_at} />
+                            )}
                         </div>
                         <div
                             className={cn(

@@ -548,7 +548,8 @@ mod self_profile_tests {
     use crate::accounts::{ActingAccountClient, ActingAccountFuture};
     use crate::media::MediaUploadPreprocessor;
     use crate::remote::{VrchatApiFuture, VrchatApiPort, VrchatApiRuntime};
-    use crate::social::{PrintFavoritesStore, ProfileBioRecord, ProfileBioStore};
+    use crate::social::{PrintFavoritesStore, ProfileBioRecord, ProfileBioStore, UserNoteStore};
+    use vrcx_0_contracts::memos::UserNoteOutput;
 
     use super::super::VrchatRemoteFacade;
 
@@ -662,6 +663,13 @@ mod self_profile_tests {
     }
 
     impl ProfileBioStore for RecordingProfileBio {
+        fn checked_user_ids(
+            &self,
+            _owner: &OwnerId,
+            _checked_since: &str,
+        ) -> CoreResult<std::collections::HashSet<String>> {
+            Ok(std::collections::HashSet::new())
+        }
         fn last_seen(
             &self,
             _owner: &OwnerId,
@@ -707,6 +715,25 @@ mod self_profile_tests {
         }
     }
 
+    struct EmptyUserNotes;
+
+    impl UserNoteStore for EmptyUserNotes {
+        fn list(&self, _owner: &OwnerId) -> CoreResult<Vec<UserNoteOutput>> {
+            Ok(Vec::new())
+        }
+        fn sync(
+            &self,
+            _owner: &OwnerId,
+            _remote: &[UserNoteOutput],
+            _removed: &[UserNoteOutput],
+        ) -> CoreResult<()> {
+            Ok(())
+        }
+        fn save(&self, _owner: &OwnerId, _note: &UserNoteOutput) -> CoreResult<()> {
+            Ok(())
+        }
+    }
+
     struct Fixture {
         _dir: TestDir,
         facade: VrchatRemoteFacade,
@@ -738,6 +765,7 @@ mod self_profile_tests {
             Arc::new(PassthroughMediaUpload),
             Arc::new(EmptyPrintFavorites),
             profile_bio.clone(),
+            Arc::new(EmptyUserNotes),
             Arc::clone(runtime.runtime()),
             auth_scope,
             acting.clone(),

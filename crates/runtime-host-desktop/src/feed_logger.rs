@@ -902,7 +902,7 @@ impl DesktopFeedLoggerRuntime {
 
     fn profile_scan_enabled(&self) -> bool {
         self.config
-            .get_bool(PROFILE_BIO_SCAN_CONFIG_KEY, false)
+            .get_bool(PROFILE_BIO_SCAN_CONFIG_KEY, true)
             .unwrap_or(false)
     }
 

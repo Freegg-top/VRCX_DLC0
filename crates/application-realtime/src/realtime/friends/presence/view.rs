@@ -5,9 +5,12 @@ use vrcx_0_core::presence::{Place, PresenceEntry, PresencePlace, PresenceView};
 use super::evidence::Evidence;
 use super::model::Phase;
 
-pub(crate) fn baseline_friend_view(entry: &FriendBaselineEntry) -> (FriendRecord, PresenceEntry) {
+pub(crate) fn baseline_friend_view(
+    entry: &FriendBaselineEntry,
+    now_ms: i64,
+) -> (FriendRecord, PresenceEntry) {
     let evidence = Evidence::from_baseline(&entry.presence);
-    let view = presence_view(&Phase::initial(&evidence, 0, false));
+    let view = presence_view(&Phase::initial(&evidence, now_ms, false));
     (entry.record.clone(), PresenceEntry { rev: 0, view })
 }
 
@@ -34,7 +37,7 @@ pub(crate) fn dwell_place(phase: &Phase) -> FriendPlace {
 
 pub(crate) fn presence_view(phase: &Phase) -> PresenceView {
     match phase {
-        Phase::Offline { .. } => PresenceView::Offline,
+        Phase::Offline { left_ms, .. } => PresenceView::Offline { since_ms: *left_ms },
         Phase::Active { platform, .. } => PresenceView::Active {
             platform: platform.clone(),
         },
@@ -42,15 +45,18 @@ pub(crate) fn presence_view(phase: &Phase) -> PresenceView {
             place: PresencePlace::new(&state.place),
             platform: state.platform.clone(),
             online_since_ms: state.online_since_ms,
+            online_since_lower_bound: state.online_since_lower_bound,
         },
         Phase::PendingOffline {
             held,
             target,
             deadline_ms,
+            ..
         } => PresenceView::PendingOffline {
             place: PresencePlace::new(&held.place),
             platform: held.platform.clone(),
             online_since_ms: held.online_since_ms,
+            online_since_lower_bound: held.online_since_lower_bound,
             target: *target,
             deadline_ms: *deadline_ms,
         },

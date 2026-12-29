@@ -1,4 +1,8 @@
+use std::sync::Arc;
+
+use vrcx_0_application::social::FriendProfileBioBulkLoader;
 use vrcx_0_application_core::RuntimeOperationStatus;
+use vrcx_0_outbound_adapters::{LocalProfileBioStore, VrchatRequestAdapter};
 
 use serde_json::Value;
 use vrcx_0_application_core::{FriendProfileLoadStatusPayload, VrcStatusSnapshot};
@@ -38,10 +42,14 @@ impl DesktopRuntimeHostState {
     }
 
     pub fn start_friend_profile_bulk_load(&self) -> Result<FriendProfileLoadStatusPayload> {
+        let profile_bio = Arc::new(FriendProfileBioBulkLoader::new(
+            LocalProfileBioStore::new(Arc::clone(self.runtime.database())),
+            VrchatRequestAdapter::new(Arc::clone(self.runtime.web_client())),
+        ));
         Ok(self
             .runtime
             .realtime_runtime()
-            .start_friend_profile_bulk_load()?)
+            .start_friend_profile_bulk_load(profile_bio)?)
     }
 
     /// 动作身份的好友资料批量加载：`actingUserId` 指向其他已保存账号时用该账号

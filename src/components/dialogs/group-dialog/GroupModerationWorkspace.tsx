@@ -17,6 +17,7 @@ import {
     hasGroupPermission,
     type GroupModerationTabValue
 } from './groupDialogUtils';
+import { staffRoleIdsOf } from './GroupMembersPanel';
 import { GroupModerationBanImportDialog } from './GroupModerationBanImportDialog';
 import { GroupModerationBulkPanel } from './GroupModerationBulkPanel';
 import { GroupModerationLogsPanel } from './GroupModerationLogsPanel';
@@ -65,6 +66,8 @@ export function GroupModerationWorkspace({
     const [memberRoleId, setMemberRoleId] = useState('');
     const [logsTargetUser, setLogsTargetUser] =
         useState<GroupModerationHistoryUser | null>(null);
+    const [logsActorUser, setLogsActorUser] =
+        useState<GroupModerationHistoryUser | null>(null);
     const resetKeyRef = useRef('');
     const moderationTabs = useMemo(
         () => getGroupModerationTabs(t, group),
@@ -73,10 +76,25 @@ export function GroupModerationWorkspace({
     const canViewLogs = moderationTabs.some(
         (tab) => tab.value === 'logs' && !tab.disabled
     );
+    const changeLogsActorUser = useCallback(
+        (next: GroupModerationHistoryUser | null) => {
+            setLogsActorUser((current) =>
+                current?.id === next?.id ? current : next
+            );
+        },
+        []
+    );
     const showUserHistory = useCallback((user: GroupModerationHistoryUser) => {
         setLogsTargetUser(user);
+        setLogsActorUser(null);
         setActiveTab('logs');
     }, []);
+    // 日志面板按「全部角色 id」拉在职成员（上游 `staffRoleIdsOf` 的口径）；
+    // 我们的 staffRoleIdsOf 分管理 / 权限两档，这里拼平成一维 id 列表。
+    const staffRoleIds = useMemo(() => {
+        const plan = staffRoleIdsOf(group);
+        return [...plan.managementRoleIds, ...plan.permissionRoleIds];
+    }, [group]);
     const resetKey = `${endpoint}\u0000${group.id || ''}`;
     const members = useGroupMembersPagination({
         groupId: group.id,
@@ -191,6 +209,7 @@ export function GroupModerationWorkspace({
             setMemberSort('joinedAt:desc');
             setMemberRoleId('');
             setLogsTargetUser(null);
+            setLogsActorUser(null);
             return;
         }
         setActiveTab((current) =>
@@ -273,10 +292,13 @@ export function GroupModerationWorkspace({
                         <GroupModerationLogsPanel
                             key={tab.value}
                             active={activeTab === 'logs'}
+                            actorUser={logsActorUser}
                             endpoint={endpoint}
                             group={group}
+                            onActorUserChange={changeLogsActorUser}
                             onTargetUserChange={setLogsTargetUser}
                             open
+                            staffRoleIds={staffRoleIds}
                             targetUser={logsTargetUser}
                         />
                     ) : (

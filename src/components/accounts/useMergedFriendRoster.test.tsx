@@ -189,7 +189,7 @@ describe('buildMergedFriendRoster', () => {
         // 落库行没有在场数据 → 归离线桶，但显示名 / 头像保留（上一次的记录）。
         expect(row.displayName).toBe('Only Other');
         expect(row.iconUrl).toBe('https://example.test/only.png');
-        expect(row.$presence).toEqual({ kind: 'offline' });
+        expect(row.$presence).toEqual({ kind: 'offline', sinceMs: null });
         expect(merged.onlineIds).toEqual(['usr_shared']);
         expect(merged.offlineIds).toEqual(['usr_only_other']);
         expect(merged.orderedFriendIds).toEqual([
@@ -416,10 +416,12 @@ describe('buildMergedFriendRoster', () => {
         // 副账号行按显示名排序（Active < Online）。
         expect(merged.offlineIds).toEqual(['usr_active', 'usr_online']);
         expect(merged.friendsById.usr_online.$presence).toEqual({
-            kind: 'offline'
+            kind: 'offline',
+            sinceMs: null
         });
         expect(merged.friendsById.usr_active.$presence).toEqual({
-            kind: 'offline'
+            kind: 'offline',
+            sinceMs: null
         });
         expect(merged.friendsById.usr_online.displayName).toBe('Online');
     });
@@ -516,7 +518,10 @@ describe('buildMergedFriendRoster', () => {
         expect(merged.onlineIds).toEqual([]);
         expect(merged.activeIds).toEqual([]);
         expect(merged.offlineIds).toEqual(['usr_a', 'usr_b']);
-        expect(merged.friendsById.usr_a.$presence).toEqual({ kind: 'offline' });
+        expect(merged.friendsById.usr_a.$presence).toEqual({
+            kind: 'offline',
+            sinceMs: null
+        });
         // 富字段原样保留，且不改动活跃名册里的那一行。
         expect(merged.friendsById.usr_a.displayName).toBe('rich_usr_a');
         expect(merged.friendsById.usr_a).not.toBe(source.friendsById.usr_a);
@@ -542,7 +547,10 @@ describe('buildMergedFriendRoster', () => {
         expect(merged.activeIds).toEqual([]);
         expect(merged.offlineIds).toEqual(['usr_a']);
         expect(merged.orderedFriendIds).toEqual(['usr_a']);
-        expect(merged.friendsById.usr_a.$presence).toEqual({ kind: 'offline' });
+        expect(merged.friendsById.usr_a.$presence).toEqual({
+            kind: 'offline',
+            sinceMs: null
+        });
     });
 
     it('downgrades the focused roster when the focused account is explicitly offline', () => {
@@ -567,7 +575,10 @@ describe('buildMergedFriendRoster', () => {
         expect(merged.scope).toBe('focused');
         expect(merged.onlineIds).toEqual([]);
         expect(merged.offlineIds).toEqual(['usr_a', 'usr_b']);
-        expect(merged.friendsById.usr_b.$presence).toEqual({ kind: 'offline' });
+        expect(merged.friendsById.usr_b.$presence).toEqual({
+            kind: 'offline',
+            sinceMs: null
+        });
     });
 
     it('prefers an online secondary row over the active account offline row', () => {
@@ -659,7 +670,8 @@ describe('buildMergedFriendRoster', () => {
         expect(merged.offlineIds).toEqual(['usr_unknown']);
         expect(merged.activeIds).toEqual([]);
         expect(merged.friendsById.usr_unknown.$presence).toEqual({
-            kind: 'offline'
+            kind: 'offline',
+            sinceMs: null
         });
     });
 
@@ -997,7 +1009,7 @@ describe('buildMergedFriendRoster', () => {
             }
         ]);
 
-        expect(offline.$presence).toEqual({ kind: 'offline' });
+        expect(offline.$presence).toEqual({ kind: 'offline', sinceMs: null });
     });
 
     it('carries the record activity onto the synthesized row', () => {
@@ -1138,6 +1150,15 @@ describe('buildMergedFriendRoster', () => {
 
     it('leaves the active account row untouched when it wins the display', () => {
         const source = activeSource(['usr_shared']);
+        // 活跃账号自己就有起点：不需要借用别人的，原引用透传。
+        source.friendsById.usr_shared = {
+            ...source.friendsById.usr_shared,
+            $presence: onlinePresence(
+                'wrld_0:0',
+                'standalonewindows',
+                1_800_000_000_000
+            )
+        };
 
         const merged = buildMergedFriendRoster({
             ...source,
@@ -1160,10 +1181,15 @@ describe('buildMergedFriendRoster', () => {
             focusedUserId: null
         });
 
-        // 活跃账号胜出 → 原引用返回：不克隆、不改写它的排序键（既有行为不回归）。
+        // 活跃账号胜出 → 原引用返回：不克隆、不改写它的排序键（既有行为不回归），
+        // 起点也用它自己的（别的账号更晚的起点不覆盖它）。
         expect(merged.friendsById.usr_shared).toBe(
             source.friendsById.usr_shared
         );
+        expect(merged.friendsById.usr_shared.$presence).toMatchObject({
+            kind: 'online',
+            onlineSinceMs: 1_800_000_000_000
+        });
     });
 
     it('keeps the row own activity in the focused scope', () => {
@@ -1341,7 +1367,7 @@ describe('useMergedFriendRoster', () => {
 
         // 「设为离线」之后该账号的好友不再显示之前的状态，但行照旧可见。
         const row = result.current.friendsById.usr_b;
-        expect(row.$presence).toEqual({ kind: 'offline' });
+        expect(row.$presence).toEqual({ kind: 'offline', sinceMs: null });
         expect(row.displayName).toBe('B');
         expect(row.last_activity).toBe('2026-05-15T00:00:00Z');
         expect(result.current.onlineIds).toEqual([]);
@@ -1558,5 +1584,154 @@ describe('createOwnerExplicitlyOfflineResolver', () => {
         // 开关未知（没读过 / 读失败）与温备 idle 账号都不是「设为离线」。
         expect(isExplicitlyOffline('usr_unknown')).toBe(false);
         expect(isExplicitlyOffline('usr_idle')).toBe(false);
+    });
+});
+
+describe('buildMergedFriendRoster online start borrowing', () => {
+    it('borrows the start and lower-bound flag of another online account when the active row has none', () => {
+        const source = activeSource(['usr_shared']);
+        const merged = buildMergedFriendRoster({
+            ...source,
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    {
+                        userId: 'usr_shared',
+                        displayName: 'Other',
+                        presence: {
+                            kind: 'online',
+                            location: 'wrld_1:1',
+                            onlineSinceMs: 1_700_000_000_000,
+                            onlineSinceLowerBound: true
+                        }
+                    }
+                ])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+
+        const row = merged.friendsById.usr_shared;
+        // 显示行仍是主账号那一行（富字段原样），只是起点借用了副账号的在线行。
+        expect(row.displayName).toBe('rich_usr_shared');
+        expect(row.$presence).toMatchObject({
+            kind: 'online',
+            onlineSinceMs: 1_700_000_000_000,
+            onlineSinceLowerBound: true
+        });
+    });
+
+    it('keeps the online start unknown when no online account knows it', () => {
+        const source = activeSource(['usr_shared']);
+        const merged = buildMergedFriendRoster({
+            ...source,
+            accountOrder: ['usr_self', 'usr_other'],
+            secondaryRosters: {
+                usr_other: sliceOf([
+                    secondaryRow('usr_shared', 'Other', {
+                        kind: 'online',
+                        location: 'wrld_1:1'
+                    })
+                ])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+
+        // 两边都没有起点：仍是未知（null，绝不填 0），主账号行原引用透传。
+        expect(merged.friendsById.usr_shared).toBe(
+            source.friendsById.usr_shared
+        );
+        const view = merged.friendsById.usr_shared.$presence;
+        expect(view.kind === 'online' ? view.onlineSinceMs : 'n/a').toBeNull();
+    });
+
+    it('prefers an exact start over a lower-bound start when borrowing', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource(['usr_shared']),
+            accountOrder: ['usr_self', 'usr_first', 'usr_second'],
+            secondaryRosters: {
+                usr_first: sliceOf([
+                    {
+                        userId: 'usr_shared',
+                        displayName: 'First',
+                        presence: {
+                            kind: 'online',
+                            location: 'wrld_1:1',
+                            onlineSinceMs: 1_800_000_000_000,
+                            onlineSinceLowerBound: true
+                        }
+                    }
+                ]),
+                usr_second: sliceOf([
+                    {
+                        userId: 'usr_shared',
+                        displayName: 'Second',
+                        presence: {
+                            kind: 'online',
+                            location: 'wrld_2:2',
+                            onlineSinceMs: 1_700_000_000_000
+                        }
+                    }
+                ])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+
+        const view = merged.friendsById.usr_shared.$presence;
+        // 下界起点更晚也不用：确切起点优先。
+        expect(view).toMatchObject({
+            kind: 'online',
+            onlineSinceMs: 1_700_000_000_000
+        });
+        expect(
+            view.kind === 'online' ? view.onlineSinceLowerBound : 'n/a'
+        ).toBe(false);
+    });
+
+    it('prefers an exact start over a lower-bound start on a secondary display row', () => {
+        const merged = buildMergedFriendRoster({
+            ...activeSource([]),
+            accountOrder: ['usr_self', 'usr_first', 'usr_second'],
+            secondaryRosters: {
+                usr_first: sliceOf([
+                    {
+                        userId: 'usr_shared',
+                        displayName: 'First',
+                        presence: {
+                            kind: 'online',
+                            location: 'wrld_1:1',
+                            onlineSinceMs: 1_800_000_000_000,
+                            onlineSinceLowerBound: true
+                        }
+                    }
+                ]),
+                usr_second: sliceOf([
+                    {
+                        userId: 'usr_shared',
+                        displayName: 'Second',
+                        presence: {
+                            kind: 'online',
+                            location: 'wrld_2:2',
+                            onlineSinceMs: 1_700_000_000_000
+                        }
+                    }
+                ])
+            },
+            isOwnerOnline: alwaysOnline(),
+            focusedUserId: null
+        });
+
+        const row = merged.friendsById.usr_shared;
+        expect(row.displayName).toBe('First');
+        expect(row.$presence).toMatchObject({
+            kind: 'online',
+            onlineSinceMs: 1_700_000_000_000
+        });
+        const view = row.$presence;
+        expect(
+            view.kind === 'online' ? view.onlineSinceLowerBound : 'n/a'
+        ).toBe(undefined);
     });
 });

@@ -4,9 +4,9 @@ use vrcx_0_contracts::feed_live::FeedLiveEntry;
 
 use super::{
     feed_latest_query, feed_rows_page_query, feed_rows_query, feed_rows_query_interruptible,
-    merge_feed_rows_with_live, FeedCursorInput, FeedFilter, FeedLatestQueryInput,
-    FeedLiveEntryInput, FeedLiveQueryParts, FeedQueryMode, FeedReadModelOutput, FeedRowOutput,
-    FeedRowsQueryInput,
+    feed_search_query, merge_feed_rows_with_live, FeedCursorInput, FeedFilter,
+    FeedLatestQueryInput, FeedLiveEntryInput, FeedLiveQueryParts, FeedQueryMode,
+    FeedReadModelOutput, FeedRowOutput, FeedRowsQueryInput, FeedSearchQueryInput,
 };
 use crate::database::DatabaseService;
 use crate::feed::test_support::{seed_feed_avatar_row, seed_feed_bio_row, seed_feed_gps_rows};
@@ -385,8 +385,7 @@ fn live_row_replaces_the_same_persisted_feed_entry() {
 }
 
 #[test]
-fn latest_query_keeps_the_persisted_cursor_when_live_rows_fill_the_result(
-) -> Result<(), crate::Error> {
+fn latest_query_keeps_persisted_rows_when_live_rows_fill_the_page() -> Result<(), crate::Error> {
     let dir = TestDir::new("feed-latest-persisted-cursor");
     let db = DatabaseService::new(&dir.path.join("VRCX_DLC0.sqlite3"))?;
     write_realtime_batch(
@@ -425,11 +424,164 @@ fn latest_query_keeps_the_persisted_cursor_when_live_rows_fill_the_result(
         true,
     )?;
 
-    assert_eq!(output.rows.len(), 1);
-    assert_eq!(output.rows[0].user_id.as_deref(), Some("usr_live"));
-    assert_eq!(output.rows[0].row_id, None);
+    assert_eq!(
+        output
+            .rows
+            .iter()
+            .map(|row| (row.user_id.as_deref(), row.row_id.is_some()))
+            .collect::<Vec<_>>(),
+        vec![(Some("usr_live"), false), (Some("usr_persisted"), true)]
+    );
     assert!(output.persisted_has_more);
-    assert!(output.persisted_cursor.is_some());
+    assert_eq!(
+        output
+            .persisted_cursor
+            .as_ref()
+            .map(|cursor| cursor.created_at.as_str()),
+        Some("2026-05-15T00:00:00Z")
+    );
+    Ok(())
+}
+
+#[test]
+fn search_query_pages_through_matches_with_its_persisted_cursor() -> Result<(), crate::Error> {
+    let dir = TestDir::new("feed-search-persisted-cursor");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    write_realtime_batch(
+        &db,
+        &OwnerId::new("usr_self"),
+        &RealtimePersistenceBatch {
+            feed_entries: vec![
+                gps_world_entry("2026-05-15T00:00:00Z", "usr_a", "A", "wrld_1:a", "Lake"),
+                gps_world_entry("2026-05-15T00:00:01Z", "usr_b", "B", "wrld_2:b", "Other"),
+                gps_world_entry("2026-05-15T00:00:02Z", "usr_c", "C", "wrld_1:c", "Lake"),
+                gps_world_entry("2026-05-15T00:00:03Z", "usr_d", "D", "wrld_1:d", "Lake"),
+            ],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+
+    let first = feed_search_query(
+        &db,
+        FeedSearchQueryInput {
+            user_id: "usr_self".into(),
+            owner_user_ids: None,
+            search: "Lake".into(),
+            filters: vec![FeedFilter::Gps],
+            favorite_user_ids: Vec::new(),
+            scoped_user_ids: Vec::new(),
+            excluded_user_ids: Vec::new(),
+            location_hidden_user_ids: Vec::new(),
+            favorites_only: false,
+            date_from: String::new(),
+            date_to: String::new(),
+            max_rows: 2,
+        },
+        Vec::new(),
+        0,
+        true,
+    )?;
+    assert_eq!(
+        first
+            .rows
+            .iter()
+            .map(|row| row.user_id.as_deref())
+            .collect::<Vec<_>>(),
+        vec![Some("usr_d"), Some("usr_c")]
+    );
+    assert!(first.persisted_has_more);
+
+    let next = feed_rows_query(
+        &db,
+        FeedRowsQueryInput {
+            user_id: "usr_self".into(),
+            owner_user_ids: None,
+            mode: FeedQueryMode::Search,
+            search: "Lake".into(),
+            filters: vec![FeedFilter::Gps],
+            vip_list: Vec::new(),
+            scoped_user_ids: Vec::new(),
+            excluded_user_ids: Vec::new(),
+            location_hidden_user_ids: Vec::new(),
+            max_entries: 2,
+            date_from: String::new(),
+            date_to: String::new(),
+            cursor: first.persisted_cursor,
+        },
+    )?;
+    assert_eq!(
+        next.iter()
+            .map(|row| row.user_id.as_deref())
+            .collect::<Vec<_>>(),
+        vec![Some("usr_a")]
+    );
+    Ok(())
+}
+
+#[test]
+fn search_page_keeps_every_persisted_row_and_drops_live_rows_older_than_the_page(
+) -> Result<(), crate::Error> {
+    let dir = TestDir::new("feed-search-live-page-boundary");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    write_realtime_batch(
+        &db,
+        &OwnerId::new("usr_self"),
+        &RealtimePersistenceBatch {
+            feed_entries: vec![
+                gps_world_entry("2026-05-15T00:00:01Z", "usr_a", "A", "wrld_1:a", "Lake"),
+                gps_world_entry("2026-05-15T00:00:02Z", "usr_b", "B", "wrld_1:b", "Lake"),
+                gps_world_entry("2026-05-15T00:00:03Z", "usr_c", "C", "wrld_1:c", "Lake"),
+            ],
+            ..RealtimePersistenceBatch::default()
+        },
+    )?;
+
+    let output = feed_search_query(
+        &db,
+        FeedSearchQueryInput {
+            user_id: "usr_self".into(),
+            owner_user_ids: None,
+            search: "Lake".into(),
+            filters: vec![FeedFilter::Gps],
+            favorite_user_ids: Vec::new(),
+            scoped_user_ids: Vec::new(),
+            excluded_user_ids: Vec::new(),
+            location_hidden_user_ids: Vec::new(),
+            favorites_only: false,
+            date_from: String::new(),
+            date_to: String::new(),
+            max_rows: 2,
+        },
+        vec![
+            live(
+                1,
+                gps_world_entry("2026-05-15T00:00:00Z", "usr_old", "Old", "wrld_1:o", "Lake"),
+            ),
+            live(
+                2,
+                gps_world_entry("2026-05-15T00:00:05Z", "usr_new", "New", "wrld_1:n", "Lake"),
+            ),
+        ],
+        2,
+        true,
+    )?;
+
+    assert_eq!(
+        output
+            .rows
+            .iter()
+            .map(|row| row.user_id.as_deref())
+            .collect::<Vec<_>>(),
+        vec![Some("usr_new"), Some("usr_c"), Some("usr_b")]
+    );
+    assert_eq!(
+        output
+            .persisted_cursor
+            .as_ref()
+            .map(|cursor| cursor.created_at.as_str()),
+        Some("2026-05-15T00:00:02Z")
+    );
+    assert!(output.persisted_has_more);
     Ok(())
 }
 
@@ -1906,5 +2058,102 @@ fn owner_scoped_latest_query_reports_whether_older_rows_exist() -> Result<(), cr
         .persisted_cursor
         .expect("merged latest query keeps its global cursor");
     assert_eq!(cursor.row_id, output.rows[1].row_id.unwrap());
+    Ok(())
+}
+
+#[test]
+fn resolved_world_name_replaces_only_the_matching_row_stored_with_a_world_id(
+) -> Result<(), crate::Error> {
+    let dir = TestDir::new("world-name-write-back");
+    let db = DatabaseService::new(&dir.path.join("VRCX-0.sqlite3"))?;
+    let owner = OwnerId::new("usr_self");
+    let created_at = "2026-12-25T10:00:00.000Z";
+    let online = FeedLiveEntry::Online {
+        created_at: created_at.into(),
+        user_id: "usr_online".into(),
+        display_name: "Online".into(),
+        location: "wrld_a:1".into(),
+        world_name: "wrld_a".into(),
+        group_name: String::new(),
+        time: None,
+        world_id: None,
+        display_location: None,
+        owner_user_id: String::new(),
+    };
+    write_realtime_batch(
+        &db,
+        &owner,
+        &RealtimePersistenceBatch {
+            feed_entries: vec![
+                gps_world_entry(created_at, "usr_friend", "Friend", "wrld_a:1", "wrld_a"),
+                gps_world_entry(
+                    "2026-12-25T09:00:00.000Z",
+                    "usr_friend",
+                    "Friend",
+                    "wrld_a:1",
+                    "wrld_a",
+                ),
+                gps_world_entry(
+                    created_at,
+                    "usr_named",
+                    "Named",
+                    "wrld_a:1",
+                    "Recorded Name",
+                ),
+                online,
+            ],
+            ..Default::default()
+        },
+    )?;
+
+    for user_id in ["usr_friend", "usr_named", "usr_online"] {
+        crate::feed::feed_world_name_update(
+            &db,
+            &owner,
+            user_id,
+            created_at,
+            "wrld_a:1",
+            "Resolved World",
+        )?;
+    }
+
+    let names = feed_rows_query(
+        &db,
+        FeedRowsQueryInput {
+            user_id: "usr_self".into(),
+            owner_user_ids: None,
+            mode: FeedQueryMode::Lookup,
+            search: String::new(),
+            filters: Vec::new(),
+            vip_list: Vec::new(),
+            scoped_user_ids: Vec::new(),
+            excluded_user_ids: Vec::new(),
+            location_hidden_user_ids: Vec::new(),
+            max_entries: 10,
+            date_from: String::new(),
+            date_to: String::new(),
+            cursor: None,
+        },
+    )?
+    .into_iter()
+    .map(|row| {
+        (
+            row.user_id.unwrap_or_default(),
+            row.created_at.unwrap_or_default(),
+            row.world_name.unwrap_or_default(),
+        )
+    })
+    .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(
+        names,
+        [
+            ("usr_friend", created_at, "Resolved World"),
+            ("usr_friend", "2026-12-25T09:00:00.000Z", "wrld_a"),
+            ("usr_named", created_at, "Recorded Name"),
+            ("usr_online", created_at, "Resolved World"),
+        ]
+        .map(|(user, at, name)| (user.to_string(), at.to_string(), name.to_string()))
+        .into()
+    );
     Ok(())
 }

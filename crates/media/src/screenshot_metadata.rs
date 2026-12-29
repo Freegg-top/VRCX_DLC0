@@ -76,6 +76,11 @@ fn edit_png_in_place(
 /// stays readable even though only `VRCX_DLC0` is written now.
 const OWN_APPLICATION_STAMPS: [&str; 3] = ["VRCX", "VRCX-0", "VRCX_DLC0"];
 
+/// 应用名戳是否属于本软件（含改名前的 `VRCX` / `VRCX-0` 与现在的 `VRCX_DLC0`）。
+pub fn is_own_application_stamp(application: &str) -> bool {
+    OWN_APPLICATION_STAMPS.contains(&application)
+}
+
 pub fn has_vrcx_metadata(path: &str) -> bool {
     let mut pf = match png::PngFile::open_read(path) {
         Ok(p) => p,
@@ -92,9 +97,7 @@ pub fn has_vrcx_metadata(path: &str) -> bool {
                 && serde_json::from_str::<ScreenshotMetadata>(&s)
                     .ok()
                     .and_then(|metadata| metadata.application)
-                    .is_some_and(|application| {
-                        OWN_APPLICATION_STAMPS.contains(&application.as_str())
-                    })
+                    .is_some_and(|application| is_own_application_stamp(application.as_str()))
         })
 }
 
@@ -188,6 +191,20 @@ pub fn get_screenshot_metadata(path: &str) -> Option<ScreenshotMetadata> {
             if let Ok(mut vrcx) = serde_json::from_str::<ScreenshotMetadata>(metadata_string) {
                 vrcx.source_file = Some(path.into());
                 if got_vrchat {
+                    result.inferred_from_history = vrcx.inferred_from_history;
+                    if result.author.id.is_empty()
+                        || (!result.author.id.starts_with("usr_")
+                            && vrcx.author.id.starts_with("usr_"))
+                    {
+                        result.author.id = vrcx.author.id;
+                    }
+                    result.author.display_name =
+                        result.author.display_name.or(vrcx.author.display_name);
+                    if result.world.id.is_empty() {
+                        result.world.id = vrcx.world.id;
+                    }
+                    result.world.name = result.world.name.or(vrcx.world.name);
+                    result.application = result.application.or(vrcx.application);
                     result.players = vrcx.players;
                     result.world.instance_id = vrcx.world.instance_id;
                 } else {

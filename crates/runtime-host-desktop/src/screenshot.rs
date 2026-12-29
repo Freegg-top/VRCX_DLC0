@@ -10,11 +10,11 @@ use vrcx_0_core::screenshots::{
     plan_screenshot_zip_entries, screenshot_export_file_name, ScreenshotZipEntry,
 };
 use vrcx_0_core::screenshots::{
-    FavoriteScreenshots, ScreenshotExportProgress, ScreenshotExternalDirectory,
-    ScreenshotExternalDirectoryChange, ScreenshotFacet, ScreenshotFilter, ScreenshotPrintInput,
-    ScreenshotQueryResult, ScreenshotShareFacts, ScreenshotShareMessage, ScreenshotShareProgress,
-    ScreenshotShareRecord, ScreenshotShareSendResult, ScreenshotShareTarget,
-    ScreenshotShareTargetInput,
+    FavoriteScreenshots, ScreenshotExportProgress, ScreenshotExportStatus,
+    ScreenshotExternalDirectory, ScreenshotExternalDirectoryChange, ScreenshotFacet,
+    ScreenshotFilter, ScreenshotPrintInput, ScreenshotQueryResult, ScreenshotShareFacts,
+    ScreenshotShareMessage, ScreenshotShareProgress, ScreenshotShareRecord,
+    ScreenshotShareSendResult, ScreenshotShareTarget, ScreenshotShareTargetInput,
 };
 use vrcx_0_media::screenshot_print::compose_screenshot_print;
 use vrcx_0_outbound_adapters::screenshots::{
@@ -30,6 +30,9 @@ use vrcx_0_platform::app_paths::AppPaths;
 use vrcx_0_application_core::WebClient;
 
 use crate::{HostFileAccess, Result};
+
+mod backfill;
+pub use backfill::ScreenshotBackfillReport;
 
 pub struct ScreenshotExportPlan {
     pub entries: Vec<ScreenshotZipEntry>,
@@ -61,6 +64,8 @@ fn ensure_export_space(output_path: &Path, required_bytes: u64) -> Result<()> {
 
 #[derive(Clone)]
 pub struct DesktopScreenshotRuntime {
+    db: Arc<DatabaseService>,
+    backfill: Arc<backfill::Batch>,
     cache: MetadataCacheDb,
     favorites: ScreenshotFavorites,
     host_file_access: HostFileAccess,
@@ -86,13 +91,15 @@ impl DesktopScreenshotRuntime {
         let share =
             ScreenshotShareService::new(Arc::clone(&db), cache.clone(), directories.clone(), web);
         let favorites = ScreenshotFavorites::new(
-            Arc::new(LocalScreenshotFavoriteStore::new(db)),
+            Arc::new(LocalScreenshotFavoriteStore::new(db.clone())),
             Arc::new(LocalScreenshotLibraryAdapter::new(
                 cache.clone(),
                 paths.screenshot_thumbs.clone(),
             )),
         );
         Self {
+            db,
+            backfill: Default::default(),
             cache,
             favorites,
             host_file_access,
@@ -705,7 +712,7 @@ impl DesktopScreenshotRuntime {
                 }
                 *last = Instant::now();
                 self.event_bus.emit(ScreenshotExportProgress {
-                    running: true,
+                    status: ScreenshotExportStatus::Writing,
                     total_files,
                     written_files,
                     total_bytes,
@@ -715,8 +722,7 @@ impl DesktopScreenshotRuntime {
             },
             &|| {
                 self.event_bus.emit(ScreenshotExportProgress {
-                    running: true,
-                    finalizing: true,
+                    status: ScreenshotExportStatus::Finalizing,
                     total_files,
                     written_files: total_files,
                     total_bytes,

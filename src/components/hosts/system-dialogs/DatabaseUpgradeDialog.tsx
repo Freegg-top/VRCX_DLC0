@@ -19,7 +19,10 @@ import {
     skipLegacyDatabaseMigration
 } from '@/services/databaseUpgradeService';
 import { restartApplication } from '@/services/shellIntegrationService';
-import { useRuntimeStore } from '@/state/runtimeStore';
+import {
+    useRuntimeStore,
+    type DatabaseUpgradePhase
+} from '@/state/runtimeStore';
 import { Button } from '@/ui/shadcn/button';
 import {
     Dialog,
@@ -63,7 +66,7 @@ const DATABASE_UPGRADE_STAGE_KEYS: Record<DatabaseUpgradeStage, string> = {
     repairData: 'message.database.upgrade_stage.repair_data'
 };
 
-function getDatabaseUpgradeTitleKey(phase: string): string {
+function getDatabaseUpgradeTitleKey(phase: DatabaseUpgradePhase): string {
     switch (phase) {
         case 'confirm-legacy-migration':
             return 'message.database.migration_found_title';

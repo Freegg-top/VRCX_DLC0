@@ -1,3 +1,5 @@
+import type { InvokeOptions } from '@tauri-apps/api/core';
+
 import {
     normalizeAccountScopeUserId,
     resolveAccountScopeMode,
@@ -96,15 +98,22 @@ export function resolveOwnerScopeKind(scope: OwnerDataScope): OwnerScopeKind {
  *
  * `null` 时显式传 `null`：Rust 侧 `Option<Vec<OwnerId>>` 把 null/缺省都视为
  * None（= 当前活跃会话），与不传参完全等价。
+ *
+ * bindings 的命令在 `ownerUserIds` 之后还带一个**可选**的 `options`
+ * （`InvokeOptions`）；类型上照样声明出来，否则泛型会把 `ownerUserIds` /
+ * `options` 一并推断进 `Args`，调用方凭空多出两个必填参数。
+ *
+ * 形参用 `NoInfer<Args>`：`Args` 只从命令签名推断（字面量实参不再把它拓宽成
+ * `string` 之类），实参照旧按命令的形参类型检查。
  */
 export type ScopedCommand<Args extends unknown[], Result> = (
-    ...args: [...Args, ownerUserIds: string[] | null]
+    ...args: [...Args, ownerUserIds: string[] | null, options?: InvokeOptions]
 ) => Promise<Result>;
 
 export function callWithOwnerScope<Args extends unknown[], Result>(
     command: ScopedCommand<Args, Result>,
     scope: OwnerDataScope,
-    ...args: Args
+    ...args: NoInfer<Args>
 ): Promise<Result> {
     return command(...args, scope ?? null);
 }

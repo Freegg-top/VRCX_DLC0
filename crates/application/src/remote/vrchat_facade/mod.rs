@@ -22,7 +22,7 @@ pub use avatars::AvatarListByUserQuery;
 use super::VrchatApiRuntime;
 use crate::accounts::{acting_target, ActingAccountClient};
 use crate::media::MediaUploadPreprocessor;
-use crate::social::{PrintFavoritesStore, ProfileBioStore};
+use crate::social::{PrintFavoritesStore, ProfileBioStore, UserNoteStore};
 
 #[derive(Clone)]
 pub struct VrchatRemoteFacade {
@@ -30,6 +30,7 @@ pub struct VrchatRemoteFacade {
     media_upload: Arc<dyn MediaUploadPreprocessor>,
     prints: Arc<dyn PrintFavoritesStore>,
     profile_bio: Arc<dyn ProfileBioStore>,
+    user_notes: Arc<dyn UserNoteStore>,
     realtime: Arc<RealtimeHostRuntime>,
     auth_scope: RuntimeAuthScope,
     acting: Arc<dyn ActingAccountClient>,
@@ -48,6 +49,7 @@ impl VrchatRemoteFacade {
         media_upload: Arc<dyn MediaUploadPreprocessor>,
         prints: Arc<dyn PrintFavoritesStore>,
         profile_bio: Arc<dyn ProfileBioStore>,
+        user_notes: Arc<dyn UserNoteStore>,
         realtime: Arc<RealtimeHostRuntime>,
         auth_scope: RuntimeAuthScope,
         acting: Arc<dyn ActingAccountClient>,
@@ -57,6 +59,7 @@ impl VrchatRemoteFacade {
             media_upload,
             prints,
             profile_bio,
+            user_notes,
             realtime,
             auth_scope,
             acting,
@@ -116,7 +119,8 @@ mod tests {
     use crate::remote::{
         MediaAssetUploadRequest, VrchatApiFuture, VrchatApiPort, VrchatApiRuntime,
     };
-    use crate::social::{PrintFavoritesStore, ProfileBioRecord, ProfileBioStore};
+    use crate::social::{PrintFavoritesStore, ProfileBioRecord, ProfileBioStore, UserNoteStore};
+    use vrcx_0_contracts::memos::UserNoteOutput;
 
     use super::VrchatRemoteFacade;
 
@@ -295,9 +299,39 @@ mod tests {
         }
     }
 
+    struct EmptyUserNotes;
+
+    impl UserNoteStore for EmptyUserNotes {
+        fn list(&self, _owner: &OwnerId) -> vrcx_0_application_core::Result<Vec<UserNoteOutput>> {
+            Ok(Vec::new())
+        }
+        fn sync(
+            &self,
+            _owner: &OwnerId,
+            _remote: &[UserNoteOutput],
+            _removed: &[UserNoteOutput],
+        ) -> vrcx_0_application_core::Result<()> {
+            Ok(())
+        }
+        fn save(
+            &self,
+            _owner: &OwnerId,
+            _note: &UserNoteOutput,
+        ) -> vrcx_0_application_core::Result<()> {
+            Ok(())
+        }
+    }
+
     struct EmptyProfileBio;
 
     impl ProfileBioStore for EmptyProfileBio {
+        fn checked_user_ids(
+            &self,
+            _owner: &OwnerId,
+            _checked_since: &str,
+        ) -> vrcx_0_application_core::Result<std::collections::HashSet<String>> {
+            Ok(std::collections::HashSet::new())
+        }
         fn last_seen(
             &self,
             _owner: &OwnerId,
@@ -367,6 +401,7 @@ mod tests {
             Arc::new(PassthroughMediaUpload),
             prints,
             Arc::new(EmptyProfileBio),
+            Arc::new(EmptyUserNotes),
             Arc::clone(runtime.runtime()),
             auth_scope,
             acting.clone(),
@@ -404,6 +439,7 @@ mod tests {
             Arc::new(PassthroughMediaUpload),
             Arc::new(EmptyPrintFavorites),
             Arc::new(EmptyProfileBio),
+            Arc::new(EmptyUserNotes),
             Arc::clone(runtime.runtime()),
             auth_scope,
             acting,
@@ -440,6 +476,7 @@ mod tests {
             Arc::new(PassthroughMediaUpload),
             Arc::new(EmptyPrintFavorites),
             Arc::new(EmptyProfileBio),
+            Arc::new(EmptyUserNotes),
             Arc::clone(runtime.runtime()),
             auth_scope,
             acting.clone(),

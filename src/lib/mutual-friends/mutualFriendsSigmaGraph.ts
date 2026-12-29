@@ -829,8 +829,8 @@ export function renderSigmaGraph({
         labelLayoutDirty = avoidLabelCollisions;
     };
     const afterRender = () => {
-        layoutLabels();
         drawOverlay();
+        layoutLabels();
     };
     const camera = renderer.getCamera();
 

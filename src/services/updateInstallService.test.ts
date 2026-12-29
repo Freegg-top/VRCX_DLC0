@@ -167,6 +167,8 @@ describe('openLatestAvailableUpdateDialog', () => {
         expect(mocks.toastDismiss).toHaveBeenCalledWith(
             'vrcx-update-available'
         );
+        // 上游这一段测的是老流程的 `installUpdateRelease`（我们按老版重做后已经
+        // 没有这个 API：现在只提示、点开对话框、确认后才下载 / 安装），整段去掉。
         expect(mocks.startDownload).not.toHaveBeenCalled();
         expect(mocks.confirmInstall).not.toHaveBeenCalled();
     });

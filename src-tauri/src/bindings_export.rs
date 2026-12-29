@@ -37,13 +37,15 @@ use vrcx_0_application_realtime::{
 #[cfg(not(target_os = "android"))]
 use vrcx_0_assistant::{
     AssistantApprovalRequestEvent, AssistantChoiceRequestEvent, AssistantDeltaEvent,
-    AssistantDoneEvent, AssistantErrorEvent, AssistantToolCallEvent, AssistantToolResultEvent,
-    AssistantTurnEntitiesEvent,
+    AssistantDoneEvent, AssistantErrorEvent, AssistantHistoryTrimmedEvent, AssistantToolCallEvent,
+    AssistantToolResultEvent, AssistantTurnEntitiesEvent,
 };
 use vrcx_0_contracts::dlcx_watch::{DlcxWatchChunkPayload, DlcxWatchStatePayload};
 use vrcx_0_core::realtime::RealtimeWsStatusPayload;
 #[cfg(not(target_os = "android"))]
-use vrcx_0_core::screenshots::{ScreenshotExportProgress, ScreenshotLibraryScanStatus};
+use vrcx_0_core::screenshots::{
+    ScreenshotBackfillProgress, ScreenshotExportProgress, ScreenshotLibraryScanStatus,
+};
 #[cfg(not(target_os = "android"))]
 use vrcx_0_host_desktop::app_icon::{AppIconMode, AppIconState, AppIconWarning};
 #[cfg(not(target_os = "android"))]
@@ -94,6 +96,7 @@ struct BackendRuntimeEventPayloadMap {
     mutual_graph_fetch_status: MutualGraphFetchStatus,
     screenshot_library_scan_status: ScreenshotLibraryScanStatus,
     screenshot_export_progress: ScreenshotExportProgress,
+    screenshot_backfill_progress: ScreenshotBackfillProgress,
     shared_collection_import_status: SharedCollectionImportStatus,
     note_export_status: NoteExportStatus,
     friend_profile_load_status: FriendProfileLoadStatusPayload,
@@ -179,6 +182,7 @@ fn desktop_builder_base() -> Builder<tauri::Wry> {
         .typ::<AssistantChoiceRequestEvent>()
         .typ::<AssistantApprovalRequestEvent>()
         .typ::<AssistantTurnEntitiesEvent>()
+        .typ::<AssistantHistoryTrimmedEvent>()
         .typ::<AssistantDoneEvent>()
         .typ::<AssistantErrorEvent>()
         .typ::<BackendRuntimeEventPayloadMap>()
@@ -576,6 +580,7 @@ define_command_surfaces! {
         commands::vrchat::groups::service::app__vrchat_group_transfer_check,
         commands::vrchat::groups::service::app__vrchat_group_transfer,
         commands::vrchat::groups::service::app__vrchat_group_transfer_cancel,
+        commands::vrchat::groups::service::app__vrchat_group_join_request_count_get,
         commands::vrchat::instances::service::app__vrchat_instance_close,
         commands::vrchat::instances::service::app__vrchat_instance_calendar_link_set,
         commands::vrchat::instances::service::app__vrchat_instance_display_name_set,
@@ -739,6 +744,11 @@ define_command_surfaces! {
         commands::application::heart_rate::app__heart_rate_send_parameters_set,
         commands::application::heart_rate::app__heart_rate_parameters_get,
         commands::application::heart_rate::app__heart_rate_parameters_set,
+        commands::application::heart_rate::app__heart_rate_source_set,
+        commands::application::heart_rate::app__heart_rate_pulsoid_sign_in_start,
+        commands::application::heart_rate::app__heart_rate_pulsoid_sign_in_wait,
+        commands::application::heart_rate::app__heart_rate_pulsoid_sign_in_cancel,
+        commands::application::heart_rate::app__heart_rate_pulsoid_sign_out,
         commands::application::background_mode::app__start_background_mode,
         commands::application::background_mode::app__ensure_main_window,
         commands::application::privacy_lock::app__privacy_lock_setup_request_take,
@@ -821,6 +831,7 @@ define_command_surfaces! {
         commands::local::game_log::app__game_log_import_select_files,
         commands::local::game_log::app__game_log_import,
         commands::local::game_log::app__game_log_persistence_set_disabled,
+        commands::local::game_log::app__seen_players_search,
         commands::local::activity::app__annual_recap_view,
         commands::local::activity::app__annual_recap_photo,
         commands::local::activity::app__annual_recap_audio_prepare,
@@ -1031,6 +1042,12 @@ define_command_surfaces! {
         commands::host::screenshots::app__get_favorite_screenshots,
         commands::host::screenshots::app__set_screenshot_favorite,
         commands::host::screenshots::app__forget_missing_screenshot_favorites,
+        commands::host::screenshots::app__run_screenshot_backfill,
+        commands::host::screenshots::app__cancel_screenshot_backfill,
+        commands::host::screenshots::app__preview_screenshot_backfill,
+        commands::host::screenshots::app__pick_screenshot_backfill_folder,
+        commands::host::screenshots::app__screenshot_backfill_accounts,
+        commands::host::screenshots::app__cancel_screenshot_backfill_check,
         commands::host::screenshots::app__get_world_screenshots,
         commands::host::screenshots::app__get_screenshots_in_windows,
         commands::host::screenshots::app__query_screenshots,
@@ -1083,29 +1100,20 @@ define_command_surfaces! {
 
 #[cfg(not(target_os = "android"))]
 pub fn export_bindings() -> Result<(), String> {
-    // The specta type-graph walk recurses deeply over the full command surface,
-    // so run it on a thread with a large stack to avoid overflow.
-    std::thread::Builder::new()
-        .stack_size(256 * 1024 * 1024)
-        .spawn(|| {
-            let raw_path =
-                std::env::temp_dir().join(format!("vrcx-0-bindings-{}.raw.ts", std::process::id()));
-            builder()
-                .export(Typescript::default(), &raw_path)
-                .map_err(|error| format!("export typescript bindings: {error}"))?;
-            let raw = std::fs::read_to_string(&raw_path);
-            let _ = std::fs::remove_file(&raw_path);
-            let raw = raw.map_err(|error| format!("read raw bindings: {error}"))?;
-            let path = concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../src/platform/tauri/bindings.ts"
-            );
-            let patched = patch_bindings(&raw)?;
-            std::fs::write(path, patched).map_err(|error| format!("write bindings.ts: {error}"))
-        })
-        .map_err(|error| format!("spawn export thread: {error}"))?
-        .join()
-        .map_err(|_| "export thread panicked".to_string())?
+    let raw_path =
+        std::env::temp_dir().join(format!("vrcx-0-bindings-{}.raw.ts", std::process::id()));
+    builder()
+        .export(Typescript::default(), &raw_path)
+        .map_err(|error| format!("export typescript bindings: {error}"))?;
+    let raw = std::fs::read_to_string(&raw_path);
+    let _ = std::fs::remove_file(&raw_path);
+    let raw = raw.map_err(|error| format!("read raw bindings: {error}"))?;
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../src/platform/tauri/bindings.ts"
+    );
+    let patched = patch_bindings(&raw)?;
+    std::fs::write(path, patched).map_err(|error| format!("write bindings.ts: {error}"))
 }
 
 /// 导出移动端 bindings 到 src/platform/tauri/bindings.mobile.ts。
@@ -1203,7 +1211,7 @@ fn validate_patched_bindings(result: &str) -> Result<(), String> {
     }
 
     let forbidden_fragments = [
-        "@tauri-apps/api/core",
+        GENERATED_INVOKE_IMPORT,
         "export type Value =",
         ": any",
         "<any>",

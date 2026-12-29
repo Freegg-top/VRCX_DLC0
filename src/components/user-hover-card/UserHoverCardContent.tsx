@@ -238,9 +238,14 @@ export function UserHoverCardContent({
                     {onlineForText ? (
                         <span
                             className="text-muted-foreground/80 flex shrink-0 items-center gap-1 text-[11px]"
-                            title={t('dialog.user.info.estimated_online_for', {
-                                duration: onlineForText
-                            })}
+                            title={t(
+                                model.onlineSinceLowerBound
+                                    ? 'dialog.user.info.estimated_online_for_at_least'
+                                    : 'dialog.user.info.estimated_online_for',
+                                {
+                                    duration: onlineForText
+                                }
+                            )}
                         >
                             <ClockIcon className="text-muted-foreground size-3 opacity-56" />
                             {onlineForText}

@@ -38,6 +38,11 @@ type NotificationDerivedState = {
     unseenCount: number;
     unreadInviteCount: number;
     recentDismissibleCount: number;
+    /**
+     * 「最近」里的群组变更通知数（上游）：这类行是本地产生的、远端标不了已读，
+     * 「全部已读」要能被它们点亮，处理完再由 `hideFromDrawer` 收进抽屉外。
+     */
+    recentLocalCount: number;
 };
 const NOTIFICATION_ROWS_MAX_ENTRIES = 2000;
 
@@ -123,6 +128,8 @@ type VrcNotificationStore = {
     unseenCount: number;
     unreadInviteCount: number;
     recentDismissibleCount: number;
+    recentLocalCount: number;
+    drawerHiddenIds: ReadonlySet<string>;
     isCenterOpen: boolean;
     loadStatus: LoadStatus;
     detail: string;
@@ -176,6 +183,7 @@ type VrcNotificationStore = {
         ownerUserId?: string
     ): void;
     flagReadFailure(id: string): void;
+    hideFromDrawer(ids: ReadonlySet<string>): void;
     startMarkAllSeen(progress: MarkAllSeenProgress): void;
     updateMarkAllSeenProgress(
         update: (progress: MarkAllSeenProgress) => MarkAllSeenProgress
@@ -193,13 +201,15 @@ function createEmptyCategories(): NotificationCategories {
 }
 
 function buildNotificationDerivedState(
-    rows: NotificationRow[]
+    rows: NotificationRow[],
+    drawerHiddenIds: ReadonlySet<string>
 ): NotificationDerivedState {
     const categories = createEmptyCategories();
     const recentCutoff = Date.now() - RECENT_WINDOW_MS;
     let unseenCount = 0;
     let unreadInviteCount = 0;
     let recentDismissibleCount = 0;
+    let recentLocalCount = 0;
 
     for (const notification of rows) {
         if (isUnreadInvite(notification)) {
@@ -219,8 +229,12 @@ function buildNotificationDerivedState(
         }
         if (
             isRecentNotification(notification, recentCutoff) &&
-            !isReadPendingAction(notification)
+            !isReadPendingAction(notification) &&
+            !(notification.id && drawerHiddenIds.has(notification.id))
         ) {
+            if (notification.type === 'groupChange') {
+                recentLocalCount += 1;
+            }
             bucket.recent.push(notification);
         }
     }
@@ -229,7 +243,8 @@ function buildNotificationDerivedState(
         categories,
         unseenCount,
         unreadInviteCount,
-        recentDismissibleCount
+        recentDismissibleCount,
+        recentLocalCount
     };
 }
 
@@ -454,6 +469,7 @@ export function selectCanMarkAllSeen(
         | 'unseenCount'
         | 'unreadInviteCount'
         | 'recentDismissibleCount'
+        | 'recentLocalCount'
         | 'markAllSeenProgress'
         | 'viewScope'
         | 'backendUnreadByOwner'
@@ -465,6 +481,8 @@ export function selectCanMarkAllSeen(
         (state.unseenCount > 0 ||
             state.unreadInviteCount > 0 ||
             state.recentDismissibleCount > 0 ||
+            // 上游：本地产生的群组变更通知（远端标不了已读）也算「有得标」。
+            state.recentLocalCount > 0 ||
             // 后端未读 > 0 也可点：已加载行推不出后端口径（v1 其它类型 / 未加载行），
             // 只按前三个派生计数会让「卡片有数字、按钮灰着」。
             selectBackendUnreadCount(state) > 0)
@@ -567,7 +585,7 @@ function nextViewState(
         : scopeRows(rowsByOwner, state.viewScope);
     return {
         rows,
-        ...buildNotificationDerivedState(rows),
+        ...buildNotificationDerivedState(rows, state.drawerHiddenIds),
         olderCursor: scopeOlderCursor(olderCursorByOwner, state.viewScope)
     };
 }
@@ -580,6 +598,8 @@ const initialState = {
     unseenCount: 0,
     unreadInviteCount: 0,
     recentDismissibleCount: 0,
+    recentLocalCount: 0,
+    drawerHiddenIds: new Set<string>(),
     isCenterOpen: false,
     loadStatus: 'idle' as LoadStatus,
     detail: '',
@@ -694,6 +714,9 @@ export const useVrcNotificationStore = create<VrcNotificationStore>((set) => ({
             backendUnreadByOwner: state.backendUnreadByOwner,
             backendUnreadTotal: state.backendUnreadTotal,
             isCenterOpen: state.isCenterOpen,
+            // 上游口径：抽屉里已收起的行（`hideFromDrawer`）跨清行保留，
+            // 只有 `reset()` 才整份丢掉 —— 否则重新拉一次行它们又冒出来。
+            drawerHiddenIds: state.drawerHiddenIds,
             loadStatus,
             detail
         }));
@@ -877,6 +900,15 @@ export const useVrcNotificationStore = create<VrcNotificationStore>((set) => ({
                 id
             ]
         }));
+    },
+    hideFromDrawer(ids) {
+        set((state) => {
+            const drawerHiddenIds = new Set([...state.drawerHiddenIds, ...ids]);
+            return {
+                drawerHiddenIds,
+                ...buildNotificationDerivedState(state.rows, drawerHiddenIds)
+            };
+        });
     },
     startMarkAllSeen(progress) {
         set({

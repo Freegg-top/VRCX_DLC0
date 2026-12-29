@@ -1,23 +1,15 @@
-use std::time::Duration;
-
 use serde_json::Value;
-use tokio::sync::Semaphore;
 
-use vrcx_0_application_core::{Error, RateLimitBackoff, Result};
+use vrcx_0_application_core::{Error, Result};
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
 
-use super::service::{execute_group_api, GroupApiDeps, GroupRemoteRequest};
+use super::service::{GroupApiDeps, GroupRemoteRequest};
+use super::throttled_lookup::execute_throttled_lookup;
 use super::types::VrchatGroupUserInput;
 
 const MEMBER_ROLE_LOOKUP_COMMAND: &str = "app__vrchat_group_member_role_ids_get";
-const MEMBER_ROLE_LOOKUP_CONCURRENCY: usize = 3;
-const MEMBER_ROLE_LOOKUP_BACKOFF: RateLimitBackoff =
-    RateLimitBackoff::new(Duration::from_secs(1), 3);
-const RATE_LIMITED_STATUS: i32 = 429;
 /// VRChat 对「这个用户不是该群成员」返回 404；只有它才允许映射成 `None`。
 const NOT_A_MEMBER_STATUS: i32 = 404;
-
-static MEMBER_ROLE_LOOKUP_SLOTS: Semaphore = Semaphore::const_new(MEMBER_ROLE_LOOKUP_CONCURRENCY);
 
 pub async fn get_member_role_ids(
     deps: GroupApiDeps,
@@ -28,31 +20,14 @@ pub async fn get_member_role_ids(
         input.user_id, input.group_id
     );
     let built = GroupRemoteRequest::GetMember(input).build()?;
-    let (deps, detail, built) = (&deps, &detail, &built);
-    let response = MEMBER_ROLE_LOOKUP_BACKOFF
-        .retry(
-            || async move {
-                let _slot = MEMBER_ROLE_LOOKUP_SLOTS
-                    .acquire()
-                    .await
-                    .map_err(|error| Error::Custom(error.to_string()))?;
-                execute_group_api(
-                    deps,
-                    MEMBER_ROLE_LOOKUP_COMMAND,
-                    detail.clone(),
-                    built.clone(),
-                )
-                .await
-            },
-            |result| matches!(result, Ok(response) if response.status == RATE_LIMITED_STATUS),
-        )
-        .await?;
-    if response.status == RATE_LIMITED_STATUS {
-        return Err(Error::VrchatApi {
-            status_code: RATE_LIMITED_STATUS,
-            message: "Group member lookup is rate limited.".into(),
-        });
-    }
+    let response = execute_throttled_lookup(
+        &deps,
+        MEMBER_ROLE_LOOKUP_COMMAND,
+        &detail,
+        &built,
+        "Group member lookup is rate limited.",
+    )
+    .await?;
     member_role_ids(&response)
 }
 
@@ -108,18 +83,18 @@ mod tests {
     use std::collections::{HashMap, VecDeque};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
     use futures_util::future::join_all;
-    use tokio::sync::Mutex as AsyncMutex;
     use vrcx_0_application_core::{
         RemoteMutationGate, RuntimeAuthScope, RuntimeDiagnostics, RuntimeSyncEngine,
     };
     use vrcx_0_contracts::vrchat_api::{VrchatRequest, VrchatScope};
 
+    use super::super::throttled_lookup::LOOKUP_SLOTS_TEST_LOCK;
     use super::*;
     use crate::remote::{VrchatRequestFuture, VrchatRequestPort};
-
-    static SHARED_SLOTS_LOCK: AsyncMutex<()> = AsyncMutex::const_new(());
+    use vrcx_0_application_core::Error;
 
     type ScriptedResponse = Result<(i32, String)>;
 
@@ -217,7 +192,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn reads_role_ids_and_tells_non_members_from_failed_lookups() {
-        let _shared_slots = SHARED_SLOTS_LOCK.lock().await;
+        let _shared_slots = LOOKUP_SLOTS_TEST_LOCK.lock().await;
         let port = Arc::new(ScriptedMemberPort::default());
         port.script(
             "usr_member",
@@ -276,7 +251,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn retries_rate_limited_lookups_three_times_then_fails() {
-        let _shared_slots = SHARED_SLOTS_LOCK.lock().await;
+        let _shared_slots = LOOKUP_SLOTS_TEST_LOCK.lock().await;
         let port = Arc::new(ScriptedMemberPort::default());
         port.script(
             "usr_recovers",
@@ -316,7 +291,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn keeps_at_most_three_lookups_in_flight() {
-        let _shared_slots = SHARED_SLOTS_LOCK.lock().await;
+        let _shared_slots = LOOKUP_SLOTS_TEST_LOCK.lock().await;
         let port = Arc::new(ScriptedMemberPort::default());
         let user_ids: Vec<String> = (0..8).map(|index| format!("usr_{index}")).collect();
         for user_id in &user_ids {

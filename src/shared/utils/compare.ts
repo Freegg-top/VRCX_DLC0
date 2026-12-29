@@ -106,13 +106,10 @@ function compareByPrivate(a: ComparableRecord, b: ComparableRecord): number {
 function compareByStatus(a: ComparableRecord, b: ComparableRecord): number {
     const aOffline = presenceOf(a)?.kind === 'offline';
     const bOffline = presenceOf(b)?.kind === 'offline';
-    if (aOffline && !bOffline) {
-        return 1;
+    if (aOffline !== bOffline) {
+        return aOffline ? 1 : -1;
     }
-    if (!aOffline && bOffline) {
-        return -1;
-    }
-    if (a.status === b.status) {
+    if (aOffline || a.status === b.status) {
         return 0;
     }
     return sortStatus(a.status ?? '', b.status ?? '');
@@ -128,13 +125,23 @@ function onlineSinceMs(record: ComparableRecord): number | null {
     return since ?? null;
 }
 
+function lastActiveValue(record: ComparableRecord): ComparableFieldValue {
+    const presence = presenceOf(record);
+    return presence?.kind === 'offline' && presence.sinceMs !== null
+        ? new Date(presence.sinceMs).toISOString()
+        : activityValue(record, 'last_activity');
+}
+
 function compareByLastActive(a: ComparableRecord, b: ComparableRecord): number {
     if (isOnlineRecord(a) && isOnlineRecord(b)) {
         const aSince = onlineSinceMs(a);
         const bSince = onlineSinceMs(b);
         if (aSince !== null && bSince !== null) {
             return aSince === bSince
-                ? compareByActivityField(a, b, 'last_login')
+                ? compareActivityValues(
+                      activityValue(a, 'last_login'),
+                      activityValue(b, 'last_login')
+                  )
                 : compareActivityValues(aSince, bSince);
         }
         if (aSince !== bSince) {
@@ -144,10 +151,13 @@ function compareByLastActive(a: ComparableRecord, b: ComparableRecord): number {
         // 两边都未知 = 旧版「冷启动时全员同一个 $online_for」的情形 → 比 last_login。
         // （旧实现把未知折叠成 0，`aSince && bSince` 判假后永远走不到这个兜底，
         //   在线行上「最后活跃」因此恒等于 0 —— 选了排序方式也等于没选。）
-        return compareByActivityField(a, b, 'last_login');
+        return compareActivityValues(
+            activityValue(a, 'last_login'),
+            activityValue(b, 'last_login')
+        );
     }
 
-    return compareByActivityField(a, b, 'last_activity');
+    return compareActivityValues(lastActiveValue(a), lastActiveValue(b));
 }
 
 function compareByLastSeen(aLastSeen?: string, bLastSeen?: string): number {
@@ -155,17 +165,6 @@ function compareByLastSeen(aLastSeen?: string, bLastSeen?: string): number {
         return Number(!aLastSeen) - Number(!bLastSeen);
     }
     return compareActivityValues(aLastSeen, bLastSeen);
-}
-
-function compareByActivityField(
-    a: ComparableRecord,
-    b: ComparableRecord,
-    field: string
-): number {
-    return compareActivityValues(
-        activityValue(a, field),
-        activityValue(b, field)
-    );
 }
 
 function compareActivityValues(

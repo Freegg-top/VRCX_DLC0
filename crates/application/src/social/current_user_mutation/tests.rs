@@ -343,6 +343,14 @@ impl RecordingProfileBioStore {
 }
 
 impl ProfileBioStore for RecordingProfileBioStore {
+    fn checked_user_ids(
+        &self,
+        _owner: &OwnerId,
+        _checked_since: &str,
+    ) -> vrcx_0_application_core::Result<std::collections::HashSet<String>> {
+        Ok(std::collections::HashSet::new())
+    }
+
     fn last_seen(
         &self,
         _owner: &OwnerId,

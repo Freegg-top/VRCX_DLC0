@@ -527,3 +527,14 @@ fn explicit_proxy_client_still_rejects_invalid_proxy_url() {
     // 保持旧行为：显式代理地址不合法时在构建期失败，而不是悄悄改成直连。
     assert!(build_http_client(jar, Some("not a url"), BASE_USER_AGENT).is_err());
 }
+
+#[test]
+fn http_client_build_failure_reports_the_underlying_cause() {
+    let jar = Arc::new(CookieJar::new(CookieStore::default()));
+    let error = build_http_client(jar, None, "bad\nagent")
+        .err()
+        .unwrap()
+        .to_string();
+
+    assert!(error.starts_with("http client: builder error: "), "{error}");
+}

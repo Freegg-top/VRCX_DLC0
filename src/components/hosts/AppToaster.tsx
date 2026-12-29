@@ -10,7 +10,10 @@ import { ToastProvider } from '@/ui/shadcn/toast';
 
 import './AppToaster.css';
 
-const TITLE_BAR_VIEWPORT_OFFSET = 'data-[position*=top]:top-[calc(2rem+32px)]';
+const TITLE_BAR_VIEWPORT_OFFSET =
+    'data-[position*=top]:top-[calc(var(--toast-inset)+2rem)]';
+const STATUS_BAR_VIEWPORT_OFFSET =
+    'data-[position*=bottom]:bottom-[calc(var(--toast-inset)+2rem)]';
 const DEFAULT_TOAST_TIMEOUT_MS = 4000;
 /** 恢复可见后，还没到期的通知最多再留这么久。 */
 const RESUME_GRACE_MS = 2000;
@@ -133,7 +136,7 @@ export function AppToaster() {
                 position="bottom-right"
                 timeout={DEFAULT_TOAST_TIMEOUT_MS}
                 toastManager={appToastManagers['bottom-right']}
-                viewportClassName={TITLE_BAR_VIEWPORT_OFFSET}
+                viewportClassName={STATUS_BAR_VIEWPORT_OFFSET}
             >
                 <ToastResumeSweeper />
             </ToastProvider>
@@ -141,7 +144,7 @@ export function AppToaster() {
                 position="bottom-center"
                 timeout={DEFAULT_TOAST_TIMEOUT_MS}
                 toastManager={appToastManagers['bottom-center']}
-                viewportClassName={TITLE_BAR_VIEWPORT_OFFSET}
+                viewportClassName={STATUS_BAR_VIEWPORT_OFFSET}
             >
                 <ToastResumeSweeper />
             </ToastProvider>

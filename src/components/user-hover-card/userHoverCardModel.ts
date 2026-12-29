@@ -8,6 +8,7 @@ import {
     presenceLocationTag,
     presenceOf,
     presenceOnlineForMs,
+    presenceOnlineSinceLowerBound,
     presenceSection,
     presenceTravelingTag
 } from '@/domain/friends/presence';
@@ -180,6 +181,8 @@ export function buildUserHoverCardModel({
             ).trim()
         },
         onlineForMs: presenceOnlineForMs(presence, nowMs),
+        // 起点只是下界（只知道现在在线）时，悬停卡上的时长同样按「至少」显示。
+        onlineSinceLowerBound: presenceOnlineSinceLowerBound(presence),
         lastOnlineAgoMs:
             variant === 'offline'
                 ? (() => {

@@ -7,6 +7,7 @@ use super::{
 };
 
 const NOW: &str = "2026-12-11T00:00:00+00:00";
+const NOW_MS: i64 = 1_800_000_000_000;
 
 #[test]
 fn api_rows_map_to_the_three_presence_buckets() {
@@ -110,6 +111,7 @@ fn presence_views_become_snapshot_rows() {
         place: PresencePlace::new(&Place::from_location("wrld_a:1", "")),
         platform: "standalonewindows".into(),
         online_since_ms: None,
+        online_since_lower_bound: false,
     };
     let row =
         FriendPresenceStateRow::from_presence_view("usr_friend", &online, NOW).expect("online row");
@@ -122,6 +124,7 @@ fn presence_views_become_snapshot_rows() {
         place: PresencePlace::new(&Place::Private),
         platform: "standalonewindows".into(),
         online_since_ms: Some(1),
+        online_since_lower_bound: false,
         target: LeaveTarget::Active,
         deadline_ms: 2,
     };
@@ -139,9 +142,12 @@ fn presence_views_become_snapshot_rows() {
     assert_eq!(row.location, "");
     assert_eq!(row.platform, "web");
 
-    let offline =
-        FriendPresenceStateRow::from_presence_view("usr_friend", &PresenceView::Offline, NOW)
-            .expect("offline row");
+    let offline = FriendPresenceStateRow::from_presence_view(
+        "usr_friend",
+        &PresenceView::Offline { since_ms: None },
+        NOW,
+    )
+    .expect("offline row");
     assert_eq!(offline.state, "offline");
     assert_eq!(offline.location, "");
 }
@@ -150,18 +156,22 @@ fn presence_views_become_snapshot_rows() {
 fn api_rows_build_matching_projection_views() {
     let web = json!({ "platform": "web" });
     assert_eq!(
-        api_row_presence_view(FriendPresenceKind::from_api_row(&web), &web),
+        api_row_presence_view(FriendPresenceKind::from_api_row(&web), &web, NOW_MS),
         PresenceView::Active {
             platform: "web".into()
         }
     );
 
     let in_game = json!({ "platform": "standalonewindows", "location": "wrld_a:1", "travelingToLocation": "" });
-    let view = api_row_presence_view(FriendPresenceKind::from_api_row(&in_game), &in_game);
+    let view = api_row_presence_view(FriendPresenceKind::from_api_row(&in_game), &in_game, NOW_MS);
     assert!(matches!(
         view,
-        PresenceView::Online { ref place, ref platform, online_since_ms: None }
-            if place.location.tag == "wrld_a:1" && platform == "standalonewindows"
+        PresenceView::Online {
+            ref place,
+            ref platform,
+            online_since_ms: Some(NOW_MS),
+            online_since_lower_bound: true,
+        } if place.location.tag == "wrld_a:1" && platform == "standalonewindows"
     ));
 
     // 在线但位置缺失：投影用 private 哨兵，不能落成离线。
@@ -169,6 +179,7 @@ fn api_rows_build_matching_projection_views() {
     let view = api_row_presence_view(
         FriendPresenceKind::from_api_row(&unknown_place),
         &unknown_place,
+        NOW_MS,
     );
     assert!(matches!(
         view,
@@ -177,8 +188,8 @@ fn api_rows_build_matching_projection_views() {
 
     let gone = json!({ "platform": "" , "location": "offline" });
     assert_eq!(
-        api_row_presence_view(FriendPresenceKind::from_api_row(&gone), &gone),
-        PresenceView::Offline
+        api_row_presence_view(FriendPresenceKind::from_api_row(&gone), &gone, NOW_MS),
+        PresenceView::Offline { since_ms: None }
     );
 }
 
@@ -189,36 +200,57 @@ fn projection_views_carry_the_known_online_since() {
         FriendPresenceKind::from_api_row(&in_game),
         &in_game,
         Some(1_700_000_000_000),
+        NOW_MS,
     );
     assert!(matches!(
         view,
-        PresenceView::Online { ref place, online_since_ms: Some(1_700_000_000_000), .. }
-            if place.location.tag == "wrld_a:1"
-    ));
-    // 起点未知时保持既有基线语义（None）：整批刷新不该凭空造出起点。
-    assert!(matches!(
-        api_row_presence_view_with_since(
-            FriendPresenceKind::from_api_row(&in_game),
-            &in_game,
-            None,
-        ),
         PresenceView::Online {
-            online_since_ms: None,
+            ref place,
+            online_since_ms: Some(1_700_000_000_000),
+            online_since_lower_bound: false,
+            ..
+        } if place.location.tag == "wrld_a:1"
+    ));
+    // 没有确切记录：用首次看到在线的时刻（本轮刷新时刻）作为下界起点并标记。
+    let view = api_row_presence_view_with_since(
+        FriendPresenceKind::from_api_row(&in_game),
+        &in_game,
+        None,
+        NOW_MS,
+    );
+    assert!(matches!(
+        view,
+        PresenceView::Online {
+            online_since_ms: Some(NOW_MS),
+            online_since_lower_bound: true,
             ..
         }
     ));
+    let json = serde_json::to_value(&view).unwrap();
+    assert_eq!(json["onlineSinceMs"], serde_json::json!(NOW_MS));
+    assert_eq!(json["onlineSinceLowerBound"], true);
 
     // active / offline 视图没有起点字段：传进来的值被忽略。
     let web = json!({ "platform": "web" });
     assert_eq!(
-        api_row_presence_view_with_since(FriendPresenceKind::from_api_row(&web), &web, Some(7),),
+        api_row_presence_view_with_since(
+            FriendPresenceKind::from_api_row(&web),
+            &web,
+            Some(7),
+            NOW_MS,
+        ),
         PresenceView::Active {
             platform: "web".into()
         }
     );
     let gone = json!({ "platform": "", "location": "offline" });
     assert_eq!(
-        api_row_presence_view_with_since(FriendPresenceKind::from_api_row(&gone), &gone, Some(7),),
-        PresenceView::Offline
+        api_row_presence_view_with_since(
+            FriendPresenceKind::from_api_row(&gone),
+            &gone,
+            Some(7),
+            NOW_MS,
+        ),
+        PresenceView::Offline { since_ms: None }
     );
 }

@@ -949,7 +949,7 @@ impl WarmSyncRuntime {
                 .count(),
             "warm sync corrected friend presence from the roster API"
         );
-        self.emit_presence_corrections(owner_user_id, &corrections);
+        self.emit_presence_corrections(owner_user_id, &corrections, now_ms);
     }
 
     /// 把对账差异投影给前端（owner = 该账号）。
@@ -961,6 +961,7 @@ impl WarmSyncRuntime {
         &self,
         owner_user_id: &str,
         corrections: &[WarmSyncPresenceCorrection],
+        now_ms: i64,
     ) {
         let mut projection = FriendProjection::new(WARM_SYNC_PRESENCE_PROJECTION_GENERATION, 0)
             .with_owner_user_id(owner_user_id);
@@ -973,7 +974,7 @@ impl WarmSyncRuntime {
                     // 主通道 commit 也是 rev 0：副账号名册完全不看 rev，
                     // 主通道若因会话切换收到这批补丁会按自己的水位决定取舍。
                     rev: 0,
-                    view: correction.presence_view(),
+                    view: correction.presence_view(now_ms),
                 },
             })
             .collect();
@@ -1493,7 +1494,11 @@ pub fn plan_friend_presence_sync(
 
 impl WarmSyncPresenceCorrection {
     /// 对账差异的在场投影视图（形态与主通道 commit 的 `presence_view` 一致）。
-    fn presence_view(&self) -> PresenceView {
+    ///
+    /// 温备轮询第一次看到某好友在线时，只知道「这一轮轮询的时刻他在线」：
+    /// 起点取本轮时刻 `now_ms` 并标记为下界（`online_since_lower_bound = true`），
+    /// 确切起点由实时通道 / 名册水合后续校正。
+    fn presence_view(&self, now_ms: i64) -> PresenceView {
         match self.state {
             WarmSyncFriendState::Active => PresenceView::Active {
                 platform: self.platform.clone(),
@@ -1504,9 +1509,10 @@ impl WarmSyncPresenceCorrection {
                     &self.traveling_to,
                 )),
                 platform: self.platform.clone(),
-                online_since_ms: None,
+                online_since_ms: Some(now_ms),
+                online_since_lower_bound: true,
             },
-            WarmSyncFriendState::Offline => PresenceView::Offline,
+            WarmSyncFriendState::Offline => PresenceView::Offline { since_ms: None },
         }
     }
 

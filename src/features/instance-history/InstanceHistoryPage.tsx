@@ -1,3 +1,4 @@
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ChevronsUpDownIcon, ChevronUpIcon, UserRoundIcon } from 'lucide-react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -58,7 +59,11 @@ import {
     sanitizeInstanceHistoryMode,
     type InstanceHistoryMode
 } from '@/features/instance-history/instanceHistoryDayMode';
-import { formatCompactDateTime, timeToText } from '@/lib/dateTime';
+import {
+    formatCompactDateTime,
+    formatDateFilter,
+    timeToText
+} from '@/lib/dateTime';
 import { useKnownUserFact, useKnownUserFacts } from '@/lib/useKnownUser';
 import {
     knownUserName,
@@ -67,6 +72,8 @@ import {
 } from '@/lib/useKnownUserOptions';
 import { useTodayDate } from '@/lib/useTodayDate';
 import { cn } from '@/lib/utils';
+import { commands } from '@/platform/tauri/bindings';
+import { toSearchKey } from '@/services/confusables';
 import { useAccountRegistryStore } from '@/state/accountRegistryStore';
 import { useOwnerDataScope } from '@/state/ownerDataScope';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -106,10 +113,14 @@ type TargetOption = {
     label: string;
     /** 聚合态的「自己」行：文本 + 账号纹章（多账号同名时靠它区分）。 */
     labelNode?: ReactNode;
+    /** 上游：从游戏日志里找到的「见过的玩家」行的副标题（最后见到时间）。 */
+    subline?: string;
     user: KnownUserOption;
 };
 
 const CHART_LOADING_INDICATOR_DELAY_MS = 150;
+const SEEN_PLAYER_SEARCH_DELAY_MS = 250;
+const SEEN_PLAYER_SEARCH_LIMIT = 25;
 
 /**
  * 实例历史页（聚合 / 聚焦双态）。
@@ -162,6 +173,11 @@ function InstanceHistoryPageContent({
     const isDayMode = mode === 'day';
     const [targetPickerOpen, setTargetPickerOpen] = useState(false);
     const [targetSearch, setTargetSearch] = useState('');
+    const [seenPlayerQuery, setSeenPlayerQuery] = useState('');
+    const [pickedSeenPlayer, setPickedSeenPlayer] = useState<{
+        id: string;
+        name: string;
+    } | null>(null);
     const [search, setSearch] = useState('');
     const [dateRangeState, setDateRangeState] =
         useState<InstanceHistoryDateRangeState>(() => ({
@@ -261,6 +277,32 @@ function InstanceHistoryPageContent({
     const selfLabel = t('view.instance_history.label.self');
     const hasMultipleSelfAccounts = scopedUserIds.length > 1;
 
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            setSeenPlayerQuery(targetPickerOpen ? targetSearch.trim() : '');
+        }, SEEN_PLAYER_SEARCH_DELAY_MS);
+        return () => {
+            window.clearTimeout(timer);
+        };
+    }, [targetPickerOpen, targetSearch]);
+    const seenPlayersQuery = useQuery({
+        queryKey: [
+            'instance-history',
+            'seen-players',
+            currentUserId,
+            seenPlayerQuery
+        ],
+        queryFn: () =>
+            commands.appSeenPlayersSearch(
+                seenPlayerQuery,
+                SEEN_PLAYER_SEARCH_LIMIT
+            ),
+        enabled: seenPlayerQuery !== '',
+        placeholderData: keepPreviousData,
+        staleTime: 60_000
+    });
+    const seenPlayers = seenPlayerQuery ? seenPlayersQuery.data : undefined;
+
     const activeUserLabel =
         (activeUserId && scopedUserIds.includes(activeUserId)
             ? hasMultipleSelfAccounts
@@ -279,18 +321,22 @@ function InstanceHistoryPageContent({
                 (user) => normalizeUserId(user.id) === activeUserId
             )
         ) ||
+        (activeUserId === currentUserId ? currentUserDisplayName : '') ||
+        (pickedSeenPlayer?.id === activeUserId ? pickedSeenPlayer.name : '') ||
         t('view.instance_history.label.selected_user');
 
     const targetOptions = useMemo(() => {
         const query = targetSearch.trim().toLowerCase();
         const options: TargetOption[] = [];
+        // 上游：名字匹配走 confusables 归一（同形异义字也能搜到）。
+        const nameQuery = toSearchKey(query);
         const pushOption = (option: TargetOption) => {
             if (!option.value) {
                 return;
             }
             if (
                 query &&
-                !option.label.toLowerCase().includes(query) &&
+                !toSearchKey(option.label).includes(nameQuery) &&
                 !option.value.toLowerCase().includes(query)
             ) {
                 return;
@@ -334,11 +380,38 @@ function InstanceHistoryPageContent({
                 user
             });
         }
+        const listedIds = new Set(options.map((option) => option.value));
+        for (const player of seenPlayers ?? []) {
+            const userId = normalizeUserId(player.userId);
+            if (
+                !userId ||
+                listedIds.has(userId) ||
+                !(
+                    toSearchKey(player.displayName).includes(nameQuery) ||
+                    toSearchKey(player.matchedName).includes(nameQuery)
+                )
+            ) {
+                continue;
+            }
+            listedIds.add(userId);
+            options.push({
+                value: userId,
+                label: player.displayName,
+                subline: player.lastSeen
+                    ? t('view.instance_history.label.last_seen', {
+                          date: formatDateFilter(player.lastSeen, 'date')
+                      })
+                    : undefined,
+                user: { id: userId, endpoint, displayName: player.displayName }
+            });
+        }
         return options;
     }, [
+        endpoint,
         hasMultipleSelfAccounts,
         identitiesById,
         otherKnownUsers,
+        seenPlayers,
         selfLabel,
         selfOptions,
         t,
@@ -777,6 +850,12 @@ function InstanceHistoryPageContent({
                                                         variant="ghost"
                                                         className="h-auto justify-start p-0"
                                                         onClick={() => {
+                                                            setPickedSeenPlayer(
+                                                                {
+                                                                    id: option.value,
+                                                                    name: option.label
+                                                                }
+                                                            );
                                                             applyTarget(
                                                                 option.value
                                                             );

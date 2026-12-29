@@ -94,12 +94,18 @@ pub const fn current_arch() -> &'static str {
     current_host_architecture().as_str()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CapabilityState {
+    Available,
+    Unavailable,
+    Unsupported,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CapabilityStatus {
-    pub supported: bool,
-    pub enabled: bool,
-    pub available: bool,
+    pub state: CapabilityState,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
@@ -151,29 +157,27 @@ pub enum HostCapability {
 impl CapabilityStatus {
     pub fn available() -> Self {
         Self {
-            supported: true,
-            enabled: true,
-            available: true,
+            state: CapabilityState::Available,
             reason: None,
         }
     }
 
     pub fn unavailable(reason: &str) -> Self {
         Self {
-            supported: true,
-            enabled: true,
-            available: false,
+            state: CapabilityState::Unavailable,
             reason: Some(reason.to_string()),
         }
     }
 
     pub fn unsupported(label: &str, platform: impl std::fmt::Display) -> Self {
         Self {
-            supported: false,
-            enabled: false,
-            available: false,
+            state: CapabilityState::Unsupported,
             reason: Some(format!("{label} is not supported on {platform}")),
         }
+    }
+
+    pub fn is_available(&self) -> bool {
+        self.state == CapabilityState::Available
     }
 }
 
@@ -295,9 +299,15 @@ mod tests {
             ("vrchat_launch_pipe", &capabilities.vrchat_launch_pipe),
             ("screenshot_cache", &capabilities.screenshot_cache),
         ] {
-            assert!(!status.supported, "{name} must be unsupported on mobile");
-            assert!(!status.enabled, "{name} must be disabled on mobile");
-            assert!(!status.available, "{name} must be unavailable on mobile");
+            assert_eq!(
+                status.state,
+                CapabilityState::Unsupported,
+                "{name} must be unsupported on mobile"
+            );
+            assert!(
+                !status.is_available(),
+                "{name} must be unavailable on mobile"
+            );
             let reason = status.reason.as_deref().unwrap_or_default();
             assert!(
                 reason.contains("not supported on mobile"),

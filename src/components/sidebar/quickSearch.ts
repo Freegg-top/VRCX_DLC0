@@ -27,6 +27,7 @@ export type QuickSearchState = {
     status: QuickSearchQueryOutput['status'] | 'idle' | 'running' | 'error';
     detail: string;
     friends: QuickSearchResult[];
+    notedUsers: QuickSearchResult[];
     ownAvatars: QuickSearchResult[];
     favoriteAvatars: QuickSearchResult[];
     ownWorlds: QuickSearchResult[];
@@ -47,6 +48,7 @@ function normalizeOutput(output: QuickSearchQueryOutput): QuickSearchState {
     return {
         ...output,
         friends: output.friends.map(normalizeResult),
+        notedUsers: output.notedUsers.map(normalizeResult),
         ownAvatars: output.ownAvatars.map(normalizeResult),
         favoriteAvatars: output.favoriteAvatars.map(normalizeResult),
         ownWorlds: output.ownWorlds.map(normalizeResult),
@@ -64,6 +66,7 @@ export function createEmptyQuickSearchState(
         status,
         detail,
         friends: [],
+        notedUsers: [],
         ownAvatars: [],
         favoriteAvatars: [],
         ownWorlds: [],

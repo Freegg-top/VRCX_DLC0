@@ -132,6 +132,7 @@ function NavIconSelect({
     ariaLabel: string;
     onValueChange: (value: string) => void;
 }) {
+    const { t } = useTranslation();
     const normalizedIcon = normalizeNavIconKey(value, fallbackIcon);
     const CurrentIcon = getNavIconComponent(normalizedIcon);
 
@@ -145,7 +146,9 @@ function NavIconSelect({
                     label: (
                         <span className="flex min-w-0 items-center gap-2">
                             <OptionIcon data-icon="inline-start" />
-                            <span className="truncate">{option.label}</span>
+                            <span className="truncate">
+                                {t(option.labelKey)}
+                            </span>
                         </span>
                     )
                 };
@@ -166,7 +169,7 @@ function NavIconSelect({
                                 <span className="flex min-w-0 items-center gap-2">
                                     <OptionIcon data-icon="inline-start" />
                                     <span className="truncate">
-                                        {option.label}
+                                        {t(option.labelKey)}
                                     </span>
                                 </span>
                             </SelectItem>

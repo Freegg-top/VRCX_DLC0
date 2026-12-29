@@ -520,7 +520,10 @@ describe('realtimePresenceService projection boundary', () => {
                     {
                         userId: 'usr_friend',
                         record: { id: 'usr_friend', displayName },
-                        presence: { rev: 1, view: { kind: 'offline' } }
+                        presence: {
+                            rev: 1,
+                            view: { kind: 'offline', sinceMs: null }
+                        }
                     }
                 ],
                 removals: [],

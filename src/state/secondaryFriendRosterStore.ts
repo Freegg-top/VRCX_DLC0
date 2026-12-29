@@ -37,6 +37,14 @@ export type SecondaryFriendPresence = {
      * 补丁优先、水合兜底，两个来源在行上始终可区分。
      */
     onlineSinceMs?: number;
+    /**
+     * `onlineSinceMs` 只是**下界**（只知道「现在在线」，起点是第一次看到他在线
+     * 的时刻）时为 true；起点确切 / 未知时**不写这个键**。
+     *
+     * 与补丁来源的 `presence.view.onlineSinceLowerBound` 同义：水合来源的
+     * `hydratedOnlineSinceMs` 是库里的确切起点，永远不带这个标记。
+     */
+    onlineSinceLowerBound?: boolean;
 };
 
 export type SecondaryFriendRow = {
@@ -311,6 +319,13 @@ function presenceFromEntry(entry: PresenceEntry): SecondaryFriendPresence {
             : undefined;
     if (onlineSinceMs !== undefined) {
         presence.onlineSinceMs = onlineSinceMs;
+        // 起点只是下界时必须带上标记：消费侧据此显示「至少在线 X」。
+        if (
+            (view.kind === 'online' || view.kind === 'pendingOffline') &&
+            view.onlineSinceLowerBound === true
+        ) {
+            presence.onlineSinceLowerBound = true;
+        }
     }
     return presence;
 }
@@ -345,7 +360,10 @@ function isSamePresence(
         (left.location ?? null) === (right.location ?? null) &&
         (left.updatedAt ?? null) === (right.updatedAt ?? null) &&
         // 起点变了必须算「行变了」，否则补丁只改起点时行会被判没变而丢更新。
-        (left.onlineSinceMs ?? null) === (right.onlineSinceMs ?? null)
+        (left.onlineSinceMs ?? null) === (right.onlineSinceMs ?? null) &&
+        // 同理：只改「起点是下界」标记（确切 ↔ 下界）也是一次真实变化。
+        (left.onlineSinceLowerBound ?? false) ===
+            (right.onlineSinceLowerBound ?? false)
     );
 }
 

@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
     )
 }));
 
+vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('@/services/vrcNotificationService', () => ({
     markVrcNotificationsRead: mocks.markVrcNotificationsRead,
     refreshVrcNotificationsForCurrentUser: vi.fn(async () => undefined),

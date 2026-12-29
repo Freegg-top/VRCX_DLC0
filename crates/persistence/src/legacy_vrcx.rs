@@ -3,7 +3,9 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
-pub use vrcx_0_contracts::{LegacyVrcxDiscovery, LegacyVrcxMigrationStatus, LegacyVrcxSource};
+pub use vrcx_0_contracts::{
+    LegacyVrcxDiscovery, LegacyVrcxMigrationState, LegacyVrcxMigrationStatus, LegacyVrcxSource,
+};
 
 use crate::Error;
 
@@ -275,7 +277,7 @@ pub fn discover_legacy_friend_number_source() -> LegacyFriendNumberSource {
         };
     }
     let db_path = discovery.status.db_path.map(PathBuf::from);
-    let reason = if !discovery.status.detected {
+    let reason = if discovery.status.state == LegacyVrcxMigrationState::NotFound {
         "未找到老版 VRCX 数据库".to_string()
     } else {
         map_legacy_unavailable_reason(discovery.status.reason.as_deref().unwrap_or_default())

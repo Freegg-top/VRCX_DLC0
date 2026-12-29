@@ -132,6 +132,7 @@ const FEED_VIEW: Parameters<typeof useFeedRows>[0] = {
     dateTo: '',
     deferredSearchQuery: '',
     favoritesOnly: false,
+    loadAllSearchResults: false,
     scopedUserIds: [],
     preferencesReady: true
 };

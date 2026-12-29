@@ -204,8 +204,10 @@ pub struct SyncedFriendRosterBaseline {
 /// `onlineSinceMs` 永远是 `null`。起点来自
 /// [`crate::RealtimeStore::friend_online_since_ms`]：只有该好友最近一条
 /// `{prefix}_feed_online_offline` 事件仍是 `Online` 时才出现，取那条事件的
-/// `created_at`。查询失败 / 好友不在结果里（没有事件、最近一条是 Offline、
-/// 时间戳解析不了）时保持 `None`（起点未知），绝不用当前时间硬造。
+/// `created_at`（确切起点，归约里 `online_since_lower_bound = false`）。
+/// 查询失败 / 好友不在结果里（没有事件、最近一条是 Offline、时间戳解析不了）
+/// 时保持 `None`：表示没有确切记录，基线归约 / 视图会把基线构建时刻作为
+/// 下界起点并标记 `online_since_lower_bound = true`（不是冒充确切起点）。
 fn attach_friend_online_since(
     store: &dyn crate::RealtimeStore,
     owner_user_id: &str,
@@ -297,7 +299,8 @@ mod tests {
 
         let mut friends_by_id = HashMap::from([
             ("usr_friend".to_string(), baseline_entry("online")),
-            // 库里没有仍为 Online 的最近事件：起点保持未知。
+            // 库里没有仍为 Online 的最近事件：没有确切起点，保持 None
+            // （后续基线归约会把基线时刻作为下界起点）。
             ("usr_quiet".to_string(), baseline_entry("online")),
             ("usr_active".to_string(), baseline_entry("active")),
         ]);

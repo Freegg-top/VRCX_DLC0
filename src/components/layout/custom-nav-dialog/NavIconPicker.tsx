@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { getNavIconComponent } from '@/components/layout/navIconRegistry';
 import { cn } from '@/lib/utils';
@@ -25,6 +26,7 @@ export function NavIconPicker({
     onValueChange
 }: NavIconPickerProps) {
     const [open, setOpen] = useState(false);
+    const { t } = useTranslation();
     const normalizedIcon = normalizeNavIconKey(value, fallbackIcon);
     const CurrentIcon = getNavIconComponent(normalizedIcon);
 
@@ -59,7 +61,10 @@ export function NavIconPicker({
                     const OptionIcon = getNavIconComponent(option.key);
                     const selected = option.key === normalizedIcon;
                     return (
-                        <HintTooltip key={option.key} label={option.label}>
+                        <HintTooltip
+                            key={option.key}
+                            label={t(option.labelKey)}
+                        >
                             <Button
                                 type="button"
                                 variant={selected ? 'secondary' : 'ghost'}

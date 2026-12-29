@@ -2,7 +2,8 @@ import {
     CheckCheckIcon,
     MoreHorizontalIcon,
     Trash2Icon,
-    TriangleAlertIcon
+    TriangleAlertIcon,
+    XIcon
 } from 'lucide-react';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +13,7 @@ import { useStatusNowMs } from '@/components/layout/status-bar/statusBarTicker';
 import { useMinuteNowMs } from '@/lib/useMinuteNowMs';
 import { cn } from '@/lib/utils';
 import type { NotificationRow } from '@/repositories/notificationPersistenceRepository';
+import { hideVrcNotificationsFromDrawer } from '@/services/vrcNotificationService';
 import { getDismissResponse } from '@/shared/utils/notificationResponse';
 import {
     selectMarkAllSeenRowState,
@@ -159,6 +161,19 @@ export const NotificationDrawerRow = memo(function NotificationDrawerRow({
         handlers,
         t
     });
+    // 上游新增：群组变更通知没有可标的已读态，单条清除 = 从抽屉里收起。
+    if (notification.type === 'groupChange') {
+        orderedActions.push({
+            // 上游这里的 key 是一串占位符样式的字面量：只当 React key / 去重用，
+            // 没有任何代码按它匹配，原样保留（后续可换成语义化 key）。
+            key: 'clear-from-drawer',
+            label: t('side_panel.notification_center.clear'),
+            Icon: XIcon,
+            scope: 'local',
+            onClick: () => hideVrcNotificationsFromDrawer(notification.id ?? '')
+        });
+    }
+    // 行内 / 溢出两段仍走我们的切分（戳一戳的「标记已读」必须留在行内）。
     const { inlineActions, overflowActions } = splitNotificationRowActions(
         orderedActions,
         notification.type

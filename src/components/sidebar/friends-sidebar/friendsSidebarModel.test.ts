@@ -9,6 +9,8 @@ import {
 
 import {
     buildSameInstanceGroups,
+    friendMatchesSidebarFilterQuery,
+    normalizeSidebarFilterQuery,
     sortActiveRows,
     sortRows
 } from './friendsSidebarModel';
@@ -305,6 +307,25 @@ describe('friendsSidebarModel active rows', () => {
             'usr_bravo',
             'usr_alpha'
         ]);
+    });
+});
+
+describe('friendsSidebarModel filter query', () => {
+    it('matches a fancy-font display name with a plain query', () => {
+        const friend = { id: 'usr_a', displayName: 'Ｍ𝖆𝖕𝖑𝖊' };
+
+        expect(
+            friendMatchesSidebarFilterQuery(
+                friend,
+                normalizeSidebarFilterQuery(' map ')
+            )
+        ).toBe(true);
+        expect(
+            friendMatchesSidebarFilterQuery(
+                friend,
+                normalizeSidebarFilterQuery('other')
+            )
+        ).toBe(false);
     });
 });
 

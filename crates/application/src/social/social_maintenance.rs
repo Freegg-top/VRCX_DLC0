@@ -40,6 +40,7 @@ pub const BACKGROUND_GROUP_CHANGE_REFRESH_JOB: &str = "backgroundGroupChangeRefr
 pub const BACKGROUND_WARM_ACCOUNT_SYNC_JOB: &str = "backgroundWarmAccountSync";
 /// 多账号第二实时通道生命周期对账（非活跃账号的独立 WS 开关）。
 pub const BACKGROUND_ACCOUNT_REALTIME_RECONCILE_JOB: &str = "backgroundAccountRealtimeReconcile";
+pub const BACKGROUND_USER_NOTES_SYNC_JOB: &str = "backgroundUserNotesSync";
 pub const BACKGROUND_GROUP_INSTANCE_CADENCE_SECONDS: u64 = 300;
 pub const BACKGROUND_GROUP_INSTANCE_NOTIFICATION_CADENCE_SECONDS: u64 = 120;
 pub const BACKGROUND_CURRENT_USER_CADENCE_SECONDS: u64 = 300;
@@ -75,6 +76,7 @@ pub const BACKGROUND_WARM_ACCOUNT_SYNC_CADENCE_SECONDS: u64 = 15 * 60;
 pub const BACKGROUND_ACCOUNT_REALTIME_CADENCE_SECONDS: u64 = 60;
 /// 登录后先让主会话稳定下来，再开始第一轮温备同步。
 const BACKGROUND_WARM_ACCOUNT_SYNC_INITIAL_DELAY_SECONDS: u64 = 3 * 60;
+pub const BACKGROUND_USER_NOTES_CADENCE_SECONDS: u64 = 3_600;
 
 const SOCIAL_MAINTENANCE_SLEEP_CHUNK: Duration = Duration::from_secs(1);
 
@@ -127,6 +129,7 @@ pub trait SocialMaintenanceActions: Send + Sync {
 
     /// 第二实时通道：按账号开关与当前活跃会话对账 WS 通道生命周期。
     fn reconcile_account_realtime(&self) -> BoxFuture<'_, ()>;
+    fn sync_user_notes(&self) -> BoxFuture<'_, ()>;
 
     fn schedule_print_cleanup(&self);
 
@@ -148,6 +151,7 @@ struct SocialMaintenanceTickPlan {
     refresh_friend_mutuals: bool,
     refresh_warm_accounts: bool,
     reconcile_account_realtime: bool,
+    sync_user_notes: bool,
     schedule_print_cleanup: bool,
     scan_profile_bio: bool,
 }
@@ -169,6 +173,7 @@ struct SocialMaintenanceSchedule {
     mutual_sync_interval: Option<Duration>,
     next_warm_accounts: Instant,
     next_account_realtime: Instant,
+    next_user_notes: Instant,
     next_print_cleanup: Instant,
     next_profile_bio: Instant,
 }
@@ -197,6 +202,7 @@ impl SocialMaintenanceSchedule {
             next_warm_accounts: now
                 + Duration::from_secs(BACKGROUND_WARM_ACCOUNT_SYNC_INITIAL_DELAY_SECONDS),
             next_account_realtime: now,
+            next_user_notes: now,
             next_print_cleanup: now,
             next_profile_bio: now,
         }
@@ -226,6 +232,7 @@ impl SocialMaintenanceSchedule {
             self.next_warm_accounts =
                 now + Duration::from_secs(BACKGROUND_WARM_ACCOUNT_SYNC_INITIAL_DELAY_SECONDS);
             self.next_account_realtime = now;
+            self.next_user_notes = now;
             self.next_print_cleanup = now;
             self.next_profile_bio = now;
         }
@@ -304,6 +311,10 @@ impl SocialMaintenanceSchedule {
             self.next_account_realtime =
                 now + Duration::from_secs(BACKGROUND_ACCOUNT_REALTIME_CADENCE_SECONDS);
         }
+        let sync_user_notes = now >= self.next_user_notes;
+        if sync_user_notes {
+            self.next_user_notes = now + Duration::from_secs(BACKGROUND_USER_NOTES_CADENCE_SECONDS);
+        }
         let schedule_print_cleanup = now >= self.next_print_cleanup;
         if schedule_print_cleanup {
             self.next_print_cleanup =
@@ -328,6 +339,7 @@ impl SocialMaintenanceSchedule {
             refresh_friend_mutuals,
             refresh_warm_accounts,
             reconcile_account_realtime,
+            sync_user_notes,
             schedule_print_cleanup,
             scan_profile_bio,
         }
@@ -489,6 +501,9 @@ impl SocialMaintenanceRuntime {
                 if plan.reconcile_account_realtime {
                     actions.reconcile_account_realtime().await;
                 }
+                if plan.sync_user_notes {
+                    actions.sync_user_notes().await;
+                }
                 if plan.schedule_print_cleanup {
                     actions.schedule_print_cleanup();
                 }
@@ -574,6 +589,11 @@ fn register_social_maintenance_jobs(background_jobs: &RuntimeBackgroundJobs) {
             "Account realtime channel reconciliation is scheduled.",
         ),
         (
+            BACKGROUND_USER_NOTES_SYNC_JOB,
+            BACKGROUND_USER_NOTES_CADENCE_SECONDS,
+            "Background user notes sync is scheduled.",
+        ),
+        (
             BACKGROUND_PRINT_CLEANUP_JOB,
             BACKGROUND_PRINT_CLEANUP_CADENCE_SECONDS,
             "Print auto cleanup fallback is scheduled.",
@@ -641,6 +661,10 @@ fn mark_social_maintenance_jobs_stopped(background_jobs: &RuntimeBackgroundJobs)
             "Account realtime channel reconciliation stopped.",
         ),
         (
+            BACKGROUND_USER_NOTES_SYNC_JOB,
+            "Background user notes sync stopped.",
+        ),
+        (
             BACKGROUND_PRINT_CLEANUP_JOB,
             "Print auto cleanup fallback stopped.",
         ),
@@ -674,6 +698,7 @@ mod tests {
                 refresh_watched_users: true,
                 refresh_watched_user_mutuals: true,
                 reconcile_account_realtime: true,
+                sync_user_notes: true,
                 schedule_print_cleanup: true,
                 scan_profile_bio: true,
                 ..Default::default()
@@ -718,6 +743,7 @@ mod tests {
         assert!(five_minutes.refresh_group_instances);
         assert!(!five_minutes.refresh_social_baseline);
         assert!(!five_minutes.refresh_moderation);
+        assert!(!five_minutes.sync_user_notes);
         assert!(!five_minutes.schedule_print_cleanup);
         assert!(five_minutes.scan_profile_bio);
 
@@ -728,6 +754,7 @@ mod tests {
         );
         assert!(one_hour.refresh_social_baseline);
         assert!(one_hour.refresh_moderation);
+        assert!(one_hour.sync_user_notes);
         assert!(one_hour.schedule_print_cleanup);
     }
 
@@ -748,6 +775,7 @@ mod tests {
         assert!(switched.refresh_moderation);
         assert!(switched.refresh_watched_users);
         assert!(switched.refresh_watched_user_mutuals);
+        assert!(switched.sync_user_notes);
         assert!(switched.schedule_print_cleanup);
     }
 
@@ -1101,6 +1129,10 @@ mod runtime_tests {
         }
 
         fn refresh_moderation(&self) -> BoxFuture<'_, ()> {
+            Box::pin(async {})
+        }
+
+        fn sync_user_notes(&self) -> BoxFuture<'_, ()> {
             Box::pin(async {})
         }
 

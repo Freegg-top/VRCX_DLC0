@@ -1039,9 +1039,14 @@ fn current_user_online_since_starts_at_the_first_confirmed_online_and_stays() {
         )
         .expect("first online output");
     assert_eq!(presence_of(&first)["onlineSinceMs"], json!(first_online_at));
+    assert_eq!(presence_of(&first)["onlineSinceLowerBound"], json!(true));
     assert_eq!(
         first.snapshot["$presence"]["onlineSinceMs"],
         json!(first_online_at)
+    );
+    assert_eq!(
+        first.snapshot["$presence"]["onlineSinceLowerBound"],
+        json!(true)
     );
 
     // 换位置（同一段在线会话）不改起点。
@@ -1053,12 +1058,14 @@ fn current_user_online_since_starts_at_the_first_confirmed_online_and_stays() {
         )
         .expect("location move output");
     assert_eq!(presence_of(&moved)["onlineSinceMs"], json!(first_online_at));
+    assert_eq!(presence_of(&moved)["onlineSinceLowerBound"], json!(true));
 
     // 本地游戏接管 / 回到远端都不丢这段会话。
     let local = runtime
         .refresh_local_presence(7, game_running_at("wrld_c:3", "Local"))
         .expect("local game output");
     assert_eq!(presence_of(&local)["onlineSinceMs"], json!(first_online_at));
+    assert_eq!(presence_of(&local)["onlineSinceLowerBound"], json!(true));
     let remote = runtime
         .refresh_local_presence(7, game_not_running(true))
         .expect("back to remote output");
@@ -1066,6 +1073,7 @@ fn current_user_online_since_starts_at_the_first_confirmed_online_and_stays() {
         presence_of(&remote)["onlineSinceMs"],
         json!(first_online_at)
     );
+    assert_eq!(presence_of(&remote)["onlineSinceLowerBound"], json!(true));
 }
 
 #[test]
@@ -1087,6 +1095,7 @@ fn current_user_online_since_resets_after_confirming_offline() {
         presence_of(&first)["onlineSinceMs"],
         json!(received_at_ms("2026-05-15T00:00:00Z"))
     );
+    assert_eq!(presence_of(&first)["onlineSinceLowerBound"], json!(true));
 
     let confirmed_offline = runtime
         .apply_refreshed_snapshot_if_sequence(
@@ -1099,8 +1108,11 @@ fn current_user_online_since_resets_after_confirming_offline() {
         .expect("refreshed output");
     assert_eq!(presence_of(&confirmed_offline)["kind"], "active");
     assert!(presence_of(&confirmed_offline)["onlineSinceMs"].is_null());
+    assert!(presence_of(&confirmed_offline)
+        .get("onlineSinceLowerBound")
+        .is_none());
 
-    // 再次上线是新的一段会话，起点从这次确认在线重新记。
+    // 再次上线是新的一段会话，起点从这次确认在线重新记（仍是下界）。
     let second = runtime
         .apply_ws_message(
             7,
@@ -1112,4 +1124,30 @@ fn current_user_online_since_resets_after_confirming_offline() {
         presence_of(&second)["onlineSinceMs"],
         json!(received_at_ms("2026-05-15T01:00:00Z"))
     );
+    assert_eq!(presence_of(&second)["onlineSinceLowerBound"], json!(true));
+}
+
+#[test]
+fn reconnect_snapshot_keeps_the_profile_but_not_the_location_or_another_account() {
+    let runtime = RealtimeCurrentUserRuntime::new();
+    runtime.set_snapshot(
+        "usr_self".into(),
+        7,
+        json!({ "id": "usr_self", "status": "busy", "bio": "bio" }),
+    );
+    runtime
+        .apply_ws_message(
+            7,
+            &current_user_location_message("wrld_remote:456", "", "2026-05-15T00:00:00Z"),
+            game_running_at("wrld_local:123", "Local World"),
+        )
+        .expect("location apply");
+
+    let snapshot = runtime.reconnect_snapshot("usr_self").expect("snapshot");
+
+    assert_eq!(snapshot["status"], json!("busy"));
+    assert_eq!(snapshot["bio"], json!("bio"));
+    assert!(snapshot.get("location").is_none());
+    assert!(snapshot.get("worldId").is_none());
+    assert!(runtime.reconnect_snapshot("usr_other").is_none());
 }

@@ -84,6 +84,8 @@ describe('useFriendsLocationsPreferences', () => {
             'group_a'
         ]);
         expect(result.current.sidebarSortMethods).toEqual([
+            // 排序链走我们的解析服务：未落库的档位用老版默认链，
+            // 落库的 'Sort by Time' 不是合法方法名 → 归一成空串。
             'Sort Private to Bottom',
             'Sort by Time in Instance',
             ''

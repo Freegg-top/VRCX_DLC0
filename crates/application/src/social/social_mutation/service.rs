@@ -24,6 +24,7 @@ use super::types::{
 };
 use crate::accounts::{acting_client_unavailable, acting_target, ActingAccountClient};
 use crate::scope_gate::ScopeGate;
+use vrcx_0_core::friend_log::FriendLogEntryType;
 use vrcx_0_core::OwnerId;
 
 const GATE: ScopeGate = ScopeGate::new("Backend social mutation");
@@ -141,7 +142,7 @@ pub async fn send_friend_request(
             acting_user_id,
             &target_user_id,
             &input.target_display_name,
-            "FriendRequest",
+            FriendLogEntryType::FriendRequest,
         ));
     }
 
@@ -163,7 +164,7 @@ pub async fn send_friend_request(
         &OwnerId::new(auth_scope.current_user_id),
         &target_user_id,
         &input.target_display_name,
-        "FriendRequest",
+        FriendLogEntryType::FriendRequest,
     ))
 }
 
@@ -194,7 +195,7 @@ pub async fn cancel_friend_request(
         &OwnerId::new(auth_scope.current_user_id),
         &target_user_id,
         &input.target_display_name,
-        "CancelFriendRequest",
+        FriendLogEntryType::CancelFriendRequest,
     ))
 }
 
@@ -405,7 +406,11 @@ fn fallback_unfriend(
     target_user_id: &str,
     target_display_name: &str,
 ) -> SocialFriendMutationOutcome {
-    let history_entry = history_entry("Unfriend", target_user_id, target_display_name);
+    let history_entry = history_entry(
+        FriendLogEntryType::Unfriend,
+        target_user_id,
+        target_display_name,
+    );
     let result = deps.realtime.run_scoped_friend_log_removal(
         owner_user_id,
         endpoint,
@@ -488,7 +493,11 @@ fn fallback_accept(
             ..vrcx_0_core::friends::FriendBaselineEntry::default()
         }
     });
-    let history_entry = history_entry("Friend", target_user_id, target_display_name);
+    let history_entry = history_entry(
+        FriendLogEntryType::Friend,
+        target_user_id,
+        target_display_name,
+    );
     // 头像必须在 entry 移入闭包前取出（接受好友事件里的资料行通常带头像）。
     let avatar_url = entry.record.avatar_url().to_string();
     // 接受好友事件的资料行通常带完整档案，一并落库，避免新好友第一条名册行
@@ -536,7 +545,7 @@ fn write_friend_request_history(
     owner_user_id: &OwnerId,
     target_user_id: &str,
     target_display_name: &str,
-    history_type: &str,
+    history_type: FriendLogEntryType,
 ) -> SocialFriendMutationOutcome {
     let entry = history_entry(history_type, target_user_id, target_display_name);
     match deps
@@ -549,14 +558,14 @@ fn write_friend_request_history(
 }
 
 fn history_entry(
-    history_type: &str,
+    history_type: FriendLogEntryType,
     target_user_id: &str,
     target_display_name: &str,
 ) -> FriendLogHistoryEntryInput {
     FriendLogHistoryEntryInput {
         row_id: Value::Null,
         created_at: now_iso(),
-        r#type: history_type.to_string(),
+        r#type: history_type.as_str().to_string(),
         user_id: target_user_id.to_string(),
         display_name: display_name_or_fallback(target_display_name, target_user_id),
         previous_display_name: String::new(),

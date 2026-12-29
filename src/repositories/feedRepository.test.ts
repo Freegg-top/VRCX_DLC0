@@ -5,7 +5,8 @@ const mocks = vi.hoisted(() => ({
     getInt: vi.fn(),
     lookupFeedDatabase: vi.fn(),
     queryFeedLatest: vi.fn(),
-    searchFeedDatabase: vi.fn()
+    searchFeedDatabase: vi.fn(),
+    searchFeedPage: vi.fn()
 }));
 
 vi.mock('./configRepository', () => ({
@@ -18,7 +19,8 @@ vi.mock('./feedPersistenceRepository', () => ({
     default: {
         lookupFeedDatabase: mocks.lookupFeedDatabase,
         queryFeedLatest: mocks.queryFeedLatest,
-        searchFeedDatabase: mocks.searchFeedDatabase
+        searchFeedDatabase: mocks.searchFeedDatabase,
+        searchFeedPage: mocks.searchFeedPage
     }
 }));
 
@@ -56,7 +58,15 @@ describe('feedRepository', () => {
             rows: [],
             maxSequence: 0
         });
-        mocks.searchFeedDatabase.mockResolvedValue([]);
+        mocks.searchFeedDatabase.mockResolvedValue({
+            rows: [],
+            maxSequence: 0
+        });
+        mocks.searchFeedPage.mockResolvedValue({
+            rows: [],
+            cursor: null,
+            hasMore: false
+        });
     });
 
     it('honors an explicit persistence read limit', async () => {
@@ -72,32 +82,39 @@ describe('feedRepository', () => {
         );
     });
 
-    it('routes search through the dedicated persistence query', async () => {
+    it('routes a search continuation page through the cursor query', async () => {
+        const cursor = {
+            createdAt: '2026-05-15T00:00:00.000Z',
+            sourceRank: 60,
+            rowId: 7
+        };
         await feedRepository.queryFeed({
             userId: 'usr_feed_limit',
-            search: 'needle',
-            maxEntries: 80
+            search: ' needle ',
+            favoriteUserIds: ['usr_fav'],
+            maxEntries: 80,
+            cursor
         });
 
-        expect(mocks.searchFeedDatabase).toHaveBeenCalledWith(
-            'needle',
-            [],
-            [],
-            80,
-            '',
-            '',
-            'usr_feed_limit',
-            [],
-            [],
-            false,
-            [],
-            []
-        );
-        expect(mocks.queryFeedLatest).not.toHaveBeenCalled();
+        expect(mocks.searchFeedPage).toHaveBeenCalledWith({
+            userId: 'usr_feed_limit',
+            search: 'needle',
+            filters: [],
+            vipList: [],
+            scopedUserIds: [],
+            excludedUserIds: [],
+            locationHiddenUserIds: [],
+            maxEntries: 80,
+            dateFrom: '',
+            dateTo: '',
+            cursor,
+            ownerUserIds: []
+        });
+        expect(mocks.lookupFeedDatabase).not.toHaveBeenCalled();
     });
 
-    it('uses the configured search limit when the caller does not override it', async () => {
-        await feedRepository.queryFeed({
+    it('uses the configured search limit when the first search page has no size', async () => {
+        await feedRepository.queryFeedSearch({
             userId: 'usr_feed_limit',
             search: 'needle'
         });
@@ -112,28 +129,24 @@ describe('feedRepository', () => {
             'usr_feed_limit',
             [],
             [],
-            false,
+            undefined,
             [],
             []
         );
     });
 
-    it('uses the configured search limit for a selected friend scope', async () => {
-        await feedRepository.queryFeed({
+    it('serves a friend-scope-only search from the latest query', async () => {
+        await feedRepository.queryFeedSearch({
             userId: 'usr_feed_limit',
-            scopedUserIds: ['usr_friend']
+            scopedUserIds: ['usr_friend'],
+            maxRows: 80
         });
 
-        expect(mocks.lookupFeedDatabase).toHaveBeenCalledWith(
-            'usr_feed_limit',
-            [],
-            [],
-            50_000,
-            null,
-            [],
-            ['usr_friend'],
-            [],
-            []
+        expect(mocks.queryFeedLatest).toHaveBeenCalledWith(
+            expect.objectContaining({
+                scopedUserIds: ['usr_friend'],
+                maxRows: 80
+            })
         );
         expect(mocks.searchFeedDatabase).not.toHaveBeenCalled();
     });
@@ -160,19 +173,12 @@ describe('feedRepository', () => {
             [],
             ['usr_other']
         );
-        expect(mocks.searchFeedDatabase).toHaveBeenCalledWith(
-            'needle',
-            [],
-            [],
-            50_000,
-            '',
-            '',
-            'usr_feed_limit',
-            [],
-            [],
-            false,
-            [],
-            ['usr_other']
+        expect(mocks.searchFeedPage).toHaveBeenCalledWith(
+            expect.objectContaining({
+                userId: 'usr_feed_limit',
+                search: 'needle',
+                ownerUserIds: ['usr_other']
+            })
         );
     });
 

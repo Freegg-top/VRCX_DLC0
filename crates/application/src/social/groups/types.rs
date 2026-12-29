@@ -178,6 +178,8 @@ pub struct VrchatGroupLogsInput {
     pub end_date: String,
     #[serde(default)]
     pub target_ids: String,
+    #[serde(default)]
+    pub actor_ids: String,
     /// 动作身份：缺省 = 活跃会话（零回归）；Some(其他账号) = 以该账号隔离客户端执行。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acting_user_id: Option<OwnerId>,

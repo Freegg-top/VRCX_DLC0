@@ -44,6 +44,24 @@ const storeMocks = vi.hoisted(() => ({
     }
 }));
 
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+
+vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+
+vi.mock(
+    '@/components/hosts/tools-dialogs/group-moderation/useGroupJoinRequestCounts',
+    () => ({
+        useGroupJoinRequestCounts: () => ({
+            counts: {},
+            refreshing: false,
+            refresh: vi.fn()
+        })
+    })
+);
 vi.mock('@/platform/tauri/bindings', () => ({
     commands: commandMocks
 }));

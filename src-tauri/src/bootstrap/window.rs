@@ -52,7 +52,7 @@ struct WindowChromeState {
 pub fn ensure_main_window(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     if app.get_webview_window("main").is_none() {
         let state = app.state::<AppState>();
-        create_main_window(app, state.runtime_host().proxy_url())?;
+        create_main_window(app, state.runtime_host().proxy_url(), true)?;
         configure_windows_webview_settings(app);
     }
     let state = app.state::<AppState>();
@@ -64,6 +64,7 @@ pub fn ensure_main_window(app: &tauri::AppHandle) -> Result<(), Box<dyn std::err
 
 pub(crate) async fn rebuild_main_window(
     app: &tauri::AppHandle,
+    present: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let state = app.state::<AppState>();
     let _rebuild_guard = state.try_begin_main_window_rebuild().ok_or_else(|| {
@@ -81,10 +82,15 @@ pub(crate) async fn rebuild_main_window(
         vrcx_0_host_desktop::taskbar_overlay::forget_taskbar_overlay_notification();
     }
 
-    create_main_window(app, state.runtime_host().proxy_url())?;
+    create_main_window(app, state.runtime_host().proxy_url(), present)?;
     configure_windows_webview_settings(app);
     start_host_services(app, &state);
-    present_main_window(app);
+    if present {
+        present_main_window(app);
+    } else if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+        let _ = window.set_skip_taskbar(true);
+    }
     let _ = refresh_tray_menu(app, &state);
     Ok(())
 }
@@ -252,6 +258,7 @@ fn present_main_window(app: &tauri::AppHandle) {
 pub(super) fn create_main_window(
     app: &tauri::AppHandle,
     proxy_url: Option<&str>,
+    visible: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     if app.get_webview_window("main").is_some() {
         return Ok(());
@@ -268,7 +275,7 @@ pub(super) fn create_main_window(
         })?;
 
     let state = app.state::<AppState>();
-    let mut builder = WebviewWindowBuilder::from_config(app, window_config)?;
+    let mut builder = WebviewWindowBuilder::from_config(app, window_config)?.visible(visible);
     #[cfg(target_os = "windows")]
     let startup_window_icon = {
         use vrcx_0_host_desktop::app_icon::AppIconMode;
@@ -395,6 +402,8 @@ pub(super) fn create_main_window(
     attach_window_chrome_state_events(&main_window);
     #[cfg(target_os = "windows")]
     attach_minimized_state_sync(&main_window);
+    #[cfg(target_os = "windows")]
+    super::webview_visibility::attach(&main_window);
     #[cfg(not(target_os = "windows"))]
     let _ = main_window;
     Ok(())

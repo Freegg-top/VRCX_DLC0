@@ -5,7 +5,8 @@ import {
     cleanup,
     fireEvent,
     render,
-    screen
+    screen,
+    waitFor
 } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -185,7 +186,8 @@ describe('TextContextMenu', () => {
 
         rightClick(input);
         const paste = await screen.findByRole('menuitem', { name: PASTE });
-        expect(isDisabled(paste)).toBe(false);
+        // 剪贴板是异步读的：菜单出现时「粘贴」可能还置灰，等它可用再点。
+        await waitFor(() => expect(isDisabled(paste)).toBe(false));
 
         await act(async () => {
             fireEvent.click(paste);

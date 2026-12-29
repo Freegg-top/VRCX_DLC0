@@ -1024,12 +1024,12 @@ describe('GroupChannelPage 三栏', () => {
                 usr_friend: {
                     id: 'usr_friend',
                     displayName: '好友甲',
-                    $presence: { kind: 'offline' }
+                    $presence: { kind: 'offline', sinceMs: null }
                 },
                 [OTHER_USER_ID]: {
                     id: OTHER_USER_ID,
                     displayName: '小B',
-                    $presence: { kind: 'offline' }
+                    $presence: { kind: 'offline', sinceMs: null }
                 }
             }
         });

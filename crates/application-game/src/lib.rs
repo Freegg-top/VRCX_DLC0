@@ -26,7 +26,7 @@ pub use background_capabilities::{
     BackgroundDiscordActivityPayload, BackgroundDiscordPresenceCommand,
     BackgroundDiscordPresenceState, BackgroundPresenceAutomationResult,
     BackgroundPresenceAutomationState, BackgroundPresenceFacts, BackgroundPresenceFactsInput,
-    DiscordPresenceLabels, PresenceAutomationRuleKind, PresencePlayer,
+    DiscordPresenceLabels, PresenceAutomationOutcome, PresenceAutomationRuleKind, PresencePlayer,
 };
 pub use game_client::{
     DebugLoggingOutcome, DebugLoggingOutcomeKind, GameClientActions, GameClientCacheActions,
@@ -42,6 +42,7 @@ pub use game_event_bus::{
     RuntimeNotificationPayload, RuntimeWorkerErrorPayload, ScreenshotProcessedPayload,
 };
 pub use game_log::lifecycle::IS_GAME_NO_VR_CONFIG_KEY;
+pub use game_log::screenshot::{screenshot_history_backfill, ScreenshotHistoryBackfill};
 pub use game_log::{
     duration_ms, game_log_sessions_query, instance_history_query, parse_event_time_ms, player_key,
     player_list_runtime_snapshot, world_id_from_location, GameLogAvatarChange, GameLogHostActions,
@@ -74,6 +75,7 @@ pub use registry_backup::{
     registry_backup_import_json, registry_backup_list, registry_backup_maintenance_run,
     registry_backup_prepare_export, registry_backup_restore,
     registry_backup_restore_prompt_acknowledge, RegistryBackupExport, RegistryBackupHostActions,
-    RegistryBackupMaintenanceMode, RegistryBackupMaintenanceResult, RegistryBackupSnapshot,
+    RegistryBackupMaintenanceMode, RegistryBackupMaintenanceOutcome,
+    RegistryBackupMaintenanceResult, RegistryBackupSnapshot,
 };
 pub use worker::{OverflowPolicy, RuntimeJobHandler, RuntimePushReport};

@@ -103,6 +103,10 @@ pub enum PresenceKind {
     Offline,
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum PresenceView {
@@ -111,19 +115,31 @@ pub enum PresenceView {
         place: PresencePlace,
         platform: String,
         online_since_ms: Option<i64>,
+        /// 起点是否只是下界（第一次看到在线的时刻）。
+        ///
+        /// `false` 表示 `online_since_ms` 是确切的本次会话起点；
+        /// `true` 表示只知道「至少从 `online_since_ms` 起就在线」。
+        /// 默认 false 且不序列化，保持载荷向后兼容。
+        #[serde(default, skip_serializing_if = "is_false")]
+        online_since_lower_bound: bool,
     },
     #[serde(rename_all = "camelCase")]
     PendingOffline {
         place: PresencePlace,
         platform: String,
         online_since_ms: Option<i64>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        online_since_lower_bound: bool,
         target: LeaveTarget,
         deadline_ms: i64,
     },
     Active {
         platform: String,
     },
-    Offline,
+    #[serde(rename_all = "camelCase")]
+    Offline {
+        since_ms: Option<i64>,
+    },
 }
 
 impl PresenceView {
@@ -131,7 +147,7 @@ impl PresenceView {
         match self {
             Self::Online { .. } | Self::PendingOffline { .. } => StateBucket::Online,
             Self::Active { .. } => StateBucket::Active,
-            Self::Offline => StateBucket::Offline,
+            Self::Offline { .. } => StateBucket::Offline,
         }
     }
 
@@ -140,14 +156,14 @@ impl PresenceView {
             Self::Online { platform, .. }
             | Self::PendingOffline { platform, .. }
             | Self::Active { platform } => platform,
-            Self::Offline => "",
+            Self::Offline { .. } => "",
         }
     }
 
     pub fn place(&self) -> Option<&PresencePlace> {
         match self {
             Self::Online { place, .. } | Self::PendingOffline { place, .. } => Some(place),
-            Self::Active { .. } | Self::Offline => None,
+            Self::Active { .. } | Self::Offline { .. } => None,
         }
     }
 
@@ -159,15 +175,16 @@ impl PresenceView {
             place: PresencePlace::new(&place),
             platform: platform.clone(),
             online_since_ms: None,
+            online_since_lower_bound: false,
         };
         match StateBucket::normalize(text("state")) {
             Some(StateBucket::Online) => online(),
             Some(StateBucket::Active) => Self::Active {
                 platform: platform.clone(),
             },
-            Some(StateBucket::Offline) => Self::Offline,
+            Some(StateBucket::Offline) => Self::Offline { since_ms: None },
             None if place != Place::Unknown => online(),
-            None => Self::Offline,
+            None => Self::Offline { since_ms: None },
         }
     }
 }
@@ -226,8 +243,12 @@ mod tests {
         };
         assert!(matches!(
             view(serde_json::json!({ "state": "online", "location": "wrld_a:1", "platform": "android" })),
-            PresenceView::Online { ref place, ref platform, online_since_ms: None }
-                if place.location.tag == "wrld_a:1" && platform == "android"
+            PresenceView::Online {
+                ref place,
+                ref platform,
+                online_since_ms: None,
+                online_since_lower_bound: false,
+            } if place.location.tag == "wrld_a:1" && platform == "android"
         ));
         assert_eq!(
             view(serde_json::json!({ "state": "active", "platform": "web" })),
@@ -237,7 +258,7 @@ mod tests {
         );
         assert_eq!(
             view(serde_json::json!({ "state": "offline", "location": "wrld_a:1" })),
-            PresenceView::Offline
+            PresenceView::Offline { since_ms: None }
         );
         assert!(matches!(
             view(serde_json::json!({ "location": "private" })),
@@ -245,7 +266,7 @@ mod tests {
         ));
         assert_eq!(
             view(serde_json::json!({ "location": "offline" })),
-            PresenceView::Offline
+            PresenceView::Offline { since_ms: None }
         );
     }
 
@@ -255,18 +276,30 @@ mod tests {
             place: PresencePlace::new(&Place::Private),
             platform: "standalonewindows".into(),
             online_since_ms: Some(7),
+            online_since_lower_bound: true,
             target: LeaveTarget::Active,
             deadline_ms: 9,
         };
         let json = serde_json::to_value(view).unwrap();
         assert_eq!(json["kind"], "pendingOffline");
         assert_eq!(json["onlineSinceMs"], 7);
+        assert_eq!(json["onlineSinceLowerBound"], true);
         assert_eq!(json["target"], "active");
         assert_eq!(json["deadlineMs"], 9);
         assert_eq!(json["place"]["location"]["isPrivate"], true);
+        // false 不输出：序列化形状保持向后兼容。
+        let exact = PresenceView::Online {
+            place: PresencePlace::new(&Place::Private),
+            platform: "web".into(),
+            online_since_ms: Some(5),
+            online_since_lower_bound: false,
+        };
+        let json = serde_json::to_value(exact).unwrap();
+        assert!(json.get("onlineSinceLowerBound").is_none());
+        assert_eq!(json["onlineSinceMs"], 5);
         assert_eq!(
-            serde_json::to_value(PresenceView::Offline).unwrap()["kind"],
-            "offline"
+            serde_json::to_value(PresenceView::Offline { since_ms: Some(5) }).unwrap(),
+            serde_json::json!({ "kind": "offline", "sinceMs": 5 })
         );
     }
 }

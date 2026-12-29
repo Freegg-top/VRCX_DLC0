@@ -29,6 +29,8 @@ mod automation;
 mod baseline;
 mod connection;
 mod current_user;
+#[cfg(test)]
+mod current_user_refresh_tests;
 mod enrichment;
 mod fanout;
 mod feed;
@@ -74,7 +76,9 @@ async fn sleep_until(at_ms: i64) {
 }
 
 pub use friend_mutation::SyntheticFriendEventOutcome;
-pub use friend_profile_bulk_load::{FriendProfileBulkLoadStatus, FriendProfileLoadStatusPayload};
+pub use friend_profile_bulk_load::{
+    FriendProfileBioLoader, FriendProfileBulkLoadStatus, FriendProfileLoadStatusPayload,
+};
 pub use state::{
     RealtimeCurrentUserSnapshotSink, RealtimeHostRuntime, RealtimeHostRuntimeDeps,
     RealtimeStopRequest,

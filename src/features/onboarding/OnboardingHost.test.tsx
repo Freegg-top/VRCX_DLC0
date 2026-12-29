@@ -10,7 +10,7 @@ const configMocks = vi.hoisted(() => ({
 
 const commandMocks = vi.hoisted(() => ({
     appGetLegacyVrcxMigrationStatus:
-        vi.fn<() => Promise<{ detected: boolean; available: boolean }>>(),
+        vi.fn<() => Promise<{ state: 'notFound' | 'available' | 'blocked' }>>(),
     appIsLegacyVrcxRunning: vi.fn<() => Promise<boolean>>()
 }));
 
@@ -89,7 +89,7 @@ describe('OnboardingHost first-run auto open', () => {
         configMocks.setBool.mockReset().mockResolvedValue(null);
         commandMocks.appGetLegacyVrcxMigrationStatus
             .mockReset()
-            .mockResolvedValue({ detected: false, available: false });
+            .mockResolvedValue({ state: 'notFound' });
         commandMocks.appIsLegacyVrcxRunning
             .mockReset()
             .mockResolvedValue(false);

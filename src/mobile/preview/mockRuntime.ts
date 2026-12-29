@@ -25,7 +25,7 @@ function mockAvatarDataUri(index: number): string {
 
 function mockPresence(index: number): PresenceView {
     if (index % 5 === 4) {
-        return { kind: 'offline' };
+        return { kind: 'offline', sinceMs: null };
     }
     if (index % 5 === 3) {
         return { kind: 'active', platform: 'web' };

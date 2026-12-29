@@ -36,7 +36,7 @@ function friendRow(
                   platform: '',
                   onlineSinceMs: null
               }
-            : { kind: 'offline' },
+            : { kind: 'offline', sinceMs: null },
         $trustLevel: '',
         $friendNumber: 0,
         $trustClass: '',

@@ -5,13 +5,14 @@ use std::sync::Mutex;
 use vrcx_0_application_core::{Error, Result, RuntimeEventBus};
 use vrcx_0_contracts::feed::{
     FeedLatestQueryInput, FeedLiveEntryInput, FeedLiveQueryMatcher, FeedReadModelOutput,
-    FeedRowOutput, FeedSearchQueryInput,
+    FeedSearchQueryInput,
 };
 use vrcx_0_contracts::feed_live::FeedLiveEntry;
 
 use crate::realtime::{
     RealtimeEntryCorrectionFields, RealtimeFeedPatch, RealtimeFeedProjection, RealtimeFeedUpsert,
 };
+use crate::world_enrich::PendingEntryCorrection;
 
 use super::RealtimeHostRuntime;
 use vrcx_0_core::OwnerId;
@@ -270,6 +271,24 @@ impl RealtimeHostRuntime {
             .emit_patch(|| self.active_feed_scope(), id, fields);
     }
 
+    pub(super) fn persist_feed_world_name(&self, entry: &PendingEntryCorrection, world_name: &str) {
+        if self.feed.persistence_disabled() {
+            return;
+        }
+        let Some((_, owner)) = self.active_feed_scope() else {
+            return;
+        };
+        if let Err(error) = self.deps.store.update_feed_world_name(
+            &owner,
+            &entry.user_id,
+            &entry.created_at,
+            &entry.location,
+            world_name,
+        ) {
+            tracing::warn!("Realtime feed world name persistence failed: {error}");
+        }
+    }
+
     pub fn query_feed_latest(&self, query: FeedLatestQueryInput) -> Result<FeedReadModelOutput> {
         let matcher = FeedLiveQueryMatcher::for_latest(&query);
         let (live_entries, watermark) = self.feed.snapshot(&matcher)?;
@@ -281,18 +300,15 @@ impl RealtimeHostRuntime {
         )
     }
 
-    pub fn query_feed_search(&self, query: FeedSearchQueryInput) -> Result<Vec<FeedRowOutput>> {
+    pub fn query_feed_search(&self, query: FeedSearchQueryInput) -> Result<FeedReadModelOutput> {
         let matcher = FeedLiveQueryMatcher::for_search(&query);
         let (live_entries, watermark) = self.feed.snapshot(&matcher)?;
-        self.deps
-            .store
-            .feed_search(
-                query,
-                live_entries,
-                watermark,
-                !self.feed.persistence_disabled(),
-            )
-            .map(|output| output.rows)
+        self.deps.store.feed_search(
+            query,
+            live_entries,
+            watermark,
+            !self.feed.persistence_disabled(),
+        )
     }
 
     fn active_feed_scope(&self) -> Option<(u64, OwnerId)> {

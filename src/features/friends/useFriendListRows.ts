@@ -57,6 +57,11 @@ export function useFriendListRows({
     const isFavoritesLoaded = useSessionStore(
         (state) => state.isFavoritesLoaded
     );
+    const isFriendProfileLoadActive = useRuntimeStore(
+        (state) =>
+            state.friendProfileLoad.status === 'running' ||
+            state.friendProfileLoad.status === 'cancelling'
+    );
     const friendLoadStatus = useFriendRosterStore((state) => state.loadStatus);
     const friendDetail = useFriendRosterStore((state) => state.detail);
     const rosterUserId = useFriendRosterStore((state) => state.currentUserId);
@@ -229,7 +234,9 @@ export function useFriendListRows({
         return () => {
             active = false;
         };
-    }, [notesOwnerUserId]);
+        // 账号维度用 notesOwnerUserId（聚焦账号优先）；上游新增：好友资料批量
+        // 加载进行中 / 取消中时重拉一次签名，批量加载结束后签名才会补齐。
+    }, [notesOwnerUserId, isFriendProfileLoadActive]);
 
     return {
         currentUserId,

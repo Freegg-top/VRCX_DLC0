@@ -88,7 +88,7 @@ const ONLINE: PresenceView = {
     platform: '',
     onlineSinceMs: null
 };
-const OFFLINE: PresenceView = { kind: 'offline' };
+const OFFLINE: PresenceView = { kind: 'offline', sinceMs: null };
 
 describe('resolveMobileAccountScopeMode', () => {
     it('falls back to single when the master switch is off or there is one account', () => {
@@ -219,7 +219,7 @@ describe('accountEntryPresenceView', () => {
                 true,
                 true
             )
-        ).toEqual({ kind: 'offline' });
+        ).toEqual({ kind: 'offline', sinceMs: null });
     });
 
     it('keeps the last known state of the row', () => {
@@ -231,7 +231,7 @@ describe('accountEntryPresenceView', () => {
         ).toBe('online');
         expect(
             accountEntryPresenceView(entry('usr_x', { state: 'offline' }), true)
-        ).toEqual({ kind: 'offline' });
+        ).toEqual({ kind: 'offline', sinceMs: null });
     });
 
     it('falls back to the owner channel state when the row has no history', () => {
@@ -240,7 +240,8 @@ describe('accountEntryPresenceView', () => {
             platform: ''
         });
         expect(accountEntryPresenceView(entry('usr_x'), false)).toEqual({
-            kind: 'offline'
+            kind: 'offline',
+            sinceMs: null
         });
     });
 
@@ -430,7 +431,8 @@ describe('buildMobileMergedRoster', () => {
             focusedUserId: null
         });
         expect(roster.friendsById.usr_b_only.$presence).toEqual({
-            kind: 'offline'
+            kind: 'offline',
+            sinceMs: null
         });
         expect(roster.offlineIds).toContain('usr_b_only');
     });

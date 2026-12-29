@@ -381,6 +381,7 @@ export function UserDialogTabbedView({
         toggleSelfAvatarCopying: onToggleSelfAvatarCopying,
         toggleSelfBooping: onToggleSelfBooping,
         toggleSelfSharedConnections: onToggleSelfSharedConnections,
+        toggleSelfAgeVerification: onToggleSelfAgeVerification,
         toggleSelfDiscordConnections: onToggleSelfDiscordConnections,
         toggleBadgeVisibility: onToggleBadgeVisibility,
         toggleBadgeShowcased: onToggleBadgeShowcased
@@ -538,6 +539,7 @@ export function UserDialogTabbedView({
         offlineDurationMs,
         onlineDurationMs,
         onlineSinceMs,
+        onlineSinceLowerBound,
         presenceActivityAt,
         friendedAt,
         relationshipHistory
@@ -758,7 +760,8 @@ export function UserDialogTabbedView({
         statusStateText,
         username,
         userUrl,
-        estimatedOnlineDurationMs
+        estimatedOnlineDurationMs,
+        onlineSinceLowerBound
     };
     const headerCommands = useStableCommands({
         onAvatarOverride,
@@ -817,6 +820,7 @@ export function UserDialogTabbedView({
         onShowInstanceHistory: openInstanceHistory,
         onToggleBadgeShowcased,
         onToggleBadgeVisibility,
+        onToggleSelfAgeVerification,
         onToggleSelfAvatarCopying,
         onToggleSelfBooping,
         onToggleSelfDiscordConnections,
@@ -866,6 +870,7 @@ export function UserDialogTabbedView({
             offlineDurationMs,
             onlineDurationMs,
             onlineSinceMs,
+            onlineSinceLowerBound,
             presenceActivityAt,
             profile,
             userJoinCount,

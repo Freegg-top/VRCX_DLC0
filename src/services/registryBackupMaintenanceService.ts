@@ -40,7 +40,8 @@ async function performRegistryBackupMaintenance(reason: string) {
         return;
     }
 
-    if (!result?.restorePromptNeeded) {
+    const outcome = result?.outcome;
+    if (outcome?.kind !== 'restorePromptNeeded') {
         return;
     }
 
@@ -65,19 +66,20 @@ async function performRegistryBackupMaintenance(reason: string) {
         )
     });
     useRuntimeStore.getState().setSystemHostOpen('registryBackupOpen', true);
+    // 我们的改动：失败不再静默吞掉，记一条 debug（行为不变）。
     await focusWindow().catch((error) => {
         console.debug('[registry-backup] focus window failed:', error);
     });
-    if (result.restorePromptBackupDate) {
-        const acknowledgedDate =
-            await commands.appRegistryBackupRestorePromptAcknowledge(
-                result.restorePromptBackupDate
-            );
-        configRepository.applyServerEntry(
-            'VRChatRegistryLastRestoreCheck',
-            acknowledgedDate
+    // 上游：结果改成 outcome 判别联合，restorePromptNeeded 一定带 backupDate，
+    // 不再需要「有日期才确认」的旧判空。
+    const acknowledgedDate =
+        await commands.appRegistryBackupRestorePromptAcknowledge(
+            outcome.backupDate
         );
-    }
+    configRepository.applyServerEntry(
+        'VRChatRegistryLastRestoreCheck',
+        acknowledgedDate
+    );
 }
 
 export async function runForegroundUpdateRegistryBackupMaintenance() {

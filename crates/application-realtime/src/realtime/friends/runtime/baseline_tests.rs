@@ -743,12 +743,15 @@ mod tests {
 
         let view = friend_view(&runtime, "usr_friend");
         let PresenceView::Online {
-            online_since_ms, ..
+            online_since_ms,
+            online_since_lower_bound,
+            ..
         } = view
         else {
             panic!("online view");
         };
         assert_eq!(online_since_ms, Some(DB_SINCE));
+        assert!(!online_since_lower_bound);
 
         // WS 换位置：起点写在内部 OnlineState 上，补丁不能把它带回 null。
         let RealtimeFriendApplyResult::Output(output) =
@@ -769,6 +772,10 @@ mod tests {
             json!(DB_SINCE),
             "位置补丁不能把回填的在线起点冲成 null"
         );
+        assert!(
+            presence["view"].get("onlineSinceLowerBound").is_none(),
+            "库内回填的是确切起点"
+        );
 
         // 进入待定离线也保留起点。
         let RealtimeFriendApplyResult::Output(output) =
@@ -786,29 +793,37 @@ mod tests {
         let presence = serde_json::to_value(&output.projection.patches[0].presence).unwrap();
         assert_eq!(presence["view"]["kind"], "pendingOffline");
         assert_eq!(presence["view"]["onlineSinceMs"], json!(DB_SINCE));
+        assert!(presence["view"].get("onlineSinceLowerBound").is_none());
     }
 
     #[test]
-    fn running_baseline_without_a_live_online_event_keeps_online_since_unknown() {
+    fn running_baseline_without_a_live_online_event_uses_the_baseline_time_as_a_lower_bound() {
+        const NOW: i64 = 1_800_000_100_000;
         let runtime = RealtimeFriendsRuntime::default();
         runtime.set_baseline_with_effects(
             single_friend_baseline("online", "wrld_a:1"),
             7,
             0,
             None,
-            1_800_000_100_000,
+            NOW,
         );
 
         let view = friend_view(&runtime, "usr_friend");
         let PresenceView::Online {
-            online_since_ms, ..
+            online_since_ms,
+            online_since_lower_bound,
+            ..
         } = view
         else {
             panic!("online view");
         };
-        assert_eq!(
-            online_since_ms, None,
-            "库里没有仍为 Online 的事件时，不能拿基线这一轮的时间冒充起点"
+        assert_eq!(online_since_ms, Some(NOW));
+        assert!(
+            online_since_lower_bound,
+            "库里没有仍为 Online 的事件时，用基线构建时刻作下界起点并标记"
         );
+        let json = serde_json::to_value(&view).unwrap();
+        assert_eq!(json["onlineSinceMs"], json!(NOW));
+        assert_eq!(json["onlineSinceLowerBound"], true);
     }
 }

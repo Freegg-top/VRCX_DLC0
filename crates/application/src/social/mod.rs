@@ -17,6 +17,7 @@ mod social_baseline_refresh;
 mod social_maintenance;
 mod social_mutation;
 mod user_dialog_tab_counts;
+mod user_notes;
 
 pub use authenticated_runtime::{
     favorite_group_membership_from_baseline, favorite_world_group_membership_from_baseline,
@@ -52,10 +53,10 @@ pub use groups::{
     cancel_request, check_group_transfer, create_gallery, create_post, delete_gallery,
     delete_gallery_image, delete_group, delete_invite, delete_post, edit_gallery, edit_post,
     get_audit_log_types, get_bans, get_gallery, get_group, get_group_quick_moderation, get_invites,
-    get_join_requests, get_logs, get_member_role_ids, get_members, get_posts, get_user_groups,
-    get_user_instances, join_group, kick_member, leave_group, remove_member_role,
-    respond_join_request, run_group_quick_moderation_action, search_members, send_invite,
-    set_member_props, set_representation, transfer_group, unban_member, unblock_group,
+    get_join_request_count, get_join_requests, get_logs, get_member_role_ids, get_members,
+    get_posts, get_user_groups, get_user_instances, join_group, kick_member, leave_group,
+    remove_member_role, respond_join_request, run_group_quick_moderation_action, search_members,
+    send_invite, set_member_props, set_representation, transfer_group, unban_member, unblock_group,
     update_group, GroupApiDeps, GroupGalleryMutation, GroupMemberPatch, GroupMemberSort,
     GroupMemberVisibility, GroupPostMutation, GroupPostVisibility, GroupProfileJoinState,
     GroupProfileUpdate, GroupQuickModerationAction, GroupQuickModerationActionInput,
@@ -153,10 +154,11 @@ pub use prints::{
     PrintRemote, PrintRemoteFuture, DEFAULT_AUTO_DELETE_PRINTS_LIMIT,
 };
 pub use profile_bio::{
-    observe_profile_bio, observe_profile_response, scan_next_profile_bio, ProfileBioObservation,
-    ProfileBioOutcome, ProfileBioRecord, ProfileBioScanDeps, ProfileBioScanOutcome,
-    ProfileBioScanPacer, ProfileBioStore, PROFILE_BIO_SCAN_CONFIG_KEY, PROFILE_BIO_SCAN_INTERVAL,
-    PROFILE_BIO_SCAN_MIN_AGE, PROFILE_BIO_SCAN_PAUSE,
+    observe_profile_bio, observe_profile_response, scan_next_profile_bio,
+    FriendProfileBioBulkLoader, ProfileBioObservation, ProfileBioOutcome, ProfileBioRecord,
+    ProfileBioScanDeps, ProfileBioScanOutcome, ProfileBioScanPacer, ProfileBioStore,
+    PROFILE_BIO_SCAN_CONFIG_KEY, PROFILE_BIO_SCAN_INTERVAL, PROFILE_BIO_SCAN_MIN_AGE,
+    PROFILE_BIO_SCAN_PAUSE,
 };
 pub use quick_search_catalog::{
     QuickSearchDetailStore, QuickSearchEntityType, QuickSearchMatchedField, QuickSearchQueryInput,
@@ -184,7 +186,8 @@ pub use social_maintenance::{
     BACKGROUND_MODERATION_CADENCE_SECONDS, BACKGROUND_MODERATION_REFRESH_JOB,
     BACKGROUND_PRINT_CLEANUP_CADENCE_SECONDS, BACKGROUND_PRINT_CLEANUP_JOB,
     BACKGROUND_PROFILE_BIO_SCAN_JOB, BACKGROUND_SOCIAL_BASELINE_CADENCE_SECONDS,
-    BACKGROUND_SOCIAL_BASELINE_REFRESH_JOB, BACKGROUND_WARM_ACCOUNT_SYNC_CADENCE_SECONDS,
+    BACKGROUND_SOCIAL_BASELINE_REFRESH_JOB, BACKGROUND_USER_NOTES_CADENCE_SECONDS,
+    BACKGROUND_USER_NOTES_SYNC_JOB, BACKGROUND_WARM_ACCOUNT_SYNC_CADENCE_SECONDS,
     BACKGROUND_WARM_ACCOUNT_SYNC_JOB, BACKGROUND_WATCHED_MUTUAL_CADENCE_SECONDS,
     BACKGROUND_WATCHED_MUTUAL_REFRESH_JOB, BACKGROUND_WATCHED_USER_CADENCE_SECONDS,
     BACKGROUND_WATCHED_USER_REFRESH_JOB,
@@ -204,6 +207,7 @@ pub use user_dialog_tab_counts::{
     UserDialogTabCountsInput, UserDialogTabCountsOutput, UserDialogTabCountsRuntime,
     UserDialogTabCountsSource,
 };
+pub use user_notes::{record_saved_user_note, sync_user_notes, UserNoteStore, UserNotesSyncDeps};
 mod batch_mutation;
 mod instance_invite_batch;
 mod notification_actions;

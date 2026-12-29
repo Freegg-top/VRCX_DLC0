@@ -6,6 +6,7 @@ import {
     normalizeUserId,
     type UserFact
 } from '@/domain/users/userFacts';
+import { toSearchKey } from '@/services/confusables';
 import { useFriendRosterStore } from '@/state/friendRosterStore';
 import {
     useUserFactsStore,
@@ -35,17 +36,23 @@ type KnownUserNameSource = {
     name?: string;
 };
 
+/**
+ * 名字 / 用户 id 的匹配。`nameQuery` = `toSearchKey(normalizedQuery)`：
+ * 花体字 / 全角 / 组合符号与普通字符按同一个搜索键比对（上游 `confusables` 能力），
+ * 两个名单（全局 / 按账号 scope）共用这一套口径。
+ */
 function matchesKnownUserQuery(
     user: KnownUserNameSource | null | undefined,
     userId: string,
-    normalizedQuery: string
+    normalizedQuery: string,
+    nameQuery: string
 ) {
     if (!normalizedQuery) {
         return true;
     }
     const name = user?.displayName || user?.username || user?.name || '';
     return (
-        name.toLowerCase().includes(normalizedQuery) ||
+        toSearchKey(name).includes(nameQuery) ||
         userId.toLowerCase().includes(normalizedQuery)
     );
 }
@@ -75,6 +82,7 @@ export function useKnownUserOptions({
         const excludedUserId = normalizeUserId(excludeUserId);
         const normalizedEndpoint = normalizeEndpoint(endpoint);
         const normalizedQuery = query.trim().toLowerCase();
+        const nameQuery = toSearchKey(normalizedQuery);
         const usersById = new Map<string, KnownUserOption>();
         for (const user of Object.values(usersByKey)) {
             const userId = normalizeUserId(user?.id);
@@ -84,7 +92,7 @@ export function useKnownUserOptions({
                 !usersById.has(userId) &&
                 normalizeEndpoint(user?.endpoint || normalizedEndpoint) ===
                     normalizedEndpoint &&
-                matchesKnownUserQuery(user, userId, normalizedQuery)
+                matchesKnownUserQuery(user, userId, normalizedQuery, nameQuery)
             ) {
                 usersById.set(userId, user);
             }
@@ -148,6 +156,7 @@ export function useScopedKnownUserOptions({
         }
         const normalizedEndpoint = normalizeEndpoint(endpoint);
         const normalizedQuery = query.trim().toLowerCase();
+        const nameQuery = toSearchKey(normalizedQuery);
         const excluded = new Set(
             excludedKey
                 .split('\u0000')
@@ -163,7 +172,7 @@ export function useScopedKnownUserOptions({
                 !userId ||
                 excluded.has(userId) ||
                 optionsById.has(userId) ||
-                !matchesKnownUserQuery(row, userId, normalizedQuery)
+                !matchesKnownUserQuery(row, userId, normalizedQuery, nameQuery)
             ) {
                 continue;
             }

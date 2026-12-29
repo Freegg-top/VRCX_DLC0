@@ -18,7 +18,7 @@ pub(in crate::state) async fn run_background_profile_bio_scan(
     let enabled = context
         .runtime_context
         .config_store()
-        .get_bool(PROFILE_BIO_SCAN_CONFIG_KEY, false)
+        .get_bool(PROFILE_BIO_SCAN_CONFIG_KEY, true)
         .unwrap_or(false);
     let Some(session) =
         background_capability_session_identity(context.session_slot).filter(|_| enabled)

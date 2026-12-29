@@ -13,6 +13,7 @@ use vrcx_0_vrchat_protocol::tools::{
 };
 
 use super::{acting_target, VrchatRemoteFacade};
+use crate::social::record_saved_user_note;
 
 impl VrchatRemoteFacade {
     pub async fn group_calendar(&self, group_id: String) -> Result<VrchatResponse> {
@@ -172,14 +173,26 @@ impl VrchatRemoteFacade {
         note: String,
     ) -> Result<VrchatResponse> {
         let (target_user_id, request) =
-            user_note_save_input(default_vrchat_api_endpoint(), target_user_id, note)?;
-        self.execute(
-            "app__vrchat_tools_user_note_save",
-            format!("Saving note for user {target_user_id}."),
-            request,
-            VrchatScope::Vrchat,
-        )
-        .await
+            user_note_save_input(default_vrchat_api_endpoint(), target_user_id, note.clone())?;
+        let owner = OwnerId::new(self.auth_scope.snapshot().current_user_id);
+        let response = self
+            .execute(
+                "app__vrchat_tools_user_note_save",
+                format!("Saving note for user {target_user_id}."),
+                request,
+                VrchatScope::Vrchat,
+            )
+            .await?;
+        if let Err(error) = record_saved_user_note(
+            self.user_notes.as_ref(),
+            &owner,
+            &target_user_id,
+            &note,
+            &response,
+        ) {
+            tracing::warn!(error = %error, "failed to store a saved user note");
+        }
+        Ok(response)
     }
 
     /// 举报用户。

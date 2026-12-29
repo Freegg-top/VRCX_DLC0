@@ -86,7 +86,8 @@ impl ScopedFriendLogMutation {
             }
             FriendLogMutation::Upsert { entry } => {
                 let user_id = entry.record.id.clone();
-                let (record, presence) = baseline_friend_view(&entry);
+                let (record, presence) =
+                    baseline_friend_view(&entry, chrono::Utc::now().timestamp_millis());
                 queued.friends_by_id.insert(user_id.clone(), *entry);
                 queued
                     .projection

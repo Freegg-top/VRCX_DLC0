@@ -2,7 +2,9 @@ use super::*;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use vrcx_0_application_core::{Error, Result};
-use vrcx_0_contracts::activity_page::{ActivityLocationSpan, CachedActivityPage};
+use vrcx_0_contracts::activity_page::{
+    ActivityEncounterCounts, ActivityLocationSpan, CachedActivityPage,
+};
 use vrcx_0_contracts::social_aggregates::{
     CopresenceSummaryInput, CopresenceSummaryOutput, CopresenceSummaryRow, FadingFriendsInput,
     FadingFriendsOutput,
@@ -92,12 +94,12 @@ impl ActivityPageStore for Store {
         self.called("worlds");
         Ok(Default::default())
     }
-    fn encountered_user_ids(
+    fn encounter_counts(
         &self,
         _: &OwnerId,
         _: Option<i64>,
-        _: Option<i64>,
-    ) -> Result<BTreeSet<String>> {
+        _: i64,
+    ) -> Result<ActivityEncounterCounts> {
         self.called("encountered");
         Ok(Default::default())
     }
@@ -169,7 +171,7 @@ fn cache_hit_skips_rebuild_and_all_operations_stay_inside_owner_lock() {
     let store = Store::default();
     let first = activity_page_view_build(&store, input()).unwrap();
     assert_eq!(first.summary.total_minutes, 60);
-    assert_eq!(store.cached.borrow().as_ref().unwrap().payload_version, 5);
+    assert_eq!(store.cached.borrow().as_ref().unwrap().payload_version, 6);
     store.calls.borrow_mut().clear();
     assert_eq!(activity_page_view_build(&store, input()).unwrap(), first);
     assert_eq!(*store.calls.borrow(), vec!["cursor", "cache_read"]);

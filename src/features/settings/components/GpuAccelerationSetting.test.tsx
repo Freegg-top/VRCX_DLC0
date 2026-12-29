@@ -119,7 +119,10 @@ describe('GPU acceleration setting', () => {
         expect(
             screen.getByText('view.settings.field.restart_required')
         ).toBeTruthy();
-        expect(useRestartPendingStore.getState().pending).toBe(true);
+        // 提示文字与 store 更新不是同一步完成的：等 store 跟上再继续（全量并行跑时更稳）。
+        await waitFor(() =>
+            expect(useRestartPendingStore.getState().pending).toBe(true)
+        );
 
         fireEvent.click(
             screen.getByRole('button', {

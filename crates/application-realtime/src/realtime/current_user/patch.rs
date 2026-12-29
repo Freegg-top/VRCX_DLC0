@@ -216,13 +216,17 @@ pub(super) fn insert_presence(
     let mut presence = current_user_presence(state, game);
     match &mut presence {
         PresenceView::Online {
-            online_since_ms, ..
+            online_since_ms,
+            online_since_lower_bound,
+            ..
         } => {
-            // 本次会话首次确认在线：记到此刻，之后换位置 / 恢复待定离线都不再改。
+            // 本次会话首次确认在线：记到此刻并标记为下界（启动前可能已在线），
+            // 之后换位置 / 恢复待定离线都不再改。
             *online_since_ms = Some(*state.online_since_ms.get_or_insert(now_ms));
+            *online_since_lower_bound = true;
         }
         // 真的离开在线段（Active / Offline）就结束这次会话，下次上线重新计时。
-        PresenceView::Active { .. } | PresenceView::Offline => {
+        PresenceView::Active { .. } | PresenceView::Offline { .. } => {
             state.online_since_ms = None;
         }
         PresenceView::PendingOffline { .. } => {}

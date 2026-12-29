@@ -1965,6 +1965,12 @@ async fn connect_refreshes_the_full_roster_projects_every_friend_and_stores_thre
         "库里已知的在线起点必须进投影"
     );
     assert!(
+        patch_of("usr_game")["presence"]["view"]
+            .get("onlineSinceLowerBound")
+            .is_none(),
+        "库内确切起点不标记为下界"
+    );
+    assert!(
         patch_of("usr_web")["presence"]["view"]
             .get("onlineSinceMs")
             .is_none(),
@@ -1980,9 +1986,10 @@ async fn connect_refreshes_the_full_roster_projects_every_friend_and_stores_thre
     harness.runtime.stop_all();
 }
 
-/// 全量刷新投影的起点规则：已知才带、离线 / 未知保持 None。
+/// 全量刷新投影的起点规则：有库内确切记录用确切，否则用本轮刷新时刻并标记下界。
 #[test]
 fn roster_projection_patches_carry_online_since_only_for_known_online_friends() {
+    const NOW_MS: i64 = 1_800_000_000_000;
     let entries = [
         roster_friend("usr_game", "Game", "standalonewindows", "wrld_a:1"),
         // 在线但库里没有起点（例如本账号离线期间好友重新上线）。
@@ -2004,7 +2011,7 @@ fn roster_projection_patches_carry_online_since_only_for_known_online_friends() 
         // 离线好友就算表里误带起点也不能进视图。
         ("usr_off".to_string(), 42_i64),
     ]);
-    let patches = super::roster_projection_patches(&entries, OWNER, &online_since);
+    let patches = super::roster_projection_patches(&entries, OWNER, &online_since, NOW_MS);
     assert_eq!(patches.len(), 4);
     let patch_of = |user_id: &str| {
         patches
@@ -2016,6 +2023,7 @@ fn roster_projection_patches_carry_online_since_only_for_known_online_friends() 
         &patch_of("usr_game").presence.view,
         PresenceView::Online {
             online_since_ms: Some(1_700_000_000_000),
+            online_since_lower_bound: false,
             place,
             ..
         } if place.location.tag == "wrld_a:1"
@@ -2023,7 +2031,8 @@ fn roster_projection_patches_carry_online_since_only_for_known_online_friends() 
     assert!(matches!(
         &patch_of("usr_new").presence.view,
         PresenceView::Online {
-            online_since_ms: None,
+            online_since_ms: Some(NOW_MS),
+            online_since_lower_bound: true,
             ..
         }
     ));
@@ -2033,7 +2042,7 @@ fn roster_projection_patches_carry_online_since_only_for_known_online_friends() 
     ));
     assert!(matches!(
         &patch_of("usr_off").presence.view,
-        PresenceView::Offline
+        PresenceView::Offline { since_ms: None }
     ));
     assert_eq!(
         patch_of("usr_off").record.last_activity.as_str(),

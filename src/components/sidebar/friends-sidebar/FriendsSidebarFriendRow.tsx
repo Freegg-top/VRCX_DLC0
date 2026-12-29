@@ -22,7 +22,8 @@ import type { LocationMetadata } from '@/components/location/useLocationMetadata
 import {
     ProfileAvatarFrame,
     ProfileNameplate,
-    useDecorationHover
+    useDecorationHover,
+    useUnobscuredDecorationActive
 } from '@/components/ProfileDecorations';
 import { UserHoverCard } from '@/components/user-hover-card/UserHoverCard';
 import type { InstanceRosterTimestamp } from '@/domain/instances/instanceRoster';
@@ -239,10 +240,11 @@ export function FriendRow({
         isGroupByInstance,
         locationTime
     });
-    const decorationActive =
+    const decorationActive = useUnobscuredDecorationActive(
         decorationHover.active ||
-        recentlyOnline ||
-        (showLocationSubline && isTraveling);
+            recentlyOnline ||
+            (showLocationSubline && isTraveling)
+    );
     // 房间人数：只有真实实例才请求（私密 / 离线 / 传送中都不渲染）。
     const population = useInstancePopulation(
         parsedFriendLocation.worldId,

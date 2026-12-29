@@ -18,6 +18,7 @@ const OBFUSCATED_CONFIG_KEYS: &[&str] = &[
     "config:vrcx_feedlogger",
     // 网站（egg.freegg.top）登录会话 cookie：HttpOnly 的 `local_user`，等同登录凭据。
     "config:vrcx_freeggsessioncookie",
+    "config:vrcx_heartrateconfig",
     "config:vrcx_integrationapitoken",
     "config:vrcx_llm.endpoints",
     "config:vrcx_mcpservertoken",

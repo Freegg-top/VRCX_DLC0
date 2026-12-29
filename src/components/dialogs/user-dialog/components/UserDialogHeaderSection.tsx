@@ -40,6 +40,7 @@ import {
     EntityOverviewCard
 } from '../../EntityDialogScaffold';
 import { resolveProfileThemeColors } from '../profileThemeColors';
+import { useProfileDecorationPlayback } from '../useProfileDecorationPlayback';
 import { useProfileThemeDisplayPreferences } from '../useProfileThemeDisplayPreferences';
 import type {
     resolveFriendRequestState,
@@ -178,6 +179,11 @@ export interface UserHeaderModel {
     extendedModerationState: ExtendedModerationState;
     fallbackAvatarTarget: string;
     estimatedOnlineDurationMs?: number;
+    /**
+     * 在线起点只是**下界**（只知道「现在在线」，起点是第一次看到他在线的时刻）。
+     * 为 true 时标题行改用「至少已在线 X」，否则保持「已在线约 X」。
+     */
+    onlineSinceLowerBound?: boolean;
     friendNumber?: number | string;
     /** 「重编序号」开关（当前会话账号）：决定 #N 徽标的悬停提示。 */
     friendNumberRemap: boolean;
@@ -245,6 +251,7 @@ export interface UserHeaderCommands {
         showcased: boolean
     ) => void;
     onToggleBadgeVisibility: (badge: UserBadgeRecord, hidden: boolean) => void;
+    onToggleSelfAgeVerification: () => void;
     onToggleSelfAvatarCopying: () => void;
     onToggleSelfBooping: () => void;
     onToggleSelfDiscordConnections: () => void;
@@ -360,6 +367,7 @@ function UserDialogHeaderFacts({
         | 'onCopyLink'
         | 'onOpenLink'
         | 'onOpenDiscordProfile'
+        | 'onToggleSelfAgeVerification'
         | 'onToggleSelfAvatarCopying'
         | 'onToggleSelfBooping'
         | 'onToggleSelfDiscordConnections'
@@ -379,6 +387,7 @@ function UserDialogHeaderFacts({
         onCopyLink,
         onOpenLink,
         onOpenDiscordProfile,
+        onToggleSelfAgeVerification,
         onToggleSelfAvatarCopying,
         onToggleSelfBooping,
         onToggleSelfDiscordConnections,
@@ -410,6 +419,14 @@ function UserDialogHeaderFacts({
                         disabled={actionsDisabled}
                         onToggle={onToggleSelfSharedConnections}
                     />
+                    {profile.ageVerified === true ? (
+                        <HeaderPreferenceRow
+                            label={t('dialog.user.info.show_age_verification')}
+                            checked={profile.ageVerificationStatus === '18+'}
+                            disabled={actionsDisabled}
+                            onToggle={onToggleSelfAgeVerification}
+                        />
+                    ) : null}
                     <HeaderPreferenceRow
                         label={t('dialog.user.info.show_discord_connections')}
                         checked={!profile.hasDiscordFriendsOptOut}
@@ -485,6 +502,7 @@ export function UserDialogHeaderSection({
         extendedModerationState,
         fallbackAvatarTarget,
         estimatedOnlineDurationMs,
+        onlineSinceLowerBound,
         friendNumber,
         friendNumberRemap,
         friendRequestState,
@@ -540,6 +558,7 @@ export function UserDialogHeaderSection({
         onShowInstanceHistory,
         onToggleBadgeShowcased,
         onToggleBadgeVisibility,
+        onToggleSelfAgeVerification,
         onToggleSelfAvatarCopying,
         onToggleSelfBooping,
         onToggleSelfDiscordConnections,
@@ -602,6 +621,7 @@ export function UserDialogHeaderSection({
         onCopyLink,
         onOpenLink,
         onOpenDiscordProfile,
+        onToggleSelfAgeVerification,
         onToggleSelfAvatarCopying,
         onToggleSelfBooping,
         onToggleSelfDiscordConnections,
@@ -701,8 +721,11 @@ export function UserDialogHeaderSection({
     const collapseHeaderMedia =
         !hasHeaderMedia && (loadStatus === 'ready' || loadStatus === 'error');
     const fallbackInitial = Array.from(copyableDisplayName)[0] ?? '';
+    const decorationPlayback = useProfileDecorationPlayback(profile.id ?? '');
     return (
         <EntityOverviewCard
+            // 悬停重播装饰动画（上游）：8 秒片头播完后只有悬停才再播。
+            {...decorationPlayback.hoverProps}
             className={cn(
                 'relative isolate overflow-hidden',
                 // 有背景时按老版 `--profile-card` 口径用 80% 卡片底色（与资料页其它卡片一致），
@@ -723,6 +746,7 @@ export function UserDialogHeaderSection({
                             ? profileAppearance.iconFrame
                             : undefined
                     }
+                    iconFrameAnimated={decorationPlayback.active}
                     onBannerClick={onImageClick}
                     onOpenUserIcon={onOpenUserIcon}
                     userIconLabel={t('dialog.user.action.open_user_icon')}
@@ -736,6 +760,7 @@ export function UserDialogHeaderSection({
                         ? profileAppearance.profileEffect
                         : undefined
                 }
+                animated={decorationPlayback.active}
                 className="absolute inset-x-0 top-0 z-20 aspect-[4/5] overflow-hidden rounded-t-lg"
                 imageClassName="object-cover"
             />
@@ -750,8 +775,10 @@ export function UserDialogHeaderSection({
                     >
                         <UserDialogProfileDecorationImage
                             item={nameplateEffect}
+                            animated={decorationPlayback.active}
                             className="absolute inset-0 z-0"
                             imageClassName="object-cover"
+                            staticResolution={256}
                         />
                         <CardTitle
                             className={cn(
@@ -983,9 +1010,14 @@ export function UserDialogHeaderSection({
                             iconColor={profileIconColor}
                         >
                             <span className="min-w-0 truncate">
-                                {t('dialog.user.info.estimated_online_for', {
-                                    duration: estimatedOnlineForText
-                                })}
+                                {t(
+                                    onlineSinceLowerBound
+                                        ? 'dialog.user.info.estimated_online_for_at_least'
+                                        : 'dialog.user.info.estimated_online_for',
+                                    {
+                                        duration: estimatedOnlineForText
+                                    }
+                                )}
                             </span>
                         </HeaderMetaRow>
                     ) : null}

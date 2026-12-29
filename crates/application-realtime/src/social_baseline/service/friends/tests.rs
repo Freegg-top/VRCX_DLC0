@@ -326,7 +326,7 @@ fn canonical_records_replace_roster_snapshot_and_presence() -> Result<()> {
                 "usr_stale".to_string(),
                 PresenceEntry {
                     rev: 0,
-                    view: PresenceView::Offline,
+                    view: PresenceView::Offline { since_ms: None },
                 },
             )]),
             generation: 0,
@@ -361,6 +361,7 @@ fn canonical_records_replace_roster_snapshot_and_presence() -> Result<()> {
                     place: PresencePlace::new(&Place::Unknown),
                     platform: String::new(),
                     online_since_ms: None,
+                    online_since_lower_bound: false,
                 },
             },
         ),
@@ -368,7 +369,7 @@ fn canonical_records_replace_roster_snapshot_and_presence() -> Result<()> {
             "usr_offline".to_string(),
             PresenceEntry {
                 rev: 0,
-                view: PresenceView::Offline,
+                view: PresenceView::Offline { since_ms: None },
             },
         ),
     ]);
@@ -407,7 +408,7 @@ fn canonical_records_replace_roster_snapshot_and_presence() -> Result<()> {
     ));
     assert_eq!(
         snapshot.presence_by_id["usr_offline"].view,
-        PresenceView::Offline
+        PresenceView::Offline { since_ms: None }
     );
     Ok(())
 }
@@ -494,7 +495,7 @@ fn rejected_sync_outcome_clears_roster_snapshot() -> Result<()> {
                 "usr_stale".to_string(),
                 PresenceEntry {
                     rev: 0,
-                    view: PresenceView::Offline,
+                    view: PresenceView::Offline { since_ms: None },
                 },
             )]),
             generation: 0,

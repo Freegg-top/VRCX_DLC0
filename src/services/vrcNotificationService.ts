@@ -802,6 +802,19 @@ export async function markVrcNotificationRead(
 }
 
 /**
+ * 上游新增：把通知从抽屉里收起（不删数据，只是不再出现在抽屉列表）。
+ *
+ * 「全部已读」与单条清除都会顺手收起群组变更通知 —— 它们没有可标的已读态，
+ * 留在抽屉里会一直顶着未读角标。
+ */
+export function hideVrcNotificationsFromDrawer(ids: string | string[]): void {
+    const idSet = new Set(normalizeNotificationIds(ids));
+    if (idSet.size) {
+        useVrcNotificationStore.getState().hideFromDrawer(idSet);
+    }
+}
+
+/**
  * 一次把多行标为已读（与单行 `markVrcNotificationRead` 同一通道）。
  *
  * 按行所属账号分组、每组各发一批：不同账号绝不混进同一个 batch。
@@ -1067,6 +1080,15 @@ async function runMarkAllVrcNotificationsSeen(): Promise<MarkAllSeenResult> {
     if (!scope || store.markAllSeenProgress) {
         return { failedCount: 0 };
     }
+    // 上游新增：「全部已读」时把抽屉里的群组变更通知一并收起（它们没有可标的
+    // 已读态，不收掉会一直顶着未读角标）。
+    hideVrcNotificationsFromDrawer(
+        Object.values(store.categories).flatMap((bucket) =>
+            bucket.recent
+                .filter((row) => row.type === 'groupChange')
+                .map((row) => row.id ?? '')
+        )
+    );
 
     // 先补齐作用域内尚未加载的未读行（聚合态覆盖范围内每个账号，聚焦态只管聚焦账号）。
     const accountScope = resolveNotificationAccountScope(scope.currentUserId);

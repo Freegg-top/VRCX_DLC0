@@ -137,6 +137,12 @@ export type UserDialogActivitySummarySectionProps = {
     offlineDurationMs: number | null | undefined;
     onlineDurationMs: number | null | undefined;
     onlineSinceMs?: number | null;
+    /**
+     * 在线起点只是**下界**（只知道「现在在线」，起点是第一次看到他在线的时刻）。
+     *
+     * 为 true 时这一行的标签换成「至少在线 X」，悬停提示换成「首次看到在线：日期」。
+     */
+    onlineSinceLowerBound?: boolean;
     onOpenBioHistory?: () => void;
     onOpenInstanceHistory?: () => void;
     profile: UserProfileEntity;
@@ -802,6 +808,7 @@ export function UserDialogActivitySummaryPanel({
     offlineDurationMs,
     onlineDurationMs,
     onlineSinceMs,
+    onlineSinceLowerBound,
     onOpenBioHistory,
     onOpenInstanceHistory,
     profile,
@@ -816,6 +823,14 @@ export function UserDialogActivitySummaryPanel({
     const presenceStartText = isOnline
         ? formatDateFilter(onlineSinceMs, 'long')
         : formatDateFilter(offlineSince, 'long');
+    // 起点只是下界（「现在在线，但不知道确切上线时间」）：时长是「至少」这么久，
+    // 悬停提示改成「首次看到在线」的时刻 —— 起点确切时保持原来的日期提示。
+    const isOnlineLowerBound = isOnline && onlineSinceLowerBound === true;
+    const onlineTooltip = isOnlineLowerBound
+        ? t('dialog.user.info.online_since_lower_bound', {
+              date: presenceStartText
+          })
+        : presenceStartText;
 
     return (
         <UserDialogInfoCard
@@ -824,14 +839,16 @@ export function UserDialogActivitySummaryPanel({
         >
             <UserDialogInfoRow
                 label={t(
-                    isOnline
-                        ? 'dialog.user.info.online_for'
-                        : 'dialog.user.info.offline_for'
+                    isOnlineLowerBound
+                        ? 'dialog.user.info.online_for_at_least_label'
+                        : isOnline
+                          ? 'dialog.user.info.online_for'
+                          : 'dialog.user.info.offline_for'
                 )}
                 value={formatStatsDuration(
                     isOnline ? onlineDurationMs : offlineDurationMs
                 )}
-                tooltip={presenceStartText}
+                tooltip={onlineTooltip}
             />
             {isCurrentUser ? (
                 <UserDialogInfoRow
@@ -1092,6 +1109,9 @@ export function UserDialogInfoTab({
                                 activitySummarySection.onlineDurationMs
                             }
                             onlineSinceMs={activitySummarySection.onlineSinceMs}
+                            onlineSinceLowerBound={
+                                activitySummarySection.onlineSinceLowerBound
+                            }
                             onOpenBioHistory={
                                 activitySummarySection.onOpenBioHistory
                             }

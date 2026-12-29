@@ -176,4 +176,44 @@ describe('useFriendListRows', () => {
         expect(view.result.current.rosterRows[0]?.id).toBe('usr_b');
         expect(view.result.current.rosterRows[0]?.$joinCount).toBeUndefined();
     });
+
+    // 上游新增：好友资料批量加载进行中 / 结束后重拉签名链接。
+    it('reloads stored bio links once loading friend details finishes', async () => {
+        seedOwnerScopeAccounts(['usr_self']);
+        seedActiveRoster({
+            usr_friend: activeFriend('usr_friend', 'Friend')
+        });
+        vi.mocked(commands.appFriendProfileBioList).mockResolvedValueOnce([]);
+
+        const { result } = renderRows();
+
+        await waitFor(() =>
+            expect(commands.appFriendProfileBioList).toHaveBeenCalledTimes(1)
+        );
+        expect(result.current.rosterRows[0]?.bioLinks).toBeUndefined();
+
+        vi.mocked(commands.appFriendProfileBioList).mockResolvedValue([
+            {
+                userId: 'usr_friend',
+                bio: 'hello',
+                bioLinks: ['https://x.com/friend']
+            }
+        ]);
+        act(() => {
+            useRuntimeStore.getState().setFriendProfileLoadState({
+                status: 'running'
+            });
+        });
+        act(() => {
+            useRuntimeStore.getState().setFriendProfileLoadState({
+                status: 'completed'
+            });
+        });
+
+        await waitFor(() =>
+            expect(result.current.rosterRows[0]?.bioLinks).toEqual([
+                'https://x.com/friend'
+            ])
+        );
+    });
 });

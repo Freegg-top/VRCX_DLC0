@@ -14,8 +14,8 @@ use vrcx_0_composition::RuntimeHostState;
 use vrcx_0_outbound_adapters::{
     CachedWorldNameResolver, CachedWorldResponseProjection, LocalAvatarApplicationAdapter,
     LocalMediaUploadAdapter, LocalModerationSyncStore, LocalNotificationWebhookTransport,
-    LocalPrintAdapter, LocalProfileBioStore, LocalQuickSearchDetailStore, PersistenceRealtimeStore,
-    VrchatActingAccountRemote, VrchatApiRemote, VrchatAvatarRemote,
+    LocalPrintAdapter, LocalProfileBioStore, LocalQuickSearchDetailStore, LocalUserNoteStore,
+    PersistenceRealtimeStore, VrchatActingAccountRemote, VrchatApiRemote, VrchatAvatarRemote,
     VrchatCurrentUserMutationRemote, VrchatFavoriteRemote, VrchatRequestAdapter, VrchatWorldRemote,
 };
 
@@ -188,6 +188,7 @@ pub(crate) fn build_remote_runtimes(
         media_upload_adapter,
         print_adapter,
         Arc::clone(&profile_bio),
+        Arc::new(LocalUserNoteStore::new(Arc::clone(runtime.database()))),
         Arc::clone(runtime.realtime_runtime()),
         context.auth_scope().clone(),
         Arc::clone(&acting),

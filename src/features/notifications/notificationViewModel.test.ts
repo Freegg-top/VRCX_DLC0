@@ -274,7 +274,8 @@ describe('notification view model', () => {
             id: 'default_in_love',
             imageUrl: 'https://wiki-files.vrchat.com/Inlove.webp',
             kind: 'default',
-            name: 'In Love'
+            // 测试里的 t() 返回键名：默认表情名走翻译。
+            name: 'view.emoji_names.in_love'
         });
     });
 

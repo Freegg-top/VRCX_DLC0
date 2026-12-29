@@ -105,6 +105,7 @@ const props = {
     },
     favoritesOnly: false,
     filterCommands: {},
+    hasMore: false,
     isFavoritesLoaded: true,
     loadStatus: 'ready',
     loadingPreviousInstancesKey: '',

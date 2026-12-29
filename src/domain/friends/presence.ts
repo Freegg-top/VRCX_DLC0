@@ -23,17 +23,27 @@ export type PresenceView =
           place: PresencePlace;
           platform: string;
           onlineSinceMs: number | null;
+          /**
+           * 起点只是**下界**（只知道「现在在线」，不知道确切上线时间）：
+           * `onlineSinceMs` 是第一次看到他在线的时刻。
+           *
+           * 后端在起点确切时**不输出这个字段**（false = 缺省），所以只有
+           * `=== true` 才算下界。
+           */
+          onlineSinceLowerBound?: boolean;
       }
     | {
           kind: 'pendingOffline';
           place: PresencePlace;
           platform: string;
           onlineSinceMs: number | null;
+          /** 同 online 档：起点只是下界时为 true，确切 / 未知时缺省。 */
+          onlineSinceLowerBound?: boolean;
           target: 'offline' | 'active';
           deadlineMs: number;
       }
     | { kind: 'active'; platform: string }
-    | { kind: 'offline' };
+    | { kind: 'offline'; sinceMs: number | null };
 
 export type PresenceEntry = { rev: number; view: PresenceView };
 
@@ -64,6 +74,21 @@ export function presenceOnlineForMs(
     }
     const sinceMs = view.onlineSinceMs;
     return sinceMs !== null && sinceMs <= nowMs ? nowMs - sinceMs : 0;
+}
+
+/**
+ * 在线起点是否只是**下界**（只知道「现在在线」，起点是第一次看到他在线的时刻）。
+ *
+ * 只有在线档（online / pendingOffline）才有这个说法；其余档位恒 false。
+ * 后端在起点确切时不输出该字段，所以只有 `=== true` 才算下界。
+ */
+export function presenceOnlineSinceLowerBound(
+    view: PresenceView | null | undefined
+): boolean {
+    return (
+        (view?.kind === 'online' || view?.kind === 'pendingOffline') &&
+        view.onlineSinceLowerBound === true
+    );
 }
 
 const PRESENCE_KINDS = new Set([

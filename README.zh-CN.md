@@ -56,7 +56,7 @@ VRCX 的其他功能，VRCX-0 也基本都有。
 
 #### 游戏中
 
-- **Chatbox** — 内置类似 [VRCOSC](https://github.com/VolcanicArts/VRCOSC) 的 Chatbox 功能，无需另开软件：轮播状态和正在播放的歌曲；通过电脑蓝牙直连手环或心率带显示心率；发送的消息可自动翻译
+- **Chatbox** — 内置类似 [VRCOSC](https://github.com/VolcanicArts/VRCOSC) 的 Chatbox 功能，无需另开软件：轮播状态和正在播放的歌曲；通过电脑蓝牙直连手环或心率带显示心率，Apple Watch、Galaxy Watch 等手表也能通过 [Pulsoid](https://pulsoid.net/) 接入（预计 2.38.0 发布）；发送的消息可自动翻译
 - **把世界固定到侧边栏** — 随时查看它的公开房间和好友所在房间，直接加入
 
 #### 桌面
@@ -177,7 +177,7 @@ npm run tauri:build -- --no-sign --no-bundle
 
 VRCX_DLC0 采用 GNU General Public License v3.0（GPLv3）授权，继承自 VRCX-0。
 
-其中 [crates/vrchat-output-log](crates/vrchat-output-log) 下的 `vrchat-output-log` crate 和 [crates/vrchat-location](crates/vrchat-location) 下的 `vrchat-location` crate 单独采用 MIT 或 Apache-2.0 授权。
+其中 [crates/vrchat-output-log](crates/vrchat-output-log) 下的 `vrchat-output-log` crate、[crates/vrchat-location](crates/vrchat-location) 下的 `vrchat-location` crate，以及由 [crates/vrchat-output-log-js](crates/vrchat-output-log-js) 构建的 npm 包 `vrchat-output-log`，单独采用 MIT 或 Apache-2.0 授权。
 
 VRCX_DLC0 未获 VRChat Inc. 认可或背书。VRChat 及所有相关标识均为 VRChat Inc. 的商标或注册商标。
 

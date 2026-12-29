@@ -69,8 +69,9 @@ Nearly everything else VRCX does, VRCX-0 does too.
 
 - **Chatbox** — built-in chatbox features like those in [VRCOSC](https://github.com/VolcanicArts/VRCOSC), with no extra
   app to run: rotate your status and the song that's playing, show your heart
-  rate straight from a band or chest strap over your PC's Bluetooth, and
-  translate the messages you send automatically
+  rate straight from a band or chest strap over your PC's Bluetooth, or from an
+  Apple Watch, Galaxy Watch and more via [Pulsoid](https://pulsoid.net/)
+  (coming in 2.38.0), and translate the messages you send automatically
 - **Pinned worlds** — pin a world to the sidebar to see its public instances
   and which friends are there, and join from right there
 
@@ -221,7 +222,7 @@ npm run tauri:build -- --no-sign --no-bundle
 
 VRCX_DLC0 is licensed under the GNU General Public License v3.0 (GPLv3), inherited from VRCX-0.
 
-The `vrchat-output-log` and `vrchat-location` crates in [crates/vrchat-output-log](crates/vrchat-output-log) and [crates/vrchat-location](crates/vrchat-location) are licensed separately under MIT or Apache-2.0.
+The `vrchat-output-log` and `vrchat-location` crates in [crates/vrchat-output-log](crates/vrchat-output-log) and [crates/vrchat-location](crates/vrchat-location), and the `vrchat-output-log` npm package built from [crates/vrchat-output-log-js](crates/vrchat-output-log-js), are licensed separately under MIT or Apache-2.0.
 
 VRCX_DLC0 is not endorsed by VRChat Inc. VRChat and all associated properties are
 trademarks or registered trademarks of VRChat Inc.

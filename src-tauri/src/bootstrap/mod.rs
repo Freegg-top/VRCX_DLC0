@@ -29,6 +29,8 @@ mod task_executor;
 pub(crate) mod tray_shortcut;
 #[cfg(desktop)]
 mod webview_crash;
+#[cfg(target_os = "windows")]
+mod webview_visibility;
 #[cfg(desktop)]
 mod window;
 

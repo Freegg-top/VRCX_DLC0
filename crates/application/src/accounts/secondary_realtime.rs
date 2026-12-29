@@ -435,15 +435,16 @@ pub trait SecondaryRealtimeStore: Send + Sync {
         rows: &[FriendPresenceStateRow],
     ) -> Result<()>;
 
-    /// 名册内好友「当前这次在线会话的起点」（epoch 毫秒，`user_id → 起点`）。
+    /// 名册内好友「当前这次在线会话的确切起点」（epoch 毫秒，`user_id → 起点`）。
     ///
     /// 连接时的全量名册刷新用它补齐投影里的 `onlineSinceMs`：REST 好友行只
     /// 说明「现在在线」，不带起点；库里该好友最近一条在场事件仍是 `Online`
-    /// 时，那条事件的 `created_at` 就是本次会话的起点（与落库名册读侧的
+    /// 时，那条事件的 `created_at` 就是本次会话的确切起点（与落库名册读侧的
     /// `AccountFriendEntry.onlineSinceMs` 同一判定）。
     ///
-    /// 缺省实现返回空表 = 起点未知（投影保持 `onlineSinceMs: null`，与既有
-    /// 「基线不保证起点」语义一致）：测试替身 / 不关心起点的实现不必修改。
+    /// 缺省实现返回空表 = 没有确切起点：投影仍会带上首次看到在线的时刻（本轮
+    /// 名册刷新时刻），但 `onlineSinceLowerBound: true` 标记它只是下界（测试
+    /// 替身 / 不关心确切起点的实现不必修改）。
     fn friend_online_since_ms(&self, _owner_user_id: &str) -> Result<HashMap<String, i64>> {
         Ok(HashMap::new())
     }
@@ -1865,7 +1866,9 @@ impl SecondaryRealtimeRuntime {
         if !self.is_current_generation(&owner_user_id, generation) {
             return;
         }
-        let updated_at = Utc::now().to_rfc3339();
+        let now = Utc::now();
+        let updated_at = now.to_rfc3339();
+        let now_ms = now.timestamp_millis();
         let rows = roster
             .iter()
             .filter_map(|entry| {
@@ -1887,9 +1890,9 @@ impl SecondaryRealtimeRuntime {
                 );
             }
         }
-        // 库里已知的在线起点：REST 行只说明「现在在线」，不带起点；不带上它
+        // 库里已知的确切在线起点：REST 行只说明「现在在线」，不带起点；不带上它
         // 整批刷新会把前端已有的 `onlineSinceMs` 覆写成 null（排序丢失）。
-        // 读失败按「起点未知」继续投影：名册本身仍然可用。
+        // 读失败按「没有确切记录」继续投影：在线好友改用本轮刷新时刻作为下界起点。
         let online_since = match self.store.friend_online_since_ms(owner_user_id.as_str()) {
             Ok(map) => map,
             Err(error) => {
@@ -1901,7 +1904,8 @@ impl SecondaryRealtimeRuntime {
                 HashMap::new()
             }
         };
-        let patches = roster_projection_patches(&roster, owner_user_id.as_str(), &online_since);
+        let patches =
+            roster_projection_patches(&roster, owner_user_id.as_str(), &online_since, now_ms);
         if patches.is_empty() {
             return;
         }
@@ -2518,13 +2522,15 @@ impl Drop for RosterRefreshGuard {
 /// 整份用户对象（上千好友时事件会膨胀到兆级）。`presence` 用与主通道同形的
 /// 视图，`active` 档由此进入前端。
 ///
-/// `online_since`（`user_id → 起点 epoch ms`，来自 `friend_online_since_ms`）
+/// `online_since`（`user_id → 确切起点 epoch ms`，来自 `friend_online_since_ms`）
 /// 只对在线好友生效：REST 行不带在线起点，缺了它整批刷新会把前端已有的
-/// `onlineSinceMs` 冲成 null；表里没有的好友保持 None（起点未知）。
+/// `onlineSinceMs` 冲成 null；表里没有的好友用本轮刷新时刻 `now_ms` 作为
+/// 首次看到在线的下界起点（`onlineSinceLowerBound: true`）。
 fn roster_projection_patches(
     entries: &[Value],
     owner_user_id: &str,
     online_since: &HashMap<String, i64>,
+    now_ms: i64,
 ) -> Vec<FriendProjectionPatch> {
     let owner_user_id = owner_user_id.trim();
     let mut seen = HashSet::new();
@@ -2588,6 +2594,7 @@ fn roster_projection_patches(
                     kind,
                     entry,
                     online_since.get(user_id).copied(),
+                    now_ms,
                 ),
             },
         });

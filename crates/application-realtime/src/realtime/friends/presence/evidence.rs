@@ -30,7 +30,8 @@ pub(crate) struct Evidence {
     /// 基线随身带来的在线起点回填（库内最近一条 `Online` 事件的 `created_at`）。
     ///
     /// 只有 [`Evidence::from_baseline`] 会填它，且仅当库里确认该好友当前会话
-    /// 仍在进行；`None` 表示起点未知，调用方不得用当前时间硬造。
+    /// 仍在进行；`None` 表示没有确切起点，基线归约 / 视图会用基线构建时刻作为
+    /// 下界起点（`online_since_lower_bound = true`）。
     pub(crate) baseline_online_since_ms: Option<i64>,
 }
 

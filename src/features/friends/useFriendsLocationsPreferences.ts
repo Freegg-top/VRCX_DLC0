@@ -53,6 +53,8 @@ export function useFriendsLocationsPreferences() {
             groupOrder: []
         });
     const [sidebarSortMethods, setSidebarSortMethods] = useState<string[]>([
+        // 默认链 = 我们的老版口径（上游把默认链改成了
+        // Private to Bottom / by Status / Alphabetically，这里不用）。
         'Sort Private to Bottom',
         'Sort by Time in Instance',
         'Sort by Last Active'
@@ -74,6 +76,7 @@ export function useFriendsLocationsPreferences() {
             configRepository.getBool('isSidebarDivideByFriendGroup', false),
             configRepository.getString('sidebarFavoriteGroups', '[]'),
             configRepository.getString('sidebarFavoriteGroupOrder', '[]'),
+            // 排序链走我们的解析服务：新键缺失而老链存在时继承老链并落库。
             loadSidebarSortMethods()
         ])
             .then(
@@ -144,6 +147,7 @@ export function useFriendsLocationsPreferences() {
                             'sidebarFavoriteGroupOrder',
                             '[]'
                         ),
+                        // 同上：排序链走我们的解析服务（含老链继承）。
                         loadSidebarSortMethods()
                     ]);
                     if (active) {

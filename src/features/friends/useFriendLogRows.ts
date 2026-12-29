@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toIsoRangeEnd, toIsoRangeStart } from '@/lib/dateRange';
 import type { FriendLogHistoryCursor } from '@/platform/tauri/bindings';
 import friendLogHistoryRepository from '@/repositories/friendLogHistoryRepository';
+import { toSearchKey } from '@/services/confusables';
 import { useFriendLogStore } from '@/state/friendLogStore';
 import {
     useOwnerDataScope,
@@ -457,10 +458,10 @@ export function useFriendLogRows({
         visibleRows
     );
     const orderedRows = useMemo(() => {
-        const query = searchQuery.trim().toLowerCase();
+        const query = toSearchKey(searchQuery.trim());
         const filtered = query
             ? visibleRows.filter((row) =>
-                  resolveDisplayName(row).toLowerCase().includes(query)
+                  toSearchKey(resolveDisplayName(row)).includes(query)
               )
             : visibleRows;
         return searchMode ? sortRows(filtered) : filtered;

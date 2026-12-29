@@ -247,10 +247,11 @@ impl RealtimeHostRuntime {
                         friend_count,
                     }));
                 }
+                let now_ms = chrono::Utc::now().timestamp_millis();
                 let (snapshot_friends_by_id, presence_by_id) = friends_by_id
                     .iter()
                     .map(|(user_id, entry)| {
-                        let (record, presence) = baseline_friend_view(entry);
+                        let (record, presence) = baseline_friend_view(entry, now_ms);
                         ((user_id.clone(), record), (user_id.clone(), presence))
                     })
                     .unzip();

@@ -6,7 +6,10 @@ use vrcx_0_core::json::JsonExt;
 
 pub const PROFILE_BIO_SCAN_INTERVAL: Duration = Duration::from_secs(3);
 pub const PROFILE_BIO_SCAN_PAUSE: Duration = Duration::from_secs(5 * 60);
-pub const PROFILE_BIO_SCAN_MIN_AGE: Duration = Duration::from_secs(12 * 60 * 60);
+/// 每位好友两次简介检查之间的最短间隔：2 小时内不重复查
+/// （2026-12-29 由 12 小时缩短，简介变更通常 2 小时内就能发现；扫描仍是 3 秒一位，
+/// 好友很多时只是轮次接得更快，瞬时请求频率不变）。
+pub const PROFILE_BIO_SCAN_MIN_AGE: Duration = Duration::from_secs(2 * 60 * 60);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProfileBioRecord {

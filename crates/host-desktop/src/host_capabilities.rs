@@ -2,8 +2,8 @@
 // 这里只保留桌面侧的探测与构造逻辑，并把类型原样再导出，保持既有 import 路径不变。
 pub use vrcx_0_platform::host_capabilities::{
     current_arch, current_host_architecture, current_host_platform, current_platform,
-    CapabilityStatus, HostArchitecture, HostCapabilities, HostCapability, HostPlatform,
-    LinuxPackageKind,
+    CapabilityState, CapabilityStatus, HostArchitecture, HostCapabilities, HostCapability,
+    HostPlatform, LinuxPackageKind,
 };
 use vrcx_0_platform::Error;
 
@@ -78,42 +78,9 @@ pub fn current_host_capabilities() -> HostCapabilities {
             screenshot_cache: available,
         },
         #[cfg(target_os = "linux")]
-        HostPlatform::Linux => linux_host_capabilities(platform, arch, &available),
-        HostPlatform::Macos => HostCapabilities {
-            platform,
-            arch,
-            linux_package_kind: LinuxPackageKind::Unknown,
-            local_database: available.clone(),
-            websocket_runtime: available.clone(),
-            game_log_watcher: CapabilityStatus::unsupported("GameLog watcher", "macOS"),
-            runtime_game_log_ingest: CapabilityStatus::unsupported(
-                "runtime GameLog ingest",
-                "macOS",
-            ),
-            runtime_game_log_side_effects: CapabilityStatus::unsupported(
-                "runtime GameLog side effects",
-                "macOS",
-            ),
-            runtime_game_client_lifecycle: CapabilityStatus::unsupported(
-                "runtime game client lifecycle",
-                "macOS",
-            ),
-            runtime_realtime_transport: available.clone(),
-            game_process_monitor: CapabilityStatus::unsupported("Game process monitor", "macOS"),
-            vrchat_path_discovery: CapabilityStatus::unsupported("VRChat path discovery", "macOS"),
-            steam_library_discovery: CapabilityStatus::unsupported(
-                "Steam library discovery",
-                "macOS",
-            ),
-            steam_runtime_integration: CapabilityStatus::unsupported(
-                "Steam runtime integration",
-                "macOS",
-            ),
-            registry_prefs: CapabilityStatus::unsupported("VRChat registry preferences", "macOS"),
-            game_launch: CapabilityStatus::unsupported("Game launch", "macOS"),
-            vrchat_launch_pipe: CapabilityStatus::unsupported("VRChat launch pipe", "macOS"),
-            screenshot_cache: CapabilityStatus::unsupported("Screenshot cache", "macOS"),
-        },
+        HostPlatform::Linux => wine_host_capabilities(platform, arch, &available),
+        #[cfg(target_os = "macos")]
+        HostPlatform::Macos => wine_host_capabilities(platform, arch, &available),
         _ => HostCapabilities {
             platform,
             arch,
@@ -153,35 +120,50 @@ pub fn current_host_capabilities() -> HostCapabilities {
 }
 
 #[cfg(target_os = "linux")]
-fn linux_host_capabilities(
+const WINE_HOST_LABEL: &str = "Linux";
+#[cfg(target_os = "macos")]
+const WINE_HOST_LABEL: &str = "macOS";
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn wine_host_capabilities(
     platform: HostPlatform,
     arch: HostArchitecture,
     available: &CapabilityStatus,
 ) -> HostCapabilities {
-    let steam_library_discovery = match crate::vrchat_paths::discover_linux_steam_libraries() {
-        Ok(_) => available.clone(),
-        Err(reason) => CapabilityStatus::unavailable(&reason),
-    };
+    #[cfg(target_os = "linux")]
+    let (steam_library_discovery, linux_package_kind) = (
+        match crate::vrchat_paths::discover_linux_steam_libraries() {
+            Ok(_) => available.clone(),
+            Err(reason) => CapabilityStatus::unavailable(&reason),
+        },
+        current_linux_package_kind(),
+    );
+    #[cfg(target_os = "macos")]
+    let (steam_library_discovery, linux_package_kind) = (
+        CapabilityStatus::unsupported("Steam library discovery", WINE_HOST_LABEL),
+        LinuxPackageKind::Unknown,
+    );
 
-    let vrchat_path_discovery = linux_capability_status(HostCapability::VrchatPathDiscovery);
-    let game_log_watcher = linux_capability_status(HostCapability::GameLogWatcher);
-    let game_launch = linux_capability_status(HostCapability::GameLaunch);
-    let registry_prefs = linux_capability_status(HostCapability::RegistryPrefs);
-    let vrchat_launch_pipe = linux_capability_status(HostCapability::VrchatLaunchPipe);
-    let screenshot_cache = linux_capability_status(HostCapability::ScreenshotCache);
+    let vrchat_path_discovery = wine_capability_status(HostCapability::VrchatPathDiscovery);
+    let game_log_watcher = wine_capability_status(HostCapability::GameLogWatcher);
+    let game_launch = wine_capability_status(HostCapability::GameLaunch);
+    let registry_prefs = wine_capability_status(HostCapability::RegistryPrefs);
+    let vrchat_launch_pipe = wine_capability_status(HostCapability::VrchatLaunchPipe);
+    let screenshot_cache = wine_capability_status(HostCapability::ScreenshotCache);
 
-    let runtime_game_client_lifecycle = if game_launch.available && game_log_watcher.available {
-        available.clone()
-    } else if !game_launch.available {
-        game_launch.clone()
-    } else {
-        game_log_watcher.clone()
-    };
+    let runtime_game_client_lifecycle =
+        if game_launch.is_available() && game_log_watcher.is_available() {
+            available.clone()
+        } else if !game_launch.is_available() {
+            game_launch.clone()
+        } else {
+            game_log_watcher.clone()
+        };
 
     HostCapabilities {
         platform,
         arch,
-        linux_package_kind: current_linux_package_kind(),
+        linux_package_kind,
         local_database: available.clone(),
         websocket_runtime: available.clone(),
         game_log_watcher: game_log_watcher.clone(),
@@ -190,11 +172,11 @@ fn linux_host_capabilities(
         runtime_game_client_lifecycle,
         runtime_realtime_transport: available.clone(),
         game_process_monitor: available.clone(),
-        vrchat_path_discovery: vrchat_path_discovery.clone(),
+        vrchat_path_discovery,
         steam_library_discovery,
         steam_runtime_integration: CapabilityStatus::unsupported(
             "Steam runtime integration",
-            "Linux",
+            WINE_HOST_LABEL,
         ),
         registry_prefs,
         game_launch,
@@ -203,21 +185,31 @@ fn linux_host_capabilities(
     }
 }
 
-#[cfg(target_os = "linux")]
-fn linux_capability_status(capability: HostCapability) -> CapabilityStatus {
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn wine_capability_status(capability: HostCapability) -> CapabilityStatus {
+    use crate::vrchat_paths;
+
     let probe = match capability {
-        HostCapability::GameLogWatcher => {
-            crate::vrchat_paths::discover_linux_vrchat_log_paths().map(drop)
-        }
         HostCapability::GameProcessMonitor => Ok(()),
-        HostCapability::VrchatPathDiscovery => {
-            crate::vrchat_paths::discover_linux_vrchat_paths().map(drop)
-        }
-        HostCapability::RegistryPrefs => crate::linux_registry::discover_linux_user_reg().map(drop),
-        HostCapability::GameLaunch => crate::vrchat_paths::discover_linux_game_launch(),
-        HostCapability::VrchatLaunchPipe => crate::vrchat_paths::discover_linux_instance_launch()
+        HostCapability::RegistryPrefs => crate::wine_registry::discover_user_reg().map(drop),
+        HostCapability::GameLogWatcher => vrchat_paths::discover_wine_vrchat_log_paths().map(drop),
+        HostCapability::VrchatPathDiscovery => vrchat_paths::discover_wine_vrchat_paths().map(drop),
+        #[cfg(target_os = "linux")]
+        HostCapability::GameLaunch => vrchat_paths::discover_linux_game_launch(),
+        #[cfg(target_os = "linux")]
+        HostCapability::VrchatLaunchPipe => vrchat_paths::discover_linux_instance_launch()
             .map_err(|reason| format!("VRChat launch pipe bridge unavailable: {reason}")),
-        HostCapability::ScreenshotCache => crate::vrchat_paths::discover_linux_screenshot_cache(),
+        #[cfg(target_os = "linux")]
+        HostCapability::ScreenshotCache => vrchat_paths::discover_linux_screenshot_cache(),
+        #[cfg(target_os = "macos")]
+        HostCapability::GameLaunch => vrchat_paths::discover_macos_game_launch(),
+        #[cfg(target_os = "macos")]
+        HostCapability::VrchatLaunchPipe => Err(
+            "VRChat launch pipe bridge unavailable on macOS Obelisk; using self-invite fallback"
+                .into(),
+        ),
+        #[cfg(target_os = "macos")]
+        HostCapability::ScreenshotCache => vrchat_paths::discover_macos_screenshot_cache(),
     };
     match probe {
         Ok(()) => CapabilityStatus::available(),
@@ -226,11 +218,11 @@ fn linux_capability_status(capability: HostCapability) -> CapabilityStatus {
 }
 
 fn host_capability_status(capability: HostCapability) -> CapabilityStatus {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
-        linux_capability_status(capability)
+        wine_capability_status(capability)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
         current_host_capabilities().status(capability).clone()
     }
@@ -238,7 +230,7 @@ fn host_capability_status(capability: HostCapability) -> CapabilityStatus {
 
 pub fn require_host_capability(capability: HostCapability) -> Result<(), Error> {
     let status = host_capability_status(capability);
-    if status.available {
+    if status.is_available() {
         return Ok(());
     }
 
@@ -253,7 +245,7 @@ pub fn require_host_capability(capability: HostCapability) -> Result<(), Error> 
 
 pub fn require_host_capability_supported(capability: HostCapability) -> Result<(), Error> {
     let status = host_capability_status(capability);
-    if status.supported && status.enabled {
+    if status.state != CapabilityState::Unsupported {
         return Ok(());
     }
 
@@ -267,7 +259,7 @@ pub fn require_host_capability_supported(capability: HostCapability) -> Result<(
 }
 
 pub fn is_host_capability_available(capability: HostCapability) -> bool {
-    host_capability_status(capability).available
+    host_capability_status(capability).is_available()
 }
 
 #[cfg(test)]

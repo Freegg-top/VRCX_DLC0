@@ -119,7 +119,7 @@ describe('resolveFriendLocationInfo', () => {
             platform: 'android',
             onlineSinceMs: null
         });
-        const offline = friendWithPresence({ kind: 'offline' });
+        const offline = friendWithPresence({ kind: 'offline', sinceMs: null });
         const active = friendWithPresence({ kind: 'active', platform: 'web' });
 
         expect(resolveFriendLocationInfo(nonInstance)).toEqual({

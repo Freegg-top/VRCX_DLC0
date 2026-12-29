@@ -309,9 +309,10 @@ pub struct FriendBaselinePresence {
     ///
     /// 不是 VRChat 的原始字段，也不进任何前端契约：基线同步时从
     /// `{prefix}_feed_online_offline` 读一次（最近一条仍是 `Online` 才有值），
-    /// 附在这里随基线进入 realtime，用来给内部 `OnlineState` 回填起点。
-    /// `None` 表示起点未知（没有事件 / 最近一条是 Offline / 时间戳解析不了），
-    /// 调用方不得用当前时间硬造。
+    /// 附在这里随基线进入 realtime，用来给内部 `OnlineState` 回填确切起点。
+    /// `None` 表示没有确切记录（没有事件 / 最近一条是 Offline / 时间戳解析不了），
+    /// 基线归约 / 视图会用基线构建时刻作为下界起点并标记
+    /// `online_since_lower_bound = true`。
     #[serde(skip)]
     pub online_since_ms: Option<i64>,
 }

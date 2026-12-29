@@ -27,9 +27,11 @@ pub use query::{
     get_session_location_segments_by_date_range_for_owners,
     get_session_location_segments_for_owners, get_session_player_duration_rows,
     get_session_player_duration_rows_for_owners, get_user_id_from_display_name, get_visit_span_at,
+    screenshot_history_accounts,
 };
 pub(crate) use schema::TABLE_JOIN_LEAVE;
 pub use tables::ensure_game_log_tables;
+pub(crate) use tables::{REVISED_TABLES, TABLE_REVISION};
 pub use types::{
     GameLogEntryDeleteKind, GameLogEventEntry, GameLogExternalEntry, GameLogJoinLeaveEntry,
     GameLogJoinLeaveSnapshot, GameLogLocationEntry, GameLogLocationTimeUpdate,

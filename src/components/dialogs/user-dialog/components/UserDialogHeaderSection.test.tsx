@@ -170,6 +170,7 @@ function createHeaderCommands(): UserHeaderCommands {
         onShowInstanceHistory: noop,
         onToggleBadgeShowcased: noop,
         onToggleBadgeVisibility: noop,
+        onToggleSelfAgeVerification: noop,
         onToggleSelfAvatarCopying: noop,
         onToggleSelfBooping: noop,
         onToggleSelfDiscordConnections: noop,
@@ -504,6 +505,61 @@ describe('UserDialogHeaderSection age verification', () => {
             );
 
             expect(Boolean(screen.queryByText('18+'))).toBe(showsAdultLabel);
+        }
+    );
+
+    function ageVerificationToggle() {
+        const label = screen.queryByText(
+            'dialog.user.info.show_age_verification'
+        );
+        return label?.parentElement
+            ? within(label.parentElement).getByRole('button')
+            : null;
+    }
+
+    it.each([false, undefined])(
+        'hides the own age verification toggle when ageVerified is %s',
+        (ageVerified) => {
+            const headerModel = createHeaderModel();
+            headerModel.profile.ageVerified = ageVerified;
+            headerModel.profile.ageVerificationStatus = '18+';
+
+            render(
+                <UserDialogHeaderSection
+                    headerModel={headerModel}
+                    headerCommands={createHeaderCommands()}
+                />
+            );
+
+            expect(ageVerificationToggle()).toBeNull();
+        }
+    );
+
+    it.each([
+        ['18+', 'true'],
+        ['hidden', 'false']
+    ])(
+        'shows the own age verification toggle for a verified user (%s)',
+        (ageVerificationStatus, pressed) => {
+            const headerModel = createHeaderModel();
+            headerModel.profile.ageVerified = true;
+            headerModel.profile.ageVerificationStatus = ageVerificationStatus;
+            const headerCommands = createHeaderCommands();
+            headerCommands.onToggleSelfAgeVerification = vi.fn();
+
+            render(
+                <UserDialogHeaderSection
+                    headerModel={headerModel}
+                    headerCommands={headerCommands}
+                />
+            );
+
+            const toggle = ageVerificationToggle();
+            expect(toggle?.getAttribute('aria-pressed')).toBe(pressed);
+            fireEvent.click(toggle as HTMLButtonElement);
+            expect(
+                headerCommands.onToggleSelfAgeVerification
+            ).toHaveBeenCalledOnce();
         }
     );
 });
@@ -1333,5 +1389,46 @@ describe('UserDialogHeaderSection secondary account friend', () => {
 
         // 缺签名不显示占位块：签名行（whitespace-pre-wrap 容器）整个不渲染。
         expect(container.querySelector('.whitespace-pre-wrap')).toBeNull();
+    });
+});
+
+describe('UserDialogHeaderSection online duration', () => {
+    it('says "at least" when the online start is only a lower bound', () => {
+        const headerModel = createHeaderModel();
+        headerModel.estimatedOnlineDurationMs = 3_600_000;
+        headerModel.onlineSinceLowerBound = true;
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        expect(
+            screen.getByText('dialog.user.info.estimated_online_for_at_least')
+        ).toBeTruthy();
+        expect(
+            screen.queryByText('dialog.user.info.estimated_online_for')
+        ).toBeNull();
+    });
+
+    it('keeps the plain wording for an exact online start', () => {
+        const headerModel = createHeaderModel();
+        headerModel.estimatedOnlineDurationMs = 3_600_000;
+
+        render(
+            <UserDialogHeaderSection
+                headerModel={headerModel}
+                headerCommands={createHeaderCommands()}
+            />
+        );
+
+        expect(
+            screen.getByText('dialog.user.info.estimated_online_for')
+        ).toBeTruthy();
+        expect(
+            screen.queryByText('dialog.user.info.estimated_online_for_at_least')
+        ).toBeNull();
     });
 });

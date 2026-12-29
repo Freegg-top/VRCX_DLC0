@@ -68,7 +68,7 @@ use vrcx_0_contracts::profile_bio::ProfileBioOutput;
 use vrcx_0_contracts::realtime::{
     SelfProfileBioHistoryRow, UserBioHistoryRow, UserProfileViewRecord,
 };
-use vrcx_0_contracts::social_aggregates::{FriendWorldsOutput, FriendWorldsSort};
+use vrcx_0_contracts::social_aggregates::{FriendWorldsOutput, FriendWorldsSort, ResolvedUserRow};
 use vrcx_0_contracts::vrchat_api::VrchatResponse;
 use vrcx_0_contracts::watched_users::WatchedUser;
 use vrcx_0_contracts::{
@@ -255,7 +255,7 @@ impl LocalDataRuntime {
         self.realtime.query_feed_latest(query)
     }
 
-    pub fn query_feed_search(&self, query: FeedSearchQueryInput) -> Result<Vec<FeedRowOutput>> {
+    pub fn query_feed_search(&self, query: FeedSearchQueryInput) -> Result<FeedReadModelOutput> {
         self.realtime.query_feed_search(query)
     }
 
@@ -924,6 +924,15 @@ impl LocalDataRuntime {
             };
             vrcx_0_application_game::game_log_sessions_query(&adapter, &owners[0], input)
         }
+    }
+
+    pub fn seen_players_search(
+        &self,
+        name_query: String,
+        limit: i64,
+    ) -> Result<Vec<ResolvedUserRow>> {
+        self.store
+            .seen_players_search(&self.current_owner(), name_query, limit)
     }
 
     /// 实例历史；`owner_user_ids` 为 None / 空列表时沿用当前活跃会话。

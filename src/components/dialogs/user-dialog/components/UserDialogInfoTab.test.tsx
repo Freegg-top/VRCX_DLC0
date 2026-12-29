@@ -275,6 +275,81 @@ describe('UserDialogActivitySummaryPanel', () => {
         expect(screen.queryByText('dialog.user.info.offline_for')).toBeNull();
     });
 
+    it('says "at least" and shows the first-seen tooltip for a lower-bound start', async () => {
+        const user = userEvent.setup();
+        render(
+            <UserDialogActivitySummaryPanel
+                friendedAt={undefined}
+                isCurrentUser={false}
+                isOnline
+                lastSeen={undefined}
+                offlineDurationMs={0}
+                onlineDurationMs={3_600_000}
+                onlineSinceMs={Date.parse('2026-08-12T00:00:00Z')}
+                onlineSinceLowerBound
+                profile={{ id: 'usr_test' }}
+                userTimeSpent={0}
+                userJoinCount={0}
+            />
+        );
+
+        expect(
+            screen.getByText('dialog.user.info.online_for_at_least_label')
+        ).toBeTruthy();
+        expect(screen.queryByText('dialog.user.info.online_for')).toBeNull();
+        expect(screen.queryByText('dialog.user.info.offline_for')).toBeNull();
+
+        await user.hover(
+            screen.getByText('dialog.user.info.online_for_at_least_label')
+        );
+        const tooltip = await waitFor(() => {
+            const element = document.querySelector(
+                '[data-slot="tooltip-content"]'
+            );
+            expect(element).not.toBeNull();
+            return element as HTMLElement;
+        });
+        expect(tooltip.textContent).toContain(
+            'dialog.user.info.online_since_lower_bound'
+        );
+    });
+
+    it('keeps the plain label and the date tooltip for an exact start', async () => {
+        const user = userEvent.setup();
+        render(
+            <UserDialogActivitySummaryPanel
+                friendedAt={undefined}
+                isCurrentUser={false}
+                isOnline
+                lastSeen={undefined}
+                offlineDurationMs={0}
+                onlineDurationMs={3_600_000}
+                onlineSinceMs={Date.parse('2026-08-12T00:00:00Z')}
+                profile={{ id: 'usr_test' }}
+                userTimeSpent={0}
+                userJoinCount={0}
+            />
+        );
+
+        expect(screen.getByText('dialog.user.info.online_for')).toBeTruthy();
+        expect(
+            screen.queryByText('dialog.user.info.online_for_at_least_label')
+        ).toBeNull();
+
+        await user.hover(screen.getByText('dialog.user.info.online_for'));
+        const tooltip = await waitFor(() => {
+            const element = document.querySelector(
+                '[data-slot="tooltip-content"]'
+            );
+            expect(element).not.toBeNull();
+            return element as HTMLElement;
+        });
+        expect(tooltip.textContent).not.toContain(
+            'dialog.user.info.online_since_lower_bound'
+        );
+        expect(tooltip.textContent).toContain('2026');
+    });
+
     it('hides the friended date for the current user', async () => {
         render(
             <UserDialogActivitySummaryPanel

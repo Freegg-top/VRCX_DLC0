@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
     markSeen: vi.fn(async (_notification: NotificationRow) => undefined)
 }));
 
+vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('./useNotificationActions', () => ({
     useNotificationActions: () => {
         const actions: Record<string, unknown> = {

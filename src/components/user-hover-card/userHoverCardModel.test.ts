@@ -211,3 +211,38 @@ describe('normalizeInstanceCounts', () => {
         expect(normalizeInstanceCounts(null)).toBeNull();
     });
 });
+
+describe('buildUserHoverCardModel online start lower bound', () => {
+    it('flags a lower-bound start and keeps an exact start unflagged', () => {
+        const lowerBound = buildUserHoverCardModel({
+            seed: {
+                id: 'usr_7',
+                status: 'active',
+                $presence: onlinePresence(
+                    REAL_INSTANCE,
+                    'standalonewindows',
+                    NOW - 30 * 60_000,
+                    true
+                )
+            },
+            profile: null,
+            nowMs: NOW
+        });
+        const exact = buildUserHoverCardModel({
+            seed: {
+                id: 'usr_7',
+                status: 'active',
+                $presence: onlinePresence(
+                    REAL_INSTANCE,
+                    'standalonewindows',
+                    NOW - 30 * 60_000
+                )
+            },
+            profile: null,
+            nowMs: NOW
+        });
+
+        expect(lowerBound.onlineSinceLowerBound).toBe(true);
+        expect(exact.onlineSinceLowerBound).toBe(false);
+    });
+});

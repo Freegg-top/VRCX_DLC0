@@ -48,6 +48,14 @@ pub trait RealtimeStore: Send + Sync {
         kind: FavoriteEntityKind,
     ) -> Result<Vec<LocalFavoriteGroup>>;
     fn lookup_game_log_world_name(&self, world_id: &str) -> Result<String>;
+    fn update_feed_world_name(
+        &self,
+        owner: &OwnerId,
+        user_id: &str,
+        created_at: &str,
+        location: &str,
+        world_name: &str,
+    ) -> Result<()>;
     fn game_log_join_count(
         &self,
         owner: &OwnerId,
@@ -59,8 +67,9 @@ pub trait RealtimeStore: Send + Sync {
     /// 语义与副账号的 `SecondaryRealtimeStore::friend_online_since_ms` 一致：只包含
     /// `{prefix}_feed_online_offline` 里最近一条事件仍是 `Online` 的好友，起点取
     /// 那条事件的 `created_at`。最近一条是 `Offline`（期间下过线）/ 没有事件 /
-    /// 时间戳解析不了的好友不出现在结果里——基线按「起点未知」处理，绝不能拿
-    /// 当前时间或 last_activity 硬造。
+    /// 时间戳解析不了的好友不出现在结果里——基线没有确切记录，归约 / 视图会把
+    /// 基线构建时刻作为下界起点并标记 `online_since_lower_bound = true`（不会拿
+    /// 当前时间或 last_activity 冒充确切起点）。
     fn friend_online_since_ms(&self, owner: &OwnerId) -> Result<HashMap<String, i64>>;
     fn feed_latest(
         &self,

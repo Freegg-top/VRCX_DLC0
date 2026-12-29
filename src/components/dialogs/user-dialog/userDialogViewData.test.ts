@@ -482,3 +482,46 @@ describe('userDialogViewData', () => {
         ]);
     });
 });
+
+describe('userDialogViewData online start lower bound', () => {
+    it('surfaces the lower-bound flag only while the profile is online', () => {
+        const base = {
+            userStats: {},
+            isCurrentUser: false,
+            vrchatConfigConstants: {},
+            currentUserSnapshot: null,
+            nowMs: Date.parse('2026-12-19T18:00:00Z')
+        };
+        const onlineSinceMs = Date.parse('2026-12-19T16:00:00Z');
+        const onlinePresenceView = {
+            kind: 'online',
+            place: { location: {}, travelingTo: null },
+            platform: 'standalonewindows',
+            onlineSinceMs
+        };
+
+        const lowerBound = buildUserDialogProfileSummary({
+            ...base,
+            profile: {
+                id: 'usr_target',
+                $presence: {
+                    ...onlinePresenceView,
+                    onlineSinceLowerBound: true
+                }
+            }
+        });
+        const exact = buildUserDialogProfileSummary({
+            ...base,
+            profile: { id: 'usr_target', $presence: onlinePresenceView }
+        });
+        const offline = buildUserDialogProfileSummary({
+            ...base,
+            profile: { id: 'usr_target', $presence: { kind: 'offline' } }
+        });
+
+        expect(lowerBound.onlineSinceMs).toBe(onlineSinceMs);
+        expect(lowerBound.onlineSinceLowerBound).toBe(true);
+        expect(exact.onlineSinceLowerBound).toBe(false);
+        expect(offline.onlineSinceLowerBound).toBe(false);
+    });
+});

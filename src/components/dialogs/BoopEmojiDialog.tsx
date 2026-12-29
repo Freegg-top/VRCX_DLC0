@@ -33,7 +33,10 @@ import {
     TILE_CHECK_ANCHOR,
     TILE_MOTION_STANDALONE
 } from '@/shared/constants/selectableTile';
-import { vrchatDefaultEmojis } from '@/shared/constants/vrchatDefaultEmojis';
+import {
+    defaultEmojiName,
+    vrchatDefaultEmojis
+} from '@/shared/constants/vrchatDefaultEmojis';
 import { isRecord } from '@/shared/utils/record';
 import { HintTooltip } from '@/ui/hint-tooltip';
 import { Button } from '@/ui/shadcn/button';
@@ -324,9 +327,9 @@ function EmojiChoiceGrid({
                         <EmojiChoice
                             key={`${choice.kind}:${choice.id}`}
                             imageUrl={choice.imageUrl}
-                            label={
-                                choice.name || t('dialog.gallery_icons.emoji')
-                            }
+                            label={emojiChoiceLabel(choice, (key) =>
+                                String(t(key))
+                            )}
                             imageOnly={!choice.name}
                             selected={isSameBoopEmoji(selected, choice)}
                             disabled={disabled}
@@ -344,6 +347,17 @@ function EmojiChoiceGrid({
 }
 
 const tabTriggerClassName = 'min-w-28 flex-none px-3';
+
+/** 默认表情的显示名跟随界面语言；其余来源沿用条目自带的名字。 */
+function emojiChoiceLabel(
+    choice: BoopEmojiChoice,
+    translate: (key: string) => string
+): string {
+    if (choice.kind === 'default') {
+        return defaultEmojiName(choice.id, translate);
+    }
+    return choice.name || translate('dialog.gallery_icons.emoji');
+}
 
 export function BoopEmojiDialog({
     open,

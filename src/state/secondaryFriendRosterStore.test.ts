@@ -127,7 +127,10 @@ describe('secondaryFriendRosterStore', () => {
                 {
                     userId: 'usr_new',
                     record: {},
-                    presence: { rev: 1, view: { kind: 'offline' } }
+                    presence: {
+                        rev: 1,
+                        view: { kind: 'offline', sinceMs: null }
+                    }
                 }
             ],
             1
@@ -160,7 +163,10 @@ describe('secondaryFriendRosterStore', () => {
                 {
                     userId: 'usr_a',
                     record: { id: 'usr_a', displayName: 'Stale' },
-                    presence: { rev: 1, view: { kind: 'offline' } }
+                    presence: {
+                        rev: 1,
+                        view: { kind: 'offline', sinceMs: null }
+                    }
                 }
             ],
             4
@@ -783,7 +789,10 @@ describe('secondaryFriendRosterStore', () => {
                 {
                     userId: 'usr_offline',
                     record: { id: 'usr_offline', displayName: 'Offline' },
-                    presence: { rev: 1, view: { kind: 'offline' } }
+                    presence: {
+                        rev: 1,
+                        view: { kind: 'offline', sinceMs: null }
+                    }
                 },
                 {
                     userId: 'usr_active',
@@ -1119,5 +1128,54 @@ describe('secondaryFriendRosterStore', () => {
                 ?.revision
         ).toBe(revision + 1);
         expect(row('usr_a')?.hydratedOnlineSinceMs).toBe(1_800_000_000_000);
+    });
+});
+
+describe('secondaryFriendRosterStore online start lower bound', () => {
+    beforeEach(() => {
+        useSecondaryFriendRosterStore.getState().resetSecondaryRosters();
+    });
+
+    it('carries the lower-bound flag of a patch online start', () => {
+        useSecondaryFriendRosterStore.getState().applyPatches(
+            'usr_other',
+            [
+                {
+                    userId: 'usr_lower',
+                    record: { id: 'usr_lower', displayName: 'Lower' },
+                    presence: {
+                        rev: 1,
+                        view: onlinePresence(
+                            'wrld_1:1',
+                            'standalonewindows',
+                            1_700_000_000_000,
+                            true
+                        )
+                    }
+                },
+                {
+                    userId: 'usr_exact',
+                    record: { id: 'usr_exact', displayName: 'Exact' },
+                    presence: {
+                        rev: 1,
+                        view: onlinePresence(
+                            'wrld_1:1',
+                            'standalonewindows',
+                            1_700_000_000_000
+                        )
+                    }
+                }
+            ],
+            1
+        );
+
+        expect(row('usr_lower')?.presence?.onlineSinceMs).toBe(
+            1_700_000_000_000
+        );
+        expect(row('usr_lower')?.presence?.onlineSinceLowerBound).toBe(true);
+        // 起点确切时不写这个键（与后端口径一致）。
+        expect(row('usr_exact')?.presence).not.toHaveProperty(
+            'onlineSinceLowerBound'
+        );
     });
 });

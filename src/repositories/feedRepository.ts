@@ -153,10 +153,15 @@ interface FeedLatestQueryOptions {
     ownerUserIds?: readonly string[];
 }
 
+interface FeedSearchQueryOptions extends FeedLatestQueryOptions {
+    search?: string;
+    dateFrom?: string;
+    dateTo?: string;
+}
+
 interface FeedReadyState {
     normalizedUserId: string;
     maxTableSize: number;
-    searchLimit: number;
 }
 
 function normalizeUserId(value: string): string {
@@ -190,10 +195,10 @@ class FeedRepository {
             throw new Error('FeedRepository requires a current user id.');
         }
 
-        const [maxTableSize, searchLimit] = await Promise.all([
-            configRepository.getInt('maxTableSize_v2', 500),
-            configRepository.getInt('searchLimit', 50000)
-        ]);
+        const maxTableSize = await configRepository.getInt(
+            'maxTableSize_v2',
+            500
+        );
 
         if (this.#currentUserId !== normalizedUserId) {
             await userSessionRepository.ensureUserTables(normalizedUserId);
@@ -202,8 +207,7 @@ class FeedRepository {
 
         return {
             normalizedUserId,
-            maxTableSize,
-            searchLimit
+            maxTableSize
         };
     }
 
@@ -222,7 +226,7 @@ class FeedRepository {
         favoritesOnly = false,
         ownerUserIds = []
     }: FeedQueryOptions): Promise<FeedRowsPageOutput> {
-        const { normalizedUserId, maxTableSize, searchLimit } =
+        const { normalizedUserId, maxTableSize } =
             await this.#ensureReady(userId);
         const normalizedFilters = normalizeFilterList(filters);
         const normalizedFavorites = normalizeUserIdList(favoriteUserIds);
@@ -234,30 +238,32 @@ class FeedRepository {
         const normalizedOwnerUserIds = normalizeUserIdList(ownerUserIds);
 
         if (normalizedSearch || dateFrom || dateTo) {
-            // 搜索态没有翻页游标：一页到底（has_more 恒为 false）。
-            const rows = await feedPersistenceRepository.searchFeedDatabase(
-                normalizedSearch,
-                toPersistenceFilters(normalizedFilters),
-                normalizedFavorites,
-                maxEntries ?? searchLimit,
+            // 搜索态走游标分页（上游改动）：一页 = maxEntries ?? maxTableSize，
+            // 只显示当前页，往后翻把上一页返回的 cursor 原样传回。
+            // 合流态（ownerUserIds 非空）带上账号列表，游标是跨账号的全局游标。
+            return feedPersistenceRepository.searchFeedPage({
+                userId: normalizedUserId,
+                search: normalizedSearch,
+                filters: toPersistenceFilters(normalizedFilters),
+                vipList: favoritesOnly ? normalizedFavorites : [],
+                scopedUserIds: normalizedScoped,
+                excludedUserIds: normalizedExcludedFavorites,
+                locationHiddenUserIds: normalizeUserIdList(
+                    locationHiddenUserIds
+                ),
+                maxEntries: maxEntries ?? maxTableSize,
                 dateFrom,
                 dateTo,
-                normalizedUserId,
-                normalizedExcludedFavorites,
-                normalizedScoped,
-                favoritesOnly,
-                normalizeUserIdList(locationHiddenUserIds),
-                normalizedOwnerUserIds
-            );
-            return { rows, cursor: null, hasMore: false };
+                cursor,
+                ownerUserIds: normalizedOwnerUserIds
+            });
         }
 
         return feedPersistenceRepository.lookupFeedDatabase(
             normalizedUserId,
             toPersistenceFilters(normalizedFilters),
             normalizedFavorites,
-            maxEntries ??
-                (normalizedScoped.length > 0 ? searchLimit : maxTableSize),
+            maxEntries ?? maxTableSize,
             cursor,
             normalizedExcludedFavorites,
             normalizedScoped,
@@ -280,6 +286,39 @@ class FeedRepository {
         options: FeedQueryOptions
     ): Promise<FeedRowsPageOutput> {
         return this.#queryFeedPage(options);
+    }
+
+    async queryFeedSearch({
+        search = '',
+        dateFrom = '',
+        dateTo = '',
+        maxRows,
+        ...options
+    }: FeedSearchQueryOptions): Promise<FeedReadModelResult<FeedRowOutput>> {
+        const resolvedMaxRows =
+            maxRows ?? (await configRepository.getInt('searchLimit', 50000));
+        const normalizedSearch = search.trim();
+        if (!normalizedSearch && !dateFrom && !dateTo) {
+            return this.queryFeedLatest({
+                ...options,
+                maxRows: resolvedMaxRows
+            });
+        }
+        const { normalizedUserId } = await this.#ensureReady(options.userId);
+        return feedPersistenceRepository.searchFeedDatabase(
+            normalizedSearch,
+            toPersistenceFilters(normalizeFilterList(options.filters)),
+            normalizeUserIdList(options.favoriteUserIds),
+            resolvedMaxRows,
+            dateFrom,
+            dateTo,
+            normalizedUserId,
+            normalizeUserIdList(options.excludedFavoriteUserIds),
+            normalizeUserIdList(options.scopedUserIds),
+            options.favoritesOnly,
+            normalizeUserIdList(options.locationHiddenUserIds),
+            normalizeUserIdList(options.ownerUserIds)
+        );
     }
 
     async queryFeedLatest({

@@ -15,7 +15,9 @@ use vrcx_0_contracts::profile_bio::ProfileBioOutput;
 use vrcx_0_contracts::realtime::{
     SelfProfileBioHistoryRow, UserBioHistoryRow, UserProfileViewRecord,
 };
-use vrcx_0_contracts::social_aggregates::{FriendWorldsOutput, FriendWorldsSort};
+use vrcx_0_contracts::social_aggregates::{
+    FriendWorldsOutput, FriendWorldsSort, ResolveUserInput, ResolvedUserRow,
+};
 use vrcx_0_contracts::watched_users::WatchedUser;
 use vrcx_0_core::OwnerId;
 
@@ -64,6 +66,24 @@ impl LocalDataStore {
                 &world_id,
             )?,
         )
+    }
+
+    pub fn seen_players_search(
+        &self,
+        owner: &OwnerId,
+        name_query: String,
+        limit: i64,
+    ) -> Result<Vec<ResolvedUserRow>> {
+        Ok(vrcx_0_persistence::social_aggregates::resolve_user_by_name(
+            self.db.as_ref(),
+            ResolveUserInput {
+                owner_user_id: owner.clone(),
+                name_query,
+                limit: Some(limit),
+                exclude_friends: true,
+            },
+        )?
+        .rows)
     }
 
     pub fn world_recent_friend_counts(

@@ -75,10 +75,12 @@ export function GameLogPage({ embedded = false }: { embedded?: boolean } = {}) {
     const navigate = useNavigate();
     const pageRef = useRef<HTMLDivElement | null>(null);
     const gameLogIngestSupported = useRuntimeStore(
-        (state) => state.hostCapabilities.runtimeGameLogIngest.supported
+        (state) =>
+            state.hostCapabilities.runtimeGameLogIngest.state !== 'unsupported'
     );
     const gameLogIngestAvailable = useRuntimeStore(
-        (state) => state.hostCapabilities.runtimeGameLogIngest.available
+        (state) =>
+            state.hostCapabilities.runtimeGameLogIngest.state === 'available'
     );
     const {
         annotations,
@@ -257,6 +259,7 @@ export function GameLogPage({ embedded = false }: { embedded?: boolean } = {}) {
                         )
                     ) : hasRows ? (
                         <GameLogTableShell
+                            hasMore={rowsState.hasMore}
                             table={table}
                             rows={rowsState.rows}
                             pageCount={pageCount}

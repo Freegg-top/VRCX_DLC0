@@ -314,13 +314,13 @@ export function accountEntryPresenceView(
     ownerExplicitlyOffline = false
 ): PresenceView {
     if (ownerExplicitlyOffline) {
-        return { kind: 'offline' };
+        return { kind: 'offline', sinceMs: null };
     }
     const state = String(entry.state ?? '')
         .trim()
         .toLowerCase();
     if (state === 'offline') {
-        return { kind: 'offline' };
+        return { kind: 'offline', sinceMs: null };
     }
     if (state === 'online' || state === 'active') {
         const location = String(entry.location ?? '').trim();
@@ -335,7 +335,9 @@ export function accountEntryPresenceView(
         }
         return { kind: 'active', platform: '' };
     }
-    return ownerOnline ? { kind: 'active', platform: '' } : { kind: 'offline' };
+    return ownerOnline
+        ? { kind: 'active', platform: '' }
+        : { kind: 'offline', sinceMs: null };
 }
 
 function readText(value: unknown): string {

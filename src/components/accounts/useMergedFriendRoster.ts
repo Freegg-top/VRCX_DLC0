@@ -120,32 +120,38 @@ function normalizeId(value: unknown): string {
  * - 没有在场数据（落库快照行 / 实时补丁还没到）→ 按 owner 是否在线归「活跃中 / 离线」
  *   （owner 的实时通道在线说明这份名册正在被刷新，只是这一行还没收到 presence）。
  *
- * 在线起点（`onlineSinceMs`）取「补丁 `presence.onlineSinceMs` 优先、水合
- * `row.hydratedOnlineSinceMs` 兜底」，合流行再并上各账号聚合出来的最新起点
- * （`aggregateOnlineSinceMs`）。三处都取不到就是**未知** —— 保持 `null`，
- * 绝不填 0：侧栏「最后活跃」据此回退到最后活跃时间。
+ * 在线起点取「补丁 `presence.onlineSinceMs` 优先、水合 `row.hydratedOnlineSinceMs`
+ * 兜底」，再并上跨账号聚合出来的起点（`fallbackStart`）。三处都取不到就是**未知**
+ * —— 保持 `null`，绝不填 0：侧栏「最后活跃」据此回退到最后活跃时间。
+ *
+ * 起点是**下界**（「只知道现在在线」）时带上 `onlineSinceLowerBound: true`，
+ * 确切起点不带这个键（与后端口径一致）。
  */
 function presenceViewOf(
     row: SecondaryFriendRow,
     ownerOnline: boolean,
-    aggregateOnlineSinceMs: number | null = null,
+    fallbackStart: OnlineStart | null = null,
     ownerExplicitlyOffline = false
 ): PresenceView {
     if (ownerExplicitlyOffline) {
-        return { kind: 'offline' };
+        return { kind: 'offline', sinceMs: null };
     }
     const presence = row.presence;
     if (!presence) {
         return ownerOnline
             ? { kind: 'active', platform: '' }
-            : { kind: 'offline' };
+            : { kind: 'offline', sinceMs: null };
     }
     if (presence.kind === 'offline') {
-        return { kind: 'offline' };
+        return { kind: 'offline', sinceMs: null };
     }
     if (presence.kind === 'active') {
         return { kind: 'active', platform: '' };
     }
+    const start = pickOnlineStart([
+        ...ownOnlineStartsOf(row),
+        ...(fallbackStart ? [fallbackStart] : [])
+    ]);
     return {
         kind: 'online',
         place: {
@@ -153,11 +159,8 @@ function presenceViewOf(
             travelingTo: null
         },
         platform: '',
-        onlineSinceMs: latestOnlineSinceMs(
-            presence.onlineSinceMs,
-            row.hydratedOnlineSinceMs,
-            aggregateOnlineSinceMs
-        )
+        onlineSinceMs: start?.sinceMs ?? null,
+        ...(start?.lowerBound ? { onlineSinceLowerBound: true } : {})
     };
 }
 
@@ -168,18 +171,68 @@ function readOnlineSinceMs(value: unknown): number | null {
         : null;
 }
 
-/** 候选起点里最新的那个（最晚开始在线 = 最近活跃）；全未知返回 null。 */
-function latestOnlineSinceMs(
-    ...candidates: readonly (number | null | undefined)[]
-): number | null {
-    let latest: number | null = null;
+/** 一条在线起点候选：值 + 是否只是下界（「只知道现在在线」）。 */
+type OnlineStart = { sinceMs: number; lowerBound: boolean };
+
+/** 起点候选：未知（非有限正数）时返回 null。 */
+function onlineStartOf(
+    value: unknown,
+    lowerBound: boolean
+): OnlineStart | null {
+    const sinceMs = readOnlineSinceMs(value);
+    return sinceMs === null ? null : { sinceMs, lowerBound };
+}
+
+/**
+ * 候选里挑一个起点：**确切起点优先于下界起点**；同一类里取最新的那个
+ * （最晚开始在线 = 最近活跃）。空候选返回 null（起点未知）。
+ */
+function pickOnlineStart(
+    candidates: readonly OnlineStart[]
+): OnlineStart | null {
+    let best: OnlineStart | null = null;
     for (const candidate of candidates) {
-        const value = readOnlineSinceMs(candidate);
-        if (value !== null && (latest === null || value > latest)) {
-            latest = value;
+        if (!best) {
+            best = candidate;
+            continue;
+        }
+        if (candidate.lowerBound !== best.lowerBound) {
+            if (!candidate.lowerBound) {
+                best = candidate;
+            }
+            continue;
+        }
+        if (candidate.sinceMs > best.sinceMs) {
+            best = candidate;
         }
     }
-    return latest;
+    return best;
+}
+
+/**
+ * 副账号行**自己**的在线起点候选（只在在线档才给）。
+ *
+ * 补丁 `presence.onlineSinceMs`（带它自己的下界标记）与水合
+ * `row.hydratedOnlineSinceMs`（库里最近一条 Online 事件 = 确切起点）并列。
+ */
+function ownOnlineStartsOf(row: SecondaryFriendRow): OnlineStart[] {
+    const presence = row.presence;
+    if (presence?.kind !== 'online') {
+        return [];
+    }
+    const starts: OnlineStart[] = [];
+    const patchStart = onlineStartOf(
+        presence.onlineSinceMs,
+        presence.onlineSinceLowerBound === true
+    );
+    if (patchStart) {
+        starts.push(patchStart);
+    }
+    const hydratedStart = onlineStartOf(row.hydratedOnlineSinceMs, false);
+    if (hydratedStart) {
+        starts.push(hydratedStart);
+    }
+    return starts;
 }
 
 /** 活动时间值（侧栏排序认字符串 / 数字两种写法）。 */
@@ -233,11 +286,14 @@ function latestActivityValue(
 /**
  * 合成行的排序数据（只喂排序，不改行的在场档位 / 显示字段）。
  *
- * `undefined` = 缺失（不写键）；`onlineSinceMs: null` = 起点未知。
+ * `undefined` = 缺失（不写键）；`onlineStart: null` = 起点未知。
  */
 type MergedRowActivity = {
-    /** 各账号在线起点里最新的那个（最晚开始在线 = 最近活跃）；全未知为 null。 */
-    onlineSinceMs: number | null;
+    /**
+     * 各账号在线起点里挑出来的那个：**确切起点优先于下界起点**，同一类里取最新的
+     * （最晚开始在线 = 最近活跃）；全未知为 null。
+     */
+    onlineStart: OnlineStart | null;
     /** 各账号「最后活跃」里最新的那个；全缺失为 undefined。 */
     lastActivity?: ActivityValue;
     /** 各账号 `last_login` 里最新的那个；全缺失为 undefined。 */
@@ -252,7 +308,7 @@ type MergedRowActivity = {
  */
 function ownActivityOf(
     row: SecondaryFriendRow
-): Omit<MergedRowActivity, 'onlineSinceMs'> {
+): Omit<MergedRowActivity, 'onlineStart'> {
     const lastActivity = readActivityValue(row.lastActivity);
     const lastLogin = readActivityValue(row.lastLogin);
     const lastSeenAt = readActivityValue(row.lastSeenAt);
@@ -262,24 +318,50 @@ function ownActivityOf(
     };
 }
 
-/** 活跃账号富行的在线起点（online / pendingOffline 才带）。 */
-function activeRowOnlineSinceMs(row: FriendRecord): number | null {
+/** 活跃账号富行的在线起点（online / pendingOffline 才带），连同它的下界标记。 */
+function activeRowOnlineStart(row: FriendRecord): OnlineStart | null {
     const presence = row.$presence;
     return presence?.kind === 'online' || presence?.kind === 'pendingOffline'
-        ? readOnlineSinceMs(presence.onlineSinceMs)
+        ? onlineStartOf(
+              presence.onlineSinceMs,
+              presence.onlineSinceLowerBound === true
+          )
         : null;
+}
+
+/**
+ * 活跃账号行借用别人的在线起点：只换一份 `$presence`（**不改原行**，活跃名册
+ * store 里的引用保持不变），起点连同它的下界标记一起写进去。
+ */
+function withBorrowedOnlineStart(
+    row: FriendRecord,
+    start: OnlineStart
+): FriendRecord {
+    const presence = row.$presence;
+    if (presence?.kind !== 'online' && presence?.kind !== 'pendingOffline') {
+        return row;
+    }
+    return {
+        ...row,
+        $presence: {
+            ...presence,
+            onlineSinceMs: start.sinceMs,
+            onlineSinceLowerBound: start.lowerBound
+        }
+    };
 }
 
 /**
  * 合流行跨账号聚合：同一好友在多个账号下都出现时，排序数据取各账号里最新的那个。
  *
- * - 在线起点取 max（最晚开始在线 = 最近活跃）；只认**在线档**的行，
- *   离线 / 活跃中行不带起点（拿旧会话的起点当本次起点会把在线时长算错）。
- *   被显式「设为离线」的账号行一律按离线算（见 {@link presenceViewOf}），同样不带起点。
+ * - 在线起点：**确切起点优先于下界起点**，同一类里取 max（最晚开始在线 = 最近活跃）；
+ *   只认**在线档**的行，离线 / 活跃中行不带起点（拿旧会话的起点当本次起点会把在线
+ *   时长算错）。被显式「设为离线」的账号行一律按离线算（见 {@link presenceViewOf}），
+ *   同样不带起点。
  * - `last_activity` / `last_login` 取 max；一个账号都没有就保持缺失。
  *
  * 在场档位 / 显示行仍由 `rowRank` 决胜（在线状态是全局事实、取最新观察），
- * 这里只补排序键。
+ * 这里只补排序键，并给「选中行自己没有起点」的显示行当借用来源。
  */
 function aggregateRowActivity(
     friendId: string,
@@ -288,10 +370,9 @@ function aggregateRowActivity(
     activeOwnerExplicitlyOffline: boolean,
     friendsById: FriendRosterById,
     secondaryRosters: Record<string, SecondaryRosterSlice>,
-    isOwnerOnline: (ownerUserId: string) => boolean,
     isOwnerExplicitlyOffline: (ownerUserId: string) => boolean
 ): MergedRowActivity {
-    const onlineStarts: number[] = [];
+    const onlineStarts: OnlineStart[] = [];
     const lastActivityValues: ActivityValue[] = [];
     const lastLoginValues: ActivityValue[] = [];
 
@@ -301,11 +382,11 @@ function aggregateRowActivity(
             if (!row) {
                 continue;
             }
-            const since = activeOwnerExplicitlyOffline
+            const start = activeOwnerExplicitlyOffline
                 ? null
-                : activeRowOnlineSinceMs(row);
-            if (since !== null) {
-                onlineStarts.push(since);
+                : activeRowOnlineStart(row);
+            if (start) {
+                onlineStarts.push(start);
             }
             const lastActivity = readActivityValue(row.last_activity);
             const lastLogin = readActivityValue(row.last_login);
@@ -321,14 +402,8 @@ function aggregateRowActivity(
         if (!row) {
             continue;
         }
-        const view = presenceViewOf(
-            row,
-            isOwnerOnline(ownerUserId),
-            null,
-            isOwnerExplicitlyOffline(ownerUserId)
-        );
-        if (view.kind === 'online' && view.onlineSinceMs !== null) {
-            onlineStarts.push(view.onlineSinceMs);
+        if (!isOwnerExplicitlyOffline(ownerUserId)) {
+            onlineStarts.push(...ownOnlineStartsOf(row));
         }
         const own = ownActivityOf(row);
         if (own.lastActivity !== undefined) {
@@ -340,7 +415,7 @@ function aggregateRowActivity(
     }
 
     return {
-        onlineSinceMs: onlineStarts.length ? Math.max(...onlineStarts) : null,
+        onlineStart: pickOnlineStart(onlineStarts),
         lastActivity: latestActivityValue(lastActivityValues),
         lastLogin: latestActivityValue(lastLoginValues)
     };
@@ -437,6 +512,8 @@ function readSecondaryFriendNumber(row: SecondaryFriendRow): number {
  *
  * 排序用的活动时间（`last_activity` / `last_login`）与在线起点：
  * - 传入 `aggregate`（合流行）时用跨账号聚合值，否则用这一行自己的；
+ * - 在线起点按「确切优先于下界、同类取最新」挑；这一行自己没有起点时，聚合值
+ *   就是「退而借用其它在线账号行的起点」（连同它的下界标记）；
  * - 都没有就**不写这个键**（保持缺失，不写空串）—— 侧栏「都未知 → 按显示名
  *   兜底」的既有行为原样保留。
  *
@@ -476,7 +553,7 @@ function createSecondaryFriendRow(
         $presence: presenceViewOf(
             row,
             ownerOnline,
-            aggregate?.onlineSinceMs ?? null,
+            aggregate?.onlineStart ?? null,
             ownerExplicitlyOffline
         ),
         $trustLevel: trustLevel,
@@ -554,7 +631,7 @@ function buildOfflineActiveRoster({
         // 不改原行（活跃名册 store 里的引用）：只换一份 $presence。
         offlineFriendsById[friendId] = {
             ...row,
-            $presence: { kind: 'offline' }
+            $presence: { kind: 'offline', sinceMs: null }
         };
     }
     return {
@@ -579,6 +656,9 @@ const NO_EXPLICITLY_OFFLINE_OWNER = () => false;
  * - 同一好友被多账号共有时只出一行：**按 presence 档位决胜**（online / active
  *   压过 offline），同档位内活跃账号优先、其余按账号顺序；显示行取胜出 owner 的
  *   那一行（含它的 presence）。
+ * - 在线起点：选中行自己有起点就用它自己的（活跃账号行原样透传）；**选中行没有
+ *   起点时退而借用其它在线账号行的起点**（连同它的下界标记），确切起点优先于下界
+ *   起点，都没有才是未知（null）。
  * - 行按真实 presence 分桶；没有在场数据的行按 owner 是否在线归「活跃中 / 离线」。
  * - **被显式「设为离线」的账号，它名下的行一律离线**（不论行上留着什么旧
  *   presence）：通道停了，旧值不能再当现状显示；行本身保留，只是显示为离线。
@@ -705,6 +785,38 @@ export function buildMergedFriendRoster({
     const mergedFriendsById: FriendRosterById = {};
     const secondaryRows: FriendRecord[] = [];
     const activeKept = new Set<string>();
+
+    /**
+     * 活跃账号显示行「自己没起点」时可借用的起点（来自其它在线账号的行）。
+     *
+     * 只在选中行是在线档（online / pendingOffline）且它自己的 `onlineSinceMs`
+     * 未知时才去聚合；其余情况返回 null（调用方原引用透传）。跨账号挑起点时
+     * **确切起点优先于下界起点**，同一类里取最新的那个。
+     */
+    const borrowOnlineStartFor = (
+        friendId: string,
+        owners: readonly string[]
+    ): OnlineStart | null => {
+        const presence = friendsById[friendId]?.$presence;
+        if (
+            activeOwnerExplicitlyOffline ||
+            (presence?.kind !== 'online' &&
+                presence?.kind !== 'pendingOffline') ||
+            readOnlineSinceMs(presence.onlineSinceMs) !== null
+        ) {
+            return null;
+        }
+        return aggregateRowActivity(
+            friendId,
+            owners,
+            activeUserId,
+            activeOwnerExplicitlyOffline,
+            friendsById,
+            secondaryRosters,
+            isOwnerExplicitlyOffline
+        ).onlineStart;
+    };
+
     for (const [friendId, owners] of ownersByFriend) {
         let displayOwner: string | null = null;
         let bestRank = Number.POSITIVE_INFINITY;
@@ -722,12 +834,20 @@ export function buildMergedFriendRoster({
         if (displayOwner === activeUserId && friendsById[friendId]) {
             // 活跃账号未被显式关掉：原引用透传（不克隆、不改写）。被显式「设为
             // 离线」：降级成离线行。
-            mergedFriendsById[friendId] = activeOwnerExplicitlyOffline
-                ? {
-                      ...friendsById[friendId],
-                      $presence: { kind: 'offline' }
-                  }
-                : friendsById[friendId];
+            const activeRow = friendsById[friendId];
+            if (activeOwnerExplicitlyOffline) {
+                mergedFriendsById[friendId] = {
+                    ...activeRow,
+                    $presence: { kind: 'offline', sinceMs: null }
+                };
+            } else {
+                // 选中行自己没有起点时退而借用其它在线账号行的起点（连同它的下界
+                // 标记）；都没有就原引用透传（行为与今天完全一致）。
+                const borrowedStart = borrowOnlineStartFor(friendId, owners);
+                mergedFriendsById[friendId] = borrowedStart
+                    ? withBorrowedOnlineStart(activeRow, borrowedStart)
+                    : activeRow;
+            }
             activeKept.add(friendId);
             continue;
         }
@@ -746,7 +866,6 @@ export function buildMergedFriendRoster({
                 activeOwnerExplicitlyOffline,
                 friendsById,
                 secondaryRosters,
-                isOwnerOnline,
                 isOwnerExplicitlyOffline
             ),
             isOwnerExplicitlyOffline(displayOwner)

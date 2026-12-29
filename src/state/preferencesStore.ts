@@ -369,7 +369,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
     hideUserMemos: false,
     friendLogNotificationDot: true,
     hideUnfriends: false,
-    profileBioScanEnabled: false,
+    profileBioScanEnabled: true,
     mutualSyncIntervalMinutes: MUTUAL_SYNC_INTERVAL_MINUTES_DEFAULT,
     showMutualFriendsBadge: true,
     randomUserColours: false,

@@ -17,8 +17,7 @@ const configMocks = vi.hoisted(() => ({
 const commandMocks = vi.hoisted(() => ({
     appGetLegacyVrcxMigrationStatus: vi.fn<
         () => Promise<{
-            detected: boolean;
-            available: boolean;
+            state: 'notFound' | 'available' | 'blocked';
             dbPath?: string | null;
         }>
     >(),
@@ -256,8 +255,7 @@ describe('OnboardingDialog legacy import step', () => {
 
     async function openWithLegacyData() {
         commandMocks.appGetLegacyVrcxMigrationStatus.mockResolvedValue({
-            detected: true,
-            available: true,
+            state: 'available',
             dbPath: 'C:\\Users\\me\\AppData\\Roaming\\VRCX\\VRCX.sqlite3'
         });
         render(<OnboardingDialog />);
@@ -355,8 +353,7 @@ describe('OnboardingDialog legacy import step', () => {
 
     it('keeps the plain guide when legacy data is detected but not importable', async () => {
         commandMocks.appGetLegacyVrcxMigrationStatus.mockResolvedValue({
-            detected: true,
-            available: false
+            state: 'blocked'
         });
         render(<OnboardingDialog />);
         await settle();

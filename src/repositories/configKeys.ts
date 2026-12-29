@@ -51,6 +51,7 @@ export const ConfigKeys = defineConfigKeys({
     // 排序链默认值 = 老版 appearance.js:80-83 的默认链。新装用户与「没有任何
     // 排序配置」时用它；已落库的新键不受影响，老链的继承见
     // services/sidebarSortMethodService.ts。
+    // （上游把默认链改成了 Private to Bottom / by Status / Alphabetically，这里保持我们的老版口径。）
     sidebarSortMethod1: { type: 'string', default: 'Sort Private to Bottom' },
     sidebarSortMethod2: {
         type: 'string',
@@ -302,7 +303,7 @@ export const ConfigKeys = defineConfigKeys({
     hidePrivateFromFeed: { type: 'bool', default: false },
     friendLogNotificationDot: { type: 'bool', default: true },
     hideUnfriends: { type: 'bool', default: false },
-    profileBioScanEnabled: { type: 'bool', default: false },
+    profileBioScanEnabled: { type: 'bool', default: true },
     // 共同好友变化检测的轮询间隔（分钟）：0 = 关闭检测，>0 = 每 N 分钟跑一轮。
     // 键名字面等于后端读取的 mutualSyncIntervalMinutes，落库后为 config:vrcx_mutualsyncintervalminutes。
     mutualSyncIntervalMinutes: { type: 'int', default: 5 },
