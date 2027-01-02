@@ -37,7 +37,7 @@ vrcx-0-application-core = { path = "../application-core", features = ["test-util
 vrcx-0-host-desktop = { path = "../host-desktop" }
 
 [target.'cfg(windows)'.dev-dependencies]
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_UI_HiDpi",
     "Win32_UI_WindowsAndMessaging"
