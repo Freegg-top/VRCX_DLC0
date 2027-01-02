@@ -243,7 +243,11 @@ export function InviteMessageList({
                                     type="button"
                                     variant="ghost"
                                     size="icon-xs"
-                                    className="shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100"
+                                    className={cn(
+                                        'shrink-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100',
+                                        // 在「选一条再发送」的窗口里始终露出来，让人知道这里就能改。
+                                        onSelect ? 'opacity-60' : 'opacity-0'
+                                    )}
                                     disabled={disabled}
                                     onClick={() => beginEdit(row)}
                                 >

@@ -117,7 +117,9 @@ export function UserDialogContentDialogs({
                     inviteMessageDialog.targetLabel ||
                     t('dialog.user.label.this_user')
                 }
-                allowEdit={false}
+                // 老版 VRCX 的做法：选消息时可以直接改这条消息的内容（改的是对应槽位里保存的消息），
+                // 不用再去「工具 → 编辑邀请消息」里改。
+                allowEdit
                 allowImageUpload={Boolean(inviteMessageDialog.allowImageUpload)}
                 onUse={inviteMessageDialog.onUse}
             />

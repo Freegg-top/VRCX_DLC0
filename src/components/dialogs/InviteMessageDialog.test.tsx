@@ -119,4 +119,72 @@ describe('InviteMessageDialog', () => {
             })
         ).toBeTruthy();
     });
+
+    it.each([
+        [
+            'message',
+            'dialog.invite_message.header',
+            'dialog.edit_send_invite_message.send'
+        ],
+        [
+            'request',
+            'dialog.invite_request_message.header',
+            'dialog.user.actions.request_invite'
+        ]
+    ] as const)(
+        'lets the message be edited right before sending (%s)',
+        async (messageType, titleKey, actionKey) => {
+            mocks.editInviteMessage.mockResolvedValue([
+                { slot: 1, message: 'edited before sending' }
+            ]);
+            const onUse = vi.fn().mockResolvedValue(true);
+            render(
+                <InviteMessageDialog
+                    open
+                    currentUserId="usr_self"
+                    messageType={messageType}
+                    targetLabel="usr_friend"
+                    allowEdit
+                    onUse={onUse}
+                />
+            );
+            const user = userEvent.setup();
+
+            expect(screen.getByText(titleKey)).toBeTruthy();
+            const edit = (
+                await screen.findAllByRole('button', {
+                    name: 'dialog.invite_message.dynamic.edit_slot_value'
+                })
+            )[1];
+            // 选中再发送的窗口里，编辑按钮不靠悬停也能看到。
+            expect(edit.className).not.toMatch(/(^|\s)opacity-0(\s|$)/);
+            await user.click(edit);
+            const textarea = screen.getByRole('textbox');
+            await user.clear(textarea);
+            await user.type(textarea, 'edited before sending');
+            // 保存后列表会重新读取：这时服务器返回的已经是改过的内容。
+            mocks.getInviteMessages.mockResolvedValue([
+                { slot: 1, message: 'edited before sending' }
+            ]);
+            await user.click(
+                screen.getByRole('button', {
+                    name: 'dialog.edit_invite_message.save'
+                })
+            );
+            await screen.findByText('edited before sending');
+
+            await user.click(
+                await screen.findByRole('button', {
+                    name: new RegExp(`${actionKey}.*slot_value`)
+                })
+            );
+            expect(onUse).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    messageType,
+                    message: 'edited before sending',
+                    row: expect.objectContaining({ slot: 1 })
+                })
+            );
+        }
+    );
 });
