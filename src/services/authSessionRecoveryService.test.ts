@@ -164,6 +164,30 @@ describe('authSessionRecoveryService public guardrails', () => {
         expect(recoveryMocks.endSession).toHaveBeenCalledTimes(1);
     });
 
+    it('does not invalidate a demo account session on auth failures', () => {
+        useSessionStore.getState().setSessionState({
+            sessionPhase: 'ready',
+            isLoggedIn: true
+        });
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_demo_0001'
+        });
+
+        const result = handleRuntimeAuthFailure(
+            failure({ ownerUserId: 'usr_demo_0001' })
+        );
+
+        expect(result).toBeUndefined();
+        expect(recoveryMocks.endSession).not.toHaveBeenCalled();
+        expect(useSessionStore.getState()).toMatchObject({
+            isLoggedIn: true,
+            sessionPhase: 'ready'
+        });
+        expect(useRuntimeStore.getState().auth.currentUserId).toBe(
+            'usr_demo_0001'
+        );
+    });
+
     it('ignores a typed REST 403 that is not a realtime invalidation', () => {
         useSessionStore.getState().setSessionState({
             sessionPhase: 'ready',

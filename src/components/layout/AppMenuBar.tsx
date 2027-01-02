@@ -6,8 +6,8 @@ import { AboutVrcxDialog } from '@/components/about/AboutDialog';
 import { OpenSourceNoticeDialog } from '@/components/hosts/system-dialogs/OpenSourceNoticeDialog';
 import { cn } from '@/lib/utils';
 import { commands } from '@/platform/tauri/bindings';
-import { logoutFromReactShell } from '@/services/authExecutionService';
 import { startBackgroundModeForCurrentSession } from '@/services/backgroundModeService';
+import { logoutOrExitDemo } from '@/services/demoAccountService';
 import { openExternalLink } from '@/services/entityMediaService';
 import {
     exitApplication,
@@ -71,7 +71,7 @@ export function AppMenuBar({ showHelp = true }: { showHelp?: boolean }) {
 
     async function runLogout() {
         try {
-            await logoutFromReactShell();
+            await logoutOrExitDemo();
         } catch (error) {
             toast.add({
                 type: 'error',

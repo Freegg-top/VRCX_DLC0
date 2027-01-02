@@ -6,6 +6,7 @@
 import { create, useStore } from 'zustand';
 
 export type NeteaseRoute =
+    | { kind: 'myPlaylists' } // 我的歌单（创建 / 收藏）—— 打开页面时的默认入口
     | { kind: 'discover' } // 发现音乐
     | { kind: 'fm' } // 私人FM（需要登录）
     | { kind: 'daily' } // 每日推荐（需要登录）
@@ -19,6 +20,7 @@ export type NeteaseRoute =
 
 /** 左侧栏里有固定入口的页面；详情页没有对应入口，所以不会改变侧栏选中项。 */
 export type NeteaseNavKind =
+    | 'myPlaylists'
     | 'discover'
     | 'fm'
     | 'daily'
@@ -33,6 +35,7 @@ export type NeteaseNavEntry = {
 };
 
 const NAV_KINDS: readonly NeteaseNavKind[] = [
+    'myPlaylists',
     'discover',
     'fm',
     'daily',
@@ -105,7 +108,8 @@ function createEntry(route: NeteaseRoute): NeteaseNavEntry {
 }
 
 function initialEntries(): NeteaseNavEntry[] {
-    return [createEntry({ kind: 'discover' })];
+    // 这个功能定位是「登录自己的网易云账号，快速找到自己的歌单」：默认落在「我的歌单」。
+    return [createEntry({ kind: 'myPlaylists' })];
 }
 
 /** 丢掉已经不在历史栈里的记录的滚动位置，免得越攒越多。 */
@@ -212,7 +216,7 @@ export function useNeteaseNav() {
     };
 }
 
-/** 回到初始状态（发现音乐、只有一条历史）。测试与页面重新挂载时用。 */
+/** 回到初始状态（我的歌单、只有一条历史）。测试与页面重新挂载时用。 */
 export function resetNeteaseNav() {
     useNeteaseNavStore.getState().reset();
 }

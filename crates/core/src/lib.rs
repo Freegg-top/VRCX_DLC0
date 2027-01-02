@@ -2,6 +2,7 @@ pub mod activity_buckets;
 pub mod activity_heatmap;
 pub mod activity_sessions;
 pub mod avatar;
+pub mod demo_account;
 pub mod derived_keys;
 pub mod favorite_kind;
 pub mod friend_log;
@@ -36,6 +37,7 @@ pub mod vrchat_log_reader;
 pub mod vrchat_registry_policy;
 
 pub use avatar::PerformanceRating;
+pub use demo_account::is_demo_account;
 pub use favorite_kind::{FavoriteChangeScope, FavoriteEntityKind, FavoriteGroupVisibility};
 pub use group::{
     GroupJoinRequestAction, GroupJoinState, GroupMemberStatus, GroupPrivacy, GroupUserVisibility,

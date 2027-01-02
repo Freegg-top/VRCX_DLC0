@@ -314,6 +314,7 @@ mod tests {
             vrcx_0_contracts::RealtimeConnectionOptions {
                 origin: "wss://pipeline.vrchat.cloud".into(),
                 proxy_url: None,
+                disabled: false,
             }
         }
 

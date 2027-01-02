@@ -7,9 +7,9 @@ import { useTranslation } from 'react-i18next';
 import { StatusDot } from '@/components/layout/status-bar/StatusBarParts';
 import { userFacingErrorMessage } from '@/lib/errorDisplay';
 import type { PrivacyLockOutcome } from '@/platform/tauri/bindings';
-import { logoutWithoutConfirmation } from '@/services/authExecutionService';
 import { getCachedAuthSnapshot } from '@/services/authSnapshotService';
 import { startBackgroundModeForCurrentSession } from '@/services/backgroundModeService';
+import { logoutWithoutConfirmationOrExitDemo } from '@/services/demoAccountService';
 import { userImage } from '@/services/entityMediaService';
 import {
     clearPrivacyLockPassword,
@@ -144,7 +144,10 @@ function LockedPanel() {
                     size="sm"
                     disabled={pendingAction !== null}
                     onClick={() =>
-                        void runAction('logout', logoutWithoutConfirmation)
+                        void runAction(
+                            'logout',
+                            logoutWithoutConfirmationOrExitDemo
+                        )
                     }
                 >
                     {pendingAction === 'logout' ? (

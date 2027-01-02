@@ -3878,6 +3878,23 @@ export const commands = {
             { expectedSha256 },
             options
         ),
+    /**
+     *  进入示例账号会话：注册占位账号 + 准备本地虚构数据 + 切换认证作用域。
+     *  不登录 VRChat，也不发起任何网络请求。
+     */
+    appDemoAccountEnter: (options?: InvokeOptions) =>
+        __TAURI_INVOKE<LoginSessionState>(
+            'app__demo_account_enter',
+            undefined,
+            options
+        ),
+    /**  退出示例账号会话，回到没有会话的状态（保留账号列表与真实账号数据）。 */
+    appDemoAccountExit: (options?: InvokeOptions) =>
+        __TAURI_INVOKE<SavedAuthSnapshot>(
+            'app__demo_account_exit',
+            undefined,
+            options
+        ),
     appDatabaseUpgradePreflight: (options?: InvokeOptions) =>
         __TAURI_INVOKE<DatabaseUpgradePreflight>(
             'app__database_upgrade_preflight',
@@ -7608,7 +7625,7 @@ export type AppUpdateReleaseSnapshot = {
 };
 
 /**
- *  更新来源：服务器镜像（`s3.freegg.top`）或 GitHub。
+ *  更新来源：服务器镜像（`dl.bgsxbz.com`）或 GitHub。
  *
  *  配置项 `updateSource` 用它来决定下载用哪份清单；状态快照里的 `source` 用它表示
  *  这次实际生效的源。

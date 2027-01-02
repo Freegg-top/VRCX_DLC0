@@ -1118,8 +1118,8 @@
         "moderation": "Модерация",
         "notification": "Уведомления",
         "media_library": "Менеджер загрузок",
-        "mini_bili": "Bilibili",
-        "netease_music": "NetEase Cloud Music",
+        "mini_bili": "Bilibili Favorites",
+        "netease_music": "NetEase Playlists",
         "friend_list": "Список друзей",
         "charts": "Диаграммы",
         "tools": "Инструменты",
@@ -1127,7 +1127,8 @@
         "expand_menu": "Развернуть меню",
         "collapse_menu": "Свернуть меню",
         "toggle_theme": "Тема закладки",
-        "channel": "Канал"
+        "channel": "Канал",
+        "my_collections": "My Collections"
     },
     "nav_menu": {
         "changelog": "Изменить журнал",
@@ -1746,7 +1747,8 @@
             "generate_queue_too_many": "В текущем списке воспроизведения больше 300 треков. Сократите его перед созданием ссылки.",
             "generate_list_limit": "На этом аккаунте сайта достигнут лимит в 20 собственных плейлистов. Удалите на сайте ненужные и попробуйте снова (после удаления плейлиста его старые ссылки перестают работать).",
             "generate_queue_empty": "В текущем списке воспроизведения нет треков, которые можно сгенерировать",
-            "generate_cleanup_failed": "На вашем аккаунте сайта создан собственный плейлист. Удалите его на сайте, если он не нужен."
+            "generate_cleanup_failed": "На вашем аккаунте сайта создан собственный плейлист. Удалите его на сайте, если он не нужен.",
+            "nav_my_playlists": "My Playlists"
         },
         "login": {
             "savedAccounts": "Сохраненные аккаунты",
@@ -2067,8 +2069,8 @@
             "summary_longest_remaining": "Дольше всего: {time}"
         },
         "mini_bili": {
-            "title": "Bilibili",
-            "description": "Войдите в свой аккаунт Bilibili прямо в приложении, чтобы смотреть рекомендации, искать видео, просматривать историю и избранное и разбирать видео одним нажатием.",
+            "title": "Bilibili Favorites",
+            "description": "Sign in to your Bilibili account to quickly open your favorite videos, with search and watch history when needed.",
             "tab_recommend": "Рекомендации",
             "tab_ranking": "Рейтинг",
             "tab_search": "Поиск",
@@ -2235,8 +2237,8 @@
             "live_fans": "Подписчики"
         },
         "netease_music": {
-            "title": "NetEase Cloud Music",
-            "description": "Войдите в свой аккаунт NetEase Cloud Music прямо в приложении, чтобы искать песни, смотреть ежедневные рекомендации и плейлисты и создавать ссылку воспроизведения одним нажатием.",
+            "title": "NetEase Playlists",
+            "description": "Sign in to your NetEase Cloud Music account to quickly open liked songs, your playlists and collected playlists.",
             "tab_search": "Поиск",
             "tab_daily": "Рекомендации дня",
             "tab_created": "Мои плейлисты",
@@ -6433,6 +6435,21 @@
             "user": "Пользователь",
             "users": "Пользователи",
             "watch": "Наблюдение"
+        },
+        "media_auto_pause": {
+            "bili_paused": "Bilibili has been paused automatically while VRChat is running to save memory.",
+            "netease_paused": "NetEase Cloud Music has been paused automatically while VRChat is running to save memory.",
+            "resume_now": "Resume now",
+            "background_playback": "Background playback",
+            "background_playback_hint": "Keep pages and playback running even while VRChat is running.",
+            "auto_pause_label": "Automatically pause Bilibili and NetEase Cloud Music when playing VRChat (saves memory)",
+            "auto_pause_description": "When VRChat is running, unload players and list data from these two pages and stop playback and buffering. Page positions are restored when VRChat exits, without auto-resuming playback.",
+            "background_playback_label": "Background playback (keep playing while VRChat is running)",
+            "background_playback_description": "Off by default. When enabled, Bilibili and NetEase Cloud Music keep running while VRChat is open. The same toggle is also available on both page headers and pause placeholders.",
+            "bili_restored": "Restored. Playback was not resumed automatically; click Play to continue.",
+            "netease_restored": "Restored. Music was not resumed automatically; click Play to resume the current track.",
+            "play": "Play",
+            "dismiss": "Later"
         }
     },
     "dialog": {
@@ -10094,7 +10111,16 @@
         "welcome": {
             "title": "Добро пожаловать в VRCX_DLC",
             "description": "Добавьте аккаунт VRChat, чтобы начать",
-            "add_account": "Добавить аккаунт"
+            "add_account": "Добавить аккаунт",
+            "try_demo": "Попробовать демо-аккаунт"
+        },
+        "demo": {
+            "badge": "Демо-аккаунт",
+            "notice": "Вы используете демо-аккаунт. Показанные друзья и лента — вымышленные.",
+            "switch": "Переключиться на демо-аккаунт",
+            "exit": "Выйти из демо-аккаунта",
+            "enter_failed": "Не удалось запустить демо-аккаунт",
+            "exit_failed": "Не удалось выйти из демо-аккаунта"
         },
         "add_account": "Добавить аккаунт",
         "add": {

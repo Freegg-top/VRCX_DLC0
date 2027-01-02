@@ -4,10 +4,22 @@
 // `player/`（播放核心本身挂在应用层 `GlobalHosts`，离开本页音乐继续播）。
 // 这里只负责把它们接在一起：导航回调、播放动作、登录对话框、VRChat 链接对话框和几个浮层。
 
-import { useCallback, useMemo, useState } from 'react';
+import { PlayIcon } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { useFreeggLogin } from '@/features/freegg-parse/music-parse/useFreeggLogin';
 import { WebsiteLoginDialog } from '@/features/freegg-parse/music-parse/WebsiteLogin';
+import {
+    BackgroundPlaybackToggle,
+    MediaAutoPausedPlaceholder
+} from '@/features/media-auto-pause/MediaAutoPausedPlaceholder';
+import {
+    useIsMediaAutoPaused,
+    useMediaAutoPauseStore
+} from '@/features/media-auto-pause/mediaAutoPauseStore';
+import { useListeningTogether } from '@/features/party/group/ui/useGroupListenState';
+import { Button } from '@/ui/shadcn/button';
 
 import { NeteaseLoginDialog } from './AccountLogin';
 import { ChatboxLinkToggle } from './chatbox';
@@ -16,12 +28,14 @@ import { CommentsDrawer } from './CommentsDrawer';
 import { GenerateLinkDialog } from './GenerateLinkDialog';
 import { LyricsPage } from './LyricsPage';
 import type { NeteaseGenerateTarget } from './neteaseMusicModel';
+import { NETEASE_THEME_VARS } from './neteaseTheme';
 import {
     AlbumPage,
     ArtistPage,
     CategoryPage,
     DailyPage,
     DiscoverPage,
+    MyPlaylistsPage,
     type PageActions,
     PersonalFmPage,
     PlaylistPage,
@@ -41,6 +55,19 @@ import {
 import { useNeteaseMusic } from './useNeteaseMusic';
 
 export function NeteaseMusicPage() {
+    const isGamePaused = useIsMediaAutoPaused('netease');
+    const listeningTogether = useListeningTogether();
+
+    // 「一起听」也跑在网易云播放核心里：正在一起听时不卸载、不停音乐，避免破坏频道同步。
+    if (isGamePaused && !listeningTogether) {
+        return <MediaAutoPausedPlaceholder target="netease" />;
+    }
+
+    return <NeteaseMusicContent />;
+}
+
+function NeteaseMusicContent() {
+    const { t } = useTranslation();
     const nav = useNeteaseNav();
     // 登录态、扫码对话框、网站绑定状态都用现有的 useNeteaseMusic；侧栏和各页面共用这一份。
     const controller = useNeteaseMusic();
@@ -51,6 +78,19 @@ export function NeteaseMusicPage() {
     const setLevel = useNeteasePlayer((state) => state.setLevel);
     const { phase, session, setLoginOpen, logout, website } = controller;
     const loggedIn = phase === 'logged_in';
+    const neteaseResumeNotice = useMediaAutoPauseStore(
+        (state) => state.neteaseResumeNotice
+    );
+    const setNeteaseResumeNotice = useMediaAutoPauseStore(
+        (state) => state.setNeteaseResumeNotice
+    );
+
+    // 用户点了别的歌开始播放后，收起「已恢复」提示。
+    useEffect(() => {
+        if (playing && neteaseResumeNotice) {
+            setNeteaseResumeNotice(false);
+        }
+    }, [neteaseResumeNotice, playing, setNeteaseResumeNotice]);
 
     const [generateTarget, setGenerateTarget] =
         useState<NeteaseGenerateTarget | null>(null);
@@ -221,18 +261,60 @@ export function NeteaseMusicPage() {
     );
 
     return (
-        <>
-            <NeteaseShell
-                renderPage={(route) => renderPage(route, actions)}
-                playerBar={playerBar}
-                overlays={overlays}
-                onPlayerKeyDown={onPlayerKeyDown}
-                onRequireLogin={openLogin}
-                level={level}
-                onLevelChange={setLevel}
-                account={account}
-                topBarExtra={<ChatboxLinkToggle />}
-            />
+        <div className="flex h-full min-h-0 flex-col">
+            {neteaseResumeNotice ? (
+                <div
+                    className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-(--ne-border) bg-(--ne-card) px-4 py-2 text-sm text-(--ne-text)"
+                    style={NETEASE_THEME_VARS}
+                    data-testid="netease-restored-prompt"
+                >
+                    <span>{t('view.media_auto_pause.netease_restored')}</span>
+                    <div className="flex items-center gap-2">
+                        <Button
+                            type="button"
+                            size="sm"
+                            data-testid="netease-restored-play"
+                            onClick={() => {
+                                setNeteaseResumeNotice(false);
+                                useNeteasePlayer.getState().play();
+                            }}
+                        >
+                            <PlayIcon data-icon="inline-start" />
+                            {t('view.media_auto_pause.play')}
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            data-testid="netease-restored-dismiss"
+                            onClick={() => setNeteaseResumeNotice(false)}
+                        >
+                            {t('view.media_auto_pause.dismiss')}
+                        </Button>
+                    </div>
+                </div>
+            ) : null}
+            <div className="min-h-0 flex-1">
+                <NeteaseShell
+                    renderPage={(route) => renderPage(route, actions)}
+                    playerBar={playerBar}
+                    overlays={overlays}
+                    onPlayerKeyDown={onPlayerKeyDown}
+                    onRequireLogin={openLogin}
+                    level={level}
+                    onLevelChange={setLevel}
+                    account={account}
+                    topBarExtra={
+                        <div className="flex items-center gap-3">
+                            <BackgroundPlaybackToggle
+                                testId="netease-background-playback"
+                                compact
+                            />
+                            <ChatboxLinkToggle />
+                        </div>
+                    }
+                />
+            </div>
             <NeteaseLoginDialog
                 open={controller.loginOpen && phase === 'logged_out'}
                 onOpenChange={setLoginOpen}
@@ -255,12 +337,14 @@ export function NeteaseMusicPage() {
                 onOpenChange={setWebsiteLoginOpen}
                 login={websiteLogin}
             />
-        </>
+        </div>
     );
 }
 
 function renderPage(route: NeteaseRoute, actions: PageActions) {
     switch (route.kind) {
+        case 'myPlaylists':
+            return <MyPlaylistsPage actions={actions} />;
         case 'discover':
             return <DiscoverPage actions={actions} />;
         case 'toplists':

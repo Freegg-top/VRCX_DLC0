@@ -365,6 +365,32 @@ describe('backendRuntimeSessionResumeService', () => {
         expect(loadNotifications).toHaveBeenCalledOnce();
     });
 
+    it('keeps the demo account session when the backend clears the session projection', async () => {
+        useRuntimeStore.getState().setAuthBootstrap({
+            currentUserId: 'usr_demo_0001',
+            currentUserEndpoint: '',
+            currentUserWebsocket: ''
+        });
+        useSessionStore.getState().setSessionState({
+            isLoggedIn: true,
+            sessionPhase: 'ready'
+        });
+
+        await expect(
+            applyAuthenticatedSessionProjection(sessionProjection(null, 9))
+        ).resolves.toBe(false);
+
+        expect(useRuntimeStore.getState().auth.currentUserId).toBe(
+            'usr_demo_0001'
+        );
+        expect(useSessionStore.getState()).toMatchObject({
+            isLoggedIn: true,
+            sessionPhase: 'ready'
+        });
+        expect(mocks.bootstrapAuthenticatedSession).not.toHaveBeenCalled();
+        expect(mocks.recordCurrentUserSnapshot).not.toHaveBeenCalled();
+    });
+
     it('returns false when bootstrap is superseded by a newer auth attempt', async () => {
         mocks.bootstrapAuthenticatedSession.mockRejectedValueOnce(
             new AuthAttemptSupersededError()

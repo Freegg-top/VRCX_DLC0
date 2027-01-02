@@ -1,6 +1,7 @@
 import type { RuntimeVrchatAuthFailurePayload } from '@/platform/tauri/bindings';
 import authRepository from '@/repositories/authRepository';
 import { toast } from '@/services/toastService';
+import { isDemoAccountUserId } from '@/shared/accounts/demoAccount';
 import { useRuntimeStore } from '@/state/runtimeStore';
 import { useSessionStore } from '@/state/sessionStore';
 
@@ -56,6 +57,9 @@ function currentRecoveryInput(
         sessionState.sessionPhase !== 'ready' ||
         !sessionState.isLoggedIn ||
         !userId ||
+        // 示例账号没有真实 VRChat 会话：后端会话失效 / 实时通道鉴权失败
+        // 不应把用户踢回未登录（退出示例账号只走 `app__demo_account_exit`）。
+        isDemoAccountUserId(userId) ||
         failure.ownerUserId !== userId
     ) {
         return null;

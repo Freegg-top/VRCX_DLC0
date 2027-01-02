@@ -3,7 +3,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /**
- * 生成「服务器源」用的更新文件，发布到我们自己的镜像目录（`s3.freegg.top/vrcx/`）：
+ * 生成「服务器源」用的更新文件，发布到我们自己的镜像目录（`dl.bgsxbz.com/vrcx/`）：
  *
  * - `manifests/<version>/latest_windows.json` —— 与 GitHub Release 上那份同构的更新清单，
  *   只是下载地址指向镜像（国内直连 GitHub 不稳时走这条）。
@@ -18,11 +18,11 @@ import { pathToFileURL } from 'node:url';
  *   node scripts/build-mirror-update-files.ts \
  *       --releases-json <gh api 导出的 releases 数组> \
  *       --out-dir <输出目录> [--sig-dir target/release/bundle/nsis] \
- *       [--mirror-base https://s3.freegg.top/vrcx] [--notes-file <当前版本说明>] \
+ *       [--mirror-base https://dl.bgsxbz.com/vrcx] [--notes-file <当前版本说明>] \
  *       [--current-version 2.38.0]
  */
 
-const DEFAULT_MIRROR_BASE = 'https://s3.freegg.top/vrcx';
+const DEFAULT_MIRROR_BASE = 'https://dl.bgsxbz.com/vrcx';
 const DEFAULT_TARGET = 'windows-x86_64-stable';
 const DEFAULT_SIG_DIR = 'target/release/bundle/nsis';
 const INSTALLER_SUFFIX = '_x64-setup.exe';

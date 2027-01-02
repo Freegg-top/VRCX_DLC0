@@ -69,15 +69,38 @@ function isVrchatApiUnavailableMessage(message: unknown): boolean {
     });
 }
 
+/**
+ * 错误 toast 文案里的命令桥前缀剥离。
+ *
+ * 平台层会把命令名拼进错误消息（`Tauri command failed: <命令>: <后端文案>`），
+ * 而 `userFacingErrorMessage` 会把带该前缀的整串当内部错误换成兜底文案。
+ * 后端已经给出可读原因（例如示例账号下的「示例账号不支持这个操作」）时，
+ * 这里换成纯后端文案，让错误提示能真正显示出来；剥完为空则保持原样走兜底。
+ */
+const TAURI_COMMAND_FAILURE_PREFIX = /^Tauri command failed:\s*\S+:\s*/;
+
+export function stripCommandFailurePrefixForToast(text: string): string {
+    const trimmed = text.trim();
+    if (!trimmed.startsWith('Tauri command failed')) {
+        return text;
+    }
+    const stripped = trimmed.replace(TAURI_COMMAND_FAILURE_PREFIX, '').trim();
+    return stripped || text;
+}
+
 function add({ position = 'top-center', ...options }: AppToastOptions): string {
     const manager = appToastManagers[position];
-    const title =
+    const errorTitle =
         options.type === 'error' && typeof options.title === 'string'
+            ? stripCommandFailurePrefixForToast(options.title)
+            : options.title;
+    const title =
+        options.type === 'error' && typeof errorTitle === 'string'
             ? userFacingErrorMessage(
-                  options.title,
+                  errorTitle,
                   i18n.t('common.error.action_failed')
               )
-            : options.title;
+            : errorTitle;
     let timeout = options.timeout;
     if (timeout === undefined) {
         if (options.type === 'loading') {

@@ -235,6 +235,48 @@ impl RealtimeHostRuntime {
         )
     }
 
+    /// 只装载数据会话（好友名册、当前用户、活跃上下文），不启动网络传输。
+    ///
+    /// 给不连接 VRChat 实时通道的会话用（示例账号）：前端读到的好友列表、
+    /// 当前用户都来自这份内存状态。它和真实连接的唯一区别是没有传输任务，
+    /// 所以没有断线重连；会话结束时照常由 [`Self::stop`] 清理。
+    pub fn start_without_transport(
+        self: &Arc<Self>,
+        user_id: String,
+        endpoint: String,
+        websocket: String,
+        client_run_id: u64,
+        login_snapshot: serde_json::Value,
+    ) -> Result<RealtimeTransportStartResult> {
+        let current_user_snapshot = self
+            .current_user
+            .reconnect_snapshot(&user_id)
+            .unwrap_or(login_snapshot);
+        let (session, transport) = self.install_session(
+            user_id,
+            endpoint,
+            websocket,
+            client_run_id,
+            current_user_snapshot,
+            RealtimeFriendBaselineStart::PendingOrPreserved,
+        )?;
+        // 连接状态按「已连接」显示：这份会话不依赖网络，始终可用。
+        self.deps
+            .backend_status
+            .publish_realtime_ws_status(RealtimeWsStatusPayload {
+                status: RealtimeWsStatus::Connected,
+                websocket_domain: normalize_vrchat_websocket_endpoint(&session.websocket),
+                at: chrono::Utc::now().to_rfc3339(),
+                client_run_id: Some(transport.client_run_id),
+                generation: Some(transport.generation),
+                session_generation: Some(transport.session_generation),
+                reason: Some("示例账号不连接实时通道，显示的是内置示例数据。".into()),
+                status_code: None,
+            });
+        self.finish_local_session_setup(transport.generation);
+        Ok(transport)
+    }
+
     fn start_with_friend_baseline(
         self: &Arc<Self>,
         user_id: String,
@@ -244,6 +286,40 @@ impl RealtimeHostRuntime {
         current_user_snapshot: serde_json::Value,
         baseline_start: RealtimeFriendBaselineStart,
     ) -> Result<RealtimeTransportStartResult> {
+        let (session, transport) = self.install_session(
+            user_id,
+            endpoint,
+            websocket,
+            client_run_id,
+            current_user_snapshot,
+            baseline_start,
+        )?;
+        self.spawn_transport_task(session, transport.clone());
+        self.finish_local_session_setup(transport.generation);
+        Ok(transport)
+    }
+
+    /// 会话装载完成后只依赖本机状态的收尾：同步「游戏正在运行」、刷新当前用户的
+    /// 本机在场状态、启动模型穿戴检查。联网和不联网的会话各调用一次。
+    fn finish_local_session_setup(self: &Arc<Self>, generation: u64) {
+        if self.deps.session.snapshot().is_game_running {
+            self.sync_current_user_game_running_state(generation, true);
+        }
+        self.refresh_current_user_local_presence();
+        self.spawn_avatar_wear_checkpoints(generation);
+    }
+
+    /// 装载一次实时会话的全部内存状态，返回会话上下文和传输句柄。
+    /// 传输任务由 [`Self::spawn_transport_task`] 在这之后另行启动。
+    fn install_session(
+        self: &Arc<Self>,
+        user_id: String,
+        endpoint: String,
+        websocket: String,
+        client_run_id: u64,
+        current_user_snapshot: serde_json::Value,
+        baseline_start: RealtimeFriendBaselineStart,
+    ) -> Result<(RealtimeSessionContext, RealtimeTransportStartResult)> {
         let session = RealtimeSessionContext::new(user_id, endpoint, websocket);
         if session.user_id.is_empty() {
             return Err(Error::Custom(
@@ -392,16 +468,32 @@ impl RealtimeHostRuntime {
         self.user_facts.clear();
         self.user_query_cache.clear();
         self.record_baseline_friends_into_cache();
+        Ok((
+            session,
+            RealtimeTransportStartResult {
+                generation,
+                client_run_id,
+                session_generation,
+            },
+        ))
+    }
+
+    /// 为已经装载的会话启动传输任务（连接、重连、移动端前后台闸门都由它负责）。
+    fn spawn_transport_task(
+        self: &Arc<Self>,
+        session: RealtimeSessionContext,
+        transport: RealtimeTransportStartResult,
+    ) {
+        let RealtimeTransportStartResult {
+            generation,
+            client_run_id,
+            session_generation,
+        } = transport.clone();
         let message_sink: Arc<dyn RealtimeMessageSink> = Arc::new(RealtimeHostRuntimeMessageSink {
             runtime: Arc::clone(self),
         });
         let cancel_rx = self.cancel_tx.subscribe();
         let _ = self.cancel_tx.send(generation);
-        let transport = RealtimeTransportStartResult {
-            generation,
-            client_run_id,
-            session_generation,
-        };
         let task_transport = transport.clone();
         let runtime = Arc::clone(self);
         let realtime_transport = Arc::clone(&self.deps.transport);
@@ -453,39 +545,31 @@ impl RealtimeHostRuntime {
                     attempt_cancel_rx,
                 );
                 tokio::select! {
-                    termination = transport_future => {
-                        runtime.finish_realtime_transport(task_transport, termination);
-                        return;
-                    }
-                    _ = wait_until_suspended(&mut suspend_rx) => {
-                        // socket 随 future 一起丢弃；前端看到一次断线，
-                        // 回前台后由本轮循环重新建连。
-                        runtime.deps.backend_status.publish_realtime_ws_status(
-                            RealtimeWsStatusPayload {
-                                status: RealtimeWsStatus::Disconnected,
-                                websocket_domain: normalize_vrchat_websocket_endpoint(
-                                    &session.websocket,
-                                ),
-                                at: chrono::Utc::now().to_rfc3339(),
-                                client_run_id: Some(client_run_id),
-                                generation: Some(generation),
-                                session_generation: Some(session_generation),
-                                reason: Some("mobile background suspension".into()),
-                                status_code: None,
-                            },
-                        );
-                    }
+                        termination = transport_future => {
+                            runtime.finish_realtime_transport(task_transport, termination);
+                            return;
+                        }
+                        _ = wait_until_suspended(&mut suspend_rx) => {
+                            // socket 随 future 一起丢弃；前端看到一次断线，
+                            // 回前台后由本轮循环重新建连。
+                            runtime.deps.backend_status.publish_realtime_ws_status(
+                                RealtimeWsStatusPayload {
+                                    status: RealtimeWsStatus::Disconnected,
+                                    websocket_domain: normalize_vrchat_websocket_endpoint(
+                                        &session.websocket,
+                                    ),
+                                    at: chrono::Utc::now().to_rfc3339(),
+                                    client_run_id: Some(client_run_id),
+                                    generation: Some(generation),
+                                    session_generation: Some(session_generation),
+                                    reason: Some("mobile background suspension".into()),
+                                    status_code: None,
+                                },
+                            );
+                        }
                 }
             }
         });
-
-        if self.deps.session.snapshot().is_game_running {
-            self.sync_current_user_game_running_state(generation, true);
-        }
-        self.refresh_current_user_local_presence();
-        self.spawn_avatar_wear_checkpoints(generation);
-
-        Ok(transport)
     }
 
     pub(super) fn finish_realtime_transport(

@@ -101,7 +101,8 @@ export function BiliPlayer({
     onDownload,
     onOpenUploader,
     compact = false,
-    onPlaybackStateChange
+    onPlaybackStateChange,
+    playRequestNonce = 0
 }: BiliPlayerProps): JSX.Element {
     const { t } = useTranslation();
     const rootRef = useRef<HTMLDivElement>(null);
@@ -245,6 +246,25 @@ export function BiliPlayer({
     );
 
     // 卸载时清掉还没发的尾部通知。
+    // 外部「播放」按钮请求：挂载后拿到地址时也执行一次。
+    useEffect(() => {
+        if (!playRequestNonce) {
+            return;
+        }
+        const video = videoRef.current;
+        if (!video || (!video.paused && !video.ended)) {
+            return;
+        }
+        if (video.ended) {
+            try {
+                video.currentTime = 0;
+            } catch {
+                // 忽略
+            }
+        }
+        Promise.resolve(video.play()).catch(() => undefined);
+    }, [playRequestNonce, src]);
+
     useEffect(() => {
         return () => {
             if (playbackTrailingTimerRef.current) {

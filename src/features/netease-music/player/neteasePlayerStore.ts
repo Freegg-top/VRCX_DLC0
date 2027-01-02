@@ -80,6 +80,10 @@ type Engine = {
     failCount: number;
     /** 这首歌已经预取过下一首。 */
     prefetched: boolean;
+    /** 玩 VRChat 自动暂停期间：禁止任何路径重新开始播放 / 取地址 / 预取。 */
+    suspended: boolean;
+    /** 歌词请求代次：暂停时 +1，让在途歌词结果直接丢弃，不写缓存。 */
+    lyricToken: number;
     /** 随机模式的播放顺序（队列下标），当前这首在 `shufflePos`。 */
     shuffleOrder: number[];
     shufflePos: number;
@@ -101,6 +105,8 @@ function createEngine(): Engine {
         trial: null,
         failCount: 0,
         prefetched: false,
+        suspended: false,
+        lyricToken: 0,
         shuffleOrder: [],
         shufflePos: 0,
         urlCache: new Map(),
@@ -335,7 +341,8 @@ function resolveSongUrl(id: number, level: SongLevel): Promise<SongUrl> {
     }
     const request = fetchSongUrl(id, level)
         .then((result) => {
-            if (result.url) {
+            // 自动暂停期间地址请求仍然可能从程序侧返回：不缓存，避免恢复前又占内存。
+            if (result.url && !engine.suspended) {
                 cacheSongUrl(key, result);
             }
             return result;
@@ -349,6 +356,9 @@ function resolveSongUrl(id: number, level: SongLevel): Promise<SongUrl> {
 
 /** 当前歌曲的歌词：按 id 缓存；失败就当没有，不影响播放。 */
 function loadLyrics(trackId: number): void {
+    if (engine.suspended) {
+        return;
+    }
     const cached = engine.lyricCache.get(trackId);
     if (cached) {
         engine.lyricCache.delete(trackId);
@@ -356,9 +366,13 @@ function loadLyrics(trackId: number): void {
         useNeteasePlayer.setState({ lyrics: cached, lyricsLoading: false });
         return;
     }
+    const token = engine.lyricToken;
     useNeteasePlayer.setState({ lyrics: null, lyricsLoading: true });
     fetchLyricLines(trackId).then(
         (lines) => {
+            if (engine.suspended || token !== engine.lyricToken) {
+                return;
+            }
             cacheLyrics(trackId, lines);
             if (useNeteasePlayer.getState().current?.id !== trackId) {
                 return;
@@ -366,7 +380,11 @@ function loadLyrics(trackId: number): void {
             useNeteasePlayer.setState({ lyrics: lines, lyricsLoading: false });
         },
         () => {
-            if (useNeteasePlayer.getState().current?.id !== trackId) {
+            if (
+                engine.suspended ||
+                token !== engine.lyricToken ||
+                useNeteasePlayer.getState().current?.id !== trackId
+            ) {
                 return;
             }
             useNeteasePlayer.setState({ lyrics: null, lyricsLoading: false });
@@ -376,7 +394,7 @@ function loadLyrics(trackId: number): void {
 
 function startPlayback(token: number): void {
     const audio = engine.audio;
-    if (!audio || !engine.src) {
+    if (!audio || !engine.src || engine.suspended) {
         return;
     }
     engine.playSeq += 1;
@@ -441,6 +459,27 @@ function startTrack(index: number, options: StartOptions): void {
     if (!track) {
         return;
     }
+    if (engine.suspended) {
+        // 自动暂停期间（一起听同步 / 系统媒体键等外部入口也可能调用）只切歌，不取地址、不播放。
+        engine.loadToken += 1;
+        engine.playSeq += 1;
+        engine.loading = false;
+        engine.wantPlaying = false;
+        detachAudio();
+        syncShuffleOrder(index, queue.length);
+        useNeteasePlayer.setState({
+            index,
+            current: track,
+            playing: false,
+            loading: false,
+            positionMs: 0,
+            durationMs: track.durationMs,
+            trial: null,
+            lyrics: null,
+            lyricsLoading: false
+        });
+        return;
+    }
     const token = (engine.loadToken += 1);
     engine.playSeq += 1;
     engine.switching = true;
@@ -501,7 +540,7 @@ async function loadAndPlay(
             message: null
         };
     }
-    if (token !== engine.loadToken) {
+    if (token !== engine.loadToken || engine.suspended) {
         return;
     }
     engine.loading = false;
@@ -636,7 +675,7 @@ function onEnded(): void {
 
 /** 还剩 5 秒时预取下一首的播放地址（按「音质 + 歌曲 id」缓存）。 */
 function maybePrefetch(): void {
-    if (engine.prefetched) {
+    if (engine.prefetched || engine.suspended) {
         return;
     }
     const state = useNeteasePlayer.getState();
@@ -915,7 +954,7 @@ const playerStore = create<NeteasePlayerStoreWithRecent>()((set, get) => ({
 
     play() {
         const state = get();
-        if (state.queue.length === 0) {
+        if (engine.suspended || state.queue.length === 0) {
             return;
         }
         if (state.index < 0 || !state.current) {
@@ -1209,11 +1248,59 @@ export function attachNeteasePlayerAudio(audio: HTMLAudioElement): () => void {
 
 /** 宿主挂载时补一次：恢复出来的队列还没有歌词。 */
 export function ensureNeteaseLyrics(): void {
+    if (engine.suspended) {
+        return;
+    }
     const state = useNeteasePlayer.getState();
     if (!state.current || state.lyricsLoading || state.lyrics !== null) {
         return;
     }
     loadLyrics(state.current.id);
+}
+
+/**
+ * 玩 VRChat 时自动暂停：停掉 `<audio>`、摘掉地址并释放缓冲，作废在途取地址 / 播放 /
+ * 歌词结果，清空地址与歌词缓存、取消预取。队列与当前歌曲元数据保留，恢复后由用户手动播放。
+ *
+ * 返回暂停前是否处于播放 / 缓冲状态（用于决定是否显示「已恢复」提示）。
+ */
+export function suspendNeteasePlayerForGame(): boolean {
+    if (engine.suspended) {
+        return false;
+    }
+    const state = useNeteasePlayer.getState();
+    const wasActive = Boolean(
+        state.current && (engine.wantPlaying || state.playing || state.loading)
+    );
+    engine.suspended = true;
+    engine.lyricToken += 1;
+    engine.loadToken += 1;
+    engine.playSeq += 1;
+    engine.failCount = 0;
+    engine.wantPlaying = false;
+    engine.loading = false;
+    engine.prefetched = false;
+    detachAudio();
+    engine.urlCache.clear();
+    engine.lyricCache.clear();
+    engine.urlPending.clear();
+    useNeteasePlayer.setState({
+        playing: false,
+        loading: false,
+        lyrics: null,
+        lyricsLoading: false,
+        trial: null
+    });
+    return wasActive;
+}
+
+/** 解除自动暂停（退出 VRChat / 打开后台播放 / 本次手动恢复）。不自动续播。 */
+export function resumeNeteasePlayerFromGame(): void {
+    if (!engine.suspended) {
+        return;
+    }
+    engine.suspended = false;
+    engine.switching = false;
 }
 
 /** 仅测试用：把播放核心恢复成「什么都没播」的初始状态（不读本地存储）。 */

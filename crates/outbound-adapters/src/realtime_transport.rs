@@ -207,6 +207,22 @@ async fn run_realtime_transport_inner(
             &websocket_domain,
         );
     }
+    if deps.web.realtime_connection_options().disabled {
+        // 示例账号 / 不允许连接实时通道的会话：不发起 websocket 握手，
+        // 也不做鉴权探测；以普通断开收尾（不会触发前端的鉴权失败退回）。
+        tracing::debug!(
+            generation,
+            session_generation,
+            "realtime transport is disabled for the current account"
+        );
+        return stopped_transport(
+            &backend_status,
+            client_run_id,
+            generation,
+            session_generation,
+            &websocket_domain,
+        );
+    }
 
     message_sink.handle_realtime_transport_status(
         generation,

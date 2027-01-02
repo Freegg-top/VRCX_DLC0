@@ -164,6 +164,10 @@ export const ConfigKeys = defineConfigKeys({
     imageCropAutoResize: { type: 'bool', default: false },
     // 旧版 VRCX_showConfirmationOnSwitchAvatar：切换当前模型前先弹确认框。
     showConfirmationOnSwitchAvatar: { type: 'bool', default: false },
+    // 玩 VRChat 时自动暂停 B 站 / 网易云（节省内存），默认开启；对应 VRCX_pauseMediaOnVrchat。
+    pauseMediaOnVrchat: { type: 'bool', default: true },
+    // 后台播放：开启后即使 VRChat 在运行也不自动暂停，默认关闭。
+    mediaBackgroundPlayback: { type: 'bool', default: false },
     // 旧版 VRCX_showVrcEmojis / VRCX_showVrcStickers：库存表情/贴纸是否包含 VRChat 官方（非 UGC）条目。
     showVrcEmojis: { type: 'bool', default: false },
     showVrcStickers: { type: 'bool', default: false },

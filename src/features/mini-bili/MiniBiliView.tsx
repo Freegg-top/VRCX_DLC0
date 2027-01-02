@@ -8,6 +8,7 @@ import {
     ArrowLeftIcon,
     InboxIcon,
     Link2Icon,
+    PlayIcon,
     SearchIcon,
     TriangleAlertIcon
 } from 'lucide-react';
@@ -29,6 +30,7 @@ import {
     PageTitle
 } from '@/components/layout/PageScaffold';
 import { useLinkParseStore } from '@/features/link-parse/linkParseStore';
+import { BackgroundPlaybackToggle } from '@/features/media-auto-pause/MediaAutoPausedPlaceholder';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/shadcn/button';
 import { Input } from '@/ui/shadcn/input';
@@ -79,6 +81,7 @@ import { UploaderPanel } from './UploaderPanel';
 import {
     useMiniBili,
     type MiniBiliErrorText,
+    type MiniBiliRestorableView,
     type MiniBiliListState,
     type MiniBiliUploaderTarget
 } from './useMiniBili';
@@ -401,9 +404,15 @@ function FavoritesPanel({
     );
 }
 
-export function MiniBiliView() {
+export function MiniBiliView({
+    initialView = null,
+    onViewChange
+}: {
+    initialView?: MiniBiliRestorableView | null;
+    onViewChange?: (view: MiniBiliRestorableView) => void;
+} = {}) {
     const { t } = useTranslation();
-    const controller = useMiniBili();
+    const controller = useMiniBili({ initialView });
     const {
         session,
         sessionLoading,
@@ -418,10 +427,10 @@ export function MiniBiliView() {
         selectSection,
         tab,
         selectTab,
+        searchDraft,
         recommend,
         ranking,
         search,
-        searchDraft,
         setSearchDraft,
         submitSearch,
         history,
@@ -448,13 +457,46 @@ export function MiniBiliView() {
         uploaderTarget,
         uploader,
         detailTarget,
-        closeDetail,
         liveRoomTarget,
+        closeDetail,
         pendingLink,
         copyPlayLink,
         actionError,
         describeError
     } = controller;
+
+    // 从自动暂停恢复的播放目标：先不挂 VideoPage / LiveRoomPage（后者会自动播放、拉流），
+    // 等用户点「播放」再打开，符合退出游戏后不自动续播的要求。
+    const [resumePrompt, setResumePrompt] = useState<{
+        kind: 'video' | 'live';
+        detail: MiniBiliRestorableView['detailTarget'];
+        room: MiniBiliRestorableView['liveRoomTarget'];
+    } | null>(() => {
+        if (initialView?.liveRoomTarget) {
+            return {
+                kind: 'live',
+                detail: null,
+                room: initialView.liveRoomTarget
+            };
+        }
+        if (initialView?.detailTarget) {
+            return {
+                kind: 'video',
+                detail: initialView.detailTarget,
+                room: null
+            };
+        }
+        return null;
+    });
+    const [playRequest, setPlayRequest] = useState<{
+        bvid: string;
+        nonce: number;
+    } | null>(null);
+
+    const onViewChangeRef = useRef(onViewChange);
+    useEffect(() => {
+        onViewChangeRef.current = onViewChange;
+    }, [onViewChange]);
 
     const scrollRef = useRef<HTMLDivElement | null>(null);
     const [scrolled, setScrolled] = useState(false);
@@ -510,7 +552,10 @@ export function MiniBiliView() {
         viewKeyRef.current = viewKey;
     }, [viewKey]);
 
-    const handleOpen = (card: MiniBiliCard) => controller.openDetail(card);
+    const handleOpen = (card: MiniBiliCard) => {
+        setPlayRequest(null);
+        controller.openDetail(card);
+    };
     const handleCopyLink = (card: MiniBiliCard) => {
         void copyPlayLink({ bvid: card.bvid, cid: card.cid });
     };
@@ -571,6 +616,54 @@ export function MiniBiliView() {
         scrollToTop();
     };
 
+    useEffect(() => {
+        onViewChangeRef.current?.({
+            section,
+            tab,
+            searchDraft,
+            detailTarget:
+                detailTarget ??
+                (resumePrompt?.kind === 'video' ? resumePrompt.detail : null),
+            liveRoomTarget:
+                liveRoomTarget ??
+                (resumePrompt?.kind === 'live' ? resumePrompt.room : null),
+            uploaderTarget
+        });
+    }, [
+        detailTarget,
+        liveRoomTarget,
+        resumePrompt,
+        searchDraft,
+        section,
+        tab,
+        uploaderTarget
+    ]);
+
+    // 外部请求（例如解析链接弹窗「在小B站打开」）或其它跳转已经打开目标时，撤掉旧恢复提示。
+    useEffect(() => {
+        if (resumePrompt && (detailTarget || liveRoomTarget)) {
+            setResumePrompt(null);
+        }
+    }, [detailTarget, liveRoomTarget, resumePrompt]);
+
+    const handleResumePlayback = () => {
+        const prompt = resumePrompt;
+        if (!prompt) {
+            return;
+        }
+        setResumePrompt(null);
+        if (prompt.kind === 'video' && prompt.detail) {
+            const detail = prompt.detail;
+            controller.openDetailTarget(detail);
+            setPlayRequest((current) => ({
+                bvid: detail.bvid,
+                nonce: (current?.nonce ?? 0) + 1
+            }));
+        } else if (prompt.kind === 'live' && prompt.room) {
+            controller.openLiveRoom(prompt.room);
+        }
+    };
+
     const refreshing =
         recommend.loading ||
         ranking.loading ||
@@ -595,6 +688,35 @@ export function MiniBiliView() {
             className="relative flex min-h-0 min-w-0 flex-1 flex-col"
             style={BILI_THEME_VARS}
         >
+            {resumePrompt ? (
+                <div
+                    className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-(--bili-surface) px-4 py-2.5 text-sm"
+                    data-testid="mini-bili-restored-prompt"
+                >
+                    <span className="text-muted-foreground text-xs sm:text-sm">
+                        {t('view.media_auto_pause.bili_restored')}
+                    </span>
+                    <div className="flex items-center gap-2">
+                        <Button
+                            type="button"
+                            size="sm"
+                            data-testid="mini-bili-restored-play"
+                            onClick={handleResumePlayback}
+                        >
+                            <PlayIcon data-icon="inline-start" />
+                            {t('view.media_auto_pause.play')}
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setResumePrompt(null)}
+                        >
+                            {t('view.media_auto_pause.dismiss')}
+                        </Button>
+                    </div>
+                </div>
+            ) : null}
             <PageScaffold ref={scrollRef} className="gap-4 overflow-y-auto">
                 {detailTarget || liveRoomTarget ? null : (
                     <>
@@ -609,19 +731,27 @@ export function MiniBiliView() {
                                     </PageDescription>
                                 </PageHeader>
                             </div>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="shrink-0"
-                                data-testid="mini-bili-parse-link"
-                                onClick={() => {
-                                    useLinkParseStore.getState().openDialog();
-                                }}
-                            >
-                                <Link2Icon data-icon="inline-start" />
-                                {t('view.link_parse.open_button')}
-                            </Button>
+                            <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
+                                <BackgroundPlaybackToggle
+                                    testId="bili-background-playback"
+                                    compact
+                                />
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="shrink-0"
+                                    data-testid="mini-bili-parse-link"
+                                    onClick={() => {
+                                        useLinkParseStore
+                                            .getState()
+                                            .openDialog();
+                                    }}
+                                >
+                                    <Link2Icon data-icon="inline-start" />
+                                    {t('view.link_parse.open_button')}
+                                </Button>
+                            </div>
                         </div>
 
                         {sessionLoading ? (
@@ -651,7 +781,10 @@ export function MiniBiliView() {
                     <VideoPage
                         target={detailTarget}
                         loggedIn={loggedIn}
-                        onBack={closeDetail}
+                        onBack={() => {
+                            setPlayRequest(null);
+                            closeDetail();
+                        }}
                         onCopyLink={(target) => {
                             void copyPlayLink(target);
                         }}
@@ -662,6 +795,11 @@ export function MiniBiliView() {
                         describeError={describeError}
                         scrollRef={scrollRef}
                         reloadNonce={videoReloadNonce}
+                        playRequestNonce={
+                            playRequest?.bvid === detailTarget.bvid
+                                ? playRequest.nonce
+                                : 0
+                        }
                     />
                 ) : uploaderTarget ? (
                     <UploaderPanel

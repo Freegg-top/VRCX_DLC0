@@ -12,13 +12,13 @@ use vrcx_0_contracts::external_api::{self, ExternalApiScope};
 
 /// 发行目录的来源。
 ///
-/// - `S3`：我们自己的镜像目录（与 GitHub Releases API 同构，由发布脚本生成），
+/// - `S3`：我们自己的 Cloudflare 镜像目录（与 GitHub Releases API 同构，由发布脚本生成），
 ///   国内直连 GitHub 不稳时走这条。
 /// - `Github`：我们自己的仓库 `Freegg-top/VRCX_DLC0`。目录指向 fork 上游
 ///   `Map1en/VRCX-0` 的话，点更新会装成上游构建（装完没有 DLC 功能），所以固定到
 ///   自己的仓库；仓库不可达时按「目录不可用」处理。
 const GITHUB_RELEASES_URL: &str = "https://api.github.com/repos/Freegg-top/VRCX_DLC0/releases";
-const MIRROR_RELEASES_URL: &str = "https://s3.freegg.top/vrcx/dlc0-releases.json";
+const MIRROR_RELEASES_URL: &str = "https://dl.bgsxbz.com/vrcx/dlc0-releases.json";
 
 fn catalog_endpoint(source: AppUpdateSource) -> (&'static str, &'static str) {
     match source {
@@ -152,7 +152,7 @@ mod tests {
         assert_eq!(
             catalog_endpoint(AppUpdateSource::S3),
             (
-                "https://s3.freegg.top/vrcx/dlc0-releases.json",
+                "https://dl.bgsxbz.com/vrcx/dlc0-releases.json",
                 "application/json"
             )
         );

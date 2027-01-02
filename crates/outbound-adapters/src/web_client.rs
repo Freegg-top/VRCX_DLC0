@@ -153,6 +153,7 @@ impl WebClient {
         RealtimeConnectionOptions {
             origin: self.realtime_origin.clone(),
             proxy_url: self.inner.proxy_url().map(ToString::to_string),
+            disabled: false,
         }
     }
 
@@ -385,6 +386,7 @@ impl vrcx_0_application_core::WebClientPort for WebClient {
         ApplicationRealtimeConnectionOptions {
             origin: options.origin,
             proxy_url: options.proxy_url,
+            disabled: options.disabled,
         }
     }
 

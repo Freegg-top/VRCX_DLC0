@@ -4,6 +4,7 @@ mod authenticated_session_maintenance;
 mod authenticated_session_storage;
 mod background_auth_recovery;
 mod cookie_session;
+mod demo_account;
 mod device_authorization;
 mod login_session;
 #[cfg(any(test, feature = "test-utils"))]
@@ -39,6 +40,9 @@ pub use authenticated_session_storage::{
 pub use background_auth_recovery::{
     invalidate_background_auth_scope, BackgroundAuthRecoveryActions, BackgroundAuthRecoveryContext,
     BackgroundAuthRecoveryFuture, BackgroundAuthRecoveryOrchestrator,
+};
+pub use demo_account::{
+    enter_demo_account, leave_demo_account, DemoAccountEntry, DemoAccountSeedPort,
 };
 pub use device_authorization::{wait_for_device_approval, DeviceApprovalOutcome};
 pub use login_session::{

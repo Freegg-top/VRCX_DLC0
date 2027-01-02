@@ -41,7 +41,7 @@ use super::media_transfer;
 
 const TOOL_VERSION: &str = "9.1";
 const TOOL_PACKAGE_URL: &str =
-    "https://s3.freegg.top/vrcx/tools/ffmpeg/9.1/ffmpeg-9.1-essentials-win64-vrcx.zip";
+    "https://dl.bgsxbz.com/vrcx/tools/ffmpeg/9.1/ffmpeg-9.1-essentials-win64-vrcx.zip";
 const TOOL_PACKAGE_SIZE: u64 = 40_245_581;
 const TOOL_PACKAGE_SHA256: &str =
     "6c8004e80464231249221b861b2183efd3a29a9188686f616a0d7858bb1fd7d4";

@@ -21,6 +21,7 @@ export {
 export type { CardRowProps } from './CardGrid';
 export { CategoryPage } from './CategoryPage';
 export { DiscoverPage } from './DiscoverPage';
+export { MyPlaylistsPage } from './MyPlaylistsPage';
 export { ArtistPage } from './ArtistPage';
 export { PageHeader } from './PageHeader';
 export type { PageHeaderMeta, PageHeaderProps } from './PageHeader';

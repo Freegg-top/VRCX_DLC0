@@ -11,7 +11,7 @@ use super::storage::{
 };
 use super::types::{
     LoginSuccessRecordInput, LogoutRecordInput, SavedAuthSnapshot, SavedCredential,
-    SavedCredentialRecordMode,
+    SavedCredentialRecordMode, SavedCredentialUser, SavedLoginParams,
 };
 use vrcx_0_application_core::{Error, Result};
 
@@ -46,6 +46,66 @@ pub fn clear_saved_password(
     record.login_params.password = None;
     record.cookies = None;
     write_saved_credentials(config, &saved_credentials)?;
+    build_saved_auth_snapshot(config)
+}
+
+/// 注册一个没有登录凭据 / cookie 的占位账号（示例账号用）。
+///
+/// 已存在同名条目时保持原样，不覆盖用户已有的数据；`lastUserLoggedIn` 由调用方
+/// 通过 [`set_last_user_logged_in`] 决定是否更新。
+pub fn ensure_saved_credential_stub(
+    config: &dyn AuthCredentialStore,
+    user: SavedCredentialUser,
+    username: String,
+) -> Result<SavedAuthSnapshot> {
+    let user_id = normalize_text(&user.id);
+    if user_id.is_empty() {
+        return Err(Error::Custom(
+            "A saved credential stub requires a user id.".into(),
+        ));
+    }
+    let mut saved_credentials = read_saved_credentials(config)?;
+    let inserted = if let std::collections::btree_map::Entry::Vacant(entry) =
+        saved_credentials.entry(user_id)
+    {
+        entry.insert(SavedCredential {
+            user,
+            login_params: SavedLoginParams {
+                username: normalize_text(username),
+                password: None,
+                endpoint: String::new(),
+                websocket: String::new(),
+            },
+            cookies: None,
+        });
+        true
+    } else {
+        false
+    };
+    if inserted {
+        write_saved_credentials(config, &saved_credentials)?;
+    }
+    build_saved_auth_snapshot(config)
+}
+
+/// 把 `lastUserLoggedIn` 指向指定账号并返回最新快照。
+pub fn set_last_user_logged_in(
+    config: &dyn AuthCredentialStore,
+    user_id: &str,
+) -> Result<SavedAuthSnapshot> {
+    set_config_string(config, LAST_USER_LOGGED_IN_KEY, &normalize_text(user_id))?;
+    build_saved_auth_snapshot(config)
+}
+
+/// 仅当 `lastUserLoggedIn` 等于指定账号时清除它（不影响其他真实账号）。
+pub fn clear_last_user_logged_in_if_matches(
+    config: &dyn AuthCredentialStore,
+    user_id: &str,
+) -> Result<SavedAuthSnapshot> {
+    let expected = normalize_text(user_id);
+    if !expected.is_empty() && get_config_string(config, LAST_USER_LOGGED_IN_KEY, "")? == expected {
+        remove_config_value(config, LAST_USER_LOGGED_IN_KEY)?;
+    }
     build_saved_auth_snapshot(config)
 }
 

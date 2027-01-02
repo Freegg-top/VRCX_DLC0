@@ -6,6 +6,7 @@ import {
 import { flashWindow } from '@/platform/tauri/webview';
 import type { SavedAuthSnapshot } from '@/repositories/authRepository';
 import { toast } from '@/services/toastService';
+import { isDemoAccountUserId } from '@/shared/accounts/demoAccount';
 import { usePendingLoginAccountStore } from '@/state/pendingLoginAccountStore';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
@@ -214,6 +215,14 @@ export async function executeReactAutoLogin(
 ) {
     const runtimeStore = useRuntimeStore.getState();
     const lastUserLoggedIn = snapshot.lastUserLoggedIn?.trim() ?? '';
+    // 示例账号没有可自动恢复的真实 VRChat 会话：跳过自动登录，
+    // 不把示例账号送进真实鉴权命令（重新进入示例账号只走 appDemoAccountEnter）。
+    if (isDemoAccountUserId(lastUserLoggedIn)) {
+        return {
+            status: 'skipped',
+            snapshot
+        };
+    }
     const savedCredential = snapshot.savedCredentialsList.find(
         (credential) => credential.user.id === lastUserLoggedIn
     );

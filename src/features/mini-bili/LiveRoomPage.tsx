@@ -16,6 +16,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { BackgroundPlaybackToggle } from '@/features/media-auto-pause/MediaAutoPausedPlaceholder';
 import { commands } from '@/platform/tauri/bindings';
 import { isRecord } from '@/shared/utils/record';
 import { Avatar, AvatarFallback } from '@/ui/shadcn/avatar';
@@ -164,7 +165,7 @@ export function LiveRoomPage({
             className="flex min-w-0 flex-col gap-3"
             data-testid="mini-bili-live-room"
         >
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                 <Button
                     type="button"
                     variant="ghost"
@@ -176,6 +177,10 @@ export function LiveRoomPage({
                     <ArrowLeftIcon data-icon="inline-start" />
                     {t('view.mini_bili.uploader_back')}
                 </Button>
+                <BackgroundPlaybackToggle
+                    testId="bili-live-background-playback"
+                    compact
+                />
             </div>
 
             <div

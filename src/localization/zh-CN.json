@@ -1072,8 +1072,8 @@
         "moderation": "玩家管理",
         "notification": "通知",
         "media_library": "下载管理",
-        "mini_bili": "B站",
-        "netease_music": "网易云",
+        "mini_bili": "B 站收藏",
+        "netease_music": "网易云歌单",
         "friend_list": "好友列表",
         "charts": "图表",
         "tools": "工具",
@@ -1081,7 +1081,8 @@
         "expand_menu": "展开菜单",
         "collapse_menu": "折叠菜单",
         "toggle_theme": "切换日/夜间模式",
-        "channel": "频道"
+        "channel": "频道",
+        "my_collections": "我的收藏"
     },
     "nav_menu": {
         "changelog": "更新日志",
@@ -1694,7 +1695,8 @@
             "generate_queue_too_many": "当前播放列表超过 300 首，请先精简后再生成",
             "generate_list_limit": "网站账号下的自选歌单已达上限（20 张），请在网站上删除不再需要的自选歌单后再试（删除后对应的旧链接会失效）",
             "generate_queue_empty": "当前播放列表没有可生成的歌曲",
-            "generate_cleanup_failed": "已在你的网站账号创建了一张自选歌单，如不需要请到网站删除"
+            "generate_cleanup_failed": "已在你的网站账号创建了一张自选歌单，如不需要请到网站删除",
+            "nav_my_playlists": "我的歌单"
         },
         "login": {
             "savedAccounts": "已保存的账号",
@@ -2119,8 +2121,8 @@
             "summary_longest_remaining": "最长剩余 {time}"
         },
         "mini_bili": {
-            "title": "B站",
-            "description": "在软件里登录自己的 B 站账号，浏览推荐、搜索视频、查看历史记录和收藏，一键解析并复制链接。",
+            "title": "B 站收藏",
+            "description": "登录自己的 B 站账号，快速打开收藏的视频，也可以搜索、看历史记录。",
             "tab_recommend": "推荐",
             "tab_ranking": "排行",
             "tab_search": "搜索",
@@ -2287,8 +2289,8 @@
             "live_fans": "粉丝"
         },
         "netease_music": {
-            "title": "网易云",
-            "description": "在软件里登录网易云账号，搜索歌曲、查看每日推荐与歌单，一键生成播放链接。",
+            "title": "网易云歌单",
+            "description": "登录自己的网易云账号，快速打开喜欢的歌、我的歌单和收藏的歌单。",
             "tab_search": "搜索",
             "tab_daily": "每日推荐",
             "tab_created": "我的歌单",
@@ -6544,6 +6546,21 @@
             "user": "用户",
             "users": "多个用户",
             "watch": "关注"
+        },
+        "media_auto_pause": {
+            "bili_paused": "玩 VRChat 时已自动暂停 B 站，以节省内存。",
+            "netease_paused": "玩 VRChat 时已自动暂停网易云，以节省内存。",
+            "resume_now": "立即恢复",
+            "background_playback": "后台播放",
+            "background_playback_hint": "开启后即使 VRChat 在运行也继续保留页面和播放。",
+            "auto_pause_label": "玩 VRChat 时自动暂停 B 站和网易云（节省内存）",
+            "auto_pause_description": "检测到 VRChat 运行后卸载这两个页面的播放器与列表数据，停止播放和缓冲；退出 VRChat 后恢复页面位置，但不自动续播。",
+            "background_playback_label": "后台播放（玩 VRChat 时也继续播放）",
+            "background_playback_description": "默认关闭。开启后即使 VRChat 正在运行，B 站和网易云也照常保留与播放。两个页面的页头和暂停提示中也提供了同一个开关。",
+            "bili_restored": "已恢复。为避免退出游戏后立即出声，未自动续播，点击「播放」继续。",
+            "netease_restored": "已恢复。未自动续播之前的音乐，点击「播放」继续当前歌曲。",
+            "play": "播放",
+            "dismiss": "稍后"
         }
     },
     "dialog": {
@@ -10331,7 +10348,16 @@
         "welcome": {
             "title": "欢迎使用 VRCX_DLC",
             "description": "添加一个 VRChat 账号开始使用",
-            "add_account": "添加账号"
+            "add_account": "添加账号",
+            "try_demo": "试用示例账号"
+        },
+        "demo": {
+            "badge": "示例账号",
+            "notice": "你正在使用示例账号，看到的好友和动态都是虚构的。",
+            "switch": "切换到示例账号",
+            "exit": "退出示例账号",
+            "enter_failed": "示例账号暂时无法启动",
+            "exit_failed": "退出示例账号失败"
         },
         "add_account": "添加账号",
         "add": {

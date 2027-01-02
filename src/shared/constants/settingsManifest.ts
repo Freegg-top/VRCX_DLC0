@@ -237,6 +237,19 @@ defineCard(
                 'view.settings.advanced.advanced.launch_commands.show_confirmation_on_switch_avatar_enable',
             descriptionKey:
                 'view.settings.advanced.advanced.launch_commands.show_confirmation_on_switch_avatar_tooltip'
+        },
+        {
+            key: 'pause-media-on-vrchat',
+            labelKey: 'view.media_auto_pause.auto_pause_label',
+            descriptionKey: 'view.media_auto_pause.auto_pause_description',
+            prefKey: 'pauseMediaOnVrchat'
+        },
+        {
+            // 后台播放由 mediaAutoPauseStore 直接读写 config，不进 preferencesStore（不进偏好快照）。
+            key: 'media-background-playback',
+            labelKey: 'view.media_auto_pause.background_playback_label',
+            descriptionKey:
+                'view.media_auto_pause.background_playback_description'
         }
     ]
 );

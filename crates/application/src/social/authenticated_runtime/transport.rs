@@ -23,6 +23,84 @@ impl AuthenticatedRuntimeOrchestrator {
         run_id: u64,
         stop_token: &TaskStopToken,
     ) {
+        if vrcx_0_core::is_demo_account(&session.user_id) {
+            // 示例账号不连接 VRChat 实时通道：只把会话（连同前面取到的好友名册）
+            // 装进实时运行时——前端的好友列表、当前用户读的都是它——再把实时
+            // 步骤标记为就绪。不启动 transport，也不会产生鉴权失败事件；装入
+            // 失败时和联网路径一样退避重试（重试前重新取一次好友名册）。
+            let mut attempt: u32 = 1;
+            loop {
+                if !self.is_active(run_id, scope, stop_token) {
+                    return;
+                }
+                self.set_step_running(run_id, RuntimeStep::Realtime, attempt);
+                let started = self.realtime_runtime.start_without_transport(
+                    session.user_id.clone(),
+                    session.endpoint.clone(),
+                    session.websocket.clone(),
+                    run_id,
+                    session.current_user.as_value().clone(),
+                );
+                match started {
+                    Ok(transport) => {
+                        self.update_snapshot(run_id, |snapshot| {
+                            snapshot.realtime_transport = Some(transport.clone());
+                        });
+                        self.update_state(run_id, |state| {
+                            if apply_realtime_connected(&mut state.phase, attempt, &transport) {
+                                state.realtime_outage.end();
+                            }
+                        });
+                        self.mark_ready_if_complete(run_id);
+                        self.trail(
+                            "demoRealtimeDisabled",
+                            json!({ "runId": run_id, "userId": session.user_id }),
+                        );
+                        return;
+                    }
+                    Err(error) => {
+                        self.trail(
+                            "demoRealtimeInstallFailed",
+                            json!({
+                                "runId": run_id,
+                                "attempt": attempt,
+                                "reason": error.to_string(),
+                            }),
+                        );
+                        if !self
+                            .wait_before_retry(
+                                run_id,
+                                RuntimeStep::Realtime,
+                                attempt,
+                                error.to_string(),
+                                scope,
+                                stop_token,
+                            )
+                            .await
+                        {
+                            return;
+                        }
+                        attempt = attempt.saturating_add(1);
+                        // 装入需要一份待装的好友名册：重试前重新取一次。
+                        match self
+                            .try_friend_baseline(session, scope, run_id, stop_token, attempt)
+                            .await
+                        {
+                            Ok(Some(_)) => {}
+                            Ok(None) => return,
+                            Err(rebaseline_error) => self.trail(
+                                "demoRealtimeRebaselineSkipped",
+                                json!({
+                                    "runId": run_id,
+                                    "attempt": attempt,
+                                    "reason": rebaseline_error.to_string(),
+                                }),
+                            ),
+                        }
+                    }
+                }
+            }
+        }
         let mut attempt: u32 = 1;
         let mut roster_stale = false;
         loop {

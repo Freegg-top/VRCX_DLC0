@@ -7,6 +7,8 @@ import {
     DLC_NAV_FOLDER_ID,
     DLC_NAV_KEYS,
     FAVORITES_NAV_FOLDER_ID,
+    MEDIA_NAV_FOLDER_ID,
+    MEDIA_NAV_KEYS,
     loadNavMenuModel,
     saveNavMenuModel,
     type NavLayoutEntry
@@ -249,18 +251,20 @@ describe('default layout folders', () => {
             'cloud-lookup',
             'media-library'
         ]);
-        // 小B站 / 网易云是独立入口：顶层紧跟 DLC 文件夹，不进文件夹。
+        // 小B站 / 网易云收在「我的收藏」文件夹，紧跟 DLC 文件夹。
         const dlcIndex = layout.findIndex(
             (entry) => entry.type === 'folder' && entry.id === DLC_NAV_FOLDER_ID
         );
-        expect(layout[dlcIndex + 1]).toEqual({
-            type: 'item',
-            key: 'mini-bili'
+        expect(layout[dlcIndex + 1]).toMatchObject({
+            type: 'folder',
+            id: MEDIA_NAV_FOLDER_ID,
+            items: [...MEDIA_NAV_KEYS]
         });
-        expect(layout[dlcIndex + 2]).toEqual({
-            type: 'item',
-            key: 'netease-music'
-        });
+        const topLevelKeys = layout
+            .filter((entry) => entry.type === 'item')
+            .map((entry) => (entry.type === 'item' ? entry.key : ''));
+        expect(topLevelKeys).not.toContain('mini-bili');
+        expect(topLevelKeys).not.toContain('netease-music');
         // 每个 key 在默认布局里只出现一次（净化按出现顺序去重）。
         const keys = collectLayoutKeys(layout);
         expect(new Set(keys).size).toBe(keys.length);
@@ -308,8 +312,14 @@ describe('folder migration for stored layouts', () => {
         expect(
             model.layout
                 .map((entry) => (entry.type === 'item' ? entry.key : entry.id))
-                .slice(0, 4)
-        ).toEqual(['feed', DLC_NAV_FOLDER_ID, CHARTS_NAV_FOLDER_ID, 'search']);
+                .slice(0, 5)
+        ).toEqual([
+            'feed',
+            DLC_NAV_FOLDER_ID,
+            MEDIA_NAV_FOLDER_ID,
+            CHARTS_NAV_FOLDER_ID,
+            'search'
+        ]);
         expect(
             model.layout.some(
                 (entry) =>
@@ -489,18 +499,17 @@ describe('DLC folder sync for stored layouts', () => {
                 )
             ).toBe(false);
         }
-        // 小B站 / 网易云不动：仍然在顶层、紧跟 DLC 文件夹。
+        // 小B站 / 网易云收进紧跟 DLC 的「我的收藏」文件夹，不再留在顶层。
         const dlcIndex = model.layout.findIndex(
             (entry) => entry.type === 'folder' && entry.id === DLC_NAV_FOLDER_ID
         );
-        expect(model.layout[dlcIndex + 1]).toEqual({
-            type: 'item',
-            key: 'mini-bili'
+        expect(model.layout[dlcIndex + 1]).toMatchObject({
+            type: 'folder',
+            id: MEDIA_NAV_FOLDER_ID
         });
-        expect(model.layout[dlcIndex + 2]).toEqual({
-            type: 'item',
-            key: 'netease-music'
-        });
+        expect(
+            folderItemKeys(findFolder(model.layout, MEDIA_NAV_FOLDER_ID))
+        ).toEqual(['mini-bili', 'netease-music']);
         // 布局里没有重复 key。
         const keys = collectLayoutKeys(model.layout);
         expect(new Set(keys).size).toBe(keys.length);
@@ -529,15 +538,21 @@ describe('DLC folder sync for stored layouts', () => {
         const dlcIndex = model.layout.findIndex(
             (entry) => entry.type === 'folder' && entry.id === DLC_NAV_FOLDER_ID
         );
-        // 补建的文件夹占第一条被收拢条目的位置，小B站 / 网易云照旧留在它后面。
-        expect(model.layout[dlcIndex + 1]).toEqual({
-            type: 'item',
-            key: 'mini-bili'
+        // 「我的收藏」补建在 DLC 文件夹后面，收拢小B站 / 网易云；search 仍在顶层。
+        expect(model.layout[dlcIndex + 1]).toMatchObject({
+            type: 'folder',
+            id: MEDIA_NAV_FOLDER_ID
         });
-        expect(model.layout[dlcIndex + 2]).toEqual({
-            type: 'item',
-            key: 'netease-music'
-        });
+        expect(
+            folderItemKeys(findFolder(model.layout, MEDIA_NAV_FOLDER_ID))
+        ).toEqual(['mini-bili', 'netease-music']);
+        expect(
+            model.layout.some(
+                (entry) =>
+                    entry.type === 'item' &&
+                    (entry.key === 'mini-bili' || entry.key === 'netease-music')
+            )
+        ).toBe(false);
         // 这七条不会再被追加到侧栏最底部。
         for (const key of DLC_NAV_KEYS) {
             expect(
@@ -651,7 +666,7 @@ describe('DLC folder sync for stored layouts', () => {
         expect(new Set(keys).size).toBe(keys.length);
     });
 
-    it('ships the default layout with seven folder keys and two top-level entries', () => {
+    it('ships the default layout with DLC and My Collections folders and no top-level media items', () => {
         const layout = createBaseDefaultNavLayout((key: string) => key);
 
         expect(folderItemKeys(findFolder(layout, DLC_NAV_FOLDER_ID))).toEqual([
@@ -666,11 +681,52 @@ describe('DLC folder sync for stored layouts', () => {
         const topLevelKeys = layout
             .filter((entry) => entry.type === 'item')
             .map((entry) => (entry.type === 'item' ? entry.key : ''));
-        expect(topLevelKeys).toContain('mini-bili');
-        expect(topLevelKeys).toContain('netease-music');
+        expect(topLevelKeys).not.toContain('mini-bili');
+        expect(topLevelKeys).not.toContain('netease-music');
+        expect(folderItemKeys(findFolder(layout, MEDIA_NAV_FOLDER_ID))).toEqual(
+            ['mini-bili', 'netease-music']
+        );
         expect(DLC_NAV_KEYS).toHaveLength(7);
         expect(DLC_NAV_KEYS).not.toContain('mini-bili');
         expect(DLC_NAV_KEYS).not.toContain('netease-music');
+    });
+
+    it('moves top-level media entries out of a custom position into My Collections after DLC and honors hidden keys', async () => {
+        const model = await loadStored({
+            layout: [
+                { type: 'item', key: 'mini-bili', icon: 'lucide:Smile' },
+                { type: 'item', key: 'search' },
+                { type: 'item', key: 'netease-music' },
+                {
+                    type: 'folder',
+                    id: DLC_NAV_FOLDER_ID,
+                    name: 'DLC',
+                    nameKey: null,
+                    icon: 'lucide:Sparkles',
+                    items: []
+                }
+            ],
+            hiddenKeys: []
+        });
+
+        expect(
+            folderItemKeys(findFolder(model.layout, MEDIA_NAV_FOLDER_ID))
+        ).toEqual(['mini-bili', 'netease-music']);
+        expect(
+            findFolder(model.layout, MEDIA_NAV_FOLDER_ID)?.items
+        ).toContainEqual({
+            key: 'mini-bili',
+            icon: 'lucide:Smile'
+        });
+
+        const hiddenModel = await loadStored({
+            layout: [
+                { type: 'item', key: 'feed' },
+                { type: 'item', key: 'mini-bili' }
+            ],
+            hiddenKeys: ['mini-bili', 'netease-music']
+        });
+        expect(findFolder(hiddenModel.layout, MEDIA_NAV_FOLDER_ID)).toBeNull();
     });
 });
 
@@ -842,7 +898,7 @@ describe('this machine stored layout', () => {
             'charts-mutual',
             'charts-hot-worlds'
         ]);
-        // DLC 文件夹原样保留，只少一条与图表文件夹重复的 charts-friend-activity；
+        // DLC 文件夹不装媒体入口；mini-bili / netease-music 收进「我的收藏」。
         // 旧布局里的两个解析页面入口（video-live-parse / music-parse）已删除，静默丢弃。
         expect(
             folderItemKeys(findFolder(model.layout, DLC_NAV_FOLDER_ID))
@@ -853,10 +909,11 @@ describe('this machine stored layout', () => {
             'friend-groups',
             'watched-users',
             'cloud-lookup',
-            'media-library',
-            'mini-bili',
-            'netease-music'
+            'media-library'
         ]);
+        expect(
+            folderItemKeys(findFolder(model.layout, MEDIA_NAV_FOLDER_ID))
+        ).toEqual(['mini-bili', 'netease-music']);
         // 主动删除的入口不进「待支持」提示。
         expect(model.unsupportedKeys).toEqual([]);
         // 缺的群组收藏补进收藏文件夹（friends 之后），不再被追加到侧栏最底部。

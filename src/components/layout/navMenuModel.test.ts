@@ -118,7 +118,7 @@ describe('navMenuModel defaults', () => {
         ).toBe(false);
     });
 
-    it('keeps mini-bili and netease-music at the top level right after the DLC folder', () => {
+    it('puts mini-bili and netease-music in a My Collections folder right after DLC', () => {
         const layout = createBaseDefaultNavLayout((key: string) => key);
         const dlcIndex = layout.findIndex(
             (entry) =>
@@ -126,14 +126,19 @@ describe('navMenuModel defaults', () => {
         );
 
         expect(layout[dlcIndex + 1]).toEqual({
-            type: 'item',
-            key: 'mini-bili'
+            type: 'folder',
+            id: 'default-folder-my-collections',
+            nameKey: 'nav_tooltip.my_collections',
+            name: 'nav_tooltip.my_collections',
+            icon: 'lucide:Heart',
+            items: ['mini-bili', 'netease-music']
         });
-        expect(layout[dlcIndex + 2]).toEqual({
-            type: 'item',
-            key: 'netease-music'
-        });
-        // 它们不进 DLC 文件夹。
+        // 不在顶层，也不进 DLC 文件夹。
+        const topLevelKeys = layout
+            .filter((entry) => entry.type === 'item')
+            .map((entry) => (entry.type === 'item' ? entry.key : ''));
+        expect(topLevelKeys).not.toContain('mini-bili');
+        expect(topLevelKeys).not.toContain('netease-music');
         const dlcFolder = layout[dlcIndex];
         const folderKeys =
             dlcFolder.type === 'folder'

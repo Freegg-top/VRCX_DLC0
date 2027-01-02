@@ -67,7 +67,7 @@ pub enum AppUpdateChannel {
     Beta,
 }
 
-/// 更新来源：服务器镜像（`s3.freegg.top`）或 GitHub。
+/// 更新来源：服务器镜像（`dl.bgsxbz.com`）或 GitHub。
 ///
 /// 配置项 `updateSource` 用它来决定下载用哪份清单；状态快照里的 `source` 用它表示
 /// 这次实际生效的源。

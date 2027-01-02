@@ -59,6 +59,9 @@ impl WebExecuteRequest {
 pub struct RealtimeConnectionOptions {
     pub origin: String,
     pub proxy_url: Option<String>,
+    /// 当前账号不允许连接实时通道（例如示例账号）：实时宿主看到该标志后
+    /// 不发起 websocket 连接，也不做鉴权探测。
+    pub disabled: bool,
 }
 
 #[derive(Clone, Debug)]

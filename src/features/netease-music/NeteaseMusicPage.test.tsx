@@ -109,6 +109,12 @@ vi.mock('./neteaseMusicModel', async (importOriginal) => {
     return { ...actual, NETEASE_QR_POLL_INTERVAL_MS: 20 };
 });
 
+import {
+    resetMediaAutoPauseForTests,
+    useMediaAutoPauseStore
+} from '@/features/media-auto-pause/mediaAutoPauseStore';
+import { useRuntimeStore } from '@/state/runtimeStore';
+
 import type { NeteaseTrack } from './client/types';
 import NeteaseMusicPage from './NeteaseMusicPage';
 import { useNeteasePlayer } from './player';
@@ -161,6 +167,14 @@ describe('NeteaseMusicPage', () => {
         vi.clearAllMocks();
         resetNeteaseNav();
         resetNeteasePlayerForTests();
+        resetMediaAutoPauseForTests();
+        useMediaAutoPauseStore.setState({
+            loaded: true,
+            autoPauseEnabled: true,
+            backgroundPlayback: false,
+            sessionResumed: { bili: false, netease: false }
+        });
+        useRuntimeStore.getState().setGameState({ isGameRunning: false });
         mocks.commandMyPlaylists.mockResolvedValue({
             created: [],
             collected: []
@@ -233,12 +247,13 @@ describe('NeteaseMusicPage', () => {
         cleanup();
     });
 
-    it('默认显示发现音乐，侧栏各项齐全且不再有「VRChat 链接工具」', async () => {
+    it('默认显示我的歌单，侧栏各项齐全且不再有「VRChat 链接工具」', async () => {
         render(<NeteaseMusicPage />);
 
-        expect(await screen.findByTestId('ne-daily-banner')).toBeDefined();
+        expect(await screen.findByTestId('ne-page-my-playlists')).toBeDefined();
         expect(screen.queryByTestId('ne-shell-placeholder')).toBeNull();
         for (const kind of [
+            'myPlaylists',
             'discover',
             'fm',
             'daily',
@@ -252,7 +267,7 @@ describe('NeteaseMusicPage', () => {
         expect(screen.queryByTestId('netease-login-row')).toBeNull();
         expect(
             screen
-                .getByTestId('ne-shell-nav-discover')
+                .getByTestId('ne-shell-nav-myPlaylists')
                 .getAttribute('data-active')
         ).toBe('true');
     });
@@ -457,6 +472,7 @@ describe('NeteaseMusicPage', () => {
         const user = userEvent.setup();
 
         render(<NeteaseMusicPage />);
+        await user.click(await screen.findByTestId('ne-shell-nav-discover'));
         await user.click(await screen.findByTestId('ne-track-comments-2'));
 
         // 抽屉开的是这一首歌的评论，标题是它的歌名和歌手
@@ -495,6 +511,7 @@ describe('NeteaseMusicPage', () => {
         const user = userEvent.setup();
 
         render(<NeteaseMusicPage />);
+        await user.click(await screen.findByTestId('ne-shell-nav-discover'));
         const row = await screen.findByTestId('ne-track-row-2');
         await user.hover(row);
         await user.click(screen.getByTestId('ne-track-play-2'));
@@ -532,5 +549,50 @@ describe('NeteaseMusicPage', () => {
         const state = useNeteasePlayer.getState();
         expect(state.index).toBe(0);
         expect(state.current?.id).toBe(7);
+    });
+    it('VRChat 运行时不挂载网易云页面与账号请求，点「立即恢复」才回到页面', async () => {
+        useRuntimeStore.getState().setGameState({ isGameRunning: true });
+        const user = userEvent.setup();
+        render(<NeteaseMusicPage />);
+
+        expect(screen.getByTestId('media-auto-paused-netease')).toBeTruthy();
+        expect(screen.queryByTestId('ne-shell')).toBeNull();
+        expect(mocks.neteaseSessionGet).not.toHaveBeenCalled();
+
+        await user.click(screen.getByTestId('media-auto-pause-resume-netease'));
+        expect(await screen.findByTestId('ne-page-my-playlists')).toBeDefined();
+        expect(useMediaAutoPauseStore.getState().sessionResumed.netease).toBe(
+            true
+        );
+        await waitFor(() => expect(mocks.neteaseSessionGet).toHaveBeenCalled());
+    });
+
+    it('自动暂停后恢复显示「已恢复」，点播放才真正续播当前歌曲', async () => {
+        useNeteasePlayer.setState({
+            queue: toQueueItems([track]),
+            index: 0,
+            current: track,
+            playing: false,
+            positionMs: 12_000
+        });
+        useMediaAutoPauseStore.setState({ neteaseResumeNotice: true });
+        const user = userEvent.setup();
+        render(<NeteaseMusicPage />);
+
+        expect(
+            await screen.findByTestId('netease-restored-prompt')
+        ).toBeTruthy();
+        // 只恢复页面，没有自动发出播放地址请求。
+        expect(mocks.commandSongUrl).not.toHaveBeenCalled();
+        expect(useNeteasePlayer.getState().playing).toBe(false);
+
+        await user.click(screen.getByTestId('netease-restored-play'));
+        await waitFor(() =>
+            expect(mocks.commandSongUrl).toHaveBeenCalledWith(
+                track.id,
+                'exhigh'
+            )
+        );
+        expect(screen.queryByTestId('netease-restored-prompt')).toBeNull();
     });
 });

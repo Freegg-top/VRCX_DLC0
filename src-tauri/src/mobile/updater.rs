@@ -49,8 +49,8 @@ use vrcx_0_application_core::{
 
 use crate::error::AppError;
 
-/// 默认清单地址（S3 上的移动端发布清单）。覆盖方式见模块文档。
-pub const DEFAULT_MANIFEST_URL: &str = "https://s3.freegg.top/vrcx/latest_android.json";
+/// 默认清单地址（Cloudflare 镜像上的移动端发布清单）。覆盖方式见模块文档。
+pub const DEFAULT_MANIFEST_URL: &str = "https://dl.bgsxbz.com/vrcx/latest_android.json";
 
 /// 覆盖清单地址的环境变量（调试 / 灰度用，不改代码）。
 pub const MANIFEST_URL_ENV: &str = "VRCX_0_MOBILE_UPDATE_MANIFEST_URL";
@@ -1112,7 +1112,7 @@ mod tests {
             r#"{{
                 "version": "2.38.0",
                 "versionCode": 2038000,
-                "url": "https://s3.freegg.top/vrcx/VRCX_DLC0-2.38.0.apk",
+                "url": "https://dl.bgsxbz.com/vrcx/VRCX_DLC0-2.38.0.apk",
                 "sha256": "{}",
                 "minSdk": 24,
                 "notes": "what's new",
@@ -1186,13 +1186,13 @@ mod tests {
     #[test]
     fn a_plain_http_download_url_is_only_accepted_for_loopback_servers() {
         let loopback = manifest_json("").replace(
-            "https://s3.freegg.top/vrcx/VRCX_DLC0-2.38.0.apk",
+            "https://dl.bgsxbz.com/vrcx/VRCX_DLC0-2.38.0.apk",
             "http://10.0.2.2:8787/VRCX_DLC0.apk",
         );
         assert!(analyze_manifest(&loopback).recognized);
 
         let remote = manifest_json("").replace(
-            "https://s3.freegg.top/vrcx/VRCX_DLC0-2.38.0.apk",
+            "https://dl.bgsxbz.com/vrcx/VRCX_DLC0-2.38.0.apk",
             "http://cdn.example.com/VRCX_DLC0.apk",
         );
         assert!(!analyze_manifest(&remote).recognized);

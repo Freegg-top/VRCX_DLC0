@@ -358,8 +358,24 @@ describe('useMiniBili', () => {
         expect(result.current.loginDialogOpen).toBe(false);
     });
 
+    it('默认落在收藏页签而不是推荐', async () => {
+        mocks.biliSessionGet.mockResolvedValue(loggedIn);
+        const { result } = renderHook(() => useMiniBili());
+
+        expect(result.current.tab).toBe('favorites');
+        expect(result.current.section).toBe('video');
+        await waitFor(() => {
+            expect(result.current.favorites.foldersLoaded).toBe(true);
+        });
+        expect(mocks.biliFavoriteFolders).toHaveBeenCalledTimes(1);
+        expect(mocks.biliRecommend).not.toHaveBeenCalled();
+    });
+
     it('推荐页签首次进入自动加载，「加载更多」接在后面并去重', async () => {
         const { result } = renderHook(() => useMiniBili());
+        act(() => {
+            result.current.selectTab('recommend');
+        });
 
         await waitFor(() => {
             expect(result.current.recommend.items).toHaveLength(1);
@@ -385,6 +401,9 @@ describe('useMiniBili', () => {
 
     it('「刷新」推荐换下一个刷新批次', async () => {
         const { result } = renderHook(() => useMiniBili());
+        act(() => {
+            result.current.selectTab('recommend');
+        });
         await waitFor(() => {
             expect(result.current.recommend.items).toHaveLength(1);
         });
@@ -1029,6 +1048,9 @@ describe('useMiniBili', () => {
         mocks.biliRecommend.mockRejectedValue(authError());
 
         const { result } = renderHook(() => useMiniBili());
+        act(() => {
+            result.current.selectTab('recommend');
+        });
 
         // 会话一开始就是空的：等「清本地登录态」真的发生，再看其余状态。
         await waitFor(() => {
@@ -1045,6 +1067,9 @@ describe('useMiniBili', () => {
         );
 
         const { result } = renderHook(() => useMiniBili());
+        act(() => {
+            result.current.selectTab('recommend');
+        });
 
         await waitFor(() => {
             expect(result.current.recommend.error).toBe('风控拦截');

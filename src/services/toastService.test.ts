@@ -75,4 +75,28 @@ describe('application toast policy', () => {
             expect(manager.close).toHaveBeenCalledWith('update');
         }
     });
+
+    it('shows the backend reason for command failures instead of the generic fallback', () => {
+        toast.add({
+            type: 'error',
+            title: 'Tauri command failed: app__friend_request_send: 示例账号不支持这个操作'
+        });
+        expect(appToastManagers['top-center'].add).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                title: '示例账号不支持这个操作'
+            })
+        );
+    });
+
+    it('keeps the generic fallback when a command failure has no detail', () => {
+        toast.add({
+            type: 'error',
+            title: 'Tauri command failed: app__friend_request_send'
+        });
+        expect(appToastManagers['top-center'].add).toHaveBeenLastCalledWith(
+            expect.objectContaining({
+                title: 'common.error.action_failed'
+            })
+        );
+    });
 });

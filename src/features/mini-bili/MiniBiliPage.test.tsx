@@ -3,6 +3,7 @@
 import {
     act,
     cleanup,
+    fireEvent,
     render,
     screen,
     waitFor,
@@ -12,7 +13,12 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+    resetMediaAutoPauseForTests,
+    useMediaAutoPauseStore
+} from '@/features/media-auto-pause/mediaAutoPauseStore';
 import type { MediaJob } from '@/features/media-tools/mediaToolsRepository';
+import { useRuntimeStore } from '@/state/runtimeStore';
 import { useShellStore } from '@/state/shellStore';
 
 const mocks = vi.hoisted(() => ({
@@ -350,12 +356,25 @@ function scrollListTo(top: number) {
     });
 }
 
+async function selectRecommendTab() {
+    await screen.findByTestId('mini-bili-tab-recommend');
+    fireEvent.click(screen.getByTestId('mini-bili-tab-recommend'));
+}
+
 describe('MiniBiliPage', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         MockIntersectionObserver.instances = [];
         vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
         useShellStore.setState({ rightSidebarOpen: true });
+        resetMediaAutoPauseForTests();
+        useMediaAutoPauseStore.setState({
+            loaded: true,
+            autoPauseEnabled: true,
+            backgroundPlayback: false,
+            sessionResumed: { bili: false, netease: false }
+        });
+        useRuntimeStore.getState().setGameState({ isGameRunning: false });
 
         mocks.biliSessionGet.mockResolvedValue(loggedOut);
         mocks.biliLogout.mockResolvedValue(undefined);
@@ -656,8 +675,21 @@ describe('MiniBiliPage', () => {
         expect(screen.getByTestId('mini-bili-logout')).toBeTruthy();
     });
 
+    it('默认落在收藏页签（未登录显示登录提示，不请求推荐）', async () => {
+        renderPage();
+
+        await screen.findByTestId('mini-bili-login-action');
+        expect(
+            screen
+                .getByTestId('mini-bili-tab-favorites')
+                .getAttribute('aria-selected')
+        ).toBe('true');
+        expect(mocks.biliRecommend).not.toHaveBeenCalled();
+    });
+
     it('推荐页签渲染视频卡片', async () => {
         renderPage();
+        await selectRecommendTab();
 
         const grid = await screen.findByTestId('mini-bili-grid');
         expect(grid.textContent).toContain('推荐视频标题');
@@ -668,6 +700,7 @@ describe('MiniBiliPage', () => {
 
     it('滚到底部附近自动拉下一页', async () => {
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
 
         mocks.biliRecommend.mockResolvedValue([
@@ -686,6 +719,7 @@ describe('MiniBiliPage', () => {
     it('卡片上的「复制播放链接」解析后复制直链', async () => {
         const user = userEvent.setup();
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
 
         await user.click(screen.getByTestId('mini-bili-card-copy'));
@@ -749,6 +783,7 @@ describe('MiniBiliPage', () => {
         });
 
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
 
         await user.click(screen.getByTestId('mini-bili-tab-search'));
@@ -771,6 +806,7 @@ describe('MiniBiliPage', () => {
     it('点开卡片进入播放页：播放器、标题 / UP 主 / 数据、评论与操作按钮都在', async () => {
         const user = userEvent.setup();
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
 
         await user.click(screen.getByTestId('mini-bili-card-open'));
@@ -819,6 +855,7 @@ describe('MiniBiliPage', () => {
     it('滚过大播放器后收成吸顶小栏（收起前大播放器随页面滚动、不挡住下面的内容），滚回顶部再展开，播放器始终是同一个', async () => {
         const user = userEvent.setup();
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
         await user.click(screen.getByTestId('mini-bili-card-open'));
         await screen.findByTestId('bili-player-video');
@@ -862,6 +899,7 @@ describe('MiniBiliPage', () => {
     it('「返回」回到上一个列表，并还原之前滚到的位置', async () => {
         const user = userEvent.setup();
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
 
         scrollListTo(400);
@@ -884,6 +922,7 @@ describe('MiniBiliPage', () => {
         );
 
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
         await user.click(screen.getByTestId('mini-bili-card-open'));
 
@@ -894,6 +933,7 @@ describe('MiniBiliPage', () => {
     it('「下载」菜单列出清晰度，未登录时 720P 以上置灰并写明原因', async () => {
         const user = userEvent.setup();
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
         await user.click(screen.getByTestId('mini-bili-card-open'));
         await screen.findByTestId('bili-player-video');
@@ -923,6 +963,7 @@ describe('MiniBiliPage', () => {
     it('选有分流的清晰度起合并任务，并在完成后给出上传入口', async () => {
         const user = userEvent.setup();
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
         await user.click(screen.getByTestId('mini-bili-card-open'));
         await screen.findByTestId('bili-player-video');
@@ -994,6 +1035,7 @@ describe('MiniBiliPage', () => {
         );
 
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
         await user.click(screen.getByTestId('mini-bili-card-open'));
         await screen.findByTestId('bili-player-video');
@@ -1025,6 +1067,7 @@ describe('MiniBiliPage', () => {
     it('直播分区：分区筛选、房间卡片与三个动作', async () => {
         const user = userEvent.setup();
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
 
         await user.click(screen.getByTestId('mini-bili-section-live'));
@@ -1090,6 +1133,7 @@ describe('MiniBiliPage', () => {
     it('动态与消息未登录时只有登录行', async () => {
         const user = userEvent.setup();
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
 
         await user.click(screen.getByTestId('mini-bili-section-dynamic'));
@@ -1110,6 +1154,7 @@ describe('MiniBiliPage', () => {
         const user = userEvent.setup();
         mocks.biliSessionGet.mockResolvedValue(loggedInSession);
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
 
         await user.click(screen.getByTestId('mini-bili-section-dynamic'));
@@ -1150,6 +1195,7 @@ describe('MiniBiliPage', () => {
     it('点 UP 主名字进入 UP 主主页，返回后回到列表', async () => {
         const user = userEvent.setup();
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
 
         await user.click(screen.getByTestId('mini-bili-card-author'));
@@ -1181,6 +1227,7 @@ describe('MiniBiliPage', () => {
             new Error('bili:blocked: 访问被拦截')
         );
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
 
         await user.click(screen.getByTestId('mini-bili-card-author'));
@@ -1197,6 +1244,7 @@ describe('MiniBiliPage', () => {
     it('播放页里点 UP 主名字也能进 UP 主主页', async () => {
         const user = userEvent.setup();
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
         await user.click(screen.getByTestId('mini-bili-card-open'));
         await screen.findByTestId('bili-player-video');
@@ -1210,6 +1258,7 @@ describe('MiniBiliPage', () => {
     it('往下滚之后出现悬浮控件，刷新换一批并回到顶部', async () => {
         const user = userEvent.setup();
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
 
         const scroller = document.querySelector(
@@ -1258,6 +1307,7 @@ describe('MiniBiliPage', () => {
         );
 
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
         await user.click(screen.getByTestId('mini-bili-card-open'));
         await screen.findByTestId('bili-player-video');
@@ -1383,6 +1433,7 @@ describe('MiniBiliPage', () => {
         );
 
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
         await user.click(screen.getByTestId('mini-bili-card-open'));
         await screen.findByTestId('bili-player-video');
@@ -1440,6 +1491,7 @@ describe('MiniBiliPage', () => {
         );
 
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
         await user.click(screen.getByTestId('mini-bili-card-open'));
         await screen.findByTestId('bili-player-video');
@@ -1477,6 +1529,7 @@ describe('MiniBiliPage', () => {
     it('直播：顶部提示复制链接，房间卡片的主操作是「复制播放链接」', async () => {
         const user = userEvent.setup();
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
         await user.click(screen.getByTestId('mini-bili-section-live'));
 
@@ -1496,6 +1549,7 @@ describe('MiniBiliPage', () => {
     it('直播：点「观看直播」进观看页，「返回」回到列表并还原之前滚到的位置', async () => {
         const user = userEvent.setup();
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
         await user.click(screen.getByTestId('mini-bili-section-live'));
         await screen.findByTestId('mini-bili-live-grid');
@@ -1538,6 +1592,7 @@ describe('MiniBiliPage', () => {
         });
 
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
         await user.click(screen.getByTestId('mini-bili-section-live'));
         await screen.findByTestId('mini-bili-live-grid');
@@ -1577,6 +1632,7 @@ describe('MiniBiliPage', () => {
         mocks.biliLiveSearch.mockResolvedValue({ hasMore: false, rooms: [] });
 
         renderPage();
+        await selectRecommendTab();
         await screen.findByTestId('mini-bili-card');
         await user.click(screen.getByTestId('mini-bili-section-live'));
         await screen.findByTestId('mini-bili-live-grid');
@@ -1614,5 +1670,79 @@ describe('MiniBiliPage', () => {
             keyword: '甲',
             page: 1
         });
+    });
+    it('VRChat 运行时自动暂停：不挂载会话组件，立即恢复只对本次游戏会话生效', async () => {
+        useRuntimeStore.getState().setGameState({ isGameRunning: true });
+        renderPage();
+
+        expect(screen.getByTestId('media-auto-paused-bili')).toBeTruthy();
+        expect(screen.queryByTestId('mini-bili-login-row')).toBeNull();
+        expect(mocks.biliSessionGet).not.toHaveBeenCalled();
+        // 占位页内就有后台播放开关和「立即恢复」按钮。
+        expect(
+            screen.getByTestId('bili-placeholder-background-playback')
+        ).toBeTruthy();
+
+        await userEvent
+            .setup()
+            .click(screen.getByTestId('media-auto-pause-resume-bili'));
+        await screen.findByTestId('mini-bili-login-row');
+        expect(screen.queryByTestId('media-auto-paused-bili')).toBeNull();
+        expect(useMediaAutoPauseStore.getState().sessionResumed.bili).toBe(
+            true
+        );
+        expect(useMediaAutoPauseStore.getState().backgroundPlayback).toBe(
+            false
+        );
+    });
+
+    it('退出 VRChat 后回到原视频页并显示「已恢复」，点播放才重新拉播放地址', async () => {
+        mocks.biliSessionGet.mockResolvedValue(loggedInSession);
+        const playSpy = vi
+            .spyOn(HTMLMediaElement.prototype, 'play')
+            .mockResolvedValue(undefined);
+        renderPage();
+        await selectRecommendTab();
+        await screen.findByTestId('mini-bili-card');
+        await userEvent
+            .setup()
+            .click(screen.getByTestId('mini-bili-card-open'));
+        await screen.findByTestId('mini-bili-video-page');
+        await waitFor(() => expect(mocks.biliPlayUrls).toHaveBeenCalled());
+        const detailCalls = mocks.biliVideoDetail.mock.calls.length;
+        const playUrlCalls = mocks.biliPlayUrls.mock.calls.length;
+
+        act(() => {
+            useRuntimeStore.getState().setGameState({ isGameRunning: true });
+        });
+        expect(
+            await screen.findByTestId('media-auto-paused-bili')
+        ).toBeTruthy();
+        expect(screen.queryByTestId('mini-bili-video-page')).toBeNull();
+
+        act(() => {
+            useRuntimeStore.getState().setGameState({ isGameRunning: false });
+        });
+        expect(
+            await screen.findByTestId('mini-bili-restored-prompt')
+        ).toBeTruthy();
+        // 还未点「播放」：不重新请求详情与播放地址，也不挂播放器。
+        expect(mocks.biliVideoDetail.mock.calls.length).toBe(detailCalls);
+        expect(mocks.biliPlayUrls.mock.calls.length).toBe(playUrlCalls);
+        expect(screen.queryByTestId('mini-bili-video-page')).toBeNull();
+
+        await userEvent
+            .setup()
+            .click(screen.getByTestId('mini-bili-restored-play'));
+        await screen.findByTestId('mini-bili-video-page');
+        await waitFor(() =>
+            expect(mocks.biliPlayUrls.mock.calls.length).toBeGreaterThan(
+                playUrlCalls
+            )
+        );
+        expect(mocks.biliVideoDetail.mock.calls.length).toBeGreaterThan(
+            detailCalls
+        );
+        playSpy.mockRestore();
     });
 });

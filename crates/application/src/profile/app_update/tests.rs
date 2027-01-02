@@ -29,7 +29,7 @@ use vrcx_0_application_core::MemoryConfigStore;
 
 const TEST_UPDATE_VERSION: &str = "2.15.0";
 const TEST_TARGET: &str = "windows-x86_64-stable";
-const S3_MANIFEST_URL: &str = "https://s3.freegg.top/vrcx/manifests/2.15.0/latest_windows.json";
+const S3_MANIFEST_URL: &str = "https://dl.bgsxbz.com/vrcx/manifests/2.15.0/latest_windows.json";
 const GITHUB_MANIFEST_URL: &str =
     "https://github.com/Freegg-top/VRCX_DLC0/releases/download/v2.15.0/latest_windows.json";
 
@@ -763,7 +763,7 @@ fn normalize_release_chooses_the_manifest_for_the_configured_source() {
         vec![asset(
             "latest_windows.json",
             "uploaded",
-            "https://s3.freegg.top/vrcx/manifests/2.37.2/latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/manifests/2.37.2/latest_windows.json",
         )],
     );
 
@@ -778,7 +778,7 @@ fn normalize_release_chooses_the_manifest_for_the_configured_source() {
     assert_eq!(server.source, AppUpdateSource::S3);
     assert_eq!(
         server.manifest_url,
-        "https://s3.freegg.top/vrcx/manifests/2.37.2/latest_windows.json"
+        "https://dl.bgsxbz.com/vrcx/manifests/2.37.2/latest_windows.json"
     );
     // 标签里的 -dlc0 后缀原样保留。
     assert_eq!(
@@ -801,7 +801,7 @@ fn normalize_release_chooses_the_manifest_for_the_configured_source() {
     );
     assert_eq!(
         github.alternate_manifest_url,
-        "https://s3.freegg.top/vrcx/manifests/2.37.2/latest_windows.json"
+        "https://dl.bgsxbz.com/vrcx/manifests/2.37.2/latest_windows.json"
     );
 }
 
@@ -924,7 +924,7 @@ async fn update_check_falls_back_to_github_when_the_server_has_no_installable_re
             vec![asset(
                 "latest_linux_and_macos.json",
                 "uploaded",
-                "https://s3.freegg.top/vrcx/manifests/2.15.0/latest_linux_and_macos.json",
+                "https://dl.bgsxbz.com/vrcx/manifests/2.15.0/latest_linux_and_macos.json",
             )],
         )],
         github_releases: vec![github_catalog_release()],
@@ -1738,7 +1738,7 @@ fn normalize_release_reads_the_installer_size_from_the_server_catalog() {
             asset_with_size(
                 TEST_INSTALLER_NAME,
                 "uploaded",
-                "https://s3.freegg.top/vrcx/VRCX_DLC0_2.15.0_x64-setup.exe",
+                "https://dl.bgsxbz.com/vrcx/VRCX_DLC0_2.15.0_x64-setup.exe",
                 Some(TEST_INSTALLER_SIZE),
             ),
             asset("latest_windows.json", "uploaded", S3_MANIFEST_URL),
@@ -1812,7 +1812,7 @@ fn normalize_release_leaves_the_installer_size_empty_without_one() {
             asset(
                 TEST_INSTALLER_NAME,
                 "uploaded",
-                "https://s3.freegg.top/vrcx/VRCX_DLC0_2.15.0_x64-setup.exe",
+                "https://dl.bgsxbz.com/vrcx/VRCX_DLC0_2.15.0_x64-setup.exe",
             ),
             asset("latest_windows.json", "uploaded", S3_MANIFEST_URL),
         ],
@@ -1835,7 +1835,7 @@ fn normalize_release_leaves_the_installer_size_empty_without_one() {
             asset_with_size(
                 TEST_INSTALLER_NAME,
                 "uploaded",
-                "https://s3.freegg.top/vrcx/VRCX_DLC0_2.15.0_x64-setup.exe",
+                "https://dl.bgsxbz.com/vrcx/VRCX_DLC0_2.15.0_x64-setup.exe",
                 Some(0),
             ),
             asset("latest_windows.json", "uploaded", S3_MANIFEST_URL),
@@ -1861,7 +1861,7 @@ fn normalize_release_has_no_installer_size_for_unsupported_targets() {
             asset_with_size(
                 TEST_INSTALLER_NAME,
                 "uploaded",
-                "https://s3.freegg.top/vrcx/VRCX_DLC0_2.15.0_x64-setup.exe",
+                "https://dl.bgsxbz.com/vrcx/VRCX_DLC0_2.15.0_x64-setup.exe",
                 Some(TEST_INSTALLER_SIZE),
             ),
             asset("latest_windows.json", "uploaded", S3_MANIFEST_URL),

@@ -48,10 +48,10 @@ pub fn validate_update_request(manifest_url: &str, target: &str) -> Result<url::
     validate_update_request_with_expected_target(manifest_url, target, &expected_target)
 }
 
-/// 我们自己的更新镜像（`s3.freegg.top/vrcx/`）：Windows 清单只放在
+/// 我们自己的更新镜像（`dl.bgsxbz.com/vrcx/`）：Windows 清单只放在
 /// `/vrcx/latest_windows.json` 与 `/vrcx/manifests/<version>/latest_windows.json`
 /// 这两条精确路径上。
-const MIRROR_MANIFEST_HOST: &str = "s3.freegg.top";
+const MIRROR_MANIFEST_HOST: &str = "dl.bgsxbz.com";
 const MIRROR_LATEST_MANIFEST_PATH: &str = "/vrcx/latest_windows.json";
 const MIRROR_VERSIONED_MANIFEST_PREFIX: &str = "/vrcx/manifests/";
 const MIRROR_MANIFEST_FILE_NAME: &str = "latest_windows.json";
@@ -227,8 +227,8 @@ mod tests {
     #[test]
     fn accepts_our_mirror_manifest_urls() {
         for accepted in [
-            "https://s3.freegg.top/vrcx/manifests/2.38.0/latest_windows.json",
-            "https://s3.freegg.top/vrcx/latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/manifests/2.38.0/latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/latest_windows.json",
         ] {
             assert!(
                 validate_update_request_with_expected_target(accepted, TEST_TARGET, TEST_TARGET)
@@ -242,39 +242,39 @@ mod tests {
     fn rejects_mirror_urls_outside_our_manifest_paths() {
         for rejected in [
             // 只允许 https。
-            "http://s3.freegg.top/vrcx/manifests/2.38.0/latest_windows.json",
-            // host 必须精确等于 s3.freegg.top。
-            "https://s3.freegg.top.evil.test/vrcx/latest_windows.json",
+            "http://dl.bgsxbz.com/vrcx/manifests/2.38.0/latest_windows.json",
+            // host 必须精确等于 dl.bgsxbz.com。
+            "https://dl.bgsxbz.com.evil.test/vrcx/latest_windows.json",
             "https://evil.test/vrcx/latest_windows.json",
             "https://github.com/Freegg-top/VRCX_DLC0/releases/download/v2.38.0/latest_windows.json.evil",
             // 路径必须是两条精确规则之一。
-            "https://s3.freegg.top/manifests/2.38.0/latest_windows.json",
-            "https://s3.freegg.top/vrcx/../latest_windows.json",
-            "https://s3.freegg.top/vrcx/arbitrary/latest_windows.json",
-            "https://s3.freegg.top/vrcx/manifests/2.38.0/extra/latest_windows.json",
-            "https://s3.freegg.top/vrcx/manifests//latest_windows.json",
-            "https://s3.freegg.top/vrcx//latest_windows.json",
-            "https://s3.freegg.top/vrcx/manifests/2.38.0/latest_windows.json/",
+            "https://dl.bgsxbz.com/manifests/2.38.0/latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/../latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/arbitrary/latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/manifests/2.38.0/extra/latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/manifests//latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx//latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/manifests/2.38.0/latest_windows.json/",
             // 版本必须是严格的 \d+\.\d+\.\d+。
-            "https://s3.freegg.top/vrcx/manifests/2.37.0-dlc0/latest_windows.json",
-            "https://s3.freegg.top/vrcx/manifests/v2.38.0/latest_windows.json",
-            "https://s3.freegg.top/vrcx/manifests/2.38/latest_windows.json",
-            "https://s3.freegg.top/vrcx/manifests/2.38.0.1/latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/manifests/2.37.0-dlc0/latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/manifests/v2.38.0/latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/manifests/2.38/latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/manifests/2.38.0.1/latest_windows.json",
             // 最后一段必须是 latest_windows.json（大小写敏感）。
-            "https://s3.freegg.top/vrcx/manifests/2.38.0/latest_linux_and_macos.json",
-            "https://s3.freegg.top/vrcx/manifests/2.38.0/other.json",
-            "https://s3.freegg.top/vrcx/VRCX_DLC0_2.38.0_x64-setup.exe",
-            "https://s3.freegg.top/vrcx/Latest_Windows.json",
-            "https://s3.freegg.top/VRCX/latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/manifests/2.38.0/latest_linux_and_macos.json",
+            "https://dl.bgsxbz.com/vrcx/manifests/2.38.0/other.json",
+            "https://dl.bgsxbz.com/vrcx/VRCX_DLC0_2.38.0_x64-setup.exe",
+            "https://dl.bgsxbz.com/vrcx/Latest_Windows.json",
+            "https://dl.bgsxbz.com/VRCX/latest_windows.json",
             // 编码分隔符不能绕过路径判定。
-            "https://s3.freegg.top/vrcx%2Fmanifests%2F2.38.0%2Flatest_windows.json",
-            "https://s3.freegg.top/vrcx/manifests/2.38.0%2Flatest_windows.json",
+            "https://dl.bgsxbz.com/vrcx%2Fmanifests%2F2.38.0%2Flatest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/manifests/2.38.0%2Flatest_windows.json",
             // 不允许显式端口、用户名/密码、query、fragment。
-            "https://s3.freegg.top:8443/vrcx/latest_windows.json",
-            "https://user@s3.freegg.top/vrcx/latest_windows.json",
-            "https://user:pass@s3.freegg.top/vrcx/manifests/2.38.0/latest_windows.json",
-            "https://s3.freegg.top/vrcx/latest_windows.json?x=1",
-            "https://s3.freegg.top/vrcx/manifests/2.38.0/latest_windows.json#frag",
+            "https://dl.bgsxbz.com:8443/vrcx/latest_windows.json",
+            "https://user@dl.bgsxbz.com/vrcx/latest_windows.json",
+            "https://user:pass@dl.bgsxbz.com/vrcx/manifests/2.38.0/latest_windows.json",
+            "https://dl.bgsxbz.com/vrcx/latest_windows.json?x=1",
+            "https://dl.bgsxbz.com/vrcx/manifests/2.38.0/latest_windows.json#frag",
         ] {
             assert!(
                 validate_update_request_with_expected_target(rejected, TEST_TARGET, TEST_TARGET)

@@ -2,9 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SavedCredentialRecord } from '@/repositories/authRepository';
 
+// 示例账号切换到示例会话只在内部测试构建（VITE_DEMO_ACCOUNT=1）里启用。
+vi.hoisted(() => {
+    vi.stubEnv('VITE_DEMO_ACCOUNT', '1');
+});
+
 const mocks = vi.hoisted(() => ({
     loginAccount: vi.fn(() => Promise.resolve()),
     executeSavedCredentialLogin: vi.fn(() => Promise.resolve()),
+    enterDemoAccountWithFeedback: vi.fn(() => Promise.resolve(true)),
     toastError: vi.fn()
 }));
 
@@ -14,6 +20,10 @@ vi.mock('./accountLoginService', () => ({
 
 vi.mock('./authExecutionService', () => ({
     executeSavedCredentialLogin: mocks.executeSavedCredentialLogin
+}));
+
+vi.mock('./demoAccountService', () => ({
+    enterDemoAccountWithFeedback: mocks.enterDemoAccountWithFeedback
 }));
 
 vi.mock('@/services/toastService', () => ({
@@ -47,6 +57,7 @@ describe('accountSwitchService（无登录页）', () => {
     beforeEach(() => {
         mocks.loginAccount.mockClear();
         mocks.executeSavedCredentialLogin.mockClear();
+        mocks.enterDemoAccountWithFeedback.mockClear();
         mocks.toastError.mockClear();
         useRuntimeStore.getState().resetRuntimeState();
     });
@@ -92,6 +103,29 @@ describe('accountSwitchService（无登录页）', () => {
         await activateSavedAccount(entry('usr_other', false));
 
         expect(mocks.toastError).toHaveBeenCalledTimes(1);
+    });
+
+    it('示例账号：走示例会话入口，不执行真实登录 / 预填对话框', async () => {
+        useRuntimeStore.setState((state) => ({
+            auth: { ...state.auth, currentUserId: 'usr_me' }
+        }));
+
+        await activateSavedAccount(entry('usr_demo_0001', false));
+
+        expect(mocks.enterDemoAccountWithFeedback).toHaveBeenCalledTimes(1);
+        expect(mocks.loginAccount).not.toHaveBeenCalled();
+        expect(mocks.executeSavedCredentialLogin).not.toHaveBeenCalled();
+    });
+
+    it('示例账号（即使带凭据标记）也不走真实凭据登录', async () => {
+        useRuntimeStore.setState((state) => ({
+            auth: { ...state.auth, currentUserId: 'usr_me' }
+        }));
+
+        await activateSavedAccount(entry('usr_demo_0001', true));
+
+        expect(mocks.enterDemoAccountWithFeedback).toHaveBeenCalledTimes(1);
+        expect(mocks.executeSavedCredentialLogin).not.toHaveBeenCalled();
     });
 
     it('分区：有凭据 / 当前账号可切，其余需要登录', () => {

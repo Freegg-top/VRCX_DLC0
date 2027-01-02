@@ -38,6 +38,7 @@ import { presenceLocationTag, presenceOf } from '@/domain/friends/presence';
 import { useNowMs } from '@/lib/useNowMs';
 import { cn } from '@/lib/utils';
 import { userImage } from '@/services/entityMediaService';
+import { isDemoAccountUserId } from '@/shared/accounts/demoAccount';
 import {
     isAccountOnline,
     isAccountPresenceOnline
@@ -324,9 +325,10 @@ export function SidePanelSelfHeader() {
             focusedAccount.syncStatus === 'realtime' ||
             isAccountPresenceOnline(focusedPresence);
         // 签名副行：与普通自卡同款，空签名落到「编辑社交状态」占位。
-        const focusedDescription = String(
-            focusedSelfRow.statusDescription || ''
-        );
+        // 示例账号的虚构状态说明不显示（截图里保持普通账号观感）。
+        const focusedDescription = isDemoAccountUserId(focusedAccount.userId)
+            ? ''
+            : String(focusedSelfRow.statusDescription || '');
         // 位置行：只有真实实例才出（offline / private / traveling 等引导期瞬态不是地点）。
         const focusedLocation = isRealInstance(focusedPresence?.location)
             ? (focusedPresence?.location ?? '')
@@ -550,7 +552,10 @@ export function SidePanelSelfHeader() {
     }
 
     const statusValue = String(displaySource?.status || '');
-    const statusDescription = String(displaySource?.statusDescription || '');
+    // 示例账号的虚构状态说明不显示（截图里保持普通账号观感）。
+    const statusDescription = isDemoAccountUserId(currentUserId)
+        ? ''
+        : String(displaySource?.statusDescription || '');
     const {
         displayLocation,
         displayTraveling,

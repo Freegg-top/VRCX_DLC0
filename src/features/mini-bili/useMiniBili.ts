@@ -138,6 +138,20 @@ export type MiniBiliUploaderTarget = {
     name: string;
 };
 
+/** 自动暂停恢复时的轻量位置；播放中的目标不直接挂播放器，先显示「已恢复」提示。 */
+export type MiniBiliRestorableView = {
+    section: MiniBiliSection;
+    tab: MiniBiliTab;
+    searchDraft: string;
+    detailTarget: MiniBiliDetailTarget | null;
+    liveRoomTarget: BiliLiveRoom | null;
+    uploaderTarget: MiniBiliUploaderTarget | null;
+};
+
+export type UseMiniBiliOptions = {
+    initialView?: MiniBiliRestorableView | null;
+};
+
 function emptyFeed<T>(): MiniBiliListState<T> {
     return {
         items: [],
@@ -218,8 +232,9 @@ function appendUnique<T>(
     return merged;
 }
 
-export function useMiniBili() {
+export function useMiniBili(options: UseMiniBiliOptions = {}) {
     const { t } = useTranslation();
+    const initialView = options.initialView ?? null;
 
     const [session, setSession] = useState<BiliSessionSummary | null>(null);
     const [sessionLoading, setSessionLoading] = useState(true);
@@ -227,12 +242,19 @@ export function useMiniBili() {
     const [qr, setQr] = useState<MiniBiliQrState | null>(null);
     const [qrNonce, setQrNonce] = useState(0);
 
-    const [section, setSection] = useState<MiniBiliSection>('video');
-    const [tab, setTab] = useState<MiniBiliTab>('recommend');
+    const [section, setSection] = useState<MiniBiliSection>(
+        () => initialView?.section ?? 'video'
+    );
+    // 定位为「自己的收藏」：默认落在「收藏」，不再默认拉推荐流。
+    const [tab, setTab] = useState<MiniBiliTab>(
+        () => initialView?.tab ?? 'favorites'
+    );
     const [recommend, setRecommend] = useState<MiniBiliListState>(emptyList);
     const [ranking, setRanking] = useState<MiniBiliListState>(emptyList);
     const [search, setSearch] = useState<MiniBiliSearchState>(emptySearch);
-    const [searchDraft, setSearchDraft] = useState('');
+    const [searchDraft, setSearchDraft] = useState(
+        () => initialView?.searchDraft ?? ''
+    );
     const [history, setHistory] = useState<MiniBiliHistoryState>(emptyHistory);
     const [favorites, setFavorites] =
         useState<MiniBiliFavoritesState>(emptyFavorites);
@@ -256,7 +278,9 @@ export function useMiniBili() {
         useState<MiniBiliMessagesState>(emptyMessages);
 
     const [uploaderTarget, setUploaderTarget] =
-        useState<MiniBiliUploaderTarget | null>(null);
+        useState<MiniBiliUploaderTarget | null>(
+            () => initialView?.uploaderTarget ?? null
+        );
     const [uploader, setUploader] = useState<MiniBiliListState>(emptyList);
 
     const [detailTarget, setDetailTarget] =
@@ -1457,6 +1481,11 @@ export function useMiniBili() {
         setDetailTarget({ bvid: card.bvid, cid: card.cid });
     }, []);
 
+    /** 直接打开一个已保存的目标（自动暂停恢复时用，保留原分 P）。 */
+    const openDetailTarget = useCallback((target: MiniBiliDetailTarget) => {
+        setDetailTarget(target);
+    }, []);
+
     /** 动态里的视频没有 cid：详情弹窗会自己去取。 */
     const openDetailByBvid = useCallback((bvid: string) => {
         const trimmed = String(bvid ?? '').trim();
@@ -1583,6 +1612,7 @@ export function useMiniBili() {
         reloadUploader,
         detailTarget,
         openDetail,
+        openDetailTarget,
         openDetailByBvid,
         closeDetail,
         liveRoomTarget,

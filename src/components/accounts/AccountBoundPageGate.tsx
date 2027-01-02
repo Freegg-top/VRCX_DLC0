@@ -7,6 +7,10 @@ import { EmptyState } from '@/components/layout/PageScaffold';
 import { cn } from '@/lib/utils';
 import { AGGREGATE_ACTIONS_LOCKED_I18N_KEY } from '@/shared/accounts/aggregateActionPolicy';
 import {
+    DEMO_ACCOUNT_BUILD_ENABLED,
+    isDemoAccountUserId
+} from '@/shared/accounts/demoAccount';
+import {
     selectOrderedAccounts,
     useAccountRegistryStore
 } from '@/state/accountRegistryStore';
@@ -15,6 +19,7 @@ import { useAccountBoundActionsLocked } from '@/state/aggregateActionPolicy';
 import { Button } from '@/ui/shadcn/button';
 
 import { AccountAvatar } from './AccountAvatar';
+import { DemoAccountBadge } from './DemoAccountBadge';
 
 /**
  * 账号绑定页面的「聚合态门」。
@@ -54,6 +59,10 @@ function AccountBoundPageLockedState({ className }: { className?: string }) {
     const setFocusedUserId = useAccountScopeStore(
         (state) => state.setFocusedUserId
     );
+    // 示例账号只在内部测试构建里提供：官方构建不出现在快捷选择里。
+    const visibleAccounts = DEMO_ACCOUNT_BUILD_ENABLED
+        ? accounts
+        : accounts.filter((account) => !isDemoAccountUserId(account.userId));
 
     return (
         <div
@@ -69,7 +78,7 @@ function AccountBoundPageLockedState({ className }: { className?: string }) {
                 title={t(AGGREGATE_ACTIONS_LOCKED_I18N_KEY)}
             >
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                    {accounts.map((account) => {
+                    {visibleAccounts.map((account) => {
                         const name =
                             account.displayName ||
                             account.username ||
@@ -90,6 +99,9 @@ function AccountBoundPageLockedState({ className }: { className?: string }) {
                                 <span className="max-w-40 truncate">
                                     {name}
                                 </span>
+                                {isDemoAccountUserId(account.userId) ? (
+                                    <DemoAccountBadge />
+                                ) : null}
                             </Button>
                         );
                     })}

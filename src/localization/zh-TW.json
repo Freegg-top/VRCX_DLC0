@@ -1072,8 +1072,8 @@
         "moderation": "用戶處置",
         "notification": "通知",
         "media_library": "下載管理",
-        "mini_bili": "B站",
-        "netease_music": "網易雲",
+        "mini_bili": "B 站收藏",
+        "netease_music": "網易雲歌單",
         "friend_list": "好友列表",
         "charts": "圖表",
         "tools": "工具",
@@ -1081,7 +1081,8 @@
         "expand_menu": "展開選單",
         "collapse_menu": "收起選單",
         "toggle_theme": "切換主題",
-        "channel": "頻道"
+        "channel": "頻道",
+        "my_collections": "我的收藏"
     },
     "nav_menu": {
         "changelog": "更新紀錄",
@@ -1694,7 +1695,8 @@
             "generate_queue_too_many": "目前播放清單超過 300 首，請先精簡後再生成",
             "generate_list_limit": "網站帳號下的自選歌單已達上限（20 張），請在網站上刪除不再需要的自選歌單後再試（刪除後對應的舊連結會失效）",
             "generate_queue_empty": "目前播放清單沒有可生成的歌曲",
-            "generate_cleanup_failed": "已在你的網站帳號建立了一張自選歌單，如不需要請到網站刪除"
+            "generate_cleanup_failed": "已在你的網站帳號建立了一張自選歌單，如不需要請到網站刪除",
+            "nav_my_playlists": "我的歌單"
         },
         "login": {
             "savedAccounts": "已儲存的帳號",
@@ -2119,8 +2121,8 @@
             "summary_longest_remaining": "最長剩餘 {time}"
         },
         "mini_bili": {
-            "title": "B站",
-            "description": "在軟體裡登入自己的 B 站帳號，瀏覽推薦、搜尋影片、查看歷史紀錄與收藏，一鍵解析並複製連結。",
+            "title": "B 站收藏",
+            "description": "登入自己的 B 站帳號，快速開啟收藏的影片，也可以搜尋、看歷史記錄。",
             "tab_recommend": "推薦",
             "tab_ranking": "排行",
             "tab_search": "搜尋",
@@ -2287,8 +2289,8 @@
             "live_fans": "粉絲"
         },
         "netease_music": {
-            "title": "網易雲",
-            "description": "在軟體裡登入網易雲帳號，搜尋歌曲、查看每日推薦與歌單，一鍵產生播放連結。",
+            "title": "網易雲歌單",
+            "description": "登入自己的網易雲帳號，快速開啟喜歡的歌、我的歌單和收藏的歌單。",
             "tab_search": "搜尋",
             "tab_daily": "每日推薦",
             "tab_created": "我的歌單",
@@ -6544,6 +6546,21 @@
             "user": "用戶",
             "users": "多個用戶",
             "watch": "關注"
+        },
+        "media_auto_pause": {
+            "bili_paused": "玩 VRChat 時已自動暫停 B 站，以節省記憶體。",
+            "netease_paused": "玩 VRChat 時已自動暫停網易雲，以節省記憶體。",
+            "resume_now": "立即恢復",
+            "background_playback": "后台播放",
+            "background_playback_hint": "開啟後即使 VRChat 在運行也繼續保留頁面和播放。",
+            "auto_pause_label": "玩 VRChat 時自動暫停 B 站和網易雲（節省記憶體）",
+            "auto_pause_description": "檢測到 VRChat 運行後卸載這兩個頁面的播放器與列表資料，停止播放和緩衝；退出 VRChat 後恢復頁面位置，但不自動續播。",
+            "background_playback_label": "背景播放（玩 VRChat 時也繼續播放）",
+            "background_playback_description": "預設關閉。開啟後即使 VRChat 正在運行，B 站和網易雲也照常保留與播放。兩個頁面的頁頭和暫停提示中也提供了同一個開關。",
+            "bili_restored": "已恢復。為避免退出遊戲後立即出聲，未自動續播，點擊「播放」繼續。",
+            "netease_restored": "已恢復。未自動續播之前的音樂，點擊「播放」繼續目前歌曲。",
+            "play": "播放",
+            "dismiss": "稍後"
         }
     },
     "dialog": {
@@ -10321,7 +10338,16 @@
         "welcome": {
             "title": "歡迎使用 VRCX_DLC",
             "description": "新增一個 VRChat 帳號開始使用",
-            "add_account": "新增帳號"
+            "add_account": "新增帳號",
+            "try_demo": "試用範例帳號"
+        },
+        "demo": {
+            "badge": "範例帳號",
+            "notice": "你正在使用範例帳號，看到的好友和動態都是虛構的。",
+            "switch": "切換到範例帳號",
+            "exit": "結束範例帳號",
+            "enter_failed": "範例帳號暫時無法啟動",
+            "exit_failed": "結束範例帳號失敗"
         },
         "add_account": "新增帳號",
         "add": {

@@ -183,4 +183,19 @@ describe('accountTooltipText', () => {
             )
         ).toBe('Alice');
     });
+
+    it('labels the demo account in the tooltip', () => {
+        const { t } = createT();
+        expect(
+            accountTooltipText(
+                t,
+                {
+                    ...account({ session: 'active' }),
+                    userId: 'usr_demo_0001'
+                },
+                '示例用户 · 星野',
+                NOW_MS
+            )
+        ).toBe('示例用户 · 星野 · accounts.demo.badge');
+    });
 });

@@ -89,6 +89,7 @@ impl WebClientPort for NoopWebClientPort {
         vrcx_0_contracts::RealtimeConnectionOptions {
             origin: String::new(),
             proxy_url: None,
+            disabled: false,
         }
     }
     fn clear_cookies(&self) {}
@@ -249,6 +250,7 @@ impl WebClientPort for MemoryCookieWebClientPort {
         vrcx_0_contracts::RealtimeConnectionOptions {
             origin: String::new(),
             proxy_url: None,
+            disabled: false,
         }
     }
     fn clear_cookies(&self) {

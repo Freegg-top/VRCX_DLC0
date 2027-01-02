@@ -1,9 +1,14 @@
 import { type SavedCredentialRecord } from '@/repositories/authRepository';
 import { toast } from '@/services/toastService';
+import {
+    DEMO_ACCOUNT_BUILD_ENABLED,
+    isDemoAccountUserId
+} from '@/shared/accounts/demoAccount';
 import { useRuntimeStore } from '@/state/runtimeStore';
 
 import { loginAccount } from './accountLoginService';
 import { executeSavedCredentialLogin } from './authExecutionService';
+import { enterDemoAccountWithFeedback } from './demoAccountService';
 import i18n from './i18nService';
 
 function savedAccountId(entry: SavedCredentialRecord): string {
@@ -68,6 +73,15 @@ export async function activateSavedAccount(
         !targetId ||
         targetId === useRuntimeStore.getState().auth.currentUserId
     ) {
+        return;
+    }
+    // 示例账号不连接真实 VRChat 会话：切换到它只走 `app__demo_account_enter`
+    // （Rust 端 `app__vrchat_auth_session_start` 不处理示例账号，没有真实凭据可登录）。
+    // 官方构建（未设置 VITE_DEMO_ACCOUNT=1）不提供进入示例会话的入口。
+    if (isDemoAccountUserId(targetId)) {
+        if (DEMO_ACCOUNT_BUILD_ENABLED) {
+            await enterDemoAccountWithFeedback();
+        }
         return;
     }
     if (!entry.hasLoginCredentials) {

@@ -11,6 +11,11 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// 示例账号的标注与切换入口只在内部测试构建（VITE_DEMO_ACCOUNT=1）里显示。
+vi.hoisted(() => {
+    vi.stubEnv('VITE_DEMO_ACCOUNT', '1');
+});
+
 vi.mock('react-i18next', async (importOriginal) => {
     const actual = await importOriginal<typeof import('react-i18next')>();
     return {
@@ -68,6 +73,13 @@ const multiAccountMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/services/multiAccountSettingsService', () => multiAccountMocks);
+
+const demoAccountMocks = vi.hoisted(() => ({
+    enterDemoAccountWithFeedback: vi.fn(() => Promise.resolve(true)),
+    exitDemoAccountWithFeedback: vi.fn(() => Promise.resolve(true))
+}));
+
+vi.mock('@/services/demoAccountService', () => demoAccountMocks);
 
 import type { AccountRecord } from '@/shared/accounts/identity';
 import { useAccountRealtimeStore } from '@/state/accountRealtimeStore';
@@ -242,6 +254,37 @@ describe('SettingsAccountsCard', () => {
             screen.getByRole('button', { name: 'accounts.restore_merged' })
         );
         expect(useAccountScopeStore.getState().focusedUserId).toBeNull();
+    });
+
+    it('labels the demo account and offers a direct demo switch', () => {
+        demoAccountMocks.enterDemoAccountWithFeedback.mockClear();
+        seedRegistry([
+            record('usr_self'),
+            record('usr_demo_0001', {
+                displayName: '示例用户 · 星野',
+                username: 'demo_user'
+            })
+        ]);
+        const { container } = render(<SettingsAccountsCard />);
+
+        const row = container.querySelector(
+            '[data-settings-account-row="usr_demo_0001"]'
+        ) as HTMLElement;
+        expect(row.textContent).toContain('accounts.demo.badge');
+        // 示例账号不连真实实时通道：不出在线开关。
+        expect(
+            row.querySelector(
+                '[data-settings-account-realtime="usr_demo_0001"]'
+            )
+        ).toBeNull();
+        const switchButton = row.querySelector(
+            '[data-settings-account-demo-switch="usr_demo_0001"]'
+        ) as HTMLButtonElement | null;
+        expect(switchButton).not.toBeNull();
+        fireEvent.click(switchButton as HTMLButtonElement);
+        expect(
+            demoAccountMocks.enterDemoAccountWithFeedback
+        ).toHaveBeenCalledTimes(1);
     });
 
     it('shows the empty state without accounts and reloads on demand', () => {

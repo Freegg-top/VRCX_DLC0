@@ -12,8 +12,8 @@ const TRANSLATION_DEEPL_FREE_ORIGIN: &str = "https://api-free.deepl.com";
 const TRANSLATION_DEEPL_PRO_ORIGIN: &str = "https://api.deepl.com";
 const BACKGROUND_IMAGE_EPIC_ORIGIN: &str = "https://epic.gsfc.nasa.gov";
 /// 我们自己的更新目录镜像（与 GitHub Releases API 同构）。只放开这一条路径，
-/// 其余 `s3.freegg.top` 地址仍然拒绝。
-const UPDATE_CATALOG_MIRROR_ORIGIN: &str = "https://s3.freegg.top";
+/// 其余 `dl.bgsxbz.com` 地址仍然拒绝。
+const UPDATE_CATALOG_MIRROR_ORIGIN: &str = "https://dl.bgsxbz.com";
 const UPDATE_CATALOG_MIRROR_PATH: &str = "/vrcx/dlc0-releases.json";
 const COMMUNITY_THEME_CATALOG_ORIGIN: &str = "https://raw.githubusercontent.com";
 const COMMUNITY_THEME_STATS_ORIGIN: &str = "https://theme.vrcx-0.dev";

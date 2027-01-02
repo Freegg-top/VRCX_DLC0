@@ -23,7 +23,7 @@ import {
 } from './SettingsPrimitives';
 
 /** 清单地址留空时后端走的就是这个地址（界面上只作占位提示）。 */
-const DEFAULT_MANIFEST_URL = 'https://s3.freegg.top/vrcx/latest_android.json';
+const DEFAULT_MANIFEST_URL = 'https://dl.bgsxbz.com/vrcx/latest_android.json';
 
 const PROGRESS_EVENT = 'mobileUpdateProgress';
 

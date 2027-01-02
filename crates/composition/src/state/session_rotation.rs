@@ -86,7 +86,11 @@ pub(super) fn ordered_online_account_candidates(
                 seen: &mut HashSet<String>,
                 ordered: &mut Vec<String>,
                 is_online: &mut dyn FnMut(&str) -> bool| {
-        if user_id == exclude || !saved.contains(user_id) || !is_online(user_id) {
+        if user_id == exclude
+            || vrcx_0_core::is_demo_account(user_id)
+            || !saved.contains(user_id)
+            || !is_online(user_id)
+        {
             return;
         }
         if seen.insert(user_id.to_string()) {
@@ -337,6 +341,20 @@ impl RuntimeHostState {
         &self,
     ) -> Result<Option<std::result::Result<AuthenticatedRuntimeSession, NonInteractiveAuthError>>>
     {
+        // 上次是示例账号时保持无会话空壳：由前端的启动自动登录分支直接进入
+        // 示例会话，后台不尝试用真实凭据登录其他账号。
+        let saved =
+            vrcx_0_application::auth::saved_snapshot(self.runtime_context.auth_credentials())?;
+        if saved
+            .last_user_logged_in
+            .as_deref()
+            .is_some_and(vrcx_0_core::is_demo_account)
+        {
+            tracing::info!(
+                "startup background auth skipped because the last account is the demo account"
+            );
+            return Ok(None);
+        }
         let candidates = self.online_account_candidates("")?;
         if candidates.is_empty() {
             return Ok(None);
@@ -373,6 +391,11 @@ impl RuntimeHostState {
         &self,
         user_id: &str,
     ) -> std::result::Result<AuthenticatedRuntimeSession, NonInteractiveAuthError> {
+        if vrcx_0_core::is_demo_account(user_id) {
+            return Err(NonInteractiveAuthError::Failed(
+                "The demo account does not use VRChat credentials.".into(),
+            ));
+        }
         // 测试专用：用可控 Future 替换真实静默认证，模拟认证期间的并发操作。
         #[cfg(test)]
         let authenticate_override = self
@@ -503,6 +526,13 @@ impl RuntimeHostState {
     fn end_internal_session(&self, reason: &str) {
         self.runtime_context.auth_cookies.clear_everywhere();
         self.runtime_context.auth_cookies.save();
+        self.clear_backend_authenticated_session(reason);
+        self.mark_runtime_running_without_session(reason);
+    }
+
+    /// 结束示例会话：同样清空认证作用域与会话投影，但不触碰全局 cookie jar，
+    /// 避免影响其他真实账号的持久化数据。
+    pub(super) fn end_demo_session(&self, reason: &str) {
         self.clear_backend_authenticated_session(reason);
         self.mark_runtime_running_without_session(reason);
     }

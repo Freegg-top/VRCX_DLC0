@@ -526,6 +526,7 @@ mod tests {
             &vrcx_0_vrchat_client::realtime::RealtimeConnectionOptions {
                 origin: "http://tauri.localhost".into(),
                 proxy_url: None,
+                disabled: false,
             },
         )
         .await

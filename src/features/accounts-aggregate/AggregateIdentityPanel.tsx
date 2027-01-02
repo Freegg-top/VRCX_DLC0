@@ -10,12 +10,17 @@ import {
 import { AggregateAvatar } from '@/components/accounts/AggregateAvatar';
 import { useAggregateIdentityPanelStore } from '@/components/accounts/aggregateIdentityPanelStore';
 import { hashAggregateStreamSeed } from '@/components/accounts/aggregateStreamFrame';
+import { DemoAccountBadge } from '@/components/accounts/DemoAccountBadge';
 import { useAccountPresences } from '@/components/accounts/useAccountPresences';
 import { useAccounts } from '@/components/accounts/useAccounts';
 import { useMultiAccountUi } from '@/components/accounts/useMultiAccountMode';
 import { cn } from '@/lib/utils';
 import { markAllNotificationsSeenWithFeedback } from '@/services/notificationMarkAllSeenService';
 import { openVrcNotificationCenter } from '@/services/vrcNotificationService';
+import {
+    DEMO_ACCOUNT_BUILD_ENABLED,
+    isDemoAccountUserId
+} from '@/shared/accounts/demoAccount';
 import {
     isAccountOnline,
     isAccountPresenceOnline
@@ -72,10 +77,20 @@ export function AggregateIdentityPanel() {
     const open = useAggregateIdentityPanelStore((state) => state.open);
     const setOpen = useAggregateIdentityPanelStore((state) => state.setOpen);
     const multiAccountUi = useMultiAccountUi();
-    const { accounts, identitiesById } = useAccounts();
+    const { accounts: registeredAccounts, identitiesById } = useAccounts();
     const presences = useAccountPresences();
     const setFocusedUserId = useAccountScopeStore(
         (state) => state.setFocusedUserId
+    );
+    // 示例账号只在内部测试构建里提供：官方构建不出现在聚合视图与成员列表里。
+    const accounts = useMemo(
+        () =>
+            DEMO_ACCOUNT_BUILD_ENABLED
+                ? registeredAccounts
+                : registeredAccounts.filter(
+                      (account) => !isDemoAccountUserId(account.userId)
+                  ),
+        [registeredAccounts]
     );
 
     const onlineAccounts = useMemo(
@@ -220,8 +235,11 @@ export function AggregateIdentityPanel() {
                                 ) : (
                                     <span className="size-4 shrink-0" />
                                 )}
-                                <span className="text-content-primary min-w-0 shrink-0 truncate text-xs">
+                                <span className="text-content-primary flex min-w-0 shrink-0 items-center gap-1 truncate text-xs">
                                     {accountName(account)}
+                                    {isDemoAccountUserId(account.userId) ? (
+                                        <DemoAccountBadge />
+                                    ) : null}
                                 </span>
                                 <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">
                                     {stateText}

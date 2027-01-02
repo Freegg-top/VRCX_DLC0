@@ -15,10 +15,10 @@ describe('neteaseNav', () => {
         resetNeteaseNav();
     });
 
-    it('从发现音乐开始，不能后退也不能前进', () => {
+    it('从我的歌单开始，不能后退也不能前进', () => {
         const { result } = renderHook(() => useNeteaseNav());
 
-        expect(result.current.route).toEqual({ kind: 'discover' });
+        expect(result.current.route).toEqual({ kind: 'myPlaylists' });
         expect(result.current.canGoBack).toBe(false);
         expect(result.current.canGoForward).toBe(false);
         expect(useNeteaseNavStore.getState().entries).toHaveLength(1);
@@ -47,7 +47,7 @@ describe('neteaseNav', () => {
         const { result } = renderHook(() => useNeteaseNav());
 
         act(() => result.current.back());
-        expect(result.current.route).toEqual({ kind: 'discover' });
+        expect(result.current.route).toEqual({ kind: 'myPlaylists' });
 
         act(() => result.current.navigate({ kind: 'fm' }));
         act(() => result.current.forward());
@@ -87,7 +87,7 @@ describe('neteaseNav', () => {
         act(() => result.current.back());
         expect(result.current.route).toEqual({ kind: 'playlist', id: 1 });
         act(() => result.current.back());
-        expect(result.current.route).toEqual({ kind: 'discover' });
+        expect(result.current.route).toEqual({ kind: 'myPlaylists' });
     });
 
     it('同一个页面重复导航不压栈', () => {
@@ -133,11 +133,11 @@ describe('neteaseNav', () => {
     it('详情页不会改变侧栏选中项', () => {
         const { result } = renderHook(() => useNeteaseNav());
 
-        expect(result.current.selectedKind).toBe('discover');
+        expect(result.current.selectedKind).toBe('myPlaylists');
         act(() => result.current.navigate({ kind: 'playlist', id: 1 }));
-        expect(result.current.selectedKind).toBe('discover');
+        expect(result.current.selectedKind).toBe('myPlaylists');
         act(() => result.current.navigate({ kind: 'artist', id: 2 }));
-        expect(result.current.selectedKind).toBe('discover');
+        expect(result.current.selectedKind).toBe('myPlaylists');
 
         act(() => result.current.navigate({ kind: 'fm' }));
         expect(result.current.selectedKind).toBe('fm');

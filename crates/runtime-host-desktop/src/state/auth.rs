@@ -104,6 +104,16 @@ impl DesktopRuntimeHostState {
         self.runtime.end_login_session(input).await
     }
 
+    /// 进入示例账号会话（无网络登录，本地虚构数据）。
+    pub fn enter_demo_account(&self) -> Result<LoginSessionState> {
+        self.runtime.enter_demo_account()
+    }
+
+    /// 退出示例账号会话（回到没有会话的状态）。
+    pub fn exit_demo_account(&self) -> Result<SavedAuthSnapshot> {
+        self.runtime.exit_demo_account()
+    }
+
     /// 添加账号：独立登录通道，不结束也不切换当前活跃会话。
     pub async fn start_add_account(&self, input: AddAccountStartInput) -> AddAccountState {
         let diagnostics = self.runtime.desktop_assembly().diagnostics();

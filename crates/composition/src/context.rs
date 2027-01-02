@@ -301,6 +301,24 @@ impl RuntimeHostContext {
         tasks: TaskSupervisor,
         local_config: Arc<vrcx_0_outbound_adapters::LocalConfigStore>,
     ) -> Self {
+        Self::new_with_auth_scope(
+            db,
+            web,
+            image_cache,
+            tasks,
+            local_config,
+            RuntimeAuthScope::new(),
+        )
+    }
+
+    pub(crate) fn new_with_auth_scope(
+        db: Arc<DatabaseService>,
+        web: Arc<WebClient>,
+        image_cache: Arc<ImageCache>,
+        tasks: TaskSupervisor,
+        local_config: Arc<vrcx_0_outbound_adapters::LocalConfigStore>,
+        auth_scope: RuntimeAuthScope,
+    ) -> Self {
         let config_store: Arc<dyn ConfigStore> = local_config.clone();
         let profile_config: Arc<dyn ProfileConfigStore> = local_config.clone();
         let auth_credentials: Arc<dyn AuthCredentialStore> = local_config;
@@ -332,7 +350,6 @@ impl RuntimeHostContext {
         let event_bus = RuntimeEventBus::new();
         let diagnostics = RuntimeDiagnostics::new();
         let sync = RuntimeSyncEngine::new();
-        let auth_scope = RuntimeAuthScope::new();
         let session = HostSessionRuntime::new();
         let avatar_cache = Arc::new(AvatarCache::new(
             vrcx_0_outbound_adapters::LocalAvatarCacheAdapter::new(

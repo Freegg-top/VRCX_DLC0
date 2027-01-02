@@ -1,4 +1,8 @@
 declare global {
+    interface ImportMetaEnv {
+        readonly VITE_DEMO_ACCOUNT?: string;
+    }
+
     const VERSION: string;
     const VRCX_0_BUILD_LABEL: string;
     const VRCX_0_BUILD_BADGE: string;

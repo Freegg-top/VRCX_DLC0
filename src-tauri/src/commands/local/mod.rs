@@ -4,6 +4,7 @@ pub mod avatars;
 pub mod browse_history;
 pub mod config;
 pub mod database_maintenance;
+pub mod demo_account;
 pub mod favorites;
 pub mod feed;
 pub mod files;

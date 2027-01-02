@@ -6,6 +6,14 @@ import { useNowMs } from '@/lib/useNowMs';
 import { cn } from '@/lib/utils';
 import { loginAccount } from '@/services/accountLoginService';
 import { removeAccountFromList } from '@/services/accountRegistryService';
+import {
+    enterDemoAccountWithFeedback,
+    exitDemoAccountWithFeedback
+} from '@/services/demoAccountService';
+import {
+    DEMO_ACCOUNT_BUILD_ENABLED,
+    isDemoAccountUserId
+} from '@/shared/accounts/demoAccount';
 import type { AccountRecord } from '@/shared/accounts/identity';
 import { getSettingDeepLinkPath } from '@/shared/constants/settingsManifest';
 import { MINUTE_MS } from '@/shared/constants/time';
@@ -19,6 +27,7 @@ import {
     ContextMenuContent,
     ContextMenuGroup,
     ContextMenuItem,
+    ContextMenuLabel,
     ContextMenuSeparator,
     ContextMenuTrigger
 } from '@/ui/shadcn/context-menu';
@@ -33,6 +42,7 @@ import {
     ACCOUNT_FOCUS_RING_PULSE_CLASS_NAME
 } from './accountFocusEffect';
 import { accountTooltipText } from './accountSyncStatus';
+import { DemoAccountBadge } from './DemoAccountBadge';
 import { useAccountRealtimeEnabled } from './useAccountRealtimeEnabled';
 import { useAccounts } from './useAccounts';
 import { useMultiAccountUi } from './useMultiAccountMode';
@@ -113,6 +123,8 @@ function AccountClusterEntry({
     } = useAccountRealtimeEnabled(account.userId);
     const name = account.displayName || account.username || account.userId;
     const online = realtimeEnabled === true;
+    const isDemo = isDemoAccountUserId(account.userId);
+    const isCurrent = account.userId === currentUserId;
 
     return (
         <ContextMenu>
@@ -124,6 +136,11 @@ function AccountClusterEntry({
             </Tooltip>
             <ContextMenuContent className="w-56">
                 <ContextMenuGroup>
+                    {isDemo ? (
+                        <ContextMenuLabel className="flex items-center gap-1.5">
+                            <DemoAccountBadge />
+                        </ContextMenuLabel>
+                    ) : null}
                     {/* 聚焦 / 恢复合流只在多账号 UI 可见时提供（否则是死动作） */}
                     {canFocus ? (
                         isFocused ? (
@@ -141,17 +158,20 @@ function AccountClusterEntry({
                         )
                     ) : null}
                     {/* 在线 / 离线：所有账号平级都有（会话账号关掉后由
-                        Rust 轮换自动把内部会话切给下一个在线账号） */}
-                    <ContextMenuItem
-                        data-account-realtime-toggle={account.userId}
-                        disabled={saving}
-                        onClick={() => setEnabled(!online)}
-                    >
-                        {online ? <WifiOffIcon /> : <WifiIcon />}
-                        {online
-                            ? t('accounts.realtime.set_offline')
-                            : t('accounts.realtime.set_online')}
-                    </ContextMenuItem>
+                        Rust 轮换自动把内部会话切给下一个在线账号）；
+                        示例账号不连接真实实时通道，不提供该开关 */}
+                    {isDemo ? null : (
+                        <ContextMenuItem
+                            data-account-realtime-toggle={account.userId}
+                            disabled={saving}
+                            onClick={() => setEnabled(!online)}
+                        >
+                            {online ? <WifiOffIcon /> : <WifiIcon />}
+                            {online
+                                ? t('accounts.realtime.set_offline')
+                                : t('accounts.realtime.set_online')}
+                        </ContextMenuItem>
+                    )}
                     <ContextMenuItem
                         onClick={() => {
                             void navigate(
@@ -164,11 +184,40 @@ function AccountClusterEntry({
                         {t('accounts.account_settings')}
                     </ContextMenuItem>
                 </ContextMenuGroup>
+                {isDemo && (isCurrent || DEMO_ACCOUNT_BUILD_ENABLED) ? (
+                    <>
+                        <ContextMenuSeparator />
+                        <ContextMenuGroup>
+                            {/* 示例账号切换不走真实登录流程：进入 / 退出分别调
+                                app__demo_account_enter / app__demo_account_exit */}
+                            {isCurrent ? (
+                                <ContextMenuItem
+                                    data-account-demo-exit=""
+                                    onClick={() =>
+                                        void exitDemoAccountWithFeedback()
+                                    }
+                                >
+                                    {t('accounts.demo.exit')}
+                                </ContextMenuItem>
+                            ) : (
+                                <ContextMenuItem
+                                    data-account-demo-switch=""
+                                    onClick={() =>
+                                        void enterDemoAccountWithFeedback()
+                                    }
+                                >
+                                    {t('accounts.demo.switch')}
+                                </ContextMenuItem>
+                            )}
+                        </ContextMenuGroup>
+                    </>
+                ) : null}
                 <ContextMenuSeparator />
                 <ContextMenuGroup>
                     {(account.syncStatus === 'stale_credentials' ||
                         account.session === 'offline') &&
-                        account.userId !== currentUserId && (
+                        account.userId !== currentUserId &&
+                        !isDemo && (
                             <ContextMenuItem
                                 onClick={() =>
                                     void loginAccount(account.userId)

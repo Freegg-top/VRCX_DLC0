@@ -55,7 +55,7 @@ const BASE_CHECK: MobileUpdateCheckResult = {
     updateAvailable: false,
     currentVersion: '1.2.3',
     currentVersionCode: 123,
-    manifestUrl: 'https://s3.freegg.top/vrcx/latest_android.json',
+    manifestUrl: 'https://dl.bgsxbz.com/vrcx/latest_android.json',
     manifest: null,
     deviceSdk: 34,
     minSdkSatisfied: null
@@ -71,7 +71,7 @@ function availableCheck(
         manifest: {
             version: '1.3.0',
             versionCode: 130,
-            url: 'https://s3.freegg.top/vrcx/VRCX_DLC0-1.3.0-130.apk',
+            url: 'https://dl.bgsxbz.com/vrcx/VRCX_DLC0-1.3.0-130.apk',
             sha256: 'abc123',
             minSdk: 30,
             notes: 'Fixes things.',

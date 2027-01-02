@@ -182,9 +182,11 @@ export const DEFAULT_NAV_LABEL_KEY_OVERRIDES: Readonly<Record<string, string>> =
 export const FAVORITES_NAV_FOLDER_ID = 'default-folder-favorites';
 export const CHARTS_NAV_FOLDER_ID = 'default-folder-charts';
 export const DLC_NAV_FOLDER_ID = 'default-folder-dlc';
+export const MEDIA_NAV_FOLDER_ID = 'default-folder-my-collections';
 
 const FAVORITES_FOLDER_NAME_KEY = 'nav_tooltip.favorites';
 const CHARTS_FOLDER_NAME_KEY = 'nav_tooltip.charts';
+const MEDIA_FOLDER_NAME_KEY = 'nav_tooltip.my_collections';
 
 /**
  * DLC 文件夹名：旧版语言包里 `nav_tooltip.dlc` 的值就是字面量「DLC」，新版没有
@@ -212,8 +214,8 @@ export const CHARTS_NAV_KEYS: readonly string[] = Object.freeze([
  * —— 新版它归【图表】文件夹（旧版靠 `charts-instance` 这个不同 key 并存，
  * 新版两者是别名，只能留一份），布局净化会按出现顺序去重。
  *
- * `mini-bili`（小B站）与 `netease-music`（网易云）**不在**这里：它们是独立入口，
- * 永远住在侧栏顶层（默认布局里紧跟 DLC 文件夹），净化不会把它们收进文件夹。
+ * `mini-bili` 与 `netease-music` **不在**这里：它们收在紧跟 DLC 后面的
+ * 「我的收藏」文件夹（`MEDIA_NAV_KEYS`）里，不再作为侧栏顶层独立入口。
  *
  * 旧版的 `video-live-parse` / `music-parse` 已随两个解析页面一起删除（解析改用
  * 页头的「解析链接」弹窗），不在这里，也不再回填进旧布局。
@@ -226,6 +228,12 @@ export const DLC_NAV_KEYS: readonly string[] = Object.freeze([
     'watched-users',
     'cloud-lookup',
     'media-library'
+]);
+
+/** 「我的收藏」文件夹子项：登录自己的 B 站 / 网易云账号后查看自己的收藏。 */
+export const MEDIA_NAV_KEYS: readonly string[] = Object.freeze([
+    'mini-bili',
+    'netease-music'
 ]);
 
 function withDefaultIconOverrides(
@@ -323,9 +331,15 @@ export function createBaseDefaultNavLayout(t: TranslateKey): NavLayoutEntry[] {
             icon: 'lucide:Sparkles',
             items: [...DLC_NAV_KEYS]
         },
-        // 小B站 / 网易云 / 频道是独立入口，留在顶层（紧跟 DLC 文件夹），不进文件夹。
-        { type: 'item', key: 'mini-bili' },
-        { type: 'item', key: 'netease-music' },
+        // 「我的收藏」：B 站收藏 / 网易云歌单，紧跟 DLC 文件夹，作为靠下的次级分组。
+        {
+            type: 'folder',
+            id: MEDIA_NAV_FOLDER_ID,
+            nameKey: MEDIA_FOLDER_NAME_KEY,
+            name: t(MEDIA_FOLDER_NAME_KEY),
+            icon: 'lucide:Heart',
+            items: [...MEDIA_NAV_KEYS]
+        },
         { type: 'item', key: 'channel' },
         { type: 'item', key: 'search' },
         { type: 'item', key: 'browse-history' },
@@ -451,6 +465,8 @@ type NavFolderSpec = {
     name: string;
     icon: string;
     keys: readonly string[];
+    /** 补建文件夹时优先紧跟在这个文件夹后面（找不到时才回落到第一条被收拢条目的位置）。 */
+    anchorAfterFolderId?: string;
 };
 
 /**
@@ -594,25 +610,36 @@ function ensureNavFolder(
         icon: spec.icon,
         items
     };
-    next.splice(insertAt === -1 ? next.length : insertAt, 0, folder);
+    const anchorIndex = spec.anchorAfterFolderId
+        ? next.findIndex(
+              (entry) =>
+                  entry.type === 'folder' &&
+                  entry.id === spec.anchorAfterFolderId
+          )
+        : -1;
+    const targetIndex =
+        anchorIndex !== -1
+            ? anchorIndex + 1
+            : insertAt === -1
+              ? next.length
+              : insertAt;
+    next.splice(targetIndex, 0, folder);
     return next;
 }
 
 /**
- * DLC 文件夹同步（收纳 + 回填）：这组 key 永远住在 DLC 文件夹里。
+ * 文件夹同步（收纳 + 回填）：这组 key 收在指定文件夹里。
  *
- * - **收纳**：保存的布局里它们出现在**顶层**时（典型场景：旧布局里还没有这些
- *   功能，升级后被 `buildAppendDefinitions` 追加到了侧栏最外层），从顶层摘掉
- *   并挪进 DLC 文件夹末尾 —— 按 `DLC_NAV_KEYS` 顺序排，文件夹里已有的跳过。
- * - **回填**：布局里**完全没有**的 key（且没被隐藏）补进 DLC 文件夹末尾，
+ * - **收纳**：保存的布局里它们出现在**顶层**时，从顶层摘掉并挪进目标文件夹末尾。
+ * - **回填**：布局里**完全没有**的 key（且没被隐藏）补进目标文件夹末尾，
  *   而不是让 `buildAppendDefinitions` 把它们追加到侧栏最底部。
  *
  * 文件夹里已有子项的相对顺序一律不动（用户自己排的顺序原样保留），补进来的
  * key 统一接在末尾。文件夹的识别口径与 `ensureNavFolder` 完全一致
- * （`isNavFolderSpec`）；布局里没有 DLC 文件夹时这里什么都不做，交给
+ * （`isNavFolderSpec`）；布局里没有目标文件夹时这里什么都不做，交给
  * `ensureNavFolder` 去补建（它本来就会把这组 key 收拢过去）。
  */
-function withDlcFolderSync(
+function withFolderSync(
     entries: NavLayoutEntry[],
     spec: NavFolderSpec,
     { hiddenSet, definitionMap, usedKeys }: SanitizeContext
@@ -881,7 +908,7 @@ function sanitizeNavLayout({
         }
     }
 
-    // 2) 已有布局的文件夹补建：没有 DLC / 图表文件夹时补进去（已有的原样保留）。
+    // 2) 已有布局的文件夹补建：没有 DLC / 「我的收藏」/ 图表文件夹时补进去（已有的原样保留）。
     let migrated: NavLayoutEntry[] = normalized;
     const dlcFolderSpec: NavFolderSpec = {
         id: DLC_NAV_FOLDER_ID,
@@ -892,9 +919,20 @@ function sanitizeNavLayout({
     };
     migrated = ensureNavFolder(migrated, dlcFolderSpec, context);
 
-    // 3) DLC 收纳 + 回填：这组 key 一律住在 DLC 文件夹里（顶层出现的挪进去、
-    //    布局里缺的补进去），不再被 buildAppendDefinitions 追加到侧栏最外层。
-    migrated = withDlcFolderSync(migrated, dlcFolderSpec, context);
+    // 3) DLC 收纳 + 回填：这组 key 一律住在 DLC 文件夹里。
+    migrated = withFolderSync(migrated, dlcFolderSpec, context);
+
+    // 「我的收藏」（B 站收藏 / 网易云歌单）：收纳顶层旧入口并补建，紧跟在 DLC 文件夹后。
+    const mediaFolderSpec: NavFolderSpec = {
+        id: MEDIA_NAV_FOLDER_ID,
+        nameKey: MEDIA_FOLDER_NAME_KEY,
+        name: t(MEDIA_FOLDER_NAME_KEY),
+        icon: 'lucide:Heart',
+        keys: MEDIA_NAV_KEYS,
+        anchorAfterFolderId: DLC_NAV_FOLDER_ID
+    };
+    migrated = ensureNavFolder(migrated, mediaFolderSpec, context);
+    migrated = withFolderSync(migrated, mediaFolderSpec, context);
 
     migrated = ensureNavFolder(
         migrated,

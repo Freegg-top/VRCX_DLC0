@@ -36,7 +36,8 @@ export function useSettingsSystemTabState() {
             proxyServer: state.proxyServer,
             relaunchVRChatAfterCrash: state.relaunchVRChatAfterCrash,
             vrcQuitFix: state.vrcQuitFix,
-            focusVrchatOnJoin: state.focusVrchatOnJoin
+            focusVrchatOnJoin: state.focusVrchatOnJoin,
+            pauseMediaOnVrchat: state.pauseMediaOnVrchat
         }))
     );
     const {
@@ -69,6 +70,14 @@ export function useSettingsSystemTabState() {
         relaunchVRChatAfterCrash: prefs.relaunchVRChatAfterCrash,
         vrcQuitFix: prefs.vrcQuitFix,
         focusVrchatOnJoin: prefs.focusVrchatOnJoin,
+        pauseMediaOnVrchat: prefs.pauseMediaOnVrchat,
+        onPauseMediaOnVrchatChange: (checked: boolean) => {
+            saveBoolPreference(
+                'pauseMediaOnVrchat',
+                'pauseMediaOnVrchat',
+                checked
+            );
+        },
         onStartAtWindowsStartupChange: (enabled: boolean) => {
             savePreferenceValue('isStartAtWindowsStartup', enabled, () =>
                 setStartAtWindowsStartupPreference(enabled)

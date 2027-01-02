@@ -25,6 +25,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 
+import { BackgroundPlaybackToggle } from '@/features/media-auto-pause/MediaAutoPausedPlaceholder';
 import { startDownload } from '@/features/media-library/mediaTransferRepository';
 import {
     BILI_REFERER,
@@ -114,7 +115,8 @@ export function VideoPage({
     pendingLink,
     describeError,
     scrollRef,
-    reloadNonce = 0
+    reloadNonce = 0,
+    playRequestNonce = 0
 }: {
     target: MiniBiliDetailTarget;
     /** B 站是否已登录：决定「下载」菜单里 720P 以上的档位能不能选。 */
@@ -129,6 +131,8 @@ export function VideoPage({
     scrollRef: RefObject<HTMLElement | null>;
     /** 悬浮控件的「刷新」：变一次就重新拉详情与播放地址。 */
     reloadNonce?: number;
+    /** 外部提示上的「播放」请求计数。 */
+    playRequestNonce?: number;
 }) {
     const { t, i18n } = useTranslation();
     const navigate = useNavigate();
@@ -583,6 +587,7 @@ export function VideoPage({
                                     bvid={bvid}
                                     title={title}
                                     compact={compact}
+                                    playRequestNonce={playRequestNonce}
                                     onOpenUploader={
                                         detail?.ownerMid
                                             ? () =>
@@ -633,7 +638,7 @@ export function VideoPage({
             />
 
             <div className="flex min-w-0 flex-col gap-3 px-1">
-                <div className="flex min-w-0 items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
                     <Button
                         type="button"
                         variant="ghost"
@@ -645,6 +650,10 @@ export function VideoPage({
                         <ArrowLeftIcon data-icon="inline-start" />
                         {t('view.mini_bili.uploader_back')}
                     </Button>
+                    <BackgroundPlaybackToggle
+                        testId="bili-video-background-playback"
+                        compact
+                    />
                 </div>
 
                 {detailLoading ? (

@@ -427,6 +427,7 @@ mod tests {
             RealtimeConnectionOptions {
                 origin: String::new(),
                 proxy_url: None,
+                disabled: false,
             }
         }
         fn clear_cookies(&self) {
@@ -522,6 +523,7 @@ mod tests {
             RealtimeConnectionOptions {
                 origin: String::new(),
                 proxy_url: None,
+                disabled: false,
             }
         }
         fn clear_cookies(&self) {

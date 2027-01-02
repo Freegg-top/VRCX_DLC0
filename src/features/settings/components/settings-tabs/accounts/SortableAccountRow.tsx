@@ -12,12 +12,22 @@ import { useTranslation } from 'react-i18next';
 
 import { ACCOUNT_ADDED_FADE_CLASS_NAME } from '@/components/accounts/accountAddedFade';
 import { AccountAvatar } from '@/components/accounts/AccountAvatar';
+import { DemoAccountBadge } from '@/components/accounts/DemoAccountBadge';
 import { useAccountRealtimeEnabled } from '@/components/accounts/useAccountRealtimeEnabled';
 import { cn } from '@/lib/utils';
+import {
+    enterDemoAccountWithFeedback,
+    exitDemoAccountWithFeedback
+} from '@/services/demoAccountService';
+import {
+    DEMO_ACCOUNT_BUILD_ENABLED,
+    isDemoAccountUserId
+} from '@/shared/accounts/demoAccount';
 import type {
     AccountIdentity,
     AccountRecord
 } from '@/shared/accounts/identity';
+import { useRuntimeStore } from '@/state/runtimeStore';
 import { Button } from '@/ui/shadcn/button';
 import { Switch } from '@/ui/shadcn/switch';
 
@@ -116,6 +126,9 @@ export function SortableAccountRow({
     onRestoreMergedView
 }: SortableAccountRowProps) {
     const { t } = useTranslation();
+    const currentUserId = useRuntimeStore((state) => state.auth.currentUserId);
+    const isDemo = isDemoAccountUserId(account.userId);
+    const isDemoActive = isDemo && account.userId === currentUserId;
     const {
         attributes,
         listeners,
@@ -209,7 +222,10 @@ export function SortableAccountRow({
                 ringless={!multiAccountUi}
             />
             <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-sm font-medium">{name}</span>
+                <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-sm font-medium">{name}</span>
+                    {isDemo ? <DemoAccountBadge /> : null}
+                </div>
                 <span className="text-muted-foreground truncate text-xs tabular-nums">
                     {t('accounts.summary.friends', {
                         count: formatCount(account.friendCount)
@@ -224,9 +240,33 @@ export function SortableAccountRow({
                     })}
                 </span>
             </div>
+            {/* 示例账号：直接切换 / 退出（不走真实登录流程）；切换入口仅内部构建可见 */}
+            {isDemo && (isDemoActive || DEMO_ACCOUNT_BUILD_ENABLED) ? (
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-6 shrink-0 px-2 text-xs"
+                    data-settings-account-demo-switch={
+                        isDemoActive ? undefined : account.userId
+                    }
+                    data-settings-account-demo-exit={
+                        isDemoActive ? account.userId : undefined
+                    }
+                    onClick={() =>
+                        void (isDemoActive
+                            ? exitDemoAccountWithFeedback()
+                            : enterDemoAccountWithFeedback())
+                    }
+                >
+                    {isDemoActive
+                        ? t('accounts.demo.exit')
+                        : t('accounts.demo.switch')}
+                </Button>
+            ) : null}
             {/* 多账号 UI 可见时所有账号平级给「在线」开关
-                （会话账号关掉后由 Rust 轮换自动接管） */}
-            {multiAccountUi ? (
+                （会话账号关掉后由 Rust 轮换自动接管）；示例账号不连真实通道，省略 */}
+            {multiAccountUi && !isDemo ? (
                 <AccountRealtimeToggle
                     userId={account.userId}
                     reloadToken={realtimeReloadToken}

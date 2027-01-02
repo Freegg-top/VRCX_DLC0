@@ -28,8 +28,8 @@ use vrcx_0_application::social::{
 use vrcx_0_application_activity::ActivityWarmupRuntime;
 use vrcx_0_application_core::{
     BackendRuntime, BackendRuntimeStatusPublisher, BackgroundCapabilitySessionIdentity, ImageCache,
-    RuntimeTaskExecutor, TaskStopReport, TaskSupervisor, UnavailableLocalGameContextSource,
-    WebClient,
+    RuntimeAuthScope, RuntimeTaskExecutor, TaskStopReport, TaskSupervisor,
+    UnavailableLocalGameContextSource, WebClient,
 };
 use vrcx_0_application_realtime::{
     FriendProjectionSink, RealtimeCurrentUserSnapshotSink, RealtimeHostRuntime,
@@ -143,6 +143,8 @@ pub struct RuntimeHostState {
     pub(super) activity_warmup: ActivityWarmupRuntime,
     pub(super) background_group_instances_refresh_running: Arc<AtomicBool>,
     pub(super) authenticated_session_projection: Arc<Mutex<AuthenticatedSessionProjection>>,
+    /// 示例账号的本地数据准备端口（幂等种子）。
+    pub(super) demo_seed: Arc<dyn vrcx_0_application::auth::DemoAccountSeedPort>,
     /// 内部会话串行化：轮换 / 置空 / 静默登录互斥，避免并发切换 auth_scope。
     pub(super) session_rotation: tokio::sync::Mutex<()>,
     /// 测试专用：可控的静默认证实现（None = 走真实 saved credentials 认证）。
@@ -334,13 +336,17 @@ impl RuntimeHostStateBuilder {
             Arc::clone(&storage),
         ));
         prepare_secrets_at_rest(&db, local_config.clone(), profile);
+        let auth_scope = RuntimeAuthScope::new();
         let web = Arc::new(WebClient::new(
-            vrcx_0_outbound_adapters::LocalWebClientAdapter::new(
-                &storage,
-                Arc::clone(&db),
-                realtime_origin,
-                &web_ua_app_version(&app_version, profile),
-            )?,
+            vrcx_0_outbound_adapters::DemoWebClient::new(
+                vrcx_0_outbound_adapters::LocalWebClientAdapter::new(
+                    &storage,
+                    Arc::clone(&db),
+                    realtime_origin,
+                    &web_ua_app_version(&app_version, profile),
+                )?,
+                auth_scope.clone(),
+            ),
         ));
         let image_cache = Arc::new(ImageCache::new(Arc::new(
             vrcx_0_outbound_adapters::LocalImageCacheAdapter::new(
@@ -351,12 +357,13 @@ impl RuntimeHostStateBuilder {
         let tasks = task_executor
             .map(TaskSupervisor::with_executor)
             .unwrap_or_default();
-        let runtime_context = Arc::new(RuntimeHostContext::new(
+        let runtime_context = Arc::new(RuntimeHostContext::new_with_auth_scope(
             Arc::clone(&db),
             Arc::clone(&web),
             Arc::clone(&image_cache),
             tasks,
             local_config,
+            auth_scope,
         ));
         let desktop_assembly =
             RuntimeHostDesktopAssemblyDeps::from_context(Arc::clone(&runtime_context));
@@ -680,6 +687,9 @@ impl RuntimeHostStateBuilder {
             self.runtime_context.background_jobs.clone(),
             self.runtime_context.tasks.clone(),
         );
+        let demo_seed: Arc<dyn vrcx_0_application::auth::DemoAccountSeedPort> = Arc::new(
+            vrcx_0_outbound_adapters::LocalDemoAccountSeedAdapter::new(Arc::clone(&self.db)),
+        );
         Ok(RuntimeHostState {
             profile: self.profile,
             app_data_dir: self.app_data_dir,
@@ -712,6 +722,7 @@ impl RuntimeHostStateBuilder {
             activity_warmup,
             background_group_instances_refresh_running,
             authenticated_session_projection,
+            demo_seed,
             session_rotation: tokio::sync::Mutex::new(()),
             #[cfg(test)]
             authenticate_candidate_override: Mutex::new(None),

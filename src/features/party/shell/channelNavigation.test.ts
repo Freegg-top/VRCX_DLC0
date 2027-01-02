@@ -101,13 +101,21 @@ describe('频道导航入口', () => {
         ).toBe('/channel');
     });
 
-    it('默认布局：顶层条目，紧跟网易云，不进任何文件夹', () => {
+    it('默认布局：顶层条目，紧跟「我的收藏」文件夹，不进任何文件夹', () => {
         const layout = createBaseDefaultNavLayout(t);
-        const neteaseIndex = layout.findIndex(
-            (entry) => entry.type === 'item' && entry.key === 'netease-music'
+        // B 站收藏和网易云歌单收在「我的收藏」文件夹里，频道是它后面的第一个顶层条目
+        const folderIndex = layout.findIndex(
+            (entry) =>
+                entry.type === 'folder' &&
+                entry.items.some((item) =>
+                    typeof item === 'string'
+                        ? item === 'netease-music'
+                        : item.key === 'netease-music'
+                )
         );
 
-        expect(layout[neteaseIndex + 1]).toEqual({
+        expect(folderIndex).toBeGreaterThan(-1);
+        expect(layout[folderIndex + 1]).toEqual({
             type: 'item',
             key: 'channel'
         });

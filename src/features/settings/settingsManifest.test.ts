@@ -108,6 +108,20 @@ describe('settings manifest', () => {
         expect(invalid).toEqual([]);
     });
 
+    it('registers the media auto-pause and background-playback switches in the VRChat group', () => {
+        expect(
+            getSettingsManifestEntry('system.vrchat.pause-media-on-vrchat')
+        ).toMatchObject({
+            prefKey: 'pauseMediaOnVrchat',
+            labelKey: 'view.media_auto_pause.auto_pause_label'
+        });
+        expect(
+            getSettingsManifestEntry('system.vrchat.media-background-playback')
+        ).toMatchObject({
+            labelKey: 'view.media_auto_pause.background_playback_label'
+        });
+    });
+
     it('hides the VR overlay and OVR Toolkit settings on macOS', () => {
         const availableOn = (platform: string) =>
             SETTINGS_MANIFEST.filter(

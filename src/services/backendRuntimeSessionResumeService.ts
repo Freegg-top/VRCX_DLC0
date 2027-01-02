@@ -2,6 +2,7 @@ import type {
     AuthenticatedSessionProjection,
     AuthenticatedSessionSnapshot
 } from '@/platform/tauri/bindings';
+import { isDemoAccountUserId } from '@/shared/accounts/demoAccount';
 import { isRecord } from '@/shared/utils/record';
 import { normalizeString } from '@/shared/utils/string';
 import { useRuntimeStore } from '@/state/runtimeStore';
@@ -104,6 +105,12 @@ export async function applyAuthenticatedSessionProjection(
         return false;
     }
     const session = projection.session;
+    // 示例账号没有真实 VRChat 会话：后端会话投影置空（无实时通道）或轮换
+    // 都不能把前端从示例账号踢回未登录 / 切走；退出示例账号只走
+    // `app__demo_account_exit`（见 demoAccountService）。
+    if (isDemoAccountUserId(useRuntimeStore.getState().auth.currentUserId)) {
+        return false;
+    }
     if (!session) {
         const sessionPhase = useSessionStore.getState().sessionPhase;
         if (

@@ -8,8 +8,9 @@ mod types;
 pub use login::saved_credential_login_start;
 pub(crate) use login::saved_credential_login_start_with_api;
 pub use service::{
-    clear_saved_password, delete_saved_credential, record_login_success,
-    record_login_success_preserving_last_user, record_logout,
+    clear_last_user_logged_in_if_matches, clear_saved_password, delete_saved_credential,
+    ensure_saved_credential_stub, record_login_success, record_login_success_preserving_last_user,
+    record_logout, set_last_user_logged_in,
 };
 pub use snapshot::saved_snapshot;
 pub(crate) use storage::saved_credential_password;

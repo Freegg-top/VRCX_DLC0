@@ -72,6 +72,13 @@ type NavItemConfig = {
 
 const NAV_ITEMS: readonly NavItemConfig[] = [
     {
+        kind: 'myPlaylists',
+        toRoute: () => ({ kind: 'myPlaylists' }),
+        labelKey: 'view.netease_client.nav_my_playlists',
+        icon: ListMusicIcon,
+        requiresLogin: true
+    },
+    {
         kind: 'discover',
         toRoute: () => ({ kind: 'discover' }),
         labelKey: 'view.netease_client.nav_discover',

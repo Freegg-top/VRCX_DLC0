@@ -21,6 +21,8 @@ mod background_auth;
 mod background_ticks;
 mod capabilities;
 mod combined_snapshot;
+#[cfg(test)]
+mod demo_account_tests;
 mod frontend_session;
 mod profile_lock;
 mod runtime_host_state;

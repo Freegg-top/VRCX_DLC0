@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { SettingsCard } from '@/components/layout/SettingsCard';
+import { BackgroundPlaybackSwitch } from '@/features/media-auto-pause/MediaAutoPausedPlaceholder';
 import { useConfigBoolPreference } from '@/lib/useConfigPreference';
 import type { HostPlatform } from '@/platform/tauri/bindings';
 import { readInstallerSizeBytes } from '@/services/update-service/appUpdateSnapshot';
@@ -49,6 +50,7 @@ type SettingsSystemTabContentProps = {
     relaunchVRChatAfterCrash?: boolean;
     vrcQuitFix?: boolean;
     focusVrchatOnJoin?: boolean;
+    pauseMediaOnVrchat?: boolean;
     showPostUpdateChangelogToast?: boolean;
     updateCheckDisabled?: boolean;
     onCheckForUpdates: () => void;
@@ -57,6 +59,7 @@ type SettingsSystemTabContentProps = {
     onBackgroundModeDelayEnabledChange: (checked: boolean) => void;
     onCloseToTrayChange: (checked: boolean) => void;
     onFocusVrchatOnJoinChange: (checked: boolean) => void;
+    onPauseMediaOnVrchatChange?: (checked: boolean) => void;
     onPromptAutoLoginDelaySeconds: () => void;
     onPromptBackgroundModeDelayMinutes: () => void;
     onProxyEnabledChange: (checked: boolean) => void | Promise<void>;
@@ -92,6 +95,8 @@ export function SettingsSystemTabContent({
     relaunchVRChatAfterCrash,
     vrcQuitFix,
     focusVrchatOnJoin,
+    pauseMediaOnVrchat = SETTINGS_DEFAULT_VALUES.pauseMediaOnVrchat,
+    onPauseMediaOnVrchatChange,
     onStartAtWindowsStartupChange,
     onStartAsMinimizedChange,
     onCloseToTrayChange,
@@ -392,6 +397,34 @@ export function SettingsSystemTabContent({
                         checked={showConfirmationOnSwitchAvatar}
                         onCheckedChange={setShowConfirmationOnSwitchAvatar}
                     />
+                </Field>
+                <Field
+                    settingId="system.vrchat.pause-media-on-vrchat"
+                    onReset={() =>
+                        onPauseMediaOnVrchatChange?.(
+                            SETTINGS_DEFAULT_VALUES.pauseMediaOnVrchat
+                        )
+                    }
+                    label={t('view.media_auto_pause.auto_pause_label')}
+                    description={t(
+                        'view.media_auto_pause.auto_pause_description'
+                    )}
+                >
+                    <Switch
+                        checked={pauseMediaOnVrchat}
+                        aria-label={t('view.media_auto_pause.auto_pause_label')}
+                        data-testid="settings-pause-media-on-vrchat"
+                        onCheckedChange={onPauseMediaOnVrchatChange}
+                    />
+                </Field>
+                <Field
+                    settingId="system.vrchat.media-background-playback"
+                    label={t('view.media_auto_pause.background_playback_label')}
+                    description={t(
+                        'view.media_auto_pause.background_playback_description'
+                    )}
+                >
+                    <BackgroundPlaybackSwitch testId="settings-media-background-playback" />
                 </Field>
             </SettingsCard>
             <SettingsCard

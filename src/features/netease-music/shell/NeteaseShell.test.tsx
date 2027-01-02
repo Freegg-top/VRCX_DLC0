@@ -142,7 +142,7 @@ describe('NeteaseShell', () => {
         expect(screen.queryByTestId('ne-shell-nav-tools')).toBeNull();
         expect(
             screen
-                .getByTestId('ne-shell-nav-discover')
+                .getByTestId('ne-shell-nav-myPlaylists')
                 .getAttribute('data-active')
         ).toBe('true');
 
@@ -154,7 +154,7 @@ describe('NeteaseShell', () => {
         ).toBe('true');
         expect(
             screen
-                .getByTestId('ne-shell-nav-discover')
+                .getByTestId('ne-shell-nav-myPlaylists')
                 .getAttribute('data-active')
         ).toBe('false');
         expect(screen.getByTestId('ne-shell-page').textContent).toBe('recent');
@@ -171,7 +171,7 @@ describe('NeteaseShell', () => {
         );
         expect(
             screen
-                .getByTestId('ne-shell-nav-discover')
+                .getByTestId('ne-shell-nav-myPlaylists')
                 .getAttribute('data-active')
         ).toBe('true');
 
@@ -180,7 +180,7 @@ describe('NeteaseShell', () => {
         });
         expect(
             screen
-                .getByTestId('ne-shell-nav-discover')
+                .getByTestId('ne-shell-nav-myPlaylists')
                 .getAttribute('data-active')
         ).toBe('true');
     });
@@ -203,7 +203,9 @@ describe('NeteaseShell', () => {
         await user.click(back);
         expect(back.disabled).toBe(true);
         expect(forward.disabled).toBe(false);
-        expect(renderPage).toHaveBeenLastCalledWith({ kind: 'discover' });
+        expect(renderPage).toHaveBeenLastCalledWith({
+            kind: 'myPlaylists'
+        });
 
         await user.click(forward);
         expect(renderPage).toHaveBeenLastCalledWith({ kind: 'recent' });

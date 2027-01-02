@@ -222,7 +222,13 @@ export function resetCurrentUserRuntimeAuth() {
     clearCurrentUserRuntimeAuthState();
 }
 
-function resetAccountState() {
+/**
+ * 清空当前账号的运行时界面状态（对话框 / 通知 / 传输 / 实例队列 / 关系图谱）。
+ *
+ * 导出供 `demoAccountService` 退出示例账号时复用（与登出走同一条清理链），
+ * 避免示例账号退出后残留上一会话的界面态。
+ */
+export function resetAccountState() {
     useDialogStore.getState().clearDialogState();
     useModalStore.getState().resetModalState();
     resetVrcNotificationState();

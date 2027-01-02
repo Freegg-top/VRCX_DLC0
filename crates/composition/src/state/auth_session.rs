@@ -46,6 +46,20 @@ impl RuntimeHostState {
     pub async fn start_auto_login(&self, input: AutoLoginStartInput) -> Result<AutoLoginOutcome> {
         self.web.clear_vrchat_config_snapshot();
         let requested_user_id = input.user_id.trim().to_string();
+        if vrcx_0_core::demo_account::demo_account_build_enabled()
+            && vrcx_0_core::is_demo_account(&requested_user_id)
+        {
+            // 示例账号没有 VRChat 凭据：直接进入示例会话，绝不做网络登录。
+            // 仅内部测试构建（VRCX_DEMO_ACCOUNT=1）启用该快捷分支；官方构建走普通路径。
+            return Ok(match self.enter_demo_account_inner() {
+                Ok(state) => AutoLoginOutcome::Session(state),
+                Err(error) => AutoLoginOutcome::Session(LoginSessionState::Failed {
+                    reason: error.to_string(),
+                    kind: LoginFailureKind::Other,
+                    snapshot: None,
+                }),
+            });
+        }
         if !requested_user_id.is_empty() && !self.is_account_online(&requested_user_id) {
             // 用户点名的账号已经下线（「在线」开关为 false）：内部会话是纯
             // 技术管道，按账号 order 静默认证第一个在线账号；没有在线账号
@@ -115,6 +129,53 @@ impl RuntimeHostState {
                 snapshot,
             }),
         }
+    }
+
+    fn enter_demo_account_inner(&self) -> Result<LoginSessionState> {
+        self.web.clear_vrchat_config_snapshot();
+        let entered = vrcx_0_application::auth::enter_demo_account(
+            self.runtime_context.auth_credentials(),
+            self.demo_seed.as_ref(),
+        )?;
+        let snapshot = Box::new(entered.snapshot);
+        self.begin_frontend_authentication();
+        // 示例账号不携带真实会话的 cookie。
+        self.runtime_context.auth_cookies.clear_auth();
+        self.runtime_context.auth_cookies.save();
+        match self.start_authenticated_runtime_session(entered.session.clone()) {
+            Ok(_) => Ok(LoginSessionState::Authenticated {
+                session: entered.session,
+                snapshot: Some(snapshot),
+            }),
+            Err(error) => {
+                self.clear_backend_authenticated_session(error.to_string());
+                Ok(LoginSessionState::Failed {
+                    reason: error.to_string(),
+                    kind: LoginFailureKind::Other,
+                    snapshot: Some(snapshot),
+                })
+            }
+        }
+    }
+
+    /// 进入示例账号会话：注册占位账号、准备本地示例数据并切换认证作用域；
+    /// 不执行任何网络登录。
+    pub fn enter_demo_account(&self) -> Result<LoginSessionState> {
+        self.enter_demo_account_inner()
+    }
+
+    /// 退出示例账号会话，回到没有会话的状态（保留账号列表条目与其他账号数据）。
+    pub fn exit_demo_account(&self) -> Result<SavedAuthSnapshot> {
+        let snapshot =
+            vrcx_0_application::auth::leave_demo_account(self.runtime_context.auth_credentials())?;
+        let active_demo = {
+            let scope = self.auth_scope_snapshot();
+            scope.active && vrcx_0_core::is_demo_account(&scope.current_user_id)
+        };
+        if active_demo {
+            self.end_demo_session("Demo account session ended.");
+        }
+        Ok(snapshot)
     }
 
     pub async fn respond_login_session(

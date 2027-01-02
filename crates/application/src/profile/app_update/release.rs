@@ -165,7 +165,7 @@ fn manifest_asset_name_for_target(target: &str) -> Option<&'static str> {
     }
 }
 
-/// 目录条目里清单资产的 URL —— 对 `S3` 目录来说就是 `s3.freegg.top` 上的镜像清单，
+/// 目录条目里清单资产的 URL —— 对 `S3` 目录来说就是 `dl.bgsxbz.com` 上的镜像清单，
 /// 对 GitHub 目录来说就是发行页上的那份清单。
 fn resolve_catalog_manifest_asset(
     assets: &[AppUpdateCatalogAsset],

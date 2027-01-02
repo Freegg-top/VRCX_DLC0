@@ -402,6 +402,27 @@ describe('authAutoLoginService', () => {
         expect(mocks.appAuthFailureNotificationShow).not.toHaveBeenCalled();
     });
 
+    it('skips automatic login when the last account is the demo account', async () => {
+        const demoCredential = savedCredential(true);
+        demoCredential.user = {
+            id: 'usr_demo_0001',
+            displayName: '示例用户 · 星野',
+            username: 'demo_user'
+        };
+
+        await expect(
+            executeReactAutoLogin(
+                snapshot({
+                    lastUserLoggedIn: 'usr_demo_0001',
+                    credential: demoCredential
+                })
+            )
+        ).resolves.toMatchObject({ status: 'skipped' });
+
+        expect(mocks.autoLoginStart).not.toHaveBeenCalled();
+        expect(mocks.startLoginSession).not.toHaveBeenCalled();
+    });
+
     it('shows a system auth notification when saved credentials require manual login', async () => {
         mocks.autoLoginStart.mockResolvedValueOnce({
             status: 'failed',

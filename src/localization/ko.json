@@ -1107,8 +1107,8 @@
         "moderation": "관리",
         "notification": "알림",
         "media_library": "다운로드 관리",
-        "mini_bili": "Bilibili",
-        "netease_music": "네타이즈 클라우드 뮤직",
+        "mini_bili": "Bilibili Favorites",
+        "netease_music": "NetEase Playlists",
         "friend_list": "친구 목록",
         "charts": "차트",
         "tools": "도구",
@@ -1116,7 +1116,8 @@
         "expand_menu": "메뉴 펼치기",
         "collapse_menu": "메뉴 접기",
         "toggle_theme": "테마 전환",
-        "channel": "채널"
+        "channel": "채널",
+        "my_collections": "My Collections"
     },
     "nav_menu": {
         "changelog": "변경 내역",
@@ -1665,7 +1666,8 @@
             "generate_queue_too_many": "현재 재생 목록이 300곡을 초과합니다. 줄인 뒤에 생성하세요.",
             "generate_list_limit": "이 사이트 계정의 사용자 지정 재생목록이 한도(20개)에 도달했습니다. 사이트에서 더 이상 필요 없는 재생목록을 삭제한 뒤 다시 시도하세요(삭제하면 해당 이전 링크는 무효가 됩니다).",
             "generate_queue_empty": "현재 재생 목록에 생성할 수 있는 곡이 없습니다",
-            "generate_cleanup_failed": "사이트 계정에 사용자 지정 재생목록이 1개 생성되었습니다. 필요 없으면 사이트에서 삭제하세요."
+            "generate_cleanup_failed": "사이트 계정에 사용자 지정 재생목록이 1개 생성되었습니다. 필요 없으면 사이트에서 삭제하세요.",
+            "nav_my_playlists": "My Playlists"
         },
         "login": {
             "savedAccounts": "저장된 계정",
@@ -1986,8 +1988,8 @@
             "summary_longest_remaining": "최대 {time} 남음"
         },
         "mini_bili": {
-            "title": "Bilibili",
-            "description": "앱에서 자신의 Bilibili 계정에 로그인하여 추천 영상 둘러보기, 영상 검색, 기록 및 즐겨찾기 확인, 원클릭 분석을 이용하세요.",
+            "title": "Bilibili Favorites",
+            "description": "Sign in to your Bilibili account to quickly open your favorite videos, with search and watch history when needed.",
             "tab_recommend": "추천",
             "tab_ranking": "랭킹",
             "tab_search": "검색",
@@ -2154,8 +2156,8 @@
             "live_fans": "팔로워"
         },
         "netease_music": {
-            "title": "네타이즈 클라우드 뮤직",
-            "description": "앱에서 네타이즈 클라우드 뮤직 계정에 로그인하여 곡을 검색하고, 데일리 추천과 재생목록을 확인하며, 원클릭으로 재생 링크를 만들어 보세요.",
+            "title": "NetEase Playlists",
+            "description": "Sign in to your NetEase Cloud Music account to quickly open liked songs, your playlists and collected playlists.",
             "tab_search": "검색",
             "tab_daily": "데일리 추천",
             "tab_created": "내 재생목록",
@@ -6324,6 +6326,21 @@
             "user": "사용자",
             "users": "사용자들",
             "watch": "감시"
+        },
+        "media_auto_pause": {
+            "bili_paused": "Bilibili has been paused automatically while VRChat is running to save memory.",
+            "netease_paused": "NetEase Cloud Music has been paused automatically while VRChat is running to save memory.",
+            "resume_now": "Resume now",
+            "background_playback": "Background playback",
+            "background_playback_hint": "Keep pages and playback running even while VRChat is running.",
+            "auto_pause_label": "Automatically pause Bilibili and NetEase Cloud Music when playing VRChat (saves memory)",
+            "auto_pause_description": "When VRChat is running, unload players and list data from these two pages and stop playback and buffering. Page positions are restored when VRChat exits, without auto-resuming playback.",
+            "background_playback_label": "Background playback (keep playing while VRChat is running)",
+            "background_playback_description": "Off by default. When enabled, Bilibili and NetEase Cloud Music keep running while VRChat is open. The same toggle is also available on both page headers and pause placeholders.",
+            "bili_restored": "Restored. Playback was not resumed automatically; click Play to continue.",
+            "netease_restored": "Restored. Music was not resumed automatically; click Play to resume the current track.",
+            "play": "Play",
+            "dismiss": "Later"
         }
     },
     "dialog": {
@@ -10152,7 +10169,16 @@
         "welcome": {
             "title": "VRCX_DLC에 오신 것을 환영합니다",
             "description": "VRChat 계정을 추가하여 시작하세요",
-            "add_account": "계정 추가"
+            "add_account": "계정 추가",
+            "try_demo": "데모 계정 사용해 보기"
+        },
+        "demo": {
+            "badge": "데모 계정",
+            "notice": "데모 계정을 사용 중입니다. 표시되는 친구와 피드는 모두 가상의 내용입니다.",
+            "switch": "데모 계정으로 전환",
+            "exit": "데모 계정 종료",
+            "enter_failed": "데모 계정을 시작할 수 없습니다",
+            "exit_failed": "데모 계정을 종료하지 못했습니다"
         },
         "add_account": "계정 추가",
         "add": {

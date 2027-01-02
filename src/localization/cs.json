@@ -1118,8 +1118,8 @@
         "moderation": "Moderace",
         "notification": "Upozornění",
         "media_library": "Správa stahování",
-        "mini_bili": "Bilibili",
-        "netease_music": "NetEase Cloud Music",
+        "mini_bili": "Bilibili Favorites",
+        "netease_music": "NetEase Playlists",
         "friend_list": "Seznam přátel",
         "charts": "Grafy",
         "tools": "Nástroje",
@@ -1127,7 +1127,8 @@
         "expand_menu": "Rozbalit nabídku",
         "collapse_menu": "Sbalit nabídku",
         "toggle_theme": "Přepnout téma",
-        "channel": "Kanál"
+        "channel": "Kanál",
+        "my_collections": "My Collections"
     },
     "nav_menu": {
         "changelog": "Seznam změn",
@@ -1746,7 +1747,8 @@
             "generate_queue_too_many": "Právě hraný seznam má více než 300 skladeb. Nejprve jej zmenšete.",
             "generate_list_limit": "Tento účet na webu dosáhl limitu 20 vlastních playlistů. Smažte na webu ty, které už nepotřebujete, a zkuste to znovu (smazáním playlistu přestanou fungovat jeho staré odkazy).",
             "generate_queue_empty": "Právě hraný seznam neobsahuje žádné skladby, které lze vygenerovat",
-            "generate_cleanup_failed": "Na vašem účtu na webu byl vytvořen vlastní playlist. Pokud jej nepotřebujete, smažte jej na webu."
+            "generate_cleanup_failed": "Na vašem účtu na webu byl vytvořen vlastní playlist. Pokud jej nepotřebujete, smažte jej na webu.",
+            "nav_my_playlists": "My Playlists"
         },
         "login": {
             "savedAccounts": "Uložené účty",
@@ -2067,8 +2069,8 @@
             "summary_longest_remaining": "Nejdéle zbývá {time}"
         },
         "mini_bili": {
-            "title": "Bilibili",
-            "description": "Přihlaste se v aplikaci ke svému účtu Bilibili a prohlížejte si doporučení, vyhledávejte videa, zobrazte historii a oblíbené a analyzujte video jedním kliknutím.",
+            "title": "Bilibili Favorites",
+            "description": "Sign in to your Bilibili account to quickly open your favorite videos, with search and watch history when needed.",
             "tab_recommend": "Doporučené",
             "tab_ranking": "Žebříček",
             "tab_search": "Hledat",
@@ -2235,8 +2237,8 @@
             "live_fans": "Sledující"
         },
         "netease_music": {
-            "title": "NetEase Cloud Music",
-            "description": "Přihlaste se v aplikaci ke svému účtu NetEase Cloud Music, vyhledávejte skladby, zobrazte denní doporučení a playlisty a vytvořte přehrávácí odkaz jedním kliknutím.",
+            "title": "NetEase Playlists",
+            "description": "Sign in to your NetEase Cloud Music account to quickly open liked songs, your playlists and collected playlists.",
             "tab_search": "Hledat",
             "tab_daily": "Denní doporučení",
             "tab_created": "Moje playlisty",
@@ -6438,6 +6440,21 @@
             "user": "Uživatel",
             "users": "Uživatelé",
             "watch": "Sledování"
+        },
+        "media_auto_pause": {
+            "bili_paused": "Bilibili has been paused automatically while VRChat is running to save memory.",
+            "netease_paused": "NetEase Cloud Music has been paused automatically while VRChat is running to save memory.",
+            "resume_now": "Resume now",
+            "background_playback": "Background playback",
+            "background_playback_hint": "Keep pages and playback running even while VRChat is running.",
+            "auto_pause_label": "Automatically pause Bilibili and NetEase Cloud Music when playing VRChat (saves memory)",
+            "auto_pause_description": "When VRChat is running, unload players and list data from these two pages and stop playback and buffering. Page positions are restored when VRChat exits, without auto-resuming playback.",
+            "background_playback_label": "Background playback (keep playing while VRChat is running)",
+            "background_playback_description": "Off by default. When enabled, Bilibili and NetEase Cloud Music keep running while VRChat is open. The same toggle is also available on both page headers and pause placeholders.",
+            "bili_restored": "Restored. Playback was not resumed automatically; click Play to continue.",
+            "netease_restored": "Restored. Music was not resumed automatically; click Play to resume the current track.",
+            "play": "Play",
+            "dismiss": "Later"
         }
     },
     "dialog": {
@@ -10099,7 +10116,16 @@
         "welcome": {
             "title": "Vítejte ve VRCX_DLC",
             "description": "Přidejte účet VRChat a začněte",
-            "add_account": "Přidat účet"
+            "add_account": "Přidat účet",
+            "try_demo": "Vyzkoušet demo účet"
+        },
+        "demo": {
+            "badge": "Demo účet",
+            "notice": "Používáte demo účet. Zobrazení přátelé i feed jsou smyšlení.",
+            "switch": "Přepnout na demo účet",
+            "exit": "Opustit demo účet",
+            "enter_failed": "Demo účet se nepodařilo spustit",
+            "exit_failed": "Demo účet se nepodařilo opustit"
         },
         "add_account": "Přidat účet",
         "add": {

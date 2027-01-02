@@ -707,6 +707,8 @@ define_command_surfaces! {
     // （`app__profile_restore_request` 在这里：它要「停桌面运行时服务 + 重启应用」，安卓上两者都不成立。）
     desktop_only = [
         commands::application::profile_backup::app__profile_restore_request,
+        commands::local::demo_account::app__demo_account_enter,
+        commands::local::demo_account::app__demo_account_exit,
         commands::database::app__database_upgrade_preflight,
         commands::database::app__database_upgrade_run,
         commands::database::app__database_upgrade_progress,

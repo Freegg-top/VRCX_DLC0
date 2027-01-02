@@ -103,6 +103,11 @@ impl NonInteractiveAuthRuntime {
         endpoint_override: Option<String>,
         snapshot: SavedAuthSnapshot,
     ) -> std::result::Result<AuthenticatedRuntimeSession, NonInteractiveAuthError> {
+        if vrcx_0_core::is_demo_account(&user_id) {
+            return Err(NonInteractiveAuthError::Failed(
+                "The demo account does not use VRChat credentials.".into(),
+            ));
+        }
         self.actions.clear_vrchat_config_snapshot();
         let saved_record = self
             .actions

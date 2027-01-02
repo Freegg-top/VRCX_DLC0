@@ -1,12 +1,16 @@
 import type { TFunction } from 'i18next';
 
+import { isDemoAccountUserId } from '@/shared/accounts/demoAccount';
 import type { AccountRecord } from '@/shared/accounts/identity';
 import { HOUR_MS, MINUTE_MS } from '@/shared/constants/time';
 
 type AccountSyncSource = Pick<
     AccountRecord,
     'session' | 'syncStatus' | 'lastSyncedAt'
->;
+> & {
+    /** 账号 id（可选：部分调用方 / 测试只构造同步态字段；示例账号据此补标注）。 */
+    userId?: string;
+};
 
 /**
  * 温备态文案（阶段②）。
@@ -61,13 +65,20 @@ export function accountSyncStatusText(
     }
 }
 
-/** 账号区 tooltip：`名字 · 温备态`（活跃账号 / 同步态未知时只有名字）。 */
+/** 账号区 tooltip：`名字 · 示例账号 · 温备态`（活跃账号 / 同步态未知时省掉温备态）。 */
 export function accountTooltipText(
     t: TFunction,
     account: AccountSyncSource,
     name: string,
     nowMs: number
 ): string {
+    const parts = [name];
+    if (isDemoAccountUserId(account.userId)) {
+        parts.push(t('accounts.demo.badge'));
+    }
     const syncText = accountSyncStatusText(t, account, nowMs);
-    return syncText ? `${name} · ${syncText}` : name;
+    if (syncText) {
+        parts.push(syncText);
+    }
+    return parts.join(' · ');
 }

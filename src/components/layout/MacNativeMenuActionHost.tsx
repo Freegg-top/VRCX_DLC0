@@ -8,8 +8,8 @@ import { useQuickSearchActions } from '@/components/layout/useQuickSearchActions
 import { useRightSidePanelVisibility } from '@/components/layout/useRightSidePanelVisibility';
 import { commands } from '@/platform/tauri/bindings';
 import { tauriEvents } from '@/platform/tauri/events';
-import { logoutFromReactShell } from '@/services/authExecutionService';
 import { startBackgroundModeForCurrentSession } from '@/services/backgroundModeService';
+import { logoutOrExitDemo } from '@/services/demoAccountService';
 import { openExternalLink } from '@/services/entityMediaService';
 import {
     setNavbarCollapsedPreference,
@@ -129,7 +129,7 @@ export function MacNativeMenuActionHost() {
 
     const runLogout = useCallback(async () => {
         try {
-            await logoutFromReactShell();
+            await logoutOrExitDemo();
         } catch (error) {
             toast.add({
                 type: 'error',

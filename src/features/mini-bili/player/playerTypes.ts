@@ -81,6 +81,8 @@ export type BiliPlayerProps = {
      * 播放中的进度变化按 1 秒节流，并保证最后一次变化一定补发。
      */
     onPlaybackStateChange?: (state: BiliPlayerPlaybackState) => void;
+    /** 递增一次就主动开始播放一次（用于「已恢复」提示上的手动播放按钮）。 */
+    playRequestNonce?: number;
 };
 
 export type { VideoFullscreenMode };

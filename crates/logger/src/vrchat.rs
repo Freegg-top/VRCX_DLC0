@@ -243,6 +243,7 @@ impl Vrchat {
             let options = RealtimeConnectionOptions {
                 origin: REALTIME_ORIGIN.to_string(),
                 proxy_url: None,
+                disabled: false,
             };
             connect_websocket(&url, &options).await
         })
