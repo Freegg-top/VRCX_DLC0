@@ -39,6 +39,11 @@ const commandMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('react-i18next', () => ({
+    // 账号聚合卡片会经由示例账号服务加载 i18nService，它启动时要挂 initReactI18next。
+    initReactI18next: {
+        type: '3rdParty',
+        init: () => {}
+    },
     useTranslation: () => ({
         // 带参数时把参数拼进返回值，便于断言「第 N 个账号」与「已添加 {名字}」。
         t: (key: string, options?: Record<string, unknown>) =>
